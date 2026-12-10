@@ -491,7 +491,7 @@ test("grant signed installation requests", async () => {
         unsigned: [
             "/sign-in",
             "invalid_request",
-            "request is invalid: an installation's origin signs its requests",
+            "request is invalid: push a signed request to the pushed authorization endpoint",
         ],
         consent: `${ORIGIN}/consent`,
         read: {
@@ -635,17 +635,17 @@ test("revoke sign-in grants at sign-out", async () => {
 test("refuse a mismatched grant", async () => {
     // sign notes' origin's request for a grant naming tasks
     await using fixture = await TestAccount.open();
-    const { consent } = await askGrant(fixture, { named: "tasks" });
+    const { browser, push } = await grantAsker(fixture, { named: "tasks" });
+    const pushed = await push(browser);
 
-    // refuse at the sign-in page
-    expect([
-        consent.pathname,
-        consent.searchParams.get("error"),
-        consent.searchParams.get("error_description"),
-    ]).toEqual([
-        "/sign-in",
-        "invalid_request_object",
-        "request object is invalid: the grant names another installation than the origin asking",
+    // refuse the push
+    expect([pushed.status, await pushed.json()]).toEqual([
+        400,
+        {
+            error: "invalid_request_object",
+            error_description:
+                "request object is invalid: the grant names another installation than the origin asking",
+        },
     ]);
 });
 
@@ -661,22 +661,22 @@ test("ask at Home for another installation's grant", async () => {
 test("refuse a grant to another delegate", async () => {
     // sign tasks' origin's request for notes' grant
     await using fixture = await TestAccount.open();
-    const { consent } = await askGrant(fixture, { asker: "tasks" });
+    const { browser, push } = await grantAsker(fixture, { asker: "tasks" });
+    const pushed = await push(browser);
 
-    // refuse at the sign-in page
-    expect([
-        consent.pathname,
-        consent.searchParams.get("error"),
-        consent.searchParams.get("error_description"),
-    ]).toEqual([
-        "/sign-in",
-        "invalid_request_object",
-        "request object is invalid: a space signs grants for its own installation",
+    // refuse the push
+    expect([pushed.status, await pushed.json()]).toEqual([
+        400,
+        {
+            error: "invalid_request_object",
+            error_description:
+                "request object is invalid: a space signs grants for its own installation",
+        },
     ]);
 });
 
-/** Ask the owner for a grant as an origin. */
-async function askGrant(
+/** Start asking the owner for a grant as an origin. */
+async function grantAsker(
     fixture: TestAccount,
     options: {
         /** The installation whose space signs the request. */
@@ -733,7 +733,7 @@ async function askGrant(
             await browser.fetch(`/oauth2/authorize?${new URLSearchParams(parameters)}`),
         ),
     );
-    const ask = async (asking: TestBrowser) => {
+    const push = async (asking: TestBrowser) => {
         const signed = await fixture.identityOf(signer).request(ISSUER, {
             ...parameters,
             authorization_details: [
@@ -747,13 +747,30 @@ async function askGrant(
                 },
             ],
         });
-        const query = new URLSearchParams({ client_id: origin, request: signed });
+
+        return asking.fetch(
+            "/oauth2/par",
+            new URLSearchParams({ client_id: origin, request: signed }),
+        );
+    };
+    const ask = async (asking: TestBrowser) => {
+        // push the signed request, then send the browser with its reference
+        const pushed = schema
+            .object({ request_uri: schema.string(), expires_in: schema.literal(600) })
+            .parse(await (await push(asking)).json());
+        const query = new URLSearchParams({ client_id: origin, request_uri: pushed.request_uri });
 
         return new URL(TestBrowser.location(await asking.fetch(`/oauth2/authorize?${query}`)));
     };
-    const consent = await ask(browser);
 
-    return { owner, browser, notes, origin, asked, description, unsigned, consent, ask };
+    return { owner, browser, notes, origin, asked, description, unsigned, push, ask };
+}
+
+/** Ask the owner for a grant as an origin, sending their browser on to consent. */
+async function askGrant(fixture: TestAccount, options: Parameters<typeof grantAsker>[1] = {}) {
+    const asker = await grantAsker(fixture, options);
+
+    return { ...asker, consent: await asker.ask(asker.browser) };
 }
 
 /** The port HTTPS origins listen on. */

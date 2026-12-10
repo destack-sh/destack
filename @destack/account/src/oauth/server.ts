@@ -23,6 +23,7 @@ import {
     INTROSPECTION_PATH,
     JWKS_PATH,
     METADATA_PATHS,
+    PUSHED_AUTHORIZATION_PATH,
     REVOCATION_PATH,
     TOKEN_PATH,
     USER_INFO_PATH,
@@ -148,6 +149,7 @@ export class AuthorizationServer {
         this.#endpoints = new Map<string, Endpoint>([
             ...METADATA_PATHS.map((path) => [path, document] as const),
             [AUTHORIZATION_PATH, this.authorization],
+            [PUSHED_AUTHORIZATION_PATH, { fetch: (request) => this.authorization.push(request) }],
             [TOKEN_PATH, this.token],
             [DEVICE_AUTHORIZATION_PATH, this.device],
             [
@@ -235,6 +237,7 @@ export class AuthorizationServer {
         return {
             issuer,
             authorization_endpoint: `${issuer}${AUTHORIZATION_PATH}`,
+            pushed_authorization_request_endpoint: `${issuer}${PUSHED_AUTHORIZATION_PATH}`,
             token_endpoint: `${issuer}${TOKEN_PATH}`,
             device_authorization_endpoint: `${issuer}${DEVICE_AUTHORIZATION_PATH}`,
             revocation_endpoint: `${issuer}${REVOCATION_PATH}`,

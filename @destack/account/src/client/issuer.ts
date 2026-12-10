@@ -20,6 +20,7 @@ import {
     HOME_LOCATION_PATH,
     METADATA_PATHS,
     PROVIDER_SIGN_IN_PATH,
+    PUSHED_AUTHORIZATION_PATH,
     RECOVERY_PATH,
     REVOCATION_PATH,
     SESSION_PATH,
@@ -80,6 +81,14 @@ const DeviceResponse = schema.looseObject({
     expires_in: schema.number().int().positive(),
     /** How long the device waits between polls, in seconds. */
     interval: schema.number().int().positive().exactOptional(),
+});
+
+/** A pushed authorization request's reference (RFC 9126 2.2). */
+const PushedResponse = schema.looseObject({
+    /** The reference the authorization endpoint continues the request by. */
+    request_uri: schema.string().min(1),
+    /** The lifetime of the reference, in seconds. */
+    expires_in: schema.number().int().positive(),
 });
 
 /** The claims of an ID token the native device reads: the signed-in person (OIDC Core 2). */
@@ -265,7 +274,7 @@ export class Issuer {
         return { url: url.href, verifier, expiresAt: now + BROWSER_MILLISECONDS };
     }
 
-    /** Start a browser sign-in whose parameters the client signs as a request object (RFC 9101). */
+    /** Start a browser sign-in whose parameters the client signs and pushes (RFC 9126). */
     async authorizeSigned(
         clientId: string,
         redirect: string,
@@ -275,7 +284,7 @@ export class Issuer {
         sign: (parameters: Readonly<Record<string, string>>) => Promise<string>,
         stepUp?: StepUp,
     ): Promise<BrowserAuthorization> {
-        // ask with the signed parameters, beside the client they name
+        // write the code flow's parameters
         const { parameters, verifier } = await this.#authorization(
             clientId,
             redirect,
@@ -283,13 +292,29 @@ export class Issuer {
             scopes,
             stepUp,
         );
+
+        // push the signed request, as a grant's details outgrow a URL (RFC 9126)
+        const response = await this.#post(PUSHED_AUTHORIZATION_PATH, {
+            client_id: clientId,
+            request: await sign(parameters),
+        });
+        if (!response.ok) {
+            throw await TokenResponse.refusal(response, now);
+        }
+        const pushed = await Issuer.#read(response, PushedResponse);
+
+        // send the browser with the pushed request's reference
         const url = new URL(`${this.url}${AUTHORIZATION_PATH}`);
         url.search = new URLSearchParams({
             client_id: clientId,
-            request: await sign(parameters),
+            request_uri: pushed.request_uri,
         }).toString();
 
-        return { url: url.href, verifier, expiresAt: now + BROWSER_MILLISECONDS };
+        return {
+            url: url.href,
+            verifier,
+            expiresAt: now + pushed.expires_in * SECOND_MILLISECONDS,
+        };
     }
 
     /** Write a code flow's parameters and the PKCE verifier its S256 challenge commits to. */
