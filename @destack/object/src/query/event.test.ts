@@ -404,6 +404,7 @@ test("follow visits on a client", async () => {
     const { environment } = objects;
     const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
     onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { visit });
     const client = await DeviceReplica.open({
         database: storage.database,
         objects: { visit },

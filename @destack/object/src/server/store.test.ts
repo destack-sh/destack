@@ -1672,6 +1672,7 @@ async function openClient(world: Environment, name: Identifier<"user">, remote: 
         storage: "file",
     });
     onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, OBJECTS);
     const client = await DeviceReplica.open({
         environment: world,
         database: storage.database,

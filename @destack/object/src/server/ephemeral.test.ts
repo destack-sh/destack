@@ -524,6 +524,7 @@ async function serveBoards(world: Environment) {
         const durable = await storage.connect(storage.database.tables);
         const ephemeral = present(
             await EphemeralStorage.open(
+                spaceId,
                 [presence, board, profile],
                 durable.tracker,
                 (tables) => sqlite.connectBunSqlite(":memory:", tables, { environment: world }),
@@ -629,6 +630,7 @@ async function openClient(
         storage: "file",
     });
 
+    await DeviceReplica.migrate(storage.database, spaceId, { board, profile, presence });
     const client = await DeviceReplica.open({
         environment: world,
         database: storage.database,

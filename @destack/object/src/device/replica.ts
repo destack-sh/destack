@@ -525,19 +525,12 @@ class Replica<
             : new dataflow.Replica({ name: publication, scope: this.$scope, tables });
     }
 
-    /** Create the local tables and replicate one scope's objects in the database. */
+    /** Replicate one scope's objects in a database whose opener migrated its local tables. */
     static async open<const Objects extends Readonly<Record<string, ObjectType>>>(
-        options: ObjectClientOptions<Objects> & {
-            /** Whether another party created the local tables. */
-            readonly isMigrated?: boolean;
-        },
+        options: ObjectClientOptions<Objects>,
     ): Promise<DeviceReplica<Objects>> {
-        // create the local tables, else read which tables the party that created them replicates
-        if (options.isMigrated !== true) {
-            await Replica.migrate(options.database, options.objects);
-        } else {
-            await options.database.declareApplied(Replica.tables(options.objects));
-        }
+        // read which tables the database's opener created as replicas
+        await options.database.declareApplied(Replica.tables(options.objects));
 
         // let the keys a closed client's live queries left lapse, and follow its scope's access rows when it replicates any
         const client = new Replica(options);
@@ -593,7 +586,7 @@ class Replica<
             return present(pool.objects.get(key), `the type ${key}`);
         });
 
-        // create the tables of those the store lacks, then serve and follow them in the store
+        // create the tables the store lacks, then serve and follow them
         const added = declared.filter((object) => !base.#types.some((type) => type.same(object)));
         if (added.length > 0) {
             base.#types = [...base.#types, ...added];
@@ -603,7 +596,8 @@ class Replica<
                         [sync.ObjectTypeReference.key(object.typeReference), object] as const,
                 ),
             );
-            await Replica.migrate(this.$database, served);
+            const scope = await this.$database.log.scope();
+            await Replica.migrate(this.$database, scope, served);
 
             // serve them with the text types beside types with text, as the store opened
             const objects = RelationGraph.withText(base.#types);
@@ -706,14 +700,16 @@ class Replica<
         ];
     }
 
-    /** Create or migrate a client's local tables for some object types and further tables. */
+    /** Create or migrate a client's local tables in a scope. */
     static async migrate(
         database: DatabaseConnection,
+        scope: string,
         objects: Readonly<Record<string, ObjectType>>,
         extra: readonly Table[] = [],
     ): Promise<void> {
         const { replicated, local } = Replica.#divide(objects);
         await database.migrate(replicated, {
+            scope,
             isReplica: true,
             replicated: new Set(replicated.map((table) => table[TABLE].sqlName)),
             local: [...local, ...extra],

@@ -211,6 +211,7 @@ test("read external objects", async () => {
         dialect: "sqlite",
     });
     onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { notebook, note, entry });
     const client = await DeviceReplica.open({
         environment: world,
         database: local.database,

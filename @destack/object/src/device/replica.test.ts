@@ -671,7 +671,7 @@ test("hide local objects across users", async () => {
     // open the users' object clients over one local database, as the laptop and as the phone
     const objects = { notebook, note, draft, panel };
     const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
-    await DeviceReplica.migrate(storage.database, objects);
+    await DeviceReplica.migrate(storage.database, "test", objects);
     const openClient = (person: Identifier<"user">, on: string) =>
         DeviceReplica.open({
             environment,
@@ -680,7 +680,6 @@ test("hide local objects across users", async () => {
             scope: spaceId,
             caller: principal.user.reference("universe", person),
             device: principal.device.reference("universe", on),
-            isMigrated: true,
             remote: connection(person).at(spaceId),
         });
     const aliceLaptop = await openClient(alice, laptop);
@@ -1558,6 +1557,7 @@ test("undo a bulk creation", async () => {
         storage: "file",
     });
     onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { label });
     const client = await DeviceReplica.open({
         environment: world,
         database: local.database,
@@ -1819,6 +1819,7 @@ test("perform an action as one", async () => {
         storage: "file",
     });
     onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { job });
     const client = await DeviceReplica.open({
         environment: world,
         database: local.database,
@@ -1938,6 +1939,7 @@ test.for([
                 : objects.store.asRemote(Caller.of(caller));
         const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
         onTestFinished(() => storage.close());
+        await DeviceReplica.migrate(storage.database, spaceId, { issue, team, milestone, cycle });
         const client = await DeviceReplica.open({
             environment,
             database: storage.database,

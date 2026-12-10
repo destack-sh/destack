@@ -395,6 +395,7 @@ test("query and call targets", async () => {
         Scope.universe.id,
         Identifier.create("device", environment),
     );
+    await DeviceReplica.migrate(database, owner.id, { task });
     const client = await DeviceReplica.open({
         environment,
         database,

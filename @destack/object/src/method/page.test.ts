@@ -70,6 +70,7 @@ async function openDevice(world: Environment, user: Identifier<"user">, remote: 
         dialect: "sqlite",
         storage: "file",
     });
+    await DeviceReplica.migrate(storage.database, spaceId, { page });
     const client = await DeviceReplica.open({
         environment: world,
         database: storage.database,

@@ -254,6 +254,7 @@ test("find a page by its term's alias on a device", async () => {
         dialect: "sqlite",
         storage: "file",
     });
+    await DeviceReplica.migrate(storage.database, scope, { page });
     const device = await DeviceReplica.open({
         database: storage.database,
         objects: { page },

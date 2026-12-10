@@ -627,7 +627,7 @@ async function receiveProfiles(
     const spaceId = schema.identifier("space").parse(`space-01996ab0-0000-7000-8000-00000000a006`);
     const database = stored ?? (await profilesStorage(world, spaceId));
     if (stored !== undefined) {
-        await stored.migrate(profilesDatabase.tables);
+        await stored.migrate(profilesDatabase.tables, { scope: "test" });
     }
 
     // receive the space's store, whose controllers the test runs

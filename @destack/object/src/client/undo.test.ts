@@ -427,7 +427,6 @@ test("undo and redo across restarts", async () => {
         objects: { notebook, note },
         scope: spaceId,
         caller: principal.user.reference("universe", users.alice),
-        isMigrated: true,
         remote: connection(users.alice).at(spaceId),
     });
     const tasks = new TaskGroup();
@@ -459,6 +458,7 @@ test("share an outbox across scopes", async () => {
         storage: "file",
     });
     const caller = principal.user.reference("universe", users.alice);
+    await DeviceReplica.migrate(storage.database, caller.id, { notebook, note });
     const base = await DeviceReplica.open({
         database: storage.database,
         objects: { notebook, note },
@@ -712,6 +712,7 @@ test("undo an exact integer", async () => {
         storage: "file",
     });
     onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { tally });
     const client = await DeviceReplica.open({
         environment: world,
         database: local.database,
@@ -789,6 +790,7 @@ test("undo a bytes field", async () => {
         storage: "file",
     });
     onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { stamp });
     const client = await DeviceReplica.open({
         environment: world,
         database: local.database,
@@ -944,6 +946,7 @@ test("undo an upsert", async () => {
         storage: "file",
     });
     onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { badge });
     const client = await DeviceReplica.open({
         environment: world,
         database: local.database,

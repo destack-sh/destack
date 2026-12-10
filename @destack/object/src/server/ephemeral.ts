@@ -130,8 +130,9 @@ export class EphemeralStorage implements AsyncDisposable {
         this.#send({ kind: "hello" });
     }
 
-    /** Store ephemeral types in a migrated memory database, replicated over a tracker. */
+    /** Store ephemeral types in a memory database in a host's scope, replicated over a tracker. */
     static async open(
+        scope: string,
         objects: readonly ObjectType[],
         tracker: Tracker,
         open: (
@@ -148,7 +149,7 @@ export class EphemeralStorage implements AsyncDisposable {
         // migrate their tables in a separate database
         const tables = ephemeral.map((object) => object.table);
         const database = await open(tables);
-        await database.migrate(tables);
+        await database.migrate(tables, { scope });
 
         // replicate them over the tracker, closing the memory with the store
         const storage = new EphemeralStorage(database, ephemeral, tracker, options);
@@ -266,7 +267,12 @@ export class EphemeralStorage implements AsyncDisposable {
 
         // create their tables, feed their changes, and ask the other instances for their rows
         this.#serving = this.#serving.then(async () => {
-            await this.database.migrate(stored.map((object) => object.table));
+            // migrate them in the log's scope
+            const scope = await this.database.log.scope();
+            const tables = stored.map((object) => object.table);
+            await this.database.migrate(tables, { scope });
+
+            // feed their changes and greet the other instances
             this.feed.declare(added.map((object) => object.table));
             this.#send({ kind: "hello" });
         });
