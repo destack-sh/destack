@@ -40,8 +40,8 @@ test("describe the trigger", () => {
     trigger.focus();
     flush();
     expect(markup(container)).toBe(
-        '<button data-variant="default" data-size="default" data-slot="tooltip-trigger" type="button" aria-label="Archive" data-anchor-name="--id-1" data-popup-open="" aria-describedby="id-1">A</button>' +
-            '<div data-position-anchor="--id-1" data-slot="tooltip-content" id="id-1" popover="hint" role="tooltip" data-open="" data-instant="" data-side="top" data-align="center" data-popover-open="tooltip-trigger">Archive note</div>',
+        '<button data-variant="default" data-size="default" data-slot="tooltip-trigger" type="button" aria-label="Archive" data-popup-open="" aria-describedby="id-1" data-anchor-name="--id-1">A</button>' +
+            '<div data-slot="tooltip-content" id="id-1" popover="hint" role="tooltip" data-open="" data-instant="" data-side="top" data-align="center" data-position-anchor="--id-1" data-popover-open="tooltip-trigger">Archive note</div>',
     );
 });
 

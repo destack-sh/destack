@@ -6051,6 +6051,11 @@
             "locations": ["src/value-field/color.tsx"],
             "translation": "Couleur {$p0}"
         },
+        "354w5xt5wscvf": {
+            "source": "A five-digit code clicked on its active slot while typing, keeping the focus.",
+            "locations": ["src/otp-field/otp-field.browser.scenario.tsx"],
+            "translation": "Un code à cinq chiffres, cliqué sur sa case active pendant la saisie, garde le focus."
+        },
         "356ueqkap8ohk": {
             "source": "Removed",
             "context": "option",
@@ -6141,6 +6146,11 @@
             "source": "Games and media",
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Jeux et médias"
+        },
+        "36a0dhpb6e27o": {
+            "source": "A popover the browser opens, beside its trigger from its first frame.",
+            "locations": ["src/popover/popover.browser.scenario.tsx"],
+            "translation": "Un popover que le navigateur ouvre, à côté de son déclencheur dès sa première image."
         },
         "36cs6ja3jkhk7": {
             "source": "Ordering",
@@ -8850,6 +8860,11 @@
             "context": "label",
             "locations": ["src/object-verification/object-verification.tsx"],
             "translation": "Vérifié"
+        },
+        "d2g2tvd9hopf": {
+            "source": "Two hundred note chips on one page, none anchored while closed.",
+            "locations": ["src/object-chip/object-chip.browser.scenario.tsx"],
+            "translation": "Deux cents puces de notes sur une page, aucune ancrée tant qu'elles sont fermées."
         },
         "dazx0c779zi7": {
             "source": "Days",

@@ -231,12 +231,6 @@ const ANCHOR_ATTRIBUTE = "data-anchor-name";
 /** The attribute that names an overlay's anchor, which a rule turns into its position anchor. */
 const ANCHORED_ATTRIBUTE = "data-position-anchor";
 
-/** The attribute that marks the rule of an anchor's name. */
-const RULE_ATTRIBUTE = "data-anchor-rule";
-
-/** The attribute that counts the overlays sharing an anchor's rule. */
-const USES_ATTRIBUTE = "data-anchor-uses";
-
 /** A box in the viewport an overlay is placed beside, such as a text selection's. */
 export type AnchorBox = Pick<DOMRectReadOnly, "x" | "y" | "width" | "height">;
 
@@ -292,7 +286,7 @@ export const Position = {
         };
     },
 
-    /** Attach an overlay to its anchor by the overlay's id, where the browser anchors overlays. */
+    /** Attach a shown overlay to its anchor by its id, where the browser anchors overlays. */
     attach(content: HTMLElement, anchor: HTMLElement, id: string): () => void {
         // leave placement to script where the browser lacks CSS anchor positioning
         if (typeof CSS === "undefined" || !CSS.supports(ANCHOR_PROPERTY, ANCHOR_AREA)) {
@@ -304,10 +298,13 @@ export const Position = {
         anchor.setAttribute(ANCHOR_ATTRIBUTE, name);
         content.setAttribute(ANCHORED_ATTRIBUTE, name);
 
-        // join them by one rule per anchor in the page, counting the overlays that share it
-        const selector = `style[${RULE_ATTRIBUTE}="${name}"]`;
-        const rule = document.head.querySelector<HTMLStyleElement>(selector) ?? ruleOf(name);
-        rule.setAttribute(USES_ATTRIBUTE, String(usesOf(rule) + 1));
+        // join them by a sheet of the overlay's own, each overlay sharing the anchor adding its own
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(
+            `[${ANCHOR_ATTRIBUTE}="${name}"] { anchor-name: ${name}; } [${ANCHORED_ATTRIBUTE}="${name}"] { position-anchor: ${name}; }`,
+        );
+        const document = content.ownerDocument;
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
         let isAttached = true;
 
         return () => {
@@ -317,14 +314,11 @@ export const Position = {
             }
             isAttached = false;
 
-            // drop the overlay, and the anchor's name and rule with its last overlay
+            // drop the overlay's sheet, the anchor keeping its name for the overlays sharing it
             content.removeAttribute(ANCHORED_ATTRIBUTE);
-            const uses = usesOf(rule) - 1;
-            rule.setAttribute(USES_ATTRIBUTE, String(uses));
-            if (uses === 0) {
-                rule.remove();
-                anchor.removeAttribute(ANCHOR_ATTRIBUTE);
-            }
+            document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
+                (each) => each !== sheet,
+            );
         };
     },
 
@@ -477,28 +471,6 @@ function physicalSide(side: string, isRightToLeft: boolean): PhysicalSide {
 /** Keep a coordinate between the smallest and the largest one that fit. */
 function clamp(value: number, smallest: number, largest: number): number {
     return Math.max(smallest, Math.min(value, largest));
-}
-
-/** Add the rule that turns an anchor's name into its anchor name and its overlays' anchor. */
-function ruleOf(name: string): HTMLStyleElement {
-    // mark the rule by the name, no overlay sharing it yet
-    const rule = document.createElement("style");
-    rule.setAttribute(RULE_ATTRIBUTE, name);
-    rule.setAttribute(USES_ATTRIBUTE, "0");
-    rule.textContent = `[${ANCHOR_ATTRIBUTE}="${name}"] { anchor-name: ${name}; } [${ANCHORED_ATTRIBUTE}="${name}"] { position-anchor: ${name}; }`;
-    document.head.append(rule);
-
-    return rule;
-}
-
-/** Count the overlays sharing an anchor's rule. */
-function usesOf(rule: HTMLStyleElement): number {
-    const uses = rule.getAttribute(USES_ATTRIBUTE);
-    if (uses === null) {
-        throw new TypeError("anchor rule is invalid: counts no overlays");
-    }
-
-    return Number(uses);
 }
 
 /** Place an overlay after a point and below it, else before and above it, inside the viewport. */

@@ -6051,6 +6051,11 @@
             "locations": ["src/value-field/color.tsx"],
             "translation": "Kleur {$p0}"
         },
+        "354w5xt5wscvf": {
+            "source": "A five-digit code clicked on its active slot while typing, keeping the focus.",
+            "locations": ["src/otp-field/otp-field.browser.scenario.tsx"],
+            "translation": "Een vijfcijferige code, tijdens het typen op het actieve vak geklikt, houdt de focus."
+        },
         "356ueqkap8ohk": {
             "source": "Removed",
             "context": "option",
@@ -6141,6 +6146,11 @@
             "source": "Games and media",
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Spellen en media"
+        },
+        "36a0dhpb6e27o": {
+            "source": "A popover the browser opens, beside its trigger from its first frame.",
+            "locations": ["src/popover/popover.browser.scenario.tsx"],
+            "translation": "Een popover die de browser opent, vanaf het eerste frame naast de trigger."
         },
         "36cs6ja3jkhk7": {
             "source": "Ordering",
@@ -8850,6 +8860,11 @@
             "context": "label",
             "locations": ["src/object-verification/object-verification.tsx"],
             "translation": "Geverifieerd"
+        },
+        "d2g2tvd9hopf": {
+            "source": "Two hundred note chips on one page, none anchored while closed.",
+            "locations": ["src/object-chip/object-chip.browser.scenario.tsx"],
+            "translation": "Tweehonderd notitiechips op één pagina, geen enkele verankerd zolang ze gesloten zijn."
         },
         "dazx0c779zi7": {
             "source": "Days",
