@@ -1,10 +1,11 @@
 import { testSimulation, TEST_START } from "@destack/test/world";
 import { expect, refusal, test, onTestFinished } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
+import { TelemetryScope } from "@destack/telemetry";
 import { TestDatabase } from "@destack/db/test";
 import type { FamilyError } from "@destack/error";
 import { defineTable, eq, Table, text, integer, defineDatabase, asc, type Row } from "@destack/db";
-import { type DatabaseConnection, Transaction } from "@destack/db/database";
+import { type DatabaseConnection, type Snapshot, Transaction } from "@destack/db/database";
 import { nth, Identifier, present, schema } from "@destack/schema";
 import { type ObjectReference, Scope, type Subject } from "@destack/sync";
 import {
@@ -28,6 +29,7 @@ import {
     LinkSecret,
     Invitation,
     Relationship,
+    Manager,
     resource,
     TableMapping,
     Authorization,
@@ -939,6 +941,52 @@ databaseTest(
         expect(many).toEqual(few);
     },
 );
+
+databaseTest("count each resolution as kept, missed or unkept by reason", async ({ fixture }) => {
+    const { database, authorizer, bob, simulation } = fixture;
+    const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
+    const insert = async (transaction: Transaction, id: string) =>
+        await transaction.write({
+            table: accessRelationship,
+            before: null,
+            after: Table.complete(accessRelationship, {
+                ...Relationship.encode({
+                    id: Identifier.create("relationship", fixture.environment),
+                    object: node.reference("personal", id),
+                    relation: "editor",
+                    subject: userSubject(`${id}-stranger`),
+                    createdAt: bob.now,
+                    expiresAt: null,
+                }),
+                ...Manager.values(null),
+            }),
+        });
+    const resolve = async (snapshot: Snapshot) =>
+        await scope.span("test.resolve", {}, async () => {
+            await authorizer.resolve(snapshot, "personal", bob);
+        });
+
+    // resolve twice, then once after a commit and once in a transaction that wrote a relationship
+    await resolve(database.snapshot());
+    await resolve(database.snapshot());
+    await database.commit(async (transaction) => await insert(transaction, "a"));
+    await resolve(database.snapshot());
+    await database.commit(async (transaction) => {
+        await insert(transaction, "b");
+        await resolve(transaction.view());
+    });
+
+    // keep the first, bind it again, renew it after the commit, and leave the written one unkept
+    const counted = simulation.telemetry.spans
+        .filter((span) => span.name === "test.resolve")
+        .map((span) => span.attributes["destack.access.resolutions"]);
+    expect(counted).toEqual([
+        "1 missed absent",
+        "1 kept",
+        "1 missed committed destack__access__relationship",
+        "1 missed written destack__access__relationship, 1 unkept written destack__access__relationship",
+    ]);
+});
 
 test("resolve policies by prefix", async () => {
     // read the cell and entity policies by identifiers of theirs

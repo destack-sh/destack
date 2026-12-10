@@ -35,7 +35,7 @@ import type { Decision, Explanation } from "./decision.ts";
 import { Reader, Tree, type Tuple } from "./tuple.ts";
 import { Lookup } from "./lookup.ts";
 import { TableMapping } from "./mapping.ts";
-import type { Environment } from "@destack/environment";
+import { type Environment, SpanPath } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import type { RowAccess } from "./schema.ts";
 import { ScopeChain } from "./chain.ts";
@@ -44,6 +44,9 @@ import { AccessSchema } from "./schema.ts";
 
 /** The resolved accesses kept per database: a few per active caller and scope, about 1 KB each. */
 const KEPT_ACCESSES = 4096;
+
+/** The span attribute counting resolutions by outcome: kept, missed or unkept, with the reason. */
+const RESOLUTIONS = "destack.access.resolutions";
 
 /** A resolved access kept for later calls, current while its tables stay at their versions. */
 interface KeptAccess {
@@ -330,7 +333,11 @@ export class Authorizer {
         commits.listen();
 
         // resolve at a position, or while the watch misses commits, every time
+        const counted = database.state.environment.telemetry.context.active();
         if (snapshot.position !== undefined || !commits.isComplete) {
+            const reason = snapshot.position === undefined ? "watching" : "positioned";
+            SpanPath.count(counted, RESOLUTIONS, `missed ${reason}`);
+
             return Access.resolve(snapshot, scope, context, this, options);
         }
 
@@ -338,22 +345,18 @@ export class Authorizer {
         const kept = this.#kept(database.state);
         const key = this.#keyOf(scope, context, links, assumed);
         const known = kept.get(key);
-        const isCurrent =
-            known !== undefined &&
-            Number.isFinite(context.now) &&
-            (known.until === undefined || context.now < known.until) &&
-            zip(commits.versions(known.tables), known.versions).every(
-                ([version, read]) => version === read,
-            ) &&
-            !(await snapshot.isWritten(new Set(known.tables)));
-        if (known !== undefined && isCurrent) {
+        const missed =
+            known === undefined ? "absent" : await Authorizer.#stale(known, snapshot, context);
+        if (known !== undefined && missed === undefined) {
             // require the chain's access replicas live on the clock, then add the reads
+            SpanPath.count(counted, RESOLUTIONS, "kept");
             const chain = known.access.scopes.map((link) => link.id);
             await this.requireLive(database, chain, context.subject, signal);
             snapshot.reads?.add(known.reads);
 
             return known.access.at(context);
         }
+        SpanPath.count(counted, RESOLUTIONS, `missed ${missed}`);
 
         // resolve recording its tables and reads, adding the reads to the snapshot's
         const tables = new Set<string>();
@@ -370,11 +373,15 @@ export class Authorizer {
 
         // keep it once no commit came meanwhile and the snapshot wrote none of its tables
         const read = [...tables];
-        if (
-            generation === commits.generation &&
-            read.every((table) => commits.isVersioned(table)) &&
-            !(await snapshot.isWritten(tables))
-        ) {
+        const unkept =
+            generation !== commits.generation
+                ? "committed"
+                : !read.every((table) => commits.isVersioned(table))
+                  ? "unversioned"
+                  : await Authorizer.#firstWritten(snapshot, tables).then((written) =>
+                        written === undefined ? undefined : `written ${written}`,
+                    );
+        if (unkept === undefined) {
             kept.delete(key);
             kept.set(key, {
                 access,
@@ -390,8 +397,62 @@ export class Authorizer {
                 kept.delete(oldest);
             }
         }
+        // count why it stays unkept
+        else {
+            SpanPath.count(counted, RESOLUTIONS, `unkept ${unkept}`);
+        }
 
         return access;
+    }
+
+    /** Read why a kept access is stale, with the table that changed, none while current. */
+    static async #stale(
+        known: KeptAccess,
+        snapshot: Snapshot,
+        context: AccessContext,
+    ): Promise<string | undefined> {
+        // read its expiry and the first of its tables a commit changed
+        const { commits } = snapshot.database.state;
+        const isExpired =
+            !Number.isFinite(context.now) ||
+            (known.until !== undefined && context.now >= known.until);
+        const committed = zip(
+            known.tables,
+            zip(commits.versions(known.tables), known.versions),
+        ).find(([, [version, read]]) => version !== read);
+
+        // the time passed its expiry
+        if (isExpired) {
+            return "expired";
+        }
+        // a commit changed one of its tables
+        else if (committed !== undefined) {
+            return `committed ${committed[0]}`;
+        }
+
+        // the snapshot wrote one of its tables, or none
+        const written = await Authorizer.#firstWritten(snapshot, known.tables);
+
+        return written === undefined ? undefined : `written ${written}`;
+    }
+
+    /** Find the first of some tables the snapshot wrote, by SQL name. */
+    static async #firstWritten(
+        snapshot: Snapshot,
+        tables: Iterable<string>,
+    ): Promise<string | undefined> {
+        // check all at once, then find the one only when written
+        const named = new Set(tables);
+        if (!(await snapshot.isWritten(named))) {
+            return undefined;
+        }
+        for (const table of named) {
+            if (await snapshot.isWritten(new Set([table]))) {
+                return table;
+            }
+        }
+
+        return undefined;
     }
 
     /** Key a resolution by its inputs apart from time, each list of the caller written once. */
