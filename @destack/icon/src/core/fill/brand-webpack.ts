@@ -1,0 +1,8 @@
+import type { IconDrawing } from "../../icon/icon.ts";
+
+/** The SVG body of the filled brand-webpack core icon. */
+const icon = {
+    body: '<path vector-effect="non-scaling-stroke" d="M20.5 17.41L12.36 22L12.36 18.43L17.43 15.65L20.5 17.41L20.5 17.41ZM21.06 16.91L21.06 7.32L18.08 9.04L18.08 15.2L21.06 16.91ZM3.5 17.41L11.64 22L11.64 18.43L6.57 15.65L3.5 17.41L3.5 17.41ZM2.94 16.91L2.94 7.32L5.92 9.04L5.92 15.2L2.94 16.91ZM3.29 6.7L11.64 2L11.64 5.45L6.29 8.38L6.25 8.41L3.29 6.7ZM20.71 6.7L12.36 2L12.36 5.45L17.71 8.38L17.75 8.41L20.71 6.7L20.71 6.7ZM11.64 17.62L6.64 14.88L6.64 9.45L11.64 12.33L11.64 17.62L11.64 17.62ZM12.36 17.62L17.36 14.88L17.36 9.45L12.36 12.33L12.36 17.62ZM6.98 8.82L12 6.07L17.02 8.82L12 11.71L6.98 8.82Z" fill="currentColor" stroke="none"/>',
+} satisfies IconDrawing;
+
+export default icon;

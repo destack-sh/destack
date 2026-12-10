@@ -13,6 +13,9 @@ const POINT = 4;
 /** The stroke width of the gap around a shape apart: a 1.5 edge plus a 1.5 gap each side. */
 const GAP_WIDTH = 4.5;
 
+/** The side of the square a vendored mark fills: the 24 grid less 2 units of padding each side. */
+const MARK_SIDE = 20;
+
 /** The tokens of path data: commands and numbers, arc flags possibly glued to their neighbours. */
 const TOKEN = /[MmLlHhVvCcSsQqTtAaZz]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/gu;
 
@@ -499,6 +502,53 @@ export class Figure {
         const others = this.shapes.filter((shape) => shape.fill === "stroke");
 
         return masked + apart + others.map((shape) => elementOf(shape, false)).join("");
+    }
+
+    /** Read a vendored solid mark, such as a brand's, fitted and centered inside the padding. */
+    static mark(source: string): string {
+        // refuse any shape but paths, which every vendored mark draws with
+        const elements = [
+            ...source.matchAll(/<(path|circle|ellipse|rect|line|polyline|polygon|g)\b[^>]*>/gu),
+        ];
+        const other = elements.find(([, element]) => element !== "path");
+        if (other !== undefined) {
+            throw new TypeError(`vendored mark must draw only paths, not '${String(other[1])}'`);
+        }
+
+        // read the paths and the box around them all
+        const isOdd = source.includes('fill-rule="evenodd"');
+        const paths = elements.map(([element]) => {
+            const data = / d="([^"]*)"/u.exec(element)?.[1];
+            if (data === undefined) {
+                throw new TypeError("vendored mark path must have data");
+            }
+
+            return Path.parse(data);
+        });
+        const boxes = paths.map((path) => path.bounds());
+        const left = Math.min(...boxes.map((box) => box[0]));
+        const top = Math.min(...boxes.map((box) => box[1]));
+        const right = Math.max(...boxes.map((box) => box[2]));
+        const bottom = Math.max(...boxes.map((box) => box[3]));
+
+        // scale the longer side to the square's and center the mark on the grid
+        const scale = MARK_SIDE / Math.max(right - left, bottom - top);
+        const matrix: Matrix = [
+            scale,
+            0,
+            0,
+            scale,
+            12 - ((left + right) / 2) * scale,
+            12 - ((top + bottom) / 2) * scale,
+        ];
+        const rule = isOdd ? ' fill-rule="evenodd"' : "";
+
+        return paths
+            .map(
+                (path) =>
+                    `<path d="${path.transform(matrix).toString()}" fill="currentColor" stroke="none"${rule}/>`,
+            )
+            .join("");
     }
 
     /** Write a mask over the 24 grid that hides what its black shapes cover. */

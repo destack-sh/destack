@@ -47,6 +47,18 @@ async function generate(tier: keyof typeof TIERS, files: FileSystem): Promise<re
         );
     }
 
+    // read each vendored brand mark, the filled version of its brand icon
+    const marks = new Map<string, string>();
+    const vendored = join(SOURCE, tier, "vendor", "brand");
+    if (await files.exists(vendored)) {
+        for (const entry of await files.readDirectory(vendored)) {
+            if (entry.name.endsWith(".svg")) {
+                const name = `brand-${entry.name.slice(0, -".svg".length)}`;
+                marks.set(name, Figure.mark(await files.readTextFile(join(vendored, entry.name))));
+            }
+        }
+    }
+
     // resolve each icon to its source, else to its rule applied to the icons it builds on
     const rules: ReadonlyMap<string, Rule> = tier === "core" ? RULES : new Map<string, Rule>();
     const resolve = (name: string): string => {
@@ -57,14 +69,33 @@ async function generate(tier: keyof typeof TIERS, files: FileSystem): Promise<re
 
         return body;
     };
+    // resolve each icon's filled version, where it has one
     const fill = (name: string): string | undefined => {
+        // look up the icon's source, mark and mask
         const source = bodies.get(name);
+        const mark = marks.get(name);
         const mask = `cut-${name}`;
 
-        return source === undefined
-            ? rules.get(name)?.fill(fill, resolve, mask)
-            : Figure.read(source).filled(mask);
+        // take a vendored mark, else derive the filled version from the source or the rule
+        if (mark !== undefined) {
+            return mark;
+        } else if (source === undefined) {
+            return rules.get(name)?.fill(fill, resolve, mask);
+        } else {
+            return Figure.read(source).filled(mask);
+        }
     };
+
+    // refuse a mark without an outline, or beside a filled body of the outline's own
+    for (const name of marks.keys()) {
+        const source = bodies.get(name);
+        if (source === undefined) {
+            throw new TypeError(`brand mark '${name}' has no outline source`);
+        }
+        if (Figure.read(source).filled(name) !== undefined) {
+            throw new TypeError(`icon '${name}' has both a vendored mark and a filled body`);
+        }
+    }
     for (const name of rules.keys()) {
         if (bodies.has(name)) {
             throw new TypeError(`icon '${name}' has both a source and a rule`);

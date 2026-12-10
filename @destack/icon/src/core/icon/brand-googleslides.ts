@@ -1,0 +1,8 @@
+import type { IconDrawing } from "../../icon/icon.ts";
+
+/** The SVG body of the brand-googleslides core icon. */
+const icon = {
+    body: '<g transform="matrix(0.708 0 0 0.708 3.5 3.5)"><path vector-effect="non-scaling-stroke" d="M16.09 15.27L7.91 15.27L7.91 10.64L16.09 10.64L16.09 15.27ZM17.82 6.75L20.73 6.75L20.73 22.36C20.73 23.27 20 24 19.09 24L4.91 24A1.64 1.64 0 0 1 3.27 22.36L3.27 1.64C3.27 0.73 4.01 0 4.91 0L13.98 0L13.98 6.75L17.82 6.75ZM17.46 9.27L6.55 9.27L6.55 16.64L17.45 16.64L17.45 9.27L17.46 9.27ZM14.73 3.29L14.73 6L20.73 6L14.73 0L14.73 3.29L14.73 3.29Z"/></g>',
+} satisfies IconDrawing;
+
+export default icon;

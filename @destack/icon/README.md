@@ -5,11 +5,12 @@ Draw interface icons and app icons.
 ## Overview
 
 `@destack/icon` is an icon set with Lucide's names, drawn in one style.
-Most icons also come filled, and each app has its own icon.
+Most icons also come filled, brands come with their own marks and colors, and each app has its own icon.
 
 1. **Drawings**: import an icon's `IconDrawing` from `core`, `fill` or `app`.
 2. **Names**: store an icon by its name, and check it with `IconName`.
-3. **Declared icons**: declare your package's own icon with `defineIcon`.
+3. **Brand icons**: draw a brand's mark, in its official color if you like.
+4. **Declared icons**: declare your package's own icon with `defineIcon`.
 
 For example, this is how you draw a bell that fills when it is on.
 
@@ -48,6 +49,18 @@ export const result = IconName.safeParse("book-closed-shut");
 
 // find the icons for money
 export const money = ICONS.filter((icon) => icon.categories.includes("finance"));
+```
+
+### Brand icons
+
+A brand icon is a core icon with Simple Icons' name, such as `brand-github`, and its filled version is the brand's own mark.
+`BRAND_COLORS` gives each brand its official color, which you set as the text color around the icon.
+
+```ts
+import { BRAND_COLORS } from "@destack/icon/icons";
+
+// draw the sign-in mark in the brand's color
+export const color = BRAND_COLORS["brand-github"];
 ```
 
 ### Declared icons
@@ -99,6 +112,15 @@ Arrows and other icons without a body have no filled version.
 | `data-fill="apart"` | fill this shape, with a gap    |
 | `data-fill="cut"`   | cut this shape out of the fill |
 
+### Drawing brand icons
+
+Draw a brand's outline from its own mark, and keep the mark itself as the filled version.
+
+1. Start from the mark's outline in an open set, such as Tabler's, where one exists.
+2. Reduce a dense mark to a few single lines.
+3. Draw a wordmark-only brand as its letter in a rounded tile.
+4. Keep the mark unchanged, apart from fitting it inside the padding.
+
 ### Drawing app icons
 
 Draw an app icon with more character than a core icon.
@@ -113,14 +135,15 @@ Draw an app icon with more character than a core icon.
 Draw new icons as SVG files, and write variants as rules on their base icon.
 A fix to a base icon then fixes its variants too.
 
-| Icon     | File                          | Example                   |
-| -------- | ----------------------------- | ------------------------- |
-| icon     | `src/core/drawing/<name>.svg` | `bell.svg`                |
-| variant  | `src/core/rule/rule.ts`       | `bell-off`                |
-| category | `src/core/catalog/catalog.ts` | `bell` in `notifications` |
-| app icon | `src/app/drawing/<name>.svg`  | `calendar.svg`            |
+| Icon     | File                                                                                                 | Example                   |
+| -------- | ---------------------------------------------------------------------------------------------------- | ------------------------- |
+| icon     | `src/core/drawing/<name>.svg`                                                                        | `bell.svg`                |
+| variant  | `src/core/rule/rule.ts`                                                                              | `bell-off`                |
+| category | `src/core/catalog/catalog.ts`                                                                        | `bell` in `notifications` |
+| brand    | `src/core/drawing/brand-<name>.svg`, `src/core/vendor/brand/<name>.svg`, `src/core/catalog/brand.ts` | `brand-github`            |
+| app icon | `src/app/drawing/<name>.svg`                                                                         | `calendar.svg`            |
 
-Add variants for things people act on, such as users and files.
+Add variants for things people act on, and keep each vendored mark's license beside it.
 Then generate the modules and run the tests.
 
 ```sh

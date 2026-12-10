@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <g transform="matrix(0.944 0 0 0.944 0.667 0.667)">
+        <path d="M9.5 9L12.5 9"/>
+        <path d="M4 9L6.5 9"/>
+        <path d="M11 9L14 20L18 11"/>
+        <path d="M5.5 9L9 20L12 13"/>
+        <path d="M18 11C18.18 10.47 19 9.64 19 8.5C19 6.72 18.22 6 17.13 6C16.23 6 16 6.81 16 7.43C16 9.26 18 9.49 18 11"/>
+        <path d="M3 12A9 9 0 1 0 21 12A9 9 0 1 0 3 12"/>
+    </g>
+</svg>
