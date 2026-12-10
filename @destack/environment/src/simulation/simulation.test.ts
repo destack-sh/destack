@@ -1653,6 +1653,27 @@ test("complete operations in order", async () => {
     });
 });
 
+test("complete a settled short operation a later one waits on", async () => {
+    // begin a short operation, then one the host settles only once the world saw the first complete
+    await using simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: START });
+    const { scheduler } = simulation;
+    const released = Promise.withResolvers<void>();
+    const first = scheduler.run(async () => "first");
+    const second = scheduler.run(async () => {
+        await released.promise;
+
+        return "second";
+    });
+    const completed = first.then((value) => {
+        released.resolve();
+
+        return value;
+    });
+
+    // complete both, the first before the second settles, as a lock held until a commit does
+    expect(await simulation.wait(Promise.all([completed, second]))).toEqual(["first", "second"]);
+});
+
 test("complete long operations one per idle in begin order", async () => {
     // begin two long operations, then settle them on the host in reverse
     await using simulation = new Simulation({
