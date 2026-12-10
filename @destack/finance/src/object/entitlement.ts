@@ -93,7 +93,7 @@ export class Entitlement {
     static perSpace(): RowShape {
         return Shape.per(space, {
             reads: [Scope.table, replica],
-            parameters: async (view) => await Space.listServed(view),
+            parameters: async (view) => await Space.primary.read(view),
             where: (served) => ({ id: { in: served } }),
             shape: async (row) => {
                 // follow the plan of the space's account
