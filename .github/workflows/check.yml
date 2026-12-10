@@ -139,22 +139,21 @@ jobs:
               run: |
                   packages="$(jq --raw-output '[.[].package] | sort | join(" ")' <<< "$WORK" | sha256sum | cut -c1-16)"
                   echo "packages=$packages" >> "$GITHUB_OUTPUT"
-                  # refresh each package set's cache weekly, one entry per set, as the builds are content-addressed
-                  echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
-            - name: Restore the test builds and templates
+            - name: Restore the test builds, templates, images and module cache
               id: restore
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
-                  # the bounded, content-addressed parts: builds by digest, templates by their inputs
+                  # the content-addressed caches: the whole build store, as it lays out its own versions, templates and images by their inputs, transformed modules by source
                   path: |
-                      ~/.cache/destack/test/store.db*
-                      ~/.cache/destack/test/files
-                      ~/.cache/destack/test/layered
+                      ~/.cache/destack/builds
                       ~/.cache/destack/templates
-                  key: destack-test-records-3-${{ runner.os }}-${{ steps.cache.outputs.packages }}-${{ steps.cache.outputs.week }}
+                      ~/.cache/destack/images
+                      node_modules/.vitest-cache
+                  # restore the newest entry of the package set, else of any set, as each entry is named after its content
+                  key: destack-test-records-5-${{ runner.os }}-${{ steps.cache.outputs.packages }}-
                   restore-keys: |
-                      destack-test-records-3-${{ runner.os }}-${{ steps.cache.outputs.packages }}-
-                      destack-test-records-3-${{ runner.os }}-
+                      destack-test-records-5-${{ runner.os }}-${{ steps.cache.outputs.packages }}-
+                      destack-test-records-5-${{ runner.os }}-
             - name: Run the checks
               env:
                   WORK: ${{ toJSON(matrix.work) }}
@@ -192,17 +191,37 @@ jobs:
                   include-hidden-files: true
                   if-no-files-found: ignore
                   retention-days: 7
-            - name: Save the test builds and templates
-              # save a runner's builds once a week under its packages, so the next run of them starts warm
-              if: steps.restore.outputs.cache-hit != 'true'
+            - name: Name the cache after its content
+              id: content
+              env:
+                  PACKAGES: ${{ steps.cache.outputs.packages }}
+              run: |
+                  # take the cached directories the checks wrote, as a runner writes no templates or builds for some packages
+                  directories=()
+                  for directory in ~/.cache/destack/builds/*/files ~/.cache/destack/templates ~/.cache/destack/images node_modules/.vitest-cache; do
+                      if [ -d "$directory" ]; then
+                          directories+=("$directory")
+                      fi
+                  done
+                  if [ "${#directories[@]}" -eq 0 ]; then
+                      echo "::error::the checks wrote no cached directories"
+                      exit 1
+                  fi
+
+                  # digest the names of their files, which are content-addressed
+                  digest="$(find "${directories[@]}" -type f | sort | sha256sum | cut -c1-16)"
+                  echo "key=destack-test-records-5-${RUNNER_OS}-${PACKAGES}-${digest}" >> "$GITHUB_OUTPUT"
+            - name: Save the test builds, templates, images and module cache
+              # save once the content changed, so the next run of these packages starts warm
+              if: steps.content.outputs.key != steps.restore.outputs.cache-matched-key
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: |
-                      ~/.cache/destack/test/store.db*
-                      ~/.cache/destack/test/files
-                      ~/.cache/destack/test/layered
+                      ~/.cache/destack/builds
                       ~/.cache/destack/templates
-                  key: destack-test-records-3-${{ runner.os }}-${{ steps.cache.outputs.packages }}-${{ steps.cache.outputs.week }}
+                      ~/.cache/destack/images
+                      node_modules/.vitest-cache
+                  key: ${{ steps.content.outputs.key }}
 
     macos:
         name: Test updates on macOS
