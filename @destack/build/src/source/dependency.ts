@@ -2,7 +2,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { type FileSystem, FileSystemError } from "@destack/environment";
 import { BuildError } from "../error/index.ts";
 import { DependencyName, NpmRelease, PackageJson } from "@destack/package";
-import { BunLockfile, type LockedPackage } from "@destack/check/bun";
+import { BunLockfile, type LockedRelease } from "@destack/check/bun";
 import type { PackageLocation, Resolver } from "@destack/package/resolver";
 import { schema } from "@destack/schema";
 
@@ -101,11 +101,8 @@ export async function readDependencies(
 export function readLockedReleases(lockfile: BunLockfile): Record<string, NpmRelease> {
     // combine registry locations with locked release integrity
     const releases: Record<string, NpmRelease> = {};
-    for (const [id, entry] of Object.entries(requireLockfileVersion(lockfile).packages)) {
+    for (const [id, entry] of requireLockfileVersion(lockfile).releases()) {
         const release = readLockedRelease(id, entry);
-        if (release === undefined) {
-            continue;
-        }
         const key = `${release.package.name}@${release.package.version}`;
         const existing = releases[key];
         if (existing && JSON.stringify(existing) !== JSON.stringify(release)) {
@@ -120,17 +117,14 @@ export function readLockedReleases(lockfile: BunLockfile): Record<string, NpmRel
     return releases;
 }
 
-/** Read a locked registry release, absent for a workspace package. */
-function readLockedRelease(id: string, entry: LockedPackage): NpmRelease | undefined {
-    // identify the release, leaving workspace packages to their sources
+/** Read a locked registry release. */
+function readLockedRelease(id: string, entry: LockedRelease): NpmRelease {
+    // identify the release
     const [release, location, , integrity] = entry;
     const separator = release.indexOf("@", 1);
     const name = release.slice(0, separator);
     const version = release.slice(separator + 1);
-    if (version.startsWith("workspace:")) {
-        return undefined;
-    }
-    if (separator < 1 || integrity === undefined || integrity === "") {
+    if (separator < 1 || integrity === "") {
         throw BuildError.of(
             "LOCKFILE_INVALID",
             `locked dependency '${id}' is invalid: not supported`,
@@ -140,7 +134,7 @@ function readLockedRelease(id: string, entry: LockedPackage): NpmRelease | undef
     // read the registry from the full tarball URL that Bun stores for other registries
     const suffix = `/${name}/-/`;
     let registry = "https://registry.npmjs.org/";
-    if (location !== undefined && location !== "") {
+    if (location !== "") {
         const position = location.indexOf(suffix);
         if (position < 0) {
             throw BuildError.of(

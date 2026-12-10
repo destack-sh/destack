@@ -482,12 +482,13 @@ export class Workspace {
 
     /** Report whether a lock pins a Destack scope's package outside a universe's npm address. */
     static #isForeign(lockfile: BunLockfile, url: string, scopes: readonly string[]): boolean {
-        return Object.entries(lockfile.packages).some(
-            ([, [release, address]]) =>
-                scopes.some((scope) => release.startsWith(`${scope}/`)) &&
-                address !== undefined &&
-                !address.startsWith(url),
-        );
+        return lockfile
+            .releases()
+            .some(
+                ([, [release, address]]) =>
+                    scopes.some((scope) => release.startsWith(`${scope}/`)) &&
+                    !address.startsWith(url),
+            );
     }
 
     /** Read the names each member of a locked workspace declares, less the members themselves. */
