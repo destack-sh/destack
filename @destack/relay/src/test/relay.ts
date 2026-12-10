@@ -182,7 +182,7 @@ export class TestRelay implements AsyncDisposable {
         // read the universe's head and the root's replicas of the universe
         const position = await this.#universe.storage.database.log.position();
         const root = await this.memory();
-        const replicas = await new ReplicaSet(root).including(Scope.universe.id);
+        const replicas = await new ReplicaSet(root).including([Scope.universe.id]);
 
         return await new ReplicaSet(root).isAt(replicas, position);
     }
