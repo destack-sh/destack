@@ -1,4 +1,4 @@
-import { ObjectType } from "@destack/object";
+import { ObjectType, relationship } from "@destack/object";
 import { Digest, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { account, space, user } from "@destack/account/object";
@@ -14,7 +14,7 @@ export const DeviceRole = Object.assign(schema.enum(DEVICE_ROLES), {
         return DEVICE_ROLES.filter((role) => role !== "user" || device !== undefined);
     },
 
-    /** List the object types some parts open among some types, keyed by type. */
+    /** List the object types some parts open among some types, keyed by type, relationships too. */
     objects(
         objects: readonly ObjectType[],
         roles: readonly (typeof DEVICE_ROLES)[number][],
@@ -24,11 +24,14 @@ export const DeviceRole = Object.assign(schema.enum(DEVICE_ROLES), {
                 Object.entries(
                     role === "user"
                         ? ObjectType.keyed([setting, deviceSetting, user])
-                        : ObjectType.keyed(
-                              objects.filter((object) =>
-                                  object.livesInType(role === "account" ? account : space),
-                              ),
-                          ),
+                        : role === "account"
+                          ? ObjectType.keyed(
+                                objects.filter((object) => object.livesInType(account)),
+                            )
+                          : ObjectType.keyed([
+                                ...objects.filter((object) => object.livesInType(space)),
+                                relationship,
+                            ]),
                 ),
             ),
         );

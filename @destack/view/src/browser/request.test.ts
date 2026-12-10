@@ -19,18 +19,22 @@ const view = defineView(
     { package: notes },
 );
 
-test("store settings per person only", () => {
+test("store settings per person only, and each space's relationships", () => {
     // list the stored types without a device, then on the person's device
     const device = principal.device.reference(
         "universe",
         schema.identifier("device").parse("device-01996ab0-0000-7000-8000-0000000000f3"),
     );
 
-    // expect the person's settings, device settings and profile on their device alone
+    // expect the person's settings, device settings and profile on their device alone,
+    //  and the relationships whose people actions offer in every space
     expect({
         visitor: typeNames(DeviceRole.objects(view.objects, DeviceRole.played(undefined))),
         person: typeNames(DeviceRole.objects(view.objects, DeviceRole.played(device))),
-    }).toEqual({ visitor: [], person: ["setting", "device-setting", "user"] });
+    }).toEqual({
+        visitor: ["relationship"],
+        person: ["setting", "device-setting", "user", "relationship"],
+    });
 });
 
 /** Read the names of some stored object types. */
