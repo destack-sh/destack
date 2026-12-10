@@ -282,7 +282,13 @@ test("take late call steps", async () => {
     const titles = await fixture.served.database
         .select({ title: note.table.title })
         .from(note.table);
-    expect([run?.["state"], titles]).toEqual(["completed", [{ title: "late" }]]);
+
+    // read the steps' spans that ended in an error, as a sleep only pauses the run
+    const failed = fixture.simulation.telemetry.spans
+        .filter((span) => span.name.startsWith("destack.workflow.step."))
+        .filter((span) => span.attributes["error.type"] !== undefined)
+        .map((span) => span.name);
+    expect([run?.["state"], titles, failed]).toEqual(["completed", [{ title: "late" }], []]);
 });
 
 test("fail without consent", async () => {

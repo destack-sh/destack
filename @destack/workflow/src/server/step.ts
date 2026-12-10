@@ -108,26 +108,36 @@ export class Step<Waits extends ObjectType = ObjectType> {
             throw this.suspension;
         }
 
+        // run the step, answering a suspension apart, as it pauses the run and fails nothing
+        const ran = async (): Promise<{ readonly value: Result } | Suspension> => {
+            try {
+                return { value: await run() };
+            } catch (error) {
+                if (error instanceof Suspension) {
+                    return error;
+                }
+                throw error;
+            }
+        };
+
         // count the step by how it answers, replaying a recorded one without a span
         const isReplayed = Step.#completed(this.#recorded.get(name)) !== undefined;
         this.#steps.add(1, { "destack.workflow.step.answer": isReplayed ? "replayed" : "taken" });
-        const taken = isReplayed
-            ? run()
-            : this.#scope.span(
+        const answered = isReplayed
+            ? await ran()
+            : await this.#scope.span(
                   `destack.workflow.step.${verb}`,
                   { "destack.workflow.step.name": name },
-                  run,
+                  ran,
               );
 
-        // keep the suspension a step throws for the rest of the advance
-        try {
-            return await taken;
-        } catch (error) {
-            if (error instanceof Suspension) {
-                this.suspension = error;
-            }
-            throw error;
+        // keep the suspension a step answers for the rest of the advance
+        if (answered instanceof Suspension) {
+            this.suspension = answered;
+            throw answered;
         }
+
+        return answered.value;
     }
 
     /** Read the steps a run recorded. */
