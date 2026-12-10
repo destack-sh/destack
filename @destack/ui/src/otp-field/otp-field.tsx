@@ -72,6 +72,7 @@ const styles = style.create({
         justifyContent: "center",
         width: size[3],
         height: size[3],
+        pointerEvents: "none",
         borderColor: color.input,
         borderBlockWidth: stroke.border,
         borderInlineEndWidth: stroke.border,
