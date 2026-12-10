@@ -80,6 +80,8 @@ const ReleasedManifest = schema.looseObject({
 export interface PlatformBuildOptions {
     /** The version every release takes, dev for unreleased builds. */
     readonly version: string;
+    /** How the members build: in development, as a local universe runs them, or for release. */
+    readonly mode: BundleMode;
 }
 
 /** The first-party releases a universe's homes run and its forge publishes. */
@@ -137,9 +139,8 @@ export class PlatformBuild implements AsyncDisposable {
         const store = opened.use(await LocalBuildStore.open(join(root, RELEASES_DIRECTORY), host));
         await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
 
-        // build the members for release at a release version, else in development as source
-        const { version } = options;
-        const mode = Version.isRelease(version) ? "release" : "development";
+        // build the members in the mode asked
+        const { version, mode } = options;
 
         // read the workspace once at the release's version, and the packages of the services, the desktop and the template
         const workspace = await Workspace.open(root, compilers, { version });
