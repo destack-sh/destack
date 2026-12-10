@@ -9,7 +9,6 @@ import {
 } from "@destack/scenario";
 import { Clock } from "@destack/environment";
 import {
-    type SimulatedTelemetry,
     Simulation,
     SimulationGlobals,
     type SimulationImage,
@@ -96,14 +95,12 @@ const BUILD_GRACE_MILLISECONDS = 1_000;
 
 /** A driver taking an interaction's steps and reading its observations, after WebDriver. */
 export interface Driver<Step = unknown, Observation = unknown> extends AsyncDisposable {
-    /** The world's clock. */
-    readonly clock: Clock;
+    /** The simulation the world runs on: its clock, network and telemetry. */
+    readonly simulation: Simulation;
     /** Take one step until its work settles. */
     act(step: SetStep | Step): void | Promise<void>;
     /** Read one observation. */
     observe(observation: Observation): JsonValue | Promise<JsonValue>;
-    /** The world's telemetry. */
-    readonly telemetry: SimulatedTelemetry;
     /** Read the fingerprint of what the world did, equal across plays of one seed. */
     readonly fingerprint: () => number;
 }
@@ -251,12 +248,12 @@ export const Driver = {
         // read the host's clock and usage, and the world's statement count
         const { clock, process } = testHost();
         const { user, system } = process.usage();
-        const counts = await driver.telemetry.counts();
+        const counts = await driver.simulation.telemetry.counts();
 
         return {
             host: clock.now(),
             cpu: user + system,
-            world: driver.clock.now(),
+            world: driver.simulation.clock.now(),
             statements: counts[STATEMENTS] ?? 0,
         };
     },
@@ -328,7 +325,7 @@ export const Driver = {
         const resolved = resolve(scenario, tier);
         const when = resolved.when.slice(0, until);
         const then = until === undefined ? resolved.then : [];
-        const start = await Recording.read(driver.telemetry);
+        const start = await Recording.read(driver.simulation.telemetry);
         const failures: string[] = [];
         const measurements: Measurement[] = [];
         const fingerprints: number[] = [];
@@ -365,7 +362,7 @@ export const Driver = {
         }
 
         // check the end and the play's telemetry, then read the error records
-        const played = (await Recording.read(driver.telemetry)).since(start);
+        const played = (await Recording.read(driver.simulation.telemetry)).since(start);
         failures.push(
             ...(await observe(driver, then, "the end")),
             ...played.failures("the play", 1, then),
@@ -380,9 +377,11 @@ export const Driver = {
         const telemetry =
             tier === "bench"
                 ? [
-                      OtlpExport.traces(driver.telemetry.spans),
-                      OtlpExport.logs(driver.telemetry.logs),
-                      ...(await driver.telemetry.metrics()).map((each) => OtlpExport.metrics(each)),
+                      OtlpExport.traces(driver.simulation.telemetry.spans),
+                      OtlpExport.logs(driver.simulation.telemetry.logs),
+                      ...(await driver.simulation.telemetry.metrics()).map((each) =>
+                          OtlpExport.metrics(each),
+                      ),
                   ]
                 : [];
 
@@ -872,8 +871,8 @@ async function measure(
     }
     const before = {
         usage: usage(),
-        now: driver.clock.now(),
-        recorded: await Recording.read(driver.telemetry),
+        now: driver.simulation.clock.now(),
+        recorded: await Recording.read(driver.simulation.telemetry),
     };
     const host: number[] = [];
     const startedAt = testHost().clock.now();
@@ -888,8 +887,8 @@ async function measure(
     const profile = await profiler?.stop();
     const after = {
         usage: usage(),
-        now: driver.clock.now(),
-        recorded: await Recording.read(driver.telemetry),
+        now: driver.simulation.clock.now(),
+        recorded: await Recording.read(driver.simulation.telemetry),
     };
 
     // check metric growth only on the bench, in a seeded world

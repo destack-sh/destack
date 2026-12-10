@@ -1,10 +1,6 @@
 import { t } from "@destack/locale";
 import { defineInteraction, defineScenario, Scenario, SetStep } from "@destack/scenario";
-import {
-    SimulatedClock,
-    SimulatedRandom,
-    SimulatedTelemetry,
-} from "@destack/environment/simulation";
+import type { Simulation } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
 import { expect, test } from "vitest";
 import { checkDeterminism, Driver, type DriverType, format, type Playthrough } from "./scenario.ts";
@@ -94,9 +90,6 @@ export const markTally = defineScenario({
     then: [{ count: "marks", is: "9" }],
 });
 
-/** The clock tallies run on, which never moves. */
-const tallyClock = new SimulatedClock(0);
-
 /** The host a tally's telemetry names. */
 const TALLY_HOST = "tally";
 
@@ -111,19 +104,15 @@ const TallyDriver: DriverType<Marking, Marks, Tally> = {
     files: {},
     async start(
         scenario: Scenario<unknown, Marking, Marks, unknown, Tally>,
+        simulation: Simulation,
     ): Promise<Driver<Marking, Marks>> {
         // start the scenario's tally, recording a span and a counted mark per mark on its host
         const tally = scenario.render?.({}) ?? createTally({ marks: 0 });
-        const telemetry = new SimulatedTelemetry({
-            clock: tallyClock,
-            random: new SimulatedRandom(1),
-        });
-        const host = telemetry.host(TALLY_HOST);
+        const host = simulation.telemetry.host(TALLY_HOST);
         const marks = host.meters.getMeter("tally").createCounter("tally.marks");
 
         const driver: Driver<Marking, Marks> = {
-            clock: tallyClock,
-            telemetry,
+            simulation,
             act(step) {
                 const set = SetStep.safeParse(step);
                 if (set.success) {
