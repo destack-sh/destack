@@ -308,7 +308,6 @@ test("generate a view's mount", async () => {
         exports: {},
         requires: new Set(),
         packages: new Map([[social.id, "@example/social"]]),
-        apps: new Map(),
         runtime: "browser",
         mode: "release",
         sandbox: { network: { connect: ["api.github.com"] }, camera: {} },
