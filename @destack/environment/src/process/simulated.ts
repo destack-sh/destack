@@ -281,8 +281,8 @@ export class SimulatedProcess implements Process {
             return child;
         }
 
-        // wait for each read of its output as a long operation, and for its exit outside their order,
-        //  as the child may exit only once the world reads its output
+        // wait for each read of its output and for its exit outside the long order,
+        //  as a child blocks writing one stream while the world waits on the other
         const exited = this.#scheduler.waitUntil(child.exited, { isOrdered: false });
         const stdout = this.#readable(child.stdout);
         const stderr = this.#readable(child.stderr);
@@ -307,7 +307,7 @@ export class SimulatedProcess implements Process {
         return options.isService ?? options.isDetached === true;
     }
 
-    /** Read a child's stream on demand, each read a long operation, as the child may wait. */
+    /** Read a child's stream on demand, each read outside the long order, as the child may wait. */
     #readable(stream: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
         const reader = stream.getReader();
 
@@ -315,7 +315,10 @@ export class SimulatedProcess implements Process {
             {
                 pull: async (controller) => {
                     // pass each chunk on, closing at the end
-                    const { done, value } = await this.#scheduler.waitUntil(reader.read());
+                    const read = reader.read();
+                    const { done, value } = await this.#scheduler.waitUntil(read, {
+                        isOrdered: false,
+                    });
                     if (done) {
                         controller.close();
                     } else {
