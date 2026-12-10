@@ -571,12 +571,13 @@ export async function upgradeOutdated(
     if (listing.outdated.includes(state)) {
         await database.executeScript(
             `ALTER TABLE ${quote(state)} ADD COLUMN ${guard}${MANAGER_COLUMN} TEXT NOT NULL DEFAULT ${literal(DATABASE_MANAGER)}`,
+            new Set(),
         );
     }
 
     // drop its one stamp, which the next migration writes again for its manager
     if (listing.outdated.includes(stamp)) {
-        await database.executeScript(`DROP TABLE IF EXISTS ${quote(stamp)}`);
+        await database.executeScript(`DROP TABLE IF EXISTS ${quote(stamp)}`, new Set());
     }
 
     // give the checkpoints their jobs' wakes, none saved yet, and stamp the epoch's format current
@@ -588,6 +589,7 @@ export async function upgradeOutdated(
                 `ALTER TABLE ${quote(checkpoint)} ADD COLUMN ${guard}${WAKES_COLUMN} TEXT NOT NULL DEFAULT '{}'`,
                 `UPDATE ${quote(epoch)} SET format = ${literal(DATABASE_FORMAT.tag)}`,
             ].join(";\n"),
+            new Set(),
         );
     }
 }
@@ -670,7 +672,7 @@ export async function writeStamp(
 ): Promise<void> {
     // create the table a database migrated before stamps lacks, then record the digest
     if (isUnstamped) {
-        await database.executeScript(createStamp(database.state.namespace));
+        await database.executeScript(createStamp(database.state.namespace), new Set());
     }
     await database.run(
         sql`INSERT INTO ${sql.relation(STAMP)} (manager, digest) VALUES (${manager}, ${digest})

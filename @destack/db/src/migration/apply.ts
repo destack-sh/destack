@@ -85,13 +85,20 @@ async function applySteps(
     appliedAt: number,
     isRebuilt: boolean,
 ): Promise<void> {
+    // announce the tables whose rows the steps convert or rebuild
+    const written = new Set(
+        plan.steps.flatMap((step) => [
+            ...(step.converted === undefined ? [] : [step.converted.table]),
+            ...(step.rebuild === undefined ? [] : [step.rebuild.table.name]),
+        ]),
+    );
     await database.transaction(async (transaction) => {
         // serialise the appliers and refuse a moved plan
-        await runStatements(transaction, [script.lock], manager);
+        await runStatements(transaction, [script.lock], manager, new Set());
         await requireCurrent(transaction, plan, manager);
 
         // change the tables, then look for the log again, which the changes may create
-        await runStatements(transaction, script.changes, manager);
+        await runStatements(transaction, script.changes, manager, written);
         transaction.state.logging = "unknown";
 
         // convert rows after the triggers, then contract the tables, installing a rebuilt table's triggers again
@@ -109,7 +116,7 @@ async function applySteps(
         const recorded = plan.state.map((state) =>
             writeState(state, manager, appliedAt, database.state.namespace),
         );
-        await runStatements(transaction, [...pending, ...recorded], manager);
+        await runStatements(transaction, [...pending, ...recorded], manager, written);
 
         // fill the new full-text indexes of SQLite with the converted rows' tokens
         for (const step of plan.steps) {
@@ -147,6 +154,7 @@ async function runStatements(
     database: DatabaseConnection,
     statements: readonly string[],
     manager: string,
+    written: ReadonlySet<string>,
 ): Promise<void> {
     // run nothing without statements
     if (statements.length === 0) {
@@ -157,7 +165,7 @@ async function runStatements(
     const script = statements.map((statement) => `${statement};`).join("\n");
     const failure = await database
         .transaction(async (nested) => {
-            await nested.executeScript(script);
+            await nested.executeScript(script, written);
         })
         .then(
             () => undefined,
@@ -171,7 +179,7 @@ async function runStatements(
     for (const statement of statements) {
         // wrap the failure in a migration error with the statement's first line
         try {
-            await database.executeScript(`${statement};`);
+            await database.executeScript(`${statement};`, written);
         } catch (cause) {
             const message = cause instanceof Error ? cause.message : String(cause);
             const [line] = statement.split("\n");

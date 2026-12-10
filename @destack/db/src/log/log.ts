@@ -127,6 +127,7 @@ export class Log {
         const epoch = insertEpoch(Uuid.v7(state.environment), state.namespace, scope);
         await this.database.executeScript(
             [...createLog(dialect, state.namespace), epoch].join(";\n"),
+            new Set(),
         );
         state.logging = "logged";
     }

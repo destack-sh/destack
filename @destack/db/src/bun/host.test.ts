@@ -196,7 +196,7 @@ onSqlite(
         await host.apply(record, desired, await host.plan(record, desired));
         const written = await host.open(record, desired);
         await written.database.insert(note).values({ id: "n1", title: "First" });
-        await written.database.executeScript("PRAGMA wal_checkpoint(TRUNCATE)");
+        await written.database.executeScript("PRAGMA wal_checkpoint(TRUNCATE)", new Set());
         await host[Symbol.asyncDispose]();
 
         // move the files, then open the same reference through a host below the new root and as a workload

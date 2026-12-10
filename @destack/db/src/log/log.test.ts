@@ -751,9 +751,11 @@ test("refuse scripts outside transactions", async () => {
     // run a script writing a note outside a transaction, then inside one
     const { database } = await open();
     const insert = `INSERT INTO ${note[TABLE].sqlName} (id, title, scope, views, labels, edited_at) VALUES ('b', 'Script', 'inbox', 1, '[]', 1)`;
-    const outside = await refusal(() => database.executeScript(insert));
+    const outside = await refusal(() =>
+        database.executeScript(insert, new Set([note[TABLE].sqlName])),
+    );
     await database.transaction((transaction) =>
-        transaction.executeScript(insert.replace("'b'", "'c'")),
+        transaction.executeScript(insert.replace("'b'", "'c'"), new Set([note[TABLE].sqlName])),
     );
 
     // log the transaction's write alone
@@ -775,13 +777,20 @@ test("pass updates changing nothing outside transactions", async () => {
     await database.transaction((transaction) =>
         transaction.executeScript(
             `INSERT INTO ${table} (id, title, scope, views, labels, edited_at) VALUES ('a', 'Script', 'inbox', 1, '[]', 1)`,
+            new Set([table]),
         ),
     );
     const unchanged = await refusal(() =>
-        database.executeScript(`UPDATE ${table} SET title = 'Script' WHERE id = 'a'`),
+        database.executeScript(
+            `UPDATE ${table} SET title = 'Script' WHERE id = 'a'`,
+            new Set([table]),
+        ),
     );
     const changed = await refusal(() =>
-        database.executeScript(`UPDATE ${table} SET title = 'Other' WHERE id = 'a'`),
+        database.executeScript(
+            `UPDATE ${table} SET title = 'Other' WHERE id = 'a'`,
+            new Set([table]),
+        ),
     );
 
     // pass the update changing nothing, refuse the other, and log the insertion alone

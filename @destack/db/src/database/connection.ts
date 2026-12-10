@@ -304,19 +304,18 @@ export class DatabaseConnection<
         return sql`(${sql.join(columns, sql`, `)}) IN (SELECT ${sql.join(values, sql`, `)} FROM ${jsonElements(tuples, "wanted")})`;
     }
 
-    /** Execute a script in one round trip: DDL and pragmas alone, or a transaction's writes. */
-    async executeScript(script: string): Promise<void> {
-        // stamp an enclosing transaction, then commit the script as a write of every table
-        const every = new Set(this.state.declared.keys());
+    /** Execute a script in one round trip, announcing the tables it writes rows of. */
+    async executeScript(script: string, written: ReadonlySet<string>): Promise<void> {
+        // stamp an enclosing transaction, then commit the script as a write of its written tables
         await this.driver.transaction?.identity.stamp();
         const statement = {
             text: script,
             parameters: [],
-            tables: [...every],
+            tables: [...written],
             isRead: false,
             operation: "SCRIPT",
         };
-        await this.driver.commit((session) => session.exec(script), every, every, statement);
+        await this.driver.commit((session) => session.exec(script), written, written, statement);
     }
 
     /** Run SQL and parse each row by a schema. */
