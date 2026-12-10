@@ -52,7 +52,6 @@ export const Candidate = schema.object({
         title: true,
         description: true,
         icon: true,
-        color: true,
     }).nullable(),
 });
 /** A pushed image checked for its release, before the release's transaction. */
@@ -130,7 +129,7 @@ export const packageObject = defineObject(
             },
         },
         traits: [
-            presentable({ title: "title", subtitle: "description", icon: true, color: true }),
+            presentable({ title: "title", subtitle: "description", icon: true }),
             published({ to: "universe", where: { visibility: "public" } }),
         ],
     },
@@ -174,7 +173,7 @@ export const packageObject = defineObject(
         }),
         advance: method.update("publish", {
             visibility: "package",
-            fields: ["vocabulary", "role", "title", "description", "icon", "color"],
+            fields: ["vocabulary", "role", "title", "description", "icon"],
         }),
         update: method.update("publish", { fields: ["visibility"] }),
     }),

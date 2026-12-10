@@ -8,7 +8,6 @@ export default definePackage({
     title: t.context("title")`Vault`,
     description: t`Keep secrets as encrypted versions and rotate them without redeploying.`,
     icon: "vault",
-    color: "blue",
     objects: [vault, secret, secretVersion],
     errors: VaultError,
     access: {

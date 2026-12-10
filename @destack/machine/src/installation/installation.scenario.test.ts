@@ -142,7 +142,7 @@ async function readRolled(fixture: TestSpace, id: Identifier<"installation">) {
         target: present(rolled.desired?.id, "the desired revision"),
         applied: object.Installation.isApplied(rolled) ? (rolled.desired?.id ?? null) : null,
         served: rolled.current?.id ?? null,
-        presented: [rolled.title, rolled.icon, rolled.color, rolled.view],
+        presented: [rolled.title, rolled.icon, rolled.view],
     };
 }
 
@@ -535,7 +535,7 @@ test("deploy across linked packages", async () => {
         applied: target,
         served: target,
         // present it as its package declares itself, a service without a main view
-        presented: [testIdentity.title, { icon: "box" }, "blue", null],
+        presented: [testIdentity.title, { icon: "box" }, null],
     });
 });
 
@@ -615,14 +615,14 @@ test("wait for a granted type", async () => {
             applied: null,
             served: target,
             // present nothing until a build is applied
-            presented: [null, null, null, null],
+            presented: [null, null, null],
         },
         deployed: {
             status: ["current", null, ""],
             target,
             applied: target,
             served: target,
-            presented: [testIdentity.title, { icon: "box" }, "blue", null],
+            presented: [testIdentity.title, { icon: "box" }, null],
         },
     });
 });

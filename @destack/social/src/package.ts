@@ -9,7 +9,6 @@ export default definePackage({
     title: t.context("title")`Social`,
     description: t`Attach comments, reactions, favourites, reviews and presence to any object, notifying mentioned and participating principals.`,
     icon: "messages-square",
-    color: "purple",
     objects: [comment, reaction, favourite, review, presence, ...mentioning.objects],
     access: {
         permissions: {

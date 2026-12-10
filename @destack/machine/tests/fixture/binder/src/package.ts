@@ -7,6 +7,5 @@ export default definePackage({
     title: t`Binders`,
     description: t`Keep sheets in binders.`,
     icon: "folder",
-    color: "purple",
     objects: [binder, sheet],
 });

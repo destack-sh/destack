@@ -10,7 +10,6 @@ import {
 import type { Declaration, ResourceRequirement } from "@destack/package/declare";
 import { mapValues, Version } from "@destack/schema";
 import type { Message } from "@destack/locale";
-import { Hue } from "@destack/style";
 import { IconName } from "@destack/icon/name";
 import { MountPath, Capability } from "./description.ts";
 import type { Action } from "./action.ts";
@@ -48,7 +47,7 @@ export interface ObjectDeclaration {
     readonly permissionSet: PermissionSet;
 }
 
-/** How people recognise a package: its title, description, icon and color. */
+/** How people recognise a package: its title, description and icon. */
 export interface PackageIdentity {
     /** The package's name as people read it, such as on its app's tile and in a launcher. */
     readonly title: Message;
@@ -56,8 +55,6 @@ export interface PackageIdentity {
     readonly description: Message;
     /** The icon its app's tile draws, such as `calendar`. */
     readonly icon: IconName;
-    /** The swatch the stack draws it in, such as on its tile, in traces and in diagrams. */
-    readonly color: Hue;
 }
 
 /** What a package declares: its objects, views and mounts, and what its installations bind. */
@@ -175,7 +172,6 @@ export function definePackage<const Options extends PackageOptions>(
         title: options.title,
         description: options.description,
         icon: IconName.parse(options.icon),
-        color: Hue.parse(options.color),
     });
 }
 

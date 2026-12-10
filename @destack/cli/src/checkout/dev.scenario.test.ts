@@ -150,7 +150,10 @@ test("develop a checkout", async () => {
     // change the package's declaration and wait for the next build
     const { files } = terminal.computer.environment;
     const source = join(directory, "src/package.ts");
-    const changed = (await files.readTextFile(source)).replace('color: "cyan"', 'color: "green"');
+    const changed = (await files.readTextFile(source)).replace(
+        'icon: "file-dashed"',
+        'icon: "file"',
+    );
     await files.writeTextFile(source, changed);
     await terminal.installation(
         id,

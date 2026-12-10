@@ -229,7 +229,6 @@ async function presentationOf(contents: BuildReader): Promise<Candidate["present
               title: declared.title,
               description: declared.description,
               icon: declared.icon,
-              color: declared.color,
           };
 }
 

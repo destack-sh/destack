@@ -32,6 +32,5 @@ export default definePackage({
     title: t`Notebooks`,
     description: t`Keep notebooks.`,
     icon: "notebook",
-    color: "yellow",
     objects: [notebook],
 });

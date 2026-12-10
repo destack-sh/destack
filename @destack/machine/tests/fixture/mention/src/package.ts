@@ -7,6 +7,5 @@ export default definePackage({
     title: t`Mentions`,
     description: t`Mention people on cards.`,
     icon: "at-sign",
-    color: "pink",
     objects: [cards],
 });

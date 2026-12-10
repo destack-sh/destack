@@ -8,7 +8,6 @@ export default definePackage({
     title: t.context("title")`Update`,
     description: t`Update installed Destack distributions from a signed release feed.`,
     icon: "refresh-cw",
-    color: "brown",
     objects: [distribution],
     actions: [checkForUpdates, restartToUpdate],
     errors: UpdateError,

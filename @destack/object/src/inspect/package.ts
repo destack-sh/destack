@@ -62,7 +62,6 @@ export function describePackage(handle: Package & PackageIdentity): PackageDescr
         title: handle.title,
         description: handle.description,
         icon: handle.icon,
-        color: handle.color,
         ...(handle.since === undefined ? {} : { since: handle.since }),
         objects: describeObjects(handle.id, handle.objects),
         protocols: handle.protocols.map((each) => each.id),

@@ -8,7 +8,6 @@ export default definePackage({
     title: t.context("title")`Universe`,
     description: t`Run a universe: the account, object, setting and universe packages over one store at one origin.`,
     icon: "sliders-horizontal",
-    color: "brown",
     objects: apply.objects,
     errors: UniverseError,
 });

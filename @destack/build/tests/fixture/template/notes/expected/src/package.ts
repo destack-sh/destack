@@ -6,5 +6,4 @@ export default definePackage({
     title: t.context("title")`Notes`,
     description: t`Show an empty page with Destack's mark.`,
     icon: "file-dashed",
-    color: "orange",
 });

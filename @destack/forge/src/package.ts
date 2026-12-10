@@ -12,7 +12,6 @@ export default definePackage({
     title: t.context("title")`Forge`,
     description: t`Host the Git repositories of accounts and publish, resolve and distribute their Destack packages.`,
     icon: "git-branch",
-    color: "green",
     // the store of pushed builds, indexed beside the forge's objects
     tables: BUILD_STORE_TABLES,
     // serve the registry's repositories, references, packages and releases

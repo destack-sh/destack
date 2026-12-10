@@ -23,7 +23,6 @@ export default definePackage({
     title: t.context("title")`Finance`,
     description: t`Sell products with features, bill accounts for subscriptions and usage, and derive their entitlements.`,
     icon: "receipt",
-    color: "purple",
     objects: [
         customer,
         seller,

@@ -16,7 +16,6 @@ export default definePackage({
     title: t.context("title")`Messages`,
     description: t`Send messages on a channel, email, push, webhook or a desktop.`,
     icon: "message-circle",
-    color: "purple",
     objects: [message, messageAttempt, endpoint, ...task.objects],
     resources: [outboundMail],
     access: {

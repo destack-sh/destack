@@ -17,7 +17,6 @@ export default definePackage({
     title: t.context("title")`Notifications`,
     description: t`Declare notifications, notify recipients, watch objects and deliver them as messages.`,
     icon: "bell",
-    color: "purple",
     objects: [notice, announcement, subscription, notification, summary, receipt],
     access: {
         permissions: {

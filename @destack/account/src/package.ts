@@ -43,7 +43,6 @@ export default definePackage({
     title: t.context("title")`Accounts`,
     description: t`Sign people and machines in, and manage their accounts, organizations and spaces.`,
     icon: "circle-user",
-    color: "yellow",
     objects: [
         user,
         session,

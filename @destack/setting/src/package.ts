@@ -8,7 +8,6 @@ export default definePackage({
     title: t.context("title")`Settings`,
     description: t`Declare, place and resolve scoped settings.`,
     icon: "settings",
-    color: "purple",
     objects: [setting],
     errors: SettingError,
 });

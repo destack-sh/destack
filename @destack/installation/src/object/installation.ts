@@ -70,7 +70,6 @@ import { Database } from "./database.ts";
 import { MAIN_DATABASE } from "../declare/definition.ts";
 import { argument, Message, plural, t } from "@destack/locale";
 import { IconName } from "@destack/icon/name";
-import { Hue } from "@destack/style";
 
 /** The description of a wildcard. */
 const WILDCARD_DESCRIPTION = t`Read and change everything you can here.`;
@@ -356,7 +355,7 @@ export const installation = defineObject(
             reserved: ["replicate", "run"],
         },
         traits: [
-            presentable({ title: "title", icon: true, color: true }),
+            presentable({ title: "title", icon: true }),
             controlled({
                 approval: true,
                 conditions: [DEPLOY_CONDITION, PLAN_CONDITION],
@@ -542,8 +541,6 @@ export interface InstallationPresentation {
     readonly title: Message;
     /** The package's icon, from its icon set. */
     readonly icon: { readonly icon: IconName };
-    /** The package's hue. */
-    readonly color: Hue;
     /** The package's main view, null for a service. */
     readonly view: string | null;
     /** The view a shell opens in its sidebar, null for none. */
@@ -554,15 +551,15 @@ export interface InstallationPresentation {
 export const InstallationPresentation = {
     /** Present a package by its description and its views, by name. */
     from(
-        description: Pick<PackageDescription, "title" | "icon" | "color">,
+        description: Pick<PackageDescription, "title" | "icon">,
         views: Readonly<Record<string, Pick<ViewDescription, "categories">>>,
     ): InstallationPresentation {
         // take its main view, none for a service
-        const { title, icon, color } = description;
+        const { title, icon } = description;
         const view = ViewDescription.main(views) ?? null;
         const navigation = ViewDescription.navigation(views) ?? null;
 
-        return { title, icon: { icon }, color, view, navigation };
+        return { title, icon: { icon }, view, navigation };
     },
 
     /** Read how a build's package presents itself, none for a build declaring no package. */
