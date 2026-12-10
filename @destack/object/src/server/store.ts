@@ -2086,9 +2086,11 @@ export class ObjectStore {
             const chain = (await Scope.chain(this.database.snapshot(), this.scope)).map(
                 (link) => link.object.id,
             );
-            const stale = await Access.stale(this.database, chain, this.authorizer.schema.lag);
+            const stale = await this.authorizer.staleReplica(this.database, chain);
 
-            return stale === undefined ? undefined : `the access replica of ${stale} is not live`;
+            return stale === undefined
+                ? undefined
+                : `the access replica ${stale.name} of ${stale.scope} is stale`;
         }, signal);
     }
 
@@ -4040,7 +4042,7 @@ export class ObjectStore {
         }
 
         // find the replicas of the scope
-        const including = await new sync.ReplicaSet(database).including(watermark.scope);
+        const including = await new sync.ReplicaSet(database).including([watermark.scope]);
         const followed = (await this.sink.followed())
             .filter(({ replica }) => replica.contains(watermark.scope))
             .map((entry) => entry.subscription);
