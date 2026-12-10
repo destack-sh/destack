@@ -1,4 +1,5 @@
 import { MemoryBucket } from "@destack/bucket";
+import { Digest } from "@destack/schema";
 import { SimulatedClock } from "@destack/environment/simulation";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
@@ -92,4 +93,25 @@ test("report refused writes", async () => {
         "cannot record 'tests/@example/notes/latest.json': bucket is unreachable\n",
         "cannot record 'tests/@example/notes/latest.json': bucket is unreachable\n",
     ]);
+});
+
+test("restore saved build outputs by their key", async () => {
+    // save a package's outputs under one key, then restore it and another key
+    const { store } = bucketStore();
+    const { files } = testHost();
+    const directory = await files.makeTemporaryDirectory("destack-check-cache-");
+    const saved = files.join(directory, "saved.tar.zst");
+    const restored = files.join(directory, "restored.tar.zst");
+    await files.writeFile(saved, new TextEncoder().encode("outputs"));
+    await store.save("@example/notes", Digest.parse("a".repeat(64)), saved);
+    const hit = await store.restore("@example/notes", Digest.parse("a".repeat(64)), restored);
+    const miss = await store.restore("@example/notes", Digest.parse("b".repeat(64)), restored);
+
+    // expect the saved bytes back for the saved key alone
+    expect({ hit, miss, bytes: await files.readTextFile(restored) }).toEqual({
+        hit: true,
+        miss: false,
+        bytes: "outputs",
+    });
+    await files.remove(directory, { recursive: true, force: true });
 });

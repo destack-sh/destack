@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { MemoryBucket } from "@destack/bucket";
 import { SimulatedClock } from "@destack/environment/simulation";
+import { Digest } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { Project } from "./project.ts";
@@ -33,15 +34,16 @@ test("schedule a package by its recorded durations", async () => {
     await store.record("@destack/check", durations);
     await store.check("@destack/check", 9_000);
 
-    // schedule the package: one runner checks it and runs every file
+    // schedule the package: one runner checks it and runs every file, keying its build outputs
     const schedule = await Schedule.of(ROOT, ["@destack/check"], store, testHost());
+    const cache = Digest.parse(schedule.runners[0]?.work[0]?.cache);
     expect(schedule.runners).toEqual([
         {
             runner: 1,
             milliseconds: 9_000 + 100 * durations.size,
             isBrowsing: false,
             databases: ["sqlite"],
-            work: [{ package: "@destack/check", files: [], isChecked: true }],
+            work: [{ package: "@destack/check", files: [], isChecked: true, cache }],
         },
     ]);
 });
@@ -53,14 +55,26 @@ test("assume durations without a store", async () => {
     const files = ((runner?.milliseconds ?? 0) - 60_000) / 2000;
 
     // expect one runner checking the whole package, its files at two seconds each and its check at a minute
+    const cache = Digest.parse(runner?.work[0]?.cache);
     expect({
         others,
         work: runner?.work,
         isWhole: Number.isInteger(files) && files > 0,
     }).toEqual({
         others: [],
-        work: [{ package: "@destack/check", files: [], isChecked: true }],
+        work: [{ package: "@destack/check", files: [], isChecked: true, cache }],
         isWhole: true,
+    });
+});
+
+test("key each package's build outputs by the packages it depends on", async () => {
+    // schedule check and build, which depends on more packages than check, twice
+    const [first, second] = await Promise.all([cacheKeys(), cacheKeys()]);
+
+    // expect the same keys on each schedule, one for each package
+    expect({ second, keys: new Set(Object.values(first)).size }).toEqual({
+        second: first,
+        keys: 2,
     });
 });
 
@@ -80,3 +94,12 @@ test("list the databases of each runner's test files", async () => {
         JSON.stringify({ databases: ["sqlite"], isDb: false }),
     ]);
 });
+
+/** Schedule check and build over an empty store, answering each package's build outputs' key. */
+async function cacheKeys(): Promise<Record<string, string>> {
+    const packages = ["@destack/check", "@destack/build"];
+    const schedule = await Schedule.of(ROOT, packages, emptyStore(), testHost());
+    const work = schedule.runners.flatMap((runner) => runner.work);
+
+    return Object.fromEntries(work.map((each) => [each.package, each.cache]));
+}

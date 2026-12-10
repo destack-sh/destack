@@ -1,6 +1,8 @@
 import { join } from "node:path";
 import { TestDatabase } from "@destack/package";
+import { Digest, present } from "@destack/schema";
 import { Project } from "./project.ts";
+import { Checkout, Workspace } from "../workspace/index.ts";
 import type { Environment } from "@destack/environment";
 import type { TestStore } from "./store.ts";
 
@@ -16,7 +18,7 @@ const ASSUMED_CHECK_MILLISECONDS = 60_000;
 /** The infix of test files that run in a browser, as the test plan names them. */
 const BROWSER_SUFFIX = ".browser.scenario.";
 
-/** The packages read at once, each digesting its inputs and spawning a git listing. */
+/** The packages read at once, each spawning a git listing. */
 const PACKAGE_CONCURRENCY = 8;
 
 /** One package's share of a runner: its check and its test files. */
@@ -27,6 +29,8 @@ export interface Work {
     readonly files: readonly string[];
     /** Whether this runner checks the package, which one runner per package does. */
     readonly isChecked: boolean;
+    /** The key of the package's build outputs in the test store. */
+    readonly cache: Digest;
 }
 
 /** One CI runner's work and its expected duration. */
@@ -55,6 +59,8 @@ interface Item {
     readonly isChecked: boolean;
     /** Whether this item is the whole package, run without naming its files. */
     readonly isWhole: boolean;
+    /** The key of the package's build outputs. */
+    readonly cache: Digest;
 }
 
 /** The CI runners for packages: their test files, packed by their last durations. */
@@ -74,7 +80,26 @@ export class Schedule {
         store: TestStore,
         environment: Environment<"files" | "process" | "host">,
     ): Promise<Schedule> {
-        // read each package's test files and last durations, a few packages at once
+        // read the workspace's members, files and lockfile, which key each package's build outputs
+        const { crypto } = environment;
+        const workspace = present(
+            await Workspace.read(root, environment.files),
+            `the workspace at ${root}`,
+        );
+        const checkout = await Checkout.list(root, environment);
+        const lockfile = await Digest.of(
+            await environment.files.readFile(join(root, "bun.lock")),
+            crypto,
+        );
+        const identified = new Map<string, Promise<Digest>>();
+        const identify = (member: string): Promise<Digest> => {
+            const digest = identified.get(member) ?? checkout.identify(join(root, member));
+            identified.set(member, digest);
+
+            return digest;
+        };
+
+        // read each package's test files, last durations and build outputs' key, a few packages at once
         const { TestPlan } = await import("@destack/test/plan");
         const read = await eachLimited(packages, PACKAGE_CONCURRENCY, async (name) => {
             // list the package's test files
@@ -89,7 +114,15 @@ export class Schedule {
             const durations = await store.durations(name);
             const check = await store.checked(name);
 
-            return { name, files, databases, durations, check };
+            // key its build outputs by its dependencies' files, the lockfile and the runtime
+            const dependencies = workspace.dependencies(name).toSorted();
+            const digests = await Promise.all(
+                dependencies.map(async (each) => [each, await identify(each)] as const),
+            );
+            const runtime = environment.process.runtime.revision;
+            const cache = await Digest.json({ digests, lockfile, runtime }, crypto);
+
+            return { name, files, databases, durations, check, cache };
         });
         const databasesOf = new Map<string, TestDatabase[]>();
         for (const { name, databases } of read) {
@@ -110,7 +143,7 @@ export class Schedule {
             ASSUMED_CHECK_MILLISECONDS;
 
         // weigh each package's files and its check
-        const items = read.map(({ name, files: listed, durations, check }) => {
+        const items = read.map(({ name, files: listed, durations, check, cache }) => {
             // weigh the files by their own, their package's or every package's durations
             const own = median([...durations.values()]);
             const files = listed.map(
@@ -122,6 +155,7 @@ export class Schedule {
                 files,
                 weight: sum(files.map(([, value]) => value)),
                 check: check ?? checkMedian,
+                cache,
             };
         });
 
@@ -151,6 +185,7 @@ export class Schedule {
                         weight: bin.weight + (index === 0 ? item.check : 0),
                         isChecked: index === 0,
                         isWhole: false,
+                        cache: item.cache,
                     }));
             }
             // keep a light package whole
@@ -162,6 +197,7 @@ export class Schedule {
                         weight: item.weight + item.check,
                         isChecked: true,
                         isWhole: true,
+                        cache: item.cache,
                     },
                 ];
             }
@@ -187,6 +223,7 @@ export class Schedule {
                     package: name,
                     files: files.toSorted(),
                     isChecked: group.some((part) => part.isChecked),
+                    cache: present(group[0], `the parts of ${name}`).cache,
                 };
             });
 

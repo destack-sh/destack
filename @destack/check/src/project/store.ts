@@ -1,5 +1,6 @@
 import type { Bucket } from "@destack/bucket";
 import type { Environment } from "@destack/environment";
+import type { Digest } from "@destack/schema";
 import { schema } from "@destack/schema";
 
 /** The variable naming the shared bucket's S3 URL: R2's endpoint, then the bucket's path. */
@@ -26,7 +27,7 @@ type LatestRecord = schema.Infer<typeof LatestRecord>;
 /** The effects the store reads and writes with. */
 export type TestStoreEnvironment = Environment<"files" | "process">;
 
-/** How long each package's test files and check last took, in a shared bucket. */
+/** How long packages' test files and checks last took, and their build outputs, in a bucket. */
 export class TestStore {
     /** The shared bucket, absent when the process names none. */
     readonly bucket: Bucket | undefined;
@@ -129,6 +130,33 @@ export class TestStore {
         return latest?.check ?? undefined;
     }
 
+    /** Read a package's build outputs of a key into a file, answering false on a miss. */
+    async restore(name: string, key: Digest, file: string): Promise<boolean> {
+        // read them, when the process names a bucket that has them
+        const bucket = this.bucket;
+        const cached =
+            bucket === undefined ? null : await bucket.get(TestStore.#cacheKey(name, key));
+        if (cached === null) {
+            return false;
+        }
+
+        // write them to the file
+        await this.environment.files.writeFile(file, await cached.bytes());
+
+        return true;
+    }
+
+    /** Save a package's build outputs of a key from a file, when the process names a bucket. */
+    async save(name: string, key: Digest, file: string): Promise<void> {
+        const bucket = this.bucket;
+        if (bucket !== undefined) {
+            await bucket.put(
+                TestStore.#cacheKey(name, key),
+                await this.environment.files.readFile(file),
+            );
+        }
+    }
+
     /** Write a record to the bucket, reporting a refusal, since a record only saves later work. */
     async #put(bucket: Bucket, key: string, record: object): Promise<void> {
         // report a refusal on standard error
@@ -156,6 +184,11 @@ export class TestStore {
         const file = await bucket.get(key);
 
         return file === null ? undefined : shape.parse(await file.json());
+    }
+
+    /** Write the bucket key of a package's build outputs of a key. */
+    static #cacheKey(name: string, key: Digest): string {
+        return `caches/${name}/${key}.tar.zst`;
     }
 
     /** Write the key of a package's latest durations. */

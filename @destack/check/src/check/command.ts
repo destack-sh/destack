@@ -7,6 +7,7 @@ import { listChangedModules, Workspace } from "../workspace/index.ts";
 import { Schedule, TestStore } from "../project/index.ts";
 import { Toolchain } from "../toolchain/index.ts";
 import { Readme } from "../markdown/index.ts";
+import { Digest } from "@destack/schema";
 
 /** Run the shared package commands in an environment. */
 export async function main(environment: Environment<"files" | "process" | "host">): Promise<void> {
@@ -51,7 +52,7 @@ export async function main(environment: Environment<"files" | "process" | "host"
         return;
     }
 
-    // print the CI runners for packages: their checks and the test files that have not passed
+    // print the CI runners for packages: their checks and test files
     if (command === "schedule") {
         const workspace = await Workspace.read(options.directory, environment.files);
         if (workspace === undefined) {
@@ -63,6 +64,37 @@ export async function main(environment: Environment<"files" | "process" | "host"
         const store = await TestStore.open(environment);
         const schedule = await Schedule.of(workspace.root, files, store, environment);
         await process.stdout.write(`${JSON.stringify(schedule.runners)}\n`);
+
+        return;
+    }
+
+    // restore or save a package's build outputs by their key
+    if (command === "cache") {
+        const [verb, name, key, file] = files;
+        if (verb === undefined || name === undefined || key === undefined || file === undefined) {
+            throw CheckError.of(
+                "CONFIGURATION_INVALID",
+                "command 'cache' is invalid: needs restore or save, a package, a key and a file",
+            );
+        }
+        const store = await TestStore.open(environment);
+        const digest = Digest.parse(key);
+        // restore them, printing hit or miss
+        if (verb === "restore") {
+            const isRestored = await store.restore(name, digest, file);
+            await process.stdout.write(isRestored ? "hit\n" : "miss\n");
+        }
+        // save them
+        else if (verb === "save") {
+            await store.save(name, digest, file);
+        }
+        // refuse any other verb
+        else {
+            throw CheckError.of(
+                "CONFIGURATION_INVALID",
+                `command 'cache' is invalid: '${verb}' must be restore or save`,
+            );
+        }
 
         return;
     }
@@ -93,7 +125,7 @@ export async function main(environment: Environment<"files" | "process" | "host"
     else {
         throw CheckError.of(
             "CONFIGURATION_INVALID",
-            `command '${command}' is invalid: must be check, fix, format, format-check, configure, readme or schedule`,
+            `command '${command}' is invalid: must be check, fix, format, format-check, configure, readme, schedule or cache`,
         );
     }
 
