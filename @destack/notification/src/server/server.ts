@@ -126,7 +126,8 @@ export class NotificationServer {
         return [
             // follow the person's relationships where the store's own space is their home
             Shape.per(space, {
-                shape: async (row, view, home) => {
+                parameters: async (_view, home) => home,
+                shape: async (row, home, view) => {
                     const person =
                         row.id === home ? await NotificationServer.#person(view, home) : undefined;
 
@@ -148,7 +149,8 @@ export class NotificationServer {
             }),
             // follow the person's notices in each space a relationship relates them to
             Shape.per(relationship, {
-                shape: async (row, view, home) => {
+                parameters: async (_view, home) => home,
+                shape: async (row, home, view) => {
                     // read the home's person
                     const person = await NotificationServer.#person(view, home);
                     const related = NotificationServer.#relatedSpace(row.object);
@@ -163,7 +165,8 @@ export class NotificationServer {
             }),
             // follow the spaces of an account the person relates to, decided for the person
             Shape.per(relationship, {
-                shape: async (row, view, home) => {
+                parameters: async (_view, home) => home,
+                shape: async (row, home, view) => {
                     // read the home's person
                     const person = await NotificationServer.#person(view, home);
                     const related = schema.identifier("account").safeParse(row.object.id);
@@ -183,7 +186,8 @@ export class NotificationServer {
             }),
             // follow the person's notices in a space of an account they relate to
             Shape.per(space, {
-                shape: async (row, view, home) => {
+                parameters: async (_view, home) => home,
+                shape: async (row, home, view) => {
                     // read the home's person
                     const person = await NotificationServer.#person(view, home);
                     if (person === undefined || row.id === home) {

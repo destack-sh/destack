@@ -33,26 +33,58 @@ export interface Shape {
 export interface RowShape<From extends ObjectType = ObjectType> {
     /** The store's own type. */
     readonly from: From;
-    /** The condition on its rows, every row when absent. */
-    readonly where?: TableCondition<From["table"]>;
     /** The other tables its shape reads, whose changes read the shapes again. */
     readonly reads?: readonly Table[];
+    /** Read one listing's parameters once, binding the condition and the shape to them. */
+    readonly bind: (view: Snapshot, space: string | undefined) => Promise<RowBinding<From>>;
+}
+
+/** A row shape bound to the parameters of one listing. */
+export interface RowBinding<From extends ObjectType = ObjectType> {
+    /** The condition on the rows, every row when absent. */
+    readonly where: TableCondition<From["table"]> | undefined;
+    /** Read the shape a row follows, absent for a row following none. */
+    readonly shape: (row: RecordImage<From["table"]>, view: Snapshot) => Promise<Shape | undefined>;
+}
+
+/** How a row shape reads its rows and their shapes with one listing's parameters. */
+export interface RowShapeOptions<From extends ObjectType, Parameters> {
+    /** The other tables its shape reads, whose changes read the shapes again. */
+    readonly reads?: readonly Table[];
+    /** Read the values one listing's conditions and shapes share, read once per listing. */
+    readonly parameters: (view: Snapshot, space: string | undefined) => Promise<Parameters>;
+    /** Read the condition on its rows from the listing's parameters, every row when absent. */
+    readonly where?: (parameters: Parameters) => TableCondition<From["table"]> | undefined;
     /** Read the shape a row follows, absent for a row following none. */
     readonly shape: (
         row: RecordImage<From["table"]>,
+        parameters: Parameters,
         view: Snapshot,
-        space: string | undefined,
     ) => Promise<Shape | undefined>;
 }
 
 /** The verbs of shapes. */
 export const Shape = {
     /** Follow one shape per row of the store's own type, none for some rows. */
-    per<From extends ObjectType>(
+    per<From extends ObjectType, Parameters>(
         from: From,
-        options: Pick<RowShape<From>, "where" | "reads" | "shape">,
+        options: RowShapeOptions<From, Parameters>,
     ): RowShape {
-        return { ...options, from };
+        // read the listing's parameters once, then bind the condition and the shape to them
+        const { parameters, where, shape } = options;
+        const bind = async (
+            view: Snapshot,
+            space: string | undefined,
+        ): Promise<RowBinding<From>> => {
+            const read = await parameters(view, space);
+
+            return {
+                where: where?.(read),
+                shape: (row, rowView) => shape(row, read, rowView),
+            };
+        };
+
+        return { from, ...(options.reads === undefined ? {} : { reads: options.reads }), bind };
     },
 
     /** Find a query's type among some types, refusing a type they lack. */

@@ -24,6 +24,7 @@ const plans = {
 
 /** Follow the pages of each icon the space's pages show. */
 const icons = Shape.per(page, {
+    parameters: async () => undefined,
     shape: async (row) =>
         row.icon === null
             ? undefined

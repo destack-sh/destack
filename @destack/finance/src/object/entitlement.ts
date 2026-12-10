@@ -92,7 +92,8 @@ export class Entitlement {
     /** Follow the plan of the account of each space a database serves, from the universe. */
     static perSpace(): RowShape {
         return Shape.per(space, {
-            shape: async (row, view) => {
+            parameters: async () => undefined,
+            shape: async (row, _parameters, view) => {
                 // follow the plan of a space this database serves
                 const isServing = await Space.isServing(view, row.id);
                 const account = schema.identifier("account").parse(row.scope);

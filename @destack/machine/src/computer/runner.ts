@@ -86,13 +86,15 @@ export class Runner {
         return [
             // follow the work in each space the machine serves
             Shape.per(placement, {
-                where: { machine: { id: machineId } },
+                parameters: async () => undefined,
+                where: () => ({ machine: { id: machineId } }),
                 shape: async (row) => ({ scope: row.space.id, queries }),
             }),
             // follow the work in the space of each placement the machine has work in
             Shape.per(assignment, {
-                where: { machine: { id: machineId } },
-                shape: async (row, view) => {
+                parameters: async () => undefined,
+                where: () => ({ machine: { id: machineId } }),
+                shape: async (row, _parameters, view) => {
                     const placed = await view
                         .read(placement.table)
                         .findFirst({ where: { id: row.placement.id } });

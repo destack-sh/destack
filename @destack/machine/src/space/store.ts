@@ -439,17 +439,20 @@ function spaceShapes(space: Space, start: SpaceStart): readonly (Shape | RowShap
         ...shapes,
         // follow the profiles of the people related to the space once it is placed here
         Shape.per(relationship, {
-            where: {
+            reads: [accountObject.placement.table],
+            // read the space's placement once per listing
+            parameters: async (view) =>
+                await view
+                    .read(accountObject.placement.table)
+                    .findFirst({ where: { space: { id: served } } }),
+            where: () => ({
                 subject: {
                     packageId: accountObject.user.typeReference.packageId,
                     type: accountObject.user.name,
                 },
-            },
-            shape: async (row, view) => {
+            }),
+            shape: async (row, placed) => {
                 // follow a person related to the space once the space is placed on this machine
-                const placed = await view
-                    .read(accountObject.placement.table)
-                    .findFirst({ where: { space: { id: served } } });
                 const isPerson =
                     row.subject.relation === undefined &&
                     accountObject.user.identifies(row.subject.id);
@@ -468,6 +471,7 @@ function spaceShapes(space: Space, start: SpaceStart): readonly (Shape | RowShap
         }),
         // follow the grants people delegate to the space once it is placed here
         Shape.per(accountObject.placement, {
+            parameters: async () => undefined,
             shape: async (row) =>
                 row.space.id === served && row.machine.id === space.machine.id
                     ? {
