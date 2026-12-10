@@ -25,6 +25,17 @@ const SYNCHRONOUS = "normal";
 /** The pages a connection caches: 2000, as Rails 8 sets SQLite, about 8 MB at 4 KiB pages. */
 const CACHED_PAGES = 2000;
 
+/** The pragmas a file's connection sets after its schema, in order, by name and value. */
+const PRAGMAS = [
+    ["journal_mode", "WAL"],
+    ["synchronous", SYNCHRONOUS],
+    ["foreign_keys", "ON"],
+    ["mmap_size", String(MMAP_BYTES)],
+    ["journal_size_limit", String(JOURNAL_LIMIT_BYTES)],
+    ["cache_size", String(CACHED_PAGES)],
+    ["temp_store", "MEMORY"],
+] as const;
+
 /** Open a SQLite database file or `:memory:`, in its span. */
 export function connectBunSqlite<
     Models extends Readonly<Record<string, Model>> = Readonly<Record<string, Model>>,
@@ -80,7 +91,7 @@ async function connect<Models extends Readonly<Record<string, Model>>>(
     }
 }
 
-/** Set a file connection's pragmas in a span, timing how long they block the thread. */
+/** Parse a file connection's schema and set its pragmas in a span, timing each. */
 function configure(database: Database, path: string, options: SqliteConnectOptions): Promise<void> {
     // trace the file by its name and its folder's scope
     const attributes = {
@@ -92,22 +103,26 @@ function configure(database: Database, path: string, options: SqliteConnectOptio
         "destack.database.configure",
         attributes,
         (span) => {
-            // set each pragma, the first one parsing the file's whole schema
+            // wait for other connections' locks, then parse the file's schema as a first read does
             const started = Clock.monotonic.now();
-            for (const pragma of [
-                `busy_timeout = ${BUSY_TIMEOUT_MILLISECONDS}`,
-                "journal_mode = WAL",
-                `synchronous = ${SYNCHRONOUS}`,
-                "foreign_keys = ON",
-                `mmap_size = ${MMAP_BYTES}`,
-                `journal_size_limit = ${JOURNAL_LIMIT_BYTES}`,
-                `cache_size = ${CACHED_PAGES}`,
-                "temp_store = MEMORY",
-            ]) {
-                database.run(`PRAGMA ${pragma}`);
+            database.run(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MILLISECONDS}`);
+            const schema = database.query<{ entries: number }, []>(
+                "SELECT count(*) AS entries FROM sqlite_schema",
+            );
+            span.setAttribute("destack.database.schema", present(schema.get(), "schema").entries);
+            span.setAttribute("destack.database.schema.busy", Clock.monotonic.now() - started);
+
+            // set each pragma, recording the milliseconds the thread blocked in it
+            for (const [name, value] of PRAGMAS) {
+                const before = Clock.monotonic.now();
+                database.run(`PRAGMA ${name} = ${value}`);
+                span.setAttribute(
+                    `destack.database.pragma.${name}`,
+                    Clock.monotonic.now() - before,
+                );
             }
 
-            // record the milliseconds the thread blocked in them
+            // record the milliseconds the thread blocked in the schema and the pragmas
             span.setAttribute("destack.database.busy", Clock.monotonic.now() - started);
 
             // record the file's bytes, which the first access reads
