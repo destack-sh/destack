@@ -1274,7 +1274,7 @@ async function select(
 ): Promise<Installation[]> {
     // take the enabled ones not being deleted, and of those the ones a machine serves now when asked
     const served =
-        state === "served" ? [isNotNull(installation.table.currentId), Space.served()] : [];
+        state === "served" ? [isNotNull(installation.table.currentId), Space.primary.where()] : [];
     const rows = await database
         .select({ installation: installation.table })
         .from(installation.table)
