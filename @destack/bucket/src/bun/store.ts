@@ -185,27 +185,6 @@ export class LocalBlobStorage implements BlobStorage {
         return createHash("sha256").update(listed).digest("hex");
     }
 
-    /** Store a file this store may consume under its digest, moving it in, and place it. */
-    async move(path: string, expected: Digest): Promise<BlobPlacement> {
-        // hash and count the file where it is, refusing another digest
-        const bytes = await this.#files.readFile(path);
-        const digest = Digest.parse(createHash("sha256").update(bytes).digest("hex"));
-        const size = bytes.byteLength;
-        BlobPack.verify({ digest: expected }, digest, size);
-
-        // store the file under its digest once
-        if (await this.#files.exists(this.path(digest))) {
-            await this.#files.remove(path);
-        } else {
-            await this.#files.rename(path, this.path(digest));
-            if (this.#synchronous === "full") {
-                await syncDirectory(this.directory, this.#files);
-            }
-        }
-
-        return { digest, pack: digest, offset: 0, size };
-    }
-
     /** Delete a pack's file, if stored. */
     async delete(pack: string): Promise<void> {
         await this.#files.remove(this.path(pack), { force: true });

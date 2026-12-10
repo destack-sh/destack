@@ -50,41 +50,6 @@ test("store bodies once by digest", async () => {
     }).toEqual({ again: kept, listed: [kept], files: [kept] });
 });
 
-test("move files into blobs", async () => {
-    // keep a blob by moving a file, move a second copy of it, and move a file under a wrong digest
-    await using simulation = testSimulation();
-    const world = simulation.environment("host");
-    const { files } = world;
-    const directory = await files.makeTemporaryDirectory("moves-");
-    const store = await LocalBlobStorage.open(join(directory, "blobs"), world, SYNCED);
-    const expected = await written(store, bytesOf("moved"));
-    await store.delete(expected);
-    await files.writeTextFile(join(directory, "first"), "moved");
-    await files.writeTextFile(join(directory, "second"), "moved");
-    await files.writeTextFile(join(directory, "wrong"), "other");
-    const first = await store.move(join(directory, "first"), expected);
-    const second = await store.move(join(directory, "second"), expected);
-    const refused = await refusal(store.move(join(directory, "wrong"), expected));
-    const other = await Digest.of(new TextEncoder().encode("other"), world.crypto);
-
-    // keep the blob once, consume both copies, and leave the refused file where it was
-    expect({
-        moved: [first.digest, second.digest],
-        blobs: await Array.fromAsync(store.packs()),
-        left: (await files.readDirectory(directory)).map((entry) => entry.name).toSorted(),
-        refused,
-    }).toEqual({
-        moved: [expected, expected],
-        blobs: [expected],
-        left: ["blobs", "wrong"],
-        refused: [
-            "BAD_REQUEST",
-            "DIGEST_INVALID",
-            `blob '${other}' is invalid: its digest must be '${expected}'`,
-        ],
-    });
-});
-
 test("read unaligned ranges", async () => {
     // keep a blob of two and a half read sizes
     await using simulation = testSimulation();
