@@ -7,16 +7,16 @@ import { OBSERVED_STATES, type Observation } from "../observation.ts";
 /** The global a page exposes the parts a browser's driver calls on. */
 export const TEST_GLOBAL = "destackTest";
 
-/** A part of a page a browser's driver calls. */
-export type TestPart = "screen" | "synthetic" | "spans" | "page";
+/** An object of a page that a browser's driver calls through the test global. */
+export type TestTarget = "screen" | "synthetic" | "spans" | "page";
 
-/** The parts of a page exposed to a browser's driver. */
-export const TestParts = {
-    /** Expose a part of the page on its test global. */
-    expose(part: TestPart, value: object): void {
-        const parts: unknown = Reflect.get(globalThis, TEST_GLOBAL);
-        const exposed = typeof parts === "object" && parts !== null ? parts : {};
-        Reflect.set(globalThis, TEST_GLOBAL, { ...exposed, [part]: value });
+/** The page's test global, which a browser's driver calls into. */
+export const TestGlobal = {
+    /** Set an object a driver calls on the test global. */
+    expose(target: TestTarget, value: object): void {
+        const targets: unknown = Reflect.get(globalThis, TEST_GLOBAL);
+        const exposed = typeof targets === "object" && targets !== null ? targets : {};
+        Reflect.set(globalThis, TEST_GLOBAL, { ...exposed, [target]: value });
     },
 };
 

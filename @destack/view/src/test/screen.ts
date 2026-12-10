@@ -3,7 +3,7 @@ import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import type { TestContext } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import type { Page, Response } from "playwright";
-import { REACH_INTERVAL, TEST_GLOBAL, type TestPart } from "../scenario/page/screen.ts";
+import { REACH_INTERVAL, TEST_GLOBAL, type TestTarget } from "../scenario/page/screen.ts";
 import type { ScreenTime } from "../scenario/page/page.ts";
 import type { Locator, Observation, Step } from "../scenario/index.ts";
 import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
@@ -270,16 +270,16 @@ export class BrowserScreen {
         this.#errors.push(error);
     }
 
-    /** Call a verb of a part the page exposes, such as its screen. */
-    async call(part: TestPart, verb: string, ...values: unknown[]): Promise<JsonValue> {
-        // call the verb on the exposed part
+    /** Call a verb of an object the page exposes, such as its screen. */
+    async call(target: TestTarget, verb: string, ...values: unknown[]): Promise<JsonValue> {
+        // call the verb on the exposed object
         const answer = this.page.evaluate(
             async ([global, name, called, given]) => {
-                // find the verb on the exposed part
-                const parts: unknown = Reflect.get(globalThis, global);
+                // find the verb on the exposed object
+                const targets: unknown = Reflect.get(globalThis, global);
                 const noun: unknown =
-                    typeof parts === "object" && parts !== null
-                        ? Reflect.get(parts, name)
+                    typeof targets === "object" && targets !== null
+                        ? Reflect.get(targets, name)
                         : undefined;
                 const found: unknown =
                     typeof noun === "object" && noun !== null
@@ -292,7 +292,7 @@ export class BrowserScreen {
 
                 return answered ?? null;
             },
-            [TEST_GLOBAL, part, verb, values] as const,
+            [TEST_GLOBAL, target, verb, values] as const,
         );
 
         // pass a paused page's time while the verb waits for its target, as it passes for a waiting person

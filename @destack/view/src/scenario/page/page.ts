@@ -18,7 +18,7 @@ import { palette } from "../../page/action.ts";
 import { KeyboardDriver } from "./keyboard.ts";
 import { type Action } from "@destack/object";
 import { Shortcut } from "@destack/locale";
-import { Screen, TestParts } from "./screen.ts";
+import { Screen, TestGlobal } from "./screen.ts";
 import { PointerDriver } from "./pointer.ts";
 import { type Frame, renderScenario } from "./frame.ts";
 import type { PageDeclarations } from "../../page/view.ts";
@@ -437,7 +437,7 @@ export class ScenarioPage {
         const time = ScreenTime.parse(url.searchParams.get(TIME_PARAMETER) ?? "paused");
         const buffer = new SpanBuffer();
         if (time === "real") {
-            TestParts.expose("spans", { take: () => buffer.take().body });
+            TestGlobal.expose("spans", { take: () => buffer.take().body });
         }
         const telemetry = exporter.telemetry(
             system.clock,
@@ -466,7 +466,7 @@ export class ScenarioPage {
             declared,
             environment,
         });
-        TestParts.expose("page", page);
+        TestGlobal.expose("page", page);
         const [entry] = Object.keys(library);
         await page.show({
             name: url.searchParams.get("name") ?? present(entry, "a scenario of the page"),
@@ -631,8 +631,8 @@ export class ScenarioPage {
                 declared: this.declared,
             },
         );
-        TestParts.expose("synthetic", synthetic);
-        TestParts.expose("screen", synthetic.screen);
+        TestGlobal.expose("synthetic", synthetic);
+        TestGlobal.expose("screen", synthetic.screen);
 
         return synthetic;
     }

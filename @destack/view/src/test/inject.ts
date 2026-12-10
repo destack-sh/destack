@@ -1,5 +1,5 @@
 import { BrowserEnvironment } from "@destack/environment/browser";
-import { Screen, TestParts } from "../scenario/page/screen.ts";
+import { Screen, TestGlobal } from "../scenario/page/screen.ts";
 import { HYDRATED_MARK } from "../static/mark.ts";
 
 /** The page's own effects: its frames and its clock. */
@@ -13,7 +13,7 @@ async function idle(): Promise<void> {
 
 /** Expose the whole document's screen, which a driver's steps act on in a universe. */
 function expose(): void {
-    TestParts.expose("screen", new Screen(document.documentElement, idle, clock));
+    TestGlobal.expose("screen", new Screen(document.documentElement, idle, clock));
 }
 
 /** Expose the screen once a list of marks holds the page's hydration. */
