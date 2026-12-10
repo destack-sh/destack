@@ -7,6 +7,7 @@ import planeIcon from "@destack/icon/core/plane";
 import moveIcon from "@destack/icon/core/move";
 import messageCircleIcon from "@destack/icon/core/message-circle";
 import codeIcon from "@destack/icon/core/code";
+import badgeIcon from "@destack/icon/core/badge";
 import boxIcon from "@destack/icon/core/box";
 import gamepadIcon from "@destack/icon/core/gamepad";
 import heartPulseIcon from "@destack/icon/core/heart-pulse";
@@ -123,6 +124,12 @@ const CATEGORIES = [
         label: t`Arrows and interface`,
         icon: moveIcon,
         of: ["interface", "arrows", "cursors"],
+    },
+    {
+        key: "brands",
+        label: t.context("title")`Brands`,
+        icon: badgeIcon,
+        of: ["brands"],
     },
 ] as const;
 

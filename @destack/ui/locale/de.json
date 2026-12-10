@@ -4982,6 +4982,12 @@
             "locations": ["src/cluster/cluster.tsx"],
             "translation": "Der Abstand zwischen den Elementen und zwischen ihren Zeilen."
         },
+        "2pfr98vwvm92l": {
+            "source": "Brands",
+            "context": "title",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Marken"
+        },
         "2phnhszsriodo": {
             "source": "A card's design in sections, from its position to its motion, as a design tool's panel.",
             "locations": ["src/value-field/design.scenario.tsx"],

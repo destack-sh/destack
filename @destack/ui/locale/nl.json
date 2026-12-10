@@ -4982,6 +4982,12 @@
             "locations": ["src/cluster/cluster.tsx"],
             "translation": "De ruimte tussen de elementen en tussen hun rijen."
         },
+        "2pfr98vwvm92l": {
+            "source": "Brands",
+            "context": "title",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Merken"
+        },
         "2phnhszsriodo": {
             "source": "A card's design in sections, from its position to its motion, as a design tool's panel.",
             "locations": ["src/value-field/design.scenario.tsx"],
