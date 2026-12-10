@@ -2014,6 +2014,56 @@ test("save positions periodically", async () => {
     });
 });
 
+test("save a set's position while another set's follow syncs", async () => {
+    // project the spaces with notes in one set, and follow each open job in another, never synced
+    await using simulation = testSimulation();
+    const { database, write } = await openJobs(simulation, [note, job, lock]);
+    const append = (id: string, scope: string) =>
+        database.transaction((transaction) =>
+            transaction.insert(note).values({ id, scope }).execute(),
+        );
+    await append("first", "a");
+    await write([{ id: "kept", status: "open", dueAt: 0 }]);
+    const projection: Projection = {
+        name: "note-spaces",
+        key: "scope",
+        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
+        all: [{ table: note, column: "scope" }],
+        result: "rows",
+        project: async () => {},
+    };
+    const started: string[] = [];
+    const follower: Controller<typeof job> = {
+        name: "job",
+        table: job,
+        when: { status: "open" },
+        follow: async (rows, { signal }) => {
+            started.push(nth(rows, 0).id);
+            await waitAborted(signal);
+        },
+    };
+    const loop = new ControlLoop(
+        database,
+        [
+            { controllers: [], projections: [projection], cursors: [], position: "control" },
+            { controllers: [follower], projections: [], cursors: [] },
+        ],
+        { positionInterval: 0 },
+    );
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
+    await waitEqual(simulation, () => started, ["kept"]);
+
+    // add a note
+    await append("second", "b");
+
+    // save the projections' position at the log's head while the follow still syncs
+    const { sequence } = await database.log.position();
+    await simulation.waitUntil(async () => (await database.log.checkpoint("control")) === sequence);
+    await tasks.close();
+    expect(started).toEqual(["kept"]);
+});
+
 test("continue jobs in the next loop", async () => {
     // reconcile open jobs, leaving the kept one open, and project the spaces with notes
     await using simulation = testSimulation();

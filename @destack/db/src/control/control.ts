@@ -416,6 +416,8 @@ export class ControlLoop {
     readonly #positionInterval: number;
     /** The sets whose continued jobs owed nothing when the loop was stopped. */
     #settledAtStop: readonly ControllerSet[] = [];
+    /** Why the idle loop last left positions unwritten, logged once per change. */
+    #deferred = "";
 
     /** Create the loop. */
     constructor(
@@ -1284,15 +1286,16 @@ export class ControlLoop {
         await set.activation?.(signal);
         await abortable(this.#started.promise, signal);
 
-        // mark the loop busy
+        // mark the loop and the jobs still in it busy, activating them
         const unsettled = Symbol("activation");
         this.#unsettled.add(unsettled);
+        const active = jobs.filter((job) => job.status === "inactive");
+        for (const job of active) {
+            job.status = "active";
+            job.unsettled += 1;
+        }
         try {
-            // activate the jobs still in the loop, noting the last change selected without them
-            const active = jobs.filter((job) => job.status === "inactive");
-            for (const job of active) {
-                job.status = "active";
-            }
+            // note the last change selected without them
             const until = this.#selected;
 
             // continue from the position, else list
@@ -1320,6 +1323,10 @@ export class ControlLoop {
                 }
             }
         } finally {
+            // settle the loop and the activated jobs
+            for (const job of active) {
+                job.unsettled -= 1;
+            }
             this.#unsettled.delete(unsettled);
             this.#wake();
         }
@@ -1751,21 +1758,57 @@ export class ControlLoop {
         }
     }
 
+    /** Tell why a job lists instead of continuing from its set's position. */
+    #uncontinued(job: Job): string {
+        // read the job's set and its saved position
+        const definition = job.definition;
+        const set = [...this.#sets].find(([, members]) => members.includes(job))?.[0];
+        const position = set?.position;
+
+        // tell what the job's shape lacks, else what its set lacks
+        if (ControlLoop.#isCursor(definition)) {
+            return "cursor";
+        } else if (ControlLoop.#isProjection(definition) && definition.result !== "rows") {
+            return "projection";
+        } else if (!ControlLoop.#isContinuable(definition)) {
+            return "time";
+        } else if (job.unlogged.length > 0) {
+            return `unlogged ${job.unlogged.join(" ")}`;
+        } else if (position === undefined) {
+            return "unpositioned";
+        } else if (!this.#checkpointed.has(position)) {
+            return "uncheckpointed";
+        } else {
+            return "compacted";
+        }
+    }
+
     /** List a controller's matching keys and its next wake, one listing at a time. */
     #list(controller: Job, by: Listing): Promise<void> {
         // count the listing by what listed it
         const listed = { "destack.controller.name": controller.name, "destack.wake.kind": by };
         this.#metrics.listings.add(1, listed);
 
-        // read the job's keys in a span after its listing in flight
-        const listing = controller.listing.then(() =>
-            this.#instruments.span(
-                "destack.controller.list",
-                listed,
-                () => this.#read(controller, by),
-                { duration: false },
-            ),
-        );
+        // read the job's keys in a span after its listing in flight, unsettled until read
+        const attributes = {
+            ...listed,
+            ...(by === "start" || by === "activation"
+                ? { "destack.controller.uncontinued": this.#uncontinued(controller) }
+                : {}),
+        };
+        controller.unsettled += 1;
+        const listing = controller.listing
+            .then(() =>
+                this.#instruments.span(
+                    "destack.controller.list",
+                    attributes,
+                    () => this.#read(controller, by),
+                    { duration: false },
+                ),
+            )
+            .finally(() => {
+                controller.unsettled -= 1;
+            });
         controller.listing = listing.catch(() => {});
 
         return listing;
@@ -2053,24 +2096,27 @@ export class ControlLoop {
                 else {
                     await this.#schedule(this.#busy ?? earliest([next, skipped]));
 
-                    // write what the cursors deferred and the position once nothing runs
+                    // log why positions stay unwritten, once per change of the reasons
+                    this.#logDeferred();
+
+                    // write what the cursors deferred once nothing runs
                     if (this.#unsettled.size === 0 && skipped === undefined) {
                         await this.#settleCursors();
+                    }
 
-                        // write the positions due once the follow read every change
-                        const unsaved = this.#unsaved(
-                            [...this.#sets.keys()].filter((set) => this.#isSettled(set)),
-                            this.#positionInterval,
-                        );
-                        if (
-                            unsaved.length > 0 &&
-                            this.#isListed &&
-                            this.#isListening &&
-                            (await this.#isFollowed()) &&
-                            !round.aborted
-                        ) {
-                            await this.#settlePositions(unsaved);
-                        }
+                    // write the due positions of the sets whose own jobs owe nothing, past the unwatched changes
+                    const unsaved = this.#unsaved(
+                        [...this.#sets.keys()].filter((set) => this.#isSettled(set)),
+                        this.#positionInterval,
+                    );
+                    if (
+                        unsaved.length > 0 &&
+                        this.#isListed &&
+                        this.#isListening &&
+                        !round.aborted
+                    ) {
+                        await this.#isFollowed();
+                        await this.#settlePositions(unsaved);
                     }
 
                     // settle idle waiters once every key and change is settled
@@ -2147,6 +2193,47 @@ export class ControlLoop {
         }
     }
 
+    /** Log why the idle loop leaves some sets' positions behind the follow, once per change. */
+    #logDeferred(): void {
+        // list each set behind the follow with the jobs that owe it a pass
+        const behind = [...this.#sets.keys()].filter(
+            (set) =>
+                set.position !== undefined &&
+                this.#continuedOf(set).length > 0 &&
+                this.#followed !== this.#checkpointed.get(set.position),
+        );
+        const owing = behind.flatMap((set) =>
+            this.#continuedOf(set).flatMap((job) => {
+                const owed = [
+                    ...(job.status === "active" ? [] : [job.status]),
+                    ...(job.due.size === 0 ? [] : ["due"]),
+                    ...(job.running.size === 0 ? [] : ["running"]),
+                    ...(job.failures.size === 0 ? [] : ["failures"]),
+                    ...(job.waiting.size === 0 ? [] : ["waiting"]),
+                    ...(job.unsettled === 0 ? [] : ["unsettled"]),
+                ];
+
+                return owed.length === 0 ? [] : [`${job.name} ${owed.join(" ")}`];
+            }),
+        );
+
+        // add the loop's own conditions
+        const loop = [
+            ...(this.#isListed ? [] : ["unlisted"]),
+            ...(this.#isListening ? [] : ["unlistening"]),
+        ];
+        const reasons = behind.length === 0 ? [] : [...loop, ...owing];
+        const deferred = reasons.join(", ");
+        if (deferred !== this.#deferred) {
+            this.#deferred = deferred;
+            this.#instruments.log.info("destack.controller.positions.deferred", {
+                "db.namespace": this.database.state.name,
+                "destack.controller.sets": behind.map((set) => set.position ?? ""),
+                "destack.controller.reasons": reasons,
+            });
+        }
+    }
+
     /** Report whether a set's continued jobs owe no key a pass. */
     #isSettled(set: ControllerSet): boolean {
         return this.#continuedOf(set).every(
@@ -2155,7 +2242,8 @@ export class ControlLoop {
                 job.due.size === 0 &&
                 job.running.size === 0 &&
                 job.failures.size === 0 &&
-                job.waiting.size === 0,
+                job.waiting.size === 0 &&
+                job.unsettled === 0,
         );
     }
 
@@ -2811,6 +2899,8 @@ class Job {
     leading: Promise<boolean> | undefined = undefined;
     /** The keys waiting for another holder's lock, run again once it releases or stops. */
     readonly waiting = new Set<string>();
+    /** The activations and listings in flight, which may still add keys. */
+    unsettled = 0;
     /** The count of its lock's releases by other holders, which a refused take compares. */
     releases = 0;
     /** Its latest listing, awaited by the next one. */
