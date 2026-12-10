@@ -10,12 +10,6 @@ import { NpmInstallation } from "../dependency/npm.ts";
 import type { NpmRelease } from "@destack/package";
 import { TelemetryScope } from "@destack/telemetry";
 
-/** The memory a warm compiler may take: 3 GB, the largest of four measured warm (2026-11-30). */
-const COMPILER_BYTES = 3 * 1024 ** 3;
-
-/** The memory a scheduled bundle, such as an npm conversion, may take: 512 MB, ~400 MB measured. */
-const BUNDLE_BYTES = 512 * 1024 ** 2;
-
 /** How long an unused compiler stays warm: fifteen minutes, since a cold start costs seconds. */
 const IDLE_MILLISECONDS = 15 * 60_000;
 
@@ -162,20 +156,11 @@ export class CompilerPool implements AsyncDisposable {
         }
     }
 
-    /** Report whether work may run: none runs, or a core and each work's memory are free. */
+    /** Report whether work may run: none runs, or a core is free of leases and scheduled work. */
     #isCoreFree(): boolean {
         const running = this.#scheduled;
 
-        return (
-            running === 0 ||
-            (running + this.#leased.size < this.#parallelism() &&
-                this.#available() >= BUNDLE_BYTES * (running + 1))
-        );
-    }
-
-    /** Read the memory the machine has for more work. */
-    #available(): number {
-        return this.store.environment.process.availableMemory();
+        return running === 0 || running + this.#leased.size < this.#parallelism();
     }
 
     /** Read how many threads the machine runs at once. */
@@ -295,15 +280,13 @@ export class CompilerPool implements AsyncDisposable {
         const shared = idle.find((warm) => warm.workspace === waiter.workspace);
         const other = idle.find((warm) => warm.workspace !== waiter.workspace);
         const running = this.#warm.length + this.#closing.size;
-        const isFull =
-            running >= Math.max(1, this.#parallelism() - 1) ||
-            (running > 0 && this.#available() < COMPILER_BYTES * (running + 1));
+        const isFull = running >= Math.max(1, this.#parallelism() - 1);
 
         // take the package's compiler once idle, whose state is warm
         if (matching !== undefined) {
             return matching.isBusy ? undefined : matching;
         }
-        // start one while a core and the memory of each running one and the new one are free
+        // start one while a core is free
         else if (!isFull) {
             return this.#start(waiter.workspace, waiter.directory);
         }

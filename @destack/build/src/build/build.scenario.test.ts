@@ -768,11 +768,11 @@ test("reuse member builds across versions", async () => {
     await build(true);
     await build(false);
 
-    // count each member build by its cache answer: compiled once, then taken at the other version
+    // read each member build's cache answer: compiled unreleased, then taken as the release
     const answers = simulation.telemetry.spans
         .filter((span) => span.name === "destack.workspace.build")
         .map((span) => span.attributes["destack.workspace.build.cache"]);
-    expect(answers.toSorted()).toEqual(["hit", "hit", "miss", "miss"]);
+    expect(answers).toEqual(["miss", "miss", "hit", "hit"]);
 });
 
 test("reuse application trees", async () => {
