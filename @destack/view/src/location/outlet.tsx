@@ -1,4 +1,4 @@
-import { isServer, type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { creating, ObjectInput, Place } from "@destack/object";
 import { present, type schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
@@ -12,6 +12,7 @@ import {
     useContext,
 } from "solid-js";
 import { ScreensContext, type View } from "../declare/view.ts";
+import { onBrowser } from "../solid/browser.ts";
 import { placeOnPage } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
 import { FrameLocation } from "../frame/method.ts";
@@ -53,27 +54,6 @@ export function Outlet<State extends schema.Object>(
         return type === undefined ? new Place() : new Place().with(creating(type), {});
     });
 
-    // reset focus once each move to another path settles, as the Navigation API's focusReset does
-    if (!isServer) {
-        const path = createMemo(() => location().path);
-        const focusedAtMove = () => {
-            path();
-
-            return document.activeElement;
-        };
-        createEffect(focusedAtMove, resetFocus, { defer: true });
-    }
-
-    // tell the shell framing the app where it is and what it shows, and move for it
-    const shell = useShell();
-    if (shell !== null) {
-        shell.follow(
-            () => FrameLocation.of(location()),
-            (at) => navigate.path(at.path, at.objects, { history: "push" }),
-        );
-        followShell(properties.view, location, navigate, shell);
-    }
-
     // show the screen's component, which the view loaded with its root, with its parameters
     const screens = present(useContext(ScreensContext), "the screens of a mounted view");
     const shown = createMemo(() => {
@@ -88,6 +68,29 @@ export function Outlet<State extends schema.Object>(
                 return location().parameters;
             },
         });
+    });
+
+    // reset focus once each move to another path settles, as the Navigation API's focusReset does
+    onBrowser(() => {
+        const path = createMemo(() => location().path);
+        const focusedAtMove = () => {
+            path();
+
+            return document.activeElement;
+        };
+        createEffect(focusedAtMove, resetFocus, { defer: true });
+    });
+
+    // tell the shell framing the app where it is and what it shows, and move for it
+    const shell = useShell();
+    onBrowser(() => {
+        if (shell !== null) {
+            shell.follow(
+                () => FrameLocation.of(location()),
+                (at) => navigate.path(at.path, at.objects, { history: "push" }),
+            );
+            followShell(properties.view, location, navigate, shell);
+        }
     });
 
     // show a screen's failure and wait inside the outlet, so the frame around it stays

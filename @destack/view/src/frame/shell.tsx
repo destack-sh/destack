@@ -13,6 +13,7 @@ import {
     type Accessor,
     createEffect,
     createSignal,
+    onBrowser,
     onCleanup,
     untrack,
 } from "../solid/reactive.ts";
@@ -267,35 +268,34 @@ export function ShellRoot(properties: {
     /** The app's components. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    // render the app alone on the server, the browser connecting it to its shell
-    if (isServer) {
-        return createComponent(ShellContext, {
-            value: null,
-            get children() {
-                return properties.children;
-            },
-        });
-    }
-
-    // read the app's statuses, actions and localization
-    const statuses = present(useContext(StatusContext), "the statuses of a mounted view");
-    const actions = useActions();
-    const localization = useLocale();
-
-    // open the channel until the app goes
+    // open the channel in the browser until the app goes, none on the server
     const closing = new AbortController();
     onCleanup(() => closing.abort());
     const { signal } = closing;
     const { host } = properties;
-    const shell = new Shell(host, actions, signal);
+    const shell = isServer ? null : new Shell(host, useActions(), signal);
 
-    // render the app before the browser's own computations, keeping the server's hydration keys
-    const content = createComponent(ShellContext, {
+    // connect the app to its shell in the browser alone
+    onBrowser(() => {
+        if (shell !== null) {
+            connect(shell, host, signal);
+        }
+    });
+
+    return createComponent(ShellContext, {
         value: shell,
         get children() {
             return properties.children;
         },
     });
+}
+
+/** Tell a shell the app's statuses, sync, actions, focus and height until the signal aborts. */
+function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
+    // read the app's statuses, actions, localization and sync
+    const statuses = present(useContext(StatusContext), "the statuses of a mounted view");
+    const actions = useActions();
+    const localization = useLocale();
     const sync = useSync();
 
     // show each changed status and hide each gone one
@@ -361,6 +361,4 @@ export function ShellRoot(properties: {
         observer.observe(document.documentElement);
         signal.addEventListener("abort", () => observer.disconnect(), { once: true });
     }
-
-    return content;
 }

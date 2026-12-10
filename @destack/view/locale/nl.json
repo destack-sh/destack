@@ -7,6 +7,12 @@
             "locations": ["src/form/form.ts"],
             "translation": "Voer {$p0} of meer in"
         },
+        "11sl6gwc06v3c": {
+            "source": "Notes",
+            "context": "title",
+            "locations": ["src/location/outlet.fixture.tsx"],
+            "translation": "Notities"
+        },
         "13fkn5acl6tv1": {
             "source": "Text size",
             "context": "title",

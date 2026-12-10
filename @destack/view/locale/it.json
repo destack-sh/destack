@@ -7,6 +7,12 @@
             "locations": ["src/form/form.ts"],
             "translation": "Inserisci {$p0} o più"
         },
+        "11sl6gwc06v3c": {
+            "source": "Notes",
+            "context": "title",
+            "locations": ["src/location/outlet.fixture.tsx"],
+            "translation": "Note"
+        },
         "13fkn5acl6tv1": {
             "source": "Text size",
             "context": "title",
