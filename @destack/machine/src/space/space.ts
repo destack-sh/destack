@@ -2394,6 +2394,12 @@ export class Space {
 
                 return network.websocket(url, protocols);
             },
+            forward: (_upgrade, url) => {
+                throw InstallationError.of(
+                    "NETWORK_DENIED",
+                    `forwarded WebSocket to '${new URL(url).hostname}' is forbidden: opens with a client's headers, for installation '${name}'`,
+                );
+            },
             resolve: async (hostname) => {
                 throw InstallationError.of(
                     "NETWORK_DENIED",

@@ -1588,6 +1588,7 @@ export class Machine {
             publisher: (scope) => this.publisher(scope),
             memory,
             hibernation,
+            send: (request, options) => this.send(request, options),
             environment: this.environment,
         });
     }

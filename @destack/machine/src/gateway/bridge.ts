@@ -52,8 +52,19 @@ export class SocketBridge {
             ...offered,
             ...(token === undefined ? [] : [BearerProtocol.write(token)]),
         ];
+
+        // open it at the origin with the upgrade's other headers, such as its Forwarded host and Origin
+        const headers = new Headers(upgrade.headers);
+        headers.delete("authorization");
+        headers.delete("sec-websocket-protocol");
+        if (protocols.length > 0) {
+            headers.set("sec-websocket-protocol", protocols.join(", "));
+        }
         const target = upgrade.url.replace(/^http/u, "ws");
-        const opened = this.#environment.network.websocket(target, protocols);
+        const opened = this.#environment.network.forward(
+            new Request(upgrade.url, { headers }),
+            target,
+        );
 
         // answer once it opens, refusing one that closes first
         const isOpen = await new Promise<boolean>((resolve) => {
