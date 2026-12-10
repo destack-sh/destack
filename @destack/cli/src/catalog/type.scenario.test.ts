@@ -1,3 +1,5 @@
+import type { Scenario } from "@destack/scenario";
+import { mentionHome, boardHome } from "../test/home.ts";
 import { TerminalSize } from "@destack/environment";
 import { join } from "node:path";
 import { card } from "@example/board/object";
@@ -7,13 +9,7 @@ import { TestMachine } from "@destack/universe/test";
 import { schema } from "@destack/schema";
 import { expect, onTestFinished, single, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import {
-    PUBLISHER,
-    TestDistribution,
-    type TestInstall,
-    WORK_BOARD,
-    TestComputer,
-} from "@destack/machine/computer/test";
+import { TestDistribution } from "@destack/machine/computer/test";
 import { jsonLines, TerminalFixture } from "../test/terminal.ts";
 
 /** A bucket identifier for reading its verbs' help. */
@@ -26,8 +22,8 @@ const LAPTOP_ORIGIN = "https://laptop.test";
 const Printed = schema.looseObject({ id: schema.string() });
 
 /** Open the owner's home, with fixtures its template installed. */
-function open(installs: readonly TestInstall[] = []): Promise<TerminalFixture> {
-    return TerminalFixture.open({ NO_COLOR: "1" }, installs);
+function open(from?: Scenario): Promise<TerminalFixture> {
+    return TerminalFixture.open({ NO_COLOR: "1" }, from);
 }
 
 /** Run a command line in the home, returning what it printed. */
@@ -50,13 +46,9 @@ function failure(code: string, message: string): string {
     return `${JSON.stringify({ error: { code, message, causes: [] } })}\n`;
 }
 
-// build the home world the tests copy before they run
-TestComputer.prepare({ installs: WORK_BOARD });
-TestComputer.prepare({ installs: WORK_BOARD, organizations: [PUBLISHER], published: ["mention"] });
-
 test("call cards from the command line", async () => {
     // open the owner's home with the work board installed
-    const terminal = await open(WORK_BOARD);
+    const terminal = await open(boardHome);
     const { files } = testHost();
     const directory = await files.makeTemporaryDirectory("destack-cli-card-");
     onTestFinished(() => files.remove(directory, { recursive: true }));
@@ -313,7 +305,7 @@ Usage: destack card create
 
 test("list and filter objects", async () => {
     // create three cards
-    const terminal = await open(WORK_BOARD);
+    const terminal = await open(boardHome);
     const [plans, ideas] = [await create(terminal, "Plans"), await create(terminal, "Ideas")];
     await create(terminal, "Drafts");
 
@@ -362,7 +354,7 @@ test("list and filter objects", async () => {
 
 test("group a view", async () => {
     // create two cards
-    const terminal = await open(WORK_BOARD);
+    const terminal = await open(boardHome);
     await create(terminal, "Plans");
     await create(terminal, "Ideas");
 
@@ -387,10 +379,7 @@ test("group a view", async () => {
 
 test("offer installed nouns", async () => {
     // open the work board with mention published by example
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, WORK_BOARD, {
-        organizations: [PUBLISHER],
-        published: ["mention"],
-    });
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, mentionHome);
 
     // list the work cards and the archive's cards before the archive's install
     const listed = async (words: string[]) => {
@@ -546,7 +535,7 @@ test("create a repository", async () => {
 
 test("watch objects", async () => {
     // watch the cards, then create one
-    const terminal = await open(WORK_BOARD);
+    const terminal = await open(boardHome);
     const watching = terminal.start(["--space", "home", "cards", "--watch", "--json"]);
     await watching.waitLines(1);
     const id = await create(terminal, "Plans");

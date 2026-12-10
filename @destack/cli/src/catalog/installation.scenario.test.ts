@@ -1,10 +1,8 @@
-import { FIXTURE_RELEASE, PUBLISHER, TestComputer } from "@destack/machine/computer/test";
+import { notebooksHome } from "../test/home.ts";
+import { FIXTURE_RELEASE } from "@destack/machine/computer/test";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { jsonLines, TerminalFixture } from "../test/terminal.ts";
-
-/** The home's world: Example with its notebooks published. */
-const EXAMPLE = { organizations: [PUBLISHER], published: ["notebooks"] };
 
 /** A printed installation. */
 const Installed = schema.object({
@@ -46,12 +44,9 @@ function identify(printed: { readonly output: string }) {
     return [id, name];
 }
 
-// build the home world the tests copy before they run
-TestComputer.prepare(EXAMPLE);
-
 test("install, reinstall and place an app", async () => {
     // open the owner's home, the notebooks published by their example organization
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], EXAMPLE);
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, notebooksHome);
     const run = (words: readonly string[]) => terminal.printed(["--space", "home", ...words]);
 
     // install the latest release in the owner's home, which returns once the home serves it
@@ -173,7 +168,7 @@ test("install, reinstall and place an app", async () => {
 
 test("uninstall and purge", async () => {
     // install the example notebooks in the owner's home
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], EXAMPLE);
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, notebooksHome);
     const run = (words: readonly string[]) => terminal.printed(["--space", "home", ...words]);
     const names = async () =>
         schema

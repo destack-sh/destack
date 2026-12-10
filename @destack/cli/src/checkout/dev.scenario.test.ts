@@ -1,9 +1,10 @@
+import { templatesHome } from "../test/home.ts";
 import { installation } from "@destack/installation/object";
 import { checkout } from "@destack/machine/checkout";
 import * as accountObject from "@destack/account/object";
 import { SpaceAddress } from "@destack/account/address";
 import { Location } from "@destack/object";
-import { PUBLISHER, TestComputer } from "@destack/machine/computer/test";
+
 import { join } from "node:path";
 import { WebSocketUpgrade } from "@destack/environment";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -12,9 +13,6 @@ import { jsonLines, TerminalFixture } from "../test/terminal.ts";
 import greeterPackage from "../../tests/fixture/greeter/src/package.ts";
 import { ObjectCollection } from "@destack/object/client";
 import { ViewAddress } from "@destack/view/declare";
-
-/** The world of every scenario: the example organization publishing the starter template. */
-const FIXTURES = { organizations: [PUBLISHER], published: ["starter", "viewer", "greeter"] };
 
 /** The entry module a page's document loads. */
 const ENTRY_PATTERN = /<script type="module" src="([^"]+)" async><\/script>/u;
@@ -28,8 +26,19 @@ const TOKEN_PATTERN = /const wsToken = "([^"]+)"/u;
 /** The heading a page's server render writes, with any hydration attributes. */
 const HEADING_PATTERN = /<h1[^>]*>([^<]*)<\/h1>/u;
 
-/** A message on Vite's hot update socket, by its type. */
-const HotMessage = schema.looseObject({ type: schema.string() });
+/** A message on Vite's hot update socket. */
+const HotMessage = schema.looseObject({
+    /** The message's kind, such as `update` or `full-reload`. */
+    type: schema.string(),
+    /** The modules an update replaces. */
+    updates: schema.array(schema.looseObject({ path: schema.string() })).exactOptional(),
+    /** The page a reload applies to, `*` for every page. */
+    path: schema.string().exactOptional(),
+    /** The file whose change made the server reload the page. */
+    triggeredBy: schema.string().exactOptional(),
+    /** Whether a reload applies only to a client that fell back from bundled modules. */
+    ifFallback: schema.boolean().exactOptional(),
+});
 
 /** A printed build's state. */
 const Progress = schema.looseObject({ state: schema.string() });
@@ -81,12 +90,9 @@ async function notes(terminal: TerminalFixture) {
     return { directory, name, versions };
 }
 
-// build the home world the tests copy before they run
-TestComputer.prepare(FIXTURES);
-
 test("build a checkout", async () => {
     // build the new package's checkout in the owner's home
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], FIXTURES);
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, templatesHome);
     const { directory, name } = await notes(terminal);
     const built = await terminal.printed(["--space", "home", "build", directory, "--json"]);
     expect([built.code, built.error]).toEqual([0, ""]);
@@ -105,7 +111,7 @@ test("build a checkout", async () => {
 
 test("build an organization's package", async () => {
     // make the organization's widget, whose repository the organization's home keeps
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], FIXTURES);
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, templatesHome);
     const directory = join(terminal.device.home, "widget");
     const template = ["--template", "@example/starter"];
     const made = await terminal.printed(["new", "@example/widget", directory, ...template]);
@@ -128,7 +134,7 @@ test("build an organization's package", async () => {
 
 test("develop a checkout", async () => {
     // develop the checkout from the home
-    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
+    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, templatesHome);
     const { directory } = await notes(terminal);
     const developed = await terminal.printed(["dev", directory, "--json"]);
     expect([developed.code, developed.error]).toEqual([0, ""]);
@@ -186,7 +192,7 @@ test("develop a checkout", async () => {
 
 test("serve views live", async () => {
     // make a package with a view from its template, without dependencies
-    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
+    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, templatesHome);
     const directory = join(terminal.device.home, "viewer");
     const name = `@${terminal.computer.world.owner.handle}/viewer`;
     const made = await terminal.printed(["new", name, directory, "--template", "@example/viewer"]);
@@ -326,7 +332,11 @@ test("serve views live", async () => {
         site: [about, moved.status, moved.headers.get("location"), contact],
         entry,
         module: [module.status, module.headers.get("cache-control")],
-        types: messages.map((message) => HotMessage.safeParse(message).data?.type),
+        messages: messages.map((message) => {
+            const { type, updates = [], path, triggeredBy, ifFallback } = HotMessage.parse(message);
+
+            return [type, ...updates.map((update) => update.path), path, triggeredBy, ifFallback];
+        }),
         isEdited: edited.includes("Saved"),
         build: after.version?.id,
     }).toEqual({
@@ -334,7 +344,10 @@ test("serve views live", async () => {
         site: ["About", 307, "/about/", "Moved"],
         entry: `${DEVELOPMENT}/@id/virtual:@destack/view/view/page`,
         module: [200, "no-store"],
-        types: ["connected", "update"],
+        messages: [
+            ["connected", undefined, undefined, undefined],
+            ["update", "/src/view/page.tsx", undefined, undefined, undefined],
+        ],
         isEdited: true,
         build: ready.version?.id,
     });
@@ -342,7 +355,7 @@ test("serve views live", async () => {
 
 test("record failed syncs on the checkout and its installation", async () => {
     // make a package with a view from its template, without dependencies
-    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
+    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, templatesHome);
     const directory = join(terminal.device.home, "viewer");
     const name = `@${terminal.computer.world.owner.handle}/viewer`;
     const made = await terminal.printed(["new", name, directory, "--template", "@example/viewer"]);
@@ -424,7 +437,7 @@ test("record failed syncs on the checkout and its installation", async () => {
 
 test("run server code live", async () => {
     // make the greeter from its template, without dependencies as a fresh clone has none
-    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, FIXTURES);
+    const terminal = await TerminalFixture.personal({ NO_COLOR: "1" }, templatesHome);
     const directory = join(terminal.device.home, "greeter");
     const { owner } = terminal.computer.world;
     const made = await terminal.printed([

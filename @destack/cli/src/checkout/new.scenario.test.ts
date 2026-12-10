@@ -1,4 +1,4 @@
-import { PUBLISHER, TestComputer } from "@destack/machine/computer/test";
+import { starterHome } from "../test/home.ts";
 import { join } from "node:path";
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
@@ -25,13 +25,9 @@ async function git(directory: string, ...command: readonly string[]): Promise<st
     return output.trim();
 }
 
-// build the home world the tests copy before they run
-TestComputer.prepare({ organizations: [PUBLISHER], published: ["starter"] });
-
 test("make a package from a template", async () => {
     // open the owner's home, the template published by their example organization
-    const published = { organizations: [PUBLISHER], published: ["starter"] };
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, [], published);
+    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, starterHome);
 
     // make a package from the template in a new repository, checked out in a directory
     const directory = join(terminal.device.home, "notes");

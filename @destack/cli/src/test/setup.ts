@@ -1,5 +1,7 @@
-import { TestComputer, TestDistribution } from "@destack/machine/computer/test";
+import { TestDistribution } from "@destack/machine/computer/test";
 import { fileURLToPath } from "node:url";
+import { home } from "@destack/machine/scenario";
+import { boardHome, mentionHome, notebooksHome, starterHome, templatesHome } from "./home.ts";
 
 /** The fixture packages terminal tests install, by name and directory. */
 const FIXTURES = Object.fromEntries(
@@ -9,8 +11,8 @@ const FIXTURES = Object.fromEntries(
     ]),
 );
 
-/** Set up the CLI's test run with its fixtures and the home image terminals restore. */
+/** Set up the CLI's test run with its fixtures and the home worlds its terminals start in. */
 export default TestDistribution.setup(new URL(import.meta.url), {
     fixtures: FIXTURES,
-    images: [(run) => TestComputer.image(TestComputer.fixture([]), run)],
+    scenarios: [home, notebooksHome, starterHome, templatesHome, boardHome, mentionHome],
 });

@@ -4,14 +4,9 @@ import { Terminal } from "../terminal/index.ts";
 import { SpaceAddress } from "@destack/account/address";
 import type { Login } from "@destack/account/native";
 import { ComputerDevice, type LoopbackCredential } from "@destack/machine/device";
-import {
-    type TestHomeOptions,
-    type TestInstall,
-    TestComputer,
-    TestDistribution,
-    OWNER_EMAIL,
-} from "@destack/machine/computer/test";
+import { TestComputer, TestDistribution, OWNER_EMAIL } from "@destack/machine/computer/test";
 import type { ObjectType } from "@destack/object";
+import type { Scenario } from "@destack/scenario";
 import { Installation, installation } from "@destack/installation/object";
 import { type Identifier, type JsonObject, present, schema } from "@destack/schema";
 import { onTestFinished } from "@destack/test";
@@ -81,17 +76,15 @@ export class TerminalFixture {
         this.#variables = variables;
     }
 
-    /** Open a terminal on the owner's home computer, with variables and installed fixtures. */
+    /** Open a terminal on the owner's home computer with variables, in a scenario's world. */
     static async open(
         variables: Readonly<Record<string, string>> = {},
-        installs: readonly TestInstall[] = [],
-        prepared: Pick<TestHomeOptions, "organizations" | "published"> = {},
+        from?: Scenario,
     ): Promise<TerminalFixture> {
         // start the owner's home with the desktop's local objects, then open its device as command lines do
         const { home, login } = await TestComputer.home({
             localObjects: DESKTOP_OBJECTS,
-            installs,
-            ...prepared,
+            ...(from === undefined ? {} : { from }),
         });
         const { world } = home;
         const device = await ComputerDevice.open({
@@ -113,10 +106,13 @@ export class TerminalFixture {
     /** Open a terminal on the owner's own computer in the home's world, enrolled with its space. */
     static async personal(
         variables: Readonly<Record<string, string>> = {},
-        prepared: Pick<TestHomeOptions, "organizations" | "published"> = {},
+        from?: Scenario,
     ): Promise<TerminalFixture> {
         // start the owner's home, then enroll their own computer through its relay
-        const { home } = await TestComputer.home({ localObjects: DESKTOP_OBJECTS, ...prepared });
+        const { home } = await TestComputer.home({
+            localObjects: DESKTOP_OBJECTS,
+            ...(from === undefined ? {} : { from }),
+        });
         const { world } = home;
         const computer = await TestComputer.open({
             world,
