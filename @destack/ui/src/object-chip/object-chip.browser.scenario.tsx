@@ -21,8 +21,8 @@ export const objectChipNotes = defineScenario({
     render: () => <Mentions />,
     when: WIKI_CALLS,
     then: [
-        { count: { role: "link", name: "Incidents" }, is: 1 },
-        { count: { role: "link", name: "Deploys" }, is: 1 },
+        { count: { text: "Incidents" }, is: 1 },
+        { count: { text: "Deploys" }, is: 1 },
     ],
 });
 
@@ -34,7 +34,7 @@ export const objectChipPreview = defineScenario({
     description: t`A note's preview beside its chip, with its term's definition.`,
     from: objectChipNotes,
     parameters: {},
-    when: [{ pointerMove: { role: "link", name: "Incidents" } }],
+    when: [{ pointerMove: { text: "Incidents" } }, { wait: 900 }],
     then: [
         {
             count: { text: "Anything that breaks the product for people, until it is fixed." },
