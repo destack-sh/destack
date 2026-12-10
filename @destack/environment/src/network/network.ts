@@ -70,6 +70,8 @@ export interface Network {
     readonly connect: (address: SocketAddress, options?: ConnectOptions) => Socket;
     /** Open a WebSocket to a URL, offering subprotocols. */
     readonly websocket: (url: string, protocols?: string | readonly string[]) => ClientSocket;
+    /** Open a WebSocket to a URL as a forwarded upgrade, sending its subprotocols and headers. */
+    readonly forward: (upgrade: Request, url: string) => ClientSocket;
     /** Read the addresses a host name resolves to, an address literal as itself. */
     readonly resolve: (hostname: string) => Promise<readonly string[]>;
 }
@@ -202,6 +204,12 @@ export const Network: {
                     typeof protocols === "string" ? protocols : [...(protocols ?? [])],
                 ),
             ),
+        forward: () => {
+            throw NetworkError.of(
+                "OPERATION_UNSUPPORTED",
+                "a forwarded WebSocket outside a host network is not supported",
+            );
+        },
         resolve: () => {
             throw NetworkError.of(
                 "OPERATION_UNSUPPORTED",
@@ -257,6 +265,7 @@ export const Network: {
         },
         connect: (address, options) => Network.system.connect(address, options),
         websocket: (url, protocols) => Network.system.websocket(url, protocols),
+        forward: (upgrade, url) => Network.system.forward(upgrade, url),
         resolve: (hostname) => Network.system.resolve(hostname),
     },
 
@@ -278,6 +287,7 @@ export const Network: {
         },
         connect: (address, options) => Network.system.connect(address, options),
         websocket: (url, protocols) => Network.system.websocket(url, protocols),
+        forward: (upgrade, url) => Network.system.forward(upgrade, url),
         resolve: (hostname) => Network.system.resolve(hostname),
     },
 };

@@ -146,6 +146,10 @@ export class HttpTransport implements Network {
     readonly websocket = (url: string, protocols?: string | readonly string[]): ClientSocket =>
         this.source.websocket(url, protocols);
 
+    /** Open a WebSocket as a forwarded upgrade through the source network. */
+    readonly forward = (upgrade: Request, url: string): ClientSocket =>
+        this.source.forward(upgrade, url);
+
     /** Resolve a host name in a `dns.lookup` span, as OpenTelemetry names it. */
     readonly resolve = (hostname: string): Promise<readonly string[]> =>
         this.#span("dns.lookup", { "dns.question.name": hostname }, () =>
