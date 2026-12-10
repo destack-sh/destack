@@ -19,6 +19,7 @@ import type { ObjectType, PermissionOf } from "../object/object.ts";
 import { ObjectChannel } from "../replica/channel.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
 import { Observable } from "./observable.ts";
+import type { OtlpSignal } from "@destack/telemetry/otlp";
 import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
 import { RelationGraph } from "../query/query.ts";
 
@@ -191,6 +192,11 @@ export class ChannelReplica<
     /** Remove a refused change at the device once its person dismisses it. */
     async $dismiss(id: string): Promise<void> {
         await this.#remote.dismiss(this.$scope, id);
+    }
+
+    /** Store an OTLP/JSON export at the device until it delivers it. */
+    async $export(signal: OtlpSignal, body: Uint8Array): Promise<void> {
+        await this.#remote.export(signal, body);
     }
 
     /** Open the device's sockets anew at their next calls, as the person's session is now. */

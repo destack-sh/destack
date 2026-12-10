@@ -1,6 +1,7 @@
 import type { DatabaseConnection } from "@destack/db/database";
 import type { Channel } from "@destack/db";
-import type { Environment } from "@destack/environment";
+import { TaskGroup, type Environment } from "@destack/environment";
+import type { OtlpSend } from "@destack/telemetry/otlp";
 import type {} from "@destack/environment/browser";
 import type { Duration } from "@destack/schema";
 import type { Subject } from "@destack/sync";
@@ -21,16 +22,21 @@ export class BrowserDevice<
     readonly #scopes: Map<string, Promise<DeviceReplica<Objects>>>;
     /** Stop serving the tabs. */
     readonly #stop: () => Promise<void>;
+    /** Send a stored telemetry export to the device's origin. */
+    readonly #deliver: OtlpSend;
 
     /** Serve the clients of the tabs' scopes on a channel. */
     private constructor(
         client: DeviceReplica<Objects>,
         scopes: Map<string, Promise<DeviceReplica<Objects>>>,
         stop: () => Promise<void>,
+        deliver: OtlpSend,
     ) {
+        // assign the clients, the channel's stop and the telemetry's delivery
         this.client = client;
         this.#scopes = scopes;
         this.#stop = stop;
+        this.#deliver = deliver;
     }
 
     /** Open a person's objects over a database, and serve the tabs on a channel as that person. */
@@ -55,6 +61,8 @@ export class BrowserDevice<
         readonly storage?: { readonly rows: number };
         /** How long the device's log retains changes, a minute by default. */
         readonly log?: { readonly retention: Duration };
+        /** Send a stored telemetry export to the device's origin. */
+        readonly deliver: OtlpSend;
         /** The environment the device runs in, with the browser's locks. */
         readonly environment: Environment<"locks"> & Environment;
     }): Promise<BrowserDevice<Objects>> {
@@ -93,7 +101,7 @@ export class BrowserDevice<
             scoped,
         );
 
-        return new BrowserDevice(client, scopes, stop);
+        return new BrowserDevice(client, scopes, stop, options.deliver);
     }
 
     /** Open the device a starting tab asks for, tell the tab it serves or why not, and run it. */
@@ -126,9 +134,13 @@ export class BrowserDevice<
         };
     }
 
-    /** Push the tabs' writes and follow their queries until aborted, capturing a final failure. */
+    /** Push the tabs' writes, follow their queries and send the stored telemetry until aborted. */
     async run(signal: AbortSignal): Promise<void> {
-        await this.client.$run(signal).catch((error: unknown) => {
+        // run the client and the telemetry's delivery in a group, capturing a final failure
+        const group = new TaskGroup(signal);
+        group.run(async (running) => await this.client.$run(running));
+        group.run(async (running) => await this.client.$deliver(this.#deliver, running));
+        await group.join().catch((error: unknown) => {
             if (error !== signal.reason) {
                 TelemetryScope.of(
                     import.meta.destack.package,

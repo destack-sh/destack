@@ -3,6 +3,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { broadcastChannel, connectWasmSqlite, WasmClient } from "@destack/db/browser";
 import type { SimulatedBrowserEnvironment } from "@destack/environment/browser/simulation";
 import type { Subject } from "@destack/sync";
+import type { OtlpSend } from "@destack/telemetry/otlp";
 import { type BrowserTabWorker } from "../../src/client/browser.ts";
 import { BrowserDevice } from "../../src/device/browser.ts";
 import { type ObjectRemote } from "../../src/client/index.ts";
@@ -31,6 +32,8 @@ export function deviceWorker(options: {
     readonly environment: SimulatedBrowserEnvironment;
     /** The device's own scope, the space by default. */
     readonly scope?: string;
+    /** Send each stored telemetry export, taking it at once by default. */
+    readonly deliver?: OtlpSend;
     /** Take each device the worker serves, such as to read its holds. */
     readonly served?: (device: BrowserDevice) => void;
 }): BrowserTabWorker {
@@ -43,6 +46,7 @@ export function deviceWorker(options: {
             scope: own,
             remote: remote(own),
             publisher: remote,
+            deliver: options.deliver ?? (async () => {}),
         });
 
         // run it until the leading tab stops it

@@ -1,6 +1,9 @@
 import { argument, plural, t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
-import { expect, test, onTestFinished, refusal } from "@destack/test";
+import { expect, test, onTestFinished, refusal, vi } from "@destack/test";
+import { Failure } from "@destack/error";
+import type { OtlpSend } from "@destack/telemetry/otlp";
+import { otlpExport } from "./telemetry.ts";
 import { Recording } from "@destack/test/scenario";
 import { field } from "../field/index.ts";
 import { defineObject, ObjectType } from "../object/index.ts";
@@ -62,6 +65,15 @@ import { userContext, users, userName } from "../../tests/fixture/user.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { ObjectRemote } from "../replica/remote.ts";
 import { testLocal } from "../test/server.ts";
+
+/** The encoder of the stored exports' bodies. */
+const ENCODER = new TextEncoder();
+
+/** The decoder of the sent exports' bodies. */
+const DECODER = new TextDecoder();
+
+/** The first two bytes of a gzip stream (RFC 1952). */
+const GZIP_MAGIC = [0x1f, 0x8b];
 
 /** Declare a note type of a package, as two packages may both name one. */
 function noteOf(id: string, name: string) {
@@ -301,6 +313,91 @@ test("refuse a node of another format", async () => {
     expect(errors.map((error) => (error instanceof Error ? error.message : error))).toEqual([
         message,
     ]);
+});
+
+test("deliver stored telemetry once its origin takes it", async () => {
+    // store three exports on a device whose origin is down, then refuses the second for good
+    const { openDevice, simulation, environment } = await serveNotes();
+    const { client } = await openDevice(users.alice);
+    const reported: unknown[] = [];
+    const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
+        reported.push(error);
+    });
+    onTestFinished(() => report.mockRestore());
+    await client.$export("traces", ENCODER.encode("a"));
+    await client.$export("logs", ENCODER.encode("b"));
+    await client.$export("metrics", ENCODER.encode("c"));
+
+    // send each, answering the first attempt as unavailable and the second export as malformed
+    const unavailable = Failure.error(Failure.http("SERVICE_UNAVAILABLE", "the origin is down"));
+    const malformed = Failure.error(Failure.http("BAD_REQUEST", "the export is malformed"));
+    const answers: (Error | undefined)[] = [unavailable, undefined, malformed, undefined];
+    const sent: string[] = [];
+    const send: OtlpSend = async (signal, body) => {
+        sent.push(`${signal} ${DECODER.decode(body)}`);
+        const answer = answers.shift();
+        if (answer !== undefined) {
+            throw answer;
+        }
+    };
+    const compressed = await client.$database.select({ body: otlpExport.body }).from(otlpExport);
+    const delivering = new AbortController();
+    const delivered = client.$deliver(send, delivering.signal).catch(() => undefined);
+    await simulation.waitUntil(() => sent.length === 4);
+    const stored = await client.$database.select({ id: otlpExport.id }).from(otlpExport);
+    delivering.abort();
+    await delivered;
+
+    // store each gzip-compressed, retry the unavailable export, drop the malformed one loudly, and keep nothing
+    //  warning once of the unavailable origin
+    const magics = compressed.map(({ body }) => [...body.subarray(0, 2)]);
+    const warned = worldTelemetry(environment)
+        .take()
+        .map((each) => each.message);
+    expect({ magics, sent, stored, reported, warned }).toEqual({
+        magics: [GZIP_MAGIC, GZIP_MAGIC, GZIP_MAGIC],
+        sent: ["traces a", "traces a", "logs b", "metrics c"],
+        stored: [],
+        reported: [malformed],
+        warned: ["the origin is down"],
+    });
+});
+
+test("deliver a tab's telemetry through the device", async () => {
+    // open a tab over a device that records what it sends
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { notebook, note, draft };
+    const caller = principal.user.reference("universe", alice);
+    const sent: string[] = [];
+    const worker = deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller,
+        device: principal.device.reference("universe", Identifier.create("device", world)),
+        remote: (scope: string) => connection(alice).at(scope),
+        deliver: async (signal, body) => {
+            sent.push(`${signal} ${DECODER.decode(body)}`);
+        },
+        environment,
+    });
+    const tab = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    onTestFinished(() => tab.$close());
+
+    // export a log from the tab, and expect the device to send it
+    await tab.$export("logs", ENCODER.encode('{"resourceLogs":[]}'));
+    await simulation.waitUntil(() => sent.length === 1);
+    expect(sent).toEqual(['logs {"resourceLogs":[]}']);
 });
 
 test("share follows between readers", async () => {

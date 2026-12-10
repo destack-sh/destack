@@ -26,6 +26,8 @@ import {
     Expression,
     LogPosition,
     Search,
+    asc,
+    type Select,
 } from "@destack/db";
 import { BlobStore, type DatabaseConnection, Transaction } from "@destack/db/database";
 import {
@@ -40,6 +42,7 @@ import {
     nth,
     present,
     schema,
+    Uuid,
     zip,
 } from "@destack/schema";
 import {
@@ -51,7 +54,19 @@ import type { ObjectConnection } from "../replica/connection.ts";
 import { Replay } from "../audit/replay.ts";
 import { decisionTables } from "@destack/access";
 import { Observable } from "../client/observable.ts";
-import { RetryPolicy, TaskGroup, type Clock, type Environment } from "@destack/environment";
+import {
+    Backoff,
+    Notify,
+    Pipe,
+    RetryPolicy,
+    TaskGroup,
+    waitAborted,
+    type Clock,
+    type CompressionPair,
+    type Environment,
+} from "@destack/environment";
+import type { OtlpSend, OtlpSignal } from "@destack/telemetry/otlp";
+import { OTLP_DELIVERY_RETRY, REFUSED_EXPORT_CODES, otlpExport } from "./telemetry.ts";
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
 import { Failure } from "@destack/error";
@@ -213,6 +228,8 @@ class Replica<
     readonly $environment: Environment;
     /** Aborts outcome waits, lookups and watches on close. */
     readonly #closing = new AbortController();
+    /** Ends a round at each stored OTLP export, waking the delivery. */
+    readonly #exported = new Notify();
     /** The connections of the remotes the store uses, shared with the scopes' clients. */
     readonly #connections: ObjectConnectionSet;
     /** The refusal the queries open now fail with once the source refuses a follow for good. */
@@ -684,6 +701,7 @@ class Replica<
                 ...sync.replicaTables,
                 ...sync.predictionTables,
                 undoEntry,
+                otlpExport,
             ]),
         ];
     }
@@ -1117,6 +1135,80 @@ class Replica<
     /** Follow the held queries and the caller's access rows through the store until aborted. */
     async $follow(signal: AbortSignal): Promise<void> {
         await this.$store.run(signal);
+    }
+
+    /** Store an OTLP export gzip-compressed until delivered. */
+    async $export(signal: OtlpSignal, body: Uint8Array): Promise<void> {
+        // store it compressed, failing loudly once the device's storage is full
+        const id = Uuid.v7(this.$environment);
+        const compressed = await this.#pipe(body, this.$environment.compression.compress("gzip"));
+        await this.$database.insert(otlpExport).values({ id, signal, body: compressed });
+
+        // wake the delivery
+        this.#exported.notify();
+    }
+
+    /** Send the stored OTLP exports oldest first until aborted, waiting out failures. */
+    async $deliver(send: OtlpSend, signal: AbortSignal): Promise<void> {
+        // back off by the party
+        const { clock, network } = this.$environment;
+        const backoff = new Backoff(OTLP_DELIVERY_RETRY, clock, network, (failures) =>
+            RetryPolicy.draw(`${this.$party} telemetry ${failures}`),
+        );
+        while (!signal.aborted) {
+            // wait for an export, stored now or before
+            const exported = this.#exported.signal;
+            const [next] = await this.$database
+                .select()
+                .from(otlpExport)
+                .orderBy(asc(otlpExport.id))
+                .limit(1);
+            if (next === undefined) {
+                await waitAborted(AbortSignal.any([signal, exported]));
+            }
+            // send it decompressed, then forget it once taken, or once its origin refuses it for good
+            else {
+                await this.#attempt(next, send, backoff, signal);
+            }
+        }
+        signal.throwIfAborted();
+    }
+
+    /** Send a stored OTLP export, forgetting it once taken or refused as malformed. */
+    async #attempt(
+        stored: Select<typeof otlpExport>,
+        send: OtlpSend,
+        backoff: Backoff,
+        signal: AbortSignal,
+    ): Promise<void> {
+        try {
+            const decompress = this.$environment.compression.decompress("gzip");
+            await send(stored.signal, await this.#pipe(stored.body, decompress), signal);
+            await this.$database.delete(otlpExport).where(eq(otlpExport.id, stored.id));
+            backoff.reset();
+        } catch (error) {
+            // stop on abort, drop and report an export refused as malformed, and retry any other,
+            //  warning at its first failure
+            if (signal.aborted) {
+                throw signal.reason;
+            } else if (REFUSED_EXPORT_CODES.has(Failure.of(error).code)) {
+                await this.$database.delete(otlpExport).where(eq(otlpExport.id, stored.id));
+                globalThis.reportError(error);
+            } else {
+                if (backoff.failures === 0) {
+                    this.#instruments.captureException(error, { level: "warn" });
+                }
+                backoff.fail();
+                await backoff.wait(signal);
+            }
+        }
+    }
+
+    /** Pass bytes through a compression stream. */
+    async #pipe(bytes: Uint8Array, stream: CompressionPair): Promise<Uint8Array> {
+        const coded = Pipe.through(new Blob([bytes.slice()]).stream(), stream);
+
+        return new Uint8Array(await new Response(coded).arrayBuffer());
     }
 
     /** Read and call one of the client's object types, refusing one it does not hold. */

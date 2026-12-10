@@ -30,6 +30,7 @@ import { ObjectConnectionState, type ObjectRemote, type Push } from "./remote.ts
 import { Observable } from "../client/observable.ts";
 import { ApplyResult, ObjectQueryInput, PushResult, StoreDescription } from "./replica.ts";
 import { ObjectDescription } from "../object/description.ts";
+import { OtlpSignal } from "@destack/telemetry/otlp";
 
 /** The fields of a read a party sends the serving node once. */
 const ONCE = { scope: schema.string(), query: ObjectQueryInput };
@@ -169,6 +170,13 @@ const Send = schema.discriminatedUnion("verb", [
         mutation: schema.string(),
     }),
     schema.object({ verb: schema.literal("chain"), scope: schema.string(), of: schema.string() }),
+
+    // a party's telemetry, stored at the serving node until delivered
+    schema.object({
+        verb: schema.literal("export"),
+        signal: schema.enum(OtlpSignal.all),
+        body: schema.string(),
+    }),
 ]);
 /** A verb a party sends the serving node. */
 type Send = schema.Infer<typeof Send>;
@@ -254,11 +262,17 @@ type RowChange = schema.Infer<typeof RowChange>;
 /** The address of the frames the node serving a channel takes. */
 const NODE = "node";
 
+/** The encoder of the parties' OTLP/JSON exports, which travel as text. */
+const ENCODER = new TextEncoder();
+
+/** The decoder of the parties' OTLP/JSON exports, which travel as text. */
+const DECODER = new TextDecoder();
+
 /** The address of the node's frames every party takes: whether it serves. */
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 1, oldest: 1 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 2, oldest: 2 });
 
 /** A frame on the channel with its format, its address and its trace, as W3C headers. */
 const Envelope = schema.object({
@@ -297,6 +311,8 @@ interface ChannelServed {
     readonly remote: ObjectRemote;
     /** The replica of each scope. */
     readonly replicas: (scope: string) => Promise<DeviceReplica>;
+    /** The serving node, which stores the parties' telemetry. */
+    readonly node: Pick<DeviceReplica, "$export">;
     /** Each party's followed queries, which its write's prediction beats. */
     readonly follows: Map<string, Set<Beat>>;
     /** The latest position each party was sent, which its later frames never go below. */
@@ -411,7 +427,8 @@ export class ObjectChannel implements ObjectRemote {
     /** Serve a node's remote to every party of a channel, until stopped. */
     static serve(
         channel: Channel<unknown>,
-        node: Pick<ObjectReplica, "$connection" | "$waiting" | "$refusals">,
+        node: Pick<ObjectReplica, "$connection" | "$waiting" | "$refusals"> &
+            Pick<DeviceReplica, "$export">,
         remote: ObjectRemote,
         environment: Environment,
         replicas: (scope: string) => Promise<DeviceReplica>,
@@ -446,7 +463,15 @@ export class ObjectChannel implements ObjectRemote {
                                 ObjectChannel.#answer(
                                     typed,
                                     frame,
-                                    { remote, replicas, follows, positions, mutations, scope },
+                                    {
+                                        remote,
+                                        replicas,
+                                        node,
+                                        follows,
+                                        positions,
+                                        mutations,
+                                        scope,
+                                    },
                                     signal,
                                 ),
                             );
@@ -794,6 +819,11 @@ export class ObjectChannel implements ObjectRemote {
     /** Remove a refused change at the scope's node once its person dismisses it. */
     async dismiss(scope: string, mutation: string): Promise<void> {
         await this.#send({ verb: "dismiss", scope, mutation });
+    }
+
+    /** Store an OTLP/JSON export at the node until it delivers it. */
+    async export(signal: OtlpSignal, body: Uint8Array): Promise<void> {
+        await this.#send({ verb: "export", signal, body: DECODER.decode(body) });
     }
 
     /** Settle once the scope's node has the caller's access rows. */
@@ -1256,7 +1286,7 @@ export class ObjectChannel implements ObjectRemote {
         signal: AbortSignal,
     ): Promise<void> {
         const { from: to, id, send } = frame;
-        const { remote, replicas, follows, positions, mutations, scope } = served;
+        const { remote, replicas, node, follows, positions, mutations, scope } = served;
         try {
             // stream the pages, then end
             if (send.verb === "stream") {
@@ -1437,6 +1467,11 @@ export class ObjectChannel implements ObjectRemote {
             // remove a refused change at the scope's node
             else if (send.verb === "dismiss") {
                 await (await replicas(send.scope)).$dismiss(send.mutation);
+                channel.notify({ kind: "answer", to, id, value: null });
+            }
+            // store a party's telemetry at the node until delivered
+            else if (send.verb === "export") {
+                await node.$export(send.signal, ENCODER.encode(send.body));
                 channel.notify({ kind: "answer", to, id, value: null });
             }
             // stream what the person can undo and redo until abandoned
