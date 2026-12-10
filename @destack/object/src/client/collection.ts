@@ -308,7 +308,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                 return Subscription.map(live, ([item]) => typed(require(item)));
             },
             async () => {
-                const [item] = await this.#source.get(this.object, opened, [reference]);
+                const [item] = await this.#source.get(this.object, opened, [address(reference)]);
 
                 return typed(require(item));
             },
@@ -346,7 +346,8 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
 
                 return Subscription.map(live, (items) => items.map(typed));
             },
-            async () => (await this.#source.get(this.object, opened, references)).map(typed),
+            async () =>
+                (await this.#source.get(this.object, opened, references.map(address))).map(typed),
         );
     }
 
@@ -580,3 +581,12 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
 
 /** One object type's objects: found, counted and grouped once or live, changed by its methods. */
 export const ObjectCollection = Collection;
+
+/** Take the scope and identifier a reference addresses, its other fields dropped. */
+function address(
+    reference: Pick<ObjectReference, "id"> & Partial<Pick<ObjectReference, "scope">>,
+): { readonly scope?: string; readonly id: string } {
+    return reference.scope === undefined
+        ? { id: reference.id }
+        : { scope: reference.scope, id: reference.id };
+}
