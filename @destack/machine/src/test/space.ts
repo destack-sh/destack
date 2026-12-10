@@ -51,7 +51,7 @@ import {
     type TestSigner,
     type TestScope,
 } from "@destack/object/test";
-import { TestDatabase, type TestRun } from "@destack/db/test";
+import { TestDatabase } from "@destack/db/test";
 import { onTestFinished, expect } from "@destack/test";
 import { Failure } from "@destack/error";
 import {
@@ -654,12 +654,13 @@ export class TestSpace implements AsyncDisposable, TestScope {
         };
     }
 
-    /** Read a fixture's image in a run, writing its world the first time. */
+    /** Read a fixture's image in the run, writing its world the first time. */
     static async image<World extends JsonValue>(
         fixture: SpaceFixture<World>,
-        run: TestRun,
     ): Promise<SimulationImage> {
-        return await run.store.image(`world/${fixture.name}`, async (directory) => {
+        const store = await testImageStore();
+
+        return await store.image(`world/${fixture.name}`, async (directory) => {
             // open the universe's and the machine's databases in a fresh world, mounted in its images
             const { options, world } = fixture;
             await using simulation = new Simulation({
@@ -670,7 +671,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
             const opened = {
                 simulation,
                 environment: simulation.environment(UNIVERSE_NODE),
-                ...(run.dialect === undefined ? {} : { dialect: run.dialect }),
             };
             const databases = {
                 universe: await TestDatabase.open(Universe.database, {
@@ -837,10 +837,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         readonly world: World;
     }> {
         // restore the fixture's world with its record
-        const image = await TestSpace.image(fixture, {
-            store: await testImageStore(),
-            variables: {},
-        });
+        const image = await TestSpace.image(fixture);
         const simulation = testSimulation({ image });
         const record = SpaceRecord.parse(simulation.restored(MOUNTS.record));
         const value = spaceWorldOf(fixture.world.value).parse(record.value);

@@ -38,9 +38,7 @@ import {
     Version,
 } from "@destack/schema";
 import { inject, onTestFinished, type TestProject } from "@destack/test";
-import { Driver, testImageStore } from "@destack/test/scenario";
-import type { Scenario } from "@destack/scenario";
-import { MachineDriver } from "../../test/driver.ts";
+import { testImageStore } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 import type { Machine } from "../../machine/index.ts";
 import { MachineError } from "../../error/index.ts";
@@ -153,19 +151,15 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         this.#store = store;
     }
 
-    /** Set up a test run: build the distribution's images and layer, then the run's images. */
+    /** Set up a test run: build the distribution's images and layer, then open the run's images. */
     static setup(
         module: URL,
         options: {
             /** The package's own fixtures, by name and directory. */
             readonly fixtures?: Readonly<Record<string, string>>;
-            /** Build an image the tests restore, outside any test's timeout. */
-            readonly images?: readonly ((run: TestRun) => Promise<unknown>)[];
-            /** The machine scenarios whose images the tests start from, built before they run. */
-            readonly scenarios?: readonly Scenario[];
         } = {},
     ): (project: TestProject) => Promise<() => Promise<void>> {
-        const { fixtures = {}, images = [], scenarios = [] } = options;
+        const { fixtures = {} } = options;
 
         return async (project) => {
             // build the images and the layer
@@ -196,20 +190,13 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
 
             // set the run up with its images
             const release = await TestDistribution.#phase("run", () =>
-                TestRun.setup(module, { variables, images })(project),
+                TestRun.setup(module, { variables })(project),
             );
 
             // move the computers' state directories into one trash, removed with the run
             const { files } = host;
             const trash = await files.makeTemporaryDirectory("destack-machine-trash-");
             project.provide("trash", trash);
-
-            // build the scenarios' images, outside the tests' timeouts
-            await TestDistribution.#phase("scenarios", async () => {
-                for (const each of scenarios) {
-                    await Driver.image(each, MachineDriver);
-                }
-            });
 
             return async () => {
                 await release();
