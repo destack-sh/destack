@@ -54,7 +54,10 @@ export const FRAMES_ATTRIBUTE = "destack.exception.frames";
 export const OTLP_EXPORT_BYTES = 20 * 1024 * 1024;
 
 /** The OTLP signals, named as their HTTP paths name them. */
-export type OtlpSignal = "traces" | "logs" | "metrics";
+const SIGNALS = ["traces", "metrics", "logs"] as const;
+
+/** An OTLP signal, named as its HTTP path names it. */
+export type OtlpSignal = (typeof SIGNALS)[number];
 
 /** The OTLP signals by their HTTP paths below the origin path. */
 const SIGNAL_PATHS: ReadonlyMap<string, OtlpSignal> = new Map([
@@ -63,8 +66,11 @@ const SIGNAL_PATHS: ReadonlyMap<string, OtlpSignal> = new Map([
     [`${OriginPath.telemetry}/v1/metrics`, "metrics"],
 ]);
 
-/** Read the OTLP signals of origin paths. */
+/** The OTLP signals, and the signal of an origin path. */
 export const OtlpSignal = {
+    /** Every OTLP signal. */
+    all: SIGNALS,
+
     /** Read the signal an OTLP/HTTP path below the origin path takes, absent for any other path. */
     at(pathname: string): OtlpSignal | undefined {
         return SIGNAL_PATHS.get(pathname);

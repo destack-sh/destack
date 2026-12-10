@@ -28,15 +28,13 @@ import {
     W3C_PROPAGATOR,
 } from "@destack/environment";
 import { emitException, exceptionAttributes } from "../scope/index.ts";
-import type { OtlpSignal } from "../otlp/index.ts";
+import { OtlpSignal } from "../otlp/index.ts";
 import {
     SESSION_EVENTS,
     SESSION_STATUS_ATTRIBUTE,
     type Session,
     SessionProcessor,
 } from "../session/index.ts";
-/** The three OpenTelemetry signals, which a full flush exports. */
-const SIGNALS: readonly OtlpSignal[] = ["traces", "metrics", "logs"];
 
 /** The event name of the log record of an SDK warning. */
 const WARNED_EVENT = "destack.telemetry.warned";
@@ -366,7 +364,7 @@ export class Telemetry {
     }
 
     /** Export buffered signals, every one by default, after the flush in progress. */
-    flush(signals: readonly OtlpSignal[] = SIGNALS): Promise<void> {
+    flush(signals: readonly OtlpSignal[] = OtlpSignal.all): Promise<void> {
         // refuse a flush once stopped
         if (this.#stopped) {
             return Promise.reject(new Error("telemetry is shut down"));
