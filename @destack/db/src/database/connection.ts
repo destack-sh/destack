@@ -29,7 +29,7 @@ import {
     namespaceState,
     readEmpty,
     readListing,
-    upgradeUnmanaged,
+    upgradeOutdated,
     readApplied,
     type AppliedTable,
     readState,
@@ -592,23 +592,23 @@ export class DatabaseConnection<
         ];
     }
 
-    /** List the database's tables, bringing a database from before managers up to date first. */
+    /** List the database's tables, bringing a database from an older format up to date first. */
     async #list(): Promise<string[]> {
         // list the tables as they are
         const listing = await readListing(this);
-        if (listing.unmanaged.length === 0) {
+        if (listing.outdated.length === 0) {
             return listing.tables;
         }
 
-        // upgrade the state and stamp tables, then list again
-        await upgradeUnmanaged(this, listing);
+        // upgrade the state, stamp and checkpoint tables, then list again
+        await upgradeOutdated(this, listing);
 
         return await readTables(this);
     }
 
     /** List the tables with an unapplied declaration, by name in the database's namespace. */
     async unapplied(tables: readonly Table[], options: DeclareOptions = {}): Promise<string[]> {
-        // bring a database from before managers up to date before reading its applied states
+        // bring a database from an older format up to date before reading its applied states
         await this.#list();
         const { namespace } = this.state;
         const declared = declareState(tables, this.dialect, {

@@ -2315,7 +2315,7 @@ test("take a removed job's lock again once its release ends", async () => {
     expect(locks).toEqual([{ name: "controller:job" }]);
 });
 
-test("list a timed controller at every start", async () => {
+test("continue a timed controller from its saved wake", async () => {
     // record a job due later
     await using simulation = testSimulation();
     const { database, write } = await openJobs(simulation);
@@ -2350,12 +2350,19 @@ test("list a timed controller at every start", async () => {
         await tasks.close();
     };
 
-    // pass nothing early, then list the job once due
+    // pass nothing early, saving the job's wake with the set's position
     await start();
     const early = reconciled.splice(0);
+    const saved = (await database.log.checkpointed(["set"])).get("set")?.wakes;
+
+    // wake at the saved wake once due, and pass the job
     await simulation.jump(started + 50);
     await start();
-    expect({ early, late: reconciled }).toEqual({ early: [], late: ["later"] });
+    expect({ early, saved, late: reconciled }).toEqual({
+        early: [],
+        saved: { job: started + 50 },
+        late: ["later"],
+    });
 });
 
 test("wake at the earliest branch", async () => {

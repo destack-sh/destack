@@ -74,6 +74,17 @@ export const LogCursor = {
     },
 };
 
+/** A checkpoint's position, with the next wake of each job a control set continues from it. */
+export interface Checkpoint {
+    /** The log sequence the checkpoint is at. */
+    readonly sequence: number;
+    /** Each continued job's next wake by name, in UTC epoch milliseconds, none for a cursor. */
+    readonly wakes: Readonly<Record<string, number>>;
+}
+
+/** The wakes of a checkpoint as its row stores them. */
+const CHECKPOINT_WAKES = schema.record(schema.string(), schema.number());
+
 /** A cursor's claimed page: where it ends, and when it was claimed. */
 export interface LogClaim {
     /** The log sequence the page ends at. */
@@ -1024,7 +1035,7 @@ export class Log {
 
     /** Move several cursors' checkpoints forward to a sequence in one statement, never backward. */
     async forward(
-        cursors: readonly LogCursor[],
+        cursors: readonly (LogCursor & Pick<Checkpoint, "wakes">)[],
         sequence: number,
         expiresAt: number,
     ): Promise<void> {
@@ -1036,19 +1047,19 @@ export class Log {
         const rows = sql.join(
             cursors.map(
                 (cursor) =>
-                    sql`(${cursor.name}, ${sequence}, ${expiresAt}, ${LogCursor.tables(cursor)})`,
+                    sql`(${cursor.name}, ${sequence}, ${expiresAt}, ${LogCursor.tables(cursor)}, ${JSON.stringify(cursor.wakes)})`,
             ),
             sql`, `,
         );
         await this.database.run(sql`
-            INSERT INTO ${table} (name, sequence, expires_at, tables) VALUES ${rows}
-            ON CONFLICT (name) DO UPDATE SET sequence = excluded.sequence, expires_at = excluded.expires_at, tables = excluded.tables
+            INSERT INTO ${table} (name, sequence, expires_at, tables, wakes) VALUES ${rows}
+            ON CONFLICT (name) DO UPDATE SET sequence = excluded.sequence, expires_at = excluded.expires_at, tables = excluded.tables, wakes = excluded.wakes
             WHERE ${table}.sequence <= excluded.sequence
         `);
     }
 
-    /** Read the sequences of several checkpoints by name in one statement. */
-    async checkpointed(names: readonly string[]): Promise<Map<string, number>> {
+    /** Read several checkpoints by name in one statement: their sequences and wakes. */
+    async checkpointed(names: readonly string[]): Promise<Map<string, Checkpoint>> {
         // answer no names without a statement
         if (names.length === 0) {
             return new Map();
@@ -1058,11 +1069,17 @@ export class Log {
             sql`, `,
         );
         const rows = await this.database.all(
-            sql`SELECT name, sequence FROM ${sql.relation(LOG_CHECKPOINT)} WHERE name IN (${named})`,
+            sql`SELECT name, sequence, wakes FROM ${sql.relation(LOG_CHECKPOINT)} WHERE name IN (${named})`,
         );
 
         return new Map(
-            rows.map((row) => [LogColumn.text(row["name"]), LogColumn.integer(row["sequence"])]),
+            rows.map((row) => [
+                LogColumn.text(row["name"]),
+                {
+                    sequence: LogColumn.integer(row["sequence"]),
+                    wakes: CHECKPOINT_WAKES.parse(JSON.parse(LogColumn.text(row["wakes"]))),
+                },
+            ]),
         );
     }
 

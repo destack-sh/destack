@@ -2526,6 +2526,6 @@ test("refuse a database in an older format", async () => {
     expect(await refusal(database.migrate([folderOne]))).toEqual([
         "INTERNAL_SERVER_ERROR",
         "MIGRATION_BROKEN",
-        "database is not supported: format 'destack.db.database/5' is not supported: this reads 'destack.db.database/7' to 'destack.db.database/7': create the database again",
+        "database is not supported: format 'destack.db.database/5' is not supported: this reads 'destack.db.database/7' to 'destack.db.database/8': create the database again",
     ]);
 });
