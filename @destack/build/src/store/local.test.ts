@@ -24,7 +24,7 @@ import { BuildTree } from "../dependency/tree.ts";
 /** A day, in milliseconds. */
 const DAY_MILLISECONDS = 24 * 60 * 60_000;
 
-/** A week and a moment, past which an idle open collects an unrooted build. */
+/** A week and a moment, past which a collection drops an unrooted build. */
 const WEEK_MILLISECONDS = 7 * 24 * 60 * 60_000 + 1;
 
 /** The package most builds here build. */
@@ -138,7 +138,7 @@ test("reopen one store", async () => {
         isStored: (await reopened.has([marker]))[0],
     }).toEqual({
         versions: [LocalBuildStore.version],
-        entries: ["collected", "files", "open.lock", "store.db", "store.lock", "tmp", "trees"],
+        entries: ["files", "open.lock", "store.db", "store.lock", "tmp", "trees"],
         isStored: true,
     });
 });
@@ -951,11 +951,11 @@ test("retain during concurrent opens", async () => {
         );
     }
 
-    // open the store twice elsewhere, which would collect unleased files of an idle store
-    for (const attempt of ["marking", "deleting"]) {
-        await using opened = await LocalBuildStore.open(directory, environment);
-        expect({ attempt, trees: opened.trees }).toEqual({ attempt, trees: building.trees });
-    }
+    // collect twice elsewhere a week on, which skips the store while it is open
+    await simulation.jump(simulation.clock.now() + WEEK_MILLISECONDS);
+    await LocalBuildStore.collect(directory, environment);
+    await simulation.jump(simulation.clock.now() + WEEK_MILLISECONDS);
+    await LocalBuildStore.collect(directory, environment);
 
     // retain every file the build put before its manifest
     const stored = await building.has(distributed.map((file) => file.digest));
@@ -1059,8 +1059,9 @@ test("collect unrooted builds weekly", async () => {
         await files.mkdir(join(store.trees, rooted, "node_modules"), { recursive: true });
     }
 
-    // keep the unrooted build through two idle opens within the week
+    // keep the unrooted build through two collections within the week
     const contents = async () => {
+        await LocalBuildStore.collect(directory, environment);
         await using store = await LocalBuildStore.open(directory, environment);
 
         return {
@@ -1072,12 +1073,18 @@ test("collect unrooted builds weekly", async () => {
     };
     const kept = [await contents(), await contents()];
 
-    // collect it with its tree on the first idle open past the week
+    // keep it on an open past the week, then collect it with its tree on the first collection
     await simulation.jump(clock.now() + WEEK_MILLISECONDS);
+    let opened: boolean;
+    {
+        await using store = await LocalBuildStore.open(directory, environment);
+        opened = await store.contains(dropped);
+    }
     const collected = await contents();
     const all = { rooted: true, dropped: true, rootedTree: true, droppedTree: true };
-    expect({ kept, collected }).toEqual({
+    expect({ kept, opened, collected }).toEqual({
         kept: [all, all],
+        opened: true,
         collected: { rooted: true, dropped: false, rootedTree: true, droppedTree: false },
     });
 });
@@ -1106,8 +1113,9 @@ test("collect cached layers and their blobs", async () => {
         await store.retain("answer", new Set([rooted.build]));
     }
 
-    // read which builds and layers the store keeps on an idle open
+    // read which builds and layers the store keeps after a collection
     const contents = async () => {
+        await LocalBuildStore.collect(directory, environment);
         await using store = await LocalBuildStore.open(directory, environment);
         const layered = (build: Digest) =>
             files.exists(join(store.directory, "layer-blobs", build));
@@ -1119,7 +1127,7 @@ test("collect cached layers and their blobs", async () => {
     };
     const kept = await contents();
 
-    // collect the unrooted build's layer and its manifest's shared blob on the first idle open past the week
+    // collect the unrooted build's layer and its manifest's shared blob on the first collection past the week
     await simulation.jump(clock.now() + WEEK_MILLISECONDS);
     expect({ kept, collected: await contents() }).toEqual({
         kept: { rooted: [true, true], dropped: [true, true] },
@@ -1145,8 +1153,9 @@ test("retain recently used builds", async () => {
         await store.contents(used);
     }
 
-    // read whether two idle opens a day apart keep it
+    // read whether two collections a day apart keep it
     const contains = async () => {
+        await LocalBuildStore.collect(directory, environment);
         await using store = await LocalBuildStore.open(directory, environment);
 
         return await store.contains(used);
@@ -1184,8 +1193,9 @@ test("renew builds after views", async () => {
         await view.contents(used);
     }
 
-    // read whether an idle open keeps it past the week after storing it, then a week after its use
+    // read whether a collection keeps it past the week after storing it, then a week after its use
     const contains = async () => {
+        await LocalBuildStore.collect(directory, environment);
         await using store = await LocalBuildStore.open(directory, environment);
 
         return await store.contains(used);

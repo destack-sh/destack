@@ -1061,41 +1061,28 @@ export class LocalBuildStore
         }
     }
 
-    /** Open the store below a directory, collecting it daily when no other process has it open. */
+    /** Open the store below a directory, sharing it with the other processes that have it open. */
     static async open(
         root: string,
         environment: Environment<"files" | "process" | "host">,
     ): Promise<LocalBuildStore> {
-        // separate the stores by the compiler's cache key and the database format
-        const version = LocalBuildStore.version;
-        const directory = join(root, version);
-
-        // lock the directory while one process opens and collects the store
+        // lock the directory while one process opens or collects the store
         const { files } = environment;
-        await files.mkdir(directory, { recursive: true });
-        const held = await files.lock(join(directory, OPEN_LOCK), "exclusive");
+        const location = await LocalBuildStore.#location(root, files);
+        const held = await files.lock(join(location, OPEN_LOCK), "exclusive");
         try {
-            // learn whether another process has the store open, as openers wait here
-            const location = await files.realPath(directory);
-            const idle = await files.tryLock(join(location, STORE_LOCK), "exclusive");
-            await idle?.close();
-
-            // open the store sharing its image, then collect it while no other process builds into it
+            // open the store sharing its image
             const disposables = new AsyncDisposableStack();
             try {
                 const shared = await files.lock(join(location, STORE_LOCK), "shared");
                 disposables.defer(() => shared.close());
-                const store = await LocalBuildStore.#openDirectory(
+
+                return await LocalBuildStore.#openDirectory(
                     location,
                     LocalBuildStore.ownedTrees(location),
                     environment,
                     disposables,
                 );
-                if (idle !== undefined) {
-                    await store.#collectIdleIfDue(join(location, COLLECTED_FILE));
-                }
-
-                return store;
             } catch (error) {
                 // release the image and whatever opened once opening fails
                 await disposables.disposeAsync();
@@ -1104,6 +1091,45 @@ export class LocalBuildStore
         } finally {
             await held.close();
         }
+    }
+
+    /** Collect the store below a directory once a day, unless another process has it open. */
+    static async collect(
+        root: string,
+        environment: Environment<"files" | "process" | "host">,
+    ): Promise<void> {
+        // skip the collection while another process opens, collects or has the store open
+        const { files } = environment;
+        const location = await LocalBuildStore.#location(root, files);
+        const opening = await files.tryLock(join(location, OPEN_LOCK), "exclusive");
+        if (opening === undefined) {
+            return;
+        }
+        const idle = await files.tryLock(join(location, STORE_LOCK), "exclusive");
+        try {
+            // collect the store alone, a day after its last collection
+            if (idle !== undefined) {
+                await using store = await LocalBuildStore.#openDirectory(
+                    location,
+                    LocalBuildStore.ownedTrees(location),
+                    environment,
+                    new AsyncDisposableStack(),
+                );
+                await store.#collectIdleIfDue(join(location, COLLECTED_FILE));
+            }
+        } finally {
+            await idle?.close();
+            await opening.close();
+        }
+    }
+
+    /** Find the directory of this toolchain's store below a root, creating it. */
+    static async #location(root: string, files: FileSystem): Promise<string> {
+        // separate the stores by the compiler's cache key and the database format
+        const directory = join(root, LocalBuildStore.version);
+        await files.mkdir(directory, { recursive: true });
+
+        return await files.realPath(directory);
     }
 
     /** The name of this toolchain's version directory below a store's root. */
@@ -1115,6 +1141,11 @@ export class LocalBuildStore
     static async user(
         environment: Environment<"files" | "process" | "host">,
     ): Promise<LocalBuildStore> {
+        return await LocalBuildStore.open(await LocalBuildStore.userRoot(environment), environment);
+    }
+
+    /** Find the person's store root, in their cache directory. */
+    static async userRoot(environment: Environment<"files" | "process" | "host">): Promise<string> {
         // take the cache directory the environment names, as NX_CACHE_DIRECTORY does, else the person's
         const { DESTACK_CACHE_DIRECTORY: named } = environment.process.variables;
         if (named === "") {
@@ -1125,7 +1156,7 @@ export class LocalBuildStore
         }
         const cache = named ?? join(await environment.files.cacheDirectory(), CACHE_DIRECTORY);
 
-        return await LocalBuildStore.open(join(cache, USER_DIRECTORY), environment);
+        return join(cache, USER_DIRECTORY);
     }
 
     /** Open a store of one run's builds, removed on disposal. */
