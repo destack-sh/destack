@@ -194,7 +194,7 @@ export function planTables(input: PlanInput): TablePlan {
             step("delete", Address.join("table", name), "destructive", "drop table", [
                 ...(previous.fullText === undefined ? [] : FullTextIndex.drop(previous, dialect)),
                 statement.dropTable(name),
-                deleteState(name, input.namespace),
+                ...deleteState(name, input.namespace),
             ]),
         );
     }
@@ -278,7 +278,7 @@ function planDeclared(
                     Address.join("table", left.table.name),
                     "safe",
                     "forget renamed table",
-                    [deleteState(left.table.name, input.namespace)],
+                    deleteState(left.table.name, input.namespace),
                 ),
             );
         }
@@ -420,7 +420,7 @@ function planChange(
                 `rename table from ${previous.table.name}`,
                 [
                     statement.renameTable(previous.table.name, name),
-                    deleteState(previous.table.name, namespace),
+                    ...deleteState(previous.table.name, namespace),
                 ],
             ),
         );
@@ -767,7 +767,7 @@ function reinstallTriggers(
             .flatMap((state) => TRIGGERS.flatMap((triggers) => triggers.remove(state, dialect))),
         after: [
             ...createLog(dialect, namespace),
-            createState(namespace),
+            ...createState(namespace),
             createStamp(namespace),
             ...declared.filter((state) => !kept.has(state.table.name)).flatMap(install),
         ],

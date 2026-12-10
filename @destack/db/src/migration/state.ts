@@ -34,8 +34,11 @@ import { logTriggerKey } from "../log/trigger.ts";
 import { MultikeyIndexDescription } from "../multikey/description.ts";
 import { expandMultikeyIndexes } from "../multikey/multikey.ts";
 
-/** The SQL name of the applied state table. */
+/** The SQL name of the table with each applied table's manager, package and replica flag. */
 export const STATE = "__destack_state";
+
+/** The SQL name of the table with each applied table's state as JSON, apart from its narrow row. */
+export const STATE_BODY = "__destack_state_body";
 
 /** The table with each manager's last applied declaration digest. */
 export const STAMP = "__destack_stamp";
@@ -420,14 +423,25 @@ export function createStamp(namespace?: string): string {
     )`;
 }
 
-/** Create the state table within a database's namespace. */
-export function createState(namespace?: string): string {
-    return `CREATE TABLE IF NOT EXISTS ${quote(relation(STATE, namespace))} (
+/** Create the state table and its body table within a database's namespace. */
+export function createState(namespace?: string): string[] {
+    return [
+        `CREATE TABLE IF NOT EXISTS ${quote(relation(STATE, namespace))} (
         "table" TEXT PRIMARY KEY,
         manager TEXT NOT NULL,
         package_id TEXT NOT NULL,
-        state TEXT NOT NULL,
+        is_replicated INTEGER NOT NULL,
         applied_at BIGINT NOT NULL
+    )`,
+        createBody(namespace),
+    ];
+}
+
+/** Create the state body table within a database's namespace. */
+function createBody(namespace?: string): string {
+    return `CREATE TABLE IF NOT EXISTS ${quote(relation(STATE_BODY, namespace))} (
+        "table" TEXT PRIMARY KEY,
+        state TEXT NOT NULL
     )`;
 }
 
@@ -444,10 +458,12 @@ export interface Listing {
     readonly unmanaged: string[];
 }
 
-/** An applied table's name without the namespace's prefix, and whether it is a replica. */
-export interface Replication {
+/** An applied table's local name, its manager, and whether it is a replica. */
+export interface AppliedTable {
     /** The table's name in its database's namespace. */
     readonly table: string;
+    /** The manager that applied it. */
+    readonly manager: string;
     /** Whether the table replicates another database's table. */
     readonly isReplicated: boolean;
 }
@@ -482,27 +498,31 @@ export async function requireFormat(
     }
 }
 
-/** Read which applied tables are replicas, by name, without decoding their full states. */
-export async function readReplication(database: DatabaseConnection): Promise<Replication[]> {
+/** Read each applied table's manager and replica flag without its state, given the table names. */
+export async function readApplied(
+    database: DatabaseConnection,
+    tables: readonly string[],
+): Promise<AppliedTable[]> {
     // find the state table
-    const tables = await readTables(database);
     if (!tables.includes(relation(STATE, database.state.namespace))) {
         return [];
     }
 
-    // read each table's replica flag from its stored state
+    // read each table's narrow row
     const rows = await database.execute(
-        dialectSQL({
-            sqlite: sql`SELECT "table", CASE WHEN json_extract(state, '$.isReplicated') = 1 THEN 1 ELSE 0 END AS replicated FROM ${sql.relation(STATE)}`,
-            postgresql: sql`SELECT "table", CASE WHEN (state::jsonb ->> 'isReplicated') = 'true' THEN 1 ELSE 0 END AS replicated FROM ${sql.relation(STATE)}`,
+        sql`SELECT "table", manager, is_replicated FROM ${sql.relation(STATE)}`,
+        schema.object({
+            table: schema.string(),
+            manager: schema.string(),
+            is_replicated: schema.number(),
         }),
-        schema.object({ table: schema.string(), replicated: schema.number() }),
     );
     const { namespace } = database.state;
 
     return rows.map((row) => ({
         table: localName(row.table, namespace),
-        isReplicated: row.replicated === 1,
+        manager: row.manager,
+        isReplicated: row.is_replicated === 1,
     }));
 }
 
@@ -689,7 +709,10 @@ export async function readStored(
 
     // read each table's state and applied time
     const rows = await database.execute(
-        sql`SELECT "table", state, manager, applied_at FROM ${sql.relation(STATE)} ORDER BY "table"`,
+        sql`SELECT applied."table", body.state, applied.manager, applied.applied_at
+            FROM ${sql.relation(STATE)} AS applied
+            JOIN ${sql.relation(STATE_BODY)} AS body ON body."table" = applied."table"
+            ORDER BY applied."table"`,
         schema.object({
             table: schema.string(),
             state: schema.string(),
@@ -735,30 +758,6 @@ export async function decodeState(
     return { manager: stored.manager, state: parsed.data };
 }
 
-/** Read the manager of every managed table, by the table's name without its namespace. */
-export async function readManagers(database: DatabaseConnection): Promise<Map<string, string>> {
-    // find the state table
-    const { namespace } = database.state;
-    const tables = await readTables(database);
-    if (!tables.includes(relation(STATE, namespace))) {
-        return new Map();
-    }
-
-    // read each table's manager, leaving its state unparsed
-    const rows = await database.execute(
-        sql`SELECT "table", manager FROM ${sql.relation(STATE)}`,
-        schema.object({ table: schema.string(), manager: schema.string() }),
-    );
-    const prefix = namespace === undefined ? "" : relation("", namespace);
-
-    return new Map(
-        rows.map((row) => [
-            row.table.startsWith(prefix) ? row.table.slice(prefix.length) : row.table,
-            row.manager,
-        ]),
-    );
-}
-
 /** Read the database's name: the server's database and schema, or a SQLite store's namespace. */
 export async function readName(database: DatabaseConnection): Promise<string> {
     // read a SQLite database's file, in memory without one, and its namespace in a shared store
@@ -788,23 +787,32 @@ export function writeState(
     manager: string,
     appliedAt: number,
     namespace?: string,
-): string {
-    // store the conversions, so a later build runs only the ones it adds
-    const encoded = literal(JSON.stringify(state));
+): string[] {
+    // store the narrow row, and the state with its conversions, so a later build runs only the ones it adds
+    const name = literal(state.table.name);
     const table = quote(relation(STATE, namespace));
+    const replicated = state.isReplicated === true ? 1 : 0;
 
-    return `INSERT INTO ${table} ("table", manager, package_id, state, applied_at)
-        VALUES (${literal(state.table.name)}, ${literal(manager)}, ${literal(state.package.id)}, ${encoded}, ${appliedAt})
+    return [
+        `INSERT INTO ${table} ("table", manager, package_id, is_replicated, applied_at)
+        VALUES (${name}, ${literal(manager)}, ${literal(state.package.id)}, ${replicated}, ${appliedAt})
         ON CONFLICT ("table") DO UPDATE SET manager = excluded.manager,
             package_id = excluded.package_id,
-            state = excluded.state,
+            is_replicated = excluded.is_replicated,
             applied_at = CASE WHEN excluded.applied_at > ${table}.applied_at
-                THEN excluded.applied_at ELSE ${table}.applied_at + 1 END`;
+                THEN excluded.applied_at ELSE ${table}.applied_at + 1 END`,
+        `INSERT INTO ${quote(relation(STATE_BODY, namespace))} ("table", state)
+        VALUES (${name}, ${literal(JSON.stringify(state))})
+        ON CONFLICT ("table") DO UPDATE SET state = excluded.state`,
+    ];
 }
 
 /** Forget the applied state of a dropped table within a database's namespace. */
-export function deleteState(table: string, namespace?: string): string {
-    return `DELETE FROM ${quote(relation(STATE, namespace))} WHERE "table" = ${literal(table)}`;
+export function deleteState(table: string, namespace?: string): string[] {
+    return [STATE, STATE_BODY].map(
+        (name) =>
+            `DELETE FROM ${quote(relation(name, namespace))} WHERE "table" = ${literal(table)}`,
+    );
 }
 
 /** Describe a table's previous names in SQL terms. */

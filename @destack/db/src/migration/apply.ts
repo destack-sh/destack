@@ -106,7 +106,7 @@ async function applySteps(
         ];
 
         // record the declared state
-        const recorded = plan.state.map((state) =>
+        const recorded = plan.state.flatMap((state) =>
             writeState(state, manager, appliedAt, database.state.namespace),
         );
         await runStatements(transaction, [...pending, ...recorded], manager);

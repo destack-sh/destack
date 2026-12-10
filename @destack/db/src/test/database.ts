@@ -16,6 +16,7 @@ import {
     DATABASE_MANAGER,
     declareState,
     STATE,
+    STATE_BODY,
     type TableState,
 } from "../migration/state.ts";
 import * as sqlite from "../bun/connection.ts";
@@ -507,7 +508,7 @@ class TestSchema {
             state,
             created.steps.map((step) => step.statements),
             createLog("postgresql"),
-            createState(),
+            ...createState(),
             createStamp(),
         ]);
         const prefix = `test_s${(await digestOf(layout, HOST.crypto)).slice(0, 16)}_`;
@@ -611,7 +612,10 @@ class TestSchema {
         const quoted = (name: string) => `"${this.name}"."${name}"`;
         const emptied = this.shape.relations.filter(
             (relation) =>
-                relation.kind !== "S" && relation.name !== STATE && relation.name !== LOG_EPOCH,
+                relation.kind !== "S" &&
+                relation.name !== STATE &&
+                relation.name !== STATE_BODY &&
+                relation.name !== LOG_EPOCH,
         );
         const sequences = this.shape.relations.filter((relation) => relation.kind === "S");
 
@@ -822,7 +826,7 @@ async function imagePostgres(
     await HOST.files.mkdir(directory, { recursive: true });
     const columns = Object.fromEntries(
         Object.entries(await readColumns(session, schema)).filter(
-            ([table]) => table !== STATE && table !== LOG_EPOCH,
+            ([table]) => table !== STATE && table !== STATE_BODY && table !== LOG_EPOCH,
         ),
     );
     for (const [table, listed] of Object.entries(columns)) {
@@ -902,7 +906,7 @@ async function readShape(session: postgres.Sql, name: string): Promise<TestSchem
     const digest: unknown = (
         await session`
         SELECT md5(string_agg("table" || ':' || state, ',' ORDER BY "table"))
-        FROM ${session(name)}.${session(STATE)}`.values()
+        FROM ${session(name)}.${session(STATE_BODY)}`.values()
     )[0]?.[0];
     if (typeof digest !== "string" && digest !== null) {
         throw new TypeError("the applied state digest is not text");

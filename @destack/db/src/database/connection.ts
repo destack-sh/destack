@@ -28,10 +28,9 @@ import {
     namespaceState,
     readEmpty,
     readListing,
-    readManagers,
     upgradeUnmanaged,
-    readReplication,
-    type Replication,
+    readApplied,
+    type AppliedTable,
     readState,
     readStored,
     readTables,
@@ -530,7 +529,7 @@ export class DatabaseConnection<
             await this.log.restart();
             this.state.declare(tables);
             if (replicas.size > 0) {
-                await this.#readApplied();
+                this.state.readApplied(await readApplied(this, await readTables(this)));
             }
 
             return { plan: emptyPlan(this.dialect), outcome: "copied", stamp: "new" };
@@ -538,10 +537,10 @@ export class DatabaseConnection<
 
         // list the replicated tables another manager applied, which the plan leaves to it
         const existing = await this.#list();
-        const managers = replicas.size === 0 ? new Map<string, string>() : await readManagers(this);
-        const left = [...managers]
-            .filter(([name, applier]) => applier !== manager && replicas.has(name))
-            .map(([name]) => name)
+        const applied = replicas.size === 0 ? [] : await readApplied(this, existing);
+        const left = applied
+            .filter((each) => each.manager !== manager && replicas.has(each.table))
+            .map((each) => each.table)
             .toSorted();
         const stamp = await stampOf(left);
 
@@ -551,7 +550,7 @@ export class DatabaseConnection<
             // declare the tables, reading which of them the applied states replicate when it declares replicas
             this.state.declare(tables);
             if (replicas.size > 0) {
-                await this.#readApplied();
+                this.state.readApplied(applied);
             }
 
             return { plan: emptyPlan(this.dialect), outcome: "stamped", stamp: stamped.kind };
@@ -641,7 +640,7 @@ export class DatabaseConnection<
 
     /** Read from the applied states which tables the database replicates. */
     async #readApplied(): Promise<void> {
-        this.state.readApplied(await readReplication(this));
+        this.state.readApplied(await readApplied(this, await readTables(this)));
     }
 
     /** Plan a manager's migration from its applied tables to the declared ones. */
@@ -1112,7 +1111,7 @@ export class DatabaseConnectionState {
     }
 
     /** Read which tables the applied states replicate. */
-    readApplied(states: readonly Replication[]): void {
+    readApplied(states: readonly AppliedTable[]): void {
         // take the declared and applied replicas but the tables applied as their package declares them
         const replicas = states.filter((state) => state.isReplicated);
         const replicated = new Set([

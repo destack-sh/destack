@@ -26,7 +26,7 @@ import { applyPlan } from "./apply.ts";
 import { TestDatabase } from "../test/database.ts";
 import { post, remark } from "../dependent/test/fixture.ts";
 import { placed } from "../sql/index.ts";
-import { DATABASE_MANAGER, declareState, STAMP, STATE } from "./state.ts";
+import { DATABASE_MANAGER, declareState, STAMP, STATE, STATE_BODY } from "./state.ts";
 import { LOG_EPOCH } from "../log/schema.ts";
 import type { TablePlan } from "./plan.ts";
 import { Expression } from "../expression/expression.ts";
@@ -424,7 +424,7 @@ test("drop the triggers of retired aggregates", async () => {
     const name = table(note);
     const prefix = `${name}__${name}_body`;
     const [row] = await database.execute(
-        sql`SELECT state FROM ${sql.relation(STATE)} WHERE "table" = ${name}`,
+        sql`SELECT state FROM ${sql.relation(STATE_BODY)} WHERE "table" = ${name}`,
         schema.object({ state: schema.string() }),
     );
     const aggregate = { table: name, column: "body", id: "id", source: name, key: "id" };
@@ -436,7 +436,7 @@ test("drop the triggers of retired aggregates", async () => {
     };
     await database.transaction(async (transaction) => {
         await transaction.run(
-            sql`UPDATE ${sql.relation(STATE)} SET state = ${JSON.stringify(recorded)} WHERE "table" = ${name}`,
+            sql`UPDATE ${sql.relation(STATE_BODY)} SET state = ${JSON.stringify(recorded)} WHERE "table" = ${name}`,
         );
         await transaction.run(sql`DELETE FROM ${sql.relation(STAMP)}`);
     });
@@ -1663,17 +1663,20 @@ test("rename tables with state", async () => {
     const left = await open([folderOne]);
     await left.migrate([folderOne]);
     const [folder] = await left.execute(
-        sql`SELECT state FROM ${sql.relation(STATE)}`,
+        sql`SELECT state FROM ${sql.relation(STATE_BODY)}`,
         schema.object({ state: schema.string() }),
     );
     await left.migrate([directoryTable]);
-    await left.transaction(
-        async (transaction) =>
-            await transaction.run(
-                sql`INSERT INTO ${sql.relation(STATE)} ("table", manager, package_id, state, applied_at)
-                    VALUES (${table(folderOne)}, ${DATABASE_MANAGER}, ${folderOne[TABLE].package.id}, ${present(folder, "the folders' state").state}, 0)`,
-            ),
-    );
+    await left.transaction(async (transaction) => {
+        await transaction.run(
+            sql`INSERT INTO ${sql.relation(STATE)} ("table", manager, package_id, is_replicated, applied_at)
+                VALUES (${table(folderOne)}, ${DATABASE_MANAGER}, ${folderOne[TABLE].package.id}, 0, 0)`,
+        );
+        await transaction.run(
+            sql`INSERT INTO ${sql.relation(STATE_BODY)} ("table", state)
+                VALUES (${table(folderOne)}, ${present(folder, "the folders' state").state})`,
+        );
+    });
     const healed = await left.migrate([directoryTable, themeTable]);
 
     // create the themes alone after a rename, and forget the leftover state without dropping a table
@@ -2188,7 +2191,7 @@ test("refuse unreadable applied states", async () => {
     const database = await open([taskOne]);
     await database.migrate([taskOne]);
     const [stored] = await database.execute(
-        sql`SELECT state FROM ${sql.relation(STATE)}`,
+        sql`SELECT state FROM ${sql.relation(STATE_BODY)}`,
         schema.object({ state: schema.string() }),
     );
     const state = schema
@@ -2198,7 +2201,7 @@ test("refuse unreadable applied states", async () => {
     await database.transaction(
         async (transaction) =>
             await transaction.run(
-                sql`UPDATE ${sql.relation(STATE)} SET state = ${JSON.stringify(old)}`,
+                sql`UPDATE ${sql.relation(STATE_BODY)} SET state = ${JSON.stringify(old)}`,
             ),
     );
 
@@ -2526,6 +2529,6 @@ test("refuse a database in an older format", async () => {
     expect(await refusal(database.migrate([folderOne]))).toEqual([
         "INTERNAL_SERVER_ERROR",
         "MIGRATION_BROKEN",
-        "database is not supported: format 'destack.db.database/5' is not supported: this reads 'destack.db.database/6' to 'destack.db.database/6': create the database again",
+        "database is not supported: format 'destack.db.database/5' is not supported: this reads 'destack.db.database/7' to 'destack.db.database/7': create the database again",
     ]);
 });
