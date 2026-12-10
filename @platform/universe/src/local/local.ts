@@ -139,7 +139,7 @@ const Invited = schema.array(
 const WORKERD_DIRECTORY = "workerd";
 
 /** The directories of a local universe's state, which a reset removes. */
-const STATE_DIRECTORIES = ["universe", "machines", WORKERD_DIRECTORY, "distribution"] as const;
+const STATE_DIRECTORIES = ["universe", "machines", WORKERD_DIRECTORY] as const;
 
 /** How long the local universe's machine may take to answer after it starts, in milliseconds. */
 const MACHINE_START_MILLISECONDS = 30_000;
@@ -383,7 +383,7 @@ export class LocalUniverse {
                 version: releaseVersion(environment),
                 mode: "development",
             });
-            await this.#writeDistribution(build);
+            await this.#linkDistribution(build);
         }
 
         // watch the distribution before starting, so a publish while it starts rolls it too
@@ -590,11 +590,11 @@ export class LocalUniverse {
         return this.environment.files.readTextFile(join(this.distribution, DISTRIBUTION_MANIFEST));
     }
 
-    /** Write the distribution a build ships, as a deploy writes the machines' images. */
-    async #writeDistribution(build: PlatformBuild): Promise<void> {
+    /** Link the distribution a build ships to its layer in the build store. */
+    async #linkDistribution(build: PlatformBuild): Promise<void> {
         const platform = DistributionPlatform.of(this.environment.host);
-        await build.writeDistribution(this.distribution, platform);
-        this.scope.log.info("platform.distribution.written", {
+        await build.linkDistribution(this.distribution, platform);
+        this.scope.log.info("platform.distribution.linked", {
             "file.path": this.distribution,
         });
     }
@@ -628,7 +628,7 @@ export class LocalUniverse {
             commit: await readCommit(CHECKOUT, environment),
         });
         if (target === "distribution") {
-            await this.#writeDistribution(build);
+            await this.#linkDistribution(build);
         }
 
         return isReleased;
@@ -661,11 +661,13 @@ export class LocalUniverse {
         );
         await this.#administer((pool) => pool.drop(this.database, environment));
 
-        // remove the universe's state and the distribution it ran, leaving the content-addressed build store
+        // remove the universe's state and the distribution's manifest, keeping its link to the layer
         for (const state of STATE_DIRECTORIES) {
             const path = join(this.directory, state);
             await environment.files.remove(path, { recursive: true, force: true });
         }
+        const manifest = join(this.distribution, DISTRIBUTION_MANIFEST);
+        await environment.files.remove(manifest, { force: true });
     }
 
     /** Print how to open the universe in a browser, the desktop app and the cli. */
