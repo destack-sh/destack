@@ -1,13 +1,14 @@
 import { type MethodCall, relationship, type RowShape, Shape } from "@destack/object";
+import type { TableCondition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { principal } from "@destack/access";
-import { Account, space } from "@destack/account/object";
+import { Account, account, space } from "@destack/account/object";
 import { notice } from "../object/notice.ts";
 import type { ImplementationInput } from "@destack/object/server";
 import type { PackageId } from "@destack/package";
 import { NotificationError } from "../error/error.ts";
 import { Localization, type LocaleTag } from "@destack/locale";
-import { type Duration, fromJsonSchema, schema } from "@destack/schema";
+import { type Duration, fromJsonSchema, type Identifier, schema } from "@destack/schema";
 import {
     NOTIFICATION_KIND,
     NotificationType,
@@ -35,6 +36,14 @@ const BATCH = 100;
 
 /** The keys reconciled at once by default. */
 const CONCURRENCY = 16;
+
+/** The home a store serves: its space and the person whose personal account it is the home of. */
+interface Home {
+    /** The home space. */
+    readonly space: Identifier<"space">;
+    /** The person whose home it is. */
+    readonly person: Subject;
+}
 
 /** The notification package's server in a store: its tuning. */
 export class NotificationServer {
@@ -126,11 +135,11 @@ export class NotificationServer {
         return [
             // follow the person's relationships where the store's own space is their home
             Shape.per(space, {
-                shape: async (row, view, home) => {
-                    const person =
-                        row.id === home ? await NotificationServer.#person(view, home) : undefined;
-
-                    return person === undefined
+                reads: [account.table],
+                parameters: (view, home) => NotificationServer.#home(view, home),
+                where: (home) => ({ id: { in: home === undefined ? [] : [home.space] } }),
+                shape: async (_row, home) =>
+                    home === undefined
                         ? undefined
                         : {
                               scope: Scope.universe.id,
@@ -138,75 +147,103 @@ export class NotificationServer {
                                   relationship.query({
                                       scopes: "every",
                                       where: {
-                                          subject: { type: principal.user.name, id: person.id },
+                                          subject: {
+                                              type: principal.user.name,
+                                              id: home.person.id,
+                                          },
                                       },
                                   }),
                               ],
-                              subject: person,
-                          };
-                },
+                              subject: home.person,
+                          },
             }),
             // follow the person's notices in each space a relationship relates them to
             Shape.per(relationship, {
-                shape: async (row, view, home) => {
-                    // read the home's person
-                    const person = await NotificationServer.#person(view, home);
+                reads: [account.table],
+                parameters: (view, home) => NotificationServer.#home(view, home),
+                where: (home) => NotificationServer.#personal(home),
+                shape: async (row, home) => {
                     const related = NotificationServer.#relatedSpace(row.object);
-                    const isOther =
-                        person !== undefined &&
-                        row.subject.id === person.id &&
-                        related !== undefined &&
-                        related !== home;
 
-                    return isOther ? NotificationServer.#notices(related, person) : undefined;
+                    return home === undefined || related === undefined || related === home.space
+                        ? undefined
+                        : NotificationServer.#notices(related, home.person);
                 },
             }),
             // follow the spaces of an account the person relates to, decided for the person
             Shape.per(relationship, {
-                shape: async (row, view, home) => {
-                    // read the home's person
-                    const person = await NotificationServer.#person(view, home);
+                reads: [account.table],
+                parameters: (view, home) => NotificationServer.#home(view, home),
+                where: (home) => NotificationServer.#personal(home),
+                shape: async (row, home) => {
                     const related = schema.identifier("account").safeParse(row.object.id);
-                    const isTheirs =
-                        person !== undefined && row.subject.id === person.id && related.success;
 
-                    return isTheirs
-                        ? {
+                    return home === undefined || !related.success
+                        ? undefined
+                        : {
                               scope: Scope.universe.id,
                               queries: [
                                   space.query({ scopes: "every", where: { scope: related.data } }),
                               ],
-                              subject: person,
-                          }
-                        : undefined;
+                              subject: home.person,
+                          };
                 },
             }),
             // follow the person's notices in a space of an account they relate to
             Shape.per(space, {
-                shape: async (row, view, home) => {
-                    // read the home's person
-                    const person = await NotificationServer.#person(view, home);
-                    if (person === undefined || row.id === home) {
-                        return undefined;
-                    }
-                    const related = await view.read(relationship.table).findMany({
-                        where: { object: { id: row.scope }, subject: { id: person.id } },
-                    });
-
-                    return related.length === 0
+                reads: [account.table, relationship.table],
+                parameters: (view, home) => NotificationServer.#related(view, home),
+                where: (home) => ({
+                    scope: { in: home === undefined ? [] : home.related },
+                    id: { notIn: home === undefined ? [] : [home.space] },
+                }),
+                shape: async (row, home) =>
+                    home === undefined
                         ? undefined
-                        : NotificationServer.#notices(row.id, person);
-                },
+                        : NotificationServer.#notices(row.id, home.person),
             }),
         ];
     }
 
-    /** Read the person whose home the store's space is, none outside a home. */
-    static async #person(
-        view: Pick<Snapshot, "read">,
-        home: string | undefined,
-    ): Promise<Subject | undefined> {
-        return home === undefined ? undefined : await Account.homeOwner(view, home);
+    /** Read the home the store's space is, with its person, none outside a personal home. */
+    static async #home(view: Snapshot, home: string | undefined): Promise<Home | undefined> {
+        // read the person whose home the space is
+        const person = home === undefined ? undefined : await Account.homeOwner(view, home);
+
+        return home === undefined || person === undefined
+            ? undefined
+            : { space: schema.identifier("space").parse(home), person };
+    }
+
+    /** Read the home with the objects its person relates to, such as accounts. */
+    static async #related(
+        view: Snapshot,
+        scope: string | undefined,
+    ): Promise<(Home & { readonly related: readonly Identifier<"account">[] }) | undefined> {
+        // read the home's person
+        const home = await NotificationServer.#home(view, scope);
+        if (home === undefined) {
+            return undefined;
+        }
+
+        // read the objects the person relates to
+        const relationships = await view
+            .read(relationship.table)
+            .findMany({ where: { subject: { id: home.person.id } } });
+
+        // keep the accounts among them
+        const related = relationships.flatMap((row) => {
+            const parsed = schema.identifier("account").safeParse(row.object.id);
+
+            return parsed.success ? [parsed.data] : [];
+        });
+
+        return { ...home, related };
+    }
+
+    /** Match the relationships of a home's person, none outside a home. */
+    static #personal(home: Home | undefined): TableCondition<typeof relationship.table> {
+        return home === undefined ? { id: { in: [] } } : { subject: { id: home.person.id } };
     }
 
     /** Follow a person's notices in a space, decided for the person. */
