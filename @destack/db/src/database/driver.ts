@@ -432,7 +432,7 @@ class StatementTime {
     }
 }
 
-/** The work one statement did in its engine: its prepares and its execution, in host milliseconds. */
+/** The host milliseconds one statement spent in its engine: its prepares and its execution. */
 export class StatementWork {
     /** The milliseconds preparing it, at most once per connection and text. */
     prepares: number[] = [];
