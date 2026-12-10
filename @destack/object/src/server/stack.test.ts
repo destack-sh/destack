@@ -562,6 +562,65 @@ test("plan nothing for unchanged documents", async () => {
     expect(await apply(document)).toEqual({ steps: [] });
 });
 
+test("reset a field dropped from a declaration to its default", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(objectDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const database = storage.database;
+    await openSpace(database, world, spaceId);
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(space.table).values({
+                id: spaceId,
+                scope: Scope.universe.id,
+                createdAt: 0,
+                updatedAt: 0,
+            }),
+    );
+    const store = await serve(world, database);
+    let applied: JsonObject = {};
+    const apply = async (document: JsonObject) => {
+        // apply the document against the plan's applied one last
+        const planned = await new Stack({
+            database,
+            objects: [note],
+            manager: manager,
+            as: spacePrincipal(spaceId),
+            declarer: () => Caller.of(spacePrincipal(spaceId)),
+            scope: spaceId,
+            document,
+            applied,
+            store,
+        }).plan(world.clock.now());
+        await planned.apply();
+        applied = planned.applied;
+
+        return planned.plan;
+    };
+
+    // declare a labeled note, then drop its labels, which reset to none (server-side apply)
+    await apply({ notes: { one: { title: "first", labels: { team: "design" } } } });
+    const dropped = await apply({ notes: { one: { title: "first" } } });
+    expect([dropped, applied]).toEqual([
+        {
+            steps: [
+                {
+                    action: "update",
+                    target: "note/one",
+                    risk: "safe",
+                    detail: "change declared fields",
+                    fields: { labels: { before: { team: "design" }, after: {} } },
+                },
+            ],
+        },
+        { notes: { one: { title: "first" } } },
+    ]);
+});
+
 test("refuse collections no served type declares", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
