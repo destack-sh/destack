@@ -1,8 +1,11 @@
 import { schema } from "@destack/schema";
-import type { CoreIconName } from "../name/name.ts";
+import type { IconName, IconReference } from "../name/name.ts";
 
 /** The directory of the core icons' SVG symbol files. */
 const SYMBOLS = new URL("../core/symbol/", import.meta.url);
+
+/** The directory of the app icons' SVG symbol files. */
+const APP_SYMBOLS = new URL("../app/symbol/", import.meta.url);
 
 /** The root element of an icon source: strokes in the current color on the 24 grid. */
 const SOURCE_ROOT =
@@ -61,10 +64,12 @@ export const IconDrawing = Object.assign(DRAWING, {
         return { body: drawn };
     },
 
-    /** Read the URL of a core icon's SVG symbol file. */
-    url(name: CoreIconName): URL {
+    /** Read the URL of a core or app icon's SVG symbol file. */
+    url(icon: Exclude<IconName, IconReference>): URL {
         // NOTE #Robustness: Vite drops a directory URL's trailing slash, vitejs/vite#24352
-        const directory = SYMBOLS.href.endsWith("/") ? SYMBOLS.href : `${SYMBOLS.href}/`;
+        const [symbols, name] =
+            typeof icon === "string" ? [SYMBOLS, icon] : [APP_SYMBOLS, icon.app];
+        const directory = symbols.href.endsWith("/") ? symbols.href : `${symbols.href}/`;
 
         return new URL(`${name}.svg`, directory);
     },

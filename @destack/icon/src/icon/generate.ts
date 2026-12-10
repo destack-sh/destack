@@ -11,10 +11,10 @@ import { Figure } from "../path/path.ts";
 /** The package's source directory, holding one directory per icon tier. */
 const SOURCE = dirname(dirname(fileURLToPath(import.meta.url)));
 
-/** The outputs of each icon tier: core icons get modules, filled modules and symbol files. */
+/** The outputs of each icon tier: modules and symbol files, and filled modules for core icons. */
 const TIERS = {
     core: ["icon", "fill", "symbol"],
-    app: ["icon"],
+    app: ["icon", "symbol"],
 } as const;
 
 /** Write one module per icon of a tier from its SVG source, and return the icons' names. */
@@ -123,14 +123,14 @@ async function generate(tier: keyof typeof TIERS, files: FileSystem): Promise<re
             files,
         );
 
-        // write a core icon's symbol file, which a view draws an icon by name from
-        if (tier === "core") {
-            const symbol = `<symbol id="icon" viewBox="0 0 24 24">${IconDrawing.draw(outline).body}</symbol>`;
-            await files.writeTextFile(
-                join(SOURCE, tier, "symbol", `${name}.svg`),
-                `<svg xmlns="http://www.w3.org/2000/svg">${symbol}</svg>\n`,
-            );
-        }
+        // write the icon's symbol file, which a view draws an icon by name from
+        const symbol = `<symbol id="icon" viewBox="0 0 24 24">${IconDrawing.draw(outline).body}</symbol>`;
+        await files.writeTextFile(
+            join(SOURCE, tier, "symbol", `${name}.svg`),
+            `<svg xmlns="http://www.w3.org/2000/svg">${symbol}</svg>\n`,
+        );
+
+        // write the filled module where it has one
         if (filled !== undefined) {
             await write(
                 join(SOURCE, tier, "fill", `${name}.ts`),
@@ -156,13 +156,24 @@ async function write(
     await files.writeTextFile(path, await formatSource(path, source, Toolchain.workspace()));
 }
 
-/** Write the module listing every core icon's name, which names validate against. */
-async function writeNames(names: readonly string[], files: FileSystem): Promise<void> {
-    const path = join(SOURCE, "core", "catalog", "name.ts");
-    const source = `/** Every core icon's name, in name order. */\nexport const ICON_NAMES = ${JSON.stringify(names)} as const;\n`;
+/** Write the module listing every icon name of a tier, which names validate against. */
+async function writeNames(
+    tier: keyof typeof TIERS,
+    names: readonly string[],
+    files: FileSystem,
+): Promise<void> {
+    // list the names as one constant in the tier's catalog
+    const path = join(SOURCE, tier, "catalog", "name.ts");
+    const constant = tier === "core" ? "ICON_NAMES" : "APP_ICON_NAMES";
+    const source = `/** Every ${tier} icon's name, in name order. */\nexport const ${constant} = ${JSON.stringify(names)} as const;\n`;
     await files.writeTextFile(path, await formatSource(path, source, Toolchain.workspace()));
 }
 
-// generate both tiers, and the core icons' names
-await writeNames(await generate("core", BunEnvironment.system.files), BunEnvironment.system.files);
-await generate("app", BunEnvironment.system.files);
+// generate both tiers and their names
+for (const tier of ["core", "app"] as const) {
+    await writeNames(
+        tier,
+        await generate(tier, BunEnvironment.system.files),
+        BunEnvironment.system.files,
+    );
+}

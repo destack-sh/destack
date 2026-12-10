@@ -131,6 +131,25 @@ test("generate a module for each source and each rule", async () => {
     }
 });
 
+test("locate each icon's symbol file by its name", async () => {
+    // list a symbol file at its URL for each generated module, core and app alike
+    const symbols = await Promise.all(
+        (["nut", { app: "tasks" }] as const).map(async (each) => {
+            const url = IconDrawing.url(each);
+
+            return [
+                url.pathname.split("/").slice(-3).join("/"),
+                await testHost().files.exists(fileURLToPath(url)),
+            ];
+        }),
+    );
+
+    expect(symbols).toEqual([
+        ["core/symbol/nut.svg", true],
+        ["app/symbol/tasks.svg", true],
+    ]);
+});
+
 test("keep each icon inside the padding", async () => {
     // list the icons whose shapes reach into the padding, with how far
     const outside = (await Promise.all(TIERS.map(async (tier) => modules(tier))))

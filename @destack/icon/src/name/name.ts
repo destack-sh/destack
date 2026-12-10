@@ -1,6 +1,7 @@
 import { DeclarationName, PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import { ICON_NAMES } from "../core/catalog/name.ts";
+import { APP_ICON_NAMES } from "../app/catalog/name.ts";
 
 /** The name of a core icon, such as `book-open`. */
 export const CoreIconName = schema.enum(ICON_NAMES);
@@ -17,7 +18,14 @@ export const IconReference = schema.object({
 /** An icon a package declares, by its package and its name there. */
 export type IconReference = schema.Infer<typeof IconReference>;
 
-/** An icon: a core icon by its name, such as `book-open`, or a package's own. */
-export const IconName = schema.union([CoreIconName, IconReference]);
-/** An icon: a core icon by its name, or a package's own. */
+/** An icon: a core icon by its name, such as `book-open`, an app icon, or a package's own. */
+export const IconName = schema.union([
+    CoreIconName,
+    schema.object({
+        /** The app icon's name, such as `tasks`. */
+        app: schema.enum(APP_ICON_NAMES),
+    }),
+    IconReference,
+]);
+/** An icon: a core icon by its name, an app icon, or a package's own. */
 export type IconName = schema.Infer<typeof IconName>;

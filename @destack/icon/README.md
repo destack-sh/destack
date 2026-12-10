@@ -37,7 +37,7 @@ Each icon is its own module, so a page loads only the icons it uses.
 
 ### Names
 
-`IconName` accepts the name of a core icon, or a reference to a declared icon.
+`IconName` accepts the name of a core icon, an app icon such as `{ app: "tasks" }`, or a reference to a declared icon.
 `ICONS` lists every core icon with its categories and search words.
 
 ```ts
