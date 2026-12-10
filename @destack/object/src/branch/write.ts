@@ -84,18 +84,28 @@ export const BranchWrite = {
 
     /** Read branch rows as an overlay, by table and key. */
     overlay(rows: readonly BranchWrite[], tables: ReadonlyMap<string, Table>): Overlay {
-        const byTable = new Map<string, Map<string, Row | null>>();
+        // decode each row's key name and images, by table
+        const byTable = new Map<string, Map<string, RowChange>>();
         for (const entry of rows) {
             const table = found(tables, entry.table);
-            const keyed = byTable.get(entry.table) ?? new Map<string, Row | null>();
+            const decode = (image: JsonObject | null) =>
+                image === null ? null : Table.decode(table, image);
+            const keyed = byTable.get(entry.table) ?? new Map<string, RowChange>();
             byTable.set(entry.table, keyed);
-            keyed.set(
-                Key.name(table, Table.decode(table, entry.key)),
-                entry.after === null ? null : Table.decode(table, entry.after),
-            );
+            keyed.set(Key.name(table, Table.decode(table, entry.key)), {
+                table,
+                before: decode(entry.before),
+                after: decode(entry.after),
+            });
         }
+        const keyed = (table: Table) =>
+            byTable.get(table[TABLE].sqlName) ?? new Map<string, RowChange>();
 
-        return async (table) => byTable.get(table[TABLE].sqlName) ?? new Map();
+        return {
+            rows: async (table) =>
+                new Map([...keyed(table)].map(([name, change]) => [name, change.after])),
+            changes: async (table) => [...keyed(table).values()],
+        };
     },
 
     /** Decode a branch row as its object change, absent when no written field differs. */
