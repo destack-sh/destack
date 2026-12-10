@@ -149,7 +149,7 @@ const TURNS: readonly (readonly [name: string, readonly [base: string, transform
     ["refresh-ccw", ["refresh-cw", "matrix(-1 0 0 1 24 0)"]],
     ["rewind", ["fast-forward", "matrix(-1 0 0 1 24 0)"]],
     ["rotate-ccw", ["rotate-cw", "matrix(-1 0 0 1 24 0)"]],
-    ["send-horizontal", ["send", "translate(9 12.25) scale(.8) rotate(45) translate(-12 -12)"]],
+    ["send-horizontal", ["send", "translate(11.5 12) scale(.72) rotate(45) translate(-12 -12)"]],
     ["skip-back", ["skip-forward", "matrix(-1 0 0 1 24 0)"]],
     ["sliders-vertical", ["sliders-horizontal", "rotate(90 12 12)"]],
     ["square-split-vertical", ["square-split-horizontal", "rotate(90 12 12)"]],

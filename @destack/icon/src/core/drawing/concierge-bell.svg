@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-    <path d="M3.5 18h17"/>
-    <path d="M4.5 18a7.5 7.5 0 0 1 15 0" data-fill="body"/>
-    <path d="M12 10.5V8M10 8h4M2.5 21h19"/>
+    <g transform="matrix(1 0 0 1 0 -2)">
+        <path d="M3.5 18h17"/>
+        <path d="M4.5 18a7.5 7.5 0 0 1 15 0" data-fill="body"/>
+        <path d="M12 10.5V8M10 8h4M2.5 21h19"/>
+    </g>
 </svg>

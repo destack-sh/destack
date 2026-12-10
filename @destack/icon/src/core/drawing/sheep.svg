@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-    <path d="M5.75 12V10.5A2.4 2.4 0 0 1 6.59 7.37A2.4 2.4 0 0 1 8.87 5.09A2.4 2.4 0 0 1 12 4.25A2.4 2.4 0 0 1 15.12 5.09A2.4 2.4 0 0 1 17.41 7.37A2.4 2.4 0 0 1 18.25 10.5V12"/>
-    <path d="M12 8C9.5 8 8.25 10 8.25 13.5c0 3 1.75 6.5 3.75 6.5s3.75-3.5 3.75-6.5C15.75 10 14.5 8 12 8ZM11.1 12.75a.7 .7 0 1 0 -1.4 0a.7 .7 0 1 0 1.4 0ZM14.3 12.75a.7 .7 0 1 0 -1.4 0a.7 .7 0 1 0 1.4 0Z" fill="currentColor" fill-rule="evenodd" stroke="none"/>
-    <path d="M8.5 11c-1.5-.85-3.25-.6-4.5.6 1.25.85 3 .85 4.5.15ZM15.5 11c1.5-.85 3.25-.6 4.5.6-1.25.85-3 .85-4.5.15Z" fill="currentColor" stroke="none"/>
+    <path d="M6.5 10a2.75 2.75 0 0 1 .75-5.25A3.25 3.25 0 0 1 12 3a3.25 3.25 0 0 1 4.75 1.75A2.75 2.75 0 0 1 17.5 10Z" data-fill="body"/>
+    <path d="M8 10v4.75a4 4 0 0 0 8 0V10M8 11 4.5 12.5l1 1.25L8 13M16 11l3.5 1.5-1 1.25L16 13"/>
+    <path d="M11.05 13a0.8 0.8 0 1 1 -1.6 0a0.8 0.8 0 1 1 1.6 0Z" fill="currentColor" stroke="none"/>
+    <path d="M14.55 13a0.8 0.8 0 1 1 -1.6 0a0.8 0.8 0 1 1 1.6 0Z" fill="currentColor" stroke="none"/>
+    <path d="M11 16.75h2"/>
 </svg>
