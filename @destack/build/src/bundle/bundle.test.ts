@@ -874,6 +874,58 @@ test("ship a bundle in each machine's layer", async () => {
     });
 });
 
+test("link a layer for the runtimes asked alone", async () => {
+    // link a platform layer for browsers alone
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const image = await platform(store, VIEW, crypto);
+    const bundles = await new Linker(store).layer([image], ["browser"]);
+
+    // expect the browser platform bundle alone
+    expect(bundles.map((bundle) => [bundle.runtime, bundle.below.length])).toEqual([
+        ["browser", 0],
+    ]);
+});
+
+test("refuse a release app over a layer without its runtime", async () => {
+    // ship a platform layer bundled for browsers alone, as a development layer is
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-bundle-release-");
+    await using distributor = await LocalBuildStore.temporary(environment);
+    const image = await platform(distributor, VIEW, crypto);
+    const bundles = await new Linker(distributor).layer([image], ["browser"]);
+    const shipped = join(directory, "layer");
+    const digests = bundles.map((bundle) => bundle.digest);
+    await distributor.writeLayer([image], digests, shipped, "computer");
+
+    // link a release app with a worker over it
+    const fixture = {
+        name: APP.name,
+        version: APP.version,
+        modules: { "workerd/index.js": "export const answer = 42;\n" },
+        exports: { ".": "workerd/index.js" },
+        imports: [],
+        stylesheets: [],
+    };
+    const build = await stored(distributor, fixture, "app", crypto, "workerd");
+    const release = await distributor.putImage(BuildImage.of(build, { [build]: {} }));
+    await using fresh = await TestBuildStore.create(environment);
+    const layered = new BuildStore({
+        blobs: fresh.blobs,
+        environment,
+        layer: await BuildLayer.open(shipped, environment),
+    });
+
+    // expect the release refused, as a machine running workerd could not run it
+    expect((await refusal(new Linker(distributor).app(release, layered))).slice(1)).toEqual([
+        "LINK_INVALID",
+        "release '@example/app@2026.12.0' is invalid: missing 'workerd' platform bundle",
+    ]);
+});
+
 test("publish the builds' assets by name", async () => {
     // link a platform whose view library emits a font, then an app over it
     await using simulation = testSimulation();

@@ -15,7 +15,7 @@ import {
     type BuildReader,
 } from "@destack/package/manifest";
 import { children } from "@destack/package/vite";
-import { canonicalize, Digest, Ordinal, present } from "@destack/schema";
+import { canonicalize, Digest, found, nth, Ordinal, present, Version } from "@destack/schema";
 import { BuildError } from "../error/index.ts";
 import type { BuildStore } from "../store/store.ts";
 import {
@@ -84,11 +84,11 @@ export class Linker {
             const link = await store.scope.span("destack.build.link.open", {}, () =>
                 Link.open(runtime, images, below, store),
             );
-            const key = await link.key();
+            const key = await store.scope.span("destack.build.link.key", {}, () => link.key());
             span.setAttributes({ "destack.build.link.key": key });
             const cached = await BuildBundle.cached(key, { images, below }, store);
             if (cached !== undefined) {
-                await cached.attach(store);
+                await store.scope.span("destack.build.link.attach", {}, () => cached.attach(store));
                 span.setAttributes({ "destack.build.link.cache": "cached" });
 
                 return cached;
@@ -110,25 +110,28 @@ export class Linker {
         });
     }
 
-    /** Link a layer's platform and apps for each runtime. */
-    async layer(images: readonly Digest[]): Promise<BuildBundle[]> {
+    /** Link a layer's platform and apps for each of some runtimes. */
+    async layer(
+        images: readonly Digest[],
+        runtimes: readonly BuildBundleRuntime[],
+    ): Promise<BuildBundle[]> {
         // read each image's root
         const store = this.#store;
         const roots = await Promise.all(
             images.map(async (image) => await store.get((await store.image(image)).root)),
         );
-        const platform = images.filter((_, index) => BuildBundle.isPlatform(found(roots, index)));
+        const platform = images.filter((_, index) => BuildBundle.isPlatform(nth(roots, index)));
         if (platform.length === 0) {
             return [];
         }
 
         // link the platform, then the apps
         const bundles: BuildBundle[] = [];
-        for (const runtime of BUNDLE_RUNTIMES) {
+        for (const runtime of runtimes) {
             const below = await this.link(runtime, platform, []);
             bundles.push(below);
             for (const [index, image] of images.entries()) {
-                if (BuildBundle.isApp(found(roots, index), runtime)) {
+                if (BuildBundle.isApp(nth(roots, index), runtime)) {
                     bundles.push(await this.link(runtime, [image], [below]));
                 }
             }
@@ -137,13 +140,28 @@ export class Linker {
         return bundles;
     }
 
-    /** Link an app over a store's platform bundles. */
+    /** Link an app over a store's platform bundles, a release for every runtime. */
     async app(image: Digest, platforms: BuildStore): Promise<BuildBundle[]> {
-        // read the app's root
+        // read the app's root and the runtimes the platform layer bundles
         const store = this.#store;
         const root = await store.get((await store.image(image)).root);
+        const { name, version } = BuildManifest.package(root);
+        const bundled = BuildBundle.bundled(platforms.layer);
+
+        // link a release for every runtime it has code for, refusing runtimes the layer lacks
+        const isRelease = Version.isRelease(version);
+        const runtimes = (isRelease ? BUNDLE_RUNTIMES : bundled).filter((each) =>
+            BuildBundle.isApp(root, each),
+        );
+        const unbundled = runtimes.filter((each) => !bundled.includes(each));
+        if (unbundled.length > 0) {
+            throw BuildError.of(
+                "LINK_INVALID",
+                `release '${name}@${version}' is invalid: missing '${unbundled.join("', '")}' platform bundle`,
+            );
+        }
         const bundles: BuildBundle[] = [];
-        for (const runtime of BUNDLE_RUNTIMES.filter((each) => BuildBundle.isApp(root, each))) {
+        for (const runtime of runtimes) {
             const platform = await BuildBundle.platform(
                 runtime,
                 platforms.layer,
@@ -174,6 +192,8 @@ class Link {
     readonly map: ImportMap;
     /** Each build's id: the digest of its code for the runtime. */
     readonly #ids: ReadonlyMap<Digest, Digest>;
+    /** The reader of each build of the images. */
+    readonly #readers: ReadonlyMap<Digest, BuildReader>;
 
     /** Keep a link's images and what it reads of them. */
     private constructor(
@@ -185,6 +205,7 @@ class Link {
         members: readonly BuildImage[],
         map: ImportMap,
         ids: ReadonlyMap<Digest, Digest>,
+        readers: ReadonlyMap<Digest, BuildReader>,
     ) {
         // keep the fields
         this.runtime = runtime;
@@ -195,6 +216,7 @@ class Link {
         this.members = members;
         this.map = map;
         this.#ids = ids;
+        this.#readers = readers;
     }
 
     /** Open a link of some images over lower bundles: their roots, import map and build ids. */
@@ -204,26 +226,26 @@ class Link {
         below: readonly BuildBundle[],
         store: BuildStore,
     ): Promise<Link> {
-        // read the roots in package order, which a release's version leaves as it is, unlike the images' digests
-        const read = (digest: Digest) => store.contents(digest);
-        const opened = await Promise.all(
-            images.map(async (image) => {
-                const value = await store.image(image);
+        // open every build of the images at once
+        const opened = await Promise.all(images.map((image) => store.image(image)));
+        const readers = await store.readers(opened.flatMap((value) => BuildImage.builds(value)));
+        const read = async (digest: Digest) => found(readers, digest);
 
-                return { value, reader: await read(value.root) };
-            }),
+        // read the roots in package order, which a release's version leaves as it is, unlike the images' digests
+        const values = opened.toSorted((left, right) =>
+            Ordinal.compare(
+                found(readers, left.root).manifest.package.name,
+                found(readers, right.root).manifest.package.name,
+            ),
         );
-        const ordered = opened.toSorted((left, right) =>
-            Ordinal.compare(left.reader.manifest.package.name, right.reader.manifest.package.name),
-        );
-        const values = ordered.map(({ value }) => value);
-        const readers = ordered.map(({ reader }) => reader);
-        const roots = readers.map((reader) => reader.manifest);
+        const roots = values.map((value) => found(readers, value.root).manifest);
 
         // take the images whose roots export modules or pages
-        const outputs = await Promise.all(readers.map((reader) => reader.outputs(runtime)));
+        const outputs = await Promise.all(
+            values.map((value) => found(readers, value.root).outputs(runtime)),
+        );
         const members = values.filter((_, index) =>
-            found(outputs, index).some(
+            nth(outputs, index).some(
                 (output) =>
                     Object.keys(output.exports).length > 0 ||
                     PackageOutput.pages(output).length > 0,
@@ -246,17 +268,18 @@ class Link {
         const ids = new Map(
             await Promise.all(
                 [...builds].map(
-                    async (build) => [build, await Link.#code(build, runtime, store)] as const,
+                    async (build) =>
+                        [build, await Link.#code(found(readers, build), runtime, store)] as const,
                 ),
             ),
         );
 
-        return new Link(runtime, store, images, below, roots, members, map, ids);
+        return new Link(runtime, store, images, below, roots, members, map, ids, readers);
     }
 
-    /** Open a build. */
+    /** Open a build of the link's images. */
     read(build: Digest): Promise<BuildReader> {
-        return this.store.contents(build);
+        return Promise.resolve(found(this.#readers, build));
     }
 
     /** Read a build's id. */
@@ -271,12 +294,11 @@ class Link {
 
     /** Digest a build's code for a runtime. */
     static async #code(
-        build: Digest,
+        reader: BuildReader,
         runtime: BuildBundleRuntime,
         store: BuildStore,
     ): Promise<Digest> {
         // read the runtime's outputs
-        const reader = await store.contents(build);
         const root = reader.manifest;
         const outputs = Object.entries(root.outputs).filter(
             ([, output]) => output.runtime === runtime,
@@ -975,11 +997,6 @@ interface ModuleReading {
     readonly asset: (url: string) => Promise<Uint8Array<ArrayBuffer> | undefined>;
     /** Report whether a module has side effects. */
     readonly hasSideEffects: (url: string) => Promise<boolean>;
-}
-
-/** Read an item of a list that a parallel list matches. */
-function found<Item>(items: readonly Item[], index: number): Item {
-    return present(items[index], `item ${index}`);
 }
 
 /** List a statement's imported names. */

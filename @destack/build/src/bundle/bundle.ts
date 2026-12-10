@@ -1,5 +1,6 @@
 import { PackageId, PackageRole } from "@destack/package";
 import { MediaType } from "@destack/package/file";
+import type { Runtime } from "@destack/package/runtime";
 import {
     type BuildLayer,
     BuildManifest,
@@ -395,6 +396,18 @@ export class BuildBundle {
         const forms = files.filter((file) => ATTACHED_FORM.test(file.path));
 
         return await Promise.all(forms.map((file) => BuildBundle.read(file.digest, store)));
+    }
+
+    /** Take the bundle runtimes among a machine's targets. */
+    static runtimes(targets: readonly Runtime[]): BuildBundleRuntime[] {
+        return BUNDLE_RUNTIMES.filter((runtime) => targets.includes(runtime));
+    }
+
+    /** Take the runtimes a layer bundles its platform for. */
+    static bundled(layer: BuildLayer): BuildBundleRuntime[] {
+        const platforms = layer.bundles.filter((bundle) => bundle.below.length === 0);
+
+        return BuildBundle.runtimes(platforms.map((bundle) => bundle.runtime));
     }
 
     /** Read a layer's platform bundle for a runtime, which the layer parses once. */
