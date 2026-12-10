@@ -73,13 +73,17 @@ async function installCaller(connect: readonly string[]) {
     };
 }
 
-/** Count a recording's space deploys, and list its failed spans. */
+/** Count a recording's space deploys, and list its failed spans other than retried conflicts. */
 function deploys(recording: Recording) {
     return {
         deploys: recording.spans.filter((span) => span.name === "destack.space.apply.deploy")
             .length,
         failed: recording.spans
-            .filter((span) => span.status.message !== undefined)
+            .filter(
+                (span) =>
+                    span.status.message !== undefined &&
+                    span.attributes["destack.conflict.table"] === undefined,
+            )
             .map((span) => `${span.name}: ${span.status.message}`),
     };
 }

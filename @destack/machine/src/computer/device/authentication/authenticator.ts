@@ -197,9 +197,7 @@ export class Authenticator {
             partition !== undefined &&
             space.identifies(partition)
         ) {
-            await (
-                await this.#machine.space(space.identifier(partition))
-            ).requirePartition(verified);
+            (await this.#machine.space(space.identifier(partition))).requirePartition(verified);
         }
         // require a machine's or a device's token bound to it
         else if (

@@ -1475,7 +1475,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             );
             if (verified !== undefined && partition !== undefined) {
                 const space = await machine.space(schema.identifier("space").parse(partition));
-                await space.requirePartition(verified);
+                space.requirePartition(verified);
             }
 
             return verified;
