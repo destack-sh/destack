@@ -991,6 +991,22 @@ export class Space {
         return (await this.builds.storeOf(root, this.machine.targets)) !== undefined;
     }
 
+    /** Report whether the machine keeps an image with every bundle below it. */
+    async #isKept(image: Digest): Promise<boolean> {
+        // take a pulled image whose bundles lack nothing below them
+        const { builds } = this.machine;
+        if (!(await this.isPulled(image))) {
+            return false;
+        }
+        const lacking = await Promise.all(
+            BUNDLE_RUNTIMES.map(async (runtime) =>
+                (await builds.bundle(image, runtime)).missing(builds),
+            ),
+        );
+
+        return lacking.every((missing) => missing.length === 0);
+    }
+
     /** Pull an image with the builds it loads into the machine's builds once. */
     pull(packageId: PackageId, image: Digest): Promise<BuildImage> {
         // take an image pulled or pulling already
@@ -2970,9 +2986,9 @@ export class Space {
         // open the image each installation runs, noting an unavailable one
         const unavailable: Digest[] = [];
         const open = async (packageId: PackageId, image: Digest) => {
-            // open the root of an image the machine keeps
+            // open the root of an image the machine keeps whole, as a pull may need this start to serve
             if (source === "machine") {
-                const isKept = await this.isPulled(image);
+                const isKept = await this.#isKept(image);
                 if (!isKept) {
                     unavailable.push(image);
                 }
