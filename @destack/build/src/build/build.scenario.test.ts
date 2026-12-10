@@ -754,6 +754,27 @@ test("trace member builds", async () => {
     });
 });
 
+test("reuse member builds across versions", async () => {
+    // build an application unreleased, then as a release
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { application } = await layOut(environment);
+    await using store = await LocalBuildStore.temporary(environment);
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const build = async (isUnreleased: boolean) => {
+        const opened = await (await Workspace.open(application, compilers)).package();
+        await opened.build({ outputs: OUTPUTS, isUnreleased });
+    };
+    await build(true);
+    await build(false);
+
+    // count each member build by its cache answer: compiled once, then taken at the other version
+    const answers = simulation.telemetry.spans
+        .filter((span) => span.name === "destack.workspace.build")
+        .map((span) => span.attributes["destack.workspace.build.cache"]);
+    expect(answers.toSorted()).toEqual(["hit", "hit", "miss", "miss"]);
+});
+
 test("reuse application trees", async () => {
     // build an application on its workspace library, counting the trees its compilers install
     await using simulation = testSimulation();

@@ -1006,7 +1006,10 @@ export class WorkspacePackage {
         // take the root's stored build with the given outputs
         const dependencies = await this.#inputs(this.root, stored);
         const options = await this.#options(this.root, { ...shared, ...given }, dependencies);
-        const manifest = await this.#cachedPut(this.root, options, isUnreleased);
+        const built = await this.#cachedPut(this.root, options);
+        const manifest = isUnreleased
+            ? await this.#release(this.root, built, { isUnreleased })
+            : built;
         await this.#store.rootDirectory(this.root.directory, new Set([manifest]));
 
         return await this.#store.contents(manifest);
@@ -1447,9 +1450,9 @@ export class WorkspacePackage {
 
         // take its stored build
         const outputs = outputsOf(member.packageJson);
-        const { isUnreleased = false, ...given } = shared;
+        const { isUnreleased: _isUnreleased, ...given } = shared;
         const options = await this.#options(member, { ...given, outputs }, dependencies);
-        const manifest = await this.#cachedPut(member, options, isUnreleased);
+        const manifest = await this.#cachedPut(member, options);
         const built = BuildManifest.package(await this.workspace.manifest(manifest));
 
         // root the build as the member's latest
@@ -1459,11 +1462,7 @@ export class WorkspacePackage {
     }
 
     /** Take a member's build, refusing sources edited meanwhile. */
-    #cachedPut(
-        member: WorkspaceMember,
-        options: PackageBuildOptions,
-        isUnreleased: boolean,
-    ): Promise<Digest> {
+    #cachedPut(member: WorkspaceMember, options: PackageBuildOptions): Promise<Digest> {
         // build in the member's span
         let cache: BuildCacheOutcome["cache"] | undefined;
         const answered = () =>
@@ -1474,7 +1473,7 @@ export class WorkspacePackage {
             { "destack.package.name": member.name },
             async (span) => {
                 // take the build and record the cache outcome
-                const cached = await this.#takeBuild(member, options, isUnreleased);
+                const cached = await this.#takeBuild(member, options);
                 cache = cached.cache;
                 span.setAttributes(answered());
 
@@ -1488,7 +1487,6 @@ export class WorkspacePackage {
     async #takeBuild(
         member: WorkspaceMember,
         options: PackageBuildOptions,
-        isUnreleased: boolean,
     ): Promise<BuildCacheOutcome> {
         // read the member's current sources
         const checkout = await this.workspace.checkoutOf(member.directory);
@@ -1499,14 +1497,11 @@ export class WorkspacePackage {
         const given = Object.entries(WorkspacePackage.#versionsOf(options)).filter(
             ([name]) => !names.has(name),
         );
-        const source = import.meta.destack.package.version;
-        const unversioned = Object.fromEntries(given);
-        const versions = isUnreleased ? { ...unversioned, [member.name]: source } : unversioned;
-        const stamped = { ...options, versions };
+        const stamped = { ...options, versions: Object.fromEntries(given) };
 
         // read the declarations evaluated before, else evaluate them
         const { cache } = this.#store;
-        const evaluation = await this.#evaluationKey(member, options, sources, isUnreleased);
+        const evaluation = await this.#evaluationKey(member, options, sources);
         const known = await cache.read(evaluation);
         const { declarations, isRendering } =
             known === undefined
@@ -1514,14 +1509,7 @@ export class WorkspacePackage {
                 : MemberEvaluation.parse(JSON.parse(new TextDecoder().decode(known)));
 
         // take the build of those declarations and its dependencies, compiling it when missing
-        const key = await this.#key(
-            member,
-            options,
-            sources,
-            isUnreleased,
-            declarations,
-            isRendering,
-        );
+        const key = await this.#key(member, options, sources, declarations, isRendering);
 
         return await cache.build(key, () => this.#compile(member, stamped, sources, declarations));
     }
@@ -1720,7 +1708,6 @@ export class WorkspacePackage {
         member: WorkspaceMember,
         options: Omit<PackageBuildOptions, "signal" | "timeout">,
         checkout: Digest,
-        isUnreleased: boolean,
         declarations: readonly DeclarationExport[],
         isRendering: boolean,
     ): Promise<Digest> {
@@ -1741,7 +1728,6 @@ export class WorkspacePackage {
             {
                 kind: "member",
                 ...(await this.#sources(member, options, checkout)),
-                isUnreleased,
                 interfaces: Object.fromEntries(interfaces),
                 declarations: await Digest.json(declarations, this.#store.environment.crypto),
             },
@@ -1754,7 +1740,6 @@ export class WorkspacePackage {
         member: WorkspaceMember,
         options: Omit<PackageBuildOptions, "signal" | "timeout">,
         checkout: Digest,
-        isUnreleased: boolean,
     ): Promise<Digest> {
         // key it by every dependency's content, the same across its releases
         const dependencies = await Promise.all(
@@ -1769,7 +1754,6 @@ export class WorkspacePackage {
                 kind: "evaluation",
                 ...(await this.#sources(member, options, checkout)),
                 directory: member.directory,
-                isUnreleased,
                 dependencies: Object.fromEntries(dependencies),
             },
             this.#store.environment.crypto,
