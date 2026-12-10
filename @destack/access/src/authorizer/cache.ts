@@ -28,6 +28,9 @@ interface AccessEntry {
 /** Why a resolution read its access again instead of taking a cached one. */
 export type CacheMiss = "position" | "incomplete" | "absent" | "expired" | "version" | "touched";
 
+/** Why a resolution kept no access: a commit meanwhile, an unversioned table, or a written row. */
+export type CacheSkip = "generation" | "unversioned" | "touched";
+
 /** A cache's answer: a current access, else why it has none, with the table of a version miss. */
 export type CacheAnswer =
     | { readonly access: Access }

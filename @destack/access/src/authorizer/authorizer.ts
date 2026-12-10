@@ -37,7 +37,7 @@ import { TupleCondition } from "./condition.ts";
 import type { Decision, Explanation } from "./decision.ts";
 import { Reader, Tree, type Tuple } from "./tuple.ts";
 import { Lookup } from "./lookup.ts";
-import { AuthorizerCache } from "./cache.ts";
+import { AuthorizerCache, type CacheSkip } from "./cache.ts";
 import { TableMapping } from "./mapping.ts";
 import { type Environment, SpanPath } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
@@ -54,6 +54,9 @@ const CACHE_HITS = "destack.access.cache.hits";
 
 /** The span count of resolutions the cache did not answer, by why: `2 absent, 1 version x`. */
 const CACHE_MISSES = "destack.access.cache.misses";
+
+/** The span count of resolutions the cache did not keep, by why: `2 generation, 1 touched`. */
+const CACHE_SKIPS = "destack.access.cache.skips";
 
 /** How an access resolves beyond its scope and caller. */
 export interface ResolveOptions {
@@ -406,13 +409,17 @@ export class Authorizer {
         );
         snapshot.reads?.add(reads);
 
-        // cache it once no commit came meanwhile and the snapshot wrote none of the rows it read
+        // cache it once no commit came meanwhile, every table it read is versioned, and the snapshot
+        //  wrote none of the rows it read, else count why it skipped
         const read = [...tables, ...REPLICA_TABLES];
-        if (
-            generation === commits.generation &&
-            read.every((table) => commits.isVersioned(table)) &&
-            (await snapshot.touched(reads)) === undefined
-        ) {
+        const unversioned = read.find((table) => !commits.isVersioned(table));
+        if (generation !== commits.generation) {
+            SpanPath.count(counted, CACHE_SKIPS, "generation" satisfies CacheSkip);
+        } else if (unversioned !== undefined) {
+            SpanPath.count(counted, CACHE_SKIPS, `unversioned ${unversioned}`);
+        } else if ((await snapshot.touched(reads)) !== undefined) {
+            SpanPath.count(counted, CACHE_SKIPS, "touched" satisfies CacheSkip);
+        } else {
             cache.put(key, access, read, reads, snapshot);
         }
 
