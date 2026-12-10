@@ -4,7 +4,7 @@ import type { FileLock, FileSystem } from "@destack/environment";
 import { Digest, schema } from "@destack/schema";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inject } from "vitest";
+import { inject } from "../project/inject.ts";
 import type { TestProject } from "vitest/node";
 import { testHost } from "../host/index.ts";
 
@@ -139,6 +139,9 @@ export function testImages(
         const using = await cache.open(key);
         const record = { directory: cache.entry(key), openedAt: testHost().clock.now() };
         project.provide("images", record);
+
+        // read the run's provided values in this setup process too, as its image builds do
+        inject.setup(project);
 
         // open the same store in the setup process, as its fixture worlds build there
         STORE.current = Promise.resolve(
