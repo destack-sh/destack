@@ -95,6 +95,16 @@ interface SubjectOperands {
     readonly id: string | SQLWrapper;
 }
 
+/** A pulled replica including a scope's rows. */
+export interface ReplicaInclusion {
+    /** The scope whose rows it includes. */
+    readonly scope: string;
+    /** The replica's name and the scope it replicates. */
+    readonly replica: { readonly name: string; readonly scope: string };
+    /** The publication its subscription follows, absent without a subscription. */
+    readonly publication: string | undefined;
+}
+
 /** A replica with the position of its home's log it has applied. */
 export interface ReplicaHome {
     /** The replica's name. */
@@ -512,9 +522,9 @@ export class ReplicaSet {
 
     /** List the pulled replicas including a scope's rows, by name and the scope each replicates. */
     async including(scope: string): Promise<{ readonly name: string; readonly scope: string }[]> {
-        const including = await this.#recordsIncluding([scope]);
+        const inclusions = await this.inclusions([scope]);
 
-        return including.map(({ record }) => ({ name: record.name, scope: record.scope }));
+        return inclusions.map((inclusion) => inclusion.replica);
     }
 
     /** Report whether a home position arrived at a position of its log, refusing older history. */
@@ -648,7 +658,7 @@ export class ReplicaSet {
         // check the scopes
         let stale: string | undefined;
         const waiting = this.waitMarked(async () => {
-            stale = await this.stale(publication, scopes, lag);
+            stale = this.stale(publication, await this.inclusions(scopes), lag);
 
             return stale === undefined;
         }, signal);
@@ -661,21 +671,17 @@ export class ReplicaSet {
         return stale;
     }
 
-    /** Find the first scope a replica includes that is not live or has not received a page. */
-    async stale(
+    /** Find the first scope a publication's replica includes that is not live. */
+    stale(
         publication: string,
-        scopes: readonly string[],
+        inclusions: readonly ReplicaInclusion[],
         lag: number,
-    ): Promise<string | undefined> {
-        // take the replicas of the publication including each scope
-        const records = await this.#recordsIncluding(scopes);
-        const silent = records.filter(
-            ({ record }) =>
-                record.subscription?.publication === publication &&
-                !this.isLive(record.name, record.scope, lag),
-        );
-
-        return scopes.find((scope) => silent.some((each) => each.scope === scope));
+    ): string | undefined {
+        return inclusions.find(
+            (inclusion) =>
+                inclusion.publication === publication &&
+                !this.isLive(inclusion.replica.name, inclusion.replica.scope, lag),
+        )?.scope;
     }
 
     /** Report whether a replica is live: a follow on any instance received a page within a lag. */
@@ -743,13 +749,11 @@ export class ReplicaSet {
         database
             .select({
                 replica,
-                replica_position: replicaPosition,
                 replica_subscription: replicaSubscription,
                 replica_key: replicaKey,
                 living: ReplicaSet.#livingText(database.dialect),
             })
             .from(replica)
-            .innerJoin(replicaPosition, POSITIONED)
             .leftJoin(replicaSubscription, SUBSCRIBED)
             .leftJoin(
                 replicaKey,
@@ -762,10 +766,8 @@ export class ReplicaSet {
             ),
     );
 
-    /** Read the pulled replicas including some scopes, once per scope and replica. */
-    async #recordsIncluding(
-        scopes: readonly string[],
-    ): Promise<{ readonly scope: string; readonly record: ReplicaRecord }[]> {
+    /** Read the pulled replicas including some scopes, in their order, each pair once. */
+    async inclusions(scopes: readonly string[]): Promise<ReplicaInclusion[]> {
         // read every replica with the scopes' rows it includes, a database having a few replicas
         const { database } = this;
         const keys = new Map(scopes.map((scope) => [Key.name(scopeTable, { scope }), scope]));
@@ -776,30 +778,31 @@ export class ReplicaSet {
         // pair each pulled replica with the scopes it replicates and the scopes whose rows it includes,
         //  as a pushed one moves only once its publisher pushes
         const pulled = rows.filter((row) => row.replica_subscription?.direction !== "push");
-        const pairs = new Map<string, { scope: string; record: ReplicaRecord }>();
+        const pairs = new Map<string, ReplicaInclusion>();
         for (const {
             replica: registration,
-            replica_position: position,
             replica_subscription: subscription,
             replica_key: included,
             living,
         } of pulled) {
-            const record = ReplicaSet.#merge(
-                registration,
-                position,
-                subscription,
-                ReplicaSet.#readLiving(living),
-            );
+            const record = { scope: registration.scope, living: ReplicaSet.#readLiving(living) };
             const kept = [
                 ...ReplicaSet.#livingScopes(record).filter((scope) => scopes.includes(scope)),
                 ...(included === null ? [] : [found(keys, included.key)]),
             ];
             for (const scope of kept) {
-                pairs.set(`${scope} ${record.name} ${record.scope}`, { scope, record });
+                pairs.set(`${scope} ${registration.name} ${registration.scope}`, {
+                    scope,
+                    replica: { name: registration.name, scope: registration.scope },
+                    publication: subscription?.publication,
+                });
             }
         }
 
-        return [...pairs.values()];
+        // list them in the scopes' order
+        const inclusions = [...pairs.values()];
+
+        return scopes.flatMap((scope) => inclusions.filter((each) => each.scope === scope));
     }
 
     /** Select a replica's living scopes beside its row, as JSON text of table and scope pairs. */

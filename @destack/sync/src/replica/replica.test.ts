@@ -380,13 +380,21 @@ test("replicate several scopes", async () => {
     // store both scopes' notes, and find the one silent record past the lag as the replica of each scope with its row in the replica
     await simulation.jump(simulation.clock.now() + LAG);
     const silent = await Promise.all(
-        [...scopes, "drafts", "universe"].map((scope) =>
-            new ReplicaSet(local).stale("notes", [scope], LAG),
+        [...scopes, "drafts", "universe"].map(async (scope) =>
+            new ReplicaSet(local).stale(
+                "notes",
+                await new ReplicaSet(local).inclusions([scope]),
+                LAG,
+            ),
         ),
     );
     const merged = nth(await new ReplicaSet(local).including("inbox"), 0);
     new ReplicaSet(local).mark(merged, head);
-    const live = await new ReplicaSet(local).stale("notes", scopes, LAG);
+    const live = new ReplicaSet(local).stale(
+        "notes",
+        await new ReplicaSet(local).inclusions(scopes),
+        LAG,
+    );
     expect([
         (await local.select({ id: note.id }).from(note).orderBy(asc(note.id))).map((row) => row.id),
         silent,

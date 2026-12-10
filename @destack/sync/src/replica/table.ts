@@ -202,6 +202,14 @@ export const replicaRecordTables: readonly Table[] = [
     replicaSubscription,
 ];
 
+/** The tables of the replicas including a scope, whose commits decide whether a read is current. */
+export const replicaInclusionTables: readonly Table[] = [
+    replica,
+    replicaScope,
+    replicaSubscription,
+    replicaKey,
+];
+
 /** The tables of a database with replicas. */
 export const replicaTables: readonly Table[] = [
     subscriptionTable,
