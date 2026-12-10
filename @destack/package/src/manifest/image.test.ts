@@ -38,7 +38,6 @@ test("digest an image in any order", async () => {
             [TOKENS_4]: {},
             [TOKENS_10]: {},
         },
-        below: [],
     };
     const backward: BuildImage = {
         ...forward,
@@ -60,7 +59,6 @@ test("refuse unlisted builds", () => {
         format: IMAGE_FORMAT.tag,
         root: APP,
         builds: { [APP]: { "js-tokens": TOKENS_4 } },
-        below: [],
     });
 
     expect(parsed.error?.issues.map((issue) => [issue.path, issue.message])).toEqual([
@@ -362,14 +360,14 @@ test("skip unloadable npm units", async () => {
 });
 
 test("refuse images of another format", async () => {
-    // read an image of the format before, which lacks the images it runs over
-    const earlier = { format: "destack.package.image/4", root: APP, builds: { [APP]: {} } };
+    // read an image of the format before, which links the engine's builds
+    const earlier = { format: "destack.package.image/5", root: APP, builds: { [APP]: {} } };
     const bytes = new TextEncoder().encode(JSON.stringify(earlier));
 
     expect(await refusal(() => BuildImage.deserialize(bytes))).toEqual([
         "BAD_REQUEST",
         "BUILD_INVALID",
-        "image is invalid: its format is 'destack.package.image/4', not 'destack.package.image/5'",
+        "image is invalid: its format is 'destack.package.image/5', not 'destack.package.image/6'",
     ]);
 });
 
@@ -377,8 +375,8 @@ test("digest the image beside its format", async () => {
     // compare the digest beside the tag: a changed shape takes a raised number and a new digest
     const { crypto } = testSimulation().environment("test");
     expect(await IMAGE_FORMAT.describe(toJsonShape(BuildImage), crypto)).toEqual({
-        format: "destack.package.image/5",
-        oldest: 5,
-        digest: "cd96598f8fbd070811a16ce24e5a095c0c1a08f47f0ec31a40b3bc4e0d05b217",
+        format: "destack.package.image/6",
+        oldest: 6,
+        digest: "8f02aad22c5c0c4a6ec75e1c157b4f3e9a378447cd51afed4de465a692acc54e",
     });
 });
