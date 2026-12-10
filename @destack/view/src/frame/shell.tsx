@@ -205,7 +205,7 @@ export class Shell {
         this.#channel.notify("status.hide", { status });
     }
 
-    /** Tell the shell each sync of the app, and dismiss the refusals the shell dismisses. */
+    /** Tell the shell each sync of the app, and dismiss what it dismisses. */
     sync(sync: ViewSync): void {
         // tell each change
         createEffect(

@@ -8,7 +8,7 @@ import type { ViewLocation } from "../location/location.ts";
 import { StatusItem } from "../status/status.ts";
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 6, oldest: 6 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 7, oldest: 7 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -141,6 +141,14 @@ export const FRAME_DIRECTIONS = ["forward", "backward"] as const;
 /** Where focus moves across a frame's edge. */
 export type FrameDirection = (typeof FRAME_DIRECTIONS)[number];
 
+/** A change its home refused, titled by the app in the person's language. */
+export const FrameRefusal = Refusal.extend({
+    /** What the change did, such as New task. */
+    title: schema.string().min(1),
+});
+/** A change its home refused, titled by the app. */
+export type FrameRefusal = schema.Infer<typeof FrameRefusal>;
+
 /** A frame's sync: whether its replicas answer, how many changes wait and which were refused. */
 export const FrameSync = schema.object({
     /** Whether the replicas answer. */
@@ -148,7 +156,7 @@ export const FrameSync = schema.object({
     /** How many changes wait for their homes. */
     waiting: schema.number().int().min(0),
     /** The changes their homes refused, until dismissed. */
-    refusals: schema.array(Refusal),
+    refusals: schema.array(FrameRefusal),
 });
 /** A frame's sync. */
 export type FrameSync = schema.Infer<typeof FrameSync>;
