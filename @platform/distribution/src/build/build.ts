@@ -650,19 +650,37 @@ export class PlatformBuild implements AsyncDisposable {
 
     /** Write a distribution's layer of every release and the manifest listing them. */
     async writeDistribution(directory: string, platform: DistributionPlatform): Promise<void> {
-        // create the directory
-        const { files, random } = this.store.environment;
-        await files.mkdir(directory, { recursive: true });
-        const shipped = join(directory, DISTRIBUTION_LAYER);
-
         // write the releases' layer over the last one, then remove what it no longer lists
+        await this.store.environment.files.mkdir(directory, { recursive: true });
+        const shipped = join(directory, DISTRIBUTION_LAYER);
         const images = [...this.releases.keys()].map((name) => found(this.images, name));
         await this.store.writeLayer(images, this.#bundled(images), shipped, "computer");
         await this.store.pruneLayer(shipped);
 
-        // write the manifest beside it, then rename it into place, so readers see it whole
+        // write the manifest beside it
+        await this.#writeManifest(directory, platform);
+    }
+
+    /** Link a distribution's layer to the store's cached layer of the releases. */
+    async linkDistribution(directory: string, platform: DistributionPlatform): Promise<void> {
+        // link the store's layer of the releases, written once per set of releases
+        await this.store.environment.files.mkdir(directory, { recursive: true });
+        const images = [...this.releases.keys()].map((name) => found(this.images, name));
+        const layer = await this.store.cacheLayer(images, this.#bundled(images));
+        await this.store.link(layer, join(directory, DISTRIBUTION_LAYER));
+
+        // write the manifest beside it
+        await this.#writeManifest(directory, platform);
+    }
+
+    /** Write a distribution's manifest, renamed into place so readers see it whole. */
+    async #writeManifest(directory: string, platform: DistributionPlatform): Promise<void> {
+        // serialize the manifest of the releases on the platform
+        const { files, random } = this.store.environment;
         const distribution = { ...this.distribution(platform), isLayered: true };
         const text = JSON.stringify(DistributionManifest.parse(distribution));
+
+        // write it under a partial name, then rename it into place
         const manifest = join(directory, DISTRIBUTION_MANIFEST);
         const written = `${manifest}.${Uuid.v4(random)}`;
         await files.writeTextFile(written, text);
