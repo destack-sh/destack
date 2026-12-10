@@ -32,6 +32,9 @@ const VitestReport = schema.looseObject({
 /** The tiers a test run includes by default. */
 const DEFAULT_TIERS: readonly TestTier[] = ["unit", "scenario"];
 
+/** How many characters of an invalid report its refusal shows, about one terminal line. */
+const REPORT_START_LENGTH = 80;
+
 /** The most test workers a run starts, at two cores each. */
 const MOST_WORKERS = 4;
 
@@ -282,6 +285,18 @@ export class Project {
         return bun !== 0 ? bun : node;
     }
 
+    /** Parse a test runner's report, refusing one that is not JSON with its path and start. */
+    static #report(path: string, text: string): unknown {
+        try {
+            return JSON.parse(text);
+        } catch (error) {
+            const start = JSON.stringify(text.slice(0, REPORT_START_LENGTH));
+            throw CheckError.of("TOOL_BROKEN", `report '${path}' is invalid: starts ${start}`, {
+                cause: error,
+            });
+        }
+    }
+
     /** Read the files a passing run ran in every project and runtime, with their durations. */
     async #passes(directory: string): Promise<Map<string, number>> {
         // sum each file's durations and note any failure, over both runtimes' results
@@ -292,7 +307,7 @@ export class Project {
             const path = join(directory, name);
             const text = await files.readTextFile(path).catch(FileSystemError.absent);
             if (text !== undefined) {
-                const report = VitestReport.parse(JSON.parse(text));
+                const report = VitestReport.parse(Project.#report(path, text));
                 for (const result of report.testResults) {
                     const file = relative(this.directory, result.name);
                     const milliseconds = result.endTime - result.startTime;
