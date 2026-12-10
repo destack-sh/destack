@@ -36,6 +36,8 @@ export interface Runner {
     readonly milliseconds: number;
     /** Whether any of its test files runs in a browser, so the runner installs Chromium. */
     readonly isBrowsing: boolean;
+    /** Whether any of its test files runs against PostgreSQL, so the runner starts its server. */
+    readonly isPostgres: boolean;
     /** The packages and files it checks and tests. */
     readonly work: readonly Work[];
 }
@@ -78,13 +80,17 @@ export class Schedule {
             const project = await Project.open(join(root, name), environment);
             const planned = await TestPlan.of(project.directory, environment.files, "dom");
             const files = project.files(planned, {});
+            const postgres = new Set(project.files(planned, { database: "postgresql" }));
 
             // read the package's last durations
             const durations = await store.durations(name);
             const check = await store.checked(name);
 
-            return { name, files, durations, check };
+            return { name, files, postgres, durations, check };
         });
+        const postgres = new Set(
+            read.flatMap(({ name, postgres: files }) => [...files].map((file) => join(name, file))),
+        );
 
         // weigh unknown files and checks by every package's median, by an assumed one before any run recorded
         const fileMedian =
@@ -175,12 +181,21 @@ export class Schedule {
                 };
             });
 
-            // note whether a file it runs needs a browser
+            // note whether a file it runs needs a browser or PostgreSQL
             const isBrowsing = bin.items.some((part) =>
                 part.files.some(([file]) => file.includes(BROWSER_SUFFIX)),
             );
+            const isPostgres = bin.items.some((part) =>
+                part.files.some(([file]) => postgres.has(join(part.package, file))),
+            );
 
-            return { runner: index + 1, milliseconds: Math.round(bin.weight), isBrowsing, work };
+            return {
+                runner: index + 1,
+                milliseconds: Math.round(bin.weight),
+                isBrowsing,
+                isPostgres,
+                work,
+            };
         });
 
         return new Schedule(runners);
