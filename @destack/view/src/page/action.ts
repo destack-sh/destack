@@ -5,15 +5,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import { PageUndo } from "./undo.ts";
 import { isServer } from "@solidjs/web";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
-import {
-    type Accessor,
-    createEffect,
-    createSignal,
-    onCleanup,
-    type Setter,
-    untrack,
-    useContext,
-} from "solid-js";
+import { type Accessor, createSignal, onCleanup, type Setter, useContext } from "solid-js";
 import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
 import {
     Keyboard,
@@ -1940,26 +1932,9 @@ export function place(at: PlaceAt): (element: Element) => void {
     return attached((actions, element) => actions.place(at, element));
 }
 
-/** Give a place to the actions of the running page while the calling component is mounted. */
-export function placeOnPage(at: () => Place): void {
-    // give each settled place, the last until it changes or the component goes
-    const actions = useContext(ActionRegistryContext);
-    createEffect(at, (settled) => untrack(() => actions.place(() => settled)));
-}
-
 /** Read the actions the running page's components handle. */
 export function useActions(): ActionRegistry {
     return useContext(ActionRegistryContext);
-}
-
-/** Handle an action of the running page while the calling component is mounted. */
-export function handleOnPage<Inputs extends ActionInputs>(
-    action: Action<Inputs>,
-    handler: ActionHandler<Inputs>,
-): void {
-    // handle it until the component goes
-    const stop = useContext(ActionRegistryContext).handle(action, handler);
-    onCleanup(stop);
 }
 
 /** Handle an action in the element this is the `ref` of while it is mounted. */

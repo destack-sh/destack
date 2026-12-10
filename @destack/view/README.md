@@ -12,7 +12,7 @@ A view shows objects to people, and changes as the objects change.
 3. **Forms**: let people edit values with `useForm`, and submit them when they are valid.
 4. **Actions**: run actions with `handle`, on the objects a part of a page shows.
 5. **Pages**: show screens with `Outlet`, `useLink` and `useLocation`, and set the document, settings and motion.
-6. **Frame**: run in Home's frame through `Shell`, and show statuses in its status bar with `defineStatus` and `useStatus`.
+6. **Frame**: run in Home's frame through `Shell`, and show statuses in its status bar with `defineStatus` and `StatusItem`.
 7. **Scenarios**: click, type and check a view in its scenarios with `viewInteraction`.
 
 For example, this is how you declare a notes view that lists notes live.
@@ -224,7 +224,7 @@ A person who leaves the page loses nothing.
 
 ### Actions
 
-`handle(action, handler)` handles an action inside one element, and `handleOnPage` on the whole page.
+`handle(action, handler)` handles an action inside one element, and `useActions().handle` in the whole view.
 When several elements handle an action, the innermost enabled one runs it, like a DOM event.
 
 ```tsx
@@ -252,7 +252,7 @@ interface ActionHandler {
     /** Read the current values of an input. */
     chosen?: (input: string, element: Element | null) => JsonValue[];
     /** Title the target, such as a tab. */
-    subject?: (element: Element | null) => string | undefined;
+    target?: (element: Element | null) => string | undefined;
     /** Report whether the handler runs now. */
     isEnabled?: (element: Element | null) => boolean;
     /** Report whether its toggle is on. */
@@ -260,7 +260,7 @@ interface ActionHandler {
 }
 ```
 
-`place(at)` gives a `Place` to the actions inside one element, and `placeOnPage` gives one to the whole page.
+`place(at)` gives a `Place` to the actions inside one element, and `useActions().place` gives one to the whole view.
 An action reads its inputs from the nearest place.
 
 ```tsx
@@ -430,17 +430,19 @@ Home frames the view of each app and draws the space around it.
 | status bar, end   | app   | the statuses of the app                              |
 
 `defineStatus` declares a kind of status.
-`useStatus` shows the status while its component is mounted and its content is defined.
+`StatusItem` shows the status while it is mounted.
 
 ```tsx
 import { t } from "@destack/locale";
-import { defineStatus, useStatus } from "@destack/view";
+import { defineStatus, Show, StatusItem } from "@destack/view";
 
 declare const count: () => number;
 
 export const selection = defineStatus({ name: "selection", title: t`Selection`, priority: 20 });
 
-useStatus(selection, () => (count() === 0 ? undefined : { text: `${count()} selected` }));
+<Show when={count() > 0}>
+    <StatusItem status={selection} content={{ text: `${count()} selected` }} />
+</Show>;
 ```
 
 The bar shows the statuses of the highest `priority` that fit, and a right click on it hides or shows each one.

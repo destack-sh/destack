@@ -13,7 +13,7 @@ import {
 } from "solid-js";
 import { ScreensContext, type View } from "../declare/view.ts";
 import { onBrowser } from "../solid/browser.ts";
-import { placeOnPage } from "../page/action.ts";
+import { useActions } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
 import { FrameLocation } from "../frame/method.ts";
 import { type Shell, useShell } from "../frame/shell.tsx";
@@ -34,25 +34,30 @@ export function Outlet<State extends schema.Object>(
 ): JSX.Element {
     // act on each object the screen opens as the current one of its type
     const [location, navigate] = useLocation(properties.view);
-    placeOnPage(() => {
-        const opened = Object.values(location().parameters).flatMap((value) => {
-            const parsed = ObjectReference.safeParse(value);
+    const actions = useActions();
+    onCleanup(
+        actions.place(() => {
+            const opened = Object.values(location().parameters).flatMap((value) => {
+                const parsed = ObjectReference.safeParse(value);
 
-            return parsed.success ? [parsed.data] : [];
-        });
-        const values = opened.map(
-            (object) => [ObjectInput.keyOf("current", object), object] as const,
-        );
+                return parsed.success ? [parsed.data] : [];
+            });
+            const values = opened.map(
+                (object) => [ObjectInput.keyOf("current", object), object] as const,
+            );
 
-        return new Place(new Map(values));
-    });
+            return new Place(new Map(values));
+        }),
+    );
 
     // create objects of the type the screen lists, else of the listed type it opens, where no list is nearer
-    placeOnPage(() => {
-        const type = location().screen.creation(properties.view);
+    onCleanup(
+        actions.place(() => {
+            const type = location().screen.creation(properties.view);
 
-        return type === undefined ? new Place() : new Place().with(creating(type), {});
-    });
+            return type === undefined ? new Place() : new Place().with(creating(type), {});
+        }),
+    );
 
     // show the screen's component, which the view loaded with its root, with its parameters
     const screens = present(useContext(ScreensContext), "the screens of a mounted view");

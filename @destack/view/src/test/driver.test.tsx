@@ -2,9 +2,9 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { expect, test } from "@destack/test";
 import { Driver } from "@destack/test/scenario";
-import { createSignal } from "../solid/reactive.ts";
+import { createSignal, onCleanup } from "../solid/reactive.ts";
 import { defineAction } from "@destack/object";
-import { handleOnPage, useActions } from "../page/action.ts";
+import { useActions } from "../page/action.ts";
 import { ViewDriver } from "./driver.ts";
 
 /** A counter, a field and a scrolling list that record what a person does to them. */
@@ -50,7 +50,7 @@ const bump = defineAction({ name: "bump", title: t`Bump`, keybinding: "mod+j", f
 function Bumper() {
     const [count, setCount] = createSignal(0);
     const actions = useActions();
-    handleOnPage(bump, { run: () => void setCount((current) => current + 1) });
+    onCleanup(actions.handle(bump, { run: () => void setCount((current) => current + 1) }));
 
     return (
         <button

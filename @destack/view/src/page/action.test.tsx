@@ -1,6 +1,6 @@
 import { Localization, t, argument, plural } from "@destack/locale";
 import { expect, expectTypeOf, onTestFinished, test, vi } from "@destack/test";
-import { createMemo, createSignal, flush } from "solid-js";
+import { createMemo, createSignal, flush, onCleanup } from "solid-js";
 import {
     type Action,
     Keybinding,
@@ -19,13 +19,7 @@ import {
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { schema, type JsonValue, present } from "@destack/schema";
-import {
-    type ActionHandler,
-    ActionHost,
-    ActionRegistry,
-    type ActionQuestion,
-    placeOnPage,
-} from "./action.ts";
+import { type ActionHandler, ActionHost, type ActionQuestion, ActionRegistry } from "./action.ts";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import type { Environment } from "@destack/environment";
@@ -1179,7 +1173,7 @@ test("give the page a place that follows its component", () => {
     const [current, setCurrent] = createSignal(card.policy.reference("board-1", "card-1"));
     const { unmount } = render(
         () => {
-            placeOnPage(() => Place.current(current()));
+            onCleanup(actions.place(() => Place.current(current())));
 
             return <output />;
         },
