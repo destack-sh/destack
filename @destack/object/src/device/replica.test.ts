@@ -290,7 +290,7 @@ test("refuse a node of another format", async () => {
         format: "destack.object.channel/0",
         to: "parties",
         trace: {},
-        frame: { kind: "serving", connection: "online", waiting: 0 },
+        frame: { kind: "serving", connection: "online", waiting: 0, refusals: [] },
     });
 
     // fail the party's later write, its prediction and its answer, with the format it refused

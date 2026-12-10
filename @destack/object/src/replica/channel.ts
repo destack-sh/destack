@@ -163,6 +163,11 @@ const Send = schema.discriminatedUnion("verb", [
     }),
     schema.object({ verb: schema.literal("history"), scope: schema.string() }),
     schema.object({ verb: schema.literal("ready"), scope: schema.string() }),
+    schema.object({
+        verb: schema.literal("dismiss"),
+        scope: schema.string(),
+        mutation: schema.string(),
+    }),
     schema.object({ verb: schema.literal("chain"), scope: schema.string(), of: schema.string() }),
 ]);
 /** A verb a party sends the serving node. */
@@ -176,6 +181,7 @@ const Frame = schema.discriminatedUnion("kind", [
         kind: schema.literal("serving"),
         connection: schema.enum(ObjectConnectionState.all),
         waiting: schema.number().int().nonnegative(),
+        refusals: schema.array(sync.Refusal),
     }),
     schema.object({ kind: schema.literal("stopped") }),
 
@@ -348,6 +354,8 @@ export class ObjectChannel implements ObjectRemote {
     readonly connection: Observable<ObjectConnectionState>;
     /** How many changes made through the serving node wait, shared by the parties. */
     readonly waiting: Observable<number>;
+    /** The changes made through the serving node and refused, one list for every party. */
+    readonly refusals: Observable<readonly sync.Refusal[]>;
 
     /** Join a channel as one party, or share another party's, in an environment. */
     constructor(
@@ -366,12 +374,14 @@ export class ObjectChannel implements ObjectRemote {
             this.#channel = channel.base.#channel;
             this.connection = channel.base.connection;
             this.waiting = channel.base.waiting;
+            this.refusals = channel.base.refusals;
         }
         // else listen for every party sharing the channel, then ask whether a node serves
         else {
             this.#base = undefined;
             this.connection = new Observable<ObjectConnectionState>("connecting");
             this.waiting = new Observable<number>(0);
+            this.refusals = new Observable<readonly sync.Refusal[]>([]);
             this.#channel = ObjectChannel.#trace(
                 channel,
                 (to) => to === party || to === PARTIES || this.#parties.has(to),
@@ -401,7 +411,7 @@ export class ObjectChannel implements ObjectRemote {
     /** Serve a node's remote to every party of a channel, until stopped. */
     static serve(
         channel: Channel<unknown>,
-        node: Pick<ObjectReplica, "$connection" | "$waiting">,
+        node: Pick<ObjectReplica, "$connection" | "$waiting" | "$refusals">,
         remote: ObjectRemote,
         environment: Environment,
         replicas: (scope: string) => Promise<DeviceReplica>,
@@ -452,15 +462,23 @@ export class ObjectChannel implements ObjectRemote {
                 }
             },
         });
-        // tell the parties the node serves, with its connection and waiting changes at each change
+        // tell the parties the node serves, with its connection, waiting and refusals at each change
         const serving = (): Frame => ({
             kind: "serving",
             connection: node.$connection.value,
             waiting: node.$waiting.value,
+            refusals: [...node.$refusals.value],
         });
         const watching = tasks.run(async (signal) => {
-            const changes = Observable.latest<ObjectConnectionState | number, Frame>(
-                [node.$connection.watch(signal), node.$waiting.watch(signal)],
+            const changes = Observable.latest<
+                ObjectConnectionState | number | readonly sync.Refusal[],
+                Frame
+            >(
+                [
+                    node.$connection.watch(signal),
+                    node.$waiting.watch(signal),
+                    node.$refusals.watch(signal),
+                ],
                 serving,
             );
             for await (const frame of changes) {
@@ -664,9 +682,9 @@ export class ObjectChannel implements ObjectRemote {
         object: ObjectType,
         method: string,
         input: JsonObject,
+        mutation = sync.RequestId.create(this.#environment),
     ): Submission<unknown> {
-        // name the mutation here, telling the scope's undo listeners at once
-        const mutation = sync.RequestId.create(this.#environment);
+        // tell the scope's undo listeners of the mutation at once
         this.#queue(scope, mutation);
 
         // take the node's prediction, then the home's answer
@@ -709,9 +727,9 @@ export class ObjectChannel implements ObjectRemote {
     mutation<Value>(
         scope: string,
         run: (mutation: MutationContext) => Promise<Value>,
+        id = sync.RequestId.create(this.#environment),
     ): Submission<Value> {
-        // name the mutation, telling the scope's undo listeners at once
-        const id = sync.RequestId.create(this.#environment);
+        // tell the scope's undo listeners of the mutation at once
         this.#queue(scope, id);
         const opened = Promise.withResolvers<void>();
         const predictedThere = Promise.withResolvers<void>();
@@ -771,6 +789,11 @@ export class ObjectChannel implements ObjectRemote {
     /** Read a scope's chain at a scope's node. */
     async chain(scope: string, of: string): Promise<readonly string[]> {
         return schema.array(schema.string()).parse(await this.#send({ verb: "chain", scope, of }));
+    }
+
+    /** Remove a refused change at the scope's node once its person dismisses it. */
+    async dismiss(scope: string, mutation: string): Promise<void> {
+        await this.#send({ verb: "dismiss", scope, mutation });
     }
 
     /** Settle once the scope's node has the caller's access rows. */
@@ -1186,6 +1209,7 @@ export class ObjectChannel implements ObjectRemote {
             this.#serving.resolve();
             this.connection.setIfChanged(frame.connection);
             this.waiting.setIfChanged(frame.waiting);
+            this.refusals.set(frame.refusals);
         }
         // fail the open sends once it stops, holding later ones until the next node serves
         else if (frame.kind === "stopped") {
@@ -1408,6 +1432,11 @@ export class ObjectChannel implements ObjectRemote {
                 await (
                     await replicas(send.scope)
                 ).$ready;
+                channel.notify({ kind: "answer", to, id, value: null });
+            }
+            // remove a refused change at the scope's node
+            else if (send.verb === "dismiss") {
+                await (await replicas(send.scope)).$dismiss(send.mutation);
                 channel.notify({ kind: "answer", to, id, value: null });
             }
             // stream what the person can undo and redo until abandoned

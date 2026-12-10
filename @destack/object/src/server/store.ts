@@ -2639,7 +2639,7 @@ export class ObjectStore {
             const origin = Outbox.origin(caller.subject);
             await this.outbox.queue(sent, origin);
 
-            return this.outbox.results(sent.id, origin);
+            return this.outbox.results(sent.id);
         }
 
         // resolve each call in one scope, of methods the caller's grant allows

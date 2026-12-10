@@ -9,18 +9,22 @@ export class Submission<Value> implements PromiseLike<Value> {
     /** The home's answer once the replica has its changes, or its refusal. */
     readonly #answered: Promise<Value>;
 
-    /** Submit a write, and once more when the caller consents to its home's refusal. */
+    /** Follow a write, and submit it once more when the caller consents to its refusal. */
     static retry<Value>(
+        first: Submission<Value>,
         submit: () => Submission<Value>,
         consent: (refused: unknown) => Promise<boolean>,
     ): Submission<Value> {
         // answer with the second write's answer after a consent
-        const first = submit();
         const answered = first.then(
             (value) => value,
             async (refused: unknown) => {
+                // follow only the second write's answer, which also carries its prediction's failure
                 if (await consent(refused)) {
-                    return submit();
+                    const second = submit();
+                    second.predicted.catch(() => {});
+
+                    return second;
                 }
 
                 throw refused;

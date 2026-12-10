@@ -1,7 +1,7 @@
 import { Moment } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import { type JsonObject, JsonValue, present } from "@destack/schema";
-import type { ObjectTypeReference, Subject } from "@destack/sync";
+import type { ObjectTypeReference, Refusal, Subject } from "@destack/sync";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
 import type { ActionContext } from "../declare/template.ts";
@@ -37,6 +37,8 @@ export interface ObjectReplica<
     readonly $connection: Observable<ObjectConnectionState>;
     /** How many changes made here wait for their homes, followed through each change. */
     readonly $waiting: Observable<number>;
+    /** The changes made here that their homes refused, followed until dismissed. */
+    readonly $refusals: Observable<readonly Refusal[]>;
     /** The party's undo and redo. */
     readonly $undoStack: Pick<UndoStack, "undo" | "redo" | "latest" | "watch" | "close" | "listen">;
 
@@ -73,6 +75,8 @@ export interface ObjectReplica<
     ) => Promise<boolean>;
     /** Hold more object types in the replica's scope, as the scope's home describes them. */
     readonly $declare: (types: readonly ObjectTypeReference[]) => Promise<void>;
+    /** Remove a refused change once its person dismisses it. */
+    readonly $dismiss: (id: string) => Promise<void>;
     /** Stop following and close. */
     readonly $close: () => Promise<void>;
 }

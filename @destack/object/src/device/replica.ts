@@ -5,7 +5,7 @@ import type { ActionContext } from "../declare/template.ts";
 import { ObjectReplica } from "../client/replica.ts";
 import { TextSpan } from "../sequence/index.ts";
 import { textChunkTable } from "../text/table.ts";
-import { ObjectReference, type Item, Subject, RequestId } from "@destack/sync";
+import { ObjectReference, type Item, type Refusal, Subject, RequestId } from "@destack/sync";
 import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
@@ -781,7 +781,7 @@ class Replica<
             }
 
             // else the home's result of the mutation's one call
-            const [result] = await this.#outbox.results(entry.id, this.$party);
+            const [result] = await this.#outbox.results(entry.id);
 
             return result;
         });
@@ -1529,6 +1529,11 @@ class Replica<
         return this.#outbox.waiting;
     }
 
+    /** The changes made through the store that their homes refused, followed until dismissed. */
+    get $refusals(): Observable<readonly Refusal[]> {
+        return this.#outbox.refusals;
+    }
+
     /** Settle once the replica has the caller's access rows, or at once for local types. */
     get $ready(): Promise<void> {
         const isReplicating = this.$objects.value.some((type) => type.storage !== "local");
@@ -1588,7 +1593,12 @@ class Replica<
 
     /** Wait for a mutation's outcome, failing with the server's rejection. */
     async $outcome(id: string): Promise<void> {
-        await this.#outbox.outcome(id, this.$party);
+        await this.#outbox.outcome(id);
+    }
+
+    /** Remove a refused change once its person dismisses it. */
+    async $dismiss(id: string): Promise<void> {
+        await this.#outbox.dismiss(id);
     }
 
     /** Follow a live union of several queries in one order and limit, with each entry's member. */
