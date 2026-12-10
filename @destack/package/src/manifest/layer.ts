@@ -191,6 +191,14 @@ function compareDigest(bytes: Uint8Array, offset: number, wanted: Uint8Array): n
 /** The origin a Worker reads its static assets at through their binding, which ignores the host. */
 const ASSETS_ORIGIN = "https://assets.invalid";
 
+/** The builtin builds a layer ships by package name, and the links of each shipped build. */
+type BuildLayerBuiltins = {
+    /** The builtin build of each package name. */
+    readonly builds: ReadonlyMap<string, Digest>;
+    /** The links of each shipped build, from the image that ships it. */
+    readonly links: ReadonlyMap<Digest, Readonly<Record<string, Digest>>>;
+};
+
 /** Where a layer's files lie: a directory on disk, or the static assets a Worker version ships. */
 type BuildLayerSource =
     | {
@@ -234,6 +242,8 @@ export class BuildLayer {
     readonly #manifests = new Map<Digest, Promise<BuildManifest>>();
     /** The values derived from the layer's files, by the file's digest, then by deriver. */
     readonly #derived = new Map<Digest, WeakMap<object, Promise<unknown>>>();
+    /** The builtin builds the layer ships by package name, each with its links, read once. */
+    #builtins: Promise<BuildLayerBuiltins> | undefined;
 
     /** Create a layer from where its files lie and its index. */
     private constructor(
@@ -435,6 +445,60 @@ export class BuildLayer {
     /** List the runtimes whose outputs a machine's layer ships. */
     static runtimes(machine: BuildLayerMachine): readonly Runtime[] {
         return MACHINE_RUNTIMES[machine];
+    }
+
+    /** Link the builtins an image leaves to its host to the layer's, refusing a missing one. */
+    async host(
+        image: BuildImage,
+        manifest: (digest: Digest) => Promise<BuildManifest>,
+    ): Promise<BuildImage> {
+        // link each build to the builtins it requires unlinked, then take what those link
+        const { builds: engine, links } = await (this.#builtins ??= this.#readBuiltins());
+        const builds: Record<Digest, Readonly<Record<string, Digest>>> = { ...image.builds };
+        const pending = BuildImage.builds(image);
+        for (const digest of pending) {
+            const own = { ...builds[digest] };
+            const required = Object.keys((await manifest(digest)).requires);
+            for (const name of required.filter((each) => own[each] === undefined)) {
+                const provided = engine.get(name);
+                if (provided === undefined) {
+                    throw PackageError.of(
+                        "BUILD_INVALID",
+                        `build '${digest}' is invalid: the layer ships no builtin '${name}' it requires`,
+                    );
+                }
+                own[name] = provided;
+            }
+            builds[digest] = own;
+
+            // add each newly linked builtin build with its own links
+            const added = Object.values(own).filter((linked) => builds[linked] === undefined);
+            for (const linked of added) {
+                builds[linked] = present(links.get(linked), `the links of build '${linked}'`);
+                pending.push(linked);
+            }
+        }
+
+        return BuildImage.of(image.root, builds);
+    }
+
+    /** Read the builtin builds the layer ships by package name, with each shipped build's links. */
+    async #readBuiltins(): Promise<BuildLayerBuiltins> {
+        // index each shipped image's builds, the builtins among them by package name
+        const builds = new Map<string, Digest>();
+        const links = new Map<Digest, Readonly<Record<string, Digest>>>();
+        for (const release of this.#index.releases) {
+            const shipped = present(this.image(release), `the layer's image '${release}'`);
+            for (const build of BuildImage.builds(shipped)) {
+                links.set(build, BuildImage.links(shipped, build));
+                const read = await present(this.manifest(build), `the layer's build '${build}'`);
+                if (read.role === "builtin") {
+                    builds.set(read.package.name, build);
+                }
+            }
+        }
+
+        return { builds, links };
     }
 
     /** List a shipped image's attached files. */
