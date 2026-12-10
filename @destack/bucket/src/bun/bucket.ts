@@ -75,14 +75,20 @@ export class LocalBucket extends CatalogueBucket {
         const lock = opening.use(await files.lock(join(directory, "bucket.lock"), "shared"));
 
         // prepare the catalogue while no other opener migrates it, then serve it through storage
-        const database = await migrating(directory, files, async () => {
+        const { database, scope: owner } = await migrating(directory, files, async () => {
             const isCreated = !(await files.exists(catalogue));
 
             return await prepare(directory, catalogue, isCreated ? scope : undefined, environment);
         });
 
         // serve the prepared catalogue through storage, which now holds the lock
-        const storage = openedStorage(catalogue, database, blobs, lock, environment);
+        const storage = openedStorage(
+            catalogue,
+            { database, scope: owner },
+            blobs,
+            lock,
+            environment,
+        );
         opening.move();
 
         return new LocalBucket(storage, blobs);
@@ -135,33 +141,31 @@ async function migrating<Result>(
     return await migration();
 }
 
-/** Prepare a bucket's private catalogue, closing it on failure. */
+/** Prepare a bucket's private catalogue in its scope, closing it on failure. */
 async function prepare(
     directory: string,
     catalogue: string,
     created: string | undefined,
     environment: LocalBucketEnvironment,
-): Promise<SqliteDatabase> {
-    // migrate the catalogue, creating the log of a new bucket
+): Promise<{ readonly database: SqliteDatabase; readonly scope: string }> {
+    // migrate the catalogue in a new bucket's scope, else in the scope its log keeps
     await using preparing = new AsyncDisposableStack();
     const database = await connectBunSqlite(catalogue, CatalogueStorage.database, { environment });
     preparing.defer(() => database.close());
-    if (created !== undefined) {
-        await database.log.create(created);
-    }
-    await database.migrate(CatalogueStorage.database.tables);
+    const scope = created ?? (await database.log.scope());
+    await database.migrate(CatalogueStorage.database.tables, { scope });
 
     // persist the initial catalogue and lock entries before accepting writes
     await syncDirectory(directory, environment.files);
     preparing.move();
 
-    return database;
+    return { database, scope };
 }
 
 /** Serve a catalogue and its blobs. */
 function openedStorage(
     catalogue: string,
-    database: SqliteDatabase,
+    { database, scope }: { readonly database: SqliteDatabase; readonly scope: string },
     blobs: LocalBlobStorage,
     lock: FileLock,
     environment: LocalBucketEnvironment,
@@ -186,7 +190,7 @@ function openedStorage(
         migrate: async (beside) => {
             // migrate while no other opener migrates, then reopen the connection declaring every table
             const tables = [...CatalogueStorage.database.tables, ...beside];
-            await migrating(dirname(catalogue), files, () => opened.migrate(tables));
+            await migrating(dirname(catalogue), files, () => opened.migrate(tables, { scope }));
             await opened.close();
             opened = await connectBunSqlite(catalogue, tables, { environment });
             indexed = new BlobStore({ storage: blobs, database: opened, environment });

@@ -136,14 +136,13 @@ export class R2BucketHost extends CatalogueBucketHost {
         // read whether a transfer fenced the bucket
         const isFenced = (await this.#bucket.head(`${this.#key(bucketId)}${FENCE_FILE}`)) !== null;
 
-        // connect to the catalogue, logging it in its scope once, and migrate it
+        // connect to the catalogue and migrate it in a new bucket's scope, else in the scope its log keeps
         const tables = CatalogueStorage.database.tables;
         let database = await this.#catalogues.connect(bucketId, tables);
+        let owner: string;
         try {
-            if (isNew) {
-                await database.log.create(scope);
-            }
-            await database.migrate(tables);
+            owner = scope ?? (await database.log.scope());
+            await database.migrate(tables, { scope: owner });
         } catch (error) {
             await database.close();
             throw error;
@@ -173,7 +172,7 @@ export class R2BucketHost extends CatalogueBucketHost {
             migrate: async (beside) => {
                 // migrate, then reconnect declaring every table
                 const migrated = [...tables, ...beside];
-                await database.migrate(migrated);
+                await database.migrate(migrated, { scope: owner });
                 await database.close();
                 database = await this.#catalogues.connect(bucketId, migrated);
                 blobs = new BlobStore({ storage, database, environment });
