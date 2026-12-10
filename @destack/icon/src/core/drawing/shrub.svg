@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <g transform="matrix(.9 0 0 .9 1.2 1.6)">
+    <path d="M5 17.5A3.25 3.25 0 0 1 4.25 11.25A4 4 0 0 1 11.5 8.25A4 4 0 0 1 19.25 10.75A3.25 3.25 0 0 1 19 17.5Z" data-fill="body"/>
+    <path d="M12 21v-6M12 17.5l2.5-2" data-fill="cut"/>
+    <path d="M8 21h8"/>
+    </g>
+</svg>

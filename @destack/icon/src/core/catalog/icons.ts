@@ -1,0 +1,32 @@
+import { CATEGORIES, type IconCategoryKey } from "./catalog.ts";
+import { ICON_NAMES } from "./name.ts";
+import { TAGS } from "./tag.ts";
+
+/** A core icon with its categories, most specific first, and the words that find it. */
+export interface IconEntry {
+    /** The icon's name. */
+    readonly name: (typeof ICON_NAMES)[number];
+    /** The keys of the categories it belongs to, most specific first. */
+    readonly categories: readonly IconCategoryKey[];
+    /** The words that find it besides its name. */
+    readonly tags: readonly string[];
+}
+
+/** The keys of each icon's categories, in catalog order. */
+const CATEGORY_KEYS = new Map<string, IconCategoryKey[]>();
+for (const category of CATEGORIES) {
+    for (const name of category.icons) {
+        CATEGORY_KEYS.set(name, [...(CATEGORY_KEYS.get(name) ?? []), category.key]);
+    }
+}
+
+/** Every core icon in name order, with its categories and the words that find it. */
+export const ICONS: readonly IconEntry[] = ICON_NAMES.map((name) => {
+    // refuse an icon in no category
+    const categories = CATEGORY_KEYS.get(name);
+    if (categories === undefined) {
+        throw new TypeError(`icon '${name}' is in no category`);
+    }
+
+    return { name, categories, tags: TAGS[name] ?? [] };
+});

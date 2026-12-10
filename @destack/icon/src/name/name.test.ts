@@ -1,11 +1,11 @@
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@destack/test";
-import acorn from "../phosphor/icon/acorn.ts";
-import { ICON_NAMES } from "../phosphor/names.ts";
+import bell from "../core/icon/bell.ts";
+import { ICON_NAMES } from "../core/catalog/name.ts";
 import { IconDrawing } from "../icon/icon.ts";
 import { PackageVersion } from "@destack/package";
 import { testHost } from "@destack/test/host";
-import { IconName, PhosphorIconName } from "./name.ts";
+import { CoreIconName, IconName } from "./name.ts";
 
 /** A package declaring its own icons. */
 const TASKS = PackageVersion.parse({
@@ -15,13 +15,10 @@ const TASKS = PackageVersion.parse({
 });
 
 test("validate names and read a drawing file", async () => {
-    // validate three names and read the acorn's file
+    // validate three names and read the bell's symbol file
     const { files } = testHost();
     const drawing = await files.readTextFile(
-        fileURLToPath(IconDrawing.url(PhosphorIconName.parse("acorn"))),
-    );
-    const symbols = Object.entries(acorn).map(
-        ([weight, body]) => `<symbol id="${weight}" viewBox="0 0 256 256">${body}</symbol>`,
+        fileURLToPath(IconDrawing.url(CoreIconName.parse("bell"))),
     );
 
     expect({
@@ -34,7 +31,7 @@ test("validate names and read a drawing file", async () => {
         accepted: true,
         declared: true,
         refused: false,
-        first: "acorn",
-        drawing: `<svg xmlns="http://www.w3.org/2000/svg">${symbols.join("")}</svg>\n`,
+        first: "a-arrow-down",
+        drawing: `<svg xmlns="http://www.w3.org/2000/svg"><symbol id="icon" viewBox="0 0 24 24">${bell.body}</symbol></svg>\n`,
     });
 });

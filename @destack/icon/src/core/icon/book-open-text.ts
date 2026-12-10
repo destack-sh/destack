@@ -1,0 +1,8 @@
+import type { IconDrawing } from "../../icon/icon.ts";
+
+/** The SVG body of the book-open-text core icon. */
+const icon = {
+    body: '<path vector-effect="non-scaling-stroke" d="M12 6.5C10 5 7.5 4.5 4 4.5L4 17.5C7.5 17.5 10 18 12 19.5C14 18 16.5 17.5 20 17.5L20 4.5C16.5 4.5 14 5 12 6.5Z"/><path vector-effect="non-scaling-stroke" d="M12 6.5L12 19.5"/><path vector-effect="non-scaling-stroke" d="M6.5 8.5L9.5 8.5"/><path vector-effect="non-scaling-stroke" d="M6.5 11.5L9.5 11.5"/><path vector-effect="non-scaling-stroke" d="M14.5 8.5L17.5 8.5"/><path vector-effect="non-scaling-stroke" d="M14.5 11.5L17.5 11.5"/>',
+} satisfies IconDrawing;
+
+export default icon;

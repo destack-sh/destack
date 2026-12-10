@@ -13,7 +13,7 @@ export class IconLibrary {
         const drawings = new Map<string, Map<string, IconDrawing>>();
         for (const icon of icons) {
             const named = drawings.get(icon.package.id) ?? new Map<string, IconDrawing>();
-            named.set(icon.name, icon.weights);
+            named.set(icon.name, icon.drawing);
             drawings.set(icon.package.id, named);
         }
         this.#drawings = drawings;

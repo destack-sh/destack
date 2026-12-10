@@ -1,0 +1,8 @@
+import type { IconDrawing } from "../../icon/icon.ts";
+
+/** The SVG body of the square-dashed core icon. */
+const icon = {
+    body: '<path vector-effect="non-scaling-stroke" d="M3.5 6V5A1.5 1.5 0 0 1 5 3.5h1M18 3.5h1A1.5 1.5 0 0 1 20.5 5v1M20.5 18v1a1.5 1.5 0 0 1-1.5 1.5h-1M6 20.5H5A1.5 1.5 0 0 1 3.5 19v-1M10 3.5h4M20.5 10v4M14 20.5h-4M3.5 14v-4"/>',
+} satisfies IconDrawing;
+
+export default icon;

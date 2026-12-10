@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <g transform="rotate(-30 12 12)">
+        <path d="M3.5 9.5h17a8.5 8.5 0 0 1-17 0Z" data-fill="body"/>
+        <path d="M6 9.5a6 6 0 0 0 12 0" data-fill="cut"/>
+        <path d="M12 9.5v6M12 9.5l4.25 4.25M12 9.5l-4.25 4.25" data-fill="cut"/>
+    </g>
+</svg>

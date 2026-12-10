@@ -4,7 +4,7 @@
     "role": "library",
     "language": "typescript",
     "runtimes": ["browser", "bun", "workerd"],
-    "generated": ["src/phosphor/icon/*.ts"],
+    "generated": ["src/core/icon/*.ts", "src/core/fill/*.ts", "src/app/icon/*.ts"],
     "exports": {
         "./inspect": {
             "runtimes": ["bun"],

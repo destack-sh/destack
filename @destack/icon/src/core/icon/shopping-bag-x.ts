@@ -1,0 +1,8 @@
+import type { IconDrawing } from "../../icon/icon.ts";
+
+/** The SVG body of the shopping-bag-x core icon. */
+const icon = {
+    body: '<path vector-effect="non-scaling-stroke" d="M13.95 21L5.5 21L4.5 7L19.5 7L19.08 12.93"/><path vector-effect="non-scaling-stroke" d="M8.5 9.5L8.5 6.5A3.5 3.5 0 0 1 15.5 6.5L15.5 9.5"/><g transform="translate(17.75 17.75) scale(0.45) translate(-12 -12)"><path vector-effect="non-scaling-stroke" d="M7 7L17 17M17 7L7 17"/></g>',
+} satisfies IconDrawing;
+
+export default icon;

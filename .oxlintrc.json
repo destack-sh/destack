@@ -625,7 +625,7 @@
                 "@destack/desktop/src/main.ts",
                 "@destack/desktop/src/machine.ts",
                 "@platform/distribution/src/main.ts",
-                "@destack/icon/src/phosphor/generate.ts",
+                "@destack/icon/src/icon/generate.ts",
                 "@destack/machine/src/cloudflare/worker.ts",
                 "@destack/machine/src/cloudflare/tail.ts",
                 "@destack/machine/src/cloudflare/test/scenario.ts",

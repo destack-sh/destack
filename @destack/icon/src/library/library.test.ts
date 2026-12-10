@@ -16,19 +16,12 @@ const OTHER = PackageVersion.parse({
     version: "2026.9.0",
 });
 
-/** A drawing whose regular weight is a square, empty in the rest. */
-const SQUARE = {
-    thin: "",
-    light: "",
-    regular: '<rect width="256" height="256"/>',
-    bold: "",
-    fill: "",
-    duotone: "",
-};
+/** A drawing of a square. */
+const SQUARE = { body: '<rect x="3" y="3" width="18" height="18"/>' };
 
 test("draw declared icons by reference", () => {
     // find an icon by its package and name, and refuse one no package declares
-    const library = new IconLibrary([{ package: APP, name: "square", weights: SQUARE }]);
+    const library = new IconLibrary([{ package: APP, name: "square", drawing: SQUARE }]);
 
     expect(library.get({ package: APP, name: "square" })).toBe(SQUARE);
     expect(() => library.get({ package: OTHER, name: "square" })).toThrow(

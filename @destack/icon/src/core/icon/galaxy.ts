@@ -1,0 +1,8 @@
+import type { IconDrawing } from "../../icon/icon.ts";
+
+/** The SVG body of the galaxy core icon. */
+const icon = {
+    body: '<path vector-effect="non-scaling-stroke" d="M13.5 12a1.5 1.5 0 1 1 -3 0a1.5 1.5 0 1 1 3 0Z" fill="currentColor" stroke="none"/><path vector-effect="non-scaling-stroke" d="M14 12L14.23 12.4L14.37 12.89L14.41 13.44L14.31 14.02L14.08 14.61L13.71 15.18L13.2 15.69L12.56 16.11L11.8 16.41L10.96 16.56L10.06 16.55L9.13 16.35L8.21 15.96L7.35 15.38L6.58 14.61L5.94 13.67L5.47 12.59L5.21 11.39L5.17 10.11L5.37 8.81L5.83 7.52L6.55 6.3L7.5 5.19L8.69 4.25L10.06 3.52L11.6 3.04L13.24 2.85L14.94 2.96M10 12L9.77 11.6L9.63 11.11L9.59 10.56L9.69 9.98L9.92 9.39L10.29 8.82L10.8 8.31L11.44 7.89L12.2 7.59L13.04 7.44L13.94 7.45L14.87 7.65L15.79 8.04L16.65 8.62L17.42 9.39L18.06 10.33L18.53 11.41L18.79 12.61L18.83 13.89L18.63 15.19L18.17 16.48L17.45 17.7L16.5 18.81L15.31 19.75L13.94 20.48L12.4 20.96L10.76 21.15L9.06 21.04"/>',
+} satisfies IconDrawing;
+
+export default icon;

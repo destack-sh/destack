@@ -1,108 +1,141 @@
 # @destack/icon
 
-Name Phosphor icons and packages' own icons, and store their drawings, each loaded only where it is used.
+Draw interface icons and app icons.
 
 ## Overview
 
-`@destack/icon` is Phosphor's icons as data after `@phosphor-icons/core`, and the icons packages declare beside them.
-Declarations validate icons against it, and `@destack/ui` draws them.
+`@destack/icon` is an icon set with Lucide's names, drawn in one style.
+Most icons also come filled, and each app has its own icon.
 
-1. **Names**: validate an icon in a declaration with `IconName`, a Phosphor name or an `IconReference`.
-2. **Drawings**: import a Phosphor icon's `IconDrawing`, or find its SVG file with `IconDrawing.url`.
-3. **Declared icons**: declare a package's own icon with `defineIcon`, and draw it from an `IconLibrary`.
-4. **Catalog**: list every Phosphor icon with its categories and search words with `ICONS`.
+1. **Drawings**: import an icon's `IconDrawing` from `core`, `fill` or `app`.
+2. **Names**: store an icon by its name, and check it with `IconName`.
+3. **Declared icons**: declare your package's own icon with `defineIcon`.
 
-For example, this is how you validate an icon, declare an icon from a drawing and find the icons about money.
+For example, this is how you draw a bell that fills when it is on.
 
 ```ts
-import { PhosphorIconName } from "@destack/icon";
-import { defineIcon } from "@destack/icon/declare";
-import { ICONS } from "@destack/icon/icons";
-import bookOpen from "@destack/icon/phosphor/book-open";
+import bell from "@destack/icon/core/bell";
+import bellFilled from "@destack/icon/fill/bell";
 
-// validate the icon a type declares
-export const name = PhosphorIconName.parse("book-open");
-
-// declare an icon from a drawing
-export const book = defineIcon({ name: "book", weights: bookOpen });
-
-// find the icons a picker shows for money
-export const money = ICONS.filter((icon) =>
-    icon.categories.some((category) => category === "finances"),
-);
+// fill the bell when notifications are on
+export const drawing = (isOn: boolean) => (isOn ? bellFilled : bell);
 ```
 
 ## Reference
 
+### Drawings
+
+An `IconDrawing` is the SVG body of an icon.
+Each icon is its own module, so a page loads only the icons it uses.
+
+| Module                      | What it holds    | Example              |
+| --------------------------- | ---------------- | -------------------- |
+| `@destack/icon/core/<name>` | an icon          | `core/calendar-plus` |
+| `@destack/icon/fill/<name>` | the icon, filled | `fill/calendar-plus` |
+| `@destack/icon/app/<name>`  | an app's icon    | `app/calendar`       |
+
 ### Names
 
-`IconName` takes a Phosphor icon's name, or a reference to an icon a package declares.
+`IconName` accepts the name of a core icon, or a reference to a declared icon.
+`ICONS` lists every core icon with its categories and search words.
 
 ```ts
 import { IconName } from "@destack/icon";
+import { ICONS } from "@destack/icon/icons";
 
-// refuse a name Phosphor has no icon for
+// refuse a name with no icon
 export const result = IconName.safeParse("book-closed-shut");
-```
 
-Each form has its own schema.
-
-| Schema             | Value                                     | Example                                     |
-| ------------------ | ----------------------------------------- | ------------------------------------------- |
-| `PhosphorIconName` | a Phosphor icon's name                    | `"book-open"`                               |
-| `IconReference`    | a package's icon, by its package and name | `{ package: tasks, name: "priority-high" }` |
-| `IconName`         | either of the two                         |                                             |
-
-### Drawings
-
-`IconDrawing` is one icon's SVG body in each `IconWeight`, such as `"bold"`.
-Each Phosphor icon has a module, `@destack/icon/phosphor/<name>`, and an SVG file at `IconDrawing.url(name)`.
-
-```ts
-import type { IconDrawing } from "@destack/icon";
-import trash from "@destack/icon/phosphor/trash";
-
-// read the trash icon's bold body
-const drawing: IconDrawing = trash;
-export const bold = drawing.bold;
+// find the icons for money
+export const money = ICONS.filter((icon) => icon.categories.includes("finance"));
 ```
 
 ### Declared icons
 
-`defineIcon` declares an icon of the calling package, and the declaration is its own `IconReference`.
-An `IconLibrary` holds the icons a page's packages declare, and draws a reference or fails loudly.
+`defineIcon` declares an icon for your package.
+An `IconLibrary` draws it by its reference.
 
 ```ts
 import { IconLibrary } from "@destack/icon";
+import bin from "@destack/icon/core/trash";
 import { defineIcon } from "@destack/icon/declare";
 import { describeIcon } from "@destack/icon/inspect";
-import trash from "@destack/icon/phosphor/trash";
 
-// declare a bin icon, then draw it by its reference
-export const bin = defineIcon({ name: "bin", weights: trash });
-const library = new IconLibrary([describeIcon(bin)]);
-export const regular = library.get(bin).regular;
+// declare a bin icon and draw it
+export const icon = defineIcon({ name: "bin", drawing: bin });
+export const drawing = new IconLibrary([describeIcon(icon)]).get(icon);
 ```
 
-### Catalog
+## Conventions
 
-`ICONS` from `@destack/icon/icons` lists every Phosphor icon in name order.
+### Drawing icons
 
-```ts
-import { ICONS } from "@destack/icon/icons";
+Draw each icon like a quick sketch by a good illustrator.
+Keep only the lines that make the thing recognisable, like Picasso's bull.
 
-// find the icons a person's word matches
-export const found = ICONS.filter((icon) => icon.tags.some((tag) => tag === "savings"));
+1. Draw the shape most people already know.
+2. Cut every line the icon still reads without.
+3. Draw it light, calm and simple, with clean curves.
+4. Check it at 16 px, next to its siblings.
+5. Give siblings the same detail, weight and viewpoint.
+
+Use the same grid, stroke and shapes for every icon.
+
+| Rule       | Value                                       |
+| ---------- | ------------------------------------------- |
+| Canvas     | a 24 × 24 viewBox, with 2 of padding        |
+| Stroke     | 1.25 px at 16 px, 1.5 px at 24 px           |
+| Ends       | flat ends, pointed joins                    |
+| Shapes     | circles of radius 8.5, squares of 17        |
+| Arrowheads | 6 on arrows, 4 on actions, 3 on marks       |
+| Direction  | tools point up to the right, vehicles right |
+
+Mark the parts of a drawing, and the generator fills it.
+Arrows and other icons without a body have no filled version.
+
+| Attribute           | Meaning                        |
+| ------------------- | ------------------------------ |
+| `data-fill="body"`  | fill this shape                |
+| `data-fill="apart"` | fill this shape, with a gap    |
+| `data-fill="cut"`   | cut this shape out of the fill |
+
+### Drawing app icons
+
+Draw an app icon with more character than a core icon.
+
+1. Draw the object itself, not a box around it.
+2. Add one fun detail, such as smoke from a chimney.
+3. Fill one shape.
+4. Tilt loose things, such as letters, by 4°.
+
+### Adding icons
+
+Draw new icons as SVG files, and write variants as rules on their base icon.
+A fix to a base icon then fixes its variants too.
+
+| Icon     | File                          | Example                   |
+| -------- | ----------------------------- | ------------------------- |
+| icon     | `src/core/drawing/<name>.svg` | `bell.svg`                |
+| variant  | `src/core/rule/rule.ts`       | `bell-off`                |
+| category | `src/core/catalog/catalog.ts` | `bell` in `notifications` |
+| app icon | `src/app/drawing/<name>.svg`  | `calendar.svg`            |
+
+Add variants for things people act on, such as users and files.
+Then generate the modules and run the tests.
+
+```sh
+bun run src/icon/generate.ts
+just test @destack/icon
 ```
 
 ## Comparison
 
-### Iconify
+### Lucide
 
-Iconify names an icon by a `prefix:name` string and ships each set as one JSON file, while `@destack/icon` names a package's icon by an `IconReference`.
+Icons use Lucide's names and shapes.
 
-| Iconify              | `@destack/icon`           | Difference                                       |
-| -------------------- | ------------------------- | ------------------------------------------------ |
-| `"mdi:home"`         | `{ package, name }`       | The package is the declaring package, by its id. |
-| one body per icon    | an `IconDrawing` per icon | Each icon has a body in each of the six weights. |
-| a set loaded at once | a file per Phosphor icon  | A page loads only the icons it draws.            |
+| Lucide          | `@destack/icon`   | Difference                   |
+| --------------- | ----------------- | ---------------------------- |
+| stroke of 2     | stroke of 1.5     | Lighter lines.               |
+| outline only    | outline and fill  | Most icons also come filled. |
+| each icon drawn | variants as rules | A fix reaches every variant. |

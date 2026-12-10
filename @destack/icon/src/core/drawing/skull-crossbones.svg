@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <g transform="translate(12 2.5) scale(.6) translate(-12 -2.5)">
+        <path d="M8.5 21.5v-3h-2a2 2 0 0 1-2-2v-6a7.5 7.5 0 0 1 15 0v6a2 2 0 0 1-2 2h-2v3Z" data-fill="body"/>
+        <path d="M12 21.5v-2"/>
+        <path d="M11 11a2 2 0 1 1 -4 0a2 2 0 1 1 4 0Z" fill="currentColor" stroke="none" data-fill="cut"/>
+        <path d="M17 11a2 2 0 1 1 -4 0a2 2 0 1 1 4 0Z" fill="currentColor" stroke="none" data-fill="cut"/>
+    </g>
+    <path d="M5.25 15 18.75 20M18.75 15 5.25 20"/>
+    <path d="M5.35 14.5a1.1 1.1 0 1 1 -2.2 0a1.1 1.1 0 1 1 2.2 0Z"/>
+    <path d="M20.85 14.5a1.1 1.1 0 1 1 -2.2 0a1.1 1.1 0 1 1 2.2 0Z"/>
+    <path d="M5.35 20.5a1.1 1.1 0 1 1 -2.2 0a1.1 1.1 0 1 1 2.2 0Z"/>
+    <path d="M20.85 20.5a1.1 1.1 0 1 1 -2.2 0a1.1 1.1 0 1 1 2.2 0Z"/>
+</svg>

@@ -1,11 +1,11 @@
 import { DeclarationName, PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
-import { ICON_NAMES } from "../phosphor/names.ts";
+import { ICON_NAMES } from "../core/catalog/name.ts";
 
-/** The name of a Phosphor icon, such as `book-open`. */
-export const PhosphorIconName = schema.enum(ICON_NAMES);
-/** The name of a Phosphor icon. */
-export type PhosphorIconName = schema.Infer<typeof PhosphorIconName>;
+/** The name of a core icon, such as `book-open`. */
+export const CoreIconName = schema.enum(ICON_NAMES);
+/** The name of a core icon. */
+export type CoreIconName = schema.Infer<typeof CoreIconName>;
 
 /** An icon a package declares, by its package and its name there. */
 export const IconReference = schema.object({
@@ -17,7 +17,7 @@ export const IconReference = schema.object({
 /** An icon a package declares, by its package and its name there. */
 export type IconReference = schema.Infer<typeof IconReference>;
 
-/** An icon: a Phosphor icon by its name, such as `book-open`, or a package's own. */
-export const IconName = schema.union([PhosphorIconName, IconReference]);
-/** An icon: a Phosphor icon by its name, or a package's own. */
+/** An icon: a core icon by its name, such as `book-open`, or a package's own. */
+export const IconName = schema.union([CoreIconName, IconReference]);
+/** An icon: a core icon by its name, or a package's own. */
 export type IconName = schema.Infer<typeof IconName>;
