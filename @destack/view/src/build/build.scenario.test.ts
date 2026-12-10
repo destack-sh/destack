@@ -498,8 +498,9 @@ test("refuse server functions in browsers", async () => {
 });
 
 test("serve views live", async () => {
-    // serve the notes package and load its component, as a page does
-    await using store = await testStore();
+    // serve the notes package and load its component, as a page does, in a world traced on failure
+    await using simulation = testSimulation();
+    await using store = await testStore(simulation.environment("test"));
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const resolver = await Toolchain.workspace().engine(store.environment.files);
     const workspace = await Workspace.open(NOTES, compilers, { resolver });
