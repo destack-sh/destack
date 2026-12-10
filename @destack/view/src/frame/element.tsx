@@ -58,12 +58,12 @@ export function FrameElement(properties: {
     const closing = new AbortController();
     onCleanup(() => closing.abort());
 
-    // open the address, keeping where its view is or how the page's origin refused it
+    // open the address, keeping where its view is or how the page's origin refused it,
+    //  a refusal staying in place while its person lifts it
     const mount = useMount();
     const [location, setLocation] = createSignal<string>();
     const [failure, setFailure] = createSignal<Failure>();
     const load = () => {
-        setFailure(undefined);
         launch(
             mount().origin,
             untrack(() => properties.address),
@@ -76,6 +76,7 @@ export function FrameElement(properties: {
                     CATEGORY_PARAMETER,
                     untrack(() => properties.category),
                 );
+                setFailure(undefined);
                 setLocation(at.href);
             },
             (error: unknown) => {

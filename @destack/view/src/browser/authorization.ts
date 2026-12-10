@@ -77,6 +77,11 @@ export class PageAuthorization {
             return false;
         }
 
+        // leave a refusal outside the person's gesture to the page, as browsers block its window
+        if (!navigator.userActivation.isActive) {
+            return false;
+        }
+
         // request it in a window that closes itself after, else in the page itself
         const requesting = window.open(closing, AUTHORIZE_WINDOW, "popup");
         if (requesting === null) {

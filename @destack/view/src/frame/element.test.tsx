@@ -107,3 +107,36 @@ test("draw a refused launch", async () => {
         "You don't have accessAsk whoever runs this space to share it with you.",
     ]);
 });
+
+test("ask for a refused launch's grant on continue", async () => {
+    // refuse the launch until its person grants the view, then launch it
+    const refusal = Failure.parse({
+        code: "FORBIDDEN",
+        reason: "VIEW_GRANT_DENIED",
+        domain: "@destack/machine",
+        message: "view grant is denied",
+        data: { installation: "tasks" },
+    });
+    const location = "http://tasks--home--example.localhost/board?token=launch";
+    const { container, calls } = frameBoard([
+        Response.json(refusal, { status: 403 }),
+        Response.json({ location }),
+    ]);
+    await changed(container, () => container.textContent !== "", RENDER_MILLISECONDS);
+    const asked = container.textContent;
+
+    // continue, which launches again
+    container.querySelector("button")?.click();
+    await changed(container, () => container.querySelector("iframe") !== null, RENDER_MILLISECONDS);
+
+    // show the ungranted state first, then frame the view
+    expect({
+        asked,
+        calls: calls.length,
+        source: container.querySelector("iframe")?.getAttribute("src"),
+    }).toEqual({
+        asked: "Allow to continueThis needs your approval.Continue",
+        calls: 2,
+        source: `${location}&category=main`,
+    });
+});
