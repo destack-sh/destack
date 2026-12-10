@@ -24,8 +24,8 @@ test("toggle via popover target", () => {
         </Popover>
     ));
     expect(markup(container)).toBe(
-        '<button data-slot="popover-trigger" type="button" id="id-1-trigger" popovertarget="id-1" aria-haspopup="dialog" aria-controls="id-1" data-anchor-name="--id-1">Share</button>' +
-            '<div data-position-anchor="--id-1" data-slot="popover-content" id="id-1" popover="auto" role="dialog" tabindex="-1" aria-labelledby="id-1-trigger" data-closed="" data-side="bottom" data-align="start"></div>',
+        '<button data-slot="popover-trigger" type="button" id="id-1-trigger" popovertarget="id-1" aria-haspopup="dialog" aria-controls="id-1">Share</button>' +
+            '<div data-slot="popover-content" id="id-1" popover="auto" role="dialog" tabindex="-1" aria-labelledby="id-1-trigger" data-closed="" data-side="bottom" data-align="start"></div>',
     );
 });
 
@@ -96,23 +96,45 @@ test("return focus on close", () => {
     expect([back, toggle("closed")]).toEqual(["Share", "Elsewhere"]);
 });
 
-test("drop the anchor on unmount", () => {
-    // render a popover, read its rule, then unmount it
+test("anchor a popover only while it shows", () => {
+    // render a closed popover, then let the platform open, close, open it again, and unmount it
     const { container, unmount } = render(() => (
         <Popover>
             <PopoverTrigger>Share</PopoverTrigger>
             <PopoverContent align="start">Anyone with the link can view.</PopoverContent>
         </Popover>
     ));
-    const name = container
-        .querySelector("[data-slot=popover-trigger]")
-        ?.getAttribute("data-anchor-name");
-    const rules = () =>
-        document.head.querySelectorAll(`style[data-anchor-rule="${String(name)}"]`).length;
-    const mounted = rules();
+    const content = container.querySelector("[data-slot=popover-content]");
+    const toggle = (type: string, newState: string) => {
+        content?.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { newState }));
+        flush();
+    };
+    const state = () => ({
+        anchor: container
+            .querySelector("[data-slot=popover-trigger]")
+            ?.getAttribute("data-anchor-name"),
+        anchored: content?.getAttribute("data-position-anchor"),
+        sheets: document.adoptedStyleSheets.length,
+    });
+    const closed = state();
+    toggle("beforetoggle", "open");
+    const opening = state();
+    toggle("toggle", "open");
+    toggle("beforetoggle", "closed");
+    toggle("toggle", "closed");
+    const hidden = state();
+    toggle("beforetoggle", "open");
+    toggle("toggle", "open");
     unmount();
 
-    expect({ mounted, unmounted: rules() }).toEqual({ mounted: 1, unmounted: 0 });
+    // add the rule as the platform opens it, before its first frame, and drop it as it hides or goes
+    const name = `--${String(content?.id)}`;
+    expect({ closed, opening, hidden, unmounted: document.adoptedStyleSheets.length }).toEqual({
+        closed: { anchor: null, anchored: null, sheets: 0 },
+        opening: { anchor: name, anchored: name, sheets: 1 },
+        hidden: { anchor: name, anchored: null, sheets: 0 },
+        unmounted: 0,
+    });
 });
 
 test("open a modal popover", () => {

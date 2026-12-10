@@ -81,7 +81,7 @@ test("share anchor names", () => {
         anchor: anchor.getAttribute("data-anchor-name"),
         tooltip: tooltip.getAttribute("data-position-anchor"),
         popover: popover.getAttribute("data-position-anchor"),
-        rules: document.head.querySelectorAll('style[data-anchor-rule="--tip"]').length,
+        sheets: document.adoptedStyleSheets.length,
     });
     const detachTooltip = Position.attach(tooltip, anchor, "tip");
     const detachPopover = Position.attach(popover, anchor, "pop");
@@ -90,10 +90,11 @@ test("share anchor names", () => {
     const one = state();
     detachPopover();
 
+    // add a sheet per attached overlay, the anchor keeping its name
     expect({ attached, one, none: state() }).toEqual({
-        attached: { anchor: "--tip", tooltip: "--tip", popover: "--tip", rules: 1 },
-        one: { anchor: "--tip", tooltip: null, popover: "--tip", rules: 1 },
-        none: { anchor: null, tooltip: null, popover: null, rules: 0 },
+        attached: { anchor: "--tip", tooltip: "--tip", popover: "--tip", sheets: 2 },
+        one: { anchor: "--tip", tooltip: null, popover: "--tip", sheets: 1 },
+        none: { anchor: "--tip", tooltip: null, popover: null, sheets: 0 },
     });
 });
 

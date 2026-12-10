@@ -6147,6 +6147,11 @@
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Juegos y medios"
         },
+        "36a0dhpb6e27o": {
+            "source": "A popover the browser opens, beside its trigger from its first frame.",
+            "locations": ["src/popover/popover.browser.scenario.tsx"],
+            "translation": "Un popover que abre el navegador, junto a su activador desde su primer fotograma."
+        },
         "36cs6ja3jkhk7": {
             "source": "Ordering",
             "context": "label",
@@ -8855,6 +8860,11 @@
             "context": "label",
             "locations": ["src/object-verification/object-verification.tsx"],
             "translation": "Verificado"
+        },
+        "d2g2tvd9hopf": {
+            "source": "Two hundred note chips on one page, none anchored while closed.",
+            "locations": ["src/object-chip/object-chip.browser.scenario.tsx"],
+            "translation": "Doscientos chips de notas en una página, ninguno anclado mientras están cerrados."
         },
         "dazx0c779zi7": {
             "source": "Days",

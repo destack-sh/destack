@@ -11,6 +11,9 @@ import {
     ObjectChipTrigger,
 } from "./object-chip.tsx";
 
+/** The chips of the long page: enough to show the cost of each chip's preview. */
+const MANY_CHIPS = 200;
+
 /** Two notes mentioned in a sentence, one tinted by its color, one plain. */
 export const objectChipNotes = defineScenario({
     of: wiki,
@@ -42,6 +45,44 @@ export const objectChipPreview = defineScenario({
         },
     ],
 });
+
+/** A long page of chips, each with its preview, anchoring none of them while all stay closed. */
+export const objectChipMany = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "many",
+    description: t`Two hundred note chips on one page, none anchored while closed.`,
+    parameters: {},
+    render: () => <ManyMentions />,
+    when: WIKI_CALLS,
+    then: [
+        { count: { css: "[data-slot=object-chip-title]" }, is: MANY_CHIPS },
+        { count: { css: "[data-anchor-name]" }, is: 0 },
+    ],
+});
+
+/** Render the space's two notes in turns as many chips. */
+function ManyMentions(): JSX.Element {
+    // read the notes by title
+    const client = useClient({ note });
+    const notes = useQuery(() => client.note.findMany({ orderBy: { title: "desc" } }));
+    const chips = () => Array.from({ length: MANY_CHIPS / 2 }, () => notes()).flat();
+
+    return (
+        <p>
+            <For each={chips()}>
+                {(each) => (
+                    <ObjectChip reference={note.reference(each.scope, each.id)}>
+                        <ObjectChipTrigger>
+                            <ObjectChipTitle />
+                        </ObjectChipTrigger>
+                        <ObjectChipPreview />
+                    </ObjectChip>
+                )}
+            </For>
+        </p>
+    );
+}
 
 /** Render the space's notes in a sentence, tinted first, then plain. */
 function Mentions(): JSX.Element {

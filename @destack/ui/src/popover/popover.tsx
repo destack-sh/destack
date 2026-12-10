@@ -219,7 +219,7 @@ export class PopoverControl<Payload = unknown> {
         onCleanup(() => {
             this.#dismissal.stop();
             this.#unplace();
-            this.#detach();
+            this.#release();
         });
     }
 
@@ -231,7 +231,6 @@ export class PopoverControl<Payload = unknown> {
     /** Set the button of the popover's root. */
     setTrigger(element: HTMLElement): void {
         this.state.setTrigger(element);
-        this.#attach();
     }
 
     /** Close the popover as the trigger it is open from goes away. */
@@ -248,11 +247,8 @@ export class PopoverControl<Payload = unknown> {
 
     /** Set the element the popover is placed beside in place of its trigger. */
     setAnchor(element: HTMLElement | undefined): void {
-        // attach to it
+        // take it, and place a shown popover there
         this.#anchor = element;
-        this.#attach();
-
-        // place a shown popover there
         const content = this.#content;
         const anchor = this.#beside();
         if (this.#isShown && content !== undefined && anchor !== undefined) {
@@ -278,10 +274,9 @@ export class PopoverControl<Payload = unknown> {
     /** Set the popover element. */
     setContent(element: HTMLElement): void {
         this.#content = element;
-        this.#attach();
     }
 
-    /** Attach a popover the platform shows to its anchor, beside it from its first frame. */
+    /** Attach a popover that shows to its anchor before its first frame, while it shows. */
     #attach(): void {
         // leave one beside its anchor already
         const content = this.#content;
@@ -290,14 +285,21 @@ export class PopoverControl<Payload = unknown> {
             return;
         }
 
-        // anchor a modal popover only while it shows, as its dialog opens by script
-        this.#detach();
+        // leave the old anchor, anchoring a modal popover by its dialog instead
+        this.#release();
         const isAnchored =
             content !== undefined &&
             anchor !== undefined &&
             !(content instanceof HTMLDialogElement);
         this.#detach = isAnchored ? Position.attach(content, anchor, this.id) : () => undefined;
         this.#attached = isAnchored ? { content, anchor } : undefined;
+    }
+
+    /** Detach the popover from its anchor as it hides or goes away. */
+    #release(): void {
+        this.#detach();
+        this.#detach = () => undefined;
+        this.#attached = undefined;
     }
 
     /** Open the popover, unless its handler cancels it. */
@@ -384,10 +386,14 @@ export class PopoverControl<Payload = unknown> {
             return;
         }
 
-        // open by the platform, which the state follows
+        // open by the platform, which the state follows, anchored before its first frame
         this.#isShown = true;
         const trigger = untrack(this.state.trigger);
-        if (!this.state.follow(true, new OpenChange("trigger-press", event, trigger))) {
+        if (this.state.follow(true, new OpenChange("trigger-press", event, trigger))) {
+            this.#attach();
+        }
+        // refuse it where the state refuses
+        else {
             this.#isShown = false;
             event.preventDefault();
         }
@@ -410,9 +416,10 @@ export class PopoverControl<Payload = unknown> {
                 this.enter(content);
             }
         }
-        // close it, or show it again where its owner refuses
+        // detach it, then close it, or show it again where its owner refuses
         else {
             this.#unplace();
+            this.#release();
             if (this.#dismiss()) {
                 this.#focused = undefined;
                 this.exit();
