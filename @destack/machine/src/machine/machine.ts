@@ -412,7 +412,7 @@ export class Machine {
             "destack.machine.pull",
             { "destack.package.id": packageId },
             async () => {
-                // call the root's forge only for what the builds lack
+                // pull the root, calling its package's forge only for what the builds lack
                 let opened: Promise<RemoteBuildStore> | undefined;
                 const open = () => (opened ??= this.#remote(packageId, root));
                 const source = {
@@ -426,22 +426,6 @@ export class Machine {
                     },
                     attachments: async () => await (await open()).attachments(),
                 };
-
-                // pull the images below an image first, each from its own package's forge
-                if (root.kind === "image" && !(await this.builds.isPulled(root, runtimes))) {
-                    const image = await (await open()).image(root.digest, this.environment.crypto);
-                    await Promise.all(
-                        image.below.map((each) =>
-                            this.pull(
-                                each.package,
-                                { kind: "image", digest: each.image },
-                                runtimes,
-                            ),
-                        ),
-                    );
-                }
-
-                // pull the root, its own builds read from its forge
                 await this.builds.pull(source, root, runtimes);
 
                 // require the root build to be the package's
