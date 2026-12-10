@@ -1,3 +1,4 @@
+import { CallErrorCode, Failure } from "@destack/error";
 import { OriginPath } from "@destack/package";
 import { type Digest, type Identifier, schema } from "@destack/schema";
 import type { Resource } from "@opentelemetry/resources";
@@ -324,14 +325,23 @@ export class OtlpExporter {
                 `otlp '${signal}' receiver is unavailable: answered '${String(response.status)}': '${text}'`,
             );
         } else if (!response.ok) {
-            throw new Error(`otlp '${signal}' export failed with ${response.status}: '${text}'`);
+            const code = CallErrorCode.of(response.status);
+            throw Failure.error(
+                Failure.http(
+                    code,
+                    `otlp '${signal}' export failed with ${response.status}: '${text}'`,
+                ),
+            );
         }
 
         // refuse a delivery the endpoint accepted only in part
         const partial =
             text === "" ? undefined : ExportResponse.parse(JSON.parse(text)).partialSuccess;
         if (partial?.errorMessage !== undefined && partial.errorMessage !== "") {
-            throw new Error(`otlp '${signal}' export partly rejected: ${partial.errorMessage}`);
+            throw TelemetryError.of(
+                "EXPORT_INVALID",
+                `otlp export '${signal}' is invalid: partly rejected: ${partial.errorMessage}`,
+            );
         }
     }
 
