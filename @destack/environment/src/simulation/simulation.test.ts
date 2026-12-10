@@ -1875,14 +1875,14 @@ test("decode gzip like Bun", async () => {
     });
     const { network } = simulation.environment("client");
 
-    // fetch it decoded, then as stored
+    // fetch it decoded with its headers kept, then as stored
     const decoded = await network.fetch(new Request("https://files.test/"));
     const stored = await network.fetch(new Request("https://files.test/"), { decompress: false });
 
     expect({
         decoded: [await decoded.text(), decoded.headers.get("content-encoding")],
         stored: [(await stored.bytes()).length, stored.headers.get("content-encoding")],
-    }).toEqual({ decoded: ["stored", null], stored: [encoded.length, "gzip"] });
+    }).toEqual({ decoded: ["stored", "gzip"], stored: [encoded.length, "gzip"] });
 });
 
 test("answer idle and wait", async () => {
