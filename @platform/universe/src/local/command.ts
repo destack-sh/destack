@@ -10,10 +10,42 @@ export async function universeLocal(
     // read the local universe, recording through the host's telemetry
     const local = await LocalUniverse.of(arguments_, environment);
 
-    // serve until the first interrupt or termination, also while it starts
+    // serve until the first interrupt or termination, printing how to open it each time it serves
     using listening = new DisposableStack();
-    await local.serve(interruption(environment, listening));
+    const served = local.serve(interruption(environment, listening));
+    while ((await served.next()).done !== true) {
+        local.printReady();
+    }
     local.scope.log.info("platform.universe.stopped");
+}
+
+/** Serve a local universe and run the desktop app on its device: `local desktop [<flags>]`. */
+export async function desktopLocal(
+    environment: Environment<HostCapability>,
+    arguments_: readonly string[],
+): Promise<void> {
+    // serve until the first interrupt or termination, or until the desktop app exits
+    const local = await LocalUniverse.of(arguments_, environment);
+    using listening = new DisposableStack();
+    const exited = new AbortController();
+    const served = local.serve(
+        AbortSignal.any([interruption(environment, listening), exited.signal]),
+    );
+
+    // run the desktop app once every machine first serves, as the operator the setup signed in
+    if ((await served.next()).done === true) {
+        return;
+    }
+    const desktop = developDistribution(environment, local.variables).finally(() =>
+        exited.abort("desktop exited"),
+    );
+
+    // stop the universe in full before answering the desktop app's failure
+    const [ran] = await Promise.allSettled([desktop, Array.fromAsync(served)]);
+    local.scope.log.info("platform.universe.stopped");
+    if (ran.status === "rejected") {
+        throw ran.reason;
+    }
 }
 
 /** Abort at the first interrupt or termination, listening until the stack is disposed. */
@@ -28,15 +60,6 @@ function interruption(
     }
 
     return stopping.signal;
-}
-
-/** Run the desktop app on a local universe's device: `local desktop [<flags of LocalUniverse>]`. */
-export async function desktopLocal(
-    environment: Environment<HostCapability>,
-    arguments_: readonly string[],
-): Promise<void> {
-    const local = await LocalUniverse.of(arguments_, environment);
-    await developDistribution(environment, local.variables);
 }
 
 /** Publish the checkout's releases locally: `local publish [<flags of LocalUniverse>]`. */

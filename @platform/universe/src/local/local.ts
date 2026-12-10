@@ -348,8 +348,8 @@ export class LocalUniverse {
         printStatus(name, line, this.environment);
     }
 
-    /** Serve the universe, its managed machines and this computer's machine until aborted. */
-    async serve(signal: AbortSignal): Promise<void> {
+    /** Serve the universe and its machines until aborted, yielding each time all of them serve. */
+    async *serve(signal: AbortSignal): AsyncGenerator<void, void, undefined> {
         // create the database once, and record the universe's cli variables
         const { deployment, environment } = this;
         await this.#administer((pool) => pool.create(this.database, environment));
@@ -402,7 +402,7 @@ export class LocalUniverse {
             if (signal.aborted) {
                 break;
             }
-            this.printReady();
+            yield;
 
             // wait for a manifest that ships other releases, which rolls the universe, until the watch ends
             const next = await this.#nextManifest(changes, shipped);
@@ -668,12 +668,11 @@ export class LocalUniverse {
         }
     }
 
-    /** Print how to open the universe in a browser, the desktop app and the cli. */
+    /** Print how to open the universe in a browser and the cli. */
     printReady(): void {
         // show the runtime and the name in the commands of a universe other than the default
         const { flags } = this;
         this.print("ready", `${this.deployment.universe.origin}/ opens Destack in a browser`);
-        this.print("ready", `just local desktop${flags} runs the desktop app`);
         this.print("ready", `just local cli${flags} <command> runs the cli`);
         this.print("ready", "Ctrl-C stops everything");
     }

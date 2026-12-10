@@ -182,7 +182,7 @@ local *arguments:
         export DESTACK_VERSION
         arguments=("${arguments[1]:-universe}" --universe release "${arguments[@]:2}")
     fi
-    case "${arguments[0]:-universe}" in universe | reset) just postgres up ;; esac
+    case "${arguments[0]:-universe}" in universe | reset | desktop) just postgres up ;; esac
 
     # run the cli on a local universe with the variables it recorded when served
     if [ "${arguments[0]:-}" = "cli" ]; then

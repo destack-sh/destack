@@ -54,7 +54,7 @@ A fresh local universe signs the operator in, seeds the platform's home and publ
 | `just local universe --runtime workerd` | Serve it on workerd, as production runs.                       |
 | `just local reset`                      | Drop its database, directory and machine, then serve it fresh. |
 | `just local publish`                    | Publish the checkout's platform releases to the universe.      |
-| `just local desktop`                    | Run the desktop app on its device.                             |
+| `just local desktop`                    | Serve it and run the desktop app on its device, signed in.     |
 | `just local cli <command>`              | Run the cli on its device.                                     |
 
 Each local universe keeps its own database, directory and block of ports, so several run side by side.

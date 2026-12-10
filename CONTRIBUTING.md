@@ -34,4 +34,5 @@ just test @destack/ui             # test one package, or its unit tier alone wit
 just check-fast                   # check and test the packages a change affects, as CI does
 just fix                          # format and fix the repository
 just local universe               # serve the local universe
+just local desktop                # serve it and open the desktop app, signed in
 ```
