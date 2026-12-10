@@ -44,6 +44,9 @@
         "lightningcss": {
             "optional": true
         },
+        "rolldown": {
+            "optional": true
+        },
         "vite": {
             "optional": true
         }
