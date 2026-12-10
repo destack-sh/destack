@@ -94,6 +94,7 @@ test("show and leave a presence", async () => {
     const storage = await TestDatabase.create(DeviceReplica.tables({ presence }), {
         environment: simulation.environment("view"),
     });
+    await DeviceReplica.migrate(storage.database, SPACE, { presence });
     const client = await DeviceReplica.open({
         environment: simulation.environment("view"),
         database: storage.database,
