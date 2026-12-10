@@ -263,6 +263,7 @@ export class TestSocial implements AsyncDisposable {
         });
         const resources = new AsyncDisposableStack();
         resources.defer(() => database.close());
+        await DeviceReplica.migrate(database, ids.space, { presence });
         const client = await DeviceReplica.open({
             environment,
             database,
