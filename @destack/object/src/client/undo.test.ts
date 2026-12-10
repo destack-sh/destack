@@ -28,7 +28,7 @@ import { found, schema } from "@destack/schema";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { note, notebook } from "../test/note.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
-import { principal } from "@destack/access";
+import { principal, relation } from "@destack/access";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
@@ -127,6 +127,26 @@ const badge = defineObject(
         create: method.create("write", { onConflict: { key: "label", update: ["color"] } }),
         update: method.update("write"),
         delete: method.delete("write"),
+    }),
+);
+
+/** Desks each person keeps once per label, whose creation of a kept label moves that desk. */
+const desk = defineObject(
+    {
+        name: "desk",
+        plural: "desks",
+        title: t`${plural(argument("count"), { one: "Desk", other: "Desks" })}`,
+        scope: space,
+        fields: {
+            owner: field.subject().caller(),
+            label: field.string(),
+            color: field.string(),
+        },
+        constraints: { person: { kind: "unique", on: ["owner", "label"] } },
+        access: { permissions: { read: relation("owner"), own: relation("owner") } },
+    },
+    (method) => ({
+        create: method.create("own", { onConflict: { key: "person", update: ["color"] } }),
     }),
 );
 
@@ -803,6 +823,88 @@ test("undo a bytes field", async () => {
         worldTelemetry(client.$environment).exceptions(),
     ]).toEqual([[{ bytes: original, label: "a" }], [{ bytes: original, label: "a" }], []]);
     await client.$close();
+});
+
+test("upsert over a pending creation", async () => {
+    // run in a new world, serving the desks of a space
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { desk }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const desks = definePackage({ ...testIdentity, objects: [desk] });
+    const served = TestObjectStore.serve(
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            servers: [testLocal(implementPackage(desks, {}))],
+            chain: async () => undefined,
+            environment: world,
+            origin: { package: PackageVersion.of(desks) },
+            principal: spacePrincipal(spaceId),
+            callKey: testCallKey,
+            events: await testEvents(storage.database, world),
+        }),
+    );
+    onTestFinished(() => served[Symbol.asyncDispose]());
+
+    // store the space's desks on a device that pushes and follows
+    const local = await TestDatabase.create(DeviceReplica.tables({ desk }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => local.close());
+    const client = await DeviceReplica.open({
+        environment: world,
+        database: local.database,
+        objects: { desk },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: served.as(users.alice).connect(desks, { scope: spaceId }),
+    });
+    client.$collection(desk).findMany().subscribe();
+    const loops = new TaskGroup();
+    loops.run((signal) => client.$follow(signal));
+    loops.run((signal) => client.$push(signal));
+    const read = async (database: DatabaseConnection) =>
+        database
+            .select({
+                label: desk.table.label,
+                color: desk.table.color,
+                revision: desk.table.revision,
+            })
+            .from(desk.table);
+
+    // create a desk, then again by its label before the first is confirmed
+    const first = client.desk.create({ label: "ops", color: "red" });
+    const created = await first.predicted;
+    const second = client.desk.create({ label: "ops", color: "blue" });
+    const updated = await second.predicted;
+    await Promise.all([first, second]);
+    const upserted = [await read(client.$database), await read(storage.database)];
+    await loops.close();
+
+    // land the second on the first desk, on the device and at the home
+    expect({
+        isSame: updated.id === created.id,
+        upserted,
+        exceptions: worldTelemetry(client.$environment).exceptions(),
+    }).toEqual({
+        isSame: true,
+        upserted: [
+            [{ label: "ops", color: "blue", revision: 2 }],
+            [{ label: "ops", color: "blue", revision: 2 }],
+        ],
+        exceptions: [],
+    });
 });
 
 test("undo an upsert", async () => {
