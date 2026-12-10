@@ -41,14 +41,18 @@ export class InstrumentedProcess implements Process {
 
     /** Start a child in a span lasting until it exits. */
     readonly spawn: Process["spawn"] = (command, options) =>
-        this.#child(command, this.source.spawn(command, options));
+        this.#child(command, this.source.spawn(command, options), options?.outcomes ?? []);
 
     /** Start a child with a channel in a span lasting until it exits. */
     readonly fork: Process["fork"] = (command, options) =>
-        this.#child(command, this.source.fork(command, options));
+        this.#child(command, this.source.fork(command, options), options?.outcomes ?? []);
 
-    /** Follow a child in its span until it exits, failing a nonzero exit. */
-    #child<Child extends Subprocess>(command: readonly string[], child: Child): Child {
+    /** Follow a child in its span until it exits, failing a nonzero exit that is no outcome. */
+    #child<Child extends Subprocess>(
+        command: readonly string[],
+        child: Child,
+        outcomes: readonly number[],
+    ): Child {
         // start the span now, ending it at the exit
         const executable = { "process.executable.name": executableOf(command) };
         const attributes = { ...executable, "process.pid": child.id };
@@ -58,7 +62,7 @@ export class InstrumentedProcess implements Process {
             async (span) => {
                 const code = await child.exited;
                 span.setAttribute("process.exit.code", code);
-                if (code !== 0) {
+                if (code !== 0 && !outcomes.includes(code)) {
                     throw ProcessError.of("PROCESS_BROKEN", `process exited with code ${code}`);
                 }
             },

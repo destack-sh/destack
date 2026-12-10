@@ -18,3 +18,21 @@ test("span commands by executable", async () => {
         timed: 1,
     });
 });
+
+test("fail a child's exit unless it reports an outcome", async () => {
+    // spawn two children exiting with 1, one of them declaring 1 an outcome
+    await using simulation = testSimulation();
+    const { process } = simulation.environment("node");
+    const exiting = [process.executable, "-e", "process.exit(1)"];
+    await simulation.wait(process.spawn(exiting).exited);
+    await simulation.wait(process.spawn(exiting, { outcomes: [1] }).exited);
+
+    // record both exits, failing only the undeclared one
+    const children = simulation.telemetry.spans
+        .filter((span) => span.name === "destack.process.child")
+        .map((span) => [span.attributes["process.exit.code"], span.status.code]);
+    expect(children).toEqual([
+        [1, 2],
+        [1, 0],
+    ]);
+});

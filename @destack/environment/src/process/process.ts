@@ -94,6 +94,8 @@ export interface SpawnOptions {
     readonly isDetached?: boolean;
     /** Whether it serves while a world's time moves, its life not keeping the world's time. */
     readonly isService?: boolean;
+    /** The nonzero exit codes that report an outcome, such as a linter's findings. */
+    readonly outcomes?: readonly number[];
 }
 
 /** How a command runs to completion: its input, and where and with which variables it runs. */
