@@ -11,7 +11,7 @@ const JSON_PAIR_LIMIT = Math.floor((FUNCTION_ARGUMENT_LIMIT - 1) / 2);
 
 /** The SQLite log: its tables and a table's change triggers. */
 export const sqliteLog: LogDialect = {
-    triggerCacheKey: 6,
+    triggerCacheKey: 7,
     create: (namespace) => createSQLiteLog(namespace),
     install: (table, description, namespace) =>
         sqliteLogTriggers(table, description, (name) => quote(relation(name, namespace))),
@@ -64,19 +64,14 @@ function sqliteLogTriggers(
 ): string[] {
     // abort a change outside a transaction or without the database's scope
     const table = quote(target);
-    const stamped = `SELECT RAISE(ABORT, ${literal(`a logged write of ${description.table} runs outside a transaction: run it in a transaction`)}) WHERE NOT EXISTS (SELECT 1 FROM ${name(LOG)} WHERE sequence = (SELECT max(sequence) FROM ${name(LOG)}) AND kind IN ('begin', 'change'));`;
+    const stamped = `SELECT RAISE(ABORT, ${outsideMessage(description)}) WHERE NOT EXISTS (SELECT 1 FROM ${name(LOG)} WHERE sequence = (SELECT max(sequence) FROM ${name(LOG)}) AND kind IN ('begin', 'change'));`;
     const scoped =
         description.scope === undefined
             ? `${stamped}
-            SELECT RAISE(ABORT, ${literal(`the database has no scope for the rows of ${description.table}`)}) WHERE ${databaseScope(name)} IS NULL;`
+            SELECT RAISE(ABORT, ${unscopedMessage(description)}) WHERE ${databaseScope(name)} IS NULL;`
             : stamped;
 
-    // tell updates from key or scope changes
-    const changed = anyChanged(description.compared);
-    const moved = anyChanged([
-        ...description.key,
-        ...(description.scope === undefined ? [] : [description.scope]),
-    ]);
+    // name the triggers after the table
     const prefix = `${target}__change`;
 
     // log only the insertions of an append-only table, refusing its updates and leaving its deletions unlogged
@@ -93,12 +88,11 @@ function sqliteLogTriggers(
         ];
     }
 
-    // log an update with its changed columns' old values, and a key or scope change as a deletion and an insertion
+    // log an update that changed a column with its old values, and a key or scope change as a deletion and an insertion
     return [
         insert,
-        `CREATE TRIGGER ${quote(`${prefix}_update`)} AFTER UPDATE ON ${table} WHEN ${changed} BEGIN
-            ${scoped}
-            ${logUpdate(description, moved, name)}
+        `CREATE TRIGGER ${quote(`${prefix}_update`)} AFTER UPDATE ON ${table} BEGIN
+            ${logUpdate(description, name)}
         END`,
         `CREATE TRIGGER ${quote(`${prefix}_delete`)} AFTER DELETE ON ${table} BEGIN
             ${scoped}
@@ -107,42 +101,59 @@ function sqliteLogTriggers(
     ];
 }
 
-/** Insert the log entries of an update from both row images, each built once. */
-function logUpdate(
-    description: ChangeDescription,
-    moved: string,
-    name: (table: string) => string,
-): string {
-    // take the old values of an update's changed columns, testing each column once
-    const previous = changedValues(description);
+/** Insert the log entries of an update that changed a column, testing each column once. */
+function logUpdate(description: ChangeDescription, name: (table: string) => string): string {
+    // read the new row once, and the old row of a move's deletion as the new row with the old values
+    const row = `(SELECT ${recordedRow(description, "NEW")} AS new) AS image`;
+    const old = `(SELECT json_group_object(row.key, CASE WHEN was.key IS NULL THEN row.value ELSE was.value END) FROM json_each(image.new) AS row LEFT JOIN json_each(change.previous) AS was ON was.key = row.key)`;
+
+    // abort a change outside a transaction or without the database's scope, leaving an update that changes nothing alone
+    const opened = `CASE WHEN open.kind IN ('begin', 'change') THEN open."transaction" ELSE RAISE(ABORT, ${outsideMessage(description)}) END`;
+    const scope =
+        description.scope === undefined
+            ? `coalesce(${databaseScope(name)}, RAISE(ABORT, ${unscopedMessage(description)}))`
+            : moveSide(rowScope(description, "OLD", name), rowScope(description, "NEW", name));
 
     return `INSERT INTO ${name(LOG)} ("transaction", kind, "table", key, operation, "row", previous, scope, retention, changed_at)
             SELECT
-                open."transaction",
+                ${opened},
                 'change',
                 ${literal(description.table)},
                 ${moveSide(recordedKey(description, "OLD"), recordedKey(description, "NEW"))},
-                CASE WHEN NOT image.moved THEN 'update' WHEN step.number = 1 THEN 'delete' ELSE 'insert' END,
-                ${moveSide("image.old", "image.new")},
-                CASE WHEN image.moved THEN NULL ELSE ${previous} END,
-                ${moveSide(rowScope(description, "OLD", name), rowScope(description, "NEW", name))},
+                CASE WHEN NOT change.moved THEN 'update' WHEN step.number = 1 THEN 'delete' ELSE 'insert' END,
+                ${moveSide(old, "image.new")},
+                CASE WHEN change.moved THEN NULL ELSE change.previous END,
+                ${scope},
                 ${literal(description.retention)},
                 open.changed_at
-            FROM (SELECT ${recordedRow(description, "NEW")} AS new, ${recordedRow(description, "OLD")} AS old, (${moved}) AS moved) AS image,
-                (SELECT 1 AS number UNION ALL SELECT 2) AS step,
-                ${openEntry(name)} AS open
-            WHERE step.number = 1 OR image.moved
+            FROM ${changedValues(description)} AS change
+                CROSS JOIN ${row}
+                CROSS JOIN (SELECT 1 AS number UNION ALL SELECT 2) AS step
+                LEFT JOIN ${openEntry(name)} AS open ON 1
+            WHERE change.is_changed AND (step.number = 1 OR change.moved)
             ORDER BY step.number;`;
 }
 
 /** Select the open transaction's last entry. */
 function openEntry(name: (table: string) => string): string {
-    return `(SELECT "transaction", changed_at FROM ${name(LOG)} WHERE sequence = (SELECT max(sequence) FROM ${name(LOG)}))`;
+    return `(SELECT "transaction", kind, changed_at FROM ${name(LOG)} WHERE sequence = (SELECT max(sequence) FROM ${name(LOG)}))`;
+}
+
+/** Write the refusal of a logged write outside a transaction as a SQL literal. */
+function outsideMessage(description: ChangeDescription): string {
+    return literal(
+        `a logged write of ${description.table} runs outside a transaction: run it in a transaction`,
+    );
+}
+
+/** Write the refusal of a row without the database's scope as a SQL literal. */
+function unscopedMessage(description: ChangeDescription): string {
+    return literal(`the database has no scope for the rows of ${description.table}`);
 }
 
 /** Take an old row's value for a move's deletion, its first entry, and the new row's otherwise. */
 function moveSide(old: string, current: string): string {
-    return `CASE WHEN image.moved AND step.number = 1 THEN ${old} ELSE ${current} END`;
+    return `CASE WHEN change.moved AND step.number = 1 THEN ${old} ELSE ${current} END`;
 }
 
 /** Insert one log entry of a row image. */
@@ -195,21 +206,27 @@ function recordedKey(description: ChangeDescription, source: "NEW" | "OLD"): str
     return `json_array(${values.join(", ")})`;
 }
 
-/** Encode the old values of a row's changed recorded columns as a JSON object. */
+/** Select whether an update changed a column, the changed old values, and whether it moved. */
 function changedValues(description: ChangeDescription): string {
-    // list each recorded column's name, its old value and whether it changed
-    const rows = description.columns.map((name) => {
+    // list each column's name, its recorded old value and whether it changed, testing each once
+    const recorded = new Set(description.columns);
+    const moving = [
+        ...description.key,
+        ...(description.scope === undefined ? [] : [description.scope]),
+    ];
+    const rows = description.compared.map((name) => {
         const isChanged = `NEW.${quote(name)} IS NOT OLD.${quote(name)}`;
+        const value = recorded.has(name) ? recordedValue(description, "OLD", name) : "NULL";
 
-        return `(${literal(name)}, ${recordedValue(description, "OLD", name)}, ${isChanged})`;
+        return `(${literal(name)}, ${value}, ${isChanged}, ${recorded.has(name) ? 1 : 0})`;
     });
 
-    // answer an empty object for a table recording no columns, as VALUES takes one row at least
-    if (rows.length === 0) {
-        return "json_object()";
-    }
-
-    return `(WITH recorded(name, value, is_changed) AS (VALUES ${rows.join(", ")}) SELECT json_group_object(name, value) FROM recorded WHERE is_changed)`;
+    return `(WITH compared(name, value, is_changed, is_recorded) AS (VALUES ${rows.join(", ")})
+                SELECT
+                    max(is_changed) AS is_changed,
+                    coalesce(json_group_object(name, value) FILTER (WHERE is_changed AND is_recorded), json_object()) AS previous,
+                    coalesce(max(is_changed) FILTER (WHERE name IN (${moving.map((each) => literal(each)).join(", ")})), 0) AS moved
+                FROM compared)`;
 }
 
 /** Encode a row image's recorded columns as a JSON object. */
@@ -248,11 +265,6 @@ function rowScope(
 /** Read the database's scope. */
 function databaseScope(name: (table: string) => string): string {
     return `(SELECT scope FROM ${name(LOG_EPOCH)} WHERE slot = 1)`;
-}
-
-/** Match a row whose columns changed in any of some columns. */
-function anyChanged(names: readonly string[]): string {
-    return names.map((name) => `NEW.${quote(name)} IS NOT OLD.${quote(name)}`).join(" OR ");
 }
 
 /** Split values into groups within the argument limit. */

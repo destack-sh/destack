@@ -30,20 +30,20 @@ onSqlite(
             }),
         );
 
-        // expect each digest beside its number: changed tables raise the format, changed triggers their key
+        // expect each digest beside its number: a table layout change raises the format, a trigger or trigger function change raises the trigger key
         expect(described).toEqual([
             {
                 dialect: "sqlite",
                 format: "destack.db.database/6",
                 tables: "309a81688e2f77ecf8ddcabe8201ff24446893d614e38010091379e9fe46a689",
-                triggerCacheKey: 6,
-                triggers: "2f1cf9e71c6fe60317f661806b51df2bad86ad69388e93ca0da772a1e5752e46",
+                triggerCacheKey: 7,
+                triggers: "b626af53586159d59c78ef99198f0e315d72f43c2eb3468a30ae174e7aa1f445",
             },
             {
                 dialect: "postgresql",
                 format: "destack.db.database/6",
-                tables: "e1f395581735840b921a6fe6f4928aac3ed7adf8ed05da9a2a4d86c3014a1efd",
-                triggerCacheKey: 5,
+                tables: "da0e8a5590a0ad659798090d8973fcda7efc965f8d3f3f9cd4e0c7288376cfad",
+                triggerCacheKey: 6,
                 triggers: "97c383be013476866ef0728b194f551aebaaf5caaf25652cce66b177c370f2ab",
             },
         ]);
