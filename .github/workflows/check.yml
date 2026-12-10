@@ -122,6 +122,7 @@ jobs:
                   while read -r item; do
                       package="$(jq --raw-output .package <<< "$item")"
                       key="$(jq --raw-output .cache <<< "$item")"
+                      checked="$(jq --raw-output .isChecked <<< "$item")"
                       mapfile -t files < <(jq --raw-output '.files[]' <<< "$item")
                       echo "::group::$package"
 
@@ -135,13 +136,13 @@ jobs:
                       fi
 
                       # check the package on its one runner, then test its files
-                      if [ "$(jq --raw-output .isChecked <<< "$item")" = true ]; then
+                      if [ "$checked" = true ]; then
                           just check-package "$package" || failed+=("$package checks")
                       fi
                       just test "$package" "${files[@]}" || failed+=("$package tests")
 
-                      # save the build outputs the package wrote on a miss, none when it wrote none
-                      if [ "$cached" = miss ]; then
+                      # save the build outputs the package wrote on a miss, from its one checking runner alone
+                      if [ "$cached" = miss ] && [ "$checked" = true ]; then
                           outputs=()
                           for directory in destack/builds destack/templates destack/images; do
                               if [ -d "$XDG_CACHE_HOME/$directory" ]; then
