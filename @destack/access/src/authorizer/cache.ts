@@ -25,6 +25,19 @@ interface AccessEntry {
     readonly reads: ReadSet;
 }
 
+/** Why a resolution read its access again instead of taking a cached one, with a changed table. */
+export type CacheMiss =
+    | { readonly kind: "position" | "incomplete" | "absent" | "expired" | "touched" }
+    | { readonly kind: "version"; readonly table: string };
+
+/** Why a resolution kept no access: a commit meanwhile, a written row, or an unversioned table. */
+export type CacheSkip =
+    | { readonly kind: "generation" | "touched" }
+    | { readonly kind: "unversioned"; readonly table: string };
+
+/** A cache's answer: a current access, else why it has none. */
+export type CacheAnswer = { readonly access: Access } | { readonly miss: CacheMiss };
+
 /** The objects an authority's role bindings sit on, current while the relationship table stays. */
 interface BindingsEntry {
     /** The objects, all past the bound, which calls reuse while the read runs. */
@@ -43,26 +56,33 @@ export class AuthorizerCache {
     readonly #bindings = new WeakMap<Authority, BindingsEntry>();
 
     /** Read a cached access no commit or write changed, before its expiry, adding its reads. */
-    async get(key: string, snapshot: Snapshot, now: number): Promise<Access | undefined> {
-        // read its expiry, the versions of its tables and the snapshot's writes
+    async get(key: string, snapshot: Snapshot, now: number): Promise<CacheAnswer> {
+        // find the access, else miss it
         const known = this.#accesses.get(key);
+        if (known === undefined) {
+            return { miss: { kind: "absent" } };
+        }
+
+        // miss one past its expiry, one whose tables a commit changed, and one whose rows the snapshot wrote
         const { commits } = snapshot.database.state;
-        const isCurrent =
-            known !== undefined &&
-            Number.isFinite(now) &&
-            (known.access.until === undefined || now < known.access.until) &&
-            zip(commits.versions(known.tables), known.versions).every(
-                ([version, read]) => version === read,
-            ) &&
-            (await snapshot.touched(known.reads)) === undefined;
-        if (known === undefined || !isCurrent) {
-            return undefined;
+        const changed = zip(known.tables, zip(commits.versions(known.tables), known.versions)).find(
+            ([, [version, read]]) => version !== read,
+        );
+        if (
+            !Number.isFinite(now) ||
+            (known.access.until !== undefined && now >= known.access.until)
+        ) {
+            return { miss: { kind: "expired" } };
+        } else if (changed !== undefined) {
+            return { miss: { kind: "version", table: changed[0] } };
+        } else if ((await snapshot.touched(known.reads)) !== undefined) {
+            return { miss: { kind: "touched" } };
         }
 
         // add the reads it stands for
         snapshot.reads?.add(known.reads);
 
-        return known.access;
+        return { access: known.access };
     }
 
     /** Cache a resolved access with what it read, dropping the oldest past the limit. */

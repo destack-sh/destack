@@ -37,10 +37,10 @@ import { TupleCondition } from "./condition.ts";
 import type { Decision, Explanation } from "./decision.ts";
 import { Reader, Tree, type Tuple } from "./tuple.ts";
 import { Lookup } from "./lookup.ts";
-import { AuthorizerCache } from "./cache.ts";
+import { AuthorizerCache, type CacheMiss, type CacheSkip } from "./cache.ts";
 import { TableMapping } from "./mapping.ts";
 import { type Environment, SpanPath } from "@destack/environment";
-import { TelemetryScope } from "@destack/telemetry";
+import { type Context, TelemetryScope } from "@destack/telemetry";
 import type { RowAccess } from "./schema.ts";
 import { ScopeChain } from "./chain.ts";
 import { CHAIN_PUBLICATION } from "../replica/replica.ts";
@@ -52,8 +52,11 @@ const REPLICA_TABLES = [...replicaRecordTables, replicaKey].map((table) => table
 /** The span total counting resolutions the cache answered. */
 const CACHE_HITS = "destack.access.cache.hits";
 
-/** The span total counting resolutions the cache did not answer. */
+/** The span count of resolutions the cache did not answer, by why: `2 absent, 1 version x`. */
 const CACHE_MISSES = "destack.access.cache.misses";
+
+/** The span count of resolutions the cache did not keep, by why: `2 generation, 1 touched`. */
+const CACHE_SKIPS = "destack.access.cache.skips";
 
 /** How an access resolves beyond its scope and caller. */
 export interface ResolveOptions {
@@ -63,6 +66,12 @@ export interface ResolveOptions {
     readonly assumed?: number;
     /** The signal stopping the wait for live access replicas. */
     readonly signal?: AbortSignal;
+    /**
+     * Read the scopes the caller sits inside, as reads of the resolution.
+     *
+     * Every call of an authorizer passes the same reader, as the cache keys only its presence.
+     */
+    readonly within?: (snapshot: Snapshot) => Promise<readonly Subject[]>;
 }
 
 /** Decide policies over their objects' tables, in SQL or in memory from grants. */
@@ -364,7 +373,7 @@ export class Authorizer {
         options: ResolveOptions = {},
     ): Promise<Access> {
         // start the commit watch, which cached accesses need
-        const { links, assumed = 0, signal } = options;
+        const { links, assumed = 0, signal, within } = options;
         const { database } = snapshot;
         const { commits } = database.state;
         commits.listen();
@@ -372,48 +381,75 @@ export class Authorizer {
         // resolve at a position, or while the watch misses commits, every time
         const counted = database.state.environment.telemetry.context.active();
         if (snapshot.position !== undefined || !commits.isComplete) {
-            SpanPath.add(counted, { [CACHE_MISSES]: 1 });
+            const kind = snapshot.position === undefined ? "incomplete" : "position";
+            Authorizer.#count(counted, CACHE_MISSES, { kind });
+            const inside = await Authorizer.#inside(snapshot, context, within);
 
-            return Access.resolve(snapshot, scope, context, this, options);
+            return Access.resolve(snapshot, scope, inside, this, options);
         }
 
         // bind a cached access, requiring the chain's access replicas live on the clock
         const cache = this.cache(database);
-        const key = this.#keyOf(scope, context, links, assumed);
-        const cached = await cache.get(key, snapshot, context.now);
-        if (cached !== undefined) {
+        const key = this.#keyOf(scope, context, links, assumed, within !== undefined);
+        const answer = await cache.get(key, snapshot, context.now);
+        if ("access" in answer) {
+            const cached = answer.access;
             SpanPath.add(counted, { [CACHE_HITS]: 1 });
             const chain = cached.scopes.map((link) => link.id);
             await this.#requireLive(database, chain, context.subject, cached.replicas, signal);
 
-            return cached.at(context);
+            // keep the groups the resolution read the caller inside
+            return cached.at({ ...context, groups: cached.context.groups });
         }
-        SpanPath.add(counted, { [CACHE_MISSES]: 1 });
+        Authorizer.#count(counted, CACHE_MISSES, answer.miss);
 
         // resolve recording its tables and reads, adding the reads to the snapshot's
         const tables = new Set<string>();
         const reads = new ReadSet();
         const generation = commits.generation;
-        const access = await Access.resolve(
-            snapshot.tracking(tables).recording(reads),
-            scope,
-            context,
-            this,
-            options,
-        );
+        const recorded = snapshot.tracking(tables).recording(reads);
+        const inside = await Authorizer.#inside(recorded, context, within);
+        const access = await Access.resolve(recorded, scope, inside, this, options);
         snapshot.reads?.add(reads);
 
-        // cache it once no commit came meanwhile and the snapshot wrote none of the rows it read
+        // cache it once no commit came meanwhile, every table it read is versioned, and the snapshot
+        //  wrote none of the rows it read, else count why it skipped
         const read = [...tables, ...REPLICA_TABLES];
-        if (
-            generation === commits.generation &&
-            read.every((table) => commits.isVersioned(table)) &&
-            (await snapshot.touched(reads)) === undefined
-        ) {
+        const unversioned = read.find((table) => !commits.isVersioned(table));
+        if (generation !== commits.generation) {
+            Authorizer.#count(counted, CACHE_SKIPS, { kind: "generation" });
+        } else if (unversioned !== undefined) {
+            Authorizer.#count(counted, CACHE_SKIPS, { kind: "unversioned", table: unversioned });
+        } else if ((await snapshot.touched(reads)) !== undefined) {
+            Authorizer.#count(counted, CACHE_SKIPS, { kind: "touched" });
+        } else {
             cache.put(key, access, read, reads, snapshot);
         }
 
         return access;
+    }
+
+    /** Count a cache miss or skip on the span running, by its kind and table: `version note`. */
+    static #count(counted: Context, name: string, reason: CacheMiss | CacheSkip): void {
+        SpanPath.count(
+            counted,
+            name,
+            "table" in reason ? `${reason.kind} ${reason.table}` : reason.kind,
+        );
+    }
+
+    /** Add the scopes a caller sits inside to its groups, read in a snapshot. */
+    static async #inside(
+        snapshot: Snapshot,
+        context: AccessContext,
+        within: ResolveOptions["within"],
+    ): Promise<AccessContext> {
+        // read the scopes, adding them to the caller's groups
+        if (within === undefined) {
+            return context;
+        }
+
+        return { ...context, groups: [...context.groups, ...(await within(snapshot))] };
     }
 
     /** Key a resolution by its inputs apart from time, each list of the caller written once. */
@@ -422,6 +458,7 @@ export class Authorizer {
         context: AccessContext,
         links: readonly ScopeLink[] | undefined,
         assumed: number,
+        isWithin: boolean,
     ): string {
         // write the caller's lists once per list, which every call of a session shares
         const { subject, actors, groups, contacts, grants, credential, linkSecrets, attributes } =
@@ -439,6 +476,7 @@ export class Authorizer {
             approvers: context.approvers ?? null,
             links: links?.map((link) => ({ ...link, movedTo: link.movedTo ?? null })) ?? null,
             assumed,
+            isWithin,
         });
     }
 

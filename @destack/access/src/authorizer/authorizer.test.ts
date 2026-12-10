@@ -43,7 +43,7 @@ import {
     permission,
     universe,
 } from "../index.ts";
-import { Authorizer, type Access } from "../authorizer.ts";
+import { Authorizer, type Access, type ResolveOptions } from "../authorizer.ts";
 import {
     account,
     cell,
@@ -942,7 +942,7 @@ databaseTest(
     },
 );
 
-databaseTest("count cache hits and misses of each resolution", async ({ fixture }) => {
+databaseTest("count cache hits, misses and skips of each resolution", async ({ fixture }) => {
     const { database, authorizer, bob, simulation } = fixture;
     const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
     const insert = async (transaction: Transaction, id: string, subject: Subject) =>
@@ -979,21 +979,96 @@ databaseTest("count cache hits and misses of each resolution", async ({ fixture 
         await resolve(transaction.view());
     });
 
-    // miss the first, hit it again, miss after the commit, hit past the stranger's row, and miss after bob's
+    // miss the first, hit it again, miss after the commit, hit past the stranger's row, and miss and keep
+    //  nothing after bob's
     const counted = simulation.telemetry.spans
         .filter((span) => span.name === "test.resolve")
         .map((span) => [
             span.attributes["destack.access.cache.hits"] ?? 0,
-            span.attributes["destack.access.cache.misses"] ?? 0,
+            span.attributes["destack.access.cache.misses"] ?? "",
+            span.attributes["destack.access.cache.skips"] ?? "",
         ]);
     expect(counted).toEqual([
-        [0, 1],
-        [1, 0],
-        [0, 1],
-        [1, 0],
-        [0, 1],
+        [0, "1 absent", ""],
+        [1, "", ""],
+        [0, "1 version destack__access__relationship", ""],
+        [1, "", ""],
+        [0, "1 touched", "1 touched"],
     ]);
 });
+
+databaseTest("drop a cached access once the caller moves out of a scope", async ({ fixture }) => {
+    const { database, authorizer, bob, simulation } = fixture;
+    const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
+    const crew = { id: "crew", scope: "personal", member: bob.subject.id };
+    const write = async (before: Row | null, after: Row) =>
+        await database.commit(
+            async (transaction) => await transaction.write({ table: teamTable, before, after }),
+        );
+    const within = async (snapshot: Snapshot) =>
+        (await snapshot.read(teamTable).findMany({ where: { member: bob.subject.id } })).map(
+            (row) => ({ ...group.reference(row.scope, row.id), relation: CONTAINED }),
+        );
+    const resolve = async () =>
+        await scope.span("test.resolve", {}, async () => {
+            const access = await authorizer.resolve(database.snapshot(), "personal", bob, {
+                within,
+            });
+
+            return access.context.groups.map((each) => each.id);
+        });
+
+    // resolve inside the crew twice, then once the crew's member moved
+    await write(null, crew);
+    const inside = [await resolve(), await resolve()];
+    await write(crew, { ...crew, member: "nobody" });
+    const moved = await resolve();
+
+    // miss the first, hit it again with the crew, and miss once the crew's row moved
+    const counted = simulation.telemetry.spans
+        .filter((span) => span.name === "test.resolve")
+        .map((span) => [
+            span.attributes["destack.access.cache.hits"] ?? 0,
+            span.attributes["destack.access.cache.misses"] ?? "",
+        ]);
+    expect({ inside, moved, counted }).toEqual({
+        inside: [["crew"], ["crew"]],
+        moved: [],
+        counted: [
+            [0, "1 absent"],
+            [1, ""],
+            [0, "1 version destack__access__example_team"],
+        ],
+    });
+});
+
+databaseTest(
+    "keep accesses that read the caller's scopes apart from given ones",
+    async ({ fixture }) => {
+        const { database, authorizer, bob } = fixture;
+        const crew = { id: "crew", scope: "personal", member: bob.subject.id };
+        await database.commit(
+            async (transaction) =>
+                await transaction.write({ table: teamTable, before: null, after: crew }),
+        );
+        const within = async (snapshot: Snapshot) =>
+            (await snapshot.read(teamTable).findMany({ where: { member: bob.subject.id } })).map(
+                (row) => ({ ...group.reference(row.scope, row.id), relation: CONTAINED }),
+            );
+        const groups = async (options: ResolveOptions) =>
+            (
+                await authorizer.resolve(database.snapshot(), "personal", bob, options)
+            ).context.groups.map((each) => each.id);
+
+        // resolve reading the caller's scopes, then with none given, then reading them again
+        const read = await groups({ within });
+        const given = await groups({});
+        const again = await groups({ within });
+
+        // expect the crew only where the resolution read it, cached or not
+        expect({ read, given, again }).toEqual({ read: ["crew"], given: [], again: ["crew"] });
+    },
+);
 
 test("resolve policies by prefix", async () => {
     // read the cell and entity policies by identifiers of theirs
