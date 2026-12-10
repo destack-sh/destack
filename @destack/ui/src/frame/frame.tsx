@@ -5,6 +5,7 @@ import {
     type JSX,
     Match,
     omit,
+    onBrowser,
     Outlet,
     useContext,
     useLink,
@@ -14,7 +15,7 @@ import {
     Show,
     Switch,
 } from "@destack/view";
-import { FrameLocation, useShell } from "@destack/view/frame";
+import { FrameLocation, useHost, useShell } from "@destack/view/frame";
 import { present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { color } from "@destack/theme/tokens.stylex";
@@ -40,10 +41,11 @@ import { Toaster } from "../toast/index.ts";
 
 /** The styles of a frame's parts. */
 const styles = style.create({
-    // fill a sidebar's own frame with its content
+    // fill a sidebar's own frame with its content, across the provider's row
     navigation: {
         display: "flex",
         flexDirection: "column",
+        flexGrow: 1,
         blockSize: "100dvh",
         overflow: "hidden",
         backgroundColor: color.sidebar,
@@ -102,14 +104,14 @@ export function Frame(properties: FrameProperties): JSX.Element {
     // store the sidebar's state as the person leaves it on this device
     const [layout, store] = useSetting(sidebar);
 
-    // show the part of the view the shell opens it as
-    const shell = useShell();
-    const part = FramePart.of(properties.view, shell?.category ?? null);
+    // show the part of the view its host opens it as, the same on the server and in the browser
+    const host = useHost();
+    const part = FramePart.of(properties.view, host?.category ?? null);
 
-    // link objects to their pages: the view's own screen, else the shell's, none without either
+    // link objects to their pages: the view's own screen, else Home's at the host, none without either
     const link = useLink(properties.view);
     const linkObject = (reference: ObjectReference) =>
-        shell === null && properties.view.destination(reference) === undefined
+        host === null && properties.view.destination(reference) === undefined
             ? undefined
             : link(reference);
 
@@ -181,14 +183,16 @@ export function FrameTitle(properties: HeaderElementProperties): JSX.Element {
 export function FrameMain(): JSX.Element {
     const { view, part } = useFrame();
 
-    // follow the shell's tab of the view as its sidebar, showing no screen
+    // show no screen as the sidebar, following the shell's tab of the view in the browser
     if (part === "navigation") {
-        const shell = present(useShell(), "the shell of a frame's navigation");
-        const [location, navigate] = useLocation(view);
-        shell.follow(
-            () => FrameLocation.of(location()),
-            (at) => navigate.path(at.path, at.objects, { history: "replace" }),
-        );
+        onBrowser(() => {
+            const shell = present(useShell(), "the shell of a frame's navigation");
+            const [location, navigate] = useLocation(view);
+            shell.follow(
+                () => FrameLocation.of(location()),
+                (at) => navigate.path(at.path, at.objects, { history: "replace" }),
+            );
+        });
 
         return <></>;
     }
