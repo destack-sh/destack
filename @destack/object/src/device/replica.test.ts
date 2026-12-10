@@ -916,6 +916,130 @@ const card = defineObject({
 /** The package serving the cards. */
 const cardsPackage = definePackage({ ...testIdentity, objects: [card] });
 
+/** Sheets of a space, whose body whoever reads the space writes. */
+const sheet = defineObject(
+    {
+        name: "sheet",
+        plural: "sheets",
+        title: t`${plural(argument("count"), { one: "Sheet", other: "Sheets" })}`,
+        scope: space,
+        fields: { body: field.text() },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "read") },
+        },
+    },
+    (method) => ({ create: method.create("write"), update: method.update("write") }),
+);
+
+/** Shelves of a space, which a page of sheets declares later. */
+const shelf = defineObject(
+    {
+        name: "shelf",
+        plural: "shelves",
+        title: t`${plural(argument("count"), { one: "Shelf", other: "Shelves" })}`,
+        scope: space,
+        fields: {},
+        access: { permissions: { read: through("scope", "read") } },
+    },
+    () => ({}),
+);
+
+/** The package serving the sheets and shelves. */
+const sheetsPackage = definePackage({ ...testIdentity, objects: [sheet, shelf] });
+
+test("write and read a text field through a tab", async () => {
+    // serve a private space alice reads
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const alice = Identifier.create("user", world);
+    const caller = principal.user.reference("universe", alice);
+    const objects = await TestObjectStore.open({
+        packages: [sheetsPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        visibility: "private",
+        simulation,
+        node: "machine",
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+    const access = new TestAccess(objects.database, world);
+    await access.replicateRelationship(
+        space.reference(Scope.universe.id, spaceId),
+        "reader",
+        caller,
+        0,
+    );
+
+    // open a tab of sheets through alice's device
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const types = { sheet };
+    const browser = principal.device.reference("universe", Identifier.create("device", world));
+    const worker = deviceWorker({
+        database: await deviceDatabase(types, environment),
+        objects: types,
+        caller,
+        device: browser,
+        remote: (scope: string) => objects.as(alice).connect(sheetsPackage, { scope }),
+        environment,
+    });
+    const tab = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects: types,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    onTestFinished(() => tab.$close());
+    await tab.$ready;
+
+    // create a sheet, follow it as its page does, and write its body through the tab
+    const { id } = await tab.sheet.create({ spaceId });
+    const followed = tab.sheet.findMany().subscribe();
+    onTestFinished(() => followed.close());
+    await followed.ready;
+    const body = tab.$text(sheet, id, "body");
+    onTestFinished(() => body.close());
+
+    // type into the empty body key by key at once, without waiting, as an editor does
+    const typed = "Ship it"
+        .split("")
+        .map((key, index) =>
+            body.edit((transaction) => transaction.change({ from: index, to: index, insert: key })),
+        );
+    await Promise.all(typed);
+
+    // hold shelves too while following the body, as a page reading another type does
+    const texts: string[] = [];
+    const watching = new AbortController();
+    const watched = (async () => {
+        for await (const rope of body.watch(watching.signal)) {
+            texts.push(rope.read().text());
+        }
+    })().catch((error: unknown) => {
+        // end once aborted
+        if (error !== watching.signal.reason) {
+            throw error;
+        }
+    });
+    await tab.$declare([shelf.typeReference]);
+    const shelves = tab.$collection(shelf).findMany().subscribe();
+    onTestFinished(() => shelves.close());
+    await shelves.ready;
+    watching.abort();
+    await watched;
+
+    // expect the tab to hold the declared types, and the body to keep its text throughout
+    expect({
+        held: tab.$objects.value.map((each) => each.name),
+        text: body.rope.read().text(),
+        texts: [...new Set(texts)],
+    }).toEqual({
+        held: ["sheet", "text-chunk", "text-node", "shelf"],
+        text: "Ship it",
+        texts: ["Ship it"],
+    });
+});
+
 test("follow nested cards through reopen", async () => {
     // serve a private space alice reads, with one card written at the machine
     const simulation = testSimulation();
