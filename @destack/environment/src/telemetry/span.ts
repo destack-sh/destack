@@ -20,6 +20,8 @@ class SpanEntry {
     readonly parent: SpanEntry | undefined;
     /** What ran inside the span, nested spans included, by attribute name. */
     readonly totals = new Map<string, number>();
+    /** What ran in the span itself, outside nested spans, by attribute name and key. */
+    readonly counts = new Map<string, Map<string, number>>();
     /** Whether the span ended, taking no more totals. */
     isEnded = false;
 
@@ -86,9 +88,28 @@ export const SpanPath = {
         }
     },
 
-    /** Read the totals of the innermost span running in a context, as span attributes. */
+    /** Count one key under an attribute name in the innermost span running in a context alone. */
+    count(context: Context, name: string, key: string): void {
+        // count it in the span that ran it, as its outer spans sum their nested ones
+        const entry = innermost(context);
+        if (entry !== undefined) {
+            const counts = entry.counts.get(name) ?? new Map<string, number>();
+            counts.set(key, (counts.get(key) ?? 0) + 1);
+            entry.counts.set(name, counts);
+        }
+    },
+
+    /** Read the totals and counts of the innermost span running in a context, as attributes. */
     totals(context: Context): Attributes {
-        return Object.fromEntries(innermost(context)?.totals ?? []);
+        // list each count as its keys, most counted first
+        const entry = innermost(context);
+        const attributes: Attributes = Object.fromEntries(entry?.totals ?? []);
+        for (const [name, counts] of entry?.counts ?? []) {
+            const sorted = [...counts].toSorted(([, left], [, right]) => right - left);
+            attributes[name] = sorted.map(([key, count]) => `${String(count)} ${key}`).join(", ");
+        }
+
+        return attributes;
     },
 
     /** Read one total of the innermost span running in a context, zero before any adds. */
