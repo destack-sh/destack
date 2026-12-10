@@ -357,9 +357,9 @@ test("load listed extensions", async () => {
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const members = async () =>
-        (await (await Workspace.open(directory, compilers)).package()).members.map(
-            (member) => member.name,
-        );
+        (
+            await (await Workspace.open(directory, compilers)).package(directory, "release")
+        ).members.map((member) => member.name);
     // build the development dependencies as no members
     const developed = await members();
 
@@ -459,11 +459,13 @@ test("refuse undeclared generated imports", async () => {
     );
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const workspacePackage = await (await Workspace.open(directory, compilers)).package();
-    const build = await workspacePackage.build({ outputs: request.outputs, mode: "release" });
+    const workspacePackage = await (
+        await Workspace.open(directory, compilers)
+    ).package(directory, "release");
+    const build = await workspacePackage.build({ outputs: request.outputs });
 
     // run the generated entry with the leaf's build from its image placed beside it
-    const image = await workspacePackage.image(await build.digest(), { mode: "release" });
+    const image = await workspacePackage.image(await build.digest(), {});
     const entries = await store.entriesOf(await store.image(image));
     const leaf = present(entries["@fixture/leaf"], "the leaf build");
     const destination = join(root, "deployed");
@@ -572,13 +574,12 @@ test("compile outputs separately", async () => {
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const build = await (
-        await (await Workspace.open(directory, compilers)).package()
+        await (await Workspace.open(directory, compilers)).package(directory, "release")
     ).build({
         outputs: {
             bun: { kind: "module", runtime: "bun" },
             workerd: { kind: "module", runtime: "workerd" },
         },
-        mode: "release",
     });
 
     // emit the bun-only thing in the bun output alone

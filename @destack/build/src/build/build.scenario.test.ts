@@ -280,10 +280,12 @@ test("pin the compiler version", async () => {
     await using store = await LocalBuildStore.temporary(environment);
     const toolchain = Toolchain.workspace(PINNED_RELEASE);
     await using compilers = await CompilerPool.open(store, async () => toolchain);
-    const opened = await (await Workspace.open(application, compilers)).package();
+    const opened = await (
+        await Workspace.open(application, compilers)
+    ).package(application, "release");
     const versions = { [LIBRARY]: PINNED_RELEASE, [APPLICATION]: PINNED_RELEASE };
-    const built = await opened.build({ outputs: OUTPUTS, mode: "release" });
-    const image = await opened.image(await built.digest(), { versions, mode: "release" });
+    const built = await opened.build({ outputs: OUTPUTS });
+    const image = await opened.image(await built.digest(), { versions });
 
     // pair the version with its image: changed output takes a new COMPILER_CACHE_KEY and this digest
     expect({ version: COMPILER_CACHE_KEY, image }).toEqual({
@@ -305,15 +307,17 @@ test("build members once", async () => {
     } = await layOut(environment);
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const members = await (await Workspace.open(application, compilers)).package();
+    const members = await (
+        await Workspace.open(application, compilers)
+    ).package(application, "release");
     const build = async () => {
-        const opened = await (await Workspace.open(application, compilers)).package();
-        const built = await opened.build({ outputs: OUTPUTS, mode: "release" });
-        const inputs = await opened.storeDependencies({ mode: "release" });
+        const opened = await (
+            await Workspace.open(application, compilers)
+        ).package(application, "release");
+        const built = await opened.build({ outputs: OUTPUTS });
+        const inputs = await opened.storeDependencies({});
         const member = present(inputs[LIBRARY], "the library member");
-        const image = await store.image(
-            await opened.image(await built.digest(), { mode: "release" }),
-        );
+        const image = await store.image(await opened.image(await built.digest(), {}));
 
         return { built, library: member.manifest, image };
     };
@@ -397,8 +401,10 @@ test("declare a scenario starting in a library", async () => {
     // build the application and index it with its declarations
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const opened = await (await Workspace.open(application, compilers)).package();
-    const built = await opened.build({ outputs: OUTPUTS, mode: "release" });
+    const opened = await (
+        await Workspace.open(application, compilers)
+    ).package(application, "release");
+    const built = await opened.build({ outputs: OUTPUTS });
     const declared = {
         declarations: [...(await built.declarations()), ...(await built.members())],
         relationships: await built.relationships(),
@@ -456,9 +462,11 @@ test("leave builtins out of an app's image", async () => {
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
 
     // make an image of the application
-    const opened = await (await Workspace.open(application, compilers)).package();
-    const built = await opened.build({ outputs: OUTPUTS, mode: "release" });
-    const image = await store.image(await opened.image(await built.digest(), { mode: "release" }));
+    const opened = await (
+        await Workspace.open(application, compilers)
+    ).package(application, "release");
+    const built = await opened.build({ outputs: OUTPUTS });
+    const image = await store.image(await opened.image(await built.digest(), {}));
 
     // hold the application's build alone, listing the builtin for the host
     expect({ builds: image.builds, builtins: image.builtins }).toEqual({
@@ -477,8 +485,10 @@ test("require only the packages the outputs import", async () => {
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
 
     // build the library as the application's member
-    const opened = await (await Workspace.open(application, compilers)).package();
-    const inputs = await opened.storeDependencies({ mode: "release" });
+    const opened = await (
+        await Workspace.open(application, compilers)
+    ).package(application, "release");
+    const inputs = await opened.storeDependencies({});
     const built = present(inputs[LIBRARY], "the library member");
 
     // leave left-pad out, as no running module asks for it
@@ -508,16 +518,20 @@ test("refuse stale caches", async () => {
     ];
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const stale = await (await Workspace.open(application, compilers)).package();
+    const stale = await (
+        await Workspace.open(application, compilers)
+    ).package(application, "release");
     const greeting = join(libraryDirectory, "src", "greeting.ts");
     const edited = (await files.readTextFile(greeting)).replace("hello", "hi");
     await files.writeTextFile(greeting, edited);
 
     // build from the stale listing, then from a fresh one
-    const refused = await refusal(stale.build({ outputs: OUTPUTS, mode: "release" }));
-    const fresh = await (await Workspace.open(application, compilers)).package();
-    const built = await fresh.build({ outputs: OUTPUTS, mode: "release" });
-    const image = await store.image(await fresh.image(await built.digest(), { mode: "release" }));
+    const refused = await refusal(stale.build({ outputs: OUTPUTS }));
+    const fresh = await (
+        await Workspace.open(application, compilers)
+    ).package(application, "release");
+    const built = await fresh.build({ outputs: OUTPUTS });
+    const image = await store.image(await fresh.image(await built.digest(), {}));
     const dependency = present(BuildImage.resolve(image, image.root, LIBRARY), "the library build");
     const source = await (await store.contents(dependency)).load("src/greeting.ts");
 
@@ -549,10 +563,12 @@ test("build against outside releases", async () => {
     await initializeWorkspace(join(directory, "library"), { library: LIBRARY }, environment);
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const releasing = await (await Workspace.open(libraryDirectory, compilers)).package();
-    const released = await releasing.build({ outputs: OUTPUTS, mode: "release" });
+    const releasing = await (
+        await Workspace.open(libraryDirectory, compilers)
+    ).package(libraryDirectory, "release");
+    const released = await releasing.build({ outputs: OUTPUTS });
     const manifest = await BuildStore.digest(released.manifest, crypto);
-    const release = await releasing.image(manifest, { mode: "release" });
+    const release = await releasing.image(manifest, {});
 
     // install a copy of it into an application whose workspace has no library member
     await copyUnit("member-application", application, files);
@@ -576,9 +592,10 @@ test("build against outside releases", async () => {
 
     // refuse it without a resolver, then build it against the resolved release
     const refused = await refusal(
-        (await (await Workspace.open(application, compilers)).package()).build({
+        (
+            await (await Workspace.open(application, compilers)).package(application, "release")
+        ).build({
             outputs: OUTPUTS,
-            mode: "release",
         }),
     );
     const asked: string[] = [];
@@ -587,13 +604,13 @@ test("build against outside releases", async () => {
 
         return release;
     };
-    const resolving = await (await Workspace.open(application, compilers, { pull })).package();
-    const built = await resolving.build({ outputs: OUTPUTS, mode: "release" });
+    const resolving = await (
+        await Workspace.open(application, compilers, { pull })
+    ).package(application, "release");
+    const built = await resolving.build({ outputs: OUTPUTS });
 
     // require the release's range
-    const image = await store.image(
-        await resolving.image(await built.digest(), { mode: "release" }),
-    );
+    const image = await store.image(await resolving.image(await built.digest(), {}));
     expect({
         refused,
         asked,
@@ -626,10 +643,12 @@ test("require declared releases nothing imports", async () => {
     await initializeWorkspace(join(directory, "library"), { library: LIBRARY }, environment);
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const releasing = await (await Workspace.open(libraryDirectory, compilers)).package();
-    const released = await releasing.build({ outputs: OUTPUTS, mode: "release" });
+    const releasing = await (
+        await Workspace.open(libraryDirectory, compilers)
+    ).package(libraryDirectory, "release");
+    const released = await releasing.build({ outputs: OUTPUTS });
     const manifest = await BuildStore.digest(released.manifest, crypto);
-    const release = await releasing.image(manifest, { mode: "release" });
+    const release = await releasing.image(manifest, {});
 
     // install it into an application that declares it but never imports it
     await copyUnit("member-application", application, files);
@@ -656,14 +675,14 @@ test("require declared releases nothing imports", async () => {
         await Workspace.open(application, compilers, {
             pull: async () => release,
         })
-    ).package();
-    const built = await resolving.build({ outputs: OUTPUTS, mode: "release" });
+    ).package(application, "release");
+    const built = await resolving.build({ outputs: OUTPUTS });
 
     // require and link the declared release
     const root = await built.digest();
     expect({
         requires: built.manifest.requires,
-        image: await store.image(await resolving.image(root, { mode: "release" })),
+        image: await store.image(await resolving.image(root, {})),
     }).toEqual({
         requires: { [LIBRARY]: "workspace:*" },
         image: BuildImage.of(root, { [root]: { [LIBRARY]: manifest }, [manifest]: {} }),
@@ -683,8 +702,10 @@ test("require declared members nothing imports", async () => {
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
 
     // require the declared member
-    const opened = await (await Workspace.open(application, compilers)).package();
-    const built = await opened.build({ outputs: OUTPUTS, mode: "release" });
+    const opened = await (
+        await Workspace.open(application, compilers)
+    ).package(application, "release");
+    const built = await opened.build({ outputs: OUTPUTS });
     expect(built.manifest.requires).toEqual({ [LIBRARY]: "workspace:*" });
 });
 
@@ -696,8 +717,10 @@ test("trace member builds", async () => {
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const build = async () => {
-        const opened = await (await Workspace.open(application, compilers)).package();
-        await opened.build({ outputs: OUTPUTS, mode: "release" });
+        const opened = await (
+            await Workspace.open(application, compilers)
+        ).package(application, "release");
+        await opened.build({ outputs: OUTPUTS });
     };
     await build();
     await build();
@@ -767,8 +790,10 @@ test("reuse member builds across versions", async () => {
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const build = async (version: string) => {
-        const opened = await (await Workspace.open(application, compilers, { version })).package();
-        await opened.build({ outputs: OUTPUTS, mode: "release" });
+        const opened = await (
+            await Workspace.open(application, compilers, { version })
+        ).package(application, "release");
+        await opened.build({ outputs: OUTPUTS });
     };
     await build("2026.11.0");
     await build("2026.11.1");
@@ -778,6 +803,29 @@ test("reuse member builds across versions", async () => {
         .filter((span) => span.name === "destack.workspace.build")
         .map((span) => span.attributes["destack.workspace.build.cache"]);
     expect(answers).toEqual(["miss", "miss", "hit", "hit"]);
+});
+
+test("stamp a development build at the version given", async () => {
+    // build an application in development, then make its image at a release
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { application } = await layOut(environment);
+    await using store = await LocalBuildStore.temporary(environment);
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const opened = await (
+        await Workspace.open(application, compilers)
+    ).package(application, "development");
+    const built = await opened.build({ outputs: OUTPUTS });
+    const versions = { [APPLICATION]: "2026.11.0", [LIBRARY]: "2026.11.0" };
+    const image = await store.image(await opened.image(await built.digest(), { versions }));
+
+    // stamp the application and its library at the release, the mode deciding the bundles alone
+    const stamped = await Promise.all(
+        [image.root, present(BuildImage.resolve(image, image.root, LIBRARY), "the library")].map(
+            async (each) => BuildManifest.package(await store.get(each)).version,
+        ),
+    );
+    expect(stamped).toEqual(["2026.11.0", "2026.11.0"]);
 });
 
 test("reuse application trees", async () => {
@@ -796,8 +844,10 @@ test("reuse application trees", async () => {
             join(application, "src", "edit.ts"),
             `export const edit = "${edit}";\n`,
         );
-        const opened = await (await Workspace.open(application, compilers)).package();
-        await opened.build({ outputs: OUTPUTS, mode: "release" });
+        const opened = await (
+            await Workspace.open(application, compilers)
+        ).package(application, "release");
+        await opened.build({ outputs: OUTPUTS });
 
         return counts();
     };
@@ -863,9 +913,11 @@ test("run an application on a library linked from another checkout", async () =>
     // build the application's image and realize the tree it runs with
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const opened = await (await Workspace.open(second.application, compilers)).package();
-    const built = await opened.build({ outputs: OUTPUTS, mode: "release" });
-    const image = await store.image(await opened.image(await built.digest(), { mode: "release" }));
+    const opened = await (
+        await Workspace.open(second.application, compilers)
+    ).package(second.application, "release");
+    const built = await opened.build({ outputs: OUTPUTS });
+    const image = await store.image(await opened.image(await built.digest(), {}));
     const tree = await store.tree(image, "bun");
 
     // expect the library's npm package placed in its tree, where the library resolves it
@@ -888,8 +940,10 @@ test("materialize library trees", async () => {
     // build the library from the first checkout into one store
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const opened = await (await Workspace.open(first.application, compilers)).package();
-    const inputs = await opened.storeDependencies({ mode: "release" });
+    const opened = await (
+        await Workspace.open(first.application, compilers)
+    ).package(first.application, "release");
+    const inputs = await opened.storeDependencies({});
     const built = present(inputs[LIBRARY], "the library member");
 
     // materialize its tree for each checkout into the store's shared trees

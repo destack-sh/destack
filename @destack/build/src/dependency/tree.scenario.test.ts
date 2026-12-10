@@ -119,8 +119,8 @@ test("refuse invalid dependencies", async () => {
     await using store = await LocalBuildStore.temporary(environment);
     await checkOut(root, environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const opened = await (await Workspace.open(directory, compilers)).package();
-    const dependencies = await opened.storeDependencies({ mode: "release" });
+    const opened = await (await Workspace.open(directory, compilers)).package(directory, "release");
+    const dependencies = await opened.storeDependencies({});
     const engine = await testEngine();
 
     // build a module importing an undeclared dependency, then one importing a test kit outside tests
@@ -177,16 +177,17 @@ test("refuse unsupported dependencies", async () => {
     );
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const workspacePackage = await (await Workspace.open(directory, compilers)).package();
+    const workspacePackage = await (
+        await Workspace.open(directory, compilers)
+    ).package(directory, "release");
     const build = await workspacePackage.build({
         outputs: { bun: { kind: "module", runtime: "bun" } },
-        mode: "release",
     });
     expect({
         outputs: Object.keys(build.manifest.outputs),
         server: build.manifest.requires["@fixture/server"],
     }).toEqual({ outputs: ["bun"], server: "2026.9.0" });
-    const dependencies = await workspacePackage.storeDependencies({ mode: "release" });
+    const dependencies = await workspacePackage.storeDependencies({});
     const engine = await testEngine();
     expect(
         await refusal(
@@ -275,10 +276,11 @@ test("build browser re-exports", async () => {
     );
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const workspacePackage = await (await Workspace.open(directory, compilers)).package();
+    const workspacePackage = await (
+        await Workspace.open(directory, compilers)
+    ).package(directory, "release");
     const build = await workspacePackage.build({
         outputs: { browser: { kind: "module", runtime: "browser" } },
-        mode: "release",
     });
 
     // load the library's browser export from its own browser output
@@ -340,11 +342,11 @@ test("link the engine packages an engine app imports", async () => {
     });
     await linkEngine(directory, resolver);
     const outputs = { bun: { kind: "module", runtime: "bun" } } as const;
-    const library = await (await Workspace.open(lamp, compilers, { resolver })).package();
+    const library = await (
+        await Workspace.open(lamp, compilers, { resolver })
+    ).package(lamp, "release");
     const builtin = await store.image(
-        await library.image(await (await library.build({ outputs, mode: "release" })).digest(), {
-            mode: "release",
-        }),
+        await library.image(await (await library.build({ outputs })).digest(), {}),
     );
 
     // build and image the app as a machine builds a checkout, its own account's members alone
@@ -353,11 +355,9 @@ test("link the engine packages an engine app imports", async () => {
         selection: "account",
         host: [builtin],
     });
-    const app = await workspace.package();
+    const app = await workspace.package(workspace.directory, "release");
     const image = await store.image(
-        await app.image(await (await app.build({ outputs, mode: "release" })).digest(), {
-            mode: "release",
-        }),
+        await app.image(await (await app.build({ outputs })).digest(), {}),
     );
 
     // compile the app alone, linking the engine's library, which the app's runtime tree places
@@ -393,13 +393,14 @@ test("stamp the toolchain's version only within its closure", async () => {
     // build it with a version for the toolchain too, as a release keeping the toolchain's does
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const workspacePackage = await (await Workspace.open(directory, compilers)).package();
+    const workspacePackage = await (
+        await Workspace.open(directory, compilers)
+    ).package(directory, "release");
     const versions = { "@destack/build": "2026.12.1", "@fixture/library": "2026.10.0" };
     const build = await workspacePackage.build({
         outputs: { bun: { kind: "module", runtime: "bun" } },
-        mode: "release",
     });
-    const image = await workspacePackage.image(await build.digest(), { versions, mode: "release" });
+    const image = await workspacePackage.image(await build.digest(), { versions });
     const { manifest } = await store.root(image);
 
     // record the running toolchain's version, as the package builds on none of the toolchain's

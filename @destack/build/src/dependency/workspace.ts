@@ -15,7 +15,7 @@ import {
 import { type BuildReader, BuildHost, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { Resolver } from "@destack/package/resolver";
 import { BuildEngine } from "../build/engine.ts";
-import { BuildMode } from "@destack/package/build";
+import { BuildMode, type BundleMode } from "@destack/package/build";
 import { PRIMARY_RUNTIMES } from "@destack/package/runtime";
 import { Digest, found, nth, Ordinal, present, schema, Version } from "@destack/schema";
 import { NpmInstallation, type NpmCopy } from "./npm.ts";
@@ -85,14 +85,11 @@ interface WorkspaceMember {
 /** The options of a build of a workspace's root. */
 export type WorkspaceBuildOptions = Omit<
     PackageBuildOptions,
-    "directory" | "dependencies" | "links" | "engine"
+    "directory" | "dependencies" | "links" | "engine" | "mode"
 >;
 
 /** The options a workspace's members share. */
-export type WorkspaceMemberOptions = Pick<
-    WorkspaceBuildOptions,
-    "signal" | "timeout" | "versions" | "mode"
->;
+export type WorkspaceMemberOptions = Pick<WorkspaceBuildOptions, "signal" | "timeout" | "versions">;
 
 /** The compilers a workspace builds with, and their store. */
 export type WorkspaceCompilers = Pick<
@@ -592,8 +589,8 @@ export class Workspace {
         );
     }
 
-    /** Read a package with the members it requires. */
-    async package(directory: string = this.directory): Promise<WorkspacePackage> {
+    /** Read a package with the members it requires, built in a mode. */
+    async package(directory: string, mode: BundleMode): Promise<WorkspacePackage> {
         // select the members to compile
         const { files } = this.compilers.store.environment;
         const root = await files.realPath(directory);
@@ -635,7 +632,7 @@ export class Workspace {
             });
         }
 
-        return new WorkspacePackage(ordered, this);
+        return new WorkspacePackage(ordered, mode, this);
     }
 
     /** Read the members' directories by package name. */
@@ -669,30 +666,33 @@ export class Workspace {
     build(
         member: WorkspaceMember,
         shared: WorkspaceMemberOptions,
+        mode: BundleMode,
         closure: readonly string[],
         start: () => Promise<DependencyBuild>,
     ): Promise<DependencyBuild> {
-        return Workspace.#once(this.#builds, member, shared, closure, start);
+        return Workspace.#once(this.#builds, member, shared, mode, closure, start);
     }
 
     /** Attach a member's graph once per options. */
     graph(
         member: WorkspaceMember,
         shared: WorkspaceMemberOptions,
+        mode: BundleMode,
         closure: readonly string[],
         start: () => Promise<void>,
     ): Promise<void> {
-        return Workspace.#once(this.#graphs, member, shared, closure, start);
+        return Workspace.#once(this.#graphs, member, shared, mode, closure, start);
     }
 
     /** Take a member's image once per options. */
     image(
         member: WorkspaceMember,
         shared: WorkspaceMemberOptions,
+        mode: BundleMode,
         closure: readonly string[],
         start: () => Promise<Digest>,
     ): Promise<Digest> {
-        return Workspace.#once(this.#images, member, shared, closure, start);
+        return Workspace.#once(this.#images, member, shared, mode, closure, start);
     }
 
     /** Take a member's value once per options. */
@@ -700,18 +700,16 @@ export class Workspace {
         started: Map<WorkspaceMember, Map<string, Promise<Value>>>,
         member: WorkspaceMember,
         shared: WorkspaceMemberOptions,
+        mode: BundleMode,
         closure: readonly string[],
         start: () => Promise<Value>,
     ): Promise<Value> {
-        // key by the closure's versions and stamping
+        // key by the closure's versions and the mode
         const names = new Set([member.name, ...closure]);
         const versions = Object.entries(shared.versions ?? {})
             .filter(([name]) => names.has(name))
             .toSorted(([left], [right]) => Ordinal.compare(left, right));
-        const shaping = JSON.stringify({
-            versions,
-            mode: shared.mode,
-        });
+        const shaping = JSON.stringify({ versions, mode });
 
         // start it once
         let byOptions = started.get(member);
@@ -900,6 +898,8 @@ export class WorkspacePackage {
     readonly members: readonly WorkspaceMember[];
     /** The package's own member. */
     readonly root: WorkspaceMember;
+    /** How its builds bundle. */
+    readonly mode: BundleMode;
     /** The package's workspace. */
     readonly workspace: Workspace;
     /** The members, by package name. */
@@ -910,10 +910,11 @@ export class WorkspacePackage {
     readonly #scope: TelemetryScope;
 
     /** Store a closure's members in build order. */
-    constructor(members: readonly WorkspaceMember[], workspace: Workspace) {
-        // store the members, the package and its workspace
+    constructor(members: readonly WorkspaceMember[], mode: BundleMode, workspace: Workspace) {
+        // store the members, the package, its mode and its workspace
         this.members = members;
         this.root = nth(members, members.length - 1);
+        this.mode = mode;
         this.workspace = workspace;
         this.#named = new Map(members.map((member) => [member.name, member]));
         this.#scope = TelemetryScope.of(
@@ -993,32 +994,31 @@ export class WorkspacePackage {
     /** Build the root with the given outputs. */
     async build(request: Omit<WorkspaceBuildOptions, "versions">): Promise<BuildReader> {
         // build the dependencies at the toolchain's version, which images stamp releases over
-        const { signal, timeout, mode, ...given } = request;
+        const { signal, timeout, ...given } = request;
         const shared = {
             ...(signal === undefined ? {} : { signal }),
             ...(timeout === undefined ? {} : { timeout }),
         };
-        const stored = await this.#storeEach({ ...shared, mode }, this.#dependencies);
+        const stored = await this.#storeEach(shared, this.#dependencies);
 
         // take the root's stored build with the given outputs
         const dependencies = await this.#inputs(this.root, stored);
-        const options = await this.#options(this.root, { ...shared, ...given, mode }, dependencies);
+        const options = await this.#options(this.root, { ...shared, ...given }, dependencies);
         const built = await this.#cachedPut(this.root, options);
         const manifest =
-            mode === "development" ? await this.#release(this.root, built, { mode }) : built;
+            this.mode === "development" ? await this.#release(this.root, built, {}) : built;
         await this.#store.rootDirectory(this.root.directory, new Set([manifest]));
 
         return await this.#store.contents(manifest);
     }
 
     /** Serve the root live from its compiler, its dependencies built first. */
-    async serve(request: Pick<WorkspaceMemberOptions, "mode">): Promise<DevelopmentServer> {
+    async serve(): Promise<DevelopmentServer> {
         // build the dependencies, then take the root's build options
-        const stored = await this.#storeEach(request, this.#dependencies);
+        const stored = await this.#storeEach({}, this.#dependencies);
         const dependencies = await this.#inputs(this.root, stored);
         const outputs = outputsOf(this.root.packageJson);
-        const { mode } = request;
-        const options = await this.#options(this.root, { outputs, mode }, dependencies);
+        const options = await this.#options(this.root, { outputs }, dependencies);
 
         // start the server on the package's compiler, kept warm for it until the server stops
         const { directory } = this.root;
@@ -1074,10 +1074,10 @@ export class WorkspacePackage {
             // attach its graph, then make its image
             const build = found(built, member.name);
             const closure = this.#closureOf(member).map((each) => each.name);
-            await this.workspace.graph(member, shared, closure, () =>
+            await this.workspace.graph(member, shared, this.mode, closure, () =>
                 this.#attachMemberGraph(member, build, built),
             );
-            const image = await this.workspace.image(member, shared, closure, () =>
+            const image = await this.workspace.image(member, shared, this.mode, closure, () =>
                 this.#image(member, build.manifest, built, shared),
             );
 
@@ -1110,7 +1110,7 @@ export class WorkspacePackage {
         build: DependencyBuild,
         members: ReadonlyMap<string, DependencyBuild>,
     ): Promise<void> {
-        const memberPackage = await this.workspace.package(member.directory);
+        const memberPackage = await this.workspace.package(member.directory, this.mode);
         await memberPackage.attachGraph(build.manifest, members);
     }
 
@@ -1423,7 +1423,7 @@ export class WorkspacePackage {
         const started = new Map<string, Promise<DependencyBuild>>();
         for (const member of members) {
             const closure = this.#closureOf(member).map((each) => each.name);
-            const build = this.workspace.build(member, shared, closure, () =>
+            const build = this.workspace.build(member, shared, this.mode, closure, () =>
                 this.#storeMember(member, started, shared),
             );
             started.set(member.name, build);
@@ -1516,13 +1516,13 @@ export class WorkspacePackage {
         build: Digest,
         shared: WorkspaceMemberOptions,
     ): Promise<Digest> {
-        // take the version asked, the workspace's, or the toolchain's for unreleased source
+        // take the version asked, else the toolchain's in development, else the workspace's,
+        //  the mode deciding the bundles alone
         const toolchain = import.meta.destack.package;
         const { version: workspace } = this.workspace;
         const versionOf = (name: string) =>
-            shared.mode === "development"
-                ? toolchain.version
-                : (shared.versions?.[name] ?? workspace);
+            shared.versions?.[name] ??
+            (this.mode === "development" ? toolchain.version : workspace);
         const asked = versionOf(member.name);
         const versions = asked === undefined ? {} : { [member.name]: asked };
         const { files } = this.#store.environment;
@@ -1684,6 +1684,7 @@ export class WorkspacePackage {
         return {
             ...request,
             versions,
+            mode: this.mode,
             members: this.#closureOf(member).map((each) => each.name),
             directory: member.directory,
             dependencies,

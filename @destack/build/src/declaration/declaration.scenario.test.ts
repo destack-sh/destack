@@ -26,8 +26,10 @@ test("evaluate declarations alone", async () => {
     await files.symlink(VITEST, join(directory, "node_modules", "vitest"));
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const workspacePackage = await (await Workspace.open(directory, compilers)).package();
-    const dependencies = await workspacePackage.storeDependencies({ mode: "release" });
+    const workspacePackage = await (
+        await Workspace.open(directory, compilers)
+    ).package(directory, "release");
+    const dependencies = await workspacePackage.storeDependencies({});
     const engine = await testEngine();
     const evaluate = async () =>
         await compilers.use(directory, (compiler) =>
@@ -97,8 +99,8 @@ async function evaluateApp(
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const dependencies = await (
-        await (await Workspace.open(directory, compilers)).package()
-    ).storeDependencies({ mode: "release" });
+        await (await Workspace.open(directory, compilers)).package(directory, "release")
+    ).storeDependencies({});
     const declarations = await compilers.use(directory, (compiler) =>
         compiler.declarations({ directory, runtime: "bun", dependencies, links: {}, engine }),
     );

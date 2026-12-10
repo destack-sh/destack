@@ -55,15 +55,17 @@ test("publish public files unchanged in browser outputs alone", async () => {
     // build both outputs, as a release and in development
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const workspace = await (await Workspace.open(directory, compilers)).package();
     const outputs = {
         browser: { kind: "module", runtime: "browser" },
         bun: { kind: "module", runtime: "bun" },
     } as const;
-    const builds = [
-        await workspace.build({ outputs, mode: "release" }),
-        await workspace.build({ outputs, mode: "development" }),
-    ];
+    const builds = [];
+    for (const mode of ["release", "development"] as const) {
+        const workspace = await (
+            await Workspace.open(directory, compilers)
+        ).package(directory, mode);
+        builds.push(await workspace.build({ outputs }));
+    }
 
     // find each public file below the browser output's public directory, and none in bun's
     const found = await Promise.all(

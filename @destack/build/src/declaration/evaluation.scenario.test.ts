@@ -85,8 +85,8 @@ async function read(path: string): Promise<string> {
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const build = await (
-        await (await Workspace.open(directory, compilers)).package()
-    ).build({ outputs: OUTPUTS, mode: "release" });
+        await (await Workspace.open(directory, compilers)).package(directory, "release")
+    ).build({ outputs: OUTPUTS });
     expect(await thingNames(build)).toEqual([
         `_${DENIED_READ[environment.host.os] ?? "unsupported"}_403`,
     ]);
@@ -111,8 +111,8 @@ export const THINGS = [first, second];
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const build = await (
-        await (await Workspace.open(directory, compilers)).package()
-    ).build({ outputs: OUTPUTS, mode: "release" });
+        await (await Workspace.open(directory, compilers)).package(directory, "release")
+    ).build({ outputs: OUTPUTS });
     expect(await thingNames(build)).toEqual(["first", "second", "third"]);
 });
 
@@ -133,8 +133,8 @@ export const process = defineThing({ name: typeof pid });
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const build = await (
-        await (await Workspace.open(directory, compilers)).package()
-    ).build({ outputs: OUTPUTS, mode: "release" });
+        await (await Workspace.open(directory, compilers)).package(directory, "release")
+    ).build({ outputs: OUTPUTS });
     expect(await thingNames(build)).toEqual(["number"]);
 });
 
@@ -159,8 +159,8 @@ test("reinspect edited modules", async () => {
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const build = async () =>
         await (
-            await (await Workspace.open(directory, compilers)).package()
-        ).build({ outputs: OUTPUTS, mode: "release" });
+            await (await Workspace.open(directory, compilers)).package(directory, "release")
+        ).build({ outputs: OUTPUTS });
     const first = await build();
 
     // make the title call the noisy module, which writes to standard output, then restore it
@@ -205,9 +205,11 @@ test("refuse unexported kinds", async () => {
     // refuse the build while it evaluates the declaration
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const workspacePackage = await (await Workspace.open(directory, compilers)).package();
+    const workspacePackage = await (
+        await Workspace.open(directory, compilers)
+    ).package(directory, "release");
 
-    expect(await refusal(workspacePackage.build({ outputs: OUTPUTS, mode: "release" }))).toEqual([
+    expect(await refusal(workspacePackage.build({ outputs: OUTPUTS }))).toEqual([
         "BAD_REQUEST",
         "INSPECTION_INVALID",
         "declaration evaluation of '@example/owner' is invalid: failed with '@example/owner/inspect#missing is not an exported function'",
@@ -235,9 +237,11 @@ test("refuse a shared module outside the peers", async () => {
     // refuse the build while it evaluates the declaration, as the compiler's vite replaces the app's
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const workspacePackage = await (await Workspace.open(directory, compilers)).package();
+    const workspacePackage = await (
+        await Workspace.open(directory, compilers)
+    ).package(directory, "release");
 
-    expect(await refusal(workspacePackage.build({ outputs: OUTPUTS, mode: "release" }))).toEqual([
+    expect(await refusal(workspacePackage.build({ outputs: OUTPUTS }))).toEqual([
         "BAD_REQUEST",
         "INSPECTION_INVALID",
         "declaration evaluation of '@example/app' is invalid: failed with 'dependency 'vite' of '@example/app' is invalid: the compiler shares it, so declare it as a peer'",
@@ -266,9 +270,11 @@ test("refuse a declaration stamped with a bare package name", async () => {
     // refuse the build by the declaration and the package it has
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const workspacePackage = await (await Workspace.open(directory, compilers)).package();
+    const workspacePackage = await (
+        await Workspace.open(directory, compilers)
+    ).package(directory, "release");
 
-    expect(await refusal(workspacePackage.build({ outputs: OUTPUTS, mode: "release" }))).toEqual([
+    expect(await refusal(workspacePackage.build({ outputs: OUTPUTS }))).toEqual([
         "BAD_REQUEST",
         "INSPECTION_INVALID",
         `declaration 'greeting' is invalid: its package "@example/app" is no package version`,
@@ -287,10 +293,12 @@ test("report syntax errors at their place in either mode", async () => {
     // refuse the build while it evaluates the declaration, once bundled and on a warm bundle alike
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const workspacePackage = await (await Workspace.open(directory, compilers)).package();
     const refusals = [];
     for (const mode of ["release", "development"] as const) {
-        refusals.push(await refusal(workspacePackage.build({ outputs: OUTPUTS, mode })));
+        const workspacePackage = await (
+            await Workspace.open(directory, compilers)
+        ).package(directory, mode);
+        refusals.push(await refusal(workspacePackage.build({ outputs: OUTPUTS })));
     }
 
     const refused = [
@@ -313,9 +321,11 @@ test("report a call across lines whole", async () => {
     // refuse the build with the whole message, as its first line alone names nothing
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const workspacePackage = await (await Workspace.open(directory, compilers)).package();
+    const workspacePackage = await (
+        await Workspace.open(directory, compilers)
+    ).package(directory, "release");
 
-    expect(await refusal(workspacePackage.build({ outputs: OUTPUTS, mode: "release" }))).toEqual([
+    expect(await refusal(workspacePackage.build({ outputs: OUTPUTS }))).toEqual([
         "BAD_REQUEST",
         "INSPECTION_INVALID",
         `declaration evaluation of '@example/app' is invalid: failed with 'defineThing({ name: "greeting", first: { second: { third: [ 1, 2, 3 ] } }, fourth: { fifth: [ 4, 5, 6 ] } }, __destackModule).missing is not a function. (In 'defineThing({ name: "greeting", first: { second: { third: [ 1, 2, 3 ] } }, fourth: { fifth: [ 4, 5, 6 ] } }, __destackModule).missing()', 'defineThing({ name: "greeting", first: { second: { third: [ 1, 2, 3 ] } }, fourth: { fifth: [ 4, 5, 6 ] } }, __destackModule).missing' is undefined)'`,
@@ -443,8 +453,8 @@ export const wheeled = defineThing({ name: "wheeled", part: "wheel" });
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const build = await (
-        await (await Workspace.open(directory, compilers)).package()
-    ).build({ outputs: OUTPUTS, mode: "release" });
+        await (await Workspace.open(directory, compilers)).package(directory, "release")
+    ).build({ outputs: OUTPUTS });
     const declarations = await build.declarations();
 
     expect(declarations.map((each) => [each.kind, each.description["name"]])).toEqual([
@@ -471,9 +481,11 @@ void hidden;
     // refuse it by the thing kind's name, the part kind reading none
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const workspacePackage = await (await Workspace.open(directory, compilers)).package();
+    const workspacePackage = await (
+        await Workspace.open(directory, compilers)
+    ).package(directory, "release");
 
-    expect(await refusal(workspacePackage.build({ outputs: OUTPUTS, mode: "release" }))).toEqual([
+    expect(await refusal(workspacePackage.build({ outputs: OUTPUTS }))).toEqual([
         "BAD_REQUEST",
         "DECLARATION_INVALID",
         "declared 'hidden' is invalid: missing export in '@example/app'",
