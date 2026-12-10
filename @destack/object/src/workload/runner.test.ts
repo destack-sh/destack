@@ -388,19 +388,19 @@ test("stop a runner whose last export fails, reporting the failure", async () =>
     // stop it, reporting each failed export once
     await runner.close();
     expect(reported.map(readReport)).toEqual([
-        ["Error: telemetry failed", "Error: otlp 'logs' export failed with 404: ''"],
+        ["Error: telemetry failed", "Failure: otlp 'logs' export failed with 404: ''"],
         [
             "AggregateError: telemetry export failed",
-            ["Error: otlp 'traces' export failed with 404: ''"],
+            ["Failure: otlp 'traces' export failed with 404: ''"],
         ],
-        ["Error: telemetry failed", "Error: otlp 'logs' export failed with 404: ''"],
+        ["Error: telemetry failed", "Failure: otlp 'logs' export failed with 404: ''"],
         [
             "Error: telemetry failed",
-            "Error: PeriodicExportingMetricReader: metrics export failed (error Error: otlp 'metrics' export failed with 404: '')",
+            "Error: PeriodicExportingMetricReader: metrics export failed (error Failure: otlp 'metrics' export failed with 404: '')",
         ],
         [
             "AggregateError: telemetry export failed",
-            ["Error: otlp 'traces' export failed with 404: ''"],
+            ["Failure: otlp 'traces' export failed with 404: ''"],
         ],
     ]);
 });
