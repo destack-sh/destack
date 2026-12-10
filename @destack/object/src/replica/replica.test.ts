@@ -353,7 +353,8 @@ test("record replica listing reads", async () => {
             follows: [annotation],
             shapes: [
                 Shape.per(document, {
-                    where: { title: "Follow" },
+                    parameters: async () => undefined,
+                    where: () => ({ title: "Follow" }),
                     shape: async () => ({ scope: otherSpaceId, queries: [annotation.query()] }),
                 }),
             ],
@@ -429,7 +430,8 @@ test("reread only touched keys", async () => {
             follows: [annotation],
             shapes: [
                 Shape.per(document, {
-                    shape: async (row, view) => {
+                    parameters: async () => undefined,
+                    shape: async (row, _parameters, view) => {
                         // read the row's peers too, so a peer's change touches the row's key
                         keyReads += 1;
                         await view
@@ -543,6 +545,7 @@ test("watch the tables row shapes read", async () => {
             follows: [annotation],
             shapes: [
                 Shape.per(document, {
+                    parameters: async () => undefined,
                     reads: [annotation.table],
                     shape: async () => ({ scope: otherSpaceId, queries: [annotation.query()] }),
                 }),
@@ -580,7 +583,12 @@ test("serve before follows are listed", async () => {
         principal: spacePrincipal(spaceId),
         servers: serversOf([document], {
             follows: [annotation],
-            shapes: [Shape.per(document, { shape: async () => undefined })],
+            shapes: [
+                Shape.per(document, {
+                    parameters: async () => undefined,
+                    shape: async () => undefined,
+                }),
+            ],
         }),
         remote: TestRemote.of({ stream: async function* () {}, request: async () => {} }),
         callKey: testCallKey,
@@ -638,6 +646,7 @@ test("skip follows at home", async () => {
             follows: [annotation],
             shapes: [
                 Shape.per(document, {
+                    parameters: async () => undefined,
                     shape: async (row) => ({
                         scope: row.title === "own" ? spaceId : otherSpaceId,
                         queries: [annotation.query()],
@@ -719,6 +728,7 @@ test("report and drop refused follows", async () => {
             follows: [document],
             shapes: [
                 Shape.per(document, {
+                    parameters: async () => undefined,
                     shape: async (row) =>
                         row.title === "Notes"
                             ? { scope: otherSpaceId, queries: [document.query()] }
@@ -866,6 +876,7 @@ test("end waits on dropped shapes", async () => {
             shapes: [
                 activity,
                 Shape.per(document, {
+                    parameters: async () => undefined,
                     shape: async (row) =>
                         row.title === "Notes"
                             ? { scope: otherSpaceId, queries: [document.query()] }

@@ -118,7 +118,7 @@ import { traceCalls } from "../procedure/telemetry.ts";
 import { Bookmark } from "../procedure/bookmark.ts";
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
-import { Shape, type RowShape } from "../replica/shape.ts";
+import { Shape, type RowBinding, type RowShape } from "../replica/shape.ts";
 import { shapeFollower, STORE_FOLLOWER } from "../replica/follower.ts";
 import {
     ACCESS_PUBLICATION,
@@ -263,6 +263,16 @@ interface RowEntry {
     readonly shape: Shape | undefined;
     /** What reading the shape read. */
     readonly reads: ReadSet;
+}
+
+/** A row shape's last listing: its binding, what binding read, and each row's entry. */
+interface RowListing {
+    /** The row shape bound to the listing's parameters. */
+    readonly binding: RowBinding;
+    /** What reading the parameters read. */
+    readonly reads: ReadSet;
+    /** Each source row's entry, by key name. */
+    readonly rows: ReadonlyMap<string, RowEntry>;
 }
 
 /** A call's prepared external work: the keyed call, parsed value and settlement, if any. */
@@ -596,8 +606,8 @@ export class ObjectStore {
     readonly sink: ObjectSink;
     /** The shared grant readers, by scope and page position. */
     readonly #readers = new Map<string, Reader>();
-    /** Each row shape's entries by source row as last listed, with what each read. */
-    readonly #rowEntries = new Map<RowShape, Map<string, RowEntry>>();
+    /** Each row shape's last listing. */
+    readonly #rowListings = new Map<RowShape, RowListing>();
     /** The options each catalog compiles with, apart from the servers and isolates. */
     readonly #compiling: Omit<CatalogOptions, "servers" | "isolates">;
     /** The policies of described types no server here serves yet. */
@@ -5623,11 +5633,20 @@ export class ObjectStore {
         view: Snapshot,
         changes: readonly Change[] | undefined,
     ): Promise<Shape[]> {
+        // reuse the parameters while what they read stays unchanged, else read them again
+        const previous = this.#rowListings.get(rowShape);
+        const isReused =
+            changes !== undefined &&
+            previous !== undefined &&
+            !changes.some((change) => previous.reads.touches(change));
+        const read = isReused ? previous : await this.#bind(rowShape, view);
+        view.reads?.add(read.reads);
+
         // read the rows of the store's database the keys come from, in identifier order
         const table = rowShape.from.table;
         const rows = await view
             .read(table)
-            .findMany({ where: rowShape.where ?? {}, orderBy: { id: "asc" } });
+            .findMany({ where: read.binding.where ?? {}, orderBy: { id: "asc" } });
 
         // list the source rows the commit changed, whose keys read again
         const changed = new Set(
@@ -5636,20 +5655,19 @@ export class ObjectStore {
                 .map((change) => Key.name(table, change.key)),
         );
 
-        // reuse a row's key while the row and what its key read stay unchanged, else read it again
-        const previous = this.#rowEntries.get(rowShape);
+        // reuse a row's key while the parameters, the row and what its key read stay unchanged, else read it again
         const listed = new Map<string, RowEntry>();
         const keys = await Promise.all(
             rows.map(async (row) => {
-                // reuse the key while the row and what its key read stay unchanged
+                // reuse the key while the parameters, the row and what its key read stay unchanged
                 const name = Key.name(table, row);
-                const known = previous?.get(name);
-                const isReused =
+                const known = isReused ? previous.rows.get(name) : undefined;
+                const isKept =
                     changes !== undefined &&
                     known !== undefined &&
                     !changed.has(name) &&
                     !changes.some((change) => known.reads.touches(change));
-                const entry = isReused ? known : await this.#readShape(rowShape, row, view);
+                const entry = isKept ? known : await this.#readShape(read.binding, row, view);
 
                 // list the row's entry, and its reads in the listing's
                 listed.set(name, entry);
@@ -5658,19 +5676,30 @@ export class ObjectStore {
                 return entry.shape === undefined ? [] : [entry.shape];
             }),
         );
-        this.#rowEntries.set(rowShape, listed);
+        this.#rowListings.set(rowShape, { ...read, rows: listed });
 
         return keys.flat();
     }
 
+    /** Bind a row shape to one listing's parameters, recording what they read. */
+    async #bind(
+        rowShape: RowShape,
+        view: Snapshot,
+    ): Promise<Pick<RowListing, "binding" | "reads">> {
+        const reads = new ReadSet();
+        const binding = await rowShape.bind(view.recording(reads), this.space);
+
+        return { binding, reads };
+    }
+
     /** Read the shape one source row follows, recording what it read. */
     async #readShape(
-        rowShape: RowShape,
-        row: Parameters<RowShape["shape"]>[0],
+        binding: RowBinding,
+        row: Parameters<RowBinding["shape"]>[0],
         view: Snapshot,
     ): Promise<RowEntry> {
         const reads = new ReadSet();
-        const shape = await rowShape.shape(row, view.recording(reads), this.space);
+        const shape = await binding.shape(row, view.recording(reads));
 
         return { shape, reads };
     }

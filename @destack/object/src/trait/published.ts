@@ -145,7 +145,9 @@ export const Published = {
             .filter(({ targets }) => targets.length > 0)
             .map(({ property, targets }) =>
                 Shape.per(object, {
-                    shape: async (row, view, space) => {
+                    // share the store's space
+                    parameters: async (_view, space) => space,
+                    shape: async (row, space, view) => {
                         // follow none for an object of this scope or of a type that does not publish
                         const named = ObjectReference.parse(row[property]);
                         const target = targets.find(
