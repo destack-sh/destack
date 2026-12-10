@@ -161,7 +161,7 @@ interface CompileContext {
 }
 
 /** The compiler inside the sandbox, retaining the last package's state across requests. */
-export class CompilerWorker {
+export class CompilerWorker implements AsyncDisposable {
     /** The files, process and platform the compiler runs on. */
     readonly environment: Environment<"files" | "process" | "host">;
     /** The tools the compiler resolves named packages from. */
@@ -282,8 +282,9 @@ export class CompilerWorker {
             }
         }
 
-        // fail the cache requests the host can no longer answer, then finish the requests
+        // fail the cache requests the host can no longer answer, close the warm work, then finish the requests
         cache.close(BuildError.of("COMPILER_BROKEN", "the host closed the compiler's input"));
+        await compiler[Symbol.asyncDispose]();
         await responding;
     }
 
@@ -685,18 +686,30 @@ export class CompilerWorker {
 
         // drop the warm outputs and bundles of other inputs
         if (this.#warm !== undefined && this.#warm !== warm) {
-            for (const watch of this.#evaluations.values()) {
-                await watch[Symbol.asyncDispose]();
-            }
-            for (const { output } of this.#outputs.values()) {
-                await output[Symbol.asyncDispose]();
-            }
-            this.#evaluations.clear();
-            this.#outputs.clear();
+            await this.#drop();
         }
         this.#warm = warm;
 
         return isDevelopment ? "development" : "release";
+    }
+
+    /** Stop the warm bundles and outputs, forgetting them. */
+    async #drop(): Promise<void> {
+        // stop each warm bundle and output, then forget them
+        for (const watch of this.#evaluations.values()) {
+            await watch[Symbol.asyncDispose]();
+        }
+        for (const { output } of this.#outputs.values()) {
+            await output[Symbol.asyncDispose]();
+        }
+        this.#evaluations.clear();
+        this.#outputs.clear();
+    }
+
+    /** Stop the warm bundles, outputs and Vite server, closing their watchers. */
+    async [Symbol.asyncDispose](): Promise<void> {
+        await this.#drop();
+        await this.stopServing();
     }
 
     /** Take an output kept warm, starting anew once its options or declarations change. */

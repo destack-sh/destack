@@ -21,6 +21,9 @@ import { Toolchain } from "@destack/check/toolchain";
 /** The real time the shutdown test's compiler waits to exit after its input ends. */
 const SHUTDOWN_MILLISECONDS = 300;
 
+/** The real time a compiler may take to close warm bundles and exit: four times 115 ms. */
+const CLOSE_MILLISECONDS = 500;
+
 /** How long a cancelled build runs before it aborts: well inside the library's build. */
 const CANCEL_MILLISECONDS = 100;
 
@@ -760,6 +763,43 @@ process.exit(3);
             "COMPILER_BROKEN",
             "compiler exited ('3'): ''",
         ]);
+    } finally {
+        await files.remove(directory, { recursive: true });
+    }
+});
+
+test("close a compiler with warm bundles", async () => {
+    // build the library in development, so the compiler keeps its bundles warm
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const { clock } = testHost();
+    const directory = await files.makeTemporaryDirectory("build-develop-close-");
+    const source = join(directory, "source");
+    await files.copy(
+        fileURLToPath(new URL("../../tests/fixture/library/source/", import.meta.url)),
+        source,
+    );
+    const developing = {
+        ...request,
+        directory: source,
+        versions: { "@example/build-library": import.meta.destack.package.version },
+    };
+    await using store = await LocalBuildStore.temporary(environment);
+    const builder = await Compiler.start(source, {
+        store,
+        toolchain: async () => Toolchain.workspace(),
+    });
+
+    try {
+        // close its input, timing how long the compiler takes to close its bundles and exit
+        await builder.build(developing);
+        const started = clock.now();
+        await simulation.wait(builder[Symbol.asyncDispose]());
+        const closed = clock.now() - started;
+
+        // see it exit cleanly within the bound
+        expect(closed).toBeLessThan(CLOSE_MILLISECONDS);
     } finally {
         await files.remove(directory, { recursive: true });
     }
