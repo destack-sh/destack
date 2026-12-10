@@ -109,12 +109,13 @@ export const Project = {
         ];
         const entries = [...new Set(roots.filter((path) => /\.[cm]?[jt]sx?$/u.test(path)))];
 
-        // find the tree's builds, and take the engine's compiler configuration every tsconfig.json extends
-        const resolver = new Resolver(files, {
-            source: options.engine.version,
-            packages: new Map(Object.entries(options.tree)),
-            versions: options.versions ?? {},
-        });
+        // find the tree's builds over the engine, and take the engine's compiler configuration every tsconfig.json extends
+        const resolver = BuildEngine.resolver(
+            options.engine,
+            files,
+            options.versions,
+            options.tree,
+        );
         const typescript = options.engine.packages[TYPESCRIPT_CONFIGURATION.package];
         const configuration = join(
             present(

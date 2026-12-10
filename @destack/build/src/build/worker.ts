@@ -210,13 +210,14 @@ export class CompilerWorker {
         this.#scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     }
 
-    /** Open a resolver finding the tree's builds, else installs. */
+    /** Open a resolver finding the tree's builds over the engine, else installs. */
     #treeResolver(options: Pick<RequestedBuild, "tree" | "engine" | "versions">): Resolver {
-        return new Resolver(this.environment.files, {
-            source: options.engine.version,
-            packages: new Map(Object.entries(options.tree)),
-            versions: options.versions ?? {},
-        });
+        return BuildEngine.resolver(
+            options.engine,
+            this.environment.files,
+            options.versions,
+            options.tree,
+        );
     }
 
     /** Answer the host's requests on stdin with one retained compiler of a toolchain. */
@@ -321,7 +322,7 @@ export class CompilerWorker {
         readonly scenarios: readonly ScenarioDeclaration[];
     }> {
         // outline each of its modules from their syntax
-        const outliner = new Outliner(this.environment, this.#modules);
+        const outliner = new Outliner(this.environment, this.#modules, project.resolver);
         const files = await Project.files(project.directory, this.environment.files);
         const outlines = [];
         for (const file of files) {

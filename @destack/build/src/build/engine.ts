@@ -18,14 +18,15 @@ export const BuildEngine = Object.assign(engine, {
         return { packages: Object.fromEntries(resolver.packages), version: resolver.source };
     },
 
-    /** Open a resolver on the engine, with source packages at the given versions. */
+    /** Open a resolver on the engine with a tree's builds over it, at the given versions. */
     resolver(
         value: BuildEngine,
         files: FileSystem,
         versions: Readonly<Record<string, Version>> = {},
+        tree: Readonly<Record<string, string>> = {},
     ): Resolver {
         return new Resolver(files, {
-            packages: new Map(Object.entries(value.packages)),
+            packages: new Map(Object.entries({ ...value.packages, ...tree })),
             source: value.version,
             versions,
         });

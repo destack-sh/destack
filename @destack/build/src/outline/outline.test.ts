@@ -1,6 +1,7 @@
 import { dirname, join } from "node:path";
 import type { FileSystem } from "@destack/environment";
 import { graph, PackageId } from "@destack/package";
+import { Resolver } from "@destack/package/resolver";
 import { expect, refusal, test } from "@destack/test";
 import { testSimulation } from "../test/world.ts";
 import { Outliner } from "./outline.ts";
@@ -85,7 +86,14 @@ async function outlined(files: FileSystem, environment: ConstructorParameters<ty
         await files.writeTextFile(join(directory, path), text);
     }
 
-    return { directory, outliner: new Outliner(environment, new Map()) };
+    return {
+        directory,
+        outliner: new Outliner(
+            environment,
+            new Map(),
+            new Resolver(files, { source: import.meta.destack.package.version }),
+        ),
+    };
 }
 
 /** Name a symbol of the package by its module, name and member. */
@@ -213,7 +221,11 @@ test("resolve a built package's subpath", async () => {
         await files.mkdir(dirname(path), { recursive: true });
         await files.writeTextFile(path, text);
     }
-    const outliner = new Outliner(environment, new Map());
+    const outliner = new Outliner(
+        environment,
+        new Map(),
+        new Resolver(files, { source: import.meta.destack.package.version }),
+    );
     const outline = await outliner.outline(join(directory, "src/scene.ts"));
 
     // export the build's original symbol

@@ -847,18 +847,22 @@ function treePlugin(project: Project, program: Program): Plugin {
             if (specifier.startsWith(".") || specifier.startsWith("\0")) {
                 return null;
             }
-            const resolved = await this.resolve(specifier, importer, {
-                ...options,
-                skipSelf: true,
-            });
-            const isModule =
-                resolved !== null &&
-                resolved.id.split(sep).includes("node_modules") &&
-                INSTALLED_MODULE.test(resolved.id);
+            // resolve an engine package's module from the package itself, else from the importer
+            const isEngine = project.engine.has(DependencyName.of(specifier));
+            const from =
+                importer === undefined ? undefined : project.resolver.from(specifier, importer);
+            const resolved = await this.resolve(specifier, from, { ...options, skipSelf: true });
+            const isInstalled =
+                resolved !== null && (isEngine || resolved.id.split(sep).includes("node_modules"));
 
-            return isModule
-                ? { id: await environment.files.realPath(resolved.id), external: true }
-                : null;
+            // link built modules, bundle engine sources
+            if (isInstalled && INSTALLED_MODULE.test(resolved.id)) {
+                return { id: await environment.files.realPath(resolved.id), external: true };
+            } else if (isEngine) {
+                return resolved;
+            }
+
+            return null;
         },
     };
 }

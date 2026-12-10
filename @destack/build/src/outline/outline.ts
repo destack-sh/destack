@@ -3,6 +3,7 @@ import { Project } from "../source/index.ts";
 import { ResolverFactory } from "rolldown/experimental";
 import { type ESTree, parseSync } from "rolldown/utils";
 import type { Environment } from "@destack/environment";
+import type { Resolver } from "@destack/package/resolver";
 import { DependencyName, graph } from "@destack/package";
 import type { SourceRange } from "@destack/package/source";
 import { Digest, schema } from "@destack/schema";
@@ -240,11 +241,18 @@ export class Outliner {
     readonly #acyclic = new Set<string>();
     /** The package each directory belongs to: its root and its moniker prefix. */
     readonly #packages = new Map<string, Promise<{ readonly root: string; readonly id: string }>>();
+    /** The resolver of the engine's packages and the tree's builds. */
+    readonly #packageResolver: Resolver;
 
     /** Outline modules from files, reusing and adding to the modules earlier outliners kept. */
-    constructor(environment: Environment<"files">, kept: Map<string, OutlineModule>) {
+    constructor(
+        environment: Environment<"files">,
+        kept: Map<string, OutlineModule>,
+        packageResolver: Resolver,
+    ) {
         this.#environment = environment;
         this.#kept = kept;
+        this.#packageResolver = packageResolver;
     }
 
     /** List a package's own script modules its entries import, directly or through each other. */
@@ -692,8 +700,11 @@ export class Outliner {
             exports: [],
         };
         const resolve = (specifier: string) => {
-            // resolve the specifier from the module, noting why one does not resolve
-            const found = this.#resolver.resolveFileSync(file, specifier);
+            // resolve an engine package's import from the package itself, else from the module
+            const found = this.#resolver.resolveFileSync(
+                this.#packageResolver.from(specifier, file),
+                specifier,
+            );
             const resolved = found.path;
             names.specifiers.push({
                 specifier,
