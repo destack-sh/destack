@@ -1799,17 +1799,22 @@ test("wait only for chain replicas", async () => {
         events: await testEvents(database, world),
         origin: { package: document.package },
     });
-    await database.insert(shapeFollower).values(
-        Table.completeRow(
-            shapeFollower,
-            Table.values(shapeFollower, {
-                scope: Scope.universe.id,
-                queries: canonicalize([account.query({})]),
-                subject: canonicalize(store.principal),
-                follower: STORE_FOLLOWER,
-                expiresAt: world.clock.now() + 60_000,
-            }),
-        ),
+    await database.transaction((transaction) =>
+        transaction
+            .insert(shapeFollower)
+            .values(
+                Table.completeRow(
+                    shapeFollower,
+                    Table.values(shapeFollower, {
+                        scope: Scope.universe.id,
+                        queries: canonicalize([account.query({})]),
+                        subject: canonicalize(store.principal),
+                        follower: STORE_FOLLOWER,
+                        expiresAt: world.clock.now() + 60_000,
+                    }),
+                ),
+            )
+            .execute(),
     );
 
     // gate on the chain alone, listing the store's universe follows, the documents with the acquired accounts, and alice's two without gating

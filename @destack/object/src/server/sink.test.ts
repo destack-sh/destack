@@ -309,6 +309,31 @@ test("skip listing the requests for changes the last listing did not read", asyn
     });
 });
 
+test("list the requests again when a follower changes beside another change", async () => {
+    // run in a world of its own, following ada at home, after the first listing
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { store, database } = await serveHome(world);
+    const subscriber = present(store.subscriber, "the store's subscriber");
+    await store.sink.cursor(subscriber).take(reconciliation());
+    const before = await Recording.read(simulation.telemetry);
+
+    // let bob join, which the listing never read, and follow the people as a client
+    const bob = person.reference(Scope.universe.id, bobId);
+    const access = new TestAccess(database, world);
+    await access.replicateScope(bob, person.policy);
+    await store.follow("client", [PEOPLE]);
+    await store.sink.cursor(subscriber).take(reconciliation());
+
+    // list again for the follower, which the last listing read
+    const { spans } = (await Recording.read(simulation.telemetry)).since(before);
+    expect(
+        spans
+            .filter((span) => span.name === "destack.replica.request.list")
+            .map((span) => span.attributes["destack.replica.reason"]),
+    ).toEqual(["touched"]);
+});
+
 test("push a long outbox", async () => {
     const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);

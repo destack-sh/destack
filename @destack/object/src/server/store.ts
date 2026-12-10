@@ -1958,18 +1958,21 @@ export class ObjectStore {
         if (rows.length === 0) {
             return;
         }
-        await this.database
-            .insert(shapeFollower)
-            .values(rows.map((row) => ({ ...row, expiresAt })))
-            .onConflictDoUpdate({
-                target: [
-                    shapeFollower.scope,
-                    shapeFollower.queries,
-                    shapeFollower.subject,
-                    shapeFollower.follower,
-                ],
-                set: { expiresAt },
-            });
+        await this.database.transaction((transaction) =>
+            transaction
+                .insert(shapeFollower)
+                .values(rows.map((row) => ({ ...row, expiresAt })))
+                .onConflictDoUpdate({
+                    target: [
+                        shapeFollower.scope,
+                        shapeFollower.queries,
+                        shapeFollower.subject,
+                        shapeFollower.follower,
+                    ],
+                    set: { expiresAt },
+                })
+                .execute(),
+        );
     }
 
     /** Match a follower's row. */
