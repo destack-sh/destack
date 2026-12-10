@@ -152,7 +152,7 @@ export class TestEventStore implements AsyncDisposable {
         const simulation = testSimulation({ seed: 1, start: START });
         const environment = simulation.environment("events");
         const database = await TestDatabase.create(tables, { environment });
-        await database.database.migrate(tables);
+        await database.database.migrate(tables, { scope: "test" });
         const keyring = await LocalKeyring.read(LocalKeyring.generate(environment), environment);
 
         // store every scope's segments in the fixture's blobs, on the fixture's clock
