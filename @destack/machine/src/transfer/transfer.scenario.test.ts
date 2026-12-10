@@ -29,12 +29,7 @@ import installationPackage from "@destack/installation/package";
 import { StepUp, principal } from "@destack/access";
 import { expect, refusal, test } from "@destack/test";
 import machinePackage from "../package.ts";
-import {
-    OWNER_EMAIL,
-    TestComputer,
-    type TestRegionRelay,
-    type TestWorld,
-} from "../computer/test/index.ts";
+import { OWNER_EMAIL, TestComputer, type TestRegionRelay } from "../computer/test/index.ts";
 import { UNIVERSE_NODE } from "@destack/universe/test";
 import { MAIN_DATABASE } from "@destack/installation/declare";
 import { JWS_ALGORITHMS, Jwks, Jwt, Recipient } from "@destack/identity";
@@ -53,6 +48,8 @@ import {
 } from "../test/index.ts";
 import * as object from "@destack/installation/object";
 import type { StackClient } from "@destack/installation/client";
+import { HOME, TestWorld } from "../test/world.ts";
+import * as scenarios from "../scenario/home.ts";
 
 /** The step-up a move of a space asks for: a second factor within the last 15 minutes. */
 const MOVE_STEP_UP = StepUp.schema.parse({ assurance: 2, maxAge: 900_000 });
@@ -328,8 +325,8 @@ async function steppedUp(computer: TestComputer, space: Identifier<"space">) {
 /** Serve a source space and a caller space on two of the owner's computers through a relay. */
 async function openComputers() {
     // serve the owner's home and example organization on the region's cloud computer
-    const { home } = await TestComputer.home();
-    const { world } = home;
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
 
     // serve both spaces through the relay the home's managed computer hosts
     const relay = home.relay();
@@ -501,7 +498,7 @@ test.skip("move a space between computers", async () => {
 
 test("authorize a move by step-up", async () => {
     // serve two spaces and enroll a peer computer through the relay
-    const world = await TestComputer.world();
+    const world = await TestWorld.open();
     const relay = await TestComputer.relay(world);
     const served = await TestComputer.serve(world, world.owner.account, "work", {
         relay: { kind: "url", url: relay.url },

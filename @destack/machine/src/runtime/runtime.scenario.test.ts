@@ -10,6 +10,8 @@ import {
     type TestComputerOptions,
     TestDistribution,
 } from "../computer/test/index.ts";
+import { HOME, TestWorld } from "../test/world.ts";
+import * as scenarios from "../scenario/home.ts";
 
 /** Wait until a computer's space store serves an installed package's objects. */
 async function storing(
@@ -59,7 +61,9 @@ async function openBoard(
 
 test("stamp instance telemetry", async () => {
     // run the board sandboxed
-    const { home, publisher } = await TestComputer.home();
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const { publisher } = world;
     const source = await openBoard(home, publisher);
     const { computer, space } = source;
     const sourced = (await computer.machine.space(space)).database;

@@ -28,7 +28,6 @@ import {
     TestComputer,
     TestDistribution,
     type TestComputerOptions,
-    type TestWorld,
 } from "@destack/machine/computer/test";
 import { entry } from "@example/journal/object";
 import journalPackage from "@example/journal/package";
@@ -46,6 +45,8 @@ import { notice } from "@destack/notification/object";
 import * as stackObject from "@destack/installation/object";
 import { ObjectCollection } from "@destack/object/client";
 import boardPackage from "@example/mention/package";
+import { HOME, TestWorld } from "../test/world.ts";
+import * as scenarios from "../scenario/home.ts";
 
 /** The replicated types of a chain subscription's parameters, by scope. */
 const REPLICATED = schema
@@ -112,8 +113,8 @@ test("serve exchanged tokens", async () => {
 
 test("serve tracked types", async () => {
     // create a team space in the owner's account on the home computer
-    const { home } = await TestComputer.home();
-    const { world } = home;
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
     const login = await home.signIn(OWNER_EMAIL);
     const space = await home.space(login.id, world.owner.account, "team");
 
@@ -146,8 +147,8 @@ test("serve tracked types", async () => {
 
 test("refuse untracked reads", async () => {
     // create a team space in the owner's account on the home computer
-    const { home } = await TestComputer.home();
-    const { world } = home;
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
     const login = await home.signIn(OWNER_EMAIL);
     const space = await home.space(login.id, world.owner.account, "team");
 
@@ -465,8 +466,9 @@ interface Served {
 
 test("project mentions across computers", async () => {
     // serve the owner's home on the cloud computer, its inbox installed with Home
-    const { home, publisher } = await TestComputer.home();
-    const { world } = home;
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const { publisher } = world;
 
     // serve the board's space on another computer behind the relay, shared with another person
     const relay = home.relay();

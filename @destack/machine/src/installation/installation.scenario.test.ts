@@ -51,6 +51,8 @@ import settingPackage from "@destack/setting/package";
 import * as settingObject from "@destack/setting/object";
 import { TestComputer, TestDistribution } from "../computer/test/index.ts";
 import { journalHome } from "../scenario/index.ts";
+import { HOME, TestWorld } from "../test/world.ts";
+import * as scenarios from "../scenario/home.ts";
 
 /** The board package, linked into the machine, whose cards other linked packages refer to. */
 const BOARD = PackageVersion.parse({
@@ -627,8 +629,8 @@ test("wait for a granted type", async () => {
 
 test("serve around failing installations", async () => {
     // open a home computer
-    const { home } = await TestComputer.home();
-    const { world } = home;
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
 
     // place the region the regional fixture requires in a space of the owner's, then install the fixture there
     const regional = await TestComputer.serve(world, world.owner.account, "regional");
@@ -728,9 +730,9 @@ test("serve around failing installations", async () => {
 });
 
 test("restart with a channel's release installed", async () => {
-    // open a home computer with the journal published, and a space of the owner's on another computer
-    const { home } = await TestComputer.home({ from: journalHome });
-    const { world } = home;
+    // serve the home, whose forge holds the journal's channel, and a space of the owner's on another computer
+    const world = await TestWorld.open(journalHome);
+    await world.computer(HOME);
     const served = await TestComputer.serve(world, world.owner.account, "journal");
     const { computer, login, space: spaceId } = served;
 

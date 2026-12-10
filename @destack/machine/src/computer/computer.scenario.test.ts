@@ -13,6 +13,8 @@ import { Refusal } from "../test/refusal.ts";
 import { SpaceMount } from "@destack/object";
 import { UniverseOrigin } from "@destack/account/address";
 import { journalHome } from "../scenario/index.ts";
+import { HOME, TestWorld } from "../test/world.ts";
+import * as scenarios from "../scenario/home.ts";
 
 /** The fixture stack package, used as a registered checkout. */
 const startFixture = fileURLToPath(new URL("../../tests/fixture/start/", import.meta.url));
@@ -59,7 +61,7 @@ test("erase a stopped machine", async () => {
 
 test("answer at loopback or relay", async () => {
     // enroll a computer without a relay, and one through the region's relay
-    const world = await TestComputer.world();
+    const world = await TestWorld.open();
     const relay = await TestComputer.relay(world);
     const [local, relayed] = [
         await TestComputer.open({ world }),
@@ -87,7 +89,7 @@ test("answer at loopback or relay", async () => {
 
 test("list checkouts across computers", async () => {
     // enroll a computer tunnelled through the region's relay, and register a checkout as its local owner
-    const world = await TestComputer.world();
+    const world = await TestWorld.open();
     const relay = await TestComputer.relay(world);
     const relayed = await TestComputer.open({ world, relay: { kind: "url", url: relay.url } });
     await relayed.enroll(await relayed.signIn(OWNER_EMAIL), world.owner.account);
@@ -124,8 +126,9 @@ const RESUMED = { resumed: "yes" };
 
 test("deliver changes after a restart", async () => {
     // run the owner's home in the cloud, and their laptop through the relay, signed in
-    const { home, login } = await TestComputer.home();
-    const { world } = home;
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const { login } = world;
     const relay = home.relay();
     const laptop = await TestComputer.open({ world, relay: { kind: "url", url: relay.url } });
     const signedIn = await laptop.signIn(OWNER_EMAIL);
@@ -217,7 +220,8 @@ const NpmListing = schema.looseObject({
 
 test("serve a home's probes, schema and registries", async () => {
     // serve the owner's home with the journal published
-    const { home } = await TestComputer.home({ from: journalHome });
+    const world = await TestWorld.open(journalHome);
+    const home = await world.computer(HOME);
     const spaceId = home.world.owner.home;
     await home.ready(spaceId);
     const space = await home.machine.space(spaceId);

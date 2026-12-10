@@ -10,7 +10,7 @@ Run a machine: serve the spaces placed on it with their modules (buckets, vaults
 2. **Spaces**: run a placed `Space`'s installations, with every call through its `Gateway`.
 3. **Computers**: run a person's machine with `MachineProcess`, and their views with `ComputerDevice`.
 4. **Checkouts**: register a working tree, and push it as it is.
-5. **Testing**: run a universe and a computer in one simulated world with `MachineDriver`.
+5. **Testing**: run a universe, its computers and its people in one simulated `TestWorld`.
 
 For example, this is how you answer a request to a space placed on this machine.
 
@@ -158,13 +158,13 @@ export async function pushSite(
 
 ### Testing
 
-`MachineDriver` acts out a scenario's steps in the owner's home.
+A `TestWorld` acts out a scenario's steps in the owner's home.
 
 ```ts
 import { user } from "@destack/account/object";
 import { t } from "@destack/locale";
 import { machineInteraction } from "@destack/machine/scenario";
-import { MachineDriver } from "@destack/machine/test";
+import { TestWorld } from "@destack/machine/test";
 import { defineScenario } from "@destack/scenario";
 import { Driver } from "@destack/test/scenario";
 
@@ -178,8 +178,8 @@ export const userSignIn = defineScenario({
 });
 
 // play it, then run a minute
-await using driver = await Driver.start(userSignIn, MachineDriver);
-await driver.act({ wait: 60_000 });
+await using world = await Driver.start(userSignIn, TestWorld);
+await world.act({ wait: 60_000 });
 ```
 
 ## Comparison

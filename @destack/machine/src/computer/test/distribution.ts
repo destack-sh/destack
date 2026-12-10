@@ -40,7 +40,7 @@ import {
 import { inject, onTestFinished, type TestProject } from "@destack/test";
 import { Driver, testImageStore } from "@destack/test/scenario";
 import type { Scenario } from "@destack/scenario";
-import { MachineDriver } from "../../test/driver.ts";
+import { TestWorld } from "../../test/world.ts";
 import { testHost } from "@destack/test/host";
 import type { Machine } from "../../machine/index.ts";
 import { MachineError } from "../../error/index.ts";
@@ -208,7 +208,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             const restored = (await TestRun.isOverride(project)) ? [] : scenarios;
             await TestDistribution.#phase("scenarios", async () => {
                 for (const each of restored) {
-                    await Driver.image(each, MachineDriver);
+                    await Driver.image(each, TestWorld);
                 }
             });
 

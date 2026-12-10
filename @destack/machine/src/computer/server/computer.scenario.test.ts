@@ -36,6 +36,8 @@ import { SignedRepository } from "@destack/update/publish";
 import { createRootKey, TestUpdate } from "@destack/update/test";
 import { Installation, installation, installationRevision } from "@destack/installation/object";
 import accountPackage from "@destack/account/package";
+import { HOME, TestWorld } from "../../test/world.ts";
+import * as scenarios from "../../scenario/home.ts";
 
 /** The fixture stack package, used as a registered checkout. */
 const startFixture = fileURLToPath(new URL("../../../tests/fixture/start/", import.meta.url));
@@ -316,7 +318,9 @@ test("record each start", async () => {
 
 test("send desktop telemetry", async () => {
     // open the owner's home
-    const { home: computer, login } = await TestComputer.home();
+    const world = await TestWorld.open(scenarios.home);
+    const computer = await world.computer(HOME);
+    const { login } = world;
     const { device, machine } = computer;
     const session = await device.session(login);
     const home = accountObject.Account.home((await session.personal(session.credential.userId)).id);
@@ -690,7 +694,7 @@ test("stage a distribution release", async () => {
     const keys = await Promise.all(
         Array.from({ length: 3 }, () => createRootKey(testHost().crypto)),
     );
-    const world = await TestComputer.world();
+    const world = await TestWorld.open();
     await using repository = await TestUpdate.open(compiled, keys, "2026.9.1", world.simulation);
     const { files } = world.simulation.environment(FILES_NODE);
     const home = await files.makeTemporaryDirectory("destack-distribution-");
@@ -751,7 +755,7 @@ test("stage a distribution release", async () => {
 
 test("report a refused repository", async () => {
     // follow a repository whose origin finds nothing, in the computer's world
-    const world = await TestComputer.world();
+    const world = await TestWorld.open();
     const { files } = world.simulation.environment(FILES_NODE);
     const home = await files.makeTemporaryDirectory("destack-distribution-");
     const keys = await Promise.all(
@@ -807,7 +811,8 @@ test("report a refused repository", async () => {
 
 test("follow the distribution on restart", async () => {
     // find an installation of the home that follows the distribution
-    const { home } = await TestComputer.home();
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
     const spaceId = home.world.owner.home;
     await home.ready(spaceId);
     const read = async (computer: TestComputer) =>

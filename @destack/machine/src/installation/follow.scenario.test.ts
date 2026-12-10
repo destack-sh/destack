@@ -10,6 +10,8 @@ import { expect, refusal, test } from "@destack/test";
 import { vault } from "@destack/vault/object";
 import type { Login } from "@destack/account/native";
 import { TestComputer, TestDistribution } from "@destack/machine/computer/test";
+import { HOME, TestWorld } from "../test/world.ts";
+import * as scenarios from "../scenario/home.ts";
 
 /** The milliseconds a follow waits for an install, the same as TestComputer.install. */
 const INSTALL_MILLISECONDS = 45_000;
@@ -47,8 +49,8 @@ async function openFollow(
 
 test("follow an installation until served, refusing a waiting plan", async () => {
     // let every plan of the owner's space wait for approval
-    const { home } = await TestComputer.home();
-    const { world } = home;
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
     const {
         computer,
         login,
@@ -94,8 +96,8 @@ test("follow an installation until served, refusing a waiting plan", async () =>
 
 test("refuse a failed installation in a follow", async () => {
     // open the owner's space and follow it
-    const { home } = await TestComputer.home();
-    const { world } = home;
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
     const {
         computer,
         login,
@@ -140,8 +142,8 @@ test("refuse a failed installation in a follow", async () => {
 
 test("refuse a follow whose replica closed", async () => {
     // open the owner's space and follow it
-    const { home } = await TestComputer.home();
-    const { world } = home;
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
     const {
         computer,
         login,

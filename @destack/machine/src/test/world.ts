@@ -6,7 +6,7 @@ import { DeviceReplica } from "@destack/object/device";
 import { PlacementEndpoint, space } from "@destack/account/object";
 import type { DatabaseConnection } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
-import { TaskGroup, type Clock, type Environment } from "@destack/environment";
+import { TaskGroup, type Environment } from "@destack/environment";
 import { ObjectType, PackageMount, role, SpaceMount } from "@destack/object";
 import { type BuildReader, BuildManifest } from "@destack/package/manifest";
 import type { PackageId } from "@destack/package";
@@ -14,12 +14,17 @@ import type { Scenario, SetStep } from "@destack/scenario";
 import { type Identifier, type JsonObject, type JsonValue, present, schema } from "@destack/schema";
 import installationPackage from "@destack/installation/package";
 import { Scope } from "@destack/sync";
-import {
-    type SimulatedTelemetry,
-    type Simulation,
-    SimulationStep,
-} from "@destack/environment/simulation";
-import type { Driver } from "@destack/test/scenario";
+import { type Simulation, SimulationStep } from "@destack/environment/simulation";
+import { Driver } from "@destack/test/scenario";
+import { onTestFinished } from "@destack/test";
+import { testHost } from "@destack/test/host";
+import { TestDatabase } from "@destack/db/test";
+import { Universe } from "@destack/universe";
+import { TestUniverse, UniverseWorld } from "@destack/universe/test";
+import { TestTelemetry } from "@destack/telemetry/test";
+import type { TestPerson } from "@destack/account/test";
+import * as scenarios from "../scenario/home.ts";
+import { NpmMirror } from "../computer/test/npm.ts";
 import {
     type MachineAction,
     type MachineCall,
@@ -34,7 +39,7 @@ import {
     OWNER_EMAIL,
     REGION,
     TestComputer,
-    type TestWorld,
+    type TestComputerOptions,
 } from "../computer/test/computer.ts";
 import { TestComputerImage } from "../computer/test/image.ts";
 import { TestDistribution } from "../computer/test/distribution.ts";
@@ -47,7 +52,13 @@ import objectPackage from "@destack/object/package";
 /** The most simulated milliseconds a call waits for every device to see its result. */
 const VISIBLE_MILLISECONDS = 30_000;
 
-/** The name the driver's record takes in a world's images. */
+/** The name the universe's keys take in a world's images. */
+const UNIVERSE_MOUNT = "universe";
+
+/** The name the universe's database takes in a world's images. */
+const UNIVERSE_DATABASE_MOUNT = "database/universe";
+
+/** The name the world's record takes in a world's images. */
 const MACHINE_MOUNT = "machine";
 
 /** The name of the owner's home computer in observations. */
@@ -77,6 +88,12 @@ const FixturePackage = schema.looseObject({
     }),
 });
 
+/** What a world's resources live as long as: the test, or a scenario's build. */
+type Defer = (cleanup: () => Promise<void> | void) => void;
+
+/** What every computer a world opens or restores starts with. */
+export type TestWorldOptions = Pick<TestComputerOptions, "localObjects">;
+
 /** A member's device: an object client following the installed objects in its own replica. */
 interface MemberDevice {
     /** The device's host in the world, such as `member0.device1`. */
@@ -89,10 +106,8 @@ interface MemberDevice {
     readonly loops: TaskGroup;
 }
 
-/** The owner's home in a world: its managed computer, the owner's login and the publisher. */
+/** The owner's home in a world: the owner's login and the publisher. */
 interface Served {
-    /** The managed computer serving the home. */
-    readonly home: TestComputer;
     /** The owner's login on the home computer's device. */
     readonly login: Identifier<"login">;
     /** The organization publishing the tests' packages. */
@@ -156,9 +171,9 @@ export const MachineWorldRecord = Object.assign(record, {
 /** What a machine world restores from an image beside its universe. */
 export type MachineWorldRecord = schema.Infer<typeof record>;
 
-/** A driver that plays world scenarios and benchmarks over the owner's home and its members. */
-export class MachineDriver implements Driver<MachineStep, MachineObservation> {
-    /** The interaction the driver speaks. */
+/** A test universe on a simulated network with its computers and people, changed by steps. */
+export class TestWorld implements Driver<MachineStep, MachineObservation> {
+    /** The interaction the world speaks. */
     static readonly interaction = machineInteraction;
     /** The settings of the worlds: SQLite in WAL with synchronous NORMAL, as in production. */
     static readonly configuration = { durability: "normal" };
@@ -176,12 +191,24 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         "world.txt": { world: { format: "text" } },
     };
 
-    /** The world: its universe, its distribution and its owner. */
-    readonly world: TestWorld;
-    /** The served home: its managed computer, the owner's login and the publisher, once served. */
+    /** The simulation whose clock and network every node runs on. */
+    readonly simulation: Simulation;
+    /** The universe, answering at its origin on the simulated network. */
+    readonly universe: TestUniverse;
+    /** What the computers ship. */
+    readonly distribution: TestDistribution;
+    /** The owner, signed up at the universe. */
+    readonly owner: TestPerson;
+    /** The exceptions the world's nodes captured, which a test takes or fails on. */
+    readonly telemetry: TestTelemetry;
+    /** The options every computer the world opens or restores starts with. */
+    readonly #options: TestWorldOptions;
+    /** The owner's login and the publisher, once the home is served. */
     #served: Served | undefined;
-    /** The computers that joined, by name, the home's among them. */
-    readonly computers: Map<string, TestComputer>;
+    /** The computers started so far, by name, the home's among them. */
+    readonly computers = new Map<string, TestComputer>();
+    /** The images of the computers not started yet, by name. */
+    readonly #images = new Map<string, TestComputerImage>();
     /** The members, in joining order. */
     readonly members: Member[] = [];
     /** The installed fixtures, in installing order. */
@@ -204,21 +231,29 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     readonly #spaces = new Map<string, Identifier<"space">>();
     /** The failures the devices' loops reported. */
     readonly #failures: unknown[] = [];
-    /** The cleanups of the world's universe and computers, run once the driver closes. */
+    /** The cleanups of the world's universe and computers, run once the world closes. */
     readonly #stack: AsyncDisposableStack;
 
-    /** Take a started world. */
-    constructor(world: TestWorld, served: Served | undefined, stack: AsyncDisposableStack) {
-        // take the world, the served home and the world's cleanups
-        this.world = world;
-        this.#served = served;
-        this.computers = new Map(served === undefined ? [] : [[HOME, served.home]]);
+    /** Take a started universe. */
+    constructor(
+        universe: {
+            readonly simulation: Simulation;
+            readonly universe: TestUniverse;
+            readonly distribution: TestDistribution;
+            readonly owner: TestPerson;
+            readonly telemetry: TestTelemetry;
+        },
+        options: TestWorldOptions,
+        stack: AsyncDisposableStack,
+    ) {
+        // take the universe's parts, the options and the world's cleanups
+        this.simulation = universe.simulation;
+        this.universe = universe.universe;
+        this.distribution = universe.distribution;
+        this.owner = universe.owner;
+        this.telemetry = universe.telemetry;
+        this.#options = options;
         this.#stack = stack;
-    }
-
-    /** The managed computer serving the owner's home, a new one after each restart. */
-    get home(): TestComputer {
-        return present(this.#served, "the served home").home;
     }
 
     /** The owner's login on the home computer's device. */
@@ -231,116 +266,190 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         return present(this.#served, "the served home").publisher;
     }
 
-    /** The world's clock, moved by the world's loop. */
-    get clock(): Clock {
-        return this.world.simulation.clock;
+    /** Open the world a scenario ends in, built once per run, closed with the test. */
+    static async open(
+        scenario: Scenario = scenarios.universe,
+        options: TestWorldOptions = {},
+        defer: Defer = onTestFinished,
+    ): Promise<TestWorld> {
+        // restore the scenario's world, starting no computer until touched
+        const simulation = await Driver.world(scenario, TestWorld);
+        const world = await TestWorld.#start(simulation, options);
+        defer(() => world[Symbol.asyncDispose]());
+
+        return world;
     }
 
-    /** Start the owner's home in the world, restored from its image or built. */
-    static async start(_scenario: Scenario, simulation: Simulation): Promise<MachineDriver> {
-        // start the universe in the world, closing what started on a failure
+    /** Start a scenario's world on its simulation, as a scenario's driver. */
+    static async start(_scenario: Scenario, simulation: Simulation): Promise<TestWorld> {
+        return await TestWorld.#start(simulation, {});
+    }
+
+    /** Start the universe on a simulation and take what the image recorded. */
+    static async #start(simulation: Simulation, options: TestWorldOptions): Promise<TestWorld> {
         const stack = new AsyncDisposableStack();
-        const defer = (cleanup: () => Promise<void> | void) => {
-            stack.defer(cleanup);
-        };
         try {
-            const world = await TestComputer.world({ simulation }, defer);
+            // open the universe's database, a copy of the image's when restored
+            const defer = (cleanup: () => Promise<void> | void) => {
+                stack.defer(cleanup);
+            };
+            const storage = await TestDatabase.open(Universe.database, {
+                simulation,
+                mount: UNIVERSE_DATABASE_MOUNT,
+                environment: simulation.environment(FILES_NODE),
+            });
+            defer(() => storage.close());
 
-            // restore the home and its members from the image, else build the home
-            const restored = MachineWorldRecord.read(simulation);
-            const driver =
-                restored === undefined
-                    ? new MachineDriver(world, undefined, stack)
-                    : await MachineDriver.#restore(world, restored, stack);
+            // refuse untaken exceptions
+            const distribution = await TestDistribution.open(simulation.environment(FILES_NODE));
+            defer(() => distribution[Symbol.asyncDispose]());
+            const telemetry = TestTelemetry.of(simulation.telemetry);
+            defer(() => telemetry[Symbol.dispose]());
 
-            // mount the driver's record in the world's images
-            MachineWorldRecord.mount(simulation, (directory) => driver.#image(directory));
+            // answer as the public npm registry from the host's Bun cache, which host processes install from
+            const host = testHost();
+            const mirror = new NpmMirror(NpmMirror.cache(host.process.variables), host).serve(
+                simulation,
+            );
+            defer(() => mirror[Symbol.dispose]());
 
-            return driver;
+            // start the universe over the database, with the image's keys when restored
+            const restored = simulation.restored(UNIVERSE_MOUNT);
+            const keys = restored === undefined ? undefined : UniverseWorld.parse(restored);
+            const universe = await TestUniverse.open({
+                simulation,
+                distribution: distribution.distribution,
+                layer: distribution.layer,
+                home: distribution.home,
+                storage,
+                ...(keys === undefined ? {} : { world: keys }),
+            });
+            defer(() => universe[Symbol.asyncDispose]());
+            simulation.mount(UNIVERSE_MOUNT, async () => await universe.world());
+
+            // sign the owner up, or take the one the image signed in
+            const owner =
+                keys === undefined
+                    ? await universe.signIn(OWNER_EMAIL)
+                    : universe.person(OWNER_EMAIL);
+            const world = new TestWorld(
+                { simulation, universe, distribution, owner, telemetry },
+                options,
+                stack,
+            );
+
+            // take what the image recorded, and write the record into the world's images
+            const recorded = MachineWorldRecord.read(simulation);
+            if (recorded !== undefined) {
+                await world.#restore(recorded);
+            }
+            MachineWorldRecord.mount(simulation, (directory) => world.#image(directory));
+
+            return world;
         } catch (error) {
             await stack.disposeAsync();
             throw error;
         }
     }
 
-    /** Restore a world from its image. */
-    static async #restore(
-        world: TestWorld,
-        restored: MachineWorldRecord,
-        stack: AsyncDisposableStack,
-    ): Promise<MachineDriver> {
-        // start the served home from its image
-        const defer = (cleanup: () => Promise<void> | void) => {
-            stack.defer(cleanup);
-        };
-        const { [HOME]: image, ...personal } = restored.computers;
-        const driver = new MachineDriver(
-            world,
-            restored.served === null
-                ? undefined
-                : {
-                      ...restored.served,
-                      home: await MachineDriver.#restoreHome(world, image, defer),
-                  },
-            stack,
-        );
-
-        // start the personal computers from their images, through the home's relay
-        for (const [name, computer] of Object.entries(personal)) {
-            const relay = { kind: "url", url: driver.home.relay().url } as const;
-            const opened = await TestComputer.restore(
-                world,
-                computer,
-                { node: name, relay },
-                defer,
-            );
-            driver.computers.set(name, opened);
+    /** Take what an image recorded, leaving its computers to start on their first touch. */
+    async #restore(restored: MachineWorldRecord): Promise<void> {
+        // keep the computers' images, the served home, and the fixtures, bindings, invitations and spaces
+        for (const [name, image] of Object.entries(restored.computers)) {
+            this.#images.set(name, image);
         }
-
-        // take the fixtures, bindings, invitations and spaces the image recorded
+        this.#served = restored.served ?? undefined;
         for (const fixture of restored.installed) {
-            const files = world.simulation.environment(FILES_NODE);
-            const build = await TestDistribution.fixture(fixture, files, defer);
-            await driver.#record(fixture, build);
+            const files = this.simulation.environment(FILES_NODE);
+            const build = await TestDistribution.fixture(fixture, files, (cleanup) => {
+                this.#stack.defer(cleanup);
+            });
+            await this.#record(fixture, build);
         }
         for (const [name, outputs] of Object.entries(restored.bound)) {
-            driver.#bound.set(name, outputs);
+            this.#bound.set(name, outputs);
         }
         for (const [member, invitation] of Object.entries(restored.invitations)) {
-            driver.#invitations.set(member, invitation);
+            this.#invitations.set(member, invitation);
         }
         for (const [name, spaceId] of Object.entries(restored.spaces)) {
-            driver.#spaces.set(name, spaceId);
+            this.#spaces.set(name, spaceId);
         }
 
         // reopen each member's devices, which sync again from the home as after a restart
         for (const { login, user, devices } of restored.members) {
             const member: Member = { login, user, devices: [] };
-            const name = `member${driver.members.length}`;
-            driver.members.push(member);
+            const name = `member${this.members.length}`;
+            this.members.push(member);
             for (let device = 0; device < devices; device += 1) {
-                member.devices.push(await driver.#open(member, `${name}.device${device}`));
+                member.devices.push(await this.#open(member, `${name}.device${device}`));
             }
         }
-
-        return driver;
     }
 
-    /** Start the home computer from its image, until it serves the owner's home. */
-    static async #restoreHome(
-        world: TestWorld,
-        image: TestComputerImage | undefined,
-        defer: (cleanup: () => Promise<void> | void) => void,
-    ): Promise<TestComputer> {
-        const home = await TestComputer.restore(
-            world,
-            present(image, "the home computer's image"),
-            { node: HOME, region: REGION },
-            defer,
-        );
-        await home.ready(world.owner.home);
+    /** Read a computer of the world by name, starting it from its image on the first touch. */
+    async computer(name: string): Promise<TestComputer> {
+        // take a started one
+        const started = this.computers.get(name);
+        if (started !== undefined) {
+            return started;
+        }
 
-        return home;
+        // start the home from its image until it serves the owner's home, a personal one through its relay
+        const image = present(this.#images.get(name), `the computer '${name}'`);
+        const defer = (cleanup: () => Promise<void> | void) => {
+            this.#stack.defer(cleanup);
+        };
+        let computer: TestComputer;
+        if (name === HOME) {
+            computer = await TestComputer.restore(
+                this,
+                image,
+                { ...this.#options, node: HOME, region: REGION },
+                defer,
+            );
+            await computer.ready(this.owner.home);
+        } else {
+            const relay = { kind: "url", url: (await this.computer(HOME)).relay().url } as const;
+            computer = await TestComputer.restore(
+                this,
+                image,
+                { ...this.#options, node: name, relay },
+                defer,
+            );
+        }
+        this.#images.delete(name);
+        this.computers.set(name, computer);
+
+        return computer;
+    }
+
+    /** Open a computer: the owner's home in the cloud, else a personal one through the relay. */
+    async open(name: string): Promise<TestComputer> {
+        // serve the owner's home
+        if (name === HOME) {
+            await this.#serve();
+        }
+        // start a personal computer through the relay with the owner signed in
+        else {
+            const relay = (await this.computer(HOME)).relay();
+            const computer = await TestComputer.open(
+                {
+                    ...this.#options,
+                    world: this,
+                    node: name,
+                    relay: { kind: "url", url: relay.url },
+                },
+                (cleanup) => {
+                    this.#stack.defer(cleanup);
+                },
+            );
+            const signedIn = await computer.signIn(OWNER_EMAIL);
+            await computer.enroll(signedIn, this.owner.account);
+            this.computers.set(name, computer);
+        }
+
+        return await this.computer(name);
     }
 
     /** Serve the owner's home on the region's cloud computer, once. */
@@ -350,14 +459,15 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
             throw new TypeError("the home is invalid: it is served already");
         }
         const { home, login, publisher } = await TestComputer.home(
-            { world: this.world, node: HOME },
+            this,
+            { ...this.#options, node: HOME },
             (cleanup) => {
                 this.#stack.defer(cleanup);
             },
         );
 
         // record it as the world's home computer
-        this.#served = { home, login, publisher };
+        this.#served = { login: login.id, publisher };
         this.computers.set(HOME, home);
     }
 
@@ -371,20 +481,31 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         // stop the computers as their processes stop, releasing their locks and writing their positions
         await Promise.all([...this.computers.values()].map((computer) => computer.close()));
 
-        // record the computers' states, the members and what the steps bound
-        const computers = await Promise.all(
+        // record the computers' states, the unstarted ones as their images, the members and what the steps bound
+        const started = await Promise.all(
             [...this.computers].map(
                 async ([name, computer]) =>
                     [name, await computer.image(join(directory, name))] as const,
             ),
         );
+        const { files, scheduler } = this.simulation.environment(FILES_NODE);
+        const unstarted = await Promise.all(
+            [...this.#images].map(async ([name, image]) => {
+                const state = join(directory, name, "state");
+                await scheduler.waitUntil(
+                    files
+                        .mkdir(join(directory, name), { recursive: true })
+                        .then(() => files.copy(image.directory, state)),
+                );
+
+                return [name, { ...image, directory: state }] as const;
+            }),
+        );
+        const computers = [...started, ...unstarted];
 
         return {
             computers: Object.fromEntries(computers),
-            served:
-                this.#served === undefined
-                    ? null
-                    : { login: this.login, publisher: this.publisher },
+            served: this.#served ?? null,
             installed: [...this.#installed],
             members: this.members.map(({ login, user, devices }) => ({
                 login,
@@ -411,7 +532,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     /** Take one step, moving the world's time only while it runs. */
     async act(step: SetStep | MachineStep): Promise<void> {
         // read the world's simulation
-        const { simulation } = this.world;
+        const { simulation } = this;
 
         // take one of the simulation's own steps
         if (SimulationStep.is(step)) {
@@ -421,30 +542,17 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         else if ("call" in step) {
             await this.#call(step);
         }
-        // serve the owner's home on the region's cloud computer
-        else if ("open" in step && step.open === HOME) {
-            await this.#serve();
-        }
-        // start a personal computer through the relay with the owner signed in
+        // open a computer of the world
         else if ("open" in step) {
-            const relay = this.home.relay();
-            const computer = await TestComputer.open(
-                { world: this.world, node: step.open, relay: { kind: "url", url: relay.url } },
-                (cleanup) => {
-                    this.#stack.defer(cleanup);
-                },
-            );
-            const signedIn = await computer.signIn(OWNER_EMAIL);
-            await computer.enroll(signedIn, this.world.owner.account);
-            this.computers.set(step.open, computer);
+            await this.open(step.open);
         }
         // sign a person in, signing them up the first time
         else if ("signIn" in step) {
-            await this.home.signIn(step.signIn);
+            await (await this.computer(HOME)).signIn(step.signIn);
         }
         // publish a fixture package as the platform's operator
         else if ("publish" in step) {
-            await this.home.publish(TestDistribution.imageOf(step.publish));
+            await (await this.computer(HOME)).publish(TestDistribution.imageOf(step.publish));
         }
         // install a published fixture package in the owner's home
         else if ("install" in step) {
@@ -452,15 +560,16 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         }
         // update an installation to a published release
         else if ("update" in step) {
-            const { world } = this.home;
             const build = await TestDistribution.fixture(
                 step.to,
-                world.simulation.environment(FILES_NODE),
+                this.simulation.environment(FILES_NODE),
                 (cleanup) => {
                     this.#stack.defer(cleanup);
                 },
             );
-            await this.home.update(this.login, world.owner.home, step.update, build);
+            await (
+                await this.computer(HOME)
+            ).update(this.login, this.owner.home, step.update, build);
         }
         // move a created space to a computer until it serves the space
         else if ("move" in step) {
@@ -492,8 +601,11 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         }
         // create a space in the owner's account until the machine serves it
         else if ("create" in step) {
-            const { account } = this.world.owner;
-            this.#spaces.set(step.create, await this.home.space(this.login, account, step.create));
+            const { account } = this.owner;
+            this.#spaces.set(
+                step.create,
+                await (await this.computer(HOME)).space(this.login, account, step.create),
+            );
         }
         // send unstored events and wait until every reader's device has them
         else if ("broadcast" in step) {
@@ -509,7 +621,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         }
 
         // end the step once the work it started settles at the current time, failing on a device's failure
-        await simulation.run(this.clock.now());
+        await simulation.run(this.simulation.clock.now());
         if (this.#failures.length > 0) {
             throw new AggregateError(this.#failures.splice(0), "a member's device failed");
         }
@@ -529,7 +641,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         );
         const database =
             observation.on === undefined
-                ? (await this.home.machine.space(this.world.owner.home)).database
+                ? (await (await this.computer(HOME)).machine.space(this.owner.home)).database
                 : present(
                       this.members
                           .flatMap((member) => member.devices)
@@ -601,21 +713,15 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
 
     /** Read the fingerprint of everything the world did so far. */
     fingerprint(): number {
-        return this.world.simulation.fingerprint;
-    }
-
-    /** The telemetry the world records. */
-    get telemetry(): SimulatedTelemetry {
-        return this.world.simulation.telemetry;
+        return this.simulation.fingerprint;
     }
 
     /** Install a fixture's release under a name in the owner's home, recording its object types. */
     async #install(fixture: string, name: string): Promise<void> {
         // open the build outside the world's time
-        const { world } = this.home;
         const build = await TestDistribution.fixture(
             fixture,
-            world.simulation.environment(FILES_NODE),
+            this.simulation.environment(FILES_NODE),
             (cleanup) => {
                 this.#stack.defer(cleanup);
             },
@@ -623,20 +729,19 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
 
         // publish a release the machine does not ship, then install it as the owner
         const { id } = BuildManifest.package(build.manifest);
-        if (!this.home.machine.distribution.releases.has(id)) {
-            await this.home.publish(TestDistribution.imageOf(fixture));
+        if (!(await this.computer(HOME)).machine.distribution.releases.has(id)) {
+            await (await this.computer(HOME)).publish(TestDistribution.imageOf(fixture));
         }
-        await this.home.install(this.login, world.owner.home, build, name);
+        await (await this.computer(HOME)).install(this.login, this.owner.home, build, name);
         await this.#record(fixture, build);
     }
 
     /** Record an installed fixture and its build's object types by name. */
     async #record(fixture: string, build: BuildReader): Promise<void> {
         // record the fixture, then its object types by name
-        const { world } = this.home;
         this.#installed.push(fixture);
         const packageId = BuildManifest.package(build.manifest).id;
-        const module: unknown = await world.simulation.scheduler.run(
+        const module: unknown = await this.simulation.scheduler.run(
             () => import(`${new TestFixture(fixture).directory}src/package.ts`),
         );
         const handle = FixturePackage.parse(module).default;
@@ -652,7 +757,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         // sign each new member in on their devices
         for (let index = 0; index < members; index += 1) {
             const name = `member${this.members.length}`;
-            const signedIn = await this.home.signIn(`${name}@scenario.test`);
+            const signedIn = await (await this.computer(HOME)).signIn(`${name}@scenario.test`);
             const member: Member = { login: signedIn.id, user: signedIn.subject.id, devices: [] };
             this.members.push(member);
             for (let device = 0; device < devices; device += 1) {
@@ -675,8 +780,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     /** Open a member's device: a client following every installed object in its own replica. */
     async #open(member: Member, node: string): Promise<MemberDevice> {
         // follow the installed objects at their package in the owner's home, as the member from the device's own host
-        const { world } = this.home;
-        const environment = world.simulation.environment(node);
+        const environment = this.simulation.environment(node);
         const installed = [...this.#objects.values()].filter(
             ({ packageId }) => packageId !== installationPackage.id,
         );
@@ -688,7 +792,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
             );
         }
         const { session, place } = await this.#session(member.login, environment);
-        const remote = session.connection({ id: packageId }, world.owner.home, place);
+        const remote = session.connection({ id: packageId }, this.owner.home, place);
         const objects = Object.fromEntries(installed.map(({ type }) => [type.name, type]));
         const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
             environment,
@@ -697,7 +801,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
             environment,
             database,
             objects,
-            scope: world.owner.home,
+            scope: this.owner.home,
             caller: principal.user.reference(Scope.universe.id, member.user),
             remote,
         });
@@ -727,7 +831,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const calls: Promise<unknown>[] = [];
         for (let index = 0; index < (step.repeat ?? 1); index += 1) {
             if (index > 0 && step.rate !== undefined) {
-                await this.world.simulation.sleep(MILLISECONDS_PER_SECOND / step.rate);
+                await this.simulation.sleep(MILLISECONDS_PER_SECOND / step.rate);
             }
             calls.push(call(input));
         }
@@ -765,17 +869,17 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     /** Wait until every member device's replica reflects the owner's home up to its last commit. */
     async #settle(): Promise<void> {
         // read the home's position, then wait at every device for it
-        const { simulation, owner } = this.world;
-        const { database } = await this.home.machine.space(owner.home);
+        const { simulation, owner } = this;
+        const { database } = await (await this.computer(HOME)).machine.space(owner.home);
         const position = await database.log.position();
-        const deadline = this.clock.timeout(VISIBLE_MILLISECONDS);
+        const deadline = this.simulation.clock.timeout(VISIBLE_MILLISECONDS);
         const devices = this.members.flatMap((member) => member.devices);
         const reached = Promise.all(
             devices.map(({ client }) => client.$replica.wait(client.$database, position, deadline)),
         );
         await simulation.wait(reached).catch((error: unknown) => {
             throw new TypeError("a member's device did not reflect the home", {
-                cause: [error, this.world.telemetry.describe(), ...this.#failures],
+                cause: [error, this.telemetry.describe(), ...this.#failures],
             });
         });
     }
@@ -788,7 +892,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
             `an object type ${step.broadcast}`,
         );
         const id = this.#resolve(step.on);
-        const deadline = this.clock.timeout(VISIBLE_MILLISECONDS);
+        const deadline = this.simulation.clock.timeout(VISIBLE_MILLISECONDS);
         const received = (await this.#holders(type, id)).map(async ({ client }) => {
             // take each event until all arrived, failing once the stream ends first
             const events = client.$broadcasts(type, id, deadline)[Symbol.asyncIterator]();
@@ -806,7 +910,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const sender = present(this.#member(step.as).devices[0], `${step.as}'s first device`);
         for (let index = 0; index < step.repeat; index += 1) {
             if (index > 0) {
-                await this.world.simulation.sleep(MILLISECONDS_PER_SECOND / step.rate);
+                await this.simulation.sleep(MILLISECONDS_PER_SECOND / step.rate);
             }
             await sender.client.$broadcast(type, id, step.event);
         }
@@ -814,7 +918,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         // require every holder to have every event
         if ((await Promise.all(received)).includes(false)) {
             throw new TypeError(`${step.broadcast} '${id}' events did not reach every device`, {
-                cause: [this.world.telemetry.describe(), ...this.#failures],
+                cause: [this.telemetry.describe(), ...this.#failures],
             });
         }
     }
@@ -853,7 +957,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         const key = `${step.type} ${id} ${step.field}`;
         const typed = (this.#typed.get(key) ?? 0) + step.members * step.text.length;
         this.#typed.set(key, typed);
-        const deadline = this.clock.timeout(VISIBLE_MILLISECONDS);
+        const deadline = this.simulation.clock.timeout(VISIBLE_MILLISECONDS);
         const shown = await Promise.all(
             (await this.#holders(type, id)).map(async (device) => {
                 const text = this.#text(device, step.type, id, step.field);
@@ -877,7 +981,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
             throw new TypeError(
                 `field '${step.field}' of ${step.type} '${id}' did not reach every device`,
                 {
-                    cause: [this.world.telemetry.describe(), ...this.#failures],
+                    cause: [this.telemetry.describe(), ...this.#failures],
                 },
             );
         }
@@ -922,7 +1026,7 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
 
     /** Read a person's principal: the owner's, or a member's. */
     #principal(person: string): JsonValue {
-        const subjectId = person === OWNER ? this.world.owner.id : this.#member(person).user;
+        const subjectId = person === OWNER ? this.owner.id : this.#member(person).user;
 
         return principal.user.reference(Scope.universe.id, subjectId);
     }
@@ -937,11 +1041,11 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         }
 
         // sign in as the person, at the object's package in the owner's home
-        const { device, world } = this.home;
+        const { device } = await this.computer(HOME);
         const { packageId } = present(this.#objects.get(object), `an object type ${object}`);
         const session = await device.session(this.#login(person));
-        const remote = session.connection({ id: packageId }, world.owner.home, async () =>
-            device.host({ space: world.owner.home }),
+        const remote = session.connection({ id: packageId }, this.owner.home, async () =>
+            device.host({ space: this.owner.home }),
         );
         this.#callers.set(key, remote);
 
@@ -951,9 +1055,9 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     /** Launch a view of the owner's home, then load it. */
     async #launch(installation: string, view: string): Promise<void> {
         // launch the view, then exchange its token
-        const { computer, device, world } = this.home;
+        const { computer, device } = await this.computer(HOME);
         const session = await device.session(this.login);
-        const home = SpaceAddress.parse(`@${world.owner.handle}`);
+        const home = SpaceAddress.parse(`@${this.owner.handle}`);
         const address = ViewAddress.of({ space: home, installation, view, path: "/" });
         const located = await session.resolve(address, undefined, (each) => device.locate(each));
         const launched = await device.launch(session, located);
@@ -980,8 +1084,8 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         // step the owner up, and call the space's stack package with a token proving it
         const spaceId = present(this.#spaces.get(name), `a created space ${name}`);
         const target = present(this.computers.get(computerName), `a computer ${computerName}`);
-        const { device, endpoint } = this.home;
-        const elevated = await this.home.elevate(MOVE_STEP_UP);
+        const { device, endpoint } = await this.computer(HOME);
+        const elevated = await (await this.computer(HOME)).elevate(MOVE_STEP_UP);
         const { credential: user } = await device.session(elevated.id);
         const token = await user.token(
             installationPackage.id,
@@ -1008,25 +1112,22 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     /** Restart the home's computer, keeping its state, until it serves the owner's home again. */
     async #restart(): Promise<void> {
         // replace the computer, and drop the clients calling the stopped one
-        const served = present(this.#served, "the served home");
-        this.#served = { ...served, home: await served.home.restart() };
-        this.computers.set(HOME, this.home);
+        this.computers.set(HOME, await (await this.computer(HOME)).restart());
         this.#callers.clear();
 
         // wait until it serves the home
-        await this.home.ready(this.world.owner.home);
+        await (await this.computer(HOME)).ready(this.owner.home);
     }
 
     /** Invite a member to own a created space, as the owner, recording the invitation. */
     async #invite(member: string, name: string): Promise<void> {
         // invite the member's person to the space with the owner role
-        const { world } = this.home;
         const invited = this.#member(member).user;
         const spaceId = present(this.#spaces.get(name), `a created space ${name}`);
-        const session = await this.home.device.session(this.login);
+        const session = await (await this.computer(HOME)).device.session(this.login);
         const invitation = await session.client(objectPackage).invitation.create({
-            scope: world.owner.account,
-            object: space.reference(world.owner.account, spaceId),
+            scope: this.owner.account,
+            object: space.reference(this.owner.account, spaceId),
             relationship: {
                 role: Role.OWNER,
                 subject: principal.user.reference(Scope.universe.id, invited),
@@ -1038,10 +1139,11 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
     /** Accept a member's latest invitation as them. */
     async #accept(member: string): Promise<void> {
         // accept as the member through their session
-        const { world } = this.home;
-        const session = await this.home.device.session(this.#member(member).login);
+        const session = await (
+            await this.computer(HOME)
+        ).device.session(this.#member(member).login);
         await session.client(objectPackage).invitation.accept({
-            scope: world.owner.account,
+            scope: this.owner.account,
             id: present(this.#invitations.get(member), `member ${member}'s invitation`),
         });
     }
@@ -1055,19 +1157,20 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
         readonly place: (scope: string) => Promise<SessionHost>;
     }> {
         // place spaces through the home's directory as it runs now, at its public origin
-        const proven = await this.home.device.signedIn(loginId);
+        const proven = await (await this.computer(HOME)).device.signedIn(loginId);
         const place = async (scope: string): Promise<SessionHost> => {
-            const located = await this.home.device.locate(schema.identifier("space").parse(scope));
-            const { url } = await this.home.machine.directory.locate(
-                located.placement.space,
-                this.clock.now(),
-            );
+            const located = await (
+                await this.computer(HOME)
+            ).device.locate(schema.identifier("space").parse(scope));
+            const { url } = await (
+                await this.computer(HOME)
+            ).machine.directory.locate(located.placement.space, this.simulation.clock.now());
 
             return PlacementEndpoint.host({ ...located, url });
         };
 
         // prove the person's sign-in to the home's machine, over the device's own network
-        const home = new URL(this.home.machine.origin).origin;
+        const home = new URL((await this.computer(HOME)).machine.origin).origin;
         const send = async (request: Request) => {
             const headers = new Headers(request.headers);
             if (new URL(request.url).origin === home) {

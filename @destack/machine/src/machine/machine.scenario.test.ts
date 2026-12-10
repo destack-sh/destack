@@ -7,10 +7,11 @@ import accountPackage from "@destack/account/package";
 import { ObjectCollection } from "@destack/object/client";
 import { expect, test } from "@destack/test";
 import { TestComputer } from "../computer/test/index.ts";
+import { TestWorld } from "../test/world.ts";
 
 test("keep the origin on rename", async () => {
     // serve a computer routing its names through the region's relay
-    const world = await TestComputer.world();
+    const world = await TestWorld.open();
     const relay = await TestComputer.relay(world);
     const { computer } = await TestComputer.serve(world, world.owner.account, "work", {
         relay: { kind: "url", url: relay.url },
@@ -63,7 +64,7 @@ test("keep the origin on rename", async () => {
 
 test("serve spaces while the relay is closed", async () => {
     // serve a space on a computer whose relay never opens
-    const world = await TestComputer.world();
+    const world = await TestWorld.open();
     const { computer, space } = await TestComputer.serve(world, world.owner.account, "work", {
         relay: { kind: "region" },
     });

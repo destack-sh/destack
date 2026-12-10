@@ -12,6 +12,8 @@ import { OWNER_EMAIL, TestComputer } from "../test/index.ts";
 import machinePackage from "../../package.ts";
 import { signIn } from "./object/index.ts";
 import { PEOPLE_PATH } from "./credential.ts";
+import { HOME, TestWorld } from "../../test/world.ts";
+import * as scenarios from "../../scenario/home.ts";
 
 /** A space no account holds. */
 const NOWHERE_SPACE = schema
@@ -103,8 +105,10 @@ test("act as the chosen login", async () => {
 
 test("read the owner's home through the device", async () => {
     // connect to the stack package of the owner's home at its machine
-    const { home, login } = await TestComputer.home();
-    const { device, world } = home;
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const { login } = world;
+    const { device } = home;
     const session = await device.session(login);
     const stack = session.connection(installationPackage, world.owner.home, async () =>
         device.host({ space: world.owner.home }),

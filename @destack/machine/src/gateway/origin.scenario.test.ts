@@ -70,6 +70,8 @@ import { LINK_COOKIE, SESSION_COOKIE } from "./origin.ts";
 import { OWNER_EMAIL, TestComputer } from "../computer/test/index.ts";
 import { TestViewBuild } from "./test/view.ts";
 import { argument, plural, t } from "@destack/locale";
+import { HOME, TestWorld } from "../test/world.ts";
+import * as scenarios from "../scenario/home.ts";
 
 /** The address of a second person signing in on the owner's computer. */
 const MEMBER_EMAIL = "member@example.test";
@@ -543,7 +545,9 @@ interface Served {
 
 /** Serve the owner's home on its cloud computer, with the organization publishing the packages. */
 async function openHome(): Promise<Served> {
-    const { home, login } = await TestComputer.home();
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const { login } = world;
     const { owner } = home.world;
     const address = `@${owner.handle}`;
 

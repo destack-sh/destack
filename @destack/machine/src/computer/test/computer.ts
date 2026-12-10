@@ -1,6 +1,5 @@
 import { TelemetryScope } from "@destack/telemetry";
 import { testHost } from "@destack/test/host";
-import { NpmMirror } from "./npm.ts";
 import { bucket, installation, Instance } from "@destack/installation/object";
 import * as stackObject from "@destack/installation/object";
 import { InstallationFollow } from "@destack/installation/client";
@@ -19,7 +18,7 @@ import {
     FileSystemError,
     type ServerSocket,
 } from "@destack/environment";
-import { type CapturedRecord, TestTelemetry } from "@destack/telemetry/test";
+import type { CapturedRecord } from "@destack/telemetry/test";
 import { Refusal } from "../../test/refusal.ts";
 import { basename, dirname, join } from "node:path";
 import { Account, type RegionCode } from "@destack/account/object";
@@ -27,10 +26,9 @@ import { principal, type StepUp } from "@destack/access";
 import { eq, Table } from "@destack/db";
 import { PackageVersion } from "@destack/package";
 import type { Login } from "@destack/account/native";
-import { freshHandle, type TestPerson } from "@destack/account/test";
+import { freshHandle } from "@destack/account/test";
 import type { DatabaseConnection } from "@destack/db/database";
-import { TestDatabase } from "@destack/db/test";
-import { Simulation, SimulatedClock } from "@destack/environment/simulation";
+import { SimulatedClock } from "@destack/environment/simulation";
 import { MemoryKeychain } from "@destack/identity";
 import { ObjectCollection } from "@destack/object/client";
 import { type Digest, Identifier, nth, present } from "@destack/schema";
@@ -40,13 +38,9 @@ import { type BuildReader, BuildManifest } from "@destack/package/manifest";
 import installationPackage from "@destack/installation/package";
 import { Scope } from "@destack/sync";
 import { inject, onTestFinished } from "@destack/test";
-import { Driver } from "@destack/test/scenario";
 import { TestComputerImage } from "./image.ts";
-import type { Scenario } from "@destack/scenario";
-import * as scenarios from "../../scenario/home.ts";
-import { HOME, MachineDriver, MachineWorldRecord } from "../../test/driver.ts";
-import { Universe } from "@destack/universe";
-import { TEST_UNIVERSE, TestUniverse, UniverseWorld } from "@destack/universe/test";
+import { TestWorld } from "../../test/world.ts";
+import { TEST_UNIVERSE } from "@destack/universe/test";
 import { TUNNEL_PATH } from "@destack/tunnel";
 import type { MachineEnrollment } from "../device/object/index.ts";
 import machinePackage from "../../package.ts";
@@ -74,12 +68,6 @@ const BROWSER_NODE = "browser";
 /** The node of the computers' state directories, over the host's files. */
 export const FILES_NODE = "files";
 
-/** The name the universe's keys take in a world's images. */
-const UNIVERSE_MOUNT = "universe";
-
-/** The name the universe's database takes in a world's images. */
-const UNIVERSE_DATABASE_MOUNT = "database/universe";
-
 /** The port HTTPS origins answer at, which the universe's origin leaves implicit. */
 const HTTPS_PORT = 443;
 
@@ -106,31 +94,6 @@ type Defer = (cleanup: () => Promise<void> | void) => void;
 
 /** The organization publishing the tests' packages, which the home's world creates. */
 const PUBLISHER = { handle: "example", name: "Example" } as const;
-
-/** What the owner's home starts with beside the cloud computer's options. */
-export interface TestHomeOptions extends Omit<
-    TestComputerOptions,
-    "region" | "directory" | "keychains"
-> {
-    /** The scenario whose world the home starts in, `home` by default. */
-    readonly from?: Scenario;
-    /** The world the home is built in, the scenario's by default. */
-    readonly world?: TestWorld;
-}
-
-/** A test universe on a simulation's network, with what its computers ship and its owner. */
-export interface TestWorld {
-    /** The simulation whose clock and network every node runs on. */
-    readonly simulation: Simulation;
-    /** The universe, answering at its origin on the simulated network. */
-    readonly universe: TestUniverse;
-    /** What the computers ship. */
-    readonly distribution: TestDistribution;
-    /** The owner, signed up at the universe. */
-    readonly owner: TestPerson;
-    /** The exceptions the world's nodes captured, which a test takes or fails on. */
-    readonly telemetry: TestTelemetry;
-}
 
 /** What a test computer runs with beside its world. */
 export interface TestComputerOptions {
@@ -244,85 +207,6 @@ export class TestComputer implements AsyncDisposable {
         return `${prefix}-${id.slice(-NAME_SUFFIX_LENGTH)}`;
     }
 
-    /** Start the universe in a world, by default the universe scenario's. */
-    static async world(
-        options: {
-            /** The world to start the universe in, the universe scenario's by default. */
-            readonly simulation?: Simulation;
-        } = {},
-        defer: Defer = onTestFinished,
-    ): Promise<TestWorld> {
-        // open the universe's database, a copy of the image's when restored
-        const simulation =
-            options.simulation ?? (await Driver.world(scenarios.universe, MachineDriver));
-        const storage = await TestDatabase.open(Universe.database, {
-            simulation,
-            mount: UNIVERSE_DATABASE_MOUNT,
-            environment: simulation.environment(FILES_NODE),
-        });
-        defer(() => storage.close());
-
-        // start the universe over it, with the image's keys when restored
-        const distribution = await TestDistribution.open(simulation.environment(FILES_NODE));
-        const restored = simulation.restored(UNIVERSE_MOUNT);
-        const world = await TestComputer.#start(
-            distribution,
-            simulation,
-            {
-                storage,
-                ...(restored === undefined ? {} : { world: UniverseWorld.parse(restored) }),
-            },
-            defer,
-        );
-
-        // write the universe's keys into the world's images
-        simulation.mount(UNIVERSE_MOUNT, async () => await world.universe.world());
-
-        return world;
-    }
-
-    /** Start the universe on a simulation, over a restored database and keys when given. */
-    static async #start(
-        distribution: TestDistribution,
-        simulation: Simulation,
-        restored: {
-            readonly storage?: TestDatabase;
-            readonly world?: UniverseWorld;
-        },
-        defer: Defer,
-    ): Promise<TestWorld> {
-        // refuse untaken exceptions
-        defer(() => distribution[Symbol.asyncDispose]());
-        const telemetry = TestTelemetry.of(simulation.telemetry);
-        defer(() => telemetry[Symbol.dispose]());
-
-        // answer as the public npm registry from the host's Bun cache, which host processes install from
-        const host = testHost();
-        const mirror = new NpmMirror(NpmMirror.cache(host.process.variables), host).serve(
-            simulation,
-        );
-        defer(() => mirror[Symbol.dispose]());
-
-        // start the universe on the simulation, answering at its origin on the network
-        const universe = await TestUniverse.open({
-            simulation,
-            distribution: distribution.distribution,
-            layer: distribution.layer,
-            home: distribution.home,
-            ...(restored.storage === undefined ? {} : { storage: restored.storage }),
-            ...(restored.world === undefined ? {} : { world: restored.world }),
-        });
-        defer(() => universe[Symbol.asyncDispose]());
-
-        // sign the owner up, or take the one the world signed in
-        const owner =
-            restored.world === undefined
-                ? await universe.signIn(OWNER_EMAIL)
-                : universe.person(OWNER_EMAIL);
-
-        return { simulation, universe, distribution, owner, telemetry };
-    }
-
     /** Start the region's managed machine, which hosts the region's relay. */
     static async relay(world: TestWorld, defer: Defer = onTestFinished): Promise<TestRegionRelay> {
         // host the relay on the region's managed machine, as its Worker does
@@ -351,7 +235,7 @@ export class TestComputer implements AsyncDisposable {
         defer: Defer = onTestFinished,
     ): Promise<TestComputer> {
         // start the world unless given
-        const world = options.world ?? (await TestComputer.world({}, defer));
+        const world = options.world ?? (await TestWorld.open(undefined, {}, defer));
         const { simulation, universe, distribution } = world;
 
         // store the state in the given directory or a fresh one
@@ -541,51 +425,42 @@ export class TestComputer implements AsyncDisposable {
         return started;
     }
 
-    /** Start the region's cloud computer serving the owner's home, from a scenario's world. */
+    /** Build the owner's home in a world: its cloud computer, the publisher and the forge. */
     static async home(
-        options: TestHomeOptions = {},
+        world: TestWorld,
+        started: Omit<TestComputerOptions, "region" | "directory" | "keychains">,
         defer: Defer = onTestFinished,
     ): Promise<{
         readonly home: TestComputer;
-        readonly login: Identifier<"login">;
+        readonly login: Login["row"];
         readonly publisher: Identifier<"account">;
     }> {
-        // build the home in a given world, in a fresh state directory
-        const { from = scenarios.home, world: given, ...started } = options;
-        if (given !== undefined) {
-            const { files } = given.simulation.environment(FILES_NODE);
-            const state = await TestComputer.#directory(files, defer);
-            const built = await TestComputer.#build(given, state, started, defer);
-
-            return {
-                home: built.home,
-                login: built.login.id,
-                publisher: built.publisher,
-            };
-        }
-
-        // restore the world the scenario ends in, built once per run
-        const simulation = await Driver.world(from, MachineDriver);
-        const world = await TestComputer.world({ simulation }, defer);
-
-        // start the home from its image, and wait for it
-        const record = present(MachineWorldRecord.read(simulation), "the home world's record");
-        const computer = await TestComputer.restore(
-            world,
-            present(record.computers[HOME], "the home computer's image"),
-            { ...started, node: HOME, region: REGION },
+        // serve the owner's home on the cloud computer in a fresh state directory, the owner signed in on its device
+        const { simulation, owner } = world;
+        const state = await TestComputer.#directory(
+            simulation.environment(FILES_NODE).files,
             defer,
         );
-        await computer.ready(world.owner.home);
+        const computer = await TestComputer.open(
+            { ...started, world, region: REGION, directory: state },
+            defer,
+        );
+        const login = await computer.signIn(OWNER_EMAIL);
+        await computer.ready(owner.home);
 
-        // read the owner's login and the publisher the scenario recorded
-        const served = present(record.served, "the scenario's served home");
+        // serve the region's home and the publisher's, their stacks applied
+        await computer.ready(Account.home(owner.account));
+        const publisher = await owner.organize(PUBLISHER.handle, PUBLISHER.name);
+        await computer.ready(Account.home(publisher));
 
-        return {
-            home: computer,
-            login: served.login,
-            publisher: served.publisher,
-        };
+        // install the forge in the platform's home as its operator, as the platform's seed does
+        const platform = await world.universe.platformHome();
+        await computer.ready(platform);
+        await simulation.wait(
+            TestDistribution.forge(platform, await world.universe.operator(), computer.machine),
+        );
+
+        return { home: computer, login, publisher };
     }
 
     /** Start a computer from an image. */
@@ -633,41 +508,6 @@ export class TestComputer implements AsyncDisposable {
         );
 
         return { directory: state, keychains: this.secrets() };
-    }
-
-    /** Build the owner's home in a world: its computer, the publisher and the forge. */
-    static async #build(
-        world: TestWorld,
-        state: string,
-        started: Omit<TestComputerOptions, "region" | "directory" | "keychains">,
-        defer: Defer,
-    ): Promise<{
-        readonly home: TestComputer;
-        readonly login: Login["row"];
-        readonly publisher: Identifier<"account">;
-    }> {
-        // serve the owner's home on the cloud computer, the owner signed in on its device
-        const { simulation, owner } = world;
-        const computer = await TestComputer.open(
-            { ...started, world, region: REGION, directory: state },
-            defer,
-        );
-        const login = await computer.signIn(OWNER_EMAIL);
-        await computer.ready(owner.home);
-
-        // serve the region's home and the publisher's, their stacks applied
-        await computer.ready(Account.home(owner.account));
-        const publisher = await owner.organize(PUBLISHER.handle, PUBLISHER.name);
-        await computer.ready(Account.home(publisher));
-
-        // install the forge in the platform's home as its operator, as the platform's seed does
-        const platform = await world.universe.platformHome();
-        await computer.ready(platform);
-        await simulation.wait(
-            TestDistribution.forge(platform, await world.universe.operator(), computer.machine),
-        );
-
-        return { home: computer, login, publisher };
     }
 
     /** Read the secrets of the computer's keychains by service, as a restart starts with them. */
