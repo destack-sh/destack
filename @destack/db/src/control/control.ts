@@ -416,6 +416,8 @@ export class ControlLoop {
     readonly #positionInterval: number;
     /** The sets whose continued jobs owed nothing when the loop was stopped. */
     #settledAtStop: readonly ControllerSet[] = [];
+    /** Why the idle loop last left positions unwritten, logged once per change. */
+    #deferred = "";
 
     /** Create the loop. */
     constructor(
@@ -2053,6 +2055,9 @@ export class ControlLoop {
                 else {
                     await this.#schedule(this.#busy ?? earliest([next, skipped]));
 
+                    // log why positions stay unwritten, once per change of the reasons
+                    this.#logDeferred(skipped);
+
                     // write what the cursors deferred and the position once nothing runs
                     if (this.#unsettled.size === 0 && skipped === undefined) {
                         await this.#settleCursors();
@@ -2144,6 +2149,48 @@ export class ControlLoop {
             if (ControlLoop.#isCursor(definition)) {
                 await definition.settle?.();
             }
+        }
+    }
+
+    /** Log why the idle loop leaves some sets' positions behind the follow, once per change. */
+    #logDeferred(skipped: number | undefined): void {
+        // list each set behind the follow with the jobs that owe it a pass
+        const behind = [...this.#sets.keys()].filter(
+            (set) =>
+                set.position !== undefined &&
+                this.#continuedOf(set).length > 0 &&
+                this.#followed !== this.#checkpointed.get(set.position),
+        );
+        const owing = behind.flatMap((set) =>
+            this.#continuedOf(set).flatMap((job) => {
+                const owed = [
+                    ...(job.status === "active" ? [] : [job.status]),
+                    ...(job.due.size === 0 ? [] : ["due"]),
+                    ...(job.running.size === 0 ? [] : ["running"]),
+                    ...(job.failures.size === 0 ? [] : ["failures"]),
+                    ...(job.waiting.size === 0 ? [] : ["waiting"]),
+                ];
+
+                return owed.length === 0 ? [] : [`${job.name} ${owed.join(" ")}`];
+            }),
+        );
+
+        // add the loop's own conditions
+        const loop = [
+            ...(this.#unsettled.size === 0 ? [] : ["unsettled"]),
+            ...(skipped === undefined ? [] : ["skipped"]),
+            ...(this.#isListed ? [] : ["unlisted"]),
+            ...(this.#isListening ? [] : ["unlistening"]),
+        ];
+        const reasons = behind.length === 0 ? [] : [...loop, ...owing];
+        const deferred = reasons.join(", ");
+        if (deferred !== this.#deferred) {
+            this.#deferred = deferred;
+            this.#instruments.log.info("destack.controller.positions.deferred", {
+                "db.namespace": this.database.state.name,
+                "destack.controller.sets": behind.map((set) => set.position ?? ""),
+                "destack.controller.reasons": reasons,
+            });
         }
     }
 
