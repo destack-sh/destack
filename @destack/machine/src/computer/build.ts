@@ -9,6 +9,7 @@ import {
     Linker,
     outputsOf,
     Workspace,
+    type WorkspaceMemberOptions,
     type WorkspacePackage,
     WorkspaceRegistry,
 } from "@destack/build";
@@ -97,10 +98,10 @@ export class Builder {
 
         // compile the outputs with a warm compiler, stamping the package at the build's version
         const { name } = workspacePackage.root;
-        const stamping =
+        const stamping: WorkspaceMemberOptions =
             input.version === null
-                ? { isUnreleased: true }
-                : { versions: { [name]: input.version }, isUnreleased: false };
+                ? { mode: "development" }
+                : { versions: { [name]: input.version }, mode: "release" };
         const compiled = await workspacePackage.build({
             outputs: outputsOf(workspacePackage.root.packageJson, outputs),
             ...stamping,
@@ -124,7 +125,7 @@ export class Builder {
 
     /** Serve a package directory live from its compiler, as unreleased code. */
     async serve(directory: string): Promise<DevelopmentServer> {
-        return await (await this.#package(directory)).serve({ isUnreleased: true });
+        return await (await this.#package(directory)).serve({ mode: "development" });
     }
 
     /** Compile every output of a package directory as unreleased code. */
@@ -132,7 +133,7 @@ export class Builder {
         const workspacePackage = await this.#package(directory);
         await workspacePackage.build({
             outputs: outputsOf(workspacePackage.root.packageJson),
-            isUnreleased: true,
+            mode: "development",
             signal,
         });
     }

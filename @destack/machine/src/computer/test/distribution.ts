@@ -729,7 +729,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         // build an image of each member at its version
         const opened = await workspace.package(directory);
         const versions = { ...bundled, [opened.root.name]: version };
-        const imaged = await opened.images({ versions });
+        const imaged = await opened.images({ versions, mode: "release" });
         const members = new Map([...imaged].map(([name, { image }]) => [name, image] as const));
 
         return { image: found(members, opened.root.name), members };
