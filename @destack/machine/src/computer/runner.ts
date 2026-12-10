@@ -114,7 +114,7 @@ export class Runner {
     }
 
     /** Build a controller per workflow running its open placed steps in a store, two at once. */
-    controllers(store: Pick<ObjectStore, "authorizer" | "database">): Controller[] {
+    controllers(store: Pick<ObjectStore, "authorizer" | "database" | "waitAccess">): Controller[] {
         return this.workflows.map((workflow) => ({
             name: `destack.runner.${workflow.name}`,
             table: workflow.step.table,
@@ -132,7 +132,7 @@ export class Runner {
         workflow: RunnerFunction["workflow"],
         rows: readonly Select<Workflow["step"]["table"]>[],
         reconciliation: Reconciliation,
-        store: Pick<ObjectStore, "authorizer" | "database">,
+        store: Pick<ObjectStore, "authorizer" | "database" | "waitAccess">,
     ): Promise<void> {
         // take the reconciled step
         const [row] = rows;

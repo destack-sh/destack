@@ -814,7 +814,7 @@ export class Machine {
     async consent(
         subject: Subject,
         spaceId: Identifier<"space">,
-        store: Pick<ObjectStore, "authorizer" | "database">,
+        store: Pick<ObjectStore, "authorizer" | "database" | "waitAccess">,
         signal: AbortSignal,
     ): Promise<void> {
         // wait until the machine is up
@@ -828,14 +828,19 @@ export class Machine {
             return;
         }
 
-        // refuse a subject who does not operate this machine
+        // wait for the access replicas of the machine's chain
         const { accountId } = await this.enrolled("running work");
         const { machine } = accountObject;
+        const target = machine.reference(accountId, this.id);
+        const scope = store.authorizer.chain.governingScope(target);
+        await store.waitAccess(scope, subject, signal);
+
+        // refuse a subject who does not operate this machine
         const isOperator = await store.authorizer.permits(
             store.database.snapshot(),
             subject,
             machine.permission("operate"),
-            machine.reference(accountId, this.id),
+            target,
             this.clock.now(),
         );
         if (!isOperator) {
