@@ -7,7 +7,8 @@ import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { OpenPath, ViewAddress } from "../declare/address.ts";
 import type { ViewContext } from "../declare/context.ts";
-import { ViewMount, ViewMountContext } from "../page/context.ts";
+import { ViewMount } from "../page/context.ts";
+import { MountRoot } from "../page/mount.ts";
 import { changed, render } from "../test/dom.ts";
 import { FrameElement } from "./element.tsx";
 import { Frame } from "./frame.ts";
@@ -77,9 +78,9 @@ function frameBoard(
     // frame the board under the page's mount
     const frame = new Frame({ open: () => {}, run: () => {}, blur: () => {} });
     const { container } = render(() => (
-        <ViewMountContext value={() => mount}>
+        <MountRoot mount={mount}>
             <FrameElement address={BOARD} category="main" title="Tasks" frame={frame} />
-        </ViewMountContext>
+        </MountRoot>
     ));
 
     return { container, calls };

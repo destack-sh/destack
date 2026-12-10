@@ -134,9 +134,14 @@ export function MountRoot(properties: {
                 value: new ObjectLookup(mount),
                 get children() {
                     return createComponent(StatusContext, {
-                        value: new StatusRegistry(),
+                        value: statuses,
                         get children() {
-                            return content();
+                            return createComponent(FrameContext, {
+                                value: new FrameRegistry(actions),
+                                get children() {
+                                    return content();
+                                },
+                            });
                         },
                     });
                 },

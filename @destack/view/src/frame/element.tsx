@@ -14,7 +14,7 @@ import { useLocale } from "../page/locale.ts";
 import { useContext } from "../solid/context.ts";
 import { Show } from "../solid/flow.ts";
 import { createEffect, createSignal, onCleanup, untrack } from "../solid/reactive.ts";
-import type { Frame } from "./frame.ts";
+import { type Frame, useFrames } from "./frame.ts";
 
 /** A page origin's answer to an open call: the view's address at its origin, with its launch. */
 const Opened = schema.object({ location: schema.url() });
@@ -54,9 +54,10 @@ export function FrameElement(properties: {
     /** Styles beside the frame's own. */
     readonly xstyle?: style.Styles;
 }): JSX.Element {
-    // read the framed view's events until the frame goes
+    // read the framed view's events, and show the frame among the view's, until the frame goes
     const closing = new AbortController();
     onCleanup(() => closing.abort());
+    useFrames()().adopt(properties.frame, closing.signal);
 
     // open the address, keeping where its view is or how the page's origin refused it,
     //  each launch ending the one before it
@@ -154,6 +155,9 @@ export function MountElement(properties: {
     const closing = new AbortController();
     onCleanup(() => closing.abort());
     const { signal } = closing;
+
+    // show the frame among the view's until it goes
+    useFrames()().adopt(properties.frame, signal);
 
     // open the view
     const open = async (element: HTMLElement) => {

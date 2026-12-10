@@ -1,6 +1,9 @@
 import type { DeclarationReference } from "@destack/package/declare";
 import type { ObjectReference } from "@destack/sync";
-import { type Accessor, createSignal } from "../solid/reactive.ts";
+import { type JsonObject, present } from "@destack/schema";
+import { createContext, useContext } from "../solid/context.ts";
+import { type Accessor, createEffect, createSignal } from "../solid/reactive.ts";
+import type { ActionRegistry } from "../page/action.ts";
 import { StatusRegistry, type StatusItem } from "../status/status.ts";
 import type { Keybinding } from "@destack/object";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
@@ -216,4 +219,52 @@ export class Frame {
                 .catch(reportError);
         }
     }
+}
+
+/** The frames a view shows its apps in, while each is on the page. */
+export class FrameRegistry {
+    /** The frames, in the order they came. */
+    readonly frames: Accessor<readonly Frame[]>;
+    /** Change the frames from the last ones written. */
+    readonly #change: (change: (frames: readonly Frame[]) => readonly Frame[]) => void;
+
+    /** The view's actions, whose keybindings each frame runs in the view after its own. */
+    readonly #actions: ActionRegistry;
+
+    /** Create a registry without frames, forwarding the keybindings of the view's actions. */
+    constructor(actions: ActionRegistry) {
+        // start without frames, with the view's actions
+        const [frames, setFrames] = createSignal<readonly Frame[]>([], { ownedWrite: true });
+        this.frames = frames;
+        this.#change = (change) => void setFrames(change);
+        this.#actions = actions;
+    }
+
+    /** Add a frame until the signal aborts, forwarding it the view's keybindings meanwhile. */
+    adopt(frame: Frame, signal: AbortSignal): void {
+        // forward the keybindings as they change
+        const actions = this.#actions;
+        createEffect(
+            () => actions.actions(null).flatMap((action) => actions.keybindings(action)),
+            (keybindings) => frame.forward(keybindings),
+        );
+
+        // list the frame until it goes
+        this.#change((frames) => [...frames, frame]);
+        signal.addEventListener(
+            "abort",
+            () => this.#change((frames) => frames.filter((each) => each !== frame)),
+            { once: true },
+        );
+    }
+}
+
+/** The frames of the nearest mounted view, null outside one. */
+export const FrameContext = createContext<FrameRegistry | null>(null);
+
+/** Follow the frames of the nearest mounted view, failing once read outside one. */
+export function useFrames(): Accessor<FrameRegistry> {
+    const frames = useContext(FrameContext);
+
+    return () => present(frames, "the frames of a mounted view");
 }
