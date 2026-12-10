@@ -174,7 +174,7 @@ import connectionPackage from "@destack/connection/client";
 import type { ConnectionLease } from "@destack/connection/object";
 import { BUILD_COMPILE } from "../installation/compile.ts";
 import { PartitionRemote } from "./remote.ts";
-import { BUNDLE_RUNTIMES } from "@destack/build/bundle";
+import { BuildBundle } from "@destack/build/bundle";
 import { BuildStore } from "@destack/build/store";
 import type { Volume } from "./storage.ts";
 import { PackageError } from "@destack/package/error";
@@ -993,13 +993,13 @@ export class Space {
 
     /** Report whether the machine keeps an image with every bundle below it. */
     async #isKept(image: Digest): Promise<boolean> {
-        // take a pulled image whose bundles lack nothing below them
-        const { builds } = this.machine;
+        // take a pulled image whose bundles for the machine's targets lack nothing
+        const { builds, targets } = this.machine;
         if (!(await this.isPulled(image))) {
             return false;
         }
         const lacking = await Promise.all(
-            BUNDLE_RUNTIMES.map(async (runtime) =>
+            BuildBundle.runtimes(targets).map(async (runtime) =>
                 (await builds.bundle(image, runtime)).missing(builds),
             ),
         );
@@ -1849,10 +1849,12 @@ export class Space {
                 views,
             };
         }
-        // run another package's hooks in its isolate, after reading its bundles as a check that fails the start
+        // read another package's bundles for the machine's targets, then run its hooks in its isolate
         else {
             await Promise.all(
-                BUNDLE_RUNTIMES.map((runtime) => this.machine.bundle(image, runtime)),
+                BuildBundle.runtimes(this.machine.targets).map((runtime) =>
+                    this.machine.bundle(image, runtime),
+                ),
             );
             const caller = this.#callerOnce(row, { resources: {} }, bindings);
             const context = await this.#context(

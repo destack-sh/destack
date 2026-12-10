@@ -5,7 +5,13 @@ import type { Environment } from "@destack/environment";
 import { fileURLToPath } from "node:url";
 import type { Home } from "@destack/account/object";
 import type { ReleaseRegistry } from "@destack/universe";
-import { CompilerPool, Linker, type LocalBuildStore, Workspace } from "@destack/build";
+import {
+    BUNDLE_RUNTIMES,
+    CompilerPool,
+    Linker,
+    type LocalBuildStore,
+    Workspace,
+} from "@destack/build";
 import { Toolchain } from "@destack/check/toolchain";
 import { TestRun } from "@destack/db/test";
 import { join } from "node:path";
@@ -682,9 +688,11 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const step = <Result>(name: string, work: () => Promise<Result>) =>
             span(`destack.test.distribution.${name}`, {}, work, { level: "info" });
 
-        // bundle the platform, then each app
+        // bundle the platform, then each app, for every runtime as a release
         const bundles = await step("link", async () =>
-            (await new Linker(store).layer(releases)).map((bundle) => bundle.digest),
+            (await new Linker(store).layer(releases, BUNDLE_RUNTIMES)).map(
+                (bundle) => bundle.digest,
+            ),
         );
 
         // pack each release's npm tarball

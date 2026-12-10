@@ -1,12 +1,8 @@
 import { Health } from "@destack/object/server";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { TokenVerifier, Bearer } from "@destack/access/token";
-import {
-    CLOUD_RUNTIMES,
-    CloudflareMachine,
-    CONNECTING_IP_HEADER,
-    type MachineBindings,
-} from "./machine.ts";
+import { CloudflareMachine, CONNECTING_IP_HEADER, type MachineBindings } from "./machine.ts";
+import { CLOUD_RUNTIMES } from "@destack/package/runtime";
 import { DistributionManifest, WorkloadPath } from "@destack/package";
 import { WorkerdDistribution } from "@destack/package/workerd";
 import { traceSampling } from "@destack/installation/setting";

@@ -43,9 +43,6 @@ import { MachineError } from "../error/index.ts";
 import type { MachineEnrollment } from "../computer/device/object/index.ts";
 import { DRAIN_TIMEOUT_MILLISECONDS, Machine } from "../machine/index.ts";
 
-/** The runtimes a Cloudflare machine serves: its instances' workerd and its views' browser. */
-export const CLOUD_RUNTIMES = ["workerd", "browser"] as const;
-
 /** The header Cloudflare writes a public request's client address into, which marks it public. */
 export const CONNECTING_IP_HEADER = "cf-connecting-ip";
 
