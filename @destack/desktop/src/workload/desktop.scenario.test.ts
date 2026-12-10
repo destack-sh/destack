@@ -8,6 +8,8 @@ import { openShell } from "../test/index.ts";
 import { Desktop } from "./desktop.ts";
 import { DESKTOP_OBJECTS } from "../object/index.ts";
 import type { Command } from "../shell/index.ts";
+import { HOME, TestWorld } from "@destack/machine/test";
+import * as scenarios from "@destack/machine/scenario";
 
 /** The tray's tooltip while the laptop serves the owner's two spaces. */
 const SERVING = "Destack: ⁨Serving 2 spaces⁩";
@@ -31,9 +33,8 @@ function isAction(action: Command["action"]): (command: Command) => boolean {
 
 test("follow sign-in and sign-out", async () => {
     // run the owner's home in the cloud, and their laptop with the desktop's objects through the relay
-    const { home } = await TestComputer.home();
-    const { world } = home;
-    const relay = home.relay();
+    const world = await TestWorld.open(scenarios.home);
+    const relay = (await world.computer(HOME)).relay();
     const laptop = await TestComputer.open({
         world,
         relay: { kind: "url", url: relay.url },

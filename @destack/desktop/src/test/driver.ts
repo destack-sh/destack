@@ -1,6 +1,5 @@
+import type { Simulation } from "@destack/environment/simulation";
 import { TestComputer } from "@destack/machine/computer/test";
-import type { Clock } from "@destack/environment";
-import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import type { Scenario, SetStep } from "@destack/scenario";
 import { type JsonValue, schema } from "@destack/schema";
 import type { Driver } from "@destack/test/scenario";
@@ -11,6 +10,8 @@ import type { DesktopObservation, DesktopStep } from "../scenario/interaction.ts
 import { desktopInteraction } from "../scenario/interaction.ts";
 import { Desktop } from "../workload/desktop.ts";
 import { openShell } from "./shell.ts";
+import { HOME, TestWorld } from "@destack/machine/test";
+import * as scenarios from "@destack/machine/scenario";
 
 /** A command the desktop sends its shell, as far as the driver reads it. */
 const Command = schema.looseObject({ action: schema.string() });
@@ -64,29 +65,24 @@ export class DesktopDriver implements Driver<DesktopStep, DesktopObservation> {
         this.#laptop = laptop;
     }
 
-    /** The world's clock. */
-    get clock(): Clock {
-        return this.#laptop.clock;
-    }
-
-    /** The telemetry the world records. */
-    get telemetry(): SimulatedTelemetry {
-        return this.#laptop.world.simulation.telemetry;
-    }
-
     // TODO #Architecture: start in the given world once fixture worlds are scenarios, which images then cover
     /** Open the owner's home in the cloud and a laptop with the desktop's objects. */
     static async start(_scenario: Scenario): Promise<DesktopDriver> {
         // run the home in the cloud, and the laptop through the relay
-        const { home } = await TestComputer.home();
-        const relay = home.relay();
+        const world = await TestWorld.open(scenarios.home);
+        const relay = (await world.computer(HOME)).relay();
         const laptop = await TestComputer.open({
-            world: home.world,
+            world,
             relay: { kind: "url", url: relay.url },
             localObjects: DESKTOP_OBJECTS,
         });
 
         return new DesktopDriver(laptop);
+    }
+
+    /** The simulation the world runs on. */
+    get simulation(): Simulation {
+        return this.#laptop.world.simulation;
     }
 
     /** Start the desktop until it opens a window or the browser, or quit it until it ends. */
