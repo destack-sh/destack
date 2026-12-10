@@ -24,14 +24,22 @@ const LockedWorkspace = schema
 /** A workspace member as the lockfile records it. */
 export type LockedWorkspace = schema.Infer<typeof LockedWorkspace>;
 
-/** A resolved package: its release, its tarball location, its metadata and its integrity. */
-const LockedPackage = schema.tuple([
+/** A registry release: its release, its tarball location, its metadata and its integrity. */
+const LockedRelease = schema.tuple([
     schema.string(),
-    schema.string().exactOptional(),
-    schema.json().exactOptional(),
-    schema.string().exactOptional(),
+    schema.string(),
+    schema.json(),
+    schema.string(),
 ]);
-/** A resolved package: its release, its tarball location, its metadata and its integrity. */
+/** A registry release: its release, its tarball location, its metadata and its integrity. */
+export type LockedRelease = schema.Infer<typeof LockedRelease>;
+
+/** A resolved package: a registry release, or a workspace or linked one by its release alone. */
+const LockedPackage = schema.union([
+    LockedRelease,
+    schema.tuple([schema.string(), schema.json().exactOptional()]),
+]);
+/** A resolved package: a registry release, or a workspace or linked one. */
 export type LockedPackage = schema.Infer<typeof LockedPackage>;
 
 /** The fields of a lockfile that workspaces and builds read. */
@@ -80,6 +88,16 @@ export class BunLockfile {
         const text = await files.readTextFile(join(root, LOCKFILE));
 
         return new BunLockfile(root, LockfileText.parse(JSON.parse(dropTrailingCommas(text))));
+    }
+
+    /** List the registry releases, by their key in the dependency tree. */
+    releases(): (readonly [string, LockedRelease])[] {
+        return Object.entries(this.packages).flatMap(([key, entry]) => {
+            // take the entries of a registry release, leaving workspace and linked packages
+            const release = LockedRelease.safeParse(entry);
+
+            return release.success ? [[key, release.data] as const] : [];
+        });
     }
 
     /** Remove some scopes' registry packages from the lockfile, so installs resolve them again. */
