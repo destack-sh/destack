@@ -8,7 +8,7 @@ import type { Query } from "../query/query.ts";
 import { first, note, open, replicate, tag, START } from "../test/fixture.ts";
 import type { Call, Mutation } from "../call/index.ts";
 import { Prediction } from "./prediction.ts";
-import { mutation, predictionTables } from "./table.ts";
+import { mutation, predictionTables, type Refusal } from "./table.ts";
 import { schema, found, zip } from "@destack/schema";
 import { testSimulation } from "@destack/test/world";
 
@@ -186,8 +186,17 @@ test("rebase predicted mutations", async () => {
     ]);
     expect(await outcomes()).toEqual(["settled", "rejected", "settled"]);
 
-    // forget the rejection once read
-    await prediction.forget(client, "tab-1", IDS[1]);
+    // list the refusal with its call and failure, then nothing once dismissed
+    const following = new AbortController();
+    const refusals = prediction.refusals(client, following.signal);
+    const listed: readonly Refusal[] = (await refusals.next()).value ?? [];
+    await prediction.dismiss(client, IDS[1]);
+    const dismissed: readonly Refusal[] = (await refusals.next()).value ?? [];
+    following.abort();
+    expect([
+        listed.map((refusal) => [refusal.id, refusal.calls.length, refusal.error.code]),
+        dismissed,
+    ]).toEqual([[[IDS[1], 1, "FORBIDDEN"]], []]);
     expect((await client.select({ id: mutation.id }).from(mutation)).length).toBe(0);
 });
 

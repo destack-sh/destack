@@ -6,6 +6,18 @@ import { Call } from "../call/index.ts";
 /** The states a mutation passes through in the outbox, in order. */
 export const MUTATION_STATES = ["queued", "sent", "executed", "rejected"] as const;
 
+/** A mutation its home refused, kept in the outbox until its person dismisses it. */
+export const Refusal = schema.object({
+    /** The mutation's identifier, which also gives when it was made. */
+    id: schema.uuidv7(),
+    /** The calls the home refused. */
+    calls: schema.array(Call),
+    /** The failure the home recorded. */
+    error: Failure,
+});
+/** A mutation its home refused, kept in the outbox until its person dismisses it. */
+export type Refusal = schema.Infer<typeof Refusal>;
+
 /** The mutations of a client's outbox, in order. */
 export const mutation = defineTable("mutation", {
     /** The request identifier. */

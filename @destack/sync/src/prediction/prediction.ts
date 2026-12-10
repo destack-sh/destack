@@ -24,7 +24,7 @@ import { type DatabaseConnection, ChangeSet, type RowChange } from "@destack/db/
 import { present, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
 import { Call, type Mutation } from "../call/index.ts";
-import { mutation, layer, checkout, MUTATION_STATES } from "./table.ts";
+import { mutation, layer, checkout, MUTATION_STATES, type Refusal } from "./table.ts";
 
 /** A layer's predicted rows before and after, as its JSON text has them. */
 const LayerChanges = schema.array(
@@ -664,6 +664,41 @@ export class Prediction {
         signal.throwIfAborted();
     }
 
+    /** Follow the mutations their homes refused, in order, yielding each change. */
+    async *refusals(
+        database: DatabaseConnection,
+        signal: AbortSignal,
+    ): AsyncGenerator<readonly Refusal[], void> {
+        // reread after writes to the mutation table
+        const read = mutation[TABLE].sqlName;
+        const isWritten = async (tables: ReadonlySet<string>) => tables.has(read);
+
+        // read the refused mutations, yielding each changed list
+        let yielded: string | undefined;
+        while (!signal.aborted) {
+            const { generation } = database.state.commits;
+            const rows = await database
+                .select({ id: mutation.id, calls: mutation.calls, error: mutation.error })
+                .from(mutation)
+                .where(eq(mutation.state, "rejected"))
+                .orderBy(mutation.position);
+            const refusals = rows.map((row) => ({
+                id: row.id,
+                calls: row.calls,
+                error: present(row.error, "a rejected mutation's failure"),
+            }));
+            const listed = refusals.map((refusal) => refusal.id).join(" ");
+            if (listed !== yielded) {
+                yielded = listed;
+                yield refusals;
+            }
+
+            // wait for the next such commit
+            await database.log.waitUntil(isWritten, signal, generation);
+        }
+        signal.throwIfAborted();
+    }
+
     /** Wait until a committed mutation is pending. */
     wait(database: DatabaseConnection, signal: AbortSignal): Promise<void> {
         return database.log.waitUntil(
@@ -763,17 +798,11 @@ export class Prediction {
         return new Set(rows.map((row) => row.origin));
     }
 
-    /** Remove the rejected mutations of an origin. */
-    async forget(database: DatabaseConnection, origin: string, id?: string): Promise<void> {
+    /** Remove a mutation its home refused, once its person dismisses it. */
+    async dismiss(database: DatabaseConnection, id: string): Promise<void> {
         await database
             .delete(mutation)
-            .where(
-                and(
-                    eq(mutation.origin, origin),
-                    eq(mutation.state, "rejected"),
-                    id === undefined ? undefined : eq(mutation.id, id),
-                ),
-            );
+            .where(and(eq(mutation.id, id), eq(mutation.state, "rejected")));
     }
 
     /** Layer a queued mutation's calls. */
