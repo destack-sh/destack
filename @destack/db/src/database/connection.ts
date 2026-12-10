@@ -29,6 +29,7 @@ import {
     namespaceState,
     readEmpty,
     readListing,
+    requireScope,
     upgradeOutdated,
     readApplied,
     type AppliedTable,
@@ -376,7 +377,7 @@ export class DatabaseConnection<
     }
 
     /** Plan and apply a manager's tables at once. */
-    async migrate(tables: readonly Table[], options: MigrateOptions = {}): Promise<TablePlan> {
+    async migrate(tables: readonly Table[], options: MigrateOptions): Promise<TablePlan> {
         // run the migration in its manager's span, its duration by whether it applied or found its stamp
         const manager = options.manager ?? DATABASE_MANAGER;
         let outcome: MigrationOutcome = "applied";
@@ -477,6 +478,7 @@ export class DatabaseConnection<
         // take the replicated tables: the given ones, else the database's
         const {
             manager = DATABASE_MANAGER,
+            scope: owner,
             states = [],
             local = [],
             purged = [],
@@ -519,8 +521,8 @@ export class DatabaseConnection<
             this.copyTemplate(async () => await stampOf([]), migrate),
         );
         if (isCopied) {
-            // give the copy's log its own identity, then declare the tables as a stamped migration does
-            await this.log.restart();
+            // give the copy's log a new identity and its scope, then declare the tables
+            await this.log.restart(owner);
             this.state.declare(tables);
             if (replicas.size > 0) {
                 this.state.readApplied(await readApplied(this, await readTables(this)));
@@ -530,7 +532,7 @@ export class DatabaseConnection<
         }
 
         // list the replicated tables another manager applied, which the plan leaves to it
-        const existing = await this.#list();
+        const existing = await this.upgrade(owner);
         const applied = replicas.size === 0 ? [] : await readApplied(this, existing);
         const left = applied
             .filter((each) => each.manager !== manager && replicas.has(each.table))
@@ -541,7 +543,8 @@ export class DatabaseConnection<
         // skip a declaration the manager applied last with the same tables left to others
         const stamped = await readStamp(this, manager, existing);
         if (stamped.kind === "stamped" && stamped.digest === stamp) {
-            // declare the tables, reading which of them the applied states replicate when it declares replicas
+            // refuse another owner's log, then declare the tables and their replicas
+            requireScope(owner, stamped.scope);
             this.state.declare(tables);
             if (replicas.size > 0) {
                 this.state.readApplied(applied);
@@ -555,7 +558,7 @@ export class DatabaseConnection<
         const plan = await scope.span("destack.database.plan", {}, () =>
             this.plan({ ...merged, purged }, manager),
         );
-        await scope.span("destack.database.apply", {}, () => this.apply(plan, manager));
+        await scope.span("destack.database.apply", {}, () => this.apply(plan, manager, owner));
         await writeStamp(
             this,
             manager,
@@ -591,8 +594,8 @@ export class DatabaseConnection<
         ];
     }
 
-    /** List the database's tables, bringing a database from an older format up to date first. */
-    async #list(): Promise<string[]> {
+    /** Bring a database from an older format up to date as its owner, and list its tables. */
+    async upgrade(owner: string): Promise<string[]> {
         // list the tables as they are
         const listing = await readListing(this);
         if (listing.outdated.length === 0) {
@@ -600,14 +603,27 @@ export class DatabaseConnection<
         }
 
         // upgrade the state, stamp and checkpoint tables, then list again
-        await upgradeOutdated(this, listing);
+        await upgradeOutdated(this, listing, owner);
 
         return await readTables(this);
     }
 
+    /** List the database's tables, refusing a database its owner has not brought up to date. */
+    async #list(): Promise<string[]> {
+        const listing = await readListing(this);
+        if (listing.outdated.length > 0) {
+            throw DatabaseError.of(
+                "MIGRATION_BROKEN",
+                `database of an older format is invalid: its owner has not migrated it to '${DATABASE_FORMAT.tag}'`,
+            );
+        }
+
+        return listing.tables;
+    }
+
     /** List the tables with an unapplied declaration, by name in the database's namespace. */
     async unapplied(tables: readonly Table[], options: DeclareOptions = {}): Promise<string[]> {
-        // bring a database from an older format up to date before reading its applied states
+        // refuse a database in an older format
         await this.#list();
         const { namespace } = this.state;
         const declared = declareState(tables, this.dialect, {
@@ -726,9 +742,9 @@ export class DatabaseConnection<
     }
 
     /** Apply a manager's plan in one transaction, refusing a stale plan. */
-    async apply(plan: DatabasePlan, manager: string): Promise<void> {
-        // apply the plan, then forget the tables it dropped by their names in the namespace
-        await applyPlan(this, plan, manager);
+    async apply(plan: DatabasePlan, manager: string, scope: string): Promise<void> {
+        // apply the plan, then forget the tables it dropped
+        await applyPlan(this, plan, manager, scope);
         const { namespace } = this.state;
         this.state.undeclare(plan.dropped.map((name) => localName(name, namespace)));
         await this.#readApplied();
@@ -777,6 +793,7 @@ export class DatabaseConnection<
                     const replay = identity.replay;
                     const mark = this.driver.transaction?.replicaMark;
                     const isMarked = mark?.isMarked ?? false;
+                    const { logging } = this.state;
 
                     // run the work
                     const result = await this.#transact(
@@ -788,8 +805,9 @@ export class DatabaseConnection<
                         mark,
                         signal,
                     ).catch(async (error: unknown) => {
-                        // undo what a rolled back savepoint recorded
+                        // undo what a rolled back transaction or savepoint recorded
                         await deferring;
+                        this.state.logging = logging;
                         if (isNested) {
                             identity.restore(replay);
                         }
@@ -889,6 +907,8 @@ export type Locality = "embedded" | "networked";
 
 /** How a manager migrates its tables. */
 export interface MigrateOptions extends DeclareOptions {
+    /** The scope of the database's rows: its owner's identity. */
+    readonly scope: string;
     /** The states stored beside the tables, such as a resource's desired ones. */
     readonly states?: readonly (readonly TableState[])[];
     /** The plain tables beside a replica's tables, which keep their keys. */
@@ -911,7 +931,7 @@ interface DescribeOptions extends DeclareOptions {
 }
 
 /** What a declaration's stamp digests beside its tables. */
-export interface StampOptions extends MigrateOptions {
+export interface StampOptions extends Omit<MigrateOptions, "scope"> {
     /** The replicated tables of the database. */
     readonly replicated: ReadonlySet<string>;
     /** The replicated tables other managers apply, which the stamp leaves to them. */

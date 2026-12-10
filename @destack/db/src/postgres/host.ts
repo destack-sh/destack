@@ -47,19 +47,12 @@ export class PostgresDatabaseHost implements DatabaseCluster {
         await this.pool.end();
     }
 
-    /** Create the database's schema for the resource, and start the scope's log in it once. */
+    /** Create the database's schema for the resource. */
     async provision(record: ResourceRecord<typeof DatabaseKind>): Promise<{ reference: string }> {
-        // create the schema, then start the log in one with no tables yet
+        // create the schema, then upgrade an existing one
         const reference = this.reference(record.scope, record.id);
         await this.create(reference);
-        const connection = await this.#connection(reference);
-        const [found] = await connection.execute(
-            sql`SELECT count(*)::int AS tables FROM pg_class WHERE relnamespace = ${reference}::regnamespace AND relkind = 'r'`,
-            schema.object({ tables: schema.number().int().nonnegative() }),
-        );
-        if (found?.tables === 0) {
-            await connection.log.create(record.scope);
-        }
+        await (await this.#connection(reference)).upgrade(record.scope);
 
         return { reference };
     }
@@ -144,7 +137,7 @@ export class PostgresDatabaseHost implements DatabaseCluster {
         plan: DatabasePlan,
     ): Promise<void> {
         const database = await this.#connection(ResourceRecord.reference(record));
-        await database.apply(plan, record.id);
+        await database.apply(plan, record.id, record.scope);
     }
 
     /** Open the tables of the desired states on the database's connection. */
@@ -154,7 +147,12 @@ export class PostgresDatabaseHost implements DatabaseCluster {
     ): Promise<DatabaseHandle> {
         const database = await this.#connection(ResourceRecord.reference(record));
 
-        return DatabaseHandle.open(database, PostgresDatabaseHost.#states(desired), record.id);
+        return DatabaseHandle.open(
+            database,
+            PostgresDatabaseHost.#states(desired),
+            record.id,
+            record.scope,
+        );
     }
 
     /** Read a database's one connection, opening it on first use, again after a failed open. */

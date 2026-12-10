@@ -6,6 +6,7 @@ import { WasmClient } from "./client.ts";
 import { connectWasmSqlite } from "./connection.ts";
 import { changeTables, note } from "../log/test/fixture.ts";
 import { testSimulation } from "@destack/test/world";
+import { TEST_SCOPE } from "../test/database.ts";
 
 /** Test against SQLite alone, as the file tests its own connector or host. */
 const onSqlite = testOn("sqlite");
@@ -26,7 +27,7 @@ onSqlite(
         onTestFinished(() => database.close());
 
         // migrate the tables and log a write
-        await database.migrate(changeTables);
+        await database.migrate(changeTables, { scope: TEST_SCOPE });
         const values = {
             id: "a",
             title: "First",
@@ -134,7 +135,11 @@ onSqlite("copy one migrated template into each empty database, each with its own
     const second = await open("second");
 
     // migrate both as replicas with local tables, as a device's replica does
-    const options = { isReplica: true, replicated: new Set([note[TABLE].sqlName]) };
+    const options = {
+        isReplica: true,
+        replicated: new Set([note[TABLE].sqlName]),
+        scope: TEST_SCOPE,
+    };
     const plans = [
         await first.migrate(changeTables, options),
         await second.migrate(changeTables, options),

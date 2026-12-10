@@ -5,6 +5,7 @@ import { text } from "../table/column.ts";
 import { defineTable } from "../table/table.ts";
 import { asc } from "../sql/index.ts";
 import { connectBunSqlite } from "./connection.ts";
+import { TEST_SCOPE } from "../test/database.ts";
 
 /** Test against SQLite alone, as the file tests its own connector or host. */
 const onSqlite = testOn("sqlite");
@@ -27,7 +28,7 @@ onSqlite(
         const holding = await connectBunSqlite(path, [note], {
             environment: first.environment("first"),
         });
-        await holding.migrate([note]);
+        await holding.migrate([note], { scope: TEST_SCOPE });
         const waiting = await connectBunSqlite(path, [note], {
             environment: second.environment("second"),
         });

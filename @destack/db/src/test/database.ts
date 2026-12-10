@@ -46,6 +46,9 @@ const TEMPLATE_SEED = 0;
 // remove the databases of ended test processes, once per process before its first
 BunFileSystem.prune("destack-test-");
 
+/** The scope of every test database's rows. */
+export const TEST_SCOPE = "test";
+
 /** The cipher of every test database, a fixed key so schemas reused across test processes open. */
 export const TEST_CIPHER = new AesColumnCipher(new Uint8Array(32).fill(7), HOST.random);
 
@@ -254,7 +257,7 @@ export class TestDatabase<
         // start a new file's log, and a new epoch of a reopened one's
         const log = isNew ? "restart" : "renew";
 
-        return TestDatabase.#sqliteAt(file, tables, async () => {}, environment, log);
+        return TestDatabase.#sqliteAt(file, tables, async () => {}, environment, log, TEST_SCOPE);
     }
 
     /** Drop the expired schemas no test claims. */
@@ -285,7 +288,15 @@ export class TestDatabase<
             });
             const epoch = Uuid.v7(environment);
             const schema = await scheduler.run(
-                () => TestSchema.claim(address, state, tables, epoch, template),
+                () =>
+                    TestSchema.claim(
+                        address,
+                        state,
+                        tables,
+                        epoch,
+                        options.scope ?? TEST_SCOPE,
+                        template,
+                    ),
                 { isLong: true },
             );
             const open: TestConnector = (connected) => schema.connect(connected, environment);
@@ -359,6 +370,7 @@ export class TestDatabase<
             () => scheduler.run(() => HOST.files.remove(directory, { recursive: true })),
             environment,
             template === undefined ? "restart" : "keep",
+            options.scope ?? TEST_SCOPE,
         );
     }
 
@@ -369,6 +381,7 @@ export class TestDatabase<
         remove: () => Promise<void>,
         environment: DatabaseEnvironment,
         log: "restart" | "renew" | "keep",
+        scope: string,
     ): Promise<TestDatabase<Models>> {
         // share each named channel through one hub
         const openChannel = channelHub<unknown>();
@@ -389,9 +402,9 @@ export class TestDatabase<
             sql`SELECT name FROM sqlite_master WHERE name = ${LOG_EPOCH}`,
         );
 
-        // start a copied template's log as a new database's
+        // start a copied template's log as a new database's in its owner's scope
         if (logged !== undefined && log === "restart") {
-            await database.log.restart();
+            await database.log.restart(scope);
         }
         // start a new epoch of a reopened file's log, keeping a world's copy's as it was
         else if (logged !== undefined && log === "renew") {
@@ -459,6 +472,8 @@ export interface TestDatabaseOptions {
     readonly storage?: "memory" | "file";
     /** Whether the database starts migrated to its tables. */
     readonly isMigrated?: boolean;
+    /** The scope of a migrated database's rows, `test` by default. */
+    readonly scope?: string;
     /** Whether it migrates as a replica, without trees and references. */
     readonly isReplica?: boolean;
     /** The environment its log stamps changes and draws tokens in, its store's. */
@@ -490,6 +505,7 @@ class TestSchema {
         state: readonly TableState[],
         tables: declaration.Database | readonly Table[],
         epoch: string,
+        scope: string,
         template?: PostgresImage,
     ): Promise<TestSchema> {
         // derive the schema names from the digest of the state, the statements creating it, log and records
@@ -529,7 +545,7 @@ class TestSchema {
                     // mark it dirty while claimed, then fill it, emptying it first unless its release did
                     const schema = new TestSchema(server, name, shape);
                     await schema.#stamp(false);
-                    await schema.#reset(state, epoch, template, stamp.isClean);
+                    await schema.#reset(state, epoch, scope, template, stamp.isClean);
 
                     return schema;
                 }
@@ -545,12 +561,13 @@ class TestSchema {
         await database.apply(
             await database.plan({ declared: state }, DATABASE_MANAGER),
             DATABASE_MANAGER,
+            TEST_SCOPE,
         );
         await database.close();
         const schema = new TestSchema(server, name, await readShape(session, name));
         await schema.#stamp(false);
         if (template !== undefined) {
-            await schema.#reset(state, epoch, template, false);
+            await schema.#reset(state, epoch, scope, template, false);
         }
 
         return schema;
@@ -621,10 +638,11 @@ class TestSchema {
         ];
     }
 
-    /** Replace the rows with an image's and its log, or start a new log at an epoch. */
+    /** Replace the rows with an image's and its log, or start a new log at an epoch in a scope. */
     async #reset(
         state: readonly TableState[],
         epoch: string,
+        scope: string,
         image: PostgresImage | undefined,
         isClean: boolean,
     ): Promise<void> {
@@ -641,7 +659,7 @@ class TestSchema {
                 SET LOCAL search_path = "${this.name}";
                 ${emptying.join("\n")}
                 ${predefined.join("\n")}
-                UPDATE ${quoted(LOG_EPOCH)} SET (log, epoch) = ('${epoch}', '${epoch}') WHERE slot = 1;`);
+                UPDATE ${quoted(LOG_EPOCH)} SET (log, epoch, scope) = ('${epoch}', '${epoch}', '${scope}') WHERE slot = 1;`);
         }
         // copy the image's rows, sequences and log identity in one transaction without triggers
         else {
@@ -669,7 +687,7 @@ class TestSchema {
 
                 // take the log's identity
                 await transaction.unsafe(
-                    `UPDATE ${quoted(LOG_EPOCH)} SET (log, epoch) = ('${image.log.log}', '${image.log.epoch}') WHERE slot = 1`,
+                    `UPDATE ${quoted(LOG_EPOCH)} SET (log, epoch, scope) = ('${image.log.log}', '${image.log.epoch}', '${image.log.scope}') WHERE slot = 1`,
                 );
             });
         }
@@ -848,8 +866,8 @@ async function imagePostgres(
             SELECT last_value::text AS value, is_called AS "isCalled" FROM ${session(schema)}.${session(name)}`;
         sequences[name] = present(position, `the position of sequence ${name}`);
     }
-    const [log] = await session<{ log: string; epoch: string }[]>`
-        SELECT log::text AS log, epoch::text AS epoch FROM ${session(schema)}.${session(LOG_EPOCH)} WHERE slot = 1`;
+    const [log] = await session<{ log: string; epoch: string; scope: string }[]>`
+        SELECT log::text AS log, epoch::text AS epoch, scope FROM ${session(schema)}.${session(LOG_EPOCH)} WHERE slot = 1`;
 
     return {
         dialect: "postgresql",
@@ -965,7 +983,7 @@ async function sqliteTemplate(
     const database = await sqlite.connectBunSqlite(written, tables, {
         environment: templateEnvironment(),
     });
-    await database.migrate(tables, options);
+    await database.migrate(tables, { ...options, scope: TEST_SCOPE });
     await database.executeScript("PRAGMA journal_mode = DELETE", new Set());
     await database.close();
 

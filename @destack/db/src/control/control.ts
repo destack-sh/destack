@@ -2275,7 +2275,7 @@ export class ControlLoop {
         const after = this.#followed;
         const settled = sets.filter((set) => this.#isSettled(set));
 
-        // leave each position to the instance leading every job it covers, with the jobs' next wakes
+        // leave each position to the instance leading every job it covers, with the next wakes
         const cursors: (LogCursor & Pick<Checkpoint, "wakes">)[] = [];
         for (const set of settled) {
             const continued = this.#continuedOf(set);

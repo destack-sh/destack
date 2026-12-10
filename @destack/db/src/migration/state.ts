@@ -441,7 +441,7 @@ export async function readTables(database: DatabaseConnection): Promise<string[]
     return (await readListing(database)).tables;
 }
 
-/** A database's tables, and those of its own tables from an older format. */
+/** A database's tables, and those in an older format. */
 export interface Listing {
     /** The table names, within the database's namespace. */
     readonly tables: string[];
@@ -489,6 +489,16 @@ export async function requireFormat(
     }
 }
 
+/** Refuse migrating a database as an owner other than the one its log keeps. */
+export function requireScope(scope: string, logged: string): void {
+    if (logged !== scope) {
+        throw DatabaseError.of(
+            "SCOPE_CONFLICT",
+            `cannot migrate database of '${logged}': '${scope}' is another owner`,
+        );
+    }
+}
+
 /** Read each applied table's manager and replica flag without its state, given the table names. */
 export async function readApplied(
     database: DatabaseConnection,
@@ -517,7 +527,7 @@ export async function readApplied(
     }));
 }
 
-/** List a database's tables with the columns of its own tables, in one statement. */
+/** List a database's tables with the columns of its log and state tables, in one statement. */
 export async function readListing(database: DatabaseConnection): Promise<Listing> {
     // list the namespace's tables, and outside a namespace the tables of no namespace
     const { namespace } = database.state;
@@ -558,10 +568,11 @@ export async function readListing(database: DatabaseConnection): Promise<Listing
     return { tables: rows.map((row) => row.name), outdated: outdated.map((row) => row.name) };
 }
 
-/** Give a database's own tables from an older format their current shape. */
+/** Upgrade a database's tables in an older format to the current format. */
 export async function upgradeOutdated(
     database: DatabaseConnection,
     listing: Listing,
+    owner: string,
 ): Promise<void> {
     // record the database as the manager of every table its one declaration applied
     const { namespace } = database.state;
@@ -580,14 +591,14 @@ export async function upgradeOutdated(
         await database.executeScript(`DROP TABLE IF EXISTS ${quote(stamp)}`, new Set());
     }
 
-    // give the checkpoints their jobs' wakes, none saved yet, and stamp the epoch's format current
+    // add the checkpoints' wakes, and stamp the epoch with the current format and the owner's scope
     const checkpoint = relation(LOG_CHECKPOINT, namespace);
     if (listing.outdated.includes(checkpoint)) {
         const epoch = relation(LOG_EPOCH, namespace);
         await database.executeScript(
             [
                 `ALTER TABLE ${quote(checkpoint)} ADD COLUMN ${guard}${WAKES_COLUMN} TEXT NOT NULL DEFAULT '{}'`,
-                `UPDATE ${quote(epoch)} SET format = ${literal(DATABASE_FORMAT.tag)}`,
+                `UPDATE ${quote(epoch)} SET format = ${literal(DATABASE_FORMAT.tag)}, scope = COALESCE(scope, ${literal(owner)})`,
             ].join(";\n"),
             new Set(),
         );
@@ -637,7 +648,7 @@ export interface AppliedState {
 
 /** The stamp of a database's last declaration: its digest, none before stamps, or none yet. */
 export type Stamp =
-    | { readonly kind: "stamped"; readonly digest: string }
+    | { readonly kind: "stamped"; readonly digest: string; readonly scope: string }
     | { readonly kind: "unstamped" }
     | { readonly kind: "new" };
 
@@ -654,13 +665,16 @@ export async function readStamp(
             : { kind: "new" };
     }
 
-    // read every manager's stamp
+    // read the manager's stamp beside the log's scope
     const [row] = await database.execute(
-        sql`SELECT digest FROM ${sql.relation(STAMP)} WHERE manager = ${manager}`,
-        schema.object({ digest: schema.string() }),
+        sql`SELECT digest, (SELECT scope FROM ${sql.relation(LOG_EPOCH)} WHERE slot = 1) AS scope
+            FROM ${sql.relation(STAMP)} WHERE manager = ${manager}`,
+        schema.object({ digest: schema.string(), scope: schema.string().nullable() }),
     );
 
-    return row === undefined ? { kind: "new" } : { kind: "stamped", digest: row.digest };
+    return row === undefined
+        ? { kind: "new" }
+        : { kind: "stamped", digest: row.digest, scope: present(row.scope, "the log's scope") };
 }
 
 /** Record the stamp of a manager's applied declaration, creating a missing stamp table first. */

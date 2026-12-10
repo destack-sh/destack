@@ -9,6 +9,7 @@ import { defineTable } from "../table/table.ts";
 import { connectPostgres } from "./connection.ts";
 import { PostgresConnector } from "./connector.ts";
 import { testSimulation } from "@destack/test/world";
+import { TEST_SCOPE } from "../test/database.ts";
 
 /** Test against PostgreSQL alone, as the file tests its own connector or host. */
 const onPostgresql = testOn("postgresql");
@@ -54,7 +55,7 @@ onPostgresql(
             environment: world,
             schema: name,
         });
-        await migration.migrate(notes.tables);
+        await migration.migrate(notes.tables, { scope: TEST_SCOPE });
         await migration.close();
         await using connection = await connector.connect(binding, notes, world);
         await connection.insert(note).values({ id: "first", title: "Hello" });

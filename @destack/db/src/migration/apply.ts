@@ -4,21 +4,30 @@ import { sql } from "../sql/index.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { DatabaseError } from "../error/error.ts";
 import { FullTextIndex } from "../search/fulltext.ts";
-import { readTables, readTimes, STATE, type TableState, writeState } from "./state.ts";
+import {
+    readTables,
+    readTimes,
+    requireScope,
+    STATE,
+    type TableState,
+    writeState,
+} from "./state.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import type { DatabasePlan, TableStep } from "./plan.ts";
 
-/** Apply a plan in one transaction and record the declared state, refusing a stale plan. */
+/** Apply a plan in one transaction and record its state, refusing a stale plan or another owner. */
 export async function applyPlan(
     database: DatabaseConnection,
     plan: DatabasePlan,
     manager: string,
+    scope: string,
 ): Promise<void> {
-    // refuse a moved empty plan, then skip it
+    // refuse a moved empty plan or another owner's log, then skip it
     if (plan.steps.length === 0 && plan.before.length === 0 && plan.after.length === 0) {
         await requireCurrent(database, plan, manager);
+        requireScope(scope, await database.log.scope());
         return;
     }
 
@@ -32,14 +41,14 @@ export async function applyPlan(
         ...plan.before,
         ...plan.steps.filter((step) => step.phase === "tables").flatMap((step) => step.statements),
         ...plan.after,
-        insertEpoch(Uuid.v7(environment), namespace),
+        insertEpoch(Uuid.v7(environment), scope, namespace),
     ];
 
     // apply every phase and record the state, checking the references after SQLite rebuilt tables
     const isRebuilt =
         plan.dialect === "sqlite" && plan.steps.some((step) => step.action === "replace");
     const appliedAt = database.state.clock.now();
-    await applySteps(database, plan, manager, { lock, changes }, appliedAt, isRebuilt);
+    await applySteps(database, plan, { manager, scope }, { lock, changes }, appliedAt, isRebuilt);
 }
 
 /** Refuse a plan whose tables applied again since it was planned. */
@@ -80,7 +89,7 @@ async function requireCurrent(
 async function applySteps(
     database: DatabaseConnection,
     plan: DatabasePlan,
-    manager: string,
+    { manager, scope }: { readonly manager: string; readonly scope: string },
     script: { readonly lock: string; readonly changes: readonly string[] },
     appliedAt: number,
     isRebuilt: boolean,
@@ -100,6 +109,9 @@ async function applySteps(
         // change the tables, then look for the log again, which the changes may create
         await runStatements(transaction, script.changes, manager, written);
         transaction.state.logging = "unknown";
+
+        // refuse another owner's log, which the changes leave as it was
+        requireScope(scope, await transaction.log.scope());
 
         // convert rows after the triggers, then contract the tables, installing a rebuilt table's triggers again
         const pending = [

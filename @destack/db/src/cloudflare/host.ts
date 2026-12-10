@@ -305,17 +305,13 @@ export class DurableObjectDatabaseHost implements DatabaseHost, Snapshotter<type
         return reference.slice(REFERENCE_PREFIX.length);
     }
 
-    /** Create the database's log in its namespace once, in its resource's scope. */
+    /** Create the database's namespace reference, upgrading an existing database. */
     async provision(record: ResourceRecord<typeof DatabaseKind>): Promise<{ reference: string }> {
-        // start the log unless an earlier provisioning started it
-        const reference = DurableObjectDatabaseHost.reference(record.id);
-        const database = this.#connection(record.id);
-        const isLogged = (await this.relations(record.id)).length > 0;
-        if (!isLogged) {
-            await database.log.create(record.scope);
-        }
+        // upgrade an existing database
+        const database = this.#connection(DurableObjectDatabaseHost.#namespace(record));
+        await database.upgrade(record.scope);
 
-        return { reference };
+        return { reference: DurableObjectDatabaseHost.reference(record.id) };
     }
 
     /** Drop every relation of the database's namespace. */
@@ -374,7 +370,7 @@ export class DurableObjectDatabaseHost implements DatabaseHost, Snapshotter<type
     ): Promise<void> {
         const database = this.#connection(DurableObjectDatabaseHost.#namespace(record));
 
-        return database.apply(plan, record.id);
+        return database.apply(plan, record.id, record.scope);
     }
 
     /** Open the tables of the desired states on the database's connection. */
@@ -384,7 +380,12 @@ export class DurableObjectDatabaseHost implements DatabaseHost, Snapshotter<type
     ): Promise<DatabaseHandle> {
         const database = this.#connection(DurableObjectDatabaseHost.#namespace(record));
 
-        return DatabaseHandle.open(database, DurableObjectDatabaseHost.#states(desired), record.id);
+        return DatabaseHandle.open(
+            database,
+            DurableObjectDatabaseHost.#states(desired),
+            record.id,
+            record.scope,
+        );
     }
 
     /** Read a namespace's one connection, opening it on first use. */
