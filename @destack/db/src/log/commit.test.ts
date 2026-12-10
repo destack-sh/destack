@@ -539,7 +539,8 @@ test("record the change a commit lost its reads to", async () => {
 
     // record the task's key and the update on the refused transaction's span
     const span = simulation.telemetry.spans.findLast(
-        (each) => each.name === "destack.transaction.run" && each.status.message !== undefined,
+        (each) =>
+            each.name === "destack.transaction.run" && each.attributes["error.type"] === "CONFLICT",
     );
     expect({
         table: span?.attributes["destack.conflict.table"],
