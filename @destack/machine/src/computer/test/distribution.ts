@@ -345,7 +345,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
 
         // stamp every shipped build alike, so a member several packages reach is one build
         const { version: release } = import.meta.destack.package;
-        const start = await workspace.package(new TestFixture(START_FIXTURE).directory);
+        const start = await workspace.package(new TestFixture(START_FIXTURE).directory, "release");
         const bundled = Object.fromEntries(
             [RUNTIME_PACKAGE, DESKTOP_PACKAGE, ...PLATFORM_PACKAGES, start.root.name].map(
                 (name) => [name, release] as const,
@@ -727,9 +727,9 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         bundled: Readonly<Record<string, Version>>,
     ): Promise<{ readonly image: Digest; readonly members: ReadonlyMap<string, Digest> }> {
         // build an image of each member at its version
-        const opened = await workspace.package(directory);
+        const opened = await workspace.package(directory, "release");
         const versions = { ...bundled, [opened.root.name]: version };
-        const imaged = await opened.images({ versions, mode: "release" });
+        const imaged = await opened.images({ versions });
         const members = new Map([...imaged].map(([name, { image }]) => [name, image] as const));
 
         return { image: found(members, opened.root.name), members };

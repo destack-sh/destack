@@ -15,6 +15,7 @@ import {
 } from "@destack/build";
 import type { PackageVersion } from "@destack/package";
 import type { BuildImage } from "@destack/package/manifest";
+import type { BundleMode } from "@destack/package/build";
 import { Resolver } from "@destack/package/resolver";
 import { Digest, type Identifier, present } from "@destack/schema";
 import type { Subject } from "@destack/sync";
@@ -90,18 +91,17 @@ export class Builder {
             await context.consent(subject);
         }
 
-        // open the source and its workspace
+        // open the source and its workspace, unreleased code in development and a version in release
         await using opened = await this.#open(input, signal);
-        const workspacePackage = await this.#package(opened.directory);
+        const mode = input.version === null ? "development" : "release";
+        const workspacePackage = await this.#package(opened.directory, mode);
         const implied = outputsOf(workspacePackage.root.packageJson);
         const outputs = input.outputs ?? Object.keys(implied);
 
         // compile the outputs with a warm compiler, stamping the package at the build's version
         const { name } = workspacePackage.root;
         const stamping: WorkspaceMemberOptions =
-            input.version === null
-                ? { mode: "development" }
-                : { versions: { [name]: input.version }, mode: "release" };
+            input.version === null ? {} : { versions: { [name]: input.version } };
         const compiled = await workspacePackage.build({
             outputs: outputsOf(workspacePackage.root.packageJson, outputs),
             ...stamping,
@@ -125,21 +125,20 @@ export class Builder {
 
     /** Serve a package directory live from its compiler, as unreleased code. */
     async serve(directory: string): Promise<DevelopmentServer> {
-        return await (await this.#package(directory)).serve({ mode: "development" });
+        return await (await this.#package(directory, "development")).serve();
     }
 
     /** Compile every output of a package directory as unreleased code. */
     async compile(directory: string, signal: AbortSignal): Promise<void> {
-        const workspacePackage = await this.#package(directory);
+        const workspacePackage = await this.#package(directory, "development");
         await workspacePackage.build({
             outputs: outputsOf(workspacePackage.root.packageJson),
-            mode: "development",
             signal,
         });
     }
 
-    /** Open a package directory's workspace with its publisher's members. */
-    async #package(directory: string): Promise<WorkspacePackage> {
+    /** Open a package directory's workspace with its publisher's members, in a mode. */
+    async #package(directory: string, mode: BundleMode): Promise<WorkspacePackage> {
         const workspace = await Workspace.open(directory, this.#compilers, {
             pull: (dependency) => this.#release(dependency),
             selection: "account",
@@ -150,7 +149,7 @@ export class Builder {
             ),
         });
 
-        return workspace.package();
+        return workspace.package(directory, mode);
     }
 
     /** Pull the host builtins' images once with all their files. */
