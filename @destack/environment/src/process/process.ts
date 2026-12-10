@@ -223,8 +223,6 @@ export interface Process {
     readonly onFailure: (listener: FailureListener) => Disposable;
     /** Read the CPU time the process used so far, in seconds, by mode. */
     readonly usage: () => ProcessUsage;
-    /** Read the memory the machine has for more work, in bytes, within its container's limit. */
-    readonly availableMemory: () => number;
     /** Read how many threads the process may run at once, as `os.availableParallelism` does. */
     readonly availableParallelism: () => number;
     /** The exit code the process ends with once its work settles, absent until one is set. */

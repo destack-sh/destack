@@ -19,9 +19,6 @@ import {
     type FailureListener,
 } from "./process.ts";
 
-/** The memory a simulated machine has for more work: 8 GB, which admits two warm compilers. */
-const AVAILABLE_MEMORY_BYTES = 8 * 1024 ** 3;
-
 /** The threads a simulated machine runs at once: 4, as a CI runner has. */
 const AVAILABLE_PARALLELISM = 4;
 
@@ -210,11 +207,6 @@ export class SimulatedProcess implements Process {
     /** Read the CPU time and memory the node used, none, as its work runs in the host's process. */
     usage(): ProcessUsage {
         return { user: 0, system: 0, memory: 0 };
-    }
-
-    /** Read the simulated machine's memory for more work, the same at every run. */
-    availableMemory(): number {
-        return AVAILABLE_MEMORY_BYTES;
     }
 
     /** Read the simulated machine's threads, the same at every run. */

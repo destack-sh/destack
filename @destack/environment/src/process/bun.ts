@@ -2,9 +2,6 @@ import { ProcessError } from "./error.ts";
 import { closeSync, openSync, writeSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { isatty } from "node:tty";
-import { createRequire } from "node:module";
-import type * as ffi from "bun:ffi";
-import { nth } from "@destack/schema";
 import type { BunPlugin, FileSink } from "bun";
 import {
     type Input,
@@ -38,26 +35,6 @@ const FULL_PIPE_PAUSE_MILLISECONDS = 1;
 /** The mode of a file a child's stream creates: its owner reads and writes it. */
 const PRIVATE_FILE_MODE = 0o600;
 
-/** The page counts macOS reclaims for new work: free, speculative, purgeable and file pages. */
-const RECLAIMABLE_PAGES = [
-    "vm.page_free_count",
-    "vm.page_speculative_count",
-    "vm.page_purgeable_count",
-    "vm.page_pageable_external_count",
-] as const;
-
-/** The sysctl of the size of a page in bytes. */
-const PAGE_SIZE = "vm.pagesize";
-
-/** The bytes of a 64-bit sysctl value, the widest one read here. */
-const WIDE_BYTES = 8;
-
-/** The mask of a 32-bit sysctl value's bytes, read from the low half on a little-endian host. */
-const NARROW_MASK = 0xffff_ffffn;
-
-/** Load Bun's FFI synchronously on first use, so Node loads this module without it. */
-const load: (specifier: "bun:ffi") => typeof ffi = createRequire(import.meta.url);
-
 /** The microseconds of a second, the unit `process.cpuUsage` reports in. */
 const MICROSECONDS_PER_SECOND = 1_000_000;
 
@@ -84,8 +61,6 @@ export class BunProcess implements Process {
     #parent: ProcessChannel | undefined;
     /** The runtime, read on first use. */
     #runtime: (Runtime & { readonly plugin: (plugin: BunPlugin) => Promise<void> }) | undefined;
-    /** Read an integer sysctl by name on macOS, bound on first use. */
-    #sysctl: ((name: string) => number) | undefined;
 
     /** The standard input, read from its first access on. */
     get stdin(): Input {
@@ -321,57 +296,6 @@ export class BunProcess implements Process {
             user: user / MICROSECONDS_PER_SECOND,
             system: system / MICROSECONDS_PER_SECOND,
             memory: process.memoryUsage.rss(),
-        };
-    }
-
-    /** Read the memory the machine has for more work, in bytes, within its container's limit. */
-    availableMemory(): number {
-        // count macOS's reclaimable pages, which Bun's free pages leave out
-        if (process.platform === "darwin") {
-            this.#sysctl ??= BunProcess.#bindSysctl();
-            const sysctl = this.#sysctl;
-            const pages = RECLAIMABLE_PAGES.reduce((total, name) => total + sysctl(name), 0);
-
-            return pages * sysctl(PAGE_SIZE);
-        }
-        // read the free memory elsewhere
-        else {
-            return process.availableMemory();
-        }
-    }
-
-    /** Bind macOS's `sysctlbyname` through Bun's FFI to read integer sysctls. */
-    static #bindSysctl(): (name: string) => number {
-        // open libSystem's call
-        const bun = load("bun:ffi");
-        const library = bun.dlopen("/usr/lib/libSystem.B.dylib", {
-            sysctlbyname: { args: ["ptr", "ptr", "ptr", "ptr", "u64"], returns: "i32" },
-        });
-
-        return (name) => {
-            // ask for the value into a buffer as wide as a 64-bit integer
-            const key = Buffer.from(`${name}\0`);
-            const value = new BigUint64Array(1);
-            const size = new BigUint64Array([BigInt(WIDE_BYTES)]);
-            const status = library.symbols.sysctlbyname(
-                bun.ptr(key),
-                bun.ptr(value),
-                bun.ptr(size),
-                null,
-                0,
-            );
-            if (status !== 0) {
-                throw ProcessError.of(
-                    "PROCESS_BROKEN",
-                    `sysctl '${name}' failed with status ${status}`,
-                );
-            }
-
-            // take a 32-bit value's low half
-            const read = nth([...value], 0);
-            const isWide = nth([...size], 0) === BigInt(WIDE_BYTES);
-
-            return Number(isWide ? read : read & NARROW_MASK);
         };
     }
 
