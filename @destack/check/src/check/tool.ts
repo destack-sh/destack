@@ -55,6 +55,7 @@ export async function runBun(
                 stdout: "pipe",
                 stderr: "pipe",
                 ...(options.signal === undefined ? {} : { signal: options.signal }),
+                ...(options.outcomes === undefined ? {} : { outcomes: options.outcomes }),
             });
         } catch (error) {
             throw CheckError.of("TOOL_BROKEN", `cannot run '${tool}'`, { cause: error });
@@ -77,4 +78,6 @@ export interface ToolOptions {
     readonly signal?: AbortSignal;
     /** The variables beside the process's own. */
     readonly variables?: Readonly<Record<string, string>>;
+    /** The nonzero exit codes that report the tool's outcome, such as findings, not a failure. */
+    readonly outcomes?: readonly number[];
 }
