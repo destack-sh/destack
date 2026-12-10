@@ -1,5 +1,4 @@
-import type { Clock } from "@destack/environment";
-import type { Simulation, SimulatedTelemetry } from "@destack/environment/simulation";
+import type { Simulation } from "@destack/environment/simulation";
 import { type JsonValue, present } from "@destack/schema";
 import type { Driver } from "@destack/test/scenario";
 import type { Scenario, SetStep } from "@destack/scenario";
@@ -51,7 +50,7 @@ export class CodeDriver implements Driver<CodeStep, CodeObservation> {
     static readonly files = {};
 
     /** The world whose clock and telemetry the scenario reads. */
-    readonly #simulation: Simulation;
+    readonly simulation: Simulation;
     /** The source. */
     #source = Source.of("");
     /** The source as it was parsed last. */
@@ -63,17 +62,7 @@ export class CodeDriver implements Driver<CodeStep, CodeObservation> {
 
     /** Take a started world. */
     constructor(simulation: Simulation) {
-        this.#simulation = simulation;
-    }
-
-    /** The world's clock. */
-    get clock(): Clock {
-        return this.#simulation.clock;
-    }
-
-    /** The telemetry the world records. */
-    get telemetry(): SimulatedTelemetry {
-        return this.#simulation.telemetry;
+        this.simulation = simulation;
     }
 
     /** Start an empty source in a world. */
