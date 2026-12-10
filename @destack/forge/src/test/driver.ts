@@ -1,5 +1,4 @@
-import type { Clock } from "@destack/environment";
-import type { SimulatedTelemetry } from "@destack/environment/simulation";
+import type { Simulation } from "@destack/environment/simulation";
 import { Worktree } from "@destack/git/test";
 import type { Scenario, SetStep } from "@destack/scenario";
 import { type Identifier, type JsonValue, present } from "@destack/schema";
@@ -56,20 +55,15 @@ export class ForgeDriver implements Driver<ForgeStep, ForgeObservation> {
         this.#worktree = worktree;
     }
 
-    /** The world's clock. */
-    get clock(): Clock {
-        return this.#forge.environment.clock;
-    }
-
-    /** The telemetry the world records. */
-    get telemetry(): SimulatedTelemetry {
-        return this.#forge.simulation.telemetry;
-    }
-
     // TODO #Architecture: start in the given world once fixture worlds are scenarios, which images then cover
     /** Open a forge's world and an empty working tree. */
     static async start(_scenario: Scenario): Promise<ForgeDriver> {
         return new ForgeDriver(await TestForge.open(), await Worktree.open());
+    }
+
+    /** The simulation the world runs on. */
+    get simulation(): Simulation {
+        return this.#forge.simulation;
     }
 
     /** Take one step as the owner. */
