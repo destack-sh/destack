@@ -1,0 +1,113 @@
+name: Set up the toolchain
+description: Unpack the platform tools, the sandbox, the workspace's dependencies and the browser, built once per key.
+inputs:
+    key:
+        required: true
+        description: The toolchain's key, which the repository job derives from the toolchain's inputs.
+    isBrowsing:
+        default: "false"
+        description: Whether to unpack the browser scenarios' Chromium and its system libraries.
+    isBuilding:
+        default: "false"
+        description: Whether to build and save each layer the cache misses, instead of failing, and unpack the base alone.
+
+runs:
+    using: composite
+    steps:
+        # ================================================================================
+        # Base layer: Bun, Node, just, OpenTofu, the sandbox's tools and node_modules
+        # ================================================================================
+
+        - name: Restore the base layer
+          id: base
+          uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: ~/.cache/toolchain/base
+              key: ${{ inputs.key }}-base
+              fail-on-cache-miss: ${{ inputs.isBuilding != 'true' }}
+        - name: Install the base layer's tools
+          if: steps.base.outputs.cache-hit != 'true'
+          uses: ./.github/actions/setup-platform
+        - name: Build the base layer
+          if: steps.base.outputs.cache-hit != 'true'
+          shell: bash
+          run: |
+              # stage the tools under /opt/destack and the system packages' files under their paths
+              stage="$(mktemp -d)"
+              mkdir -p "$stage/opt/destack/bin" ~/.cache/toolchain/base
+              cp "$(command -v bun)" "$(command -v just)" "$(command -v tofu)" "$stage/opt/destack/bin/"
+              ln -s bun "$stage/opt/destack/bin/bunx"
+              cp -r "$(dirname "$(dirname "$(command -v node)")")" "$stage/opt/destack/node"
+              "$GITHUB_ACTION_PATH/stage.sh" "$stage" bubblewrap socat ripgrep zsh age
+
+              # pack the system files and the workspace's dependencies apart, as they unpack to different roots
+              (cd "$stage" && tar --create -- *) | zstd -T0 -3 -o ~/.cache/toolchain/base/system.tar.zst
+              find . -name node_modules -type d -prune -print0 \
+                  | tar --create --null --files-from - | zstd -T0 -3 -o ~/.cache/toolchain/base/modules.tar.zst
+        - name: Save the base layer
+          if: steps.base.outputs.cache-hit != 'true'
+          uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: ~/.cache/toolchain/base
+              key: ${{ inputs.key }}-base
+        - name: Unpack the base layer
+          if: steps.base.outputs.cache-hit == 'true'
+          shell: bash
+          run: |
+              # unpack the system files and the workspace's dependencies, then put the tools on the path
+              zstd -T0 -d --stdout ~/.cache/toolchain/base/system.tar.zst | sudo tar --extract --directory / --no-same-owner --no-overwrite-dir --keep-directory-symlink
+              zstd -T0 -d --stdout ~/.cache/toolchain/base/modules.tar.zst | tar --extract
+              echo /opt/destack/bin >> "$GITHUB_PATH"
+              echo /opt/destack/node/bin >> "$GITHUB_PATH"
+              sudo ldconfig
+        - name: Allow unprivileged user namespaces
+          shell: bash
+          # bubblewrap needs unprivileged user namespaces, which Ubuntu 24.04 restricts through AppArmor
+          run: sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
+
+        # ================================================================================
+        # Browser layer: Chromium's headless shell, its system libraries and fonts
+        # ================================================================================
+
+        - name: Restore the browser layer
+          if: inputs.isBrowsing == 'true' || inputs.isBuilding == 'true'
+          id: browser
+          uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: ~/.cache/toolchain/browser
+              key: ${{ inputs.key }}-browser
+              # look the layer up alone when building, as the building job runs no browser
+              lookup-only: ${{ inputs.isBuilding == 'true' }}
+              fail-on-cache-miss: ${{ inputs.isBuilding != 'true' }}
+        - name: Build the browser layer
+          if: inputs.isBuilding == 'true' && steps.browser.outputs.cache-hit != 'true'
+          shell: bash
+          run: |
+              # stage Playwright's Ubuntu 24.04 libraries for Chromium and its fonts, without Xvfb, as the headless shell needs no display
+              stage="$(mktemp -d)"
+              mkdir -p ~/.cache/toolchain/browser
+              "$GITHUB_ACTION_PATH/stage.sh" "$stage" \
+                  libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libdrm2 \
+                  libgbm1 libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 \
+                  libxfixes3 libxkbcommon0 libxrandr2 fonts-noto-color-emoji fonts-unifont libfontconfig1 libfreetype6 \
+                  xfonts-cyrillic xfonts-scalable fonts-liberation fonts-ipafont-gothic fonts-wqy-zenhei fonts-tlwg-loma-otf \
+                  fonts-freefont-ttf
+
+              # stage the headless shell at the home's Playwright path
+              (cd @destack/view && PLAYWRIGHT_BROWSERS_PATH="$stage$HOME/.cache/ms-playwright" bunx playwright install chromium-headless-shell)
+              (cd "$stage" && tar --create -- *) | zstd -T0 -3 -o ~/.cache/toolchain/browser/system.tar.zst
+        - name: Save the browser layer
+          if: inputs.isBuilding == 'true' && steps.browser.outputs.cache-hit != 'true'
+          uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: ~/.cache/toolchain/browser
+              key: ${{ inputs.key }}-browser
+        - name: Unpack the browser layer
+          if: inputs.isBrowsing == 'true' && inputs.isBuilding != 'true'
+          shell: bash
+          run: |
+              # unpack the libraries, fonts and headless shell, then index the libraries and fonts
+              zstd -T0 -d --stdout ~/.cache/toolchain/browser/system.tar.zst | sudo tar --extract --directory / --no-same-owner --no-overwrite-dir --keep-directory-symlink
+              sudo chown -R "$USER" ~/.cache/ms-playwright
+              sudo ldconfig
+              fc-cache
