@@ -22,7 +22,7 @@ import {
     type LogPosition,
 } from "./position.ts";
 import type { Row } from "../table/row.ts";
-import type { ReadSet } from "./commit.ts";
+import type { ReadSet, RowChange } from "./commit.ts";
 import type { IdentityMap } from "./identity.ts";
 import type { Log } from "./log.ts";
 import type { QueryOptions } from "../query/option.ts";
@@ -62,8 +62,13 @@ export interface Partition {
     readonly values: readonly ColumnValue[];
 }
 
-/** Read a layer's rows over a table's rows by key name: a row, or null for a removed one. */
-export type Overlay = (table: Table) => Promise<ReadonlyMap<string, Row | null>>;
+/** A layer of rows over a database's, such as a transaction's writes or a branch's. */
+export interface Overlay {
+    /** Read the layer's rows of a table by key name: a row, or null for a removed one. */
+    readonly rows: (table: Table) => Promise<ReadonlyMap<string, Row | null>>;
+    /** List the layer's changes of a table: each row's image under the layer and in it. */
+    readonly changes: (table: Table) => Promise<readonly RowChange[]>;
+}
 
 /** Which rows an ordered read shows beyond a condition: candidates in SQL, each decided after. */
 export interface Visibility {
@@ -161,17 +166,22 @@ export class Snapshot {
         );
     }
 
-    /** Report whether the overlay wrote a row of some tables, by SQL name. */
-    async isWritten(tables: ReadonlySet<string>): Promise<boolean> {
-        // read each named table's overlaid rows
+    /** Find an overlaid change that touches some reads, none when the overlay leaves them alone. */
+    async touched(reads: ReadSet): Promise<RowChange | undefined> {
+        // compare each read table's overlaid changes
         const overlay = this.#overlay;
         if (overlay === undefined) {
-            return false;
+            return undefined;
         }
-        const named = this.database.tables.filter((table) => tables.has(table[TABLE].sqlName));
-        const written = await Promise.all(named.map((table) => overlay(table)));
+        for (const table of reads.tables) {
+            const changes = await overlay.changes(table);
+            const touched = changes.find((change) => reads.touches(change));
+            if (touched !== undefined) {
+                return touched;
+            }
+        }
 
-        return written.some((rows) => rows.size > 0);
+        return undefined;
     }
 
     /** Show the same view, recording each read. */
@@ -372,7 +382,7 @@ export class Snapshot {
 
         // take each tuple's written row, needing the database for a tuple the overlay lacks
         const byTuple = new Map<string, Row>();
-        for (const row of (await this.#overlay(table)).values()) {
+        for (const row of (await this.#overlay.rows(table)).values()) {
             if (row !== null) {
                 byTuple.set(
                     JSON.stringify(columns.map((column) => jsonOf(table, column, row))),
@@ -397,7 +407,7 @@ export class Snapshot {
         this.#reads?.image(table, key);
         const overlaid =
             this.position === undefined && this.#overlay !== undefined
-                ? (await this.#overlay(table)).get(Key.name(table, key))
+                ? (await this.#overlay.rows(table)).get(Key.name(table, key))
                 : undefined;
         if (overlaid !== undefined) {
             return overlaid === null ? null : Table.image(table, overlaid);
@@ -428,7 +438,7 @@ export class Snapshot {
         committed: IdentityMap,
     ): Promise<(Row | null)[]> {
         // read the keys the overlay does not write from the identity map
-        const overlay = (await this.#overlay?.(table)) ?? new Map<string, Row | null>();
+        const overlay = (await this.#overlay?.rows(table)) ?? new Map<string, Row | null>();
         const named = keys.map((key): [string, Key] => [Key.name(table, key), key]);
         const unwritten = named.filter(([name]) => !overlay.has(name));
         const read = await committed.read(
@@ -484,7 +494,7 @@ export class Snapshot {
         const relations = query.relations;
         let changed = -1;
         let seen = this.position?.sequence;
-        const overlay = (await this.#overlay?.(table)) ?? new Map<string, Row | null>();
+        const overlay = (await this.#overlay?.rows(table)) ?? new Map<string, Row | null>();
         const images = new Map(overlay);
         let unsettled = new Map(overlay);
         let rows: Row[] = [];
@@ -903,7 +913,7 @@ export class Snapshot {
     async #since(table: Table, read?: number): Promise<ReadonlyMap<string, Row | null>> {
         // put the overlay's rows over the position's images
         const images = await this.#rewound(table, read);
-        const overlay = await this.#overlay?.(table);
+        const overlay = await this.#overlay?.rows(table);
 
         return overlay === undefined || overlay.size === 0
             ? images

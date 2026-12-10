@@ -343,6 +343,35 @@ test("touch merged read sets", async () => {
     expect(changes.map((change) => merged.touches(change))).toEqual([true, true, false]);
 });
 
+test("touch reads with the overlay's written rows", async () => {
+    const { database, base } = await open();
+
+    // read one task by key and scan the archive
+    const reads = new ReadSet();
+    const view = database.log.at(base).recording(reads);
+    const read = present(await view.read(task).findFirst({ where: { id: "a" } }), "task a");
+    const [archived] = await view.read(task).findMany({ where: { scope: "archive" } });
+
+    // write each change alone in its own set: an unread inbox task, a move out of the archive, the read task
+    const archivedTask = present(archived, "task c");
+    const written = [
+        { table: task, before: null, after: { id: "g", scope: "inbox", priority: 1 } },
+        { table: task, before: archivedTask, after: { ...archivedTask, scope: "inbox" } },
+        { table: task, before: read, after: { ...read, priority: 9 } },
+    ];
+    const touched = await Promise.all(
+        written.map(async (change) => {
+            const changes = new ChangeSet();
+            changes.write(change);
+
+            return (await view.layer(changes.overlay()).touched(reads)) !== undefined;
+        }),
+    );
+
+    // pass the new inbox task, and touch the scan with the moved task and the key with the read one
+    expect(touched).toEqual([false, true, true]);
+});
+
 test("count writes per table", () => {
     // write a row twice and another once
     const writes = new ChangeSet();

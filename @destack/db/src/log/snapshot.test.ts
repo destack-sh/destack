@@ -361,8 +361,10 @@ test("read under an overlay", async () => {
             overlay.set(`i${index}`, { id: `i${index}`, scope: "inbox", rank, label: "b" });
         }
     }
-    const layered = async () =>
-        new Map([...overlay].map(([id, row]) => [Key.name(item, { id }), row]));
+    const layered = {
+        rows: async () => new Map([...overlay].map(([id, row]) => [Key.name(item, { id }), row])),
+        changes: () => Promise.reject(new TypeError("the overlay shows rows alone")),
+    };
 
     // write at random and capture the rows at each position
     const captured: { readonly position: LogPosition; readonly rows: Select<typeof item>[] }[] = [];
