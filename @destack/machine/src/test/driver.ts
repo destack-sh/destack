@@ -368,6 +368,9 @@ export class MachineDriver implements Driver<MachineStep, MachineObservation> {
             throw new TypeError("world image is invalid: it has texts");
         }
 
+        // stop the computers as their processes stop, releasing their locks and writing their positions
+        await Promise.all([...this.computers.values()].map((computer) => computer.close()));
+
         // record the computers' states, the members and what the steps bound
         const computers = await Promise.all(
             [...this.computers].map(
