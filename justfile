@@ -169,7 +169,7 @@ postgres action:
     options="-p 55432 -k /tmp -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300"
     "$bin/pg_ctl" --pgdata "$data" --log "$data/server.log" --options "$options" --wait "{{action}}"
 
-# run the local universe: serve, reset, publish, desktop or cli; `--release` first runs it as this month's release, in its own universe
+# run the local universe: universe, reset, publish, desktop or cli; `--release` first runs it as this month's release, in its own universe
 [no-exit-message]
 [positional-arguments]
 local *arguments:
@@ -180,9 +180,9 @@ local *arguments:
     if [ "${arguments[0]:-}" = "--release" ]; then
         DESTACK_VERSION="$(bun run --silent --cwd @platform/distribution src/main.ts release version)"
         export DESTACK_VERSION
-        arguments=("${arguments[1]:-serve}" --universe release "${arguments[@]:2}")
+        arguments=("${arguments[1]:-universe}" --universe release "${arguments[@]:2}")
     fi
-    case "${arguments[0]:-serve}" in serve | reset) just postgres up ;; esac
+    case "${arguments[0]:-universe}" in universe | reset) just postgres up ;; esac
 
     # run the cli on a local universe with the variables it recorded when served
     if [ "${arguments[0]:-}" = "cli" ]; then

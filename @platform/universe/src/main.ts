@@ -28,7 +28,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     "site export": Command.load(site, "exportSite"),
     "site deploy": Command.load(site, "deploySite"),
 
-    "local serve": Command.load(local, "serveLocal"),
+    "local universe": Command.load(local, "universeLocal"),
     "local reset": Command.load(local, "resetLocal"),
     "local publish": Command.load(local, "publishLocal"),
     "local desktop": Command.load(local, "desktopLocal"),

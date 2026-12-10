@@ -2,8 +2,8 @@ import type { Environment, HostCapability } from "@destack/environment";
 import { developDistribution } from "@platform/distribution";
 import { LocalUniverse } from "./local.ts";
 
-/** Serve a local universe until an interrupt: `local serve [<flags of LocalUniverse>]`. */
-export async function serveLocal(
+/** Serve a local universe until an interrupt: `local universe [<flags of LocalUniverse>]`. */
+export async function universeLocal(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],
 ): Promise<void> {
@@ -65,5 +65,5 @@ export async function resetLocal(
     });
 
     // serve it, which sets the fresh universe up
-    await serveLocal(environment, arguments_);
+    await universeLocal(environment, arguments_);
 }

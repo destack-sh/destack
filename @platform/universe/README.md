@@ -22,7 +22,7 @@ bun run deploy production
 bun run src/main.ts platform forge production
 bun run src/main.ts platform publish production
 bun run src/main.ts platform seed production
-just local serve
+just local universe
 ```
 
 ## Reference
@@ -98,6 +98,6 @@ bun run custody seal production
 `local` serves a local universe, its managed machines and this computer's machine, on Bun or workerd.
 
 ```sh
-just local serve
+just local universe
 just local reset
 ```

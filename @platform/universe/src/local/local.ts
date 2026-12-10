@@ -88,7 +88,7 @@ const MACHINE_ROOT_KEYS: ReadonlyMap<string, string> = new Map([
 
 /** The usage of a local universe's flags. */
 export const USAGE =
-    "use local <serve|reset|publish|seed|desktop> [--runtime <bun|workerd>] [--universe <name>], a name of a-z, 0-9 and _";
+    "use local <universe|reset|publish|seed|desktop> [--runtime <bun|workerd>] [--universe <name>], a name of a-z, 0-9 and _";
 
 /** The default local universe's universe port, which its other ports follow. */
 const UNIVERSE_PORT = 4100;

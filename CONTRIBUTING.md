@@ -33,5 +33,5 @@ just check-package @destack/ui    # check one package: format, types and lint
 just test @destack/ui             # test one package, or its unit tier alone with --fast
 just check-fast                   # check and test the packages a change affects, as CI does
 just fix                          # format and fix the repository
-just local serve                  # serve the local universe
+just local universe               # serve the local universe
 ```

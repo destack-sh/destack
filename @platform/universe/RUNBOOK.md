@@ -9,7 +9,7 @@ The `just` recipes check and test the package, and run the local universe.
 ```sh
 just check-package @platform/universe
 just test @platform/universe
-just local serve
+just local universe
 just local reset
 ```
 
@@ -21,7 +21,7 @@ just local reset
 bun run src/main.ts platform validate            # platform: validate, format, format-check, init, diff, build, deploy, publish, seed
 bun run src/main.ts custody seal production      # custody: seal
 bun run src/main.ts site deploy                  # site: deploy
-bun run src/main.ts local serve                  # local: serve, reset, publish, seed, login, desktop, cli
+bun run src/main.ts local universe               # local: universe, reset, publish, seed, login, desktop, cli
 ```
 
 ## Deployments
@@ -48,14 +48,14 @@ Each run creates what is missing and updates what changed, and it refuses a chan
 `just local` runs a universe on loopback, with its database on `just postgres up`.
 A fresh local universe signs the operator in, seeds the platform's home and publishes Home and Tasks from `~/Destack/destack.app/`.
 
-| Command                              | What it does                                                   |
-| ------------------------------------ | -------------------------------------------------------------- |
-| `just local serve`                   | Serve the universe until Ctrl-C.                               |
-| `just local serve --runtime workerd` | Serve it on workerd, as production runs.                       |
-| `just local reset`                   | Drop its database, directory and machine, then serve it fresh. |
-| `just local publish`                 | Publish the checkout's platform releases to the universe.      |
-| `just local desktop`                 | Run the desktop app on its device.                             |
-| `just local cli <command>`           | Run the cli on its device.                                     |
+| Command                                 | What it does                                                   |
+| --------------------------------------- | -------------------------------------------------------------- |
+| `just local universe`                   | Serve the universe until Ctrl-C.                               |
+| `just local universe --runtime workerd` | Serve it on workerd, as production runs.                       |
+| `just local reset`                      | Drop its database, directory and machine, then serve it fresh. |
+| `just local publish`                    | Publish the checkout's platform releases to the universe.      |
+| `just local desktop`                    | Run the desktop app on its device.                             |
+| `just local cli <command>`              | Run the cli on its device.                                     |
 
 Each local universe keeps its own database, directory and block of ports, so several run side by side.
 
@@ -72,7 +72,7 @@ The platform region's machine serves the universe's domain: it hands the univers
 
 ```sh
 # serve the local universe and managed machines as Workers, as production runs them
-just local serve --runtime workerd
+just local universe --runtime workerd
 # seal the keys custody/production.json lacks under each root's KMS key, once per key, then commit the record
 bun run --cwd @platform/universe custody seal production
 # apply global, universe, eu and us, and deploy each Worker with the checkout's releases as its
