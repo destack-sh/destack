@@ -10,17 +10,15 @@ export function implementReceipt(): typeof receipt {
     return receipt.implement({
         methods: {
             create: async (context, next) => {
-                // move an existing mark to now, or mark the object read
+                // mark the object read, else move the person's existing mark to now
                 const { object } = context.input;
-                const [existing] = await context.read(receipt).findMany({
-                    where: { object, owner: { id: context.caller.subject.id } },
-                });
+                const landed = await next();
                 const marked =
-                    existing === undefined
-                        ? await next()
+                    landed.updatedAt === context.now
+                        ? landed
                         : (
                               await context.mutate(context.caller, [
-                                  receipt.call("update", receipt.target(existing)),
+                                  receipt.call("update", receipt.target(landed)),
                               ])
                           )[0];
 
