@@ -2,8 +2,7 @@
     "extends": "@destack/package/typescript.json",
     "compilerOptions": {
         "incremental": true,
-        "tsBuildInfoFile": "node_modules/.cache/destack/tsc.tsbuildinfo",
-        "types": ["vite/client"]
+        "tsBuildInfoFile": "node_modules/.cache/destack/tsc.tsbuildinfo"
     },
     "include": ["**/*"],
     "exclude": ["node_modules", "dist", "target", "coverage", "out"]
