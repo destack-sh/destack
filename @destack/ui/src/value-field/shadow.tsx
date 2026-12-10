@@ -1,8 +1,8 @@
 import { Icon } from "../icon/index.ts";
 import { Choice } from "@destack/object";
 import { Button } from "../button/index.ts";
-import plusIcon from "@destack/icon/phosphor/plus";
-import settingsIcon from "@destack/icon/phosphor/sliders-horizontal";
+import plusIcon from "@destack/icon/core/plus";
+import slidersHorizontalIcon from "@destack/icon/core/sliders-horizontal";
 import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { type Bindable, Dimension, Shadow } from "@destack/style";
@@ -186,7 +186,7 @@ function ShadowList(
                                             aria-label={label()}
                                             disabled={properties.disabled}
                                         >
-                                            <Icon icon={settingsIcon} />
+                                            <Icon icon={slidersHorizontalIcon} />
                                         </Button>
                                     )}
                                 />

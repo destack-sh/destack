@@ -1,7 +1,7 @@
 import { Button } from "../button/index.ts";
 import { Choice } from "@destack/object";
-import linesIcon from "@destack/icon/phosphor/list";
-import settingsIcon from "@destack/icon/phosphor/sliders-horizontal";
+import listIcon from "@destack/icon/core/list";
+import slidersHorizontalIcon from "@destack/icon/core/sliders-horizontal";
 import { t } from "@destack/locale";
 import {
     TEXT_ALIGNS,
@@ -33,9 +33,9 @@ import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 /** The choices of the value's parts. */
 const CHOICES = {
     align: choices(TextAlign.options, TEXT_ALIGNS, {
-        start: "text-align-left",
+        start: "text-align-start",
         center: "text-align-center",
-        end: "text-align-right",
+        end: "text-align-end",
         justify: "text-align-justify",
     }),
     case: choices(TextCase.options, TEXT_CASES),
@@ -81,7 +81,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                                 aria-label={locale.render(t.context("label")`Text settings`)}
                                 disabled={properties.disabled}
                             >
-                                <Icon icon={settingsIcon} />
+                                <Icon icon={slidersHorizontalIcon} />
                             </Button>
                         )}
                     />
@@ -154,7 +154,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                                                 }
                                             >
                                                 <NumberFieldPrefix>
-                                                    <Icon icon={linesIcon} />
+                                                    <Icon icon={listIcon} />
                                                 </NumberFieldPrefix>
                                                 <NumberFieldInput />
                                             </NumberInput>

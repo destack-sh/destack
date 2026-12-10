@@ -9,7 +9,7 @@ export const note = defineObject(
     {
         name: "note",
         plural: "notes",
-        icon: "note",
+        icon: "sticky-note",
         title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
         scope: [principal.space],
         fields: {

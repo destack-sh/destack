@@ -1,5 +1,5 @@
-import magnifyingGlassIcon from "@destack/icon/phosphor/magnifying-glass";
-import xIcon from "@destack/icon/phosphor/x";
+import searchIcon from "@destack/icon/core/search";
+import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
@@ -22,7 +22,7 @@ export const inputGroupNoteSearch = defineScenario({
             <InputGroupInput type="search" placeholder="Search notes" aria-label="Search notes" />
             <InputGroupAddon>
                 <InputGroupText>
-                    <Icon icon={magnifyingGlassIcon} />
+                    <Icon icon={searchIcon} />
                 </InputGroupText>
             </InputGroupAddon>
             <InputGroupAddon align="inline-end">
@@ -50,7 +50,7 @@ export const inputGroupNoteSearchInvalid = defineScenario({
             />
             <InputGroupAddon>
                 <InputGroupText>
-                    <Icon icon={magnifyingGlassIcon} />
+                    <Icon icon={searchIcon} />
                 </InputGroupText>
             </InputGroupAddon>
         </InputGroup>

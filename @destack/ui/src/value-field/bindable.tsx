@@ -1,5 +1,5 @@
-import hexagonIcon from "@destack/icon/phosphor/hexagon";
-import linkBreakIcon from "@destack/icon/phosphor/link-break";
+import hexagonIcon from "@destack/icon/core/hexagon";
+import unlinkIcon from "@destack/icon/core/unlink";
 import { t } from "@destack/locale";
 import { present } from "@destack/schema";
 import { type Bindable, Reference, type TokenType } from "@destack/style";
@@ -189,7 +189,7 @@ export function TokenBinding<Value>(properties: TokenBindingProperties<Value>): 
                             disabled={properties.disabled}
                             onClick={() => detach(bound())}
                         >
-                            <Icon icon={linkBreakIcon} />
+                            <Icon icon={unlinkIcon} />
                         </Button>
                     );
 

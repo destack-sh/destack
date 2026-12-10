@@ -1,6 +1,6 @@
 import { Icon } from "@destack/ui/icon";
-import caretLeft from "@destack/icon/phosphor/caret-left";
-import caretRight from "@destack/icon/phosphor/caret-right";
+import caretLeft from "@destack/icon/core/chevron-left";
+import caretRight from "@destack/icon/core/chevron-right";
 import { t } from "@destack/locale";
 import { nth } from "@destack/schema";
 import * as style from "@destack/style";

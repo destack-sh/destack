@@ -1,8 +1,8 @@
 import { Input } from "../input/index.ts";
 import { field } from "@destack/object";
-import checkIcon from "@destack/icon/phosphor/check";
-import pencilIcon from "@destack/icon/phosphor/pencil-simple";
-import xIcon from "@destack/icon/phosphor/x";
+import checkIcon from "@destack/icon/core/check";
+import pencilIcon from "@destack/icon/core/pencil";
+import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";

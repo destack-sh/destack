@@ -1,4 +1,4 @@
-import xIcon from "@destack/icon/phosphor/x";
+import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";

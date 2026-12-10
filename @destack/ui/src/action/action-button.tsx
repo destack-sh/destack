@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { type Action, type ActionInputs, type ValuesOf } from "@destack/object";
 import { Icon } from "@destack/ui/icon";
-import type { IconDrawing, IconWeight } from "@destack/icon";
+import type { IconDrawing } from "@destack/icon";
 import {
     createSignal,
     type JSX,
@@ -40,8 +40,6 @@ export interface ActionButtonProperties<Inputs extends ActionInputs = ActionInpu
     readonly icon?: IconDrawing;
     /** Whether it shows only its icon, square, its title in its tooltip. */
     readonly isIconOnly?: boolean;
-    /** The weight the icon is drawn in, regular by default. */
-    readonly weight?: IconWeight;
     /** The address a press follows as a link, doing what the action does. */
     readonly href?: string;
     /** The name a press saves the address under, followed instead by default. */
@@ -61,7 +59,6 @@ export function ActionButton<Inputs extends ActionInputs>(
         "given",
         "element",
         "icon",
-        "weight",
         "href",
         "download",
         "variant",
@@ -147,11 +144,7 @@ export function ActionButton<Inputs extends ActionInputs>(
                         aria-disabled={isDisabled() ? "true" : undefined}
                         onClick={run}
                     >
-                        <Show when={properties.icon}>
-                            {(icon) => (
-                                <Icon icon={icon()} weight={properties.weight ?? "regular"} />
-                            )}
-                        </Show>
+                        <Show when={properties.icon}>{(icon) => <Icon icon={icon()} />}</Show>
                         <Show when={!isAlone()}>{contentOr(properties, () => title())}</Show>
                     </Button>
                 )}

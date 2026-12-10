@@ -202,7 +202,7 @@ function ObjectPickerValue(properties: {
                         title={chosen().title}
                         {...style.attrs(styles.icon)}
                     >
-                        <ChoiceIcon choice={chosen()} weight="duotone" />
+                        <ChoiceIcon choice={chosen()} />
                     </span>
                 )}
             </Match>

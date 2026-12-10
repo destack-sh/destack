@@ -1,4 +1,4 @@
-import notebookIcon from "@destack/icon/phosphor/notebook";
+import notebookIcon from "@destack/icon/core/notebook";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";

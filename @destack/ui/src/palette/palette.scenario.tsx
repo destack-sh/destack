@@ -1,9 +1,9 @@
-import archive from "@destack/icon/phosphor/archive";
-import checkSquare from "@destack/icon/phosphor/check-square";
-import gear from "@destack/icon/phosphor/gear";
-import kanban from "@destack/icon/phosphor/kanban";
-import link from "@destack/icon/phosphor/link";
-import userPlus from "@destack/icon/phosphor/user-plus";
+import archive from "@destack/icon/core/archive";
+import checkSquare from "@destack/icon/core/square-check";
+import gear from "@destack/icon/core/settings";
+import kanban from "@destack/icon/core/kanban";
+import link from "@destack/icon/core/link";
+import userPlus from "@destack/icon/core/user-plus";
 import * as style from "@destack/style";
 import type { PaletteUse } from "@destack/view/setting";
 import { t } from "@destack/locale";

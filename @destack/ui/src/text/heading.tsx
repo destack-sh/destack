@@ -1,5 +1,5 @@
 import { nth } from "@destack/schema";
-import caretRightIcon from "@destack/icon/phosphor/caret-right";
+import chevronRightIcon from "@destack/icon/core/chevron-right";
 import { type TextBlock, TextValue } from "@destack/object";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -95,7 +95,7 @@ function Toggle(properties: {
                     {...style.attrs(styles.toggleButton)}
                 >
                     <span {...style.attrs(indicator.base, isShown() && indicator.open)}>
-                        <Icon icon={caretRightIcon} />
+                        <Icon icon={chevronRightIcon} />
                     </span>
                 </button>
                 <TextLine

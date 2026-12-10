@@ -1,4 +1,4 @@
-import plusIcon from "@destack/icon/phosphor/plus";
+import plusIcon from "@destack/icon/core/plus";
 import { type ObjectRow, type ObjectType, Property, TextList } from "@destack/object";
 import { present, SchemaReference } from "@destack/schema";
 import * as style from "@destack/style";

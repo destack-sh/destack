@@ -1,5 +1,5 @@
-import dotsSixIcon from "@destack/icon/phosphor/dots-six";
-import dotsSixVerticalIcon from "@destack/icon/phosphor/dots-six-vertical";
+import gripIcon from "@destack/icon/core/grip";
+import gripVerticalIcon from "@destack/icon/core/grip-vertical";
 import { t } from "@destack/locale";
 import { nth, present } from "@destack/schema";
 import { TextTable } from "@destack/object";
@@ -529,7 +529,7 @@ function TextEditorGrip(properties: {
                 }}
                 xstyle={[styles.button, target !== "line" && styles.cell]}
             >
-                <Icon icon={target === "column" ? dotsSixIcon : dotsSixVerticalIcon} />
+                <Icon icon={target === "column" ? gripIcon : gripVerticalIcon} />
             </Button>
         </div>
     );

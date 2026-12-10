@@ -1,9 +1,9 @@
-import arrowLeft from "@destack/icon/phosphor/caret-left";
-import arrowRight from "@destack/icon/phosphor/caret-right";
-import downloadIcon from "@destack/icon/phosphor/download-simple";
-import zoomInIcon from "@destack/icon/phosphor/magnifying-glass-plus";
-import zoomOutIcon from "@destack/icon/phosphor/magnifying-glass-minus";
-import xIcon from "@destack/icon/phosphor/x";
+import arrowLeft from "@destack/icon/core/chevron-left";
+import arrowRight from "@destack/icon/core/chevron-right";
+import downloadIcon from "@destack/icon/core/download";
+import zoomInIcon from "@destack/icon/core/zoom-in";
+import zoomOutIcon from "@destack/icon/core/zoom-out";
+import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -593,7 +593,6 @@ function ViewerStep(
                 isIconOnly
                 size="lg"
                 icon={icon()}
-                weight="bold"
                 {...omit(properties, "step", "xstyle")}
                 action={isNext() ? nextItem : previousItem}
                 xstyle={[

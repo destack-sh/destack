@@ -1,7 +1,7 @@
 import { Button } from "../button/index.ts";
-import positionIcon from "@destack/icon/phosphor/arrows-horizontal";
-import minusIcon from "@destack/icon/phosphor/minus";
-import plusIcon from "@destack/icon/phosphor/plus";
+import moveHorizontalIcon from "@destack/icon/core/move-horizontal";
+import minusIcon from "@destack/icon/core/minus";
+import plusIcon from "@destack/icon/core/plus";
 import { t } from "@destack/locale";
 import { present } from "@destack/schema";
 import { MOTION_PROPERTIES, MotionTrack, type TrackPlace, MotionValue } from "@destack/style";
@@ -274,7 +274,7 @@ export function TrackField(properties: {
                                     }
                                 >
                                     <NumberFieldPrefix>
-                                        <Icon icon={positionIcon} />
+                                        <Icon icon={moveHorizontalIcon} />
                                     </NumberFieldPrefix>
                                     <NumberFieldInput />
                                 </NumberInput>

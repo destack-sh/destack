@@ -1,5 +1,5 @@
-import eyeIcon from "@destack/icon/phosphor/eye";
-import eyeSlashIcon from "@destack/icon/phosphor/eye-slash";
+import eyeIcon from "@destack/icon/core/eye";
+import eyeOffIcon from "@destack/icon/core/eye-off";
 import { t } from "@destack/locale";
 import { createControllableSignal, type JSX, omit, useLocale } from "@destack/view";
 import { useFieldControl } from "../field/control.ts";
@@ -66,7 +66,7 @@ export const PasswordField = defineComponent({
                         }
                         onClick={() => setVisible(!isVisible())}
                     >
-                        <Icon icon={isVisible() ? eyeSlashIcon : eyeIcon} />
+                        <Icon icon={isVisible() ? eyeOffIcon : eyeIcon} />
                     </InputGroupButton>
                 </InputGroupAddon>
             </InputGroup>

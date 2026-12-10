@@ -1,5 +1,5 @@
-import caretDownIcon from "@destack/icon/phosphor/caret-down";
-import caretUpIcon from "@destack/icon/phosphor/caret-up";
+import chevronDownIcon from "@destack/icon/core/chevron-down";
+import chevronUpIcon from "@destack/icon/core/chevron-up";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -216,10 +216,10 @@ function NumberFieldParts(): JSX.Element {
             <InputGroupAddon align="inline-end" xstyle={styles.steps}>
                 <span {...style.attrs(styles.stacked)}>
                     <NumberFieldIncrement xstyle={styles.step}>
-                        <Icon icon={caretUpIcon} weight="bold" />
+                        <Icon icon={chevronUpIcon} />
                     </NumberFieldIncrement>
                     <NumberFieldDecrement xstyle={[styles.step, styles.decrement]}>
-                        <Icon icon={caretDownIcon} weight="bold" />
+                        <Icon icon={chevronDownIcon} />
                     </NumberFieldDecrement>
                 </span>
             </InputGroupAddon>

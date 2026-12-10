@@ -1,5 +1,5 @@
 import { Icon } from "../icon/index.ts";
-import playIcon from "@destack/icon/phosphor/play";
+import playIcon from "@destack/icon/core/play";
 import { t } from "@destack/locale";
 import { Motion, MOTION_STATES } from "@destack/style";
 import * as style from "@destack/style";

@@ -22,7 +22,7 @@ test("share one name per accordion", () => {
         </Accordion>
     ));
     const chevron =
-        '<span><svg viewBox="0 0 256 256" fill="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></span>';
+        '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></span>';
     expect(markup(container)).toBe(
         '<div data-slot="accordion" data-orientation="vertical">' +
             '<details data-slot="accordion-item" name="id-1" data-closed="">' +

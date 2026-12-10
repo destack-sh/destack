@@ -18,7 +18,7 @@ async function shown(container: HTMLElement, selector: string): Promise<HTMLElem
 }
 
 test("pick an icon by search", async () => {
-    // search savings, which lists the acorn among others without category headings
+    // search savings, which lists the nut among others without category headings
     const picked: string[] = [];
     const { container } = render(() => (
         <IconPicker onIconSelect={(icon) => picked.push(icon)}>
@@ -26,10 +26,10 @@ test("pick an icon by search", async () => {
             <IconPickerContent />
         </IconPicker>
     ));
-    (await shown(container, '[role=gridcell][aria-label="acorn"]')).click();
+    (await shown(container, '[role=gridcell][aria-label="nut"]')).click();
 
     expect({
         picked,
         heading: container.querySelector("[data-slot=grid-list-group-header]")?.textContent,
-    }).toEqual({ picked: ["acorn"], heading: undefined });
+    }).toEqual({ picked: ["nut"], heading: undefined });
 });

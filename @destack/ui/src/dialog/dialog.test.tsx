@@ -40,7 +40,7 @@ function cancel(target: EventTarget, isCancelable = true): boolean {
 /** The close button every dialog shows by default, its icon body left out. */
 const CLOSE_BUTTON =
     '<button data-variant="ghost" data-size="default" type="button" data-slot="dialog-close" aria-label="Close">' +
-    '<svg viewBox="0 0 256 256" fill="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>';
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>';
 
 test("open a modal from its trigger", () => {
     const { container } = render(() => (

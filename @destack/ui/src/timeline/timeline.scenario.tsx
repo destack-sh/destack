@@ -1,4 +1,5 @@
-import warningCircleIcon from "@destack/icon/phosphor/warning-circle";
+import circleAlertIcon from "@destack/icon/core/circle-alert";
+import circleAlertFilledIcon from "@destack/icon/fill/circle-alert";
 import * as style from "@destack/style";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
@@ -133,11 +134,10 @@ export const timelineTrace = defineScenario({
                                         <Show when={Step.hasFailed(shown())}>
                                             <span {...style.attrs(styles.failed)}>
                                                 <Icon
-                                                    icon={warningCircleIcon}
-                                                    weight={
+                                                    icon={
                                                         shown().error === undefined
-                                                            ? "regular"
-                                                            : "fill"
+                                                            ? circleAlertIcon
+                                                            : circleAlertFilledIcon
                                                     }
                                                     label={shown().error ?? "A step below failed"}
                                                 />

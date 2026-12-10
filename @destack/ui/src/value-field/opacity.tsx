@@ -1,4 +1,4 @@
-import opacityIcon from "@destack/icon/phosphor/drop-half";
+import blendIcon from "@destack/icon/core/blend";
 import { Opacity } from "@destack/style";
 import type { JSX } from "@destack/view";
 import { FieldGroup } from "../field/field.tsx";
@@ -48,7 +48,7 @@ export function OpacityInput(properties: InputProperties<Opacity>): JSX.Element 
                     onValueChange={(next) => properties.onValueChange(next)}
                 >
                     <NumberFieldPrefix>
-                        <Icon icon={opacityIcon} />
+                        <Icon icon={blendIcon} />
                     </NumberFieldPrefix>
                     <NumberFieldInput />
                 </NumberInput>

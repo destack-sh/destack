@@ -1,4 +1,4 @@
-import arrowRightIcon from "@destack/icon/phosphor/arrow-right";
+import arrowRightIcon from "@destack/icon/core/arrow-right";
 import { argument, t } from "@destack/locale";
 import type { DeclarationReference } from "@destack/package/declare";
 import type { JsonObject } from "@destack/schema";

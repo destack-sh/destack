@@ -1,15 +1,15 @@
 import type { IconDrawing } from "@destack/icon";
-import calendarIcon from "@destack/icon/phosphor/calendar-blank";
-import timelineIcon from "@destack/icon/phosphor/chart-bar-horizontal";
-import kanbanIcon from "@destack/icon/phosphor/kanban";
-import feedIcon from "@destack/icon/phosphor/newspaper";
-import rowsIcon from "@destack/icon/phosphor/rows";
-import slidersIcon from "@destack/icon/phosphor/sliders-horizontal";
-import ascendingIcon from "@destack/icon/phosphor/sort-ascending";
-import descendingIcon from "@destack/icon/phosphor/sort-descending";
-import galleryIcon from "@destack/icon/phosphor/squares-four";
-import tableIcon from "@destack/icon/phosphor/table";
-import treeIcon from "@destack/icon/phosphor/tree-structure";
+import calendarIcon from "@destack/icon/core/calendar";
+import chartBarIcon from "@destack/icon/core/chart-bar";
+import kanbanIcon from "@destack/icon/core/kanban";
+import newspaperIcon from "@destack/icon/core/newspaper";
+import rows3Icon from "@destack/icon/core/rows-3";
+import slidersHorizontalIcon from "@destack/icon/core/sliders-horizontal";
+import arrowUpNarrowWideIcon from "@destack/icon/core/arrow-up-narrow-wide";
+import arrowDownWideNarrowIcon from "@destack/icon/core/arrow-down-wide-narrow";
+import layoutGridIcon from "@destack/icon/core/layout-grid";
+import tableIcon from "@destack/icon/core/table";
+import networkIcon from "@destack/icon/core/network";
 import { type Message, t } from "@destack/locale";
 import {
     ObjectCompleted,
@@ -36,13 +36,13 @@ import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 /** The icon beside each layout in the options. */
 const ICONS: Readonly<Record<ObjectLayout["kind"], IconDrawing>> = {
     table: tableIcon,
-    list: rowsIcon,
-    tree: treeIcon,
+    list: rows3Icon,
+    tree: networkIcon,
     board: kanbanIcon,
     calendar: calendarIcon,
-    timeline: timelineIcon,
-    gallery: galleryIcon,
-    feed: feedIcon,
+    timeline: chartBarIcon,
+    gallery: layoutGridIcon,
+    feed: newspaperIcon,
 };
 
 /** How each choice of finished objects reads. */
@@ -212,7 +212,7 @@ export function ObjectDisplayTrigger(): JSX.Element {
         <PopoverTrigger
             render={(attributes) => <Button {...attributes} variant="ghost" size="sm" />}
         >
-            <Icon icon={slidersIcon} /> {locale.render(t.context("action")`Display`)}
+            <Icon icon={slidersHorizontalIcon} /> {locale.render(t.context("action")`Display`)}
         </PopoverTrigger>
     );
 }
@@ -426,7 +426,11 @@ export function ObjectDisplayOrdering(): JSX.Element {
                         order(name, direction() === "asc" ? "desc" : "asc");
                     }}
                 >
-                    <Icon icon={direction() === "asc" ? ascendingIcon : descendingIcon} />
+                    <Icon
+                        icon={
+                            direction() === "asc" ? arrowUpNarrowWideIcon : arrowDownWideNarrowIcon
+                        }
+                    />
                 </Button>
             </div>
             <Select

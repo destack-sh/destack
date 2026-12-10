@@ -1,9 +1,9 @@
-import checkIcon from "@destack/icon/phosphor/check";
-import circleIcon from "@destack/icon/phosphor/circle";
+import checkIcon from "@destack/icon/core/check";
+import circleFilledIcon from "@destack/icon/fill/circle";
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
-import caretLeft from "@destack/icon/phosphor/caret-left";
-import caretRight from "@destack/icon/phosphor/caret-right";
+import caretLeft from "@destack/icon/core/chevron-left";
+import caretRight from "@destack/icon/core/chevron-right";
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
 import { media } from "@destack/style/media.stylex";
@@ -1154,7 +1154,7 @@ export const MenuRadioItem = defineComponent({
                                         {...style.attrs(styles.indicator)}
                                     >
                                         <Show when={isChecked()}>
-                                            <Icon icon={circleIcon} weight="fill" size="0.5em" />
+                                            <Icon icon={circleFilledIcon} size="0.5em" />
                                         </Show>
                                     </span>
                                 </>

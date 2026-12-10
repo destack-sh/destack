@@ -1,4 +1,4 @@
-import check from "@destack/icon/phosphor/check";
+import check from "@destack/icon/core/check";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, space, weight } from "@destack/theme/tokens.stylex";

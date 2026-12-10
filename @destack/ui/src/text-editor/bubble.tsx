@@ -1,5 +1,5 @@
-import linkIcon from "@destack/icon/phosphor/link";
-import linkBreakIcon from "@destack/icon/phosphor/link-break";
+import linkIcon from "@destack/icon/core/link";
+import unlinkIcon from "@destack/icon/core/unlink";
 import { t } from "@destack/locale";
 import { TextType } from "@destack/object";
 import { schema } from "@destack/schema";
@@ -260,7 +260,7 @@ function TextEditorBubbleAddress(): JSX.Element {
                     aria-label={locale.render(t.context("action")`Remove link`)}
                     onClick={() => bubble.apply(null)}
                 >
-                    <Icon icon={linkBreakIcon} />
+                    <Icon icon={unlinkIcon} />
                 </ToolbarButton>
             </Show>
         </Toolbar>

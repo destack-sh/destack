@@ -1,8 +1,8 @@
-import caretDown from "@destack/icon/phosphor/caret-down";
-import caretRight from "@destack/icon/phosphor/caret-right";
-import eye from "@destack/icon/phosphor/eye";
-import dotsThree from "@destack/icon/phosphor/dots-three";
-import plus from "@destack/icon/phosphor/plus";
+import caretDown from "@destack/icon/core/chevron-down";
+import caretRight from "@destack/icon/core/chevron-right";
+import eye from "@destack/icon/core/eye";
+import dotsThree from "@destack/icon/core/ellipsis";
+import plus from "@destack/icon/core/plus";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";

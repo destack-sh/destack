@@ -1,4 +1,4 @@
-import timerIcon from "@destack/icon/phosphor/timer";
+import timerIcon from "@destack/icon/core/timer";
 import { type Duration, type JsonValue, present } from "@destack/schema";
 import type { Bindable } from "@destack/style";
 import { expect, test } from "@destack/test";

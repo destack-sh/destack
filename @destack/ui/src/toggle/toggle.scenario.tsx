@@ -1,4 +1,4 @@
-import textBIcon from "@destack/icon/phosphor/text-b";
+import boldIcon from "@destack/icon/core/bold";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
@@ -12,7 +12,7 @@ export const toggleBold = defineScenario({
     description: t`A toggle that turns bold text on and off.`,
     render: (properties) => (
         <Toggle {...properties}>
-            <Icon icon={textBIcon} />
+            <Icon icon={boldIcon} />
         </Toggle>
     ),
     when: [
@@ -33,7 +33,7 @@ export const toggleBoldPressed = defineScenario({
     description: t`The bold toggle turned on.`,
     render: (properties) => (
         <Toggle {...properties}>
-            <Icon icon={textBIcon} />
+            <Icon icon={boldIcon} />
         </Toggle>
     ),
     when: [

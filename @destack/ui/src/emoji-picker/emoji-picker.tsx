@@ -2,15 +2,15 @@ import { field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { Search } from "@destack/db";
 import type { IconDrawing } from "@destack/icon";
-import airplaneIcon from "@destack/icon/phosphor/airplane";
-import carrotIcon from "@destack/icon/phosphor/carrot";
-import checkCircleIcon from "@destack/icon/phosphor/check-circle";
-import flagIcon from "@destack/icon/phosphor/flag";
-import handWavingIcon from "@destack/icon/phosphor/hand-waving";
-import leafIcon from "@destack/icon/phosphor/leaf";
-import lightbulbIcon from "@destack/icon/phosphor/lightbulb";
-import smileyIcon from "@destack/icon/phosphor/smiley";
-import soccerBallIcon from "@destack/icon/phosphor/soccer-ball";
+import planeIcon from "@destack/icon/core/plane";
+import carrotIcon from "@destack/icon/core/carrot";
+import circleCheckIcon from "@destack/icon/core/circle-check";
+import flagIcon from "@destack/icon/core/flag";
+import handIcon from "@destack/icon/core/hand";
+import leafIcon from "@destack/icon/core/leaf";
+import lightbulbIcon from "@destack/icon/core/lightbulb";
+import smileIcon from "@destack/icon/core/smile";
+import volleyballIcon from "@destack/icon/core/volleyball";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { Locale, type LocaleTag, type Localization, t } from "@destack/locale";
@@ -101,14 +101,14 @@ const TONE_NAMES = {
 
 /** The groups of the emoji data people pick from, in order, with their labels and icons. */
 const CATEGORIES = [
-    { group: 0, label: t`Smileys and emotion`, icon: smileyIcon },
-    { group: 1, label: t`People and body`, icon: handWavingIcon },
+    { group: 0, label: t`Smileys and emotion`, icon: smileIcon },
+    { group: 1, label: t`People and body`, icon: handIcon },
     { group: 3, label: t`Animals and nature`, icon: leafIcon },
     { group: 4, label: t`Food and drink`, icon: carrotIcon },
-    { group: 5, label: t`Travel and places`, icon: airplaneIcon },
-    { group: 6, label: t.context("title")`Activities`, icon: soccerBallIcon },
+    { group: 5, label: t`Travel and places`, icon: planeIcon },
+    { group: 6, label: t.context("title")`Activities`, icon: volleyballIcon },
     { group: 7, label: t.context("title")`Objects`, icon: lightbulbIcon },
-    { group: 8, label: t.context("title")`Symbols`, icon: checkCircleIcon },
+    { group: 8, label: t.context("title")`Symbols`, icon: circleCheckIcon },
     { group: 9, label: t.context("title")`Flags`, icon: flagIcon },
 ] as const;
 

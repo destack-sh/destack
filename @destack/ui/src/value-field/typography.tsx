@@ -1,6 +1,6 @@
-import spacingIcon from "@destack/icon/phosphor/arrows-horizontal";
-import lineHeightIcon from "@destack/icon/phosphor/arrows-vertical";
-import sizeIcon from "@destack/icon/phosphor/text-aa";
+import moveHorizontalIcon from "@destack/icon/core/move-horizontal";
+import moveVerticalIcon from "@destack/icon/core/move-vertical";
+import caseSensitiveIcon from "@destack/icon/core/case-sensitive";
 import { t } from "@destack/locale";
 import { present } from "@destack/schema";
 import {
@@ -112,7 +112,7 @@ export function TypographyInput(properties: InputProperties<Bindable<Typography>
                                         onValueChange={(fontSize) => change({ fontSize })}
                                     >
                                         <NumberFieldPrefix>
-                                            <Icon icon={sizeIcon} />
+                                            <Icon icon={caseSensitiveIcon} />
                                         </NumberFieldPrefix>
                                         <NumberFieldInput />
                                     </DimensionInput>
@@ -130,7 +130,7 @@ export function TypographyInput(properties: InputProperties<Bindable<Typography>
                                         onValueChange={(lineHeight) => change({ lineHeight })}
                                     >
                                         <NumberFieldPrefix>
-                                            <Icon icon={lineHeightIcon} />
+                                            <Icon icon={moveVerticalIcon} />
                                         </NumberFieldPrefix>
                                         <NumberFieldInput />
                                     </NumberInput>
@@ -145,7 +145,7 @@ export function TypographyInput(properties: InputProperties<Bindable<Typography>
                                         onValueChange={(letterSpacing) => change({ letterSpacing })}
                                     >
                                         <NumberFieldPrefix>
-                                            <Icon icon={spacingIcon} />
+                                            <Icon icon={moveHorizontalIcon} />
                                         </NumberFieldPrefix>
                                         <NumberFieldInput />
                                     </DimensionInput>

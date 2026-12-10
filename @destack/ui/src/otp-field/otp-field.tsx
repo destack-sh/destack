@@ -1,4 +1,4 @@
-import minusIcon from "@destack/icon/phosphor/minus";
+import minusIcon from "@destack/icon/core/minus";
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
 import * as style from "@destack/style";

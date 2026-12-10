@@ -8,8 +8,8 @@ import {
 } from "../popover/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Button } from "../button/index.ts";
-import delayIcon from "@destack/icon/phosphor/hourglass";
-import plusIcon from "@destack/icon/phosphor/plus";
+import hourglassIcon from "@destack/icon/core/hourglass";
+import plusIcon from "@destack/icon/core/plus";
 import { t } from "@destack/locale";
 import { field, Choice } from "@destack/object";
 import { present } from "@destack/schema";
@@ -353,7 +353,7 @@ export const MotionField = defineComponent({
                             <FieldGroup columns={2}>
                                 <TimeInput
                                     aria-label={locale.render(t.context("label")`Delay`)}
-                                    icon={delayIcon}
+                                    icon={hourglassIcon}
                                     disabled={properties.disabled}
                                     value={motion().stagger.delay}
                                     onValueChange={(delay) =>

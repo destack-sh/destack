@@ -11,7 +11,7 @@ export const choiceIconStates = defineScenario({
     render: () => (
         <Cluster space="3">
             <ChoiceIcon
-                choice={{ value: "started", title: "Started", icon: { icon: "circle-half" } }}
+                choice={{ value: "started", title: "Started", icon: { icon: "contrast" } }}
             />
             <ChoiceIcon choice={{ value: "blocked", title: "Blocked", color: "red" }} />
             <ChoiceIcon choice={{ value: "other", title: "Other" }} />

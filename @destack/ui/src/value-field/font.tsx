@@ -12,7 +12,7 @@ import {
 } from "@destack/style";
 import * as style from "@destack/style";
 import { createMemo, createSignal, For, type JSX, Show, useLocale } from "@destack/view";
-import caretIcon from "@destack/icon/phosphor/caret-down";
+import chevronDownIcon from "@destack/icon/core/chevron-down";
 import { present } from "@destack/schema";
 import { space } from "@destack/theme/tokens.stylex";
 import { Button } from "../button/index.ts";
@@ -165,7 +165,7 @@ export function FontPicker(properties: {
                             >
                                 {first()}
                             </span>
-                            <Icon icon={caretIcon} />
+                            <Icon icon={chevronDownIcon} />
                         </Button>
                     )}
                 />

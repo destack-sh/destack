@@ -1,6 +1,6 @@
-import calendarBlank from "@destack/icon/phosphor/calendar-blank";
-import starIcon from "@destack/icon/phosphor/star";
-import trash from "@destack/icon/phosphor/trash";
+import calendarBlank from "@destack/icon/core/calendar";
+import starIcon from "@destack/icon/core/star";
+import trash from "@destack/icon/core/trash";
 import { argument, plural, t } from "@destack/locale";
 import { defineAction, field, ObjectError, ActionInput } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
@@ -31,8 +31,8 @@ const PEOPLE = [
 const STATUSES = [
     { value: "Backlog", title: "Backlog", icon: { icon: "circle-dashed" }, color: "gray" },
     { value: "Todo", title: "Todo", icon: { icon: "circle" }, color: "gray" },
-    { value: "Doing", title: "Doing", icon: { icon: "circle-half" }, color: "yellow" },
-    { value: "Done", title: "Done", icon: { icon: "check-circle" }, color: "green" },
+    { value: "Doing", title: "Doing", icon: { icon: "contrast" }, color: "yellow" },
+    { value: "Done", title: "Done", icon: { icon: "circle-check" }, color: "green" },
 ] as const;
 
 /** Change the task's status. */

@@ -1,8 +1,8 @@
-import dotsThreeIcon from "@destack/icon/phosphor/dots-three";
+import ellipsisIcon from "@destack/icon/core/ellipsis";
 import { field } from "@destack/object";
 import { Icon } from "@destack/ui/icon";
-import caretLeft from "@destack/icon/phosphor/caret-left";
-import caretRight from "@destack/icon/phosphor/caret-right";
+import caretLeft from "@destack/icon/core/chevron-left";
+import caretRight from "@destack/icon/core/chevron-right";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -194,7 +194,7 @@ export function PaginationEllipsis(
         get children() {
             return (
                 <>
-                    <Icon icon={dotsThreeIcon} />
+                    <Icon icon={ellipsisIcon} />
                     <span {...style.attrs(visuallyHiddenStyle())}>
                         {locale.render(t.context("title")`More pages`)}
                     </span>

@@ -3,12 +3,12 @@ import { Keyboard, t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { color, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import type { IconDrawing } from "@destack/icon";
-import calendarBlank from "@destack/icon/phosphor/calendar-blank";
-import checkSquare from "@destack/icon/phosphor/check-square";
-import gear from "@destack/icon/phosphor/gear";
-import kanban from "@destack/icon/phosphor/kanban";
-import note from "@destack/icon/phosphor/note";
-import plus from "@destack/icon/phosphor/plus";
+import calendarBlank from "@destack/icon/core/calendar";
+import checkSquare from "@destack/icon/core/square-check";
+import gear from "@destack/icon/core/settings";
+import kanban from "@destack/icon/core/kanban";
+import note from "@destack/icon/core/sticky-note";
+import plus from "@destack/icon/core/plus";
 import { Icon } from "../icon/index.ts";
 import { createSignal, For, type JSX, Show } from "@destack/view";
 import {

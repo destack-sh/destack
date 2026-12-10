@@ -1,4 +1,4 @@
-import dotsThree from "@destack/icon/phosphor/dots-three";
+import dotsThree from "@destack/icon/core/ellipsis";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";

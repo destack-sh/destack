@@ -1,5 +1,5 @@
 import { field } from "@destack/object";
-import xIcon from "@destack/icon/phosphor/x";
+import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";

@@ -1,4 +1,4 @@
-import xIcon from "@destack/icon/phosphor/x";
+import xIcon from "@destack/icon/core/x";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";

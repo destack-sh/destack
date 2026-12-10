@@ -1,8 +1,8 @@
 import type { Hue } from "@destack/style";
 import type { IconDrawing } from "@destack/icon";
-import robotIcon from "@destack/icon/phosphor/robot";
-import sparkleIcon from "@destack/icon/phosphor/sparkle";
-import wrenchIcon from "@destack/icon/phosphor/wrench";
+import botIcon from "@destack/icon/core/bot";
+import sparkleIcon from "@destack/icon/core/sparkle";
+import wrenchIcon from "@destack/icon/core/wrench";
 import type { TimelineItem } from "../timeline/index.ts";
 
 /** What a step of the examples' run is. */
@@ -48,7 +48,7 @@ const START = Date.UTC(2026, 10, 19, 9, 0, 0);
 export const KINDS: Readonly<
     Record<StepKind, { readonly icon: IconDrawing; readonly label: string; readonly color: Hue }>
 > = {
-    agent: { icon: robotIcon, label: "Agent", color: "gray" },
+    agent: { icon: botIcon, label: "Agent", color: "gray" },
     model: { icon: sparkleIcon, label: "Model", color: "purple" },
     tool: { icon: wrenchIcon, label: "Tool", color: "cyan" },
 };

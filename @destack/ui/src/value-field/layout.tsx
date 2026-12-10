@@ -1,7 +1,7 @@
 import { Button } from "../button/index.ts";
 import { Choice } from "@destack/object";
-import gapIcon from "@destack/icon/phosphor/arrows-in-line-horizontal";
-import settingsIcon from "@destack/icon/phosphor/sliders-horizontal";
+import foldHorizontalIcon from "@destack/icon/core/fold-horizontal";
+import slidersHorizontalIcon from "@destack/icon/core/sliders-horizontal";
 import { t } from "@destack/locale";
 import { BoxSides, Dimension, Layout, LAYOUT_DIRECTIONS, LayoutDirection } from "@destack/style";
 import { present } from "@destack/schema";
@@ -78,7 +78,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
                                         )}
                                         disabled={properties.disabled}
                                     >
-                                        <Icon icon={settingsIcon} />
+                                        <Icon icon={slidersHorizontalIcon} />
                                     </Button>
                                 )}
                             />
@@ -128,7 +128,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
                                 onValueChange={(gap) => change({ gap })}
                             >
                                 <NumberFieldPrefix>
-                                    <Icon icon={gapIcon} />
+                                    <Icon icon={foldHorizontalIcon} />
                                 </NumberFieldPrefix>
                                 <NumberFieldInput />
                             </DimensionInput>

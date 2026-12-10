@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
-import checkCircleIcon from "@destack/icon/phosphor/check-circle";
-import tagIcon from "@destack/icon/phosphor/tag";
-import userPlusIcon from "@destack/icon/phosphor/user-plus";
+import circleCheckIcon from "@destack/icon/core/circle-check";
+import tagIcon from "@destack/icon/core/tag";
+import userPlusIcon from "@destack/icon/core/user-plus";
 import { defineScenario } from "@destack/scenario";
 import { useEnvironment } from "@destack/view";
 import { Avatar, AvatarFallback, AvatarImage } from "../avatar/index.ts";
@@ -69,7 +69,7 @@ export const activityTask = defineScenario({
                 </ActivityItem>
                 <ActivityItem>
                     <ActivityBadge color="green">
-                        <Icon icon={checkCircleIcon} />
+                        <Icon icon={circleCheckIcon} />
                     </ActivityBadge>
                     <ActivityBody>
                         <span>

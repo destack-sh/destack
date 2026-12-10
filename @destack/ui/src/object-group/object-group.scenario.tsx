@@ -17,8 +17,8 @@ const note = defineObject({
             final: ["done"],
             states: {
                 idea: { title: t.context("option")`Idea`, icon: "circle-dashed", color: "gray" },
-                draft: { title: t.context("option")`Draft`, icon: "circle-half", color: "yellow" },
-                done: { title: t.context("option")`Done`, icon: "check-circle", color: "green" },
+                draft: { title: t.context("option")`Draft`, icon: "contrast", color: "yellow" },
+                done: { title: t.context("option")`Done`, icon: "circle-check", color: "green" },
             },
             transitions: {
                 finish: { from: ["idea", "draft"], to: "done", permission: "write" },

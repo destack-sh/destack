@@ -1,4 +1,4 @@
-import smileyIcon from "@destack/icon/phosphor/smiley";
+import smileIcon from "@destack/icon/core/smile";
 import { t } from "@destack/locale";
 import { Cover, type ObjectRow, type ObjectType, Place } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
@@ -294,7 +294,7 @@ function ObjectIconPicker(properties: GlyphInputProperties): JSX.Element {
                                 />
                             )}
                         >
-                            <Icon icon={smileyIcon} />
+                            <Icon icon={smileIcon} />
                             {locale.render(t.context("action")`Add icon`)}
                         </PopoverTrigger>
                     }

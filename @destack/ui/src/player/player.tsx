@@ -1,15 +1,16 @@
-import captionsIcon from "@destack/icon/phosphor/subtitles";
-import cornersInIcon from "@destack/icon/phosphor/corners-in";
-import cornersOutIcon from "@destack/icon/phosphor/corners-out";
-import pauseIcon from "@destack/icon/phosphor/pause";
-import pictureIcon from "@destack/icon/phosphor/picture-in-picture";
-import playIcon from "@destack/icon/phosphor/play";
-import replayIcon from "@destack/icon/phosphor/arrow-counter-clockwise";
-import skipBackIcon from "@destack/icon/phosphor/skip-back";
-import skipForwardIcon from "@destack/icon/phosphor/skip-forward";
-import speakerHighIcon from "@destack/icon/phosphor/speaker-high";
-import speakerLowIcon from "@destack/icon/phosphor/speaker-low";
-import speakerOffIcon from "@destack/icon/phosphor/speaker-x";
+import captionsIcon from "@destack/icon/core/captions";
+import captionsFilledIcon from "@destack/icon/fill/captions";
+import minimizeIcon from "@destack/icon/core/minimize";
+import maximizeIcon from "@destack/icon/core/maximize";
+import pauseFilledIcon from "@destack/icon/fill/pause";
+import pictureInPictureIcon from "@destack/icon/core/picture-in-picture";
+import playFilledIcon from "@destack/icon/fill/play";
+import rotateCcwIcon from "@destack/icon/core/rotate-ccw";
+import skipBackFilledIcon from "@destack/icon/fill/skip-back";
+import skipForwardFilledIcon from "@destack/icon/fill/skip-forward";
+import volume2Icon from "@destack/icon/core/volume-2";
+import volume1Icon from "@destack/icon/core/volume-1";
+import volumeXIcon from "@destack/icon/core/volume-x";
 import { type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -409,14 +410,14 @@ function handlersOf(control: PlayerControl): ((element: Element) => void)[] {
 /** Render the button that plays a film or a sound, or pauses it. */
 export function PlayerPlayButton(properties: PlayerButtonProperties): JSX.Element {
     const control = usePlayer();
-    const icon = () => (control.isEnded() ? replayIcon : control.isPaused() ? playIcon : pauseIcon);
+    const icon = () =>
+        control.isEnded() ? rotateCcwIcon : control.isPaused() ? playFilledIcon : pauseFilledIcon;
 
     return (
         <ActionButton
             data-slot="player-play-button"
             variant="ghost"
             isIconOnly
-            weight="fill"
             icon={icon()}
             {...omit(properties, "xstyle")}
             action={togglePlay}
@@ -528,8 +529,7 @@ export function PlayerVolume(properties: PlayerElementProperties): JSX.Element {
     const control = usePlayer();
     const locale = useLocale();
     const volume = (): number => (control.isMuted() ? 0 : control.volume());
-    const icon = () =>
-        volume() === 0 ? speakerOffIcon : volume() < 0.5 ? speakerLowIcon : speakerHighIcon;
+    const icon = () => (volume() === 0 ? volumeXIcon : volume() < 0.5 ? volume1Icon : volume2Icon);
 
     return renderElement("div", "player-volume", properties, styles.volume, {
         get children() {
@@ -605,7 +605,7 @@ export function PlayerCaptionsButton(properties: PlayerButtonProperties): JSX.El
     const control = usePlayer();
     const locale = useLocale();
     const shown = (): number => control.captions().findIndex(({ isShown }) => isShown);
-    const drawn = () => (shown() === -1 ? "regular" : "fill");
+    const drawn = () => (shown() === -1 ? captionsIcon : captionsFilledIcon);
 
     return (
         <Show when={control.captions().length > 0}>
@@ -616,8 +616,7 @@ export function PlayerCaptionsButton(properties: PlayerButtonProperties): JSX.El
                         data-slot="player-captions-button"
                         variant="ghost"
                         isIconOnly
-                        icon={captionsIcon}
-                        weight={drawn()}
+                        icon={drawn()}
                         {...omit(properties, "xstyle")}
                         action={toggleCaptions}
                         xstyle={[styles.icon, properties.xstyle]}
@@ -638,7 +637,7 @@ export function PlayerCaptionsButton(properties: PlayerButtonProperties): JSX.El
                             />
                         )}
                     >
-                        <Icon icon={captionsIcon} weight={drawn()} />
+                        <Icon icon={drawn()} />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent>
                         <DropdownMenuRadioGroup
@@ -676,7 +675,7 @@ export function PlayerPictureInPictureButton(properties: PlayerButtonProperties)
                 data-slot="player-picture-in-picture-button"
                 variant="ghost"
                 isIconOnly
-                icon={pictureIcon}
+                icon={pictureInPictureIcon}
                 {...omit(properties, "xstyle")}
                 action={togglePictureInPicture}
                 xstyle={[styles.icon, styles.spare, properties.xstyle]}
@@ -695,7 +694,7 @@ export function PlayerFullscreenButton(properties: PlayerButtonProperties): JSX.
                 data-slot="player-fullscreen-button"
                 variant="ghost"
                 isIconOnly
-                icon={control.isFullscreen() ? cornersInIcon : cornersOutIcon}
+                icon={control.isFullscreen() ? minimizeIcon : maximizeIcon}
                 {...omit(properties, "xstyle")}
                 action={toggleFullscreen}
                 xstyle={[styles.icon, properties.xstyle]}
@@ -1097,8 +1096,7 @@ export function PlayerStartButton(properties: PlayerButtonProperties): JSX.Eleme
                     variant="outline"
                     isIconOnly
                     size="lg"
-                    icon={playIcon}
-                    weight="fill"
+                    icon={playFilledIcon}
                     {...omit(properties, "xstyle")}
                     action={togglePlay}
                     xstyle={[styles.start, properties.xstyle]}
@@ -1156,8 +1154,7 @@ export function PlayerPreviousButton(properties: PlayerButtonProperties): JSX.El
                 data-slot="player-previous-button"
                 variant="ghost"
                 isIconOnly
-                weight="fill"
-                icon={skipBackIcon}
+                icon={skipBackFilledIcon}
                 {...omit(properties, "xstyle")}
                 action={previousTrack}
                 xstyle={[styles.icon, properties.xstyle]}
@@ -1176,8 +1173,7 @@ export function PlayerNextButton(properties: PlayerButtonProperties): JSX.Elemen
                 data-slot="player-next-button"
                 variant="ghost"
                 isIconOnly
-                weight="fill"
-                icon={skipForwardIcon}
+                icon={skipForwardFilledIcon}
                 {...omit(properties, "xstyle")}
                 action={nextTrack}
                 xstyle={[styles.icon, properties.xstyle]}

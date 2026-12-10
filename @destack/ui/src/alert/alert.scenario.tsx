@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import warningCircle from "@destack/icon/phosphor/warning-circle";
+import warningCircle from "@destack/icon/core/circle-alert";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { createSignal, Show } from "@destack/view";

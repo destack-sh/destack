@@ -1,6 +1,6 @@
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
-import dotsSixVertical from "@destack/icon/phosphor/dots-six-vertical";
+import dotsSixVertical from "@destack/icon/core/grip-vertical";
 import { nth } from "@destack/schema";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";

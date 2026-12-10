@@ -1,4 +1,4 @@
-import magnifyingGlassIcon from "@destack/icon/phosphor/magnifying-glass";
+import searchIcon from "@destack/icon/core/search";
 import { field } from "@destack/object";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
@@ -526,7 +526,7 @@ export function CommandInput(
             {...style.attrs(styles.search, isDialog && dialogStyles.search)}
         >
             <span {...style.attrs(styles.icon, isDialog && dialogStyles.icon)}>
-                <Icon icon={magnifyingGlassIcon} />
+                <Icon icon={searchIcon} />
             </span>
             <For each={command.pages()}>
                 {(page) => (

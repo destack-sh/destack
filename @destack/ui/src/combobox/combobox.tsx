@@ -1,8 +1,8 @@
-import checkIcon from "@destack/icon/phosphor/check";
-import xIcon from "@destack/icon/phosphor/x";
+import checkIcon from "@destack/icon/core/check";
+import xIcon from "@destack/icon/core/x";
 import { contentOr, renderElement, type Render } from "../render/index.ts";
 import { Icon } from "@destack/ui/icon";
-import caretDown from "@destack/icon/phosphor/caret-down";
+import caretDown from "@destack/icon/core/chevron-down";
 import { type Direction, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";

@@ -8,7 +8,7 @@ import {
 } from "../popover/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Button } from "../button/index.ts";
-import plusIcon from "@destack/icon/phosphor/plus";
+import plusIcon from "@destack/icon/core/plus";
 import { t } from "@destack/locale";
 import { MOTION_PROPERTIES, type MotionFrame, MotionProperty, MotionValue } from "@destack/style";
 import * as style from "@destack/style";

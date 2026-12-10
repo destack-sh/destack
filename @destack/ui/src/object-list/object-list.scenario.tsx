@@ -96,12 +96,12 @@ const note = defineObject({
                     },
                     draft: {
                         title: t.context("option")`Draft`,
-                        icon: "circle-half",
+                        icon: "contrast",
                         color: "yellow",
                     },
                     done: {
                         title: t.context("option")`Done`,
-                        icon: "check-circle",
+                        icon: "circle-check",
                         color: "green",
                     },
                 },

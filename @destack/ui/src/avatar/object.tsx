@@ -1,4 +1,4 @@
-import userCircleDashedIcon from "@destack/icon/phosphor/user-circle-dashed";
+import circleUserDashedIcon from "@destack/icon/core/circle-user-dashed";
 import { Choice } from "@destack/object";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
@@ -37,7 +37,7 @@ export function ObjectAvatar(properties: ObjectAvatarProperties): JSX.Element {
     return (
         <Show
             when={properties.reference}
-            fallback={<Icon icon={userCircleDashedIcon} size="1.5em" xstyle={styles.none} />}
+            fallback={<Icon icon={circleUserDashedIcon} size="1.5em" xstyle={styles.none} />}
         >
             {(reference) => (
                 <Loading fallback={<Avatar size={properties.size} />}>

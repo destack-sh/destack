@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Slider } from "../slider/index.ts";
 import { Switch } from "../switch/index.ts";
 import { Textarea } from "../textarea/index.ts";
-import resetIcon from "@destack/icon/phosphor/arrow-counter-clockwise";
+import rotateCcwIcon from "@destack/icon/core/rotate-ccw";
 import { InputGroup } from "../input-group/index.ts";
 import { NumberField, NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 import {
@@ -201,7 +201,7 @@ export const fieldPanel = defineScenario({
                     Layout
                     <FieldAction>
                         <Button variant="ghost" size="sm" isIconOnly aria-label="Reset">
-                            <Icon icon={resetIcon} />
+                            <Icon icon={rotateCcwIcon} />
                         </Button>
                     </FieldAction>
                 </FieldLegend>

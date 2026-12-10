@@ -25,7 +25,7 @@ test("announce loading", () => {
     const { container } = render(() => <Spinner />);
     expect(markup(container)).toBe(
         '<span data-slot="spinner" role="status" aria-label="Loading">' +
-            '<svg viewBox="0 0 256 256" fill="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></span>',
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></span>',
     );
 });
 

@@ -1,4 +1,4 @@
-import caretDownIcon from "@destack/icon/phosphor/caret-down";
+import chevronDownIcon from "@destack/icon/core/chevron-down";
 import { field } from "@destack/object";
 import { t } from "@destack/locale";
 import { state } from "@destack/theme/state";
@@ -331,7 +331,7 @@ export function AccordionTrigger(
                     <>
                         {properties.children}
                         <span {...style.attrs(styles.chevron, item.isOpen() && styles.turned)}>
-                            <Icon icon={caretDownIcon} />
+                            <Icon icon={chevronDownIcon} />
                         </span>
                     </>
                 );

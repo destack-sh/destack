@@ -47,7 +47,7 @@ test("render a composer as a form", () => {
             '<textarea data-slot="composer-input" rows="1" aria-label="Message" placeholder="Write"></textarea>',
             '<div data-slot="composer-footer">',
             '<button data-variant="default" data-size="default" data-slot="composer-submit" type="submit" aria-label="Send">',
-            '<svg viewBox="0 0 256 256" fill="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg>',
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg>',
             "</button></div></div></form>",
         ].join(""),
     );

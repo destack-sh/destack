@@ -1,4 +1,4 @@
-import calendarBlankIcon from "@destack/icon/phosphor/calendar-blank";
+import calendarIcon from "@destack/icon/core/calendar";
 import { Icon } from "@destack/ui/icon";
 import { type Localization, plural, t } from "@destack/locale";
 import { PlainDate } from "@destack/schema";
@@ -290,7 +290,7 @@ function DatePickerFields(properties: {
                 aria-label={locale.render(t`Pick a date`)}
                 data-slot="date-picker-trigger"
             >
-                <Icon icon={calendarBlankIcon} />
+                <Icon icon={calendarIcon} />
             </PopoverTrigger>
         </div>
     );
@@ -325,7 +325,7 @@ function DatePickerTrigger(properties: {
             data-slot="date-picker-trigger"
         >
             {/* Name and chosen days */}
-            <Icon icon={calendarBlankIcon} />
+            <Icon icon={calendarIcon} />
             <Show when={picker["aria-label"]}>
                 {(label) => (
                     <span id={labelId} hidden>

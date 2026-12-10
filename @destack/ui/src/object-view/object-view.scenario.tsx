@@ -9,16 +9,16 @@ const VIEWS: readonly ObjectView[] = [
     {
         name: "mine",
         title: t.context("title")`My tasks`,
-        icon: "user-circle",
+        icon: "circle-user",
         layout: { kind: "list" },
     },
     {
         name: "active",
         title: t.context("title")`Active`,
-        icon: "circle-half",
+        icon: "contrast",
         layout: { kind: "list" },
     },
-    { name: "all", title: t.context("title")`All tasks`, icon: "stack", layout: { kind: "list" } },
+    { name: "all", title: t.context("title")`All tasks`, icon: "layers", layout: { kind: "list" } },
 ];
 
 /** The views of tasks as tabs, the active ones shown. */

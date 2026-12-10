@@ -1,4 +1,4 @@
-import rulerIcon from "@destack/icon/phosphor/ruler";
+import rulerIcon from "@destack/icon/core/ruler";
 import { JsonValue, toJsonSchema } from "@destack/schema";
 import { Dimension, Paint } from "@destack/style";
 import { expect, test } from "@destack/test";
@@ -22,7 +22,7 @@ test("follow the value's type", () => {
 
     expect([number, container.innerHTML]).toEqual([
         drawn(() => <Icon icon="hash" />),
-        drawn(() => <Icon icon="text-aa" />),
+        drawn(() => <Icon icon="case-sensitive" />),
     ]);
 });
 

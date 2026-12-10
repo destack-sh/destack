@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
-import fileIcon from "@destack/icon/phosphor/file";
-import plusIcon from "@destack/icon/phosphor/plus";
+import fileIcon from "@destack/icon/core/file";
+import plusIcon from "@destack/icon/core/plus";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";

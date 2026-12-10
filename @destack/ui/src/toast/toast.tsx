@@ -1,10 +1,10 @@
-import xIcon from "@destack/icon/phosphor/x";
+import xIcon from "@destack/icon/core/x";
 import { Icon } from "@destack/ui/icon";
 import type { IconDrawing } from "@destack/icon";
-import checkCircle from "@destack/icon/phosphor/check-circle";
-import info from "@destack/icon/phosphor/info";
-import warning from "@destack/icon/phosphor/warning";
-import xCircle from "@destack/icon/phosphor/x-circle";
+import circleCheck from "@destack/icon/core/circle-check";
+import info from "@destack/icon/core/info";
+import triangleAlert from "@destack/icon/core/triangle-alert";
+import circleX from "@destack/icon/core/circle-x";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -106,9 +106,9 @@ const SLIDES: Readonly<Record<Side, string>> = {
 
 /** The icon of each kind of toast that shows one. */
 const ICONS: Readonly<Record<"success" | "error" | "warning" | "info", IconDrawing>> = {
-    success: checkCircle,
-    error: xCircle,
-    warning,
+    success: circleCheck,
+    error: circleX,
+    warning: triangleAlert,
     info,
 };
 

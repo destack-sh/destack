@@ -1,4 +1,4 @@
-import arrowsLeftRightIcon from "@destack/icon/phosphor/arrows-left-right";
+import arrowLeftRightIcon from "@destack/icon/core/arrow-left-right";
 import { type NumberFormat, t } from "@destack/locale";
 import type { IconName } from "@destack/icon/name";
 import { type ActionValue, Choice, TextList } from "@destack/object";
@@ -266,7 +266,7 @@ export function ValueInput(properties: ValueInputProperties): JSX.Element {
                     format={formatOf(type)}
                 >
                     <NumberFieldPrefix>
-                        <Icon icon={arrowsLeftRightIcon} />
+                        <Icon icon={arrowLeftRightIcon} />
                     </NumberFieldPrefix>
                     <NumberFieldInput />
                 </NumberInput>

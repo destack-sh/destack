@@ -1,7 +1,7 @@
 import { field } from "@destack/object";
 import { swatches } from "@destack/theme/swatch";
-import caretLeft from "@destack/icon/phosphor/caret-left";
-import caretRight from "@destack/icon/phosphor/caret-right";
+import caretLeft from "@destack/icon/core/chevron-left";
+import caretRight from "@destack/icon/core/chevron-right";
 import type { Hue } from "@destack/style";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";

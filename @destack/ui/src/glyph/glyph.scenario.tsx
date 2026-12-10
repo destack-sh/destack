@@ -11,7 +11,7 @@ export const glyphPageIcons = defineScenario({
     render: (properties) => (
         <span style={{ display: "flex", gap: "0.5rem" }}>
             <Glyph {...properties} glyph={{ emoji: "📘" }} label="Handbook" />
-            <Glyph glyph={{ icon: "rocket-launch" }} label="Launch" />
+            <Glyph glyph={{ icon: "rocket" }} label="Launch" />
             <Glyph glyph={{ source: PICTURES.ada }} label="Ada's notes" />
         </span>
     ),

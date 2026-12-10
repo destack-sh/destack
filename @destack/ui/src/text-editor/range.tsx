@@ -1,5 +1,5 @@
-import checkIcon from "@destack/icon/phosphor/check";
-import xIcon from "@destack/icon/phosphor/x";
+import checkIcon from "@destack/icon/core/check";
+import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import { type TextAnchor, type TextMark, TextType } from "@destack/object";
 import type { Hue } from "@destack/style";

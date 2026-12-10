@@ -36,8 +36,8 @@ const note = defineObject(
             /** How much the note matters. */
             priority: field
                 .integer({
-                    1: { title: t.context("option")`High`, icon: "cell-signal-high" },
-                    2: { title: t.context("option")`Low`, icon: "cell-signal-low" },
+                    1: { title: t.context("option")`High`, icon: "signal-high" },
+                    2: { title: t.context("option")`Low`, icon: "signal-low" },
                 })
                 .labeled(t.context("label")`Priority`),
             /** When the note is due. */

@@ -1,4 +1,5 @@
-import starIcon from "@destack/icon/phosphor/star";
+import starIcon from "@destack/icon/core/star";
+import starFilledIcon from "@destack/icon/fill/star";
 import { plural, t } from "@destack/locale";
 import { Rating } from "@destack/schema";
 import { For, type JSX, useLocale } from "@destack/view";
@@ -40,7 +41,7 @@ export function RatingInput(
                             )`${plural(star, { one: "# star", other: "# stars" })}`,
                         )}
                     >
-                        <Icon icon={starIcon} weight={star <= rating() ? "fill" : "regular"} />
+                        <Icon icon={star <= rating() ? starFilledIcon : starIcon} />
                     </ToggleGroupItem>
                 )}
             </For>

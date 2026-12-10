@@ -1,6 +1,6 @@
-import bounceIcon from "@destack/icon/phosphor/wave-sine";
-import durationIcon from "@destack/icon/phosphor/timer";
-import stepsIcon from "@destack/icon/phosphor/stairs";
+import audioWaveformIcon from "@destack/icon/core/audio-waveform";
+import timerIcon from "@destack/icon/core/timer";
+import chartNoAxesColumnIncreasingIcon from "@destack/icon/core/chart-no-axes-column-increasing";
 import { type Message, t } from "@destack/locale";
 import { Choice, field } from "@destack/object";
 import { schema } from "@destack/schema";
@@ -235,7 +235,7 @@ function TimingFieldBody(
                             }
                         >
                             <NumberFieldPrefix>
-                                <Icon icon={stepsIcon} />
+                                <Icon icon={chartNoAxesColumnIncreasingIcon} />
                             </NumberFieldPrefix>
                             <NumberFieldInput />
                         </NumberInput>
@@ -262,7 +262,7 @@ function TimingFieldBody(
                     <FieldGroup columns={2}>
                         <TimeInput
                             aria-label={locale.render(t.context("label")`Duration`)}
-                            icon={durationIcon}
+                            icon={timerIcon}
                             disabled={properties.disabled}
                             value={current().duration}
                             onValueChange={(duration) => {
@@ -284,7 +284,7 @@ function TimingFieldBody(
                             }
                         >
                             <NumberFieldPrefix>
-                                <Icon icon={bounceIcon} />
+                                <Icon icon={audioWaveformIcon} />
                             </NumberFieldPrefix>
                             <NumberFieldInput />
                         </NumberInput>

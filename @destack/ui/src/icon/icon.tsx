@@ -1,8 +1,14 @@
-import { field } from "@destack/object";
-import { type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
-import { createMemo, isServer, type JSX, Match, Switch, useContext } from "@destack/view";
-import { IconDrawing, type IconName, type IconWeight } from "@destack/icon";
+import {
+    createMemo,
+    createUniqueId,
+    isServer,
+    type JSX,
+    Match,
+    Switch,
+    useContext,
+} from "@destack/view";
+import { IconDrawing, type IconName } from "@destack/icon";
 import { IconLibraryContext } from "@destack/view/declare";
 import {
     type ComponentProperties,
@@ -10,30 +16,11 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 
-/** The weights an icon draws in, from thinnest to filled. */
-const ICON_WEIGHTS = {
-    thin: { title: t.context("option")`Thin` },
-    light: { title: t.context("option")`Light` },
-    regular: { title: t.context("option")`Regular` },
-    bold: { title: t.context("option")`Bold` },
-    fill: { title: t.context("option")`Fill` },
-    duotone: { title: t.context("option")`Duotone` },
-} satisfies Record<IconWeight, { readonly title: Message }>;
-
-/** The properties people change in an icon's controls and inspector. */
-const ICON_PROPERTIES = {
-    weight: field
-        .enum(ICON_WEIGHTS)
-        .labeled(t.context("label")`Weight`)
-        .described(t`How heavy the icon's strokes are, or whether it is filled.`)
-        .default("regular"),
-};
-
 /** The properties of an icon besides its declared ones: what it draws, its size and label. */
 export interface IconAttributes {
-    /** The icon: its bodies or its name. */
+    /** The icon: its drawing or its name. */
     readonly icon: IconDrawing | IconName;
-    /** The width and height as a CSS length or user units, 1em by default. */
+    /** The width and height as a CSS length or pixels, 1em of the text by default. */
     readonly size?: number | string;
     /** The accessible name, which exposes the icon as an image instead of hiding it. */
     readonly label?: string;
@@ -41,16 +28,22 @@ export interface IconAttributes {
     readonly xstyle?: style.Styles;
 }
 
-/** The styles of an icon: a fixed-size graphic that a flex container never shrinks. */
+/** The frame of an icon body: strokes in the current color on the 24 grid. */
+const BODY_FRAME = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor" } as const;
+
+/** The styles of an icon: a graphic as wide as its font size, which flex never shrinks. */
 const styles = style.create({
     icon: { flexShrink: 0 },
+    sized: (size: string) => ({ fontSize: size }),
+    // stroke 1.25px at 16px and 1.5px at 24px, and on along that line like an optical size axis
+    stroked: { strokeWidth: "calc(0.75px + 0.03125em)" },
 });
 
 /** Draw an icon in the current text color. */
 export const Icon = defineComponent({
     name: "icon",
-    properties: ICON_PROPERTIES,
-    render(properties: RenderProperties<IconAttributes, typeof ICON_PROPERTIES>): JSX.Element {
+    properties: {},
+    render(properties: RenderProperties<IconAttributes, {}>): JSX.Element {
         // read a declared icon from the page's library
         const library = useContext(IconLibraryContext);
         const drawing = createMemo(() => {
@@ -62,43 +55,58 @@ export const Icon = defineComponent({
                   ? library.get(icon)
                   : icon;
         });
+
+        // size the icon by its font size, so 1em inside it is its rendered size
+        const sized = () => {
+            const { size } = properties;
+
+            return size === undefined
+                ? undefined
+                : styles.sized(typeof size === "number" ? `${String(size)}px` : size);
+        };
         const attributes = (): JSX.SvgSVGAttributes<SVGSVGElement> => ({
-            viewBox: "0 0 256 256",
-            fill: "currentColor",
-            width: properties.size ?? "1em",
-            height: properties.size ?? "1em",
+            ...BODY_FRAME,
+            width: "1em",
+            height: "1em",
             role: properties.label === undefined ? undefined : "img",
             "aria-label": properties.label,
             "aria-hidden": properties.label === undefined ? "true" : undefined,
             "data-slot": "icon",
-            ...style.attrs(styles.icon, properties.xstyle),
+            ...style.attrs(styles.icon, styles.stroked, sized(), properties.xstyle),
         });
 
-        // draw a named icon's symbol, else its bodies
+        // draw a named icon's symbol, else its body
         const name = () => (typeof properties.icon === "string" ? properties.icon : undefined);
+        const id = createUniqueId();
+        const body = () => {
+            const shown = drawing();
+
+            return shown === undefined ? undefined : masked(shown.body, id);
+        };
 
         return (
             <Switch>
                 <Match when={name()}>
-                    {(phosphor) => (
+                    {(core) => (
                         <svg {...attributes()}>
                             <use
-                                href={
-                                    isServer
-                                        ? undefined
-                                        : `${IconDrawing.url(phosphor()).href}#${properties.weight}`
-                                }
+                                href={isServer ? undefined : `${IconDrawing.url(core()).href}#icon`}
                             />
                         </svg>
                     )}
                 </Match>
-                <Match when={drawing()}>
-                    {(bodies) => <svg {...attributes()} innerHTML={bodies()[properties.weight]} />}
+                <Match when={body()}>
+                    {(shapes) => <svg {...attributes()} innerHTML={shapes()} />}
                 </Match>
             </Switch>
         );
     },
 });
+
+/** Make a body's mask ids unique to one icon, so a filled icon's cuts never mask another's. */
+function masked(body: string, id: string): string {
+    return body.replaceAll(/(id="|url\(#)cut-/gu, `$1${id}-cut-`);
+}
 
 /** The properties of an icon, what it draws included. */
 export type IconProperties = ComponentProperties<typeof Icon>;

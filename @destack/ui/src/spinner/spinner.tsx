@@ -1,4 +1,4 @@
-import circleNotchIcon from "@destack/icon/phosphor/circle-notch";
+import loaderCircleIcon from "@destack/icon/core/loader-circle";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -41,7 +41,7 @@ export function Spinner(properties: SpinnerProperties): JSX.Element {
             return locale.render(t.context("option")`Loading`);
         },
         get children() {
-            return <Icon icon={circleNotchIcon} />;
+            return <Icon icon={loaderCircleIcon} />;
         },
     });
 }

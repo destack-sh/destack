@@ -1,6 +1,6 @@
-import check from "@destack/icon/phosphor/check";
-import copyIcon from "@destack/icon/phosphor/copy";
-import warning from "@destack/icon/phosphor/warning";
+import check from "@destack/icon/core/check";
+import copyIcon from "@destack/icon/core/copy";
+import warning from "@destack/icon/core/triangle-alert";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { swatch } from "@destack/theme/tokens.stylex";

@@ -1,5 +1,5 @@
 import { field } from "@destack/object";
-import check from "@destack/icon/phosphor/check";
+import check from "@destack/icon/core/check";
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
 import { type Direction, t } from "@destack/locale";

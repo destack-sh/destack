@@ -1,8 +1,8 @@
 import { field } from "@destack/object";
-import arrowClockwiseIcon from "@destack/icon/phosphor/arrow-clockwise";
-import arrowCounterClockwiseIcon from "@destack/icon/phosphor/arrow-counter-clockwise";
-import flipHorizontalIcon from "@destack/icon/phosphor/flip-horizontal";
-import flipVerticalIcon from "@destack/icon/phosphor/flip-vertical";
+import rotateCwIcon from "@destack/icon/core/rotate-cw";
+import rotateCcwIcon from "@destack/icon/core/rotate-ccw";
+import flipHorizontalIcon from "@destack/icon/core/flip-horizontal";
+import flipVerticalIcon from "@destack/icon/core/flip-vertical";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -554,11 +554,7 @@ export function CropperRotate(
             {...mergeProperties({ onClick: () => control.rotate(properties.direction) }, rest)}
         >
             {contentOr(properties, () => (
-                <Icon
-                    icon={
-                        properties.direction === -1 ? arrowCounterClockwiseIcon : arrowClockwiseIcon
-                    }
-                />
+                <Icon icon={properties.direction === -1 ? rotateCcwIcon : rotateCwIcon} />
             ))}
         </Button>
     );

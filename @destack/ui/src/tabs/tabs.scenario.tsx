@@ -1,5 +1,5 @@
 import * as style from "@destack/style";
-import fileIcon from "@destack/icon/phosphor/file";
+import fileIcon from "@destack/icon/core/file";
 import { t } from "@destack/locale";
 import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { width } from "@destack/theme/tokens.stylex";

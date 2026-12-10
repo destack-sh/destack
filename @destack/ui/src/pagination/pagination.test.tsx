@@ -15,7 +15,7 @@ import { markup, render } from "@destack/view/test";
 
 /** The markup of an icon whose body is left out. */
 const ICON =
-    '<svg viewBox="0 0 256 256" fill="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg>';
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg>';
 
 test("mark the current page", () => {
     const { container } = render(() => (

@@ -4,7 +4,7 @@ import { media } from "@destack/style/media.stylex";
 import { radius, space, swatch } from "@destack/theme/tokens.stylex";
 import { createMemo, type JSX, Show, useLocale } from "@destack/view";
 import { Icon } from "@destack/ui/icon";
-import warning from "@destack/icon/phosphor/prohibit";
+import warning from "@destack/icon/core/ban";
 import { t } from "@destack/locale";
 import { CodeTokens } from "../code/index.ts";
 import type { DiffControl } from "./control.ts";

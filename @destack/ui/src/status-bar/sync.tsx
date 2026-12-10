@@ -41,7 +41,7 @@ export function SyncStatus(): JSX.Element {
     const rowOf = (refusal: FrameRefusal): StatusRow => ({
         text: refusal.title,
         detail: locale.render(ViewState.describe(ViewState.of(refusal.error)).title),
-        icon: "warning",
+        icon: "triangle-alert",
         tone: "danger",
         action: dismissRefusal.reference,
         input: { id: refusal.id },
@@ -65,7 +65,7 @@ export function SyncStatus(): JSX.Element {
                 text: locale.render(
                     t`${plural(refused.length, { one: "# change refused", other: "# changes refused" })}`,
                 ),
-                icon: "warning",
+                icon: "triangle-alert",
                 tone: "danger",
                 rows: refused.map(rowOf),
             };
@@ -74,7 +74,7 @@ export function SyncStatus(): JSX.Element {
         else if (connection === "offline") {
             return {
                 text: count === 0 ? offline : `${offline} · ${changes}`,
-                icon: "cloud-slash",
+                icon: "cloud-off",
                 tone: "warning",
             };
         }
@@ -87,7 +87,7 @@ export function SyncStatus(): JSX.Element {
         }
         // online, with the changes on their way
         else if (count > 0) {
-            return { text: changes, icon: "cloud-arrow-up" };
+            return { text: changes, icon: "cloud-upload" };
         }
         // online, all synced
         else {

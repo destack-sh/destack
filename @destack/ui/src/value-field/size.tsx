@@ -2,8 +2,8 @@ import { Icon } from "../icon/index.ts";
 import { Choice } from "@destack/object";
 import { Toggle } from "../toggle/index.ts";
 import { Button } from "../button/index.ts";
-import caretDownIcon from "@destack/icon/phosphor/caret-down";
-import lockIcon from "@destack/icon/phosphor/lock-simple";
+import chevronDownIcon from "@destack/icon/core/chevron-down";
+import lockIcon from "@destack/icon/core/lock";
 import { t } from "@destack/locale";
 import {
     type Bindable,
@@ -338,7 +338,7 @@ function SizingMenu(properties: {
                         )}
                         disabled={properties.disabled}
                     >
-                        <Icon icon={caretDownIcon} />
+                        <Icon icon={chevronDownIcon} />
                     </Button>
                 )}
             />

@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { field } from "@destack/object";
 import { renderElement, type Render } from "../render/index.ts";
 import * as style from "@destack/style";
-import type { IconName, IconWeight } from "@destack/icon";
+import type { IconName } from "@destack/icon";
 import { Icon } from "@destack/ui/icon";
 import { color, radius, size } from "@destack/theme/tokens.stylex";
 import { type JSX, omit } from "@destack/view";
@@ -44,8 +44,6 @@ export interface GlyphAttributes extends Omit<JSX.HTMLAttributes<HTMLSpanElement
     readonly glyph: GlyphValue;
     /** The accessible name, which exposes the glyph as an image instead of hiding it. */
     readonly label?: string;
-    /** How heavy its icon's strokes are, or whether it is filled, the icon's own when absent. */
-    readonly weight?: IconWeight | undefined;
     /** The StyleX styles applied after the glyph's styles. */
     readonly xstyle?: style.Styles;
     /** Render another element with its attributes, its own by default. */
@@ -85,16 +83,22 @@ export const Glyph = defineComponent({
     properties: GLYPH_PROPERTIES,
     render(properties: RenderProperties<GlyphAttributes, typeof GLYPH_PROPERTIES>): JSX.Element {
         // split the native attributes from the glyph's own
-        const rest = omit(properties, "glyph", "size", "weight", "label", "children");
+        const rest = omit(properties, "glyph", "size", "label", "children");
 
         // draw the emoji, the icon or the image
         const content = (): JSX.Element => {
             const shown = properties.glyph;
+
+            // set the emoji as text
             if ("emoji" in shown) {
                 return shown.emoji;
-            } else if ("icon" in shown) {
-                return <Icon icon={shown.icon} size="100%" weight={properties.weight} />;
-            } else {
+            }
+            // draw the icon at the emoji's size
+            else if ("icon" in shown) {
+                return <Icon icon={shown.icon} size="100%" />;
+            }
+            // cover the box with the image
+            else {
                 return <img src={shown.source} alt="" {...style.attributes(styles.image)} />;
             }
         };

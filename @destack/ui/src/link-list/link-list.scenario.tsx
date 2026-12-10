@@ -12,7 +12,7 @@ function Links(): JSX.Element {
                 choice={{
                     value: "demo",
                     title: "Record the demo",
-                    icon: { icon: "circle-half" },
+                    icon: { icon: "contrast" },
                     color: "yellow",
                 }}
                 onClick={() => {}}
@@ -22,7 +22,7 @@ function Links(): JSX.Element {
                 choice={{
                     value: "venue",
                     title: "Book the venue",
-                    icon: { icon: "check-circle" },
+                    icon: { icon: "circle-check" },
                     color: "green",
                 }}
                 onClick={() => {}}

@@ -1,4 +1,4 @@
-import dotsThreeIcon from "@destack/icon/phosphor/dots-three";
+import ellipsisIcon from "@destack/icon/core/ellipsis";
 import { t } from "@destack/locale";
 import type { Action } from "@destack/object";
 import {
@@ -139,7 +139,7 @@ export function ActionMenuButton(properties: ButtonProperties): JSX.Element {
                         />
                     )}
                 >
-                    <Icon icon={dotsThreeIcon} />
+                    <Icon icon={ellipsisIcon} />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                     <MenuActionList />

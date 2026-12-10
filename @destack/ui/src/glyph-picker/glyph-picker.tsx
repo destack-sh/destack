@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import type { Upload } from "@destack/object/client";
 import type { IconName } from "@destack/icon";
-import shapesIcon from "@destack/icon/phosphor/shapes";
+import shapesIcon from "@destack/icon/core/shapes";
 import * as style from "@destack/style";
 import { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";

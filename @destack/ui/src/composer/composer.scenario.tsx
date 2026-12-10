@@ -1,8 +1,8 @@
 import { t } from "@destack/locale";
 import type { Choice } from "@destack/object";
 import { Button } from "../button/index.ts";
-import plusIcon from "@destack/icon/phosphor/plus";
-import arrowElbowUpLeftIcon from "@destack/icon/phosphor/arrow-elbow-up-left";
+import plusIcon from "@destack/icon/core/plus";
+import cornerLeftUpIcon from "@destack/icon/core/corner-left-up";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For, Show, useEnvironment } from "@destack/view";
 import { Dropzone, DropzoneOverlay, DropzoneTrigger } from "../dropzone/index.ts";
@@ -112,7 +112,7 @@ export const composerReply = defineScenario({
                             <Show when={isQuoted()}>
                                 <Quote>
                                     <QuoteIcon>
-                                        <Icon icon={arrowElbowUpLeftIcon} />
+                                        <Icon icon={cornerLeftUpIcon} />
                                     </QuoteIcon>
                                     <QuoteContent>
                                         <strong>Grace Hopper</strong>

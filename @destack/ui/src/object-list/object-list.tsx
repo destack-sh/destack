@@ -1,5 +1,5 @@
-import caretDown from "@destack/icon/phosphor/caret-down";
-import plusIcon from "@destack/icon/phosphor/plus";
+import caretDown from "@destack/icon/core/chevron-down";
+import plusIcon from "@destack/icon/core/plus";
 import { argument, t } from "@destack/locale";
 import {
     type Action,

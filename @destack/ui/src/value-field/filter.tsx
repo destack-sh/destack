@@ -1,8 +1,8 @@
 import { Button } from "../button/index.ts";
 import { Choice } from "@destack/object";
-import plusIcon from "@destack/icon/phosphor/plus";
-import angleIcon from "@destack/icon/phosphor/arrow-clockwise";
-import amountIcon from "@destack/icon/phosphor/percent";
+import plusIcon from "@destack/icon/core/plus";
+import rotateCwIcon from "@destack/icon/core/rotate-cw";
+import percentIcon from "@destack/icon/core/percent";
 import { t } from "@destack/locale";
 import { Filter, FILTER_KINDS, FilterKind } from "@destack/style";
 import { type JSX, Show, useLocale } from "@destack/view";
@@ -75,7 +75,7 @@ export function FilterInput(properties: InputProperties<Filter>): JSX.Element {
                         onValueChange={(next) => give({ kind: "hue-rotate", angle: next })}
                     >
                         <NumberFieldPrefix>
-                            <Icon icon={angleIcon} />
+                            <Icon icon={rotateCwIcon} />
                         </NumberFieldPrefix>
                         <NumberFieldInput />
                     </NumberInput>
@@ -93,7 +93,7 @@ export function FilterInput(properties: InputProperties<Filter>): JSX.Element {
                         onValueChange={(next) => give({ kind: scaled().kind, amount: next })}
                     >
                         <NumberFieldPrefix>
-                            <Icon icon={amountIcon} />
+                            <Icon icon={percentIcon} />
                         </NumberFieldPrefix>
                         <NumberFieldInput />
                     </NumberInput>

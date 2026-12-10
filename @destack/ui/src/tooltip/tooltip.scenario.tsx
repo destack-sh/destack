@@ -1,4 +1,4 @@
-import archiveIcon from "@destack/icon/phosphor/archive";
+import archiveIcon from "@destack/icon/core/archive";
 import { t } from "@destack/locale";
 import { Button } from "../button/index.ts";
 import { defineScenario } from "@destack/scenario";

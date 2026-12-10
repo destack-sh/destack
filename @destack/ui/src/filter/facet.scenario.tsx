@@ -17,8 +17,8 @@ const note = defineObject({
         stage: field
             .enum({
                 idea: { title: t.context("option")`Idea`, icon: "circle-dashed" },
-                draft: { title: t.context("option")`Draft`, icon: "circle-half" },
-                done: { title: t.context("option")`Done`, icon: "check-circle" },
+                draft: { title: t.context("option")`Draft`, icon: "contrast" },
+                done: { title: t.context("option")`Done`, icon: "circle-check" },
             })
             .optional()
             .labeled(t.context("label")`Stage`)

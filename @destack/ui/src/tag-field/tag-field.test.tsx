@@ -53,7 +53,7 @@ test("render tags and inputs", () => {
             '<div data-slot="tag-field" role="group"><div data-slot="tag-field-list" role="list" aria-label="Tags">',
             '<span data-slot="tag-field-item" style="--x-backgroundColor: var(--destack-swatch-gray-tint); --x-color: var(--destack-swatch-gray-tint-text); --x-borderColor: transparent;" role="listitem" tabindex="-1"><span>travel</span>',
             '<button data-slot="tag-field-remove" type="button" tabindex="-1" aria-label="Remove \u2068travel\u2069">',
-            '<svg viewBox="0 0 256 256" fill="currentColor" width="0.75em" height="0.75em" aria-hidden="true" data-slot="icon"></svg>',
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon" style="--x-fontSize: 0.75em;"></svg>',
             "</button></span></div>",
             '<input data-slot="tag-field-input" autocomplete="off" aria-label="Add tag" enterkeyhint="done">',
             '<span data-slot="visually-hidden" role="status"></span>',

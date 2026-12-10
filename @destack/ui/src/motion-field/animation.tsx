@@ -1,10 +1,10 @@
 import { Toggle } from "../toggle/index.ts";
 import { Choice } from "@destack/object";
-import delayIcon from "@destack/icon/phosphor/hourglass";
-import infinityIcon from "@destack/icon/phosphor/infinity";
-import offsetIcon from "@destack/icon/phosphor/percent";
-import repeatIcon from "@destack/icon/phosphor/repeat";
-import durationIcon from "@destack/icon/phosphor/timer";
+import hourglassIcon from "@destack/icon/core/hourglass";
+import infinityIcon from "@destack/icon/core/infinity";
+import percentIcon from "@destack/icon/core/percent";
+import repeatIcon from "@destack/icon/core/repeat";
+import timerIcon from "@destack/icon/core/timer";
 import { type Message, t } from "@destack/locale";
 import { Duration, schema } from "@destack/schema";
 import {
@@ -156,7 +156,7 @@ export function AnimationField(properties: {
                 <FieldLabel>{locale.render(t.context("label")`Duration`)}</FieldLabel>
                 <TimeInput
                     aria-label={locale.render(t.context("label")`Duration`)}
-                    icon={durationIcon}
+                    icon={timerIcon}
                     disabled={properties.disabled}
                     value={properties.value.duration}
                     onValueChange={(duration) => change({ duration })}
@@ -166,7 +166,7 @@ export function AnimationField(properties: {
                 <FieldLabel>{locale.render(t.context("label")`Delay`)}</FieldLabel>
                 <TimeInput
                     aria-label={locale.render(t.context("label")`Delay`)}
-                    icon={delayIcon}
+                    icon={hourglassIcon}
                     disabled={properties.disabled}
                     value={properties.value.delay}
                     onValueChange={(delay) => change({ delay })}
@@ -402,7 +402,7 @@ function RangeOffsetInput(properties: {
                     }
                 >
                     <NumberFieldPrefix>
-                        <Icon icon={offsetIcon} />
+                        <Icon icon={percentIcon} />
                     </NumberFieldPrefix>
                     <NumberFieldInput />
                 </NumberInput>

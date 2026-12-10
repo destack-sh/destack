@@ -1,5 +1,5 @@
-import searchIcon from "@destack/icon/phosphor/magnifying-glass";
-import xIcon from "@destack/icon/phosphor/x";
+import searchIcon from "@destack/icon/core/search";
+import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { createControllableSignal, type JSX, omit, Show, untrack, useLocale } from "@destack/view";

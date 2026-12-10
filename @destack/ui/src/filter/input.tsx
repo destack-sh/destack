@@ -1,4 +1,4 @@
-import searchIcon from "@destack/icon/phosphor/magnifying-glass";
+import searchIcon from "@destack/icon/core/search";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";

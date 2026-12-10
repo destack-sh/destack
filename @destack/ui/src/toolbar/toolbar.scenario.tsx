@@ -1,8 +1,8 @@
 import { t } from "@destack/locale";
-import boldIcon from "@destack/icon/phosphor/text-b";
-import italicIcon from "@destack/icon/phosphor/text-italic";
-import undoIcon from "@destack/icon/phosphor/arrow-counter-clockwise";
-import redoIcon from "@destack/icon/phosphor/arrow-clockwise";
+import boldIcon from "@destack/icon/core/bold";
+import italicIcon from "@destack/icon/core/italic";
+import rotateCcwIcon from "@destack/icon/core/rotate-ccw";
+import rotateCwIcon from "@destack/icon/core/rotate-cw";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "../icon/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
@@ -19,10 +19,10 @@ export const toolbarText = defineScenario({
         <Toolbar aria-label="Text" {...properties}>
             <ToolbarGroup aria-label="History">
                 <ToolbarButton aria-label="Undo">
-                    <Icon icon={undoIcon} />
+                    <Icon icon={rotateCcwIcon} />
                 </ToolbarButton>
                 <ToolbarButton aria-label="Redo" disabled>
-                    <Icon icon={redoIcon} />
+                    <Icon icon={rotateCwIcon} />
                 </ToolbarButton>
             </ToolbarGroup>
             <ToolbarSeparator />

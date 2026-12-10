@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
-import arrowBendUpLeftIcon from "@destack/icon/phosphor/arrow-bend-up-left";
-import dotsThreeIcon from "@destack/icon/phosphor/dots-three";
-import smileyIcon from "@destack/icon/phosphor/smiley";
+import cornerUpLeftIcon from "@destack/icon/core/corner-up-left";
+import ellipsisIcon from "@destack/icon/core/ellipsis";
+import smileIcon from "@destack/icon/core/smile";
 import { defineScenario } from "@destack/scenario";
 import { useEnvironment } from "@destack/view";
 import { Avatar, AvatarFallback, AvatarImage } from "../avatar/index.ts";
@@ -64,13 +64,13 @@ export const messageChannel = defineScenario({
                     </MessageContent>
                     <MessageToolbar aria-label="Actions">
                         <ToolbarButton variant="ghost" isIconOnly size="sm" aria-label="React">
-                            <Icon icon={smileyIcon} />
+                            <Icon icon={smileIcon} />
                         </ToolbarButton>
                         <ToolbarButton variant="ghost" isIconOnly size="sm" aria-label="Reply">
-                            <Icon icon={arrowBendUpLeftIcon} />
+                            <Icon icon={cornerUpLeftIcon} />
                         </ToolbarButton>
                         <ToolbarButton variant="ghost" isIconOnly size="sm" aria-label="More">
-                            <Icon icon={dotsThreeIcon} />
+                            <Icon icon={ellipsisIcon} />
                         </ToolbarButton>
                     </MessageToolbar>
                 </Message>
@@ -176,10 +176,10 @@ export const messageToolbarActions = defineScenario({
                 <MessageFooter>
                     <MessageToolbar {...properties}>
                         <ToolbarButton variant="ghost" isIconOnly size="sm" aria-label="React">
-                            <Icon icon={smileyIcon} />
+                            <Icon icon={smileIcon} />
                         </ToolbarButton>
                         <ToolbarButton variant="ghost" isIconOnly size="sm" aria-label="Reply">
-                            <Icon icon={arrowBendUpLeftIcon} />
+                            <Icon icon={cornerUpLeftIcon} />
                         </ToolbarButton>
                     </MessageToolbar>
                 </MessageFooter>

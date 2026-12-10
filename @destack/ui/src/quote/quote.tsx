@@ -1,5 +1,5 @@
-import quotesIcon from "@destack/icon/phosphor/quotes";
-import xIcon from "@destack/icon/phosphor/x";
+import quoteIcon from "@destack/icon/core/quote";
+import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -70,7 +70,7 @@ export function QuoteIcon(properties: QuoteElementProperties<HTMLSpanElement>): 
     return renderElement("span", "quote-icon", rest, styles.icon, {
         "aria-hidden": "true" as const,
         get children() {
-            return contentOr(properties, () => <Icon icon={quotesIcon} />);
+            return contentOr(properties, () => <Icon icon={quoteIcon} />);
         },
     });
 }

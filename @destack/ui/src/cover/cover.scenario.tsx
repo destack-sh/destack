@@ -1,10 +1,10 @@
 import { t } from "@destack/locale";
-import arrowClockwise from "@destack/icon/phosphor/arrow-clockwise";
-import compass from "@destack/icon/phosphor/compass";
-import house from "@destack/icon/phosphor/house";
-import lockSimple from "@destack/icon/phosphor/lock-simple";
-import warningCircle from "@destack/icon/phosphor/warning-circle";
-import wifiSlash from "@destack/icon/phosphor/wifi-slash";
+import arrowClockwise from "@destack/icon/core/rotate-cw";
+import compass from "@destack/icon/core/compass";
+import house from "@destack/icon/core/house";
+import lockSimple from "@destack/icon/core/lock";
+import warningCircle from "@destack/icon/core/circle-alert";
+import wifiSlash from "@destack/icon/core/wifi-off";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";

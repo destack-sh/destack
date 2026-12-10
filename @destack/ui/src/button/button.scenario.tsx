@@ -1,4 +1,4 @@
-import trashIcon from "@destack/icon/phosphor/trash";
+import trashIcon from "@destack/icon/core/trash";
 import { t } from "@destack/locale";
 import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";

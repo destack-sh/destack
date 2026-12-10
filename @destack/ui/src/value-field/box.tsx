@@ -1,16 +1,16 @@
 import { Toggle } from "../toggle/index.ts";
-import bottomLeftIcon from "@destack/icon/phosphor/arrow-down-left";
-import bottomRightIcon from "@destack/icon/phosphor/arrow-down-right";
-import bottomIcon from "@destack/icon/phosphor/arrow-line-down";
-import leftIcon from "@destack/icon/phosphor/arrow-line-left";
-import rightIcon from "@destack/icon/phosphor/arrow-line-right";
-import topIcon from "@destack/icon/phosphor/arrow-line-up";
-import topLeftIcon from "@destack/icon/phosphor/arrow-up-left";
-import topRightIcon from "@destack/icon/phosphor/arrow-up-right";
-import eachSideIcon from "@destack/icon/phosphor/bounding-box";
-import cornersIcon from "@destack/icon/phosphor/corners-out";
-import eachCornerIcon from "@destack/icon/phosphor/frame-corners";
-import sidesIcon from "@destack/icon/phosphor/square";
+import arrowDownLeftIcon from "@destack/icon/core/arrow-down-left";
+import arrowDownRightIcon from "@destack/icon/core/arrow-down-right";
+import arrowDownToLineIcon from "@destack/icon/core/arrow-down-to-line";
+import arrowLeftToLineIcon from "@destack/icon/core/arrow-left-to-line";
+import arrowRightToLineIcon from "@destack/icon/core/arrow-right-to-line";
+import arrowUpToLineIcon from "@destack/icon/core/arrow-up-to-line";
+import arrowUpLeftIcon from "@destack/icon/core/arrow-up-left";
+import arrowUpRightIcon from "@destack/icon/core/arrow-up-right";
+import squareDashedIcon from "@destack/icon/core/square-dashed";
+import maximizeIcon from "@destack/icon/core/maximize";
+import scanIcon from "@destack/icon/core/scan";
+import squareIcon from "@destack/icon/core/square";
 import { type Message, t } from "@destack/locale";
 import { present } from "@destack/schema";
 import { type Bindable, BoxSides, Corners, Dimension } from "@destack/style";
@@ -42,13 +42,13 @@ export function CornersInput(properties: InputProperties<Corners>): JSX.Element 
             labels={labels}
             each={t.context("action")`Each corner`}
             every={t.context("label")`All corners`}
-            everyIcon={cornersIcon}
-            eachIcon={eachCornerIcon}
+            everyIcon={maximizeIcon}
+            eachIcon={scanIcon}
             icons={{
-                topLeft: topLeftIcon,
-                topRight: topRightIcon,
-                bottomRight: bottomRightIcon,
-                bottomLeft: bottomLeftIcon,
+                topLeft: arrowUpLeftIcon,
+                topRight: arrowUpRightIcon,
+                bottomRight: arrowDownRightIcon,
+                bottomLeft: arrowDownLeftIcon,
             }}
             value={corners()}
             disabled={properties.disabled === true}
@@ -77,9 +77,14 @@ export function BoxSidesInput(properties: InputProperties<BoxSides>): JSX.Elemen
             labels={labels}
             each={t.context("action")`Each side`}
             every={t.context("label")`All sides`}
-            everyIcon={sidesIcon}
-            eachIcon={eachSideIcon}
-            icons={{ top: topIcon, right: rightIcon, bottom: bottomIcon, left: leftIcon }}
+            everyIcon={squareIcon}
+            eachIcon={squareDashedIcon}
+            icons={{
+                top: arrowUpToLineIcon,
+                right: arrowRightToLineIcon,
+                bottom: arrowDownToLineIcon,
+                left: arrowLeftToLineIcon,
+            }}
             value={sides()}
             disabled={properties.disabled === true}
             all={(length) => BoxSides.all(length)}

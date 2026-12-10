@@ -1,6 +1,6 @@
-import checkSquare from "@destack/icon/phosphor/check-square";
-import house from "@destack/icon/phosphor/house";
-import notebook from "@destack/icon/phosphor/notebook";
+import checkSquare from "@destack/icon/core/square-check";
+import house from "@destack/icon/core/house";
+import notebook from "@destack/icon/core/notebook";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Avatar, AvatarFallback } from "../avatar/index.ts";

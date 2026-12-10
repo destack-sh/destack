@@ -1,5 +1,5 @@
-import fileText from "@destack/icon/phosphor/file-text";
-import listChecks from "@destack/icon/phosphor/list-checks";
+import fileText from "@destack/icon/core/file-text";
+import listChecks from "@destack/icon/core/list-checks";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Cluster } from "../cluster/index.ts";

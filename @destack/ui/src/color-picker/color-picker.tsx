@@ -1,7 +1,7 @@
 import { Color, COLOR_CHANNELS, type ColorChannel, ColorSpace } from "@destack/style";
 import { field } from "@destack/object";
 import { schema } from "@destack/schema";
-import eyedropperIcon from "@destack/icon/phosphor/eyedropper";
+import pipetteIcon from "@destack/icon/core/pipette";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, radius, space, stroke, width } from "@destack/theme/tokens.stylex";
@@ -943,7 +943,7 @@ export function ColorEyeDropper(properties: ButtonProperties): JSX.Element {
                     {...mergeProperties({ onClick: () => void take() }, rest)}
                 >
                     {contentOr(properties, () => (
-                        <Icon icon={eyedropperIcon} />
+                        <Icon icon={pipetteIcon} />
                     ))}
                 </Button>
             </Show>

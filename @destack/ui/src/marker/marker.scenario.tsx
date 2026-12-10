@@ -1,14 +1,14 @@
 import { t } from "@destack/locale";
-import arrowSquareOutIcon from "@destack/icon/phosphor/arrow-square-out";
-import brainIcon from "@destack/icon/phosphor/brain";
-import checkCircleIcon from "@destack/icon/phosphor/check-circle";
-import circleDashedIcon from "@destack/icon/phosphor/circle-dashed";
-import fileTextIcon from "@destack/icon/phosphor/file-text";
-import globeIcon from "@destack/icon/phosphor/globe";
-import magnifyingGlassIcon from "@destack/icon/phosphor/magnifying-glass";
-import robotIcon from "@destack/icon/phosphor/robot";
-import terminalWindowIcon from "@destack/icon/phosphor/terminal-window";
-import warningCircleIcon from "@destack/icon/phosphor/warning-circle";
+import squareArrowOutUpRightIcon from "@destack/icon/core/square-arrow-out-up-right";
+import brainIcon from "@destack/icon/core/brain";
+import circleCheckIcon from "@destack/icon/core/circle-check";
+import circleDashedIcon from "@destack/icon/core/circle-dashed";
+import fileTextIcon from "@destack/icon/core/file-text";
+import globeIcon from "@destack/icon/core/globe";
+import searchIcon from "@destack/icon/core/search";
+import botIcon from "@destack/icon/core/bot";
+import squareTerminalIcon from "@destack/icon/core/square-terminal";
+import circleAlertIcon from "@destack/icon/core/circle-alert";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { motion, space } from "@destack/theme/tokens.stylex";
@@ -113,7 +113,7 @@ export const markerSteps = defineScenario({
         <Stack space="3">
             <Marker {...properties}>
                 <MarkerIcon>
-                    <Icon icon={magnifyingGlassIcon} />
+                    <Icon icon={searchIcon} />
                 </MarkerIcon>
                 <MarkerContent>Searched the notes of March</MarkerContent>
             </Marker>
@@ -147,7 +147,7 @@ export const markerAgent = defineScenario({
                 </Marker>
             </Step>
             <Step
-                icon={<Icon icon={terminalWindowIcon} />}
+                icon={<Icon icon={squareTerminalIcon} />}
                 title="Ran bun test"
                 description="1.2s"
                 isOpen
@@ -157,7 +157,7 @@ export const markerAgent = defineScenario({
                 </CodeBlock>
             </Step>
             <Step
-                icon={<Icon icon={warningCircleIcon} />}
+                icon={<Icon icon={circleAlertIcon} />}
                 title="Failed to fetch the exchange rates"
                 status="error"
             >
@@ -181,7 +181,7 @@ export const markerAgent = defineScenario({
                             >
                                 <MarkerContent>{title}</MarkerContent>
                                 <MarkerIcon>
-                                    <Icon icon={arrowSquareOutIcon} />
+                                    <Icon icon={squareArrowOutUpRightIcon} />
                                 </MarkerIcon>
                             </Marker>
                         )}
@@ -189,7 +189,7 @@ export const markerAgent = defineScenario({
                 </Stack>
             </Step>
             <Step
-                icon={<Icon icon={robotIcon} />}
+                icon={<Icon icon={botIcon} />}
                 title="Comparing the quotes in a second agent"
                 description="12s"
                 status="running"
@@ -197,11 +197,7 @@ export const markerAgent = defineScenario({
             >
                 <Stack space="2">
                     <Step icon={<Icon icon={fileTextIcon} />} title="Read quotes.pdf" isOpen>
-                        <Step
-                            icon={<Icon icon={magnifyingGlassIcon} />}
-                            title="Found 3 prices"
-                            isOpen
-                        >
+                        <Step icon={<Icon icon={searchIcon} />} title="Found 3 prices" isOpen>
                             <Marker>€4,200, £3,900 and CHF 4,050, each without tax.</Marker>
                         </Step>
                     </Step>
@@ -224,7 +220,7 @@ export const markerPlan = defineScenario({
     description: t`The steps an agent plans, and how far it has come.`,
     layout: "padded",
     render: (properties) => (
-        <Step icon={<Icon icon={magnifyingGlassIcon} />} title="Plan" description="1 of 3" isOpen>
+        <Step icon={<Icon icon={searchIcon} />} title="Plan" description="1 of 3" isOpen>
             <Stack space="2">
                 <For each={PLAN}>
                     {([title, state]) => (
@@ -237,7 +233,7 @@ export const markerPlan = defineScenario({
                                     <Spinner />
                                 ) : (
                                     <Icon
-                                        icon={state === "done" ? checkCircleIcon : circleDashedIcon}
+                                        icon={state === "done" ? circleCheckIcon : circleDashedIcon}
                                     />
                                 )}
                             </MarkerIcon>
@@ -290,7 +286,7 @@ export const markerLive = defineScenario({
                 <Marker {...properties} status={status(row.index)} xstyle={styles.arriving}>
                     <MarkerIcon>
                         <Show when={done() > row.index} fallback={<Spinner />}>
-                            <Icon icon={checkCircleIcon} />
+                            <Icon icon={circleCheckIcon} />
                         </Show>
                     </MarkerIcon>
                     <MarkerContent>{LIVE[row.index]}</MarkerContent>
@@ -329,7 +325,7 @@ export const markerLive = defineScenario({
                                         )}
                                     >
                                         <MarkerIcon>
-                                            <Icon icon={robotIcon} />
+                                            <Icon icon={botIcon} />
                                         </MarkerIcon>
                                         <MarkerContent>Asked a second agent</MarkerContent>
                                         <CollapsibleIndicator />

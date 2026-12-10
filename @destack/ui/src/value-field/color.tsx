@@ -1,7 +1,7 @@
-import caretLeft from "@destack/icon/phosphor/caret-left";
-import caretRight from "@destack/icon/phosphor/caret-right";
-import minusIcon from "@destack/icon/phosphor/minus";
-import plusIcon from "@destack/icon/phosphor/plus";
+import caretLeft from "@destack/icon/core/chevron-left";
+import caretRight from "@destack/icon/core/chevron-right";
+import minusIcon from "@destack/icon/core/minus";
+import plusIcon from "@destack/icon/core/plus";
 import { t } from "@destack/locale";
 import { type Bindable, type Reference } from "@destack/style";
 import * as style from "@destack/style";

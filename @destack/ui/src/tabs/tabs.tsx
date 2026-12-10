@@ -1,6 +1,6 @@
 import { field } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
-import x from "@destack/icon/phosphor/x";
+import x from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";

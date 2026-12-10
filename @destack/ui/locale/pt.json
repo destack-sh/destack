@@ -626,12 +626,6 @@
             "locations": ["src/sidebar/sidebar.tsx"],
             "translation": "Embutida"
         },
-        "18sz0n3ogbc40": {
-            "source": "Regular",
-            "context": "option",
-            "locations": ["src/icon/icon.tsx"],
-            "translation": "Normal"
-        },
         "18zkb4py48y2h": {
             "source": "Design",
             "context": "title",
@@ -659,11 +653,6 @@
             "source": "A space's frame: its apps down the rail, the shown app beside, and its statuses under it.",
             "locations": ["src/shell/shell.scenario.tsx"],
             "translation": "A moldura de um espaço: os seus apps na barra, o app mostrado ao lado e os seus estados por baixo."
-        },
-        "199t7yc5uy8i": {
-            "source": "Three actions as icons in the current text color, one bold.",
-            "locations": ["src/icon/icon.scenario.tsx"],
-            "translation": "Três ações como ícones na cor de texto atual, uma a negrito."
         },
         "19ajulznc4pvl": {
             "source": "The corner or edge of the screen the toasts stack at.",
@@ -1904,11 +1893,6 @@
             "source": "Stop slide rotation",
             "locations": ["src/carousel/carousel.tsx"],
             "translation": "Parar o avanço automático"
-        },
-        "1nood9nmmbteg": {
-            "source": "How heavy the icon's strokes are, or whether it is filled.",
-            "locations": ["src/icon/icon.tsx"],
-            "translation": "A espessura dos traços do ícone, ou se está preenchido."
         },
         "1nu3i924b3lne": {
             "source": [
@@ -3417,6 +3401,11 @@
             "source": "The same notice at its default look.",
             "locations": ["src/alert/alert.scenario.tsx"],
             "translation": "O mesmo aviso no aspeto predefinido."
+        },
+        "26nfl8e8kz2c3": {
+            "source": "Arrows and interface",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Setas e interface"
         },
         "26npfcdhqx228": {
             "source": "Choose {$p0} or less.",
@@ -5271,11 +5260,6 @@
             "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Arraste uma tarefa pela alça para cima da tarefa anterior e solte-a lá."
         },
-        "2ssgafdb2m4o7": {
-            "source": "Health and wellness",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Saúde e bem-estar"
-        },
         "2szig9ky1ti1j": {
             "source": "The confirmation to delete a notebook open over the page.",
             "locations": ["src/alert-dialog/alert-dialog.scenario.tsx"],
@@ -5393,6 +5377,11 @@
             "source": "How wide the dialog grows.",
             "locations": ["src/command/command.tsx"],
             "translation": "A largura que o diálogo atinge."
+        },
+        "2ux2wrzi40h07": {
+            "source": "Three actions as icons in the current text color.",
+            "locations": ["src/icon/icon.scenario.tsx"],
+            "translation": "Três ações como ícones na cor de texto atual."
         },
         "2uysc3c9qtgjf": {
             "source": "Resize the peek",
@@ -5877,12 +5866,6 @@
             "context": "label",
             "locations": ["src/value-field/transform.tsx"],
             "translation": "Escala da altura"
-        },
-        "31pp9mmchggm8": {
-            "source": "Light",
-            "context": "option",
-            "locations": ["src/icon/icon.tsx"],
-            "translation": "Claro"
         },
         "31qo1k2aa8hmj": {
             "source": "An empty text, asking what to write.",
@@ -7538,11 +7521,7 @@
         "3mc428nj4vber": {
             "source": "Weight",
             "context": "label",
-            "locations": [
-                "src/icon/icon.tsx",
-                "src/value-field/stroke.tsx",
-                "src/value-field/typography.tsx"
-            ],
+            "locations": ["src/value-field/stroke.tsx", "src/value-field/typography.tsx"],
             "translation": "Espessura"
         },
         "3mdtk0w020goc": {
@@ -7763,11 +7742,6 @@
             "context": "label",
             "locations": ["src/value-field/shadow.tsx"],
             "translation": "Extensão"
-        },
-        "3p7jlfdnrjx6i": {
-            "source": "Arrows and brands",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Setas e marcas"
         },
         "3pb7kzly13ceg": {
             "source": "Turn into",
@@ -8729,12 +8703,6 @@
             "locations": ["src/pane/pane.tsx"],
             "translation": "Nenhum separador aberto"
         },
-        "agek3oi7yoig": {
-            "source": "Duotone",
-            "context": "option",
-            "locations": ["src/icon/icon.tsx"],
-            "translation": "Bicolor"
-        },
         "ahxw76q6z32x": {
             "source": "Bottom left",
             "context": "label",
@@ -9089,6 +9057,11 @@
             "locations": ["src/text-editor/block.tsx"],
             "translation": "Título recolhível 1"
         },
+        "eswp1fxrnek3": {
+            "source": "Health, science and sports",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Saúde, ciência e desporto"
+        },
         "euc8rmgg9gxw": {
             "source": "No tokens.",
             "context": "title",
@@ -9283,12 +9256,6 @@
             ],
             "translation": "Valor"
         },
-        "gr0687p3we27": {
-            "source": "Thin",
-            "context": "option",
-            "locations": ["src/icon/icon.tsx"],
-            "translation": "Fino"
-        },
         "gsx91mzp8zr7": {
             "source": "The editor's File menu open below its trigger.",
             "locations": ["src/menubar/menubar.scenario.tsx"],
@@ -9410,12 +9377,6 @@
             "context": "label",
             "locations": ["src/button/button.tsx", "src/toggle/toggle.tsx"],
             "translation": "Só ícone"
-        },
-        "j7370ma8gdvr": {
-            "source": "Bold",
-            "context": "option",
-            "locations": ["src/icon/icon.tsx"],
-            "translation": "Negrito"
         },
         "jddzdqoezctn": {
             "source": "Both",
@@ -10547,12 +10508,6 @@
             "context": "option",
             "locations": ["src/marker/marker.tsx"],
             "translation": "Em curso"
-        },
-        "xk3ugar08tk5": {
-            "source": "Fill",
-            "context": "option",
-            "locations": ["src/icon/icon.tsx"],
-            "translation": "Preencher"
         },
         "xng0093w5ho2": {
             "source": "Axis",

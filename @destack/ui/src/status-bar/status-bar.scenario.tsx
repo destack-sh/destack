@@ -1,4 +1,4 @@
-import sortAscendingIcon from "@destack/icon/phosphor/sort-ascending";
+import arrowUpNarrowWideIcon from "@destack/icon/core/arrow-up-narrow-wide";
 import * as style from "@destack/style";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
@@ -48,7 +48,7 @@ const STATUSES = [
         status: { packageId: PACKAGE_ID, name: "sync" },
         title: "Sync",
         priority: 100,
-        content: { text: "Offline · 3 changes waiting", icon: "cloud-slash", tone: "warning" },
+        content: { text: "Offline · 3 changes waiting", icon: "cloud-off", tone: "warning" },
     },
     {
         status: { packageId: PACKAGE_ID, name: "workflows" },
@@ -87,7 +87,7 @@ function SpaceBar(properties: { readonly isNarrow: boolean }): JSX.Element {
                 <StatusBarGroup align="end">
                     <StatusBarItem priority={20}>3 of 12 selected</StatusBarItem>
                     <StatusBarButton priority={10}>
-                        <Icon icon={sortAscendingIcon} size={MARK_SIZE} /> Priority
+                        <Icon icon={arrowUpNarrowWideIcon} size={MARK_SIZE} /> Priority
                     </StatusBarButton>
                     <StatusBarMenu />
                 </StatusBarGroup>

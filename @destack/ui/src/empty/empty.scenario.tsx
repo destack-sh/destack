@@ -1,5 +1,5 @@
-import magnifyingGlassIcon from "@destack/icon/phosphor/magnifying-glass";
-import notebookIcon from "@destack/icon/phosphor/notebook";
+import searchIcon from "@destack/icon/core/search";
+import notebookIcon from "@destack/icon/core/notebook";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
@@ -44,7 +44,7 @@ export const emptySearchNoResults = defineScenario({
         <Empty>
             <EmptyHeader>
                 <EmptyMedia variant="icon">
-                    <Icon icon={magnifyingGlassIcon} />
+                    <Icon icon={searchIcon} />
                 </EmptyMedia>
                 <EmptyTitle>No notes match</EmptyTitle>
                 <EmptyDescription>Try another word, or clear the search.</EmptyDescription>

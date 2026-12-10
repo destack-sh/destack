@@ -1,5 +1,5 @@
-import caretLeftIcon from "@destack/icon/phosphor/caret-left";
-import caretRightIcon from "@destack/icon/phosphor/caret-right";
+import chevronLeftIcon from "@destack/icon/core/chevron-left";
+import chevronRightIcon from "@destack/icon/core/chevron-right";
 import * as style from "@destack/style";
 import { motion } from "@destack/theme/tokens.stylex";
 import { type JSX, useLocale } from "@destack/view";
@@ -23,5 +23,5 @@ export const indicator = style.create({
 export function DisclosureCaret(): JSX.Element {
     const locale = useLocale();
 
-    return <Icon icon={locale.direction === "rtl" ? caretLeftIcon : caretRightIcon} />;
+    return <Icon icon={locale.direction === "rtl" ? chevronLeftIcon : chevronRightIcon} />;
 }

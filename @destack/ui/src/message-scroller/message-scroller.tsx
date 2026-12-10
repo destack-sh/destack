@@ -1,6 +1,6 @@
 import { field } from "@destack/object";
-import arrowDownIcon from "@destack/icon/phosphor/arrow-down";
-import arrowUpIcon from "@destack/icon/phosphor/arrow-up";
+import arrowDownIcon from "@destack/icon/core/arrow-down";
+import arrowUpIcon from "@destack/icon/core/arrow-up";
 import { plural, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";

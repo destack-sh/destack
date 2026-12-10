@@ -40,7 +40,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
-import minusIcon from "@destack/icon/phosphor/minus";
+import minusIcon from "@destack/icon/core/minus";
 import { Button } from "../button/index.ts";
 import {
     ColorArea,

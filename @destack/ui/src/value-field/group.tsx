@@ -1,8 +1,8 @@
-import dotsSixIcon from "@destack/icon/phosphor/dots-six-vertical";
-import eyeIcon from "@destack/icon/phosphor/eye";
-import plusIcon from "@destack/icon/phosphor/plus";
-import eyeSlashIcon from "@destack/icon/phosphor/eye-slash";
-import minusIcon from "@destack/icon/phosphor/minus";
+import gripVerticalIcon from "@destack/icon/core/grip-vertical";
+import eyeIcon from "@destack/icon/core/eye";
+import plusIcon from "@destack/icon/core/plus";
+import eyeOffIcon from "@destack/icon/core/eye-off";
+import minusIcon from "@destack/icon/core/minus";
 import { type Message, t } from "@destack/locale";
 import type { IconName } from "@destack/icon/name";
 import type { FieldChoice } from "@destack/object";
@@ -244,7 +244,7 @@ export function ValueStack<Item>(properties: ValueStackProperties<Item>): JSX.El
                                 {...style.attrs(valueStyles.item)}
                             >
                                 <SortableHandle>
-                                    <Icon icon={dotsSixIcon} />
+                                    <Icon icon={gripVerticalIcon} />
                                 </SortableHandle>
                                 <div {...style.attrs(valueStyles.fields)}>
                                     {properties.children(item, index)}
@@ -274,7 +274,7 @@ export function ValueStack<Item>(properties: ValueStackProperties<Item>): JSX.El
                                             >
                                                 <Icon
                                                     icon={
-                                                        isVisible()(item()) ? eyeIcon : eyeSlashIcon
+                                                        isVisible()(item()) ? eyeIcon : eyeOffIcon
                                                     }
                                                 />
                                             </Button>

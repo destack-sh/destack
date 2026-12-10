@@ -1,6 +1,6 @@
 import typescript from "@destack/code/grammar/typescript";
 import * as style from "@destack/style";
-import fileTextIcon from "@destack/icon/phosphor/file-text";
+import fileTextIcon from "@destack/icon/core/file-text";
 import { t } from "@destack/locale";
 import {
     RICH_TEXT,

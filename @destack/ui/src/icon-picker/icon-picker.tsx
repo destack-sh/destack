@@ -1,16 +1,17 @@
 import { field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { Search } from "@destack/db";
-import type { IconDrawing, PhosphorIconName } from "@destack/icon";
-import airplaneIcon from "@destack/icon/phosphor/airplane";
-import arrowsOutCardinalIcon from "@destack/icon/phosphor/arrows-out-cardinal";
-import chatCircleIcon from "@destack/icon/phosphor/chat-circle";
-import codeIcon from "@destack/icon/phosphor/code";
-import cubeIcon from "@destack/icon/phosphor/cube";
-import gameControllerIcon from "@destack/icon/phosphor/game-controller";
-import heartbeatIcon from "@destack/icon/phosphor/heartbeat";
-import leafIcon from "@destack/icon/phosphor/leaf";
-import personIcon from "@destack/icon/phosphor/person";
+import type { CoreIconName, IconDrawing } from "@destack/icon";
+import type { IconEntry } from "@destack/icon/icons";
+import planeIcon from "@destack/icon/core/plane";
+import moveIcon from "@destack/icon/core/move";
+import messageCircleIcon from "@destack/icon/core/message-circle";
+import codeIcon from "@destack/icon/core/code";
+import boxIcon from "@destack/icon/core/box";
+import gamepadIcon from "@destack/icon/core/gamepad";
+import heartPulseIcon from "@destack/icon/core/heart-pulse";
+import leafIcon from "@destack/icon/core/leaf";
+import personStandingIcon from "@destack/icon/core/person-standing";
 import { Icon } from "@destack/ui/icon";
 import { type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -59,64 +60,74 @@ const COLUMNS = 9;
 
 /** The groups icons are listed under by their first category, people and nature first. */
 const CATEGORIES = [
-    { key: "people", label: t.context("title")`People`, icon: personIcon, of: ["people"] },
+    {
+        key: "people",
+        label: t.context("title")`People`,
+        icon: personStandingIcon,
+        of: ["people", "emoji", "social"],
+    },
     {
         key: "nature",
         label: t`Nature and weather`,
         icon: leafIcon,
-        of: ["nature", "weather"],
+        of: ["animals", "nature", "weather", "sustainability"],
     },
     {
         key: "objects",
         label: t`Objects and work`,
-        icon: cubeIcon,
-        of: ["objects", "office", "commerce", "finances"],
+        icon: boxIcon,
+        of: ["home", "food-beverage", "shopping", "finance", "tools", "buildings"],
     },
     {
         key: "health",
-        label: t`Health and wellness`,
-        icon: heartbeatIcon,
-        of: ["health & wellness"],
+        label: t`Health, science and sports`,
+        icon: heartPulseIcon,
+        of: ["medical", "science", "sports"],
     },
-    { key: "travel", label: t`Maps and travel`, icon: airplaneIcon, of: ["maps & travel"] },
+    {
+        key: "travel",
+        label: t`Maps and travel`,
+        icon: planeIcon,
+        of: ["travel", "transportation", "navigation"],
+    },
     {
         key: "activities",
         label: t`Games and media`,
-        icon: gameControllerIcon,
-        of: ["games", "media"],
+        icon: gamepadIcon,
+        of: ["gaming", "multimedia", "photography"],
     },
     {
         key: "communication",
         label: t`Communication and design`,
-        icon: chatCircleIcon,
-        of: ["communications", "design", "editor"],
+        icon: messageCircleIcon,
+        of: [
+            "communication",
+            "mail",
+            "notifications",
+            "design",
+            "text",
+            "files",
+            "layout",
+            "shapes",
+            "charts",
+        ],
     },
     {
         key: "technology",
         label: t`Technology and development`,
         icon: codeIcon,
-        of: ["technology & development", "system"],
+        of: ["development", "devices", "connectivity", "security", "time", "math"],
     },
     {
         key: "symbols",
-        label: t`Arrows and brands`,
-        icon: arrowsOutCardinalIcon,
-        of: ["arrows", "brands"],
+        label: t`Arrows and interface`,
+        icon: moveIcon,
+        of: ["interface", "arrows", "cursors"],
     },
 ] as const;
 
 /** The key of the one section a search lists its icons in, best match first. */
 const RESULTS = "results";
-
-/** An icon of the icon set with its categories and the words that find it. */
-interface IconData {
-    /** The icon's name. */
-    readonly name: PhosphorIconName;
-    /** The categories it belongs to, the first one grouping it. */
-    readonly categories: readonly string[];
-    /** The words that find it. */
-    readonly tags: readonly string[];
-}
 
 /** The styles of an icon picker's own parts. */
 const styles = style.create({
@@ -158,9 +169,9 @@ const styles = style.create({
 /** The grid an icon picker's parts share. */
 export interface IconPickerControl {
     /** The grid of the icons the search finds. */
-    readonly grid: GridListControl<PhosphorIconName>;
+    readonly grid: GridListControl<CoreIconName>;
     /** Render a cell of the grid. */
-    readonly cell: (properties: GridListCellProperties<PhosphorIconName>) => JSX.Element;
+    readonly cell: (properties: GridListCellProperties<CoreIconName>) => JSX.Element;
 }
 
 /** The nearest icon picker's grid, null outside one. */
@@ -180,9 +191,9 @@ export interface IconPickerAttributes extends GridListElementProperties<
     Omit<JSX.HTMLAttributes<HTMLDivElement>, "onChange">
 > {
     /** Report the icon a person picked with a click or Enter. */
-    readonly onIconSelect: (icon: PhosphorIconName) => void;
+    readonly onIconSelect: (icon: CoreIconName) => void;
     /** Render an icon of the grid, the picker's own by default. */
-    readonly cell?: (properties: GridListCellProperties<PhosphorIconName>) => JSX.Element;
+    readonly cell?: (properties: GridListCellProperties<CoreIconName>) => JSX.Element;
 }
 
 /** Render a picker of the icon set's icons around its parts. */
@@ -198,7 +209,7 @@ export const IconPicker = defineComponent({
         const autocomplete = new AutocompleteControl({});
         const icons = createMemo(async () => await loadIcons());
         const fit = new ColumnFit(() => properties.columns);
-        const grid = new GridListControl<PhosphorIconName>({
+        const grid = new GridListControl<CoreIconName>({
             sections: () => layOutIcons(icons(), autocomplete.value().trim().toLowerCase(), locale),
             key: (icon) => icon,
             text: (icon) => icon,
@@ -309,7 +320,7 @@ export function IconPickerFooter(
 }
 
 /** Render one icon of an icon picker's grid, marked while active. */
-export function IconPickerIcon(properties: GridListCellProperties<PhosphorIconName>): JSX.Element {
+export function IconPickerIcon(properties: GridListCellProperties<CoreIconName>): JSX.Element {
     const rest = omit(properties, "item", "xstyle", "children");
 
     return (
@@ -352,7 +363,7 @@ export function IconPickerActive(): JSX.Element {
 /** Render an active icon and its name, or a prompt to pick one while none is active. */
 function ActiveIcon(properties: {
     /** The active icon, undefined while none is. */
-    readonly icon: PhosphorIconName | undefined;
+    readonly icon: CoreIconName | undefined;
 }): JSX.Element {
     const locale = useLocale();
 
@@ -389,10 +400,10 @@ function iconOf(key: string): IconDrawing {
 
 /** Lay out the icons whose name or words match a search by the first category each belongs to. */
 function layOutIcons(
-    all: readonly IconData[],
+    all: readonly IconEntry[],
     search: string,
     locale: Localization,
-): CollectionSection<PhosphorIconName>[] {
+): CollectionSection<CoreIconName>[] {
     // find the icons whose name or words match the search
     const found = Search.of(search).rank(all, (icon) => [icon.name, ...icon.tags]);
 
@@ -421,7 +432,7 @@ export function useIconPicker(): IconPickerControl {
 }
 
 /** Load the icons with their categories and the words that find them. */
-async function loadIcons(): Promise<readonly IconData[]> {
+async function loadIcons(): Promise<readonly IconEntry[]> {
     // load the icon set
     const { ICONS } = await import("@destack/icon/icons");
 

@@ -1,4 +1,4 @@
-import smileyIcon from "@destack/icon/phosphor/smiley";
+import smileIcon from "@destack/icon/core/smile";
 import { createSignal, type JSX, merge } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { EmojiPicker, EmojiPickerContent, EmojiPickerSearch } from "../emoji-picker/index.ts";
@@ -30,7 +30,7 @@ export function EmojiButton(properties: {
                             return properties.label;
                         },
                         get children() {
-                            return <Icon icon={smileyIcon} />;
+                            return <Icon icon={smileIcon} />;
                         },
                     });
 

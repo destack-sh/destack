@@ -1,4 +1,4 @@
-import checkIcon from "@destack/icon/phosphor/check";
+import checkIcon from "@destack/icon/core/check";
 import { type Field, type ObjectType, ObjectValue } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import * as style from "@destack/style";

@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
-import downloadSimple from "@destack/icon/phosphor/download-simple";
-import play from "@destack/icon/phosphor/play";
-import waveform from "@destack/icon/phosphor/waveform";
+import downloadSimple from "@destack/icon/core/download";
+import play from "@destack/icon/core/play";
+import waveform from "@destack/icon/core/audio-lines";
 import type { Upload } from "@destack/object/client";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For } from "@destack/view";

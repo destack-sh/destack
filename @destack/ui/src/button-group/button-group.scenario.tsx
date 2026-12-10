@@ -1,4 +1,4 @@
-import caretDownIcon from "@destack/icon/phosphor/caret-down";
+import chevronDownIcon from "@destack/icon/core/chevron-down";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
@@ -15,7 +15,7 @@ export const buttonGroupSplitSave = defineScenario({
             <Button>Save</Button>
             <ButtonGroupSeparator />
             <Button isIconOnly aria-label="More ways to save">
-                <Icon icon={caretDownIcon} />
+                <Icon icon={chevronDownIcon} />
             </Button>
         </ButtonGroup>
     ),
@@ -38,7 +38,7 @@ export const buttonGroupSplitSaveVertical = defineScenario({
             <Button>Save</Button>
             <ButtonGroupSeparator />
             <Button isIconOnly aria-label="More ways to save">
-                <Icon icon={caretDownIcon} />
+                <Icon icon={chevronDownIcon} />
             </Button>
         </ButtonGroup>
     ),

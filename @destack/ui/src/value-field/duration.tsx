@@ -1,5 +1,5 @@
-import minusIcon from "@destack/icon/phosphor/minus";
-import plusIcon from "@destack/icon/phosphor/plus";
+import minusIcon from "@destack/icon/core/minus";
+import plusIcon from "@destack/icon/core/plus";
 import { type Message, t } from "@destack/locale";
 import { DURATION_UNITS, Duration, type DurationUnit } from "@destack/schema";
 import * as style from "@destack/style";

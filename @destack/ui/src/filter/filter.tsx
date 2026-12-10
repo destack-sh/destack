@@ -1,9 +1,9 @@
 import { ORIENTATION } from "../position/index.ts";
-import groupIcon from "@destack/icon/phosphor/list-plus";
-import plusIcon from "@destack/icon/phosphor/plus";
-import funnelIcon from "@destack/icon/phosphor/funnel-simple";
-import checkIcon from "@destack/icon/phosphor/check";
-import xIcon from "@destack/icon/phosphor/x";
+import listPlusIcon from "@destack/icon/core/list-plus";
+import plusIcon from "@destack/icon/core/plus";
+import funnelIcon from "@destack/icon/core/funnel";
+import checkIcon from "@destack/icon/core/check";
+import xIcon from "@destack/icon/core/x";
 import { type Localization, plural, t } from "@destack/locale";
 import {
     type ActionValue,
@@ -893,7 +893,7 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
                                     keywords={[locale.render(t.context("title")`Filter group`)]}
                                     onSelect={() => add((id) => control.addSet(id), true)}
                                 >
-                                    <Icon icon={groupIcon} />
+                                    <Icon icon={listPlusIcon} />
                                     {locale.render(t.context("title")`Filter group`)}
                                 </CommandItem>
                             </CommandGroup>
@@ -972,7 +972,7 @@ export function FilterSummary(properties: FilterElementProperties): JSX.Element 
                     )}
                     data-rule={item().id}
                 >
-                    <Icon icon={groupIcon} />
+                    <Icon icon={listPlusIcon} />
                     {countWords(count(), locale)}
                 </PopoverTrigger>
                 <PopoverContent align="start" xstyle={styles.panel}>

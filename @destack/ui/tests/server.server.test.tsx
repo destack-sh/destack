@@ -68,12 +68,12 @@ const ICONS_CONTEXT: ViewContext = {
 /** The icons of a space's apps. */
 const APP_ICONS = [
     "house",
-    "plugs-connected",
-    "chat-circle",
+    "plug-zap",
+    "message-circle",
     "bell",
-    "pulse",
+    "activity",
     "git-branch",
-    "chats-teardrop",
+    "messages-square",
     "vault",
     "list-checks",
 ] as const;
@@ -157,7 +157,7 @@ test("render sidebar and toaster", async () => {
             '<div _hk=00504240 data-slot="sidebar" id="000" data-open data-variant="sidebar" data-side="left"><div _hk=00504241>' +
             '<div _hk=0050424240 data-slot="sidebar-content">Notebooks</div></div></div>' +
             '<button _hk=00504c50 data-variant="ghost" data-size="default" type="button" aria-label="Toggle sidebar" aria-controls="000" aria-expanded="true" data-slot="sidebar-trigger">' +
-            '<svg _hk=00504c560 viewBox="0 0 256 256" fill="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>' +
+            '<svg _hk=00504c570 viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>' +
             '<section _hk=00504n1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
             '<ol popover="manual" data-slot="toaster-stack" style="--x-height:0px"></ol></section></div>',
     );

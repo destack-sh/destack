@@ -1,6 +1,6 @@
 import { field } from "@destack/object";
-import prohibit from "@destack/icon/phosphor/prohibit";
-import uploadSimple from "@destack/icon/phosphor/upload-simple";
+import prohibit from "@destack/icon/core/ban";
+import uploadSimple from "@destack/icon/core/upload";
 import { type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
