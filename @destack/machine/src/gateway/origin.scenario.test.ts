@@ -6,7 +6,7 @@ import { type Crypto, Pipe, WebSocketUpgrade } from "@destack/environment";
 import { testHost } from "@destack/test/host";
 import accountPackage from "@destack/account/package";
 import { TestDns, type TestPerson } from "@destack/account/test";
-import { Jwt, KeyPair, Proof, PROOF_HEADER } from "@destack/identity";
+import { KeyPair, Proof, PROOF_HEADER } from "@destack/identity";
 import * as accountObject from "@destack/account/object";
 import { space, user } from "@destack/account/object";
 import {
@@ -41,12 +41,13 @@ import {
 import { ObjectCollection, ObjectFileClient, ObjectConnection } from "@destack/object/client";
 import { describeObject, describePackage } from "@destack/object/inspect";
 import { eq } from "@destack/db";
+import type { TestDatabase } from "@destack/db/test";
 import { Failure } from "@destack/error";
 import { OriginPath, PackageId, PackageVersion, Sandbox } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/manifest";
 import objectDefinition from "@destack/object/destack.json" with { type: "json" };
-import { RequestId, ObjectReference, Scope, Subject } from "@destack/sync";
+import { RequestId, ObjectReference, Scope } from "@destack/sync";
 import { Digest, Identifier, nth, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import * as stackObject from "@destack/installation/object";
@@ -1247,7 +1248,7 @@ test("serve notes' origin by session", async () => {
         signedOut: 302,
         client: [
             `${computer.world.universe.origin}/oauth/oauth2/authorize`,
-            ["client_id", "request"],
+            ["client_id", "request_uri"],
             start,
         ],
         back: `${start}/.destack/open`,
@@ -1562,15 +1563,7 @@ test("ask for consent at Home", async () => {
         }),
     );
     const location = new URL(header(requested, "location"));
-    const [detail] = schema
-        .looseObject({
-            authorization_details: schema.tuple([
-                schema.looseObject({ delegate: Subject, installation: schema.string() }),
-            ]),
-        })
-        .parse(
-            Jwt.claims(present(location.searchParams.get("request"), "the signed request")),
-        ).authorization_details;
+    const detail = await pushedGrant(universe.storage.database, location);
 
     // consent at the issuer, which returns to Home, then open notes again and load it in its frame
     const consented = await follow(requested, firstCookie(requested));
@@ -1591,31 +1584,15 @@ test("ask for consent at Home", async () => {
         }),
     );
     const growing = await follow(asked, firstCookie(asked));
+
+    // read the request's grant before the issuer spends it: writing alone
+    const grown = await pushedGrant(
+        universe.storage.database,
+        new URL(header(growing, "location")),
+    );
     const returned = await follow(growing, firstCookie(growing));
 
-    // ask only for writing
-    const details = schema
-        .looseObject({
-            authorization_details: schema.array(
-                schema.looseObject({
-                    permissions: schema.array(
-                        schema.looseObject({
-                            entry: schema.looseObject({
-                                permission: schema.looseObject({ name: schema.string() }),
-                            }),
-                        }),
-                    ),
-                }),
-            ),
-        })
-        .parse(
-            Jwt.claims(
-                present(
-                    new URL(header(growing, "location")).searchParams.get("request"),
-                    "the signed request",
-                ),
-            ),
-        );
+    // refuse, request, consent, then grow the grant
     expect({
         refused: [opening.status, refused.reason, ViewState.of(refused), lift],
         requested: [requested.status, location.pathname],
@@ -1624,8 +1601,8 @@ test("ask for consent at Home", async () => {
         reopened: reopened.status,
         frame: [frame.document.status, await viewOf(frame.document)],
         asked: [asked.status, new URL(header(asked, "location")).pathname],
-        permissions: details.authorization_details.flatMap((each) =>
-            each.permissions.map((prompt) => prompt.entry.permission.name),
+        permissions: grown.permissions.map(({ entry }) =>
+            entry.permission === "*" ? "*" : entry.permission.name,
         ),
         returned: new URL(header(returned, "location"), frame.origin).pathname,
     }).toEqual({
@@ -2870,3 +2847,17 @@ test("serve the view a route names", async () => {
         welcome: [200, "<h1>welcome</h1>"],
     });
 });
+
+/** Read the grant a pushed request asks for, as the issuer stored it. */
+async function pushedGrant(database: TestDatabase["database"], location: URL) {
+    // read the request its reference points to
+    const reference = present(
+        location.searchParams.get("request_uri"),
+        `the pushed request at '${location.href}'`,
+    );
+    const id = schema.identifier("authorization-request").parse(reference.split(":").at(-1));
+    const { table } = accountObject.authorizationRequest;
+    const [stored] = await database.select().from(table).where(eq(table.id, id));
+
+    return present(present(stored, "the pushed request").grant, "the pushed request's grant");
+}
