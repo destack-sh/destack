@@ -61,6 +61,7 @@ export async function followScope(
         { environment: served.environment },
     );
     onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local, scope, { setting, deviceSetting });
     const client = await DeviceReplica.open({
         environment: served.environment,
         database: local,
