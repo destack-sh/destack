@@ -1,8 +1,5 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
-import type { IconDrawing } from "@destack/icon";
-import fileText from "@destack/icon/core/file-text";
-import hash from "@destack/icon/core/hash";
-import magnifyingGlass from "@destack/icon/core/search";
+import type { IconName } from "@destack/icon";
 import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { ActionPalette } from "@destack/ui/action";
@@ -55,7 +52,7 @@ export function SitePalette() {
         title: "on this page",
         items: () =>
             readSections().map(({ id, heading, partOfSpeech }) =>
-                place(`#${id}`, heading, partOfSpeech, hash, actions),
+                place(`#${id}`, heading, partOfSpeech, "hash", actions),
             ),
     };
     const pages: PaletteGroup = {
@@ -67,7 +64,7 @@ export function SitePalette() {
                     entry.route,
                     entry.title,
                     entry.kind === "section" ? entry.context : entry.route,
-                    entry.kind === "section" ? hash : fileText,
+                    entry.kind === "section" ? "hash" : "file-text",
                     actions,
                 ),
                 keywords: [entry.text],
@@ -83,7 +80,7 @@ export function SitePalette() {
                 aria-label="Search"
                 onClick={(event) => actions.start(palette, event.currentTarget)}
             >
-                <Icon icon={magnifyingGlass} xstyle={styles.icon} />
+                <Icon icon="search" xstyle={styles.icon} />
             </Button>
             <ActionPalette
                 title="Destack"
@@ -100,7 +97,7 @@ function place(
     href: string,
     title: string,
     subtitle: string,
-    icon: IconDrawing,
+    icon: IconName,
     actions: ActionRegistry,
 ): PaletteItem {
     return {

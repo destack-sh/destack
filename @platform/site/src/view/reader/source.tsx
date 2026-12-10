@@ -1,7 +1,5 @@
 import { Icon } from "@destack/ui/icon";
 import { Button } from "@destack/ui/button";
-import caretDown from "@destack/icon/core/chevron-down";
-import copy from "@destack/icon/core/copy";
 import { ButtonGroup } from "@destack/ui/button-group";
 import {
     DropdownMenu,
@@ -37,14 +35,14 @@ export function SourceActions(properties: { readonly source: PageFormats }) {
                     actions.start(copyPage, event.currentTarget, { format: "markdown" })
                 }
             >
-                <Icon icon={copy} />
+                <Icon icon="copy" />
             </Button>
             <DropdownMenu>
                 <DropdownMenuTrigger
                     render={(attributes) => <Button isIconOnly {...attributes} variant="ghost" />}
                     aria-label="More page formats"
                 >
-                    <Icon icon={caretDown} />
+                    <Icon icon="chevron-down" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                     <DropdownMenuItem

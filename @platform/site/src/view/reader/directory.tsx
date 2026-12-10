@@ -1,6 +1,5 @@
 import { media } from "@destack/style/media.stylex";
 import { Icon } from "@destack/ui/icon";
-import arrowRight from "@destack/icon/core/arrow-right";
 import { text } from "@destack/theme/text";
 import { color, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
@@ -218,7 +217,7 @@ function DirectoryList(properties: { label: string; entries: readonly ContentEnt
                                 </Show>
                             </ItemContent>
                             <ItemActions xstyle={styles.arrow}>
-                                <Icon icon={arrowRight} />
+                                <Icon icon="arrow-right" />
                             </ItemActions>
                         </a>
                     </>

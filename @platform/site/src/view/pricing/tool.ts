@@ -1,41 +1,5 @@
-import type { IconDrawing } from "@destack/icon";
+import type { IconName } from "@destack/icon";
 import { BRAND_COLORS } from "@destack/icon/icons";
-import airtable from "@destack/icon/fill/brand-airtable";
-import asana from "@destack/icon/fill/brand-asana";
-import caldotcom from "@destack/icon/fill/brand-caldotcom";
-import calendly from "@destack/icon/fill/brand-calendly";
-import clickup from "@destack/icon/fill/brand-clickup";
-import coda from "@destack/icon/fill/brand-coda";
-import confluence from "@destack/icon/fill/brand-confluence";
-import discord from "@destack/icon/fill/brand-discord";
-import excalidraw from "@destack/icon/fill/brand-excalidraw";
-import figma from "@destack/icon/fill/brand-figma";
-import gmail from "@destack/icon/fill/brand-gmail";
-import googlecalendar from "@destack/icon/fill/brand-googlecalendar";
-import googlechat from "@destack/icon/fill/brand-googlechat";
-import googledocs from "@destack/icon/fill/brand-googledocs";
-import googlesheets from "@destack/icon/fill/brand-googlesheets";
-import ifttt from "@destack/icon/fill/brand-ifttt";
-import jira from "@destack/icon/fill/brand-jira";
-import linear from "@destack/icon/fill/brand-linear";
-import lucid from "@destack/icon/fill/brand-lucid";
-import make from "@destack/icon/fill/brand-make";
-import microsoftexcel from "@destack/icon/fill/brand-microsoftexcel";
-import microsoftoutlook from "@destack/icon/fill/brand-microsoftoutlook";
-import microsoftpowerautomate from "@destack/icon/fill/brand-microsoftpowerautomate";
-import microsoftteams from "@destack/icon/fill/brand-microsoftteams";
-import microsoftword from "@destack/icon/fill/brand-microsoftword";
-import miro from "@destack/icon/fill/brand-miro";
-import n8n from "@destack/icon/fill/brand-n8n";
-import notion from "@destack/icon/fill/brand-notion";
-import obsidian from "@destack/icon/fill/brand-obsidian";
-import slack from "@destack/icon/fill/brand-slack";
-import superhuman from "@destack/icon/fill/brand-superhuman";
-import thunderbird from "@destack/icon/fill/brand-thunderbird";
-import tldraw from "@destack/icon/fill/brand-tldraw";
-import trello from "@destack/icon/fill/brand-trello";
-import whatsapp from "@destack/icon/fill/brand-whatsapp";
-import zapier from "@destack/icon/fill/brand-zapier";
 import { present } from "@destack/schema";
 
 /** What a team rents a tool for, as it shops for one. */
@@ -58,7 +22,7 @@ export type Tool = {
     /** What a team rents it for. */
     category: Category;
     /** The tool's mark. */
-    icon: IconDrawing;
+    icon: IconName;
     /** The tool's brand colour. */
     tint: string;
     /** The subscription it bills under, shared by a suite's tools. */
@@ -72,7 +36,7 @@ export const tools: readonly Tool[] = [
         name: "Notion",
         label: "Notion",
         category: "documents",
-        icon: notion,
+        icon: "fill/brand-notion",
         tint: BRAND_COLORS["brand-notion"],
         subscription: "Notion",
     },
@@ -80,7 +44,7 @@ export const tools: readonly Tool[] = [
         name: "Google Docs",
         label: "Docs",
         category: "documents",
-        icon: googledocs,
+        icon: "fill/brand-googledocs",
         tint: BRAND_COLORS["brand-googledocs"],
         subscription: "Google Workspace",
     },
@@ -88,7 +52,7 @@ export const tools: readonly Tool[] = [
         name: "Confluence",
         label: "Confluence",
         category: "documents",
-        icon: confluence,
+        icon: "fill/brand-confluence",
         tint: BRAND_COLORS["brand-confluence"],
         subscription: "Confluence",
     },
@@ -96,7 +60,7 @@ export const tools: readonly Tool[] = [
         name: "Obsidian",
         label: "Obsidian",
         category: "documents",
-        icon: obsidian,
+        icon: "fill/brand-obsidian",
         tint: BRAND_COLORS["brand-obsidian"],
         subscription: "Obsidian",
     },
@@ -104,7 +68,7 @@ export const tools: readonly Tool[] = [
         name: "Word",
         label: "Word",
         category: "documents",
-        icon: microsoftword,
+        icon: "fill/brand-microsoftword",
         tint: BRAND_COLORS["brand-microsoftword"],
         subscription: "Microsoft 365",
     },
@@ -114,7 +78,7 @@ export const tools: readonly Tool[] = [
         name: "Linear",
         label: "Linear",
         category: "tasks",
-        icon: linear,
+        icon: "fill/brand-linear",
         tint: BRAND_COLORS["brand-linear"],
         subscription: "Linear",
     },
@@ -122,7 +86,7 @@ export const tools: readonly Tool[] = [
         name: "Jira",
         label: "Jira",
         category: "tasks",
-        icon: jira,
+        icon: "fill/brand-jira",
         tint: BRAND_COLORS["brand-jira"],
         subscription: "Jira",
     },
@@ -130,7 +94,7 @@ export const tools: readonly Tool[] = [
         name: "Asana",
         label: "Asana",
         category: "tasks",
-        icon: asana,
+        icon: "fill/brand-asana",
         tint: BRAND_COLORS["brand-asana"],
         subscription: "Asana",
     },
@@ -138,7 +102,7 @@ export const tools: readonly Tool[] = [
         name: "Trello",
         label: "Trello",
         category: "tasks",
-        icon: trello,
+        icon: "fill/brand-trello",
         tint: BRAND_COLORS["brand-trello"],
         subscription: "Trello",
     },
@@ -146,7 +110,7 @@ export const tools: readonly Tool[] = [
         name: "ClickUp",
         label: "ClickUp",
         category: "tasks",
-        icon: clickup,
+        icon: "fill/brand-clickup",
         tint: BRAND_COLORS["brand-clickup"],
         subscription: "ClickUp",
     },
@@ -156,7 +120,7 @@ export const tools: readonly Tool[] = [
         name: "Slack",
         label: "Slack",
         category: "chat",
-        icon: slack,
+        icon: "fill/brand-slack",
         tint: BRAND_COLORS["brand-slack"],
         subscription: "Slack",
     },
@@ -164,7 +128,7 @@ export const tools: readonly Tool[] = [
         name: "Teams",
         label: "Teams",
         category: "chat",
-        icon: microsoftteams,
+        icon: "fill/brand-microsoftteams",
         tint: BRAND_COLORS["brand-microsoftteams"],
         subscription: "Microsoft 365",
     },
@@ -172,7 +136,7 @@ export const tools: readonly Tool[] = [
         name: "Discord",
         label: "Discord",
         category: "chat",
-        icon: discord,
+        icon: "fill/brand-discord",
         tint: BRAND_COLORS["brand-discord"],
         subscription: "Discord",
     },
@@ -180,7 +144,7 @@ export const tools: readonly Tool[] = [
         name: "Google Chat",
         label: "Chat",
         category: "chat",
-        icon: googlechat,
+        icon: "fill/brand-googlechat",
         tint: BRAND_COLORS["brand-googlechat"],
         subscription: "Google Workspace",
     },
@@ -188,7 +152,7 @@ export const tools: readonly Tool[] = [
         name: "WhatsApp",
         label: "WhatsApp",
         category: "chat",
-        icon: whatsapp,
+        icon: "fill/brand-whatsapp",
         tint: BRAND_COLORS["brand-whatsapp"],
         subscription: "WhatsApp",
     },
@@ -198,7 +162,7 @@ export const tools: readonly Tool[] = [
         name: "Calendly",
         label: "Calendly",
         category: "calendar",
-        icon: calendly,
+        icon: "fill/brand-calendly",
         tint: BRAND_COLORS["brand-calendly"],
         subscription: "Calendly",
     },
@@ -206,7 +170,7 @@ export const tools: readonly Tool[] = [
         name: "Cal.com",
         label: "Cal.com",
         category: "calendar",
-        icon: caldotcom,
+        icon: "fill/brand-caldotcom",
         tint: BRAND_COLORS["brand-caldotcom"],
         subscription: "Cal.com",
     },
@@ -214,7 +178,7 @@ export const tools: readonly Tool[] = [
         name: "Google Calendar",
         label: "Calendar",
         category: "calendar",
-        icon: googlecalendar,
+        icon: "fill/brand-googlecalendar",
         tint: BRAND_COLORS["brand-googlecalendar"],
         subscription: "Google Workspace",
     },
@@ -222,7 +186,7 @@ export const tools: readonly Tool[] = [
         name: "Outlook Calendar",
         label: "Outlook",
         category: "calendar",
-        icon: microsoftoutlook,
+        icon: "fill/brand-microsoftoutlook",
         tint: BRAND_COLORS["brand-microsoftoutlook"],
         subscription: "Microsoft 365",
     },
@@ -232,7 +196,7 @@ export const tools: readonly Tool[] = [
         name: "Gmail",
         label: "Gmail",
         category: "mail",
-        icon: gmail,
+        icon: "fill/brand-gmail",
         tint: BRAND_COLORS["brand-gmail"],
         subscription: "Google Workspace",
     },
@@ -240,7 +204,7 @@ export const tools: readonly Tool[] = [
         name: "Outlook",
         label: "Outlook",
         category: "mail",
-        icon: microsoftoutlook,
+        icon: "fill/brand-microsoftoutlook",
         tint: BRAND_COLORS["brand-microsoftoutlook"],
         subscription: "Microsoft 365",
     },
@@ -248,7 +212,7 @@ export const tools: readonly Tool[] = [
         name: "Superhuman",
         label: "Superhuman",
         category: "mail",
-        icon: superhuman,
+        icon: "fill/brand-superhuman",
         tint: BRAND_COLORS["brand-superhuman"],
         subscription: "Superhuman",
     },
@@ -256,7 +220,7 @@ export const tools: readonly Tool[] = [
         name: "Thunderbird",
         label: "Thunderbird",
         category: "mail",
-        icon: thunderbird,
+        icon: "fill/brand-thunderbird",
         tint: BRAND_COLORS["brand-thunderbird"],
         subscription: "Thunderbird",
     },
@@ -266,7 +230,7 @@ export const tools: readonly Tool[] = [
         name: "Airtable",
         label: "Airtable",
         category: "tables",
-        icon: airtable,
+        icon: "fill/brand-airtable",
         tint: BRAND_COLORS["brand-airtable"],
         subscription: "Airtable",
     },
@@ -274,7 +238,7 @@ export const tools: readonly Tool[] = [
         name: "Google Sheets",
         label: "Sheets",
         category: "tables",
-        icon: googlesheets,
+        icon: "fill/brand-googlesheets",
         tint: BRAND_COLORS["brand-googlesheets"],
         subscription: "Google Workspace",
     },
@@ -282,7 +246,7 @@ export const tools: readonly Tool[] = [
         name: "Excel",
         label: "Excel",
         category: "tables",
-        icon: microsoftexcel,
+        icon: "fill/brand-microsoftexcel",
         tint: BRAND_COLORS["brand-microsoftexcel"],
         subscription: "Microsoft 365",
     },
@@ -290,7 +254,7 @@ export const tools: readonly Tool[] = [
         name: "Coda",
         label: "Coda",
         category: "tables",
-        icon: coda,
+        icon: "fill/brand-coda",
         tint: BRAND_COLORS["brand-coda"],
         subscription: "Coda",
     },
@@ -298,7 +262,7 @@ export const tools: readonly Tool[] = [
         name: "Notion",
         label: "Notion",
         category: "tables",
-        icon: notion,
+        icon: "fill/brand-notion",
         tint: BRAND_COLORS["brand-notion"],
         subscription: "Notion",
     },
@@ -308,7 +272,7 @@ export const tools: readonly Tool[] = [
         name: "FigJam",
         label: "FigJam",
         category: "canvas",
-        icon: figma,
+        icon: "fill/brand-figma",
         tint: BRAND_COLORS["brand-figma"],
         subscription: "FigJam",
     },
@@ -316,7 +280,7 @@ export const tools: readonly Tool[] = [
         name: "Miro",
         label: "Miro",
         category: "canvas",
-        icon: miro,
+        icon: "fill/brand-miro",
         tint: BRAND_COLORS["brand-miro"],
         subscription: "Miro",
     },
@@ -324,7 +288,7 @@ export const tools: readonly Tool[] = [
         name: "tldraw",
         label: "tldraw",
         category: "canvas",
-        icon: tldraw,
+        icon: "fill/brand-tldraw",
         tint: BRAND_COLORS["brand-tldraw"],
         subscription: "tldraw",
     },
@@ -332,7 +296,7 @@ export const tools: readonly Tool[] = [
         name: "Lucid",
         label: "Lucid",
         category: "canvas",
-        icon: lucid,
+        icon: "fill/brand-lucid",
         tint: BRAND_COLORS["brand-lucid"],
         subscription: "Lucid",
     },
@@ -340,7 +304,7 @@ export const tools: readonly Tool[] = [
         name: "Excalidraw",
         label: "Excalidraw",
         category: "canvas",
-        icon: excalidraw,
+        icon: "fill/brand-excalidraw",
         tint: BRAND_COLORS["brand-excalidraw"],
         subscription: "Excalidraw",
     },
@@ -350,7 +314,7 @@ export const tools: readonly Tool[] = [
         name: "Zapier",
         label: "Zapier",
         category: "workflows",
-        icon: zapier,
+        icon: "fill/brand-zapier",
         tint: BRAND_COLORS["brand-zapier"],
         subscription: "Zapier",
     },
@@ -358,7 +322,7 @@ export const tools: readonly Tool[] = [
         name: "Make",
         label: "Make",
         category: "workflows",
-        icon: make,
+        icon: "fill/brand-make",
         tint: BRAND_COLORS["brand-make"],
         subscription: "Make",
     },
@@ -366,7 +330,7 @@ export const tools: readonly Tool[] = [
         name: "n8n",
         label: "n8n",
         category: "workflows",
-        icon: n8n,
+        icon: "fill/brand-n8n",
         tint: BRAND_COLORS["brand-n8n"],
         subscription: "n8n",
     },
@@ -374,7 +338,7 @@ export const tools: readonly Tool[] = [
         name: "Power Automate",
         label: "Power Automate",
         category: "workflows",
-        icon: microsoftpowerautomate,
+        icon: "fill/brand-microsoftpowerautomate",
         tint: BRAND_COLORS["brand-microsoftpowerautomate"],
         subscription: "Microsoft 365",
     },
@@ -382,7 +346,7 @@ export const tools: readonly Tool[] = [
         name: "IFTTT",
         label: "IFTTT",
         category: "workflows",
-        icon: ifttt,
+        icon: "fill/brand-ifttt",
         tint: BRAND_COLORS["brand-ifttt"],
         subscription: "IFTTT",
     },

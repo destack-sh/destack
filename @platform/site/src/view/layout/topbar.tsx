@@ -1,9 +1,4 @@
 import { Icon } from "@destack/ui/icon";
-import arrowRight from "@destack/icon/core/arrow-right";
-import arrowDown from "@destack/icon/core/arrow-down";
-import arrowUpRight from "@destack/icon/core/arrow-up-right";
-import list from "@destack/icon/core/list";
-import xIcon from "@destack/icon/core/x";
 import { media } from "@destack/style/media.stylex";
 import { color, font, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
@@ -93,7 +88,7 @@ export function TopBar(properties: { readonly path: string }) {
                                     render={(attributes) => <a {...attributes} href={product} />}
                                 >
                                     open
-                                    <Icon icon={arrowUpRight} />
+                                    <Icon icon="arrow-up-right" />
                                 </Button>
                                 <Popover>
                                     <PopoverTrigger
@@ -103,7 +98,7 @@ export function TopBar(properties: { readonly path: string }) {
                                         aria-label="Install Destack"
                                     >
                                         install
-                                        <Icon icon={arrowDown} />
+                                        <Icon icon="arrow-down" />
                                     </PopoverTrigger>
                                     <PopoverContent
                                         side="bottom"
@@ -125,7 +120,7 @@ export function TopBar(properties: { readonly path: string }) {
                                     )}
                                     aria-label="Menu"
                                 >
-                                    <Icon icon={list} xstyle={styles.tool} />
+                                    <Icon icon="list" xstyle={styles.tool} />
                                 </SheetTrigger>
                             </div>
                         </div>
@@ -151,7 +146,7 @@ export function TopBar(properties: { readonly path: string }) {
                             )}
                             aria-label="Close menu"
                         >
-                            <Icon icon={xIcon} />
+                            <Icon icon="x" />
                         </SheetClose>
                     </div>
                     <nav
@@ -174,7 +169,7 @@ export function TopBar(properties: { readonly path: string }) {
                                 )}
                             >
                                 {destination.label}
-                                <Icon icon={arrowRight} />
+                                <Icon icon="arrow-right" />
                             </a>
                         ))}
 
@@ -187,14 +182,14 @@ export function TopBar(properties: { readonly path: string }) {
                                 {...style.attrs(typography.title, styles.menuLink)}
                             >
                                 {destination.label}
-                                <Icon icon={arrowUpRight} />
+                                <Icon icon="arrow-up-right" />
                             </a>
                         ))}
 
                         {/* open the product here on phones, where the bar gives its cell to the menu */}
                         <a href={product} {...style.attrs(typography.title, styles.menuLink)}>
                             open
-                            <Icon icon={arrowUpRight} />
+                            <Icon icon="arrow-up-right" />
                         </a>
                     </nav>
                 </SheetContent>

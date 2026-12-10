@@ -1,14 +1,6 @@
-import type { IconDrawing } from "@destack/icon";
-import calendarApp from "@destack/icon/app/calendar";
-import chatApp from "@destack/icon/app/chat";
-import mailApp from "@destack/icon/app/mail";
-import pagesApp from "@destack/icon/app/pages";
-import pianoApp from "@destack/icon/app/piano";
-import tasksApp from "@destack/icon/app/tasks";
+import type { IconName } from "@destack/icon";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
-import cloud from "@destack/icon/core/cloud";
-import plus from "@destack/icon/core/plus";
 import { Button } from "@destack/ui/button";
 import { Icon } from "@destack/ui/icon";
 import {
@@ -37,7 +29,7 @@ export type App = {
     /** The app's name. */
     name: string;
     /** The app's icon on the rail. */
-    icon: IconDrawing;
+    icon: IconName;
     /** The address of its page in your space. */
     path: string;
     /** The app's view, told whether your agent changed it. */
@@ -51,37 +43,37 @@ const OPENED = ["Pages", "Tasks"] as const;
 export const apps: readonly App[] = [
     {
         name: "Pages",
-        icon: pagesApp,
+        icon: "app/pages",
         path: "/pages/welcome",
         view: Pages,
     },
     {
         name: "Tasks",
-        icon: tasksApp,
+        icon: "app/tasks",
         path: "/tasks",
         view: Tasks,
     },
     {
         name: "Mail",
-        icon: mailApp,
+        icon: "app/mail",
         path: "/mail",
         view: Mail,
     },
     {
         name: "Chat",
-        icon: chatApp,
+        icon: "app/chat",
         path: "/chat/books",
         view: Chat,
     },
     {
         name: "Calendar",
-        icon: calendarApp,
+        icon: "app/calendar",
         path: "/calendar",
         view: Calendar,
     },
     {
         name: "Piano",
-        icon: pianoApp,
+        icon: "app/piano",
         path: "/piano",
         view: Piano,
     },
@@ -194,7 +186,7 @@ export function Space(properties: { shown: App; isChanged: boolean; onShow: (app
             <StatusBar>
                 <StatusBarGroup>
                     <StatusBarItem priority={100}>
-                        <Icon icon={cloud} />
+                        <Icon icon="cloud" />
                         Synced
                     </StatusBarItem>
                 </StatusBarGroup>
@@ -221,7 +213,7 @@ function SpacePane() {
                     )}
                 </PaneTabsList>
                 <Button variant="ghost" size="sm" aria-label="New tab">
-                    <Icon icon={plus} />
+                    <Icon icon="plus" />
                 </Button>
             </PaneTabs>
 

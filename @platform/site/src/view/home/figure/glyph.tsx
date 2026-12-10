@@ -1,4 +1,4 @@
-import type { IconDrawing } from "@destack/icon";
+import type { IconName } from "@destack/icon";
 import * as style from "@destack/style";
 import { Icon } from "@destack/ui/icon";
 
@@ -194,7 +194,7 @@ export function Glyph(properties: { name: GlyphName; size?: number; weight?: num
 }
 
 /** Draw a brand's mark in its colour, lifted on dark fields. */
-export function Favicon(properties: { icon: IconDrawing; tint: string; size?: number }) {
+export function Favicon(properties: { icon: IconName; tint: string; size?: number }) {
     return (
         <Icon
             icon={properties.icon}

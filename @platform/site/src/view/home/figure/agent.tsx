@@ -1,11 +1,4 @@
-import type { IconDrawing } from "@destack/icon";
-import claude from "@destack/icon/fill/brand-claude";
-import codex from "@destack/icon/fill/brand-codex";
-import gemini from "@destack/icon/fill/brand-googlegemini";
-import grok from "@destack/icon/fill/brand-grok";
-import muse from "@destack/icon/fill/brand-muse";
-import openai from "@destack/icon/fill/brand-openai";
-import opencode from "@destack/icon/fill/brand-opencode";
+import type { IconName } from "@destack/icon";
 import { BRAND_COLORS } from "@destack/icon/icons";
 import * as style from "@destack/style";
 import { Icon } from "@destack/ui/icon";
@@ -33,18 +26,17 @@ export type Terminal = (typeof terminals)[number];
 export type Assistant = ChatApp | Terminal;
 
 /** Each assistant's app icon: its mark, the mark's colour and its ground. */
-const ICONS: Readonly<
-    Record<Assistant, readonly [icon: IconDrawing, tint: string, ground: string]>
-> = {
-    Claude: [claude, "#ffffff", "#d97757"],
-    ChatGPT: [openai, "#ffffff", "#0d0d0d"],
-    Gemini: [gemini, BRAND_COLORS["brand-googlegemini"], "#ffffff"],
-    Grok: [grok, "#ffffff", "#0d0d0d"],
-    Muse: [muse, BRAND_COLORS["brand-muse"], "#ffffff"],
-    "Claude Code": [claude, "#d97757", "#1f1e1d"],
-    Codex: [codex, "#ffffff", "#4b53e8"],
-    opencode: [opencode, "#ffffff", "#0d0d0d"],
-};
+const ICONS: Readonly<Record<Assistant, readonly [icon: IconName, tint: string, ground: string]>> =
+    {
+        Claude: ["fill/brand-claude", "#ffffff", "#d97757"],
+        ChatGPT: ["fill/brand-openai", "#ffffff", "#0d0d0d"],
+        Gemini: ["fill/brand-googlegemini", BRAND_COLORS["brand-googlegemini"], "#ffffff"],
+        Grok: ["fill/brand-grok", "#ffffff", "#0d0d0d"],
+        Muse: ["fill/brand-muse", BRAND_COLORS["brand-muse"], "#ffffff"],
+        "Claude Code": ["fill/brand-claude", "#d97757", "#1f1e1d"],
+        Codex: ["fill/brand-codex", "#ffffff", "#4b53e8"],
+        opencode: ["fill/brand-opencode", "#ffffff", "#0d0d0d"],
+    };
 
 /** The assistant your agent is in a section, which its chat, dock and apps all show. */
 export const AssistantContext = createContext<Accessor<Assistant>>(() => "Claude");

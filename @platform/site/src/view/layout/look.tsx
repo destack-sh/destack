@@ -1,4 +1,3 @@
-import palette from "@destack/icon/core/palette";
 import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { DEFAULT_DISPLAY, type Theme } from "@destack/theme";
@@ -82,7 +81,7 @@ export function LookMenu() {
                     aria-label="Theme"
                     title="Theme"
                 >
-                    <Icon icon={palette} xstyle={styles.icon} />
+                    <Icon icon="palette" xstyle={styles.icon} />
                 </PopoverTrigger>
                 <PopoverContent side="bottom" align="start" xstyle={styles.themes}>
                     {/* themes, each a tile in its own ground, text and accent */}

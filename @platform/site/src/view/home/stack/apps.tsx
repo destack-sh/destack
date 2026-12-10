@@ -1,25 +1,4 @@
-import type { IconDrawing } from "@destack/icon";
-import calendarBlank from "@destack/icon/core/calendar";
-import calendarCheck from "@destack/icon/core/calendar-check";
-import calendarDot from "@destack/icon/core/calendar-dot";
-import caretDown from "@destack/icon/core/chevron-down";
-import cellSignalHigh from "@destack/icon/core/signal-high";
-import cellSignalLow from "@destack/icon/core/signal-low";
-import cellSignalMedium from "@destack/icon/core/signal-medium";
-import checkCircle from "@destack/icon/core/circle-check";
-import circleDashed from "@destack/icon/core/circle-dashed";
-import circleHalf from "@destack/icon/core/contrast";
-import circleHalfTilt from "@destack/icon/core/contrast";
-import dotsThree from "@destack/icon/core/ellipsis";
-import funnelSimple from "@destack/icon/core/funnel";
-import hash from "@destack/icon/core/hash";
-import magnifyingGlass from "@destack/icon/core/search";
-import metronome from "@destack/icon/core/metronome";
-import musicNotes from "@destack/icon/core/music";
-import pencilSimple from "@destack/icon/core/pencil";
-import plus from "@destack/icon/core/plus";
-import slidersHorizontal from "@destack/icon/core/sliders-horizontal";
-import userCircle from "@destack/icon/core/circle-user";
+import type { IconName } from "@destack/icon";
 import { Markdown } from "@destack/object/markdown";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
@@ -96,13 +75,13 @@ const HOUR_HEIGHT = "2.75rem";
 const TASK_STATES: readonly (readonly [
     state: TaskState,
     name: string,
-    icon: IconDrawing,
+    icon: IconName,
     hue: Hue | null,
 ])[] = [
-    ["started", "Started", circleHalf, "yellow"],
-    ["review", "In review", circleHalfTilt, "blue"],
-    ["todo", "Todo", circleDashed, null],
-    ["done", "Done", checkCircle, "green"],
+    ["started", "Started", "contrast", "yellow"],
+    ["review", "In review", "contrast", "blue"],
+    ["todo", "Todo", "circle-dashed", null],
+    ["done", "Done", "circle-check", "green"],
 ];
 
 /** Each piece state's name and badge colour. */
@@ -130,7 +109,7 @@ const ATTACHMENT = new File([new Uint8Array(48_128)], "figma-receipt.pdf", {
 });
 
 /** The priority icons tasks cycle through, from urgent to low. */
-const PRIORITIES: readonly IconDrawing[] = [cellSignalHigh, cellSignalMedium, cellSignalLow];
+const PRIORITIES: readonly IconName[] = ["signal-high", "signal-medium", "signal-low"];
 
 /** Draw Pages on your welcome page: its icon, title and description, then its rich text. */
 export function Pages() {
@@ -139,7 +118,7 @@ export function Pages() {
             trail={["Pages", "Welcome"]}
             actions={
                 <Button size="sm" variant="ghost" isIconOnly aria-label="Actions">
-                    <Icon icon={dotsThree} />
+                    <Icon icon="ellipsis" />
                 </Button>
             }
         >
@@ -175,16 +154,16 @@ export function Tasks() {
             bar={
                 <ListBar
                     tabs={[
-                        [userCircle, "My tasks"],
-                        [circleHalf, "Active"],
-                        [circleDashed, "Backlog"],
+                        ["circle-user", "My tasks"],
+                        ["contrast", "Active"],
+                        ["circle-dashed", "Backlog"],
                     ]}
                     active="Active"
                     actions={
                         <>
-                            <Tool icon={funnelSimple} label="Filter" />
-                            <Tool icon={slidersHorizontal} label="Display" />
-                            <Tool icon={plus} label="New task" />
+                            <Tool icon="funnel" label="Filter" />
+                            <Tool icon="sliders-horizontal" label="Display" />
+                            <Tool icon="plus" label="New task" />
                         </>
                     }
                 />
@@ -198,7 +177,7 @@ export function Tasks() {
                     return (
                         <Show when={tasks.length > 0}>
                             <div {...style.attrs(text.sm, styles.group)}>
-                                <Icon icon={caretDown} xstyle={styles.quiet} />
+                                <Icon icon="chevron-down" xstyle={styles.quiet} />
                                 <Icon
                                     icon={icon}
                                     xstyle={
@@ -207,7 +186,7 @@ export function Tasks() {
                                 />
                                 <b>{name}</b>
                                 <span {...style.attrs(styles.quiet)}>{tasks.length}</span>
-                                <Icon icon={plus} xstyle={[styles.quiet, styles.end]} />
+                                <Icon icon="plus" xstyle={[styles.quiet, styles.end]} />
                             </div>
                             {tasks.map((task, index) => (
                                 <TaskRow task={task} index={index} />
@@ -231,8 +210,8 @@ export function Mail(properties: { isChanged: boolean }) {
             trail={["Mail", "Inbox"]}
             actions={
                 <>
-                    <Tool icon={magnifyingGlass} label="Search" />
-                    <Tool icon={pencilSimple} label="Compose" />
+                    <Tool icon="search" label="Search" />
+                    <Tool icon="pencil" label="Compose" />
                 </>
             }
         >
@@ -296,11 +275,11 @@ export function Chat() {
             trail={[
                 "Chat",
                 <span {...style.attrs(styles.inline)}>
-                    <Icon icon={hash} />
+                    <Icon icon="hash" />
                     books
                 </span>,
             ]}
-            actions={<Tool icon={magnifyingGlass} label="Search" />}
+            actions={<Tool icon="search" label="Search" />}
         >
             <div {...style.attrs(styles.chat)}>
                 {/* messages */}
@@ -352,8 +331,8 @@ export function Calendar() {
             trail={["Calendar"]}
             actions={
                 <>
-                    <Tool icon={calendarDot} label="Today" />
-                    <Tool icon={plus} label="New event" />
+                    <Tool icon="calendar-dot" label="Today" />
+                    <Tool icon="plus" label="New event" />
                 </>
             }
         >
@@ -400,7 +379,7 @@ export function Piano() {
                         <span {...style.attrs(styles.wide)}>Anna can see this</span>
                     </span>
                     <span data-xray="Jobs">
-                        <Tool icon={calendarCheck} label="Book practice" />
+                        <Tool icon="calendar-check" label="Book practice" />
                     </span>
                 </>
             }
@@ -408,7 +387,7 @@ export function Piano() {
             <div {...style.attrs(styles.list)}>
                 {/* the last seven days */}
                 <div {...style.attrs(text.sm, styles.group)}>
-                    <Icon icon={metronome} />
+                    <Icon icon="metronome" />
                     <b>Practice</b>
                     <span {...style.attrs(styles.quiet)}>
                         {Math.floor(minutes / 60)}h {minutes % 60}m this week
@@ -439,7 +418,7 @@ export function Piano() {
 
                 {/* today's practice, booked into a gap of your calendar */}
                 <div {...style.attrs(text.sm, styles.group)}>
-                    <Icon icon={calendarBlank} />
+                    <Icon icon="calendar" />
                     <b>Today</b>
                     <span data-xray="Jobs" data-source="Calendar" {...style.attrs(styles.quiet)}>
                         {wallTimeOf(NEXT_FREE[1])} – {wallTimeOf(NEXT_FREE[2])}
@@ -449,7 +428,7 @@ export function Piano() {
                     {drills.map(([focus, drilled, isDone]) => (
                         <div {...style.attrs(text.sm, styles.row)}>
                             <Icon
-                                icon={isDone ? checkCircle : circleDashed}
+                                icon={isDone ? "circle-check" : "circle-dashed"}
                                 xstyle={isDone ? styles.hue(swatches.green.mark) : styles.quiet}
                             />
                             <span {...style.attrs(styles.title, isDone && styles.quiet)}>
@@ -464,7 +443,7 @@ export function Piano() {
 
                 {/* the pieces, and how far along each is */}
                 <div {...style.attrs(text.sm, styles.group)}>
-                    <Icon icon={musicNotes} />
+                    <Icon icon="music" />
                     <b>Pieces</b>
                     <span {...style.attrs(styles.quiet)}>{pieces.length}</span>
                 </div>
@@ -551,7 +530,7 @@ function View(properties: {
 
 /** Draw a list's view bar: its saved views as tabs, then its actions. */
 function ListBar(properties: {
-    tabs: readonly (readonly [icon: IconDrawing, name: string])[];
+    tabs: readonly (readonly [icon: IconName, name: string])[];
     active: string;
     actions: JSX.Element;
 }) {
@@ -573,7 +552,7 @@ function ListBar(properties: {
 }
 
 /** Draw a quiet action of a bar: its icon and name. */
-function Tool(properties: { icon: IconDrawing; label: string }) {
+function Tool(properties: { icon: IconName; label: string }) {
     return (
         <Button size="sm" variant="ghost">
             <Icon icon={properties.icon} />

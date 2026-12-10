@@ -1,7 +1,6 @@
 import { media } from "@destack/style/media.stylex";
 import { Icon } from "@destack/ui/icon";
 import { Button } from "@destack/ui/button";
-import caretDown from "@destack/icon/core/chevron-down";
 import { text } from "@destack/theme/text";
 import { Popover, PopoverContent, PopoverTrigger } from "@destack/ui/popover";
 import { createSignal, type JSX } from "@destack/view";
@@ -19,7 +18,7 @@ export default function Contents(properties: { readonly children?: JSX.Element }
                 )}
             >
                 Contents
-                <Icon icon={caretDown} />
+                <Icon icon="chevron-down" />
             </PopoverTrigger>
             <PopoverContent side="bottom" align="start" xstyle={text.sm}>
                 <div

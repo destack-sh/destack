@@ -1,7 +1,5 @@
 import type { Element, ElementContent, Root } from "hast";
 import { Icon } from "@destack/ui/icon";
-import arrowDown from "@destack/icon/core/arrow-down";
-import play from "@destack/icon/fill/play";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, font, space, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
@@ -190,7 +188,7 @@ function Figure(properties: ContentElementProperties) {
                                 {...style.attrs(styles.cover)}
                             />
                             <span aria-hidden="true" {...style.attrs(styles.play)}>
-                                <Icon icon={play} />
+                                <Icon icon="fill/play" />
                             </span>
                         </a>
                     )}
@@ -250,7 +248,7 @@ function Aside(properties: ContentElementProperties) {
             {to === undefined ? undefined : (
                 <a href={to} {...style.attrs(styles.skip)}>
                     {skip}
-                    <Icon icon={arrowDown} xstyle={styles.skipIcon} />
+                    <Icon icon="arrow-down" xstyle={styles.skipIcon} />
                 </a>
             )}
         </aside>

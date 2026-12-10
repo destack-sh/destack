@@ -1,9 +1,3 @@
-import bracketsCurly from "@destack/icon/core/braces";
-import caretDown from "@destack/icon/core/chevron-down";
-import fileTs from "@destack/icon/core/file-code";
-import fileTsx from "@destack/icon/core/file-code";
-import gitBranch from "@destack/icon/core/git-branch";
-import x from "@destack/icon/core/x";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { font, motion, stroke, swatch } from "@destack/theme/tokens.stylex";
@@ -101,7 +95,9 @@ export function Source(properties: {
                             )}
                         >
                             <Icon
-                                icon={entry.file === undefined ? caretDown : iconOf(entry.name)}
+                                icon={
+                                    entry.file === undefined ? "chevron-down" : iconOf(entry.name)
+                                }
                                 xstyle={[
                                     styles.entryIcon,
                                     entry.file !== undefined && styles.fileIcon,
@@ -119,7 +115,7 @@ export function Source(properties: {
                     <span {...style.attrs(styles.tab)}>
                         <Icon icon={iconOf(nameOf(file()))} xstyle={styles.fileIcon} />
                         {nameOf(file())}
-                        <Icon icon={x} xstyle={styles.dim} />
+                        <Icon icon="x" xstyle={styles.dim} />
                     </span>
                 </div>
                 <div {...style.attrs(styles.crumbs)}>
@@ -168,7 +164,7 @@ export function Source(properties: {
             {/* status bar: the branch, then the language */}
             <div {...style.attrs(styles.status)}>
                 <span {...style.attrs(styles.branch)}>
-                    <Icon icon={gitBranch} />
+                    <Icon icon="git-branch" />
                     main
                 </span>
                 <span {...style.attrs(styles.language)}>
@@ -232,7 +228,7 @@ function nameOf(file: SourceFile): string {
 
 /** Return the icon of a file by its extension. */
 function iconOf(name: string) {
-    return name.endsWith(".json") ? bracketsCurly : name.endsWith(".tsx") ? fileTsx : fileTs;
+    return name.endsWith(".json") ? "braces" : name.endsWith(".tsx") ? "file-code" : "file-code";
 }
 
 /** Scroll the code to the lit block when it is out of view, leaving a margin of lines above it. */

@@ -1,6 +1,4 @@
 import { Icon } from "@destack/ui/icon";
-import check from "@destack/icon/core/check";
-import copy from "@destack/icon/core/copy";
 import * as style from "@destack/style";
 import { type Accessor, createSignal, type JSX, merge, omit, Show } from "@destack/view";
 import { writeClipboard } from "@destack/view/primitives/clipboard";
@@ -72,7 +70,7 @@ export function CopyButton(properties: CopyButtonProperties): JSX.Element {
             {...rest}
             onClick={click}
         >
-            <Icon icon={copied.isCopied() ? check : copy} />
+            <Icon icon={copied.isCopied() ? "check" : "copy"} />
             {properties.children}
             <span role="status" {...style.attrs(visuallyHiddenStyle())}>
                 <Show when={copied.isCopied()}>{"Copied"}</Show>

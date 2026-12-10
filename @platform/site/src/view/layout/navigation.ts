@@ -1,12 +1,4 @@
-import type { IconDrawing } from "@destack/icon";
-import bookOpen from "@destack/icon/core/book-open";
-import house from "@destack/icon/core/house";
-import discordLogo from "@destack/icon/fill/brand-discord";
-import githubLogo from "@destack/icon/fill/brand-github";
-import linkedinLogo from "@destack/icon/fill/brand-linkedin";
-import megaphone from "@destack/icon/core/megaphone";
-import tag from "@destack/icon/core/tag";
-import xLogo from "@destack/icon/fill/brand-x";
+import type { IconName } from "@destack/icon";
 import type { Shortcut } from "@destack/locale";
 
 /** A site destination, with the key combination that opens it. */
@@ -18,25 +10,25 @@ export interface Destination {
     /** The key combination that opens the destination. */
     readonly keybinding: Shortcut;
     /** The destination's icon. */
-    readonly icon: IconDrawing;
+    readonly icon: IconName;
 }
 
 /** The site's menu in order. */
 export const menu: readonly Destination[] = [
-    { href: "/docs/", label: "docs", keybinding: "alt+d", icon: bookOpen },
-    { href: "/blog/", label: "blog", keybinding: "alt+b", icon: megaphone },
-    { href: "/pricing/", label: "pricing", keybinding: "alt+p", icon: tag },
+    { href: "/docs/", label: "docs", keybinding: "alt+d", icon: "book-open" },
+    { href: "/blog/", label: "blog", keybinding: "alt+b", icon: "megaphone" },
+    { href: "/pricing/", label: "pricing", keybinding: "alt+p", icon: "tag" },
 ];
 
 /** The home page, which the brand links to. */
-export const home: Destination = { href: "/", label: "home", keybinding: "alt+h", icon: house };
+export const home: Destination = { href: "/", label: "home", keybinding: "alt+h", icon: "house" };
 
 /** Destack's repository on GitHub. */
 export const github: Destination = {
     href: "https://github.com/destack-sh/destack",
     label: "GitHub",
     keybinding: "alt+g",
-    icon: githubLogo,
+    icon: "fill/brand-github",
 };
 
 /** The Destack community on Discord. */
@@ -44,17 +36,17 @@ export const discord: Destination = {
     href: "https://discord.gg/xUFQ45TWYd",
     label: "Discord",
     keybinding: "alt+c",
-    icon: discordLogo,
+    icon: "fill/brand-discord",
 };
 
 /** Destack's places off the site: X, LinkedIn, the repository and the community. */
 export const socialDestinations: readonly Destination[] = [
-    { href: "https://x.com/destack_sh", label: "X", keybinding: "alt+x", icon: xLogo },
+    { href: "https://x.com/destack_sh", label: "X", keybinding: "alt+x", icon: "fill/brand-x" },
     {
         href: "https://www.linkedin.com/company/76992016",
         label: "LinkedIn",
         keybinding: "alt+l",
-        icon: linkedinLogo,
+        icon: "fill/brand-linkedin",
     },
     github,
     discord,

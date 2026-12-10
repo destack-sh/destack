@@ -6,7 +6,6 @@ import { createVisibilityObserver } from "@destack/view/primitives/intersection-
 
 import { lattice } from "../../layout/lattice.stylex";
 import { AssistantContext } from "../figure/agent";
-import codeIcon from "@destack/icon/core/code";
 import { Icon } from "@destack/ui/icon";
 import {
     AgentChat,
@@ -156,7 +155,7 @@ export function Engine() {
                     <Dock open={isCode() ? CODE : look()} destack={destack()} onChoose={open}>
                         <DockItem name={CODE} ground={CODE_GROUND} isOpen={isCode()}>
                             <span {...style.attributes([styles.codeMark], { color: CODE_INK })}>
-                                <Icon icon={codeIcon} xstyle={styles.codeIcon} />
+                                <Icon icon="code" xstyle={styles.codeIcon} />
                             </span>
                         </DockItem>
                         <DockDivider />

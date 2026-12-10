@@ -4,7 +4,6 @@ import { color, font, stroke, weight } from "@destack/theme/tokens.stylex";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@destack/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@destack/ui/toggle-group";
 import { Icon } from "@destack/ui/icon";
-import usersThree from "@destack/icon/core/users-round";
 import { createMemo, createSignal, For } from "@destack/view";
 
 import { rates } from "../content/generated/pricing";
@@ -119,7 +118,7 @@ export function Tally(properties: { currency: Currency }) {
                     <TrafficLights />
                     <span {...style.attrs(styles.title, styles.wide)}>your bill a month</span>
                     <span {...style.attrs(styles.dial)} title="People in your team">
-                        <Icon icon={usersThree} />
+                        <Icon icon="users-round" />
                         <ToggleGroup
                             variant="segmented"
                             aria-label="people"

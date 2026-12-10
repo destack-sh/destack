@@ -1,7 +1,4 @@
-import type { IconDrawing } from "@destack/icon";
-import homeApp from "@destack/icon/app/home";
-import plus from "@destack/icon/core/plus";
-import sidebarSimple from "@destack/icon/core/panel-left";
+import type { IconName } from "@destack/icon";
 import { Icon } from "@destack/ui/icon";
 import {
     Breadcrumb,
@@ -18,7 +15,7 @@ import { color } from "@destack/theme/tokens.stylex";
 import { type JSX } from "@destack/view";
 
 /** Draw the rail every app of your space shares, its apps clickable given an open handler. */
-export function AppRail<App extends { name: string; icon: IconDrawing }>(properties: {
+export function AppRail<App extends { name: string; icon: IconName }>(properties: {
     open: string;
     apps: readonly App[];
     onOpen: (app: App) => void;
@@ -37,7 +34,7 @@ export function AppRail<App extends { name: string; icon: IconDrawing }>(propert
             {/* home, each app, then adding an app */}
             <RailContent>
                 <RailItem aria-label="Home" count={3}>
-                    <Icon icon={homeApp} />
+                    <Icon icon="app/home" />
                 </RailItem>
                 {properties.apps.map((app) => (
                     <RailItem
@@ -52,7 +49,7 @@ export function AppRail<App extends { name: string; icon: IconDrawing }>(propert
 
                 {/* adding an app */}
                 <RailItem aria-label="Add an app">
-                    <Icon icon={plus} />
+                    <Icon icon="plus" />
                 </RailItem>
             </RailContent>
 
@@ -72,7 +69,7 @@ export function AppRail<App extends { name: string; icon: IconDrawing }>(propert
 export function AppHeader(properties: { trail: readonly JSX.Element[]; children?: JSX.Element }) {
     return (
         <Header data-component="PageHeader">
-            <Icon icon={sidebarSimple} xstyle={styles.quiet} />
+            <Icon icon="panel-left" xstyle={styles.quiet} />
             <Breadcrumb data-component="PageTitle">
                 <BreadcrumbList>
                     {properties.trail.map((step, index, trail) =>
