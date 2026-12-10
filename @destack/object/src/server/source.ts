@@ -227,12 +227,7 @@ export class ObjectSource {
     async *relayed(request: sync.Subscription, context: RequestContext): AsyncGenerator<sync.Page> {
         // read the subscription by its publication, refusing invalid parameters, and allow the caller by its audience
         const publication = this.publication(request);
-        const read = publication.read(request);
-
-        // snapshot anew from previous parameters of another shape, as a release may change the shape, else reshape
-        const { previous, ...fresh } = read;
-        const subscription =
-            previous === undefined || publication.reshapes(previous) ? read : fresh;
+        const subscription = publication.read(request);
         this.store.requireProtocolSubscription(context, request);
         const follower = await this.#authorizeFollower(publication, subscription, context);
         // refuse a session whose credential lapsed already, for the follower to resume with a fresh one
@@ -936,7 +931,7 @@ export class ObjectSource {
             scopes: [...new Set([...audience.chain, ...held.map((each) => each.scope)])],
             drain: followed.drain,
             ...(request === undefined ? {} : { request }),
-            ...(previous === undefined ? {} : { previous: queries(previous) }),
+            isMoved: previous !== undefined,
             ...(subscription.refresh === undefined
                 ? {}
                 : { every: Duration.milliseconds(subscription.refresh.every) }),
@@ -984,9 +979,6 @@ export class ObjectSource {
             events.received.push(event);
             events.arrival.resolve();
         });
-        const earlier =
-            previous === undefined ? undefined : EphemeralParameters.parse(previous).queries;
-        const reflected = earlier && graph.queries(earlier, [scope]);
         try {
             // follow until access changes, or to a completed page once the caller lapses
             yield* this.#decided(
@@ -1003,7 +995,7 @@ export class ObjectSource {
                         {
                             requested,
                             compile,
-                            previous: isResumed ? reflected : undefined,
+                            isMoved: previous !== undefined,
                         },
                     );
                     const pages = store.feed.subscribe(
@@ -1045,9 +1037,6 @@ export class ObjectSource {
         const compiled = graph.queries(queries, [scope]);
         const compile = (parameters: JsonObject) =>
             graph.queries(QueriesParameters.parse(parameters).queries, [scope]);
-        const earlier =
-            previous === undefined ? undefined : QueriesParameters.parse(previous).queries;
-        const reflected = earlier && graph.queries(earlier, [scope]);
 
         // follow until access changes, or to a completed page once the caller lapses
         yield* this.#decided(
@@ -1064,7 +1053,7 @@ export class ObjectSource {
                     {
                         requested,
                         compile,
-                        previous: isResumed ? reflected : undefined,
+                        isMoved: previous !== undefined,
                     },
                 );
 
@@ -1109,7 +1098,7 @@ export class ObjectSource {
                     {
                         requested,
                         compile: () => queries,
-                        previous: undefined,
+                        isMoved: false,
                     },
                 );
                 const pages = this.store.feed.subscribe(
@@ -1574,15 +1563,10 @@ export class ObjectSource {
             reshaped,
         );
 
-        // stream from the queries the follower's position reflects, snapshotting those it adds
-        const { previous } = subscription;
-        const reflected =
-            previous === undefined
-                ? undefined
-                : this.buildReplica({ ...subscription, parameters: previous }).queries;
+        // stream from the follower's position, snapshotting anew once it moved from other parameters
         yield* this.store.feed.subscribe(replica.queries, subscription.after, signal, {
             ...(request === undefined ? {} : { request }),
-            ...(reflected === undefined ? {} : { previous: reflected }),
+            isMoved: subscription.previous !== undefined,
         });
     }
 
@@ -1661,10 +1645,6 @@ export class ObjectSource {
         }
 
         // stream the replica from the parameters it reflects, publishing past commits in its follower's chain
-        const reflected =
-            previous === undefined
-                ? undefined
-                : publication.replica({ ...request, parameters: previous }).queries;
         const streamRequest = this.#streamRequest(
             serving.requested,
             request.parameters,
@@ -1679,7 +1659,7 @@ export class ObjectSource {
             scopes: [...new Set([replica.scope, ...replica.reads, ...targeted])],
             ...(serving.drain === undefined ? {} : { drain: serving.drain }),
             ...(streamRequest === undefined ? {} : { request: streamRequest }),
-            ...(reflected === undefined ? {} : { previous: reflected }),
+            isMoved: previous !== undefined,
             opened: (opened) => {
                 stream = opened;
             },
@@ -2137,12 +2117,12 @@ export class ObjectSource {
         serving: {
             readonly requested: Recorded | undefined;
             readonly compile: (parameters: JsonObject) => Record<string, sync.Query>;
-            readonly previous: Readonly<Record<string, sync.Query>> | undefined;
+            readonly isMoved: boolean;
         },
     ): dataflow.FeedOptions {
         // follow the request, draining with the request's close
         const { refresh } = subscription;
-        const { requested, compile, previous } = serving;
+        const { requested, compile, isMoved } = serving;
         const request = this.#streamRequest(requested, subscription.parameters, compile);
 
         return {
@@ -2150,7 +2130,7 @@ export class ObjectSource {
             scopes,
             drain: lifetime.closing,
             ...(request === undefined ? {} : { request }),
-            ...(previous === undefined ? {} : { previous }),
+            isMoved,
             ...(refresh === undefined ? {} : { every: Duration.milliseconds(refresh.every) }),
         };
     }

@@ -148,7 +148,7 @@ async function readList<Value>(
         ? EVERYONE
         : await listAudience(call, call.execution.store, call.authorization, compiled);
     const dataflow = listDataflow(call, compiled, audience);
-    await dataflow.load(await Run.of(view.database, requested, audience, "collect"), after);
+    await dataflow.load(await Run.of(view.database, requested, audience), after);
 
     return use(dataflow);
 }
