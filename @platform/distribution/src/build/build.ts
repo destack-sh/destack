@@ -10,6 +10,7 @@ import {
     Workspace,
     type WorkspacePackage,
     BuildBundle,
+    BUNDLE_RUNTIMES,
     Linker,
 } from "@destack/build";
 import type { BundleMode } from "@destack/package/build";
@@ -76,13 +77,27 @@ const ReleasedManifest = schema.looseObject({
     exports: schema.unknown().exactOptional(),
 });
 
-/** How a platform build builds: the version every release takes. */
-export interface PlatformBuildOptions {
-    /** The version every release takes, dev for unreleased builds. */
-    readonly version: string;
-    /** How the members build: in development, as a local universe runs them, or for release. */
-    readonly mode: BundleMode;
-}
+/**
+ * How a platform build builds: the version every release takes, and its mode.
+ *
+ * A release may run on any machine, so it links every bundle runtime.
+ * A development build runs only on its universe's machines, so it links their platform's targets.
+ */
+export type PlatformBuildOptions =
+    | {
+          /** The version every release takes. */
+          readonly version: string;
+          /** Build for release. */
+          readonly mode: "release";
+      }
+    | {
+          /** The version every release takes, dev for unreleased builds. */
+          readonly version: string;
+          /** Build in development, as a local universe runs the members. */
+          readonly mode: "development";
+          /** The platform of the machines running the build. */
+          readonly platform: DistributionPlatform;
+      };
 
 /** The first-party releases a universe's homes run and its forge publishes. */
 export class PlatformBuild implements AsyncDisposable {
@@ -155,8 +170,12 @@ export class PlatformBuild implements AsyncDisposable {
         // image each member
         const { releases, images } = await PlatformBuild.#image(store, packages);
 
-        // bundle the platform, then each app, for each runtime
-        const bundles = await new Linker(store).layer([...images.values()]);
+        // bundle the platform, then each app, for each runtime the build's machines run
+        const runtimes =
+            options.mode === "release"
+                ? BUNDLE_RUNTIMES
+                : BuildBundle.runtimes(DistributionPlatform.targets(options.platform));
+        const bundles = await new Linker(store).layer([...images.values()], runtimes);
 
         // pack each release's npm tarball
         for (const image of images.values()) {
