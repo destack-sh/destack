@@ -298,6 +298,9 @@ export class Outbox {
     /** Count the mutations waiting for their homes at each change until aborted. */
     async #count(signal: AbortSignal): Promise<void> {
         for await (const waiting of this.prediction.waiting(this.#store.database, signal)) {
+            this.#instruments.log.debug("destack.outbox.counted", {
+                "destack.outbox.waiting": waiting,
+            });
             this.waiting.setIfChanged(waiting);
         }
     }
@@ -305,6 +308,9 @@ export class Outbox {
     /** Follow the mutations their homes refused at each change until aborted. */
     async #follow(signal: AbortSignal): Promise<void> {
         for await (const refusals of this.prediction.refusals(this.#store.database, signal)) {
+            this.#instruments.log.debug("destack.outbox.listed", {
+                "destack.outbox.refusals": refusals.length,
+            });
             this.refusals.set(refusals);
         }
     }
@@ -542,6 +548,18 @@ export class Outbox {
         for (const id of queued) {
             this.#queuedAt.add(id);
         }
+
+        // log what the home answered for the push
+        const rejections = outcomes.flatMap(({ outcome }) =>
+            "error" in outcome ? [outcome.error] : [],
+        );
+        this.#instruments.log.debug("destack.outbox.recorded", {
+            "destack.outbox.home": pushed.home,
+            "destack.outbox.executed": outcomes.length - rejections.length,
+            "destack.outbox.rejected": rejections.length,
+            "destack.outbox.queued": queued.length,
+            "destack.outbox.reasons": rejections.map((error) => error.reason),
+        });
 
         // record the whole push in one transaction, reading the home's followed tables once
         const { database } = this.#store;
