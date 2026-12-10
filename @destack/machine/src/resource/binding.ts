@@ -1016,7 +1016,7 @@ export class Binder {
                 : await connection
                       .select({ approval: space.table.approval })
                       .from(space.table)
-                      .where(and(eq(space.table.id, row.scope), Space.served()));
+                      .where(and(eq(space.table.id, row.scope), Space.primary.where()));
         if (object === undefined || row === undefined || served === undefined) {
             return;
         }

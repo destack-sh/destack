@@ -47,7 +47,7 @@ function limit(options: Parameters<typeof implementSpace>[0]): ObjectController<
     return {
         name: LIMIT_CONDITION,
         reads: [
-            ...Space.serving,
+            ...Space.primary.watches,
             ...Scheduler.watches,
             ...(isEnforcingEntitlements ? Entitlement.watches : []),
             // look again at a deleting space as each of its uninstalling installations changes
@@ -61,7 +61,7 @@ function limit(options: Parameters<typeof implementSpace>[0]): ObjectController<
         reconcile: async ({ rows, database, store, now, signal }) => {
             // leave a space gone or another machine serves
             const [row] = rows;
-            if (row === undefined || !(await Space.isServing(database.snapshot(), row.id))) {
+            if (row === undefined || !(await Space.primary.has(database.snapshot(), row.id))) {
                 return;
             }
 

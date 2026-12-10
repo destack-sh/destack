@@ -697,7 +697,9 @@ test("move a space and back", async () => {
     const spaces = await target.database
         .select({ id: accountObject.space.table.id })
         .from(accountObject.space.table)
-        .where(and(eq(accountObject.space.table.id, ids.space), accountObject.Space.served()));
+        .where(
+            and(eq(accountObject.space.table.id, ids.space), accountObject.Space.primary.where()),
+        );
     const targetKeystore = (await target.space).keystore;
     const signed = await targetKeystore.sign(target.database, ids.space, {
         sub: ids.space,
@@ -1031,7 +1033,9 @@ test("cancel a fenced transfer", async () => {
     const spaces = await database
         .select({ id: accountObject.space.table.id })
         .from(accountObject.space.table)
-        .where(and(eq(accountObject.space.table.id, ids.space), accountObject.Space.served()));
+        .where(
+            and(eq(accountObject.space.table.id, ids.space), accountObject.Space.primary.where()),
+        );
     expect({
         refused,
         placement: placedAgain,
