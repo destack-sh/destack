@@ -128,6 +128,8 @@ interface Member {
 const record = schema.object({
     /** The computers' states, by name, the home's among them. */
     computers: schema.record(schema.string(), TestComputerImage),
+    /** The computers that ran when imaged, which run again once restored. */
+    running: schema.array(schema.string()),
     /** The served home's login and publisher, none before the home is served. */
     served: schema
         .object({
@@ -352,7 +354,7 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         }
     }
 
-    /** Take what an image recorded, leaving its computers to start on their first touch. */
+    /** Take what an image recorded, starting the computers that ran and leaving the others. */
     async #restore(restored: MachineWorldRecord): Promise<void> {
         // keep the computers' images, the served home, and the fixtures, bindings, invitations and spaces
         for (const [name, image] of Object.entries(restored.computers)) {
@@ -375,6 +377,12 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         for (const [name, spaceId] of Object.entries(restored.spaces)) {
             this.#spaces.set(name, spaceId);
         }
+
+        // start the computers that ran and settle their start, so a step measures its own work alone
+        for (const name of restored.running) {
+            await this.computer(name);
+        }
+        await this.simulation.run(this.simulation.clock.now());
 
         // reopen each member's devices, which sync again from the home as after a restart
         for (const { login, user, devices } of restored.members) {
@@ -505,6 +513,7 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
 
         return {
             computers: Object.fromEntries(computers),
+            running: started.map(([name]) => name),
             served: this.#served ?? null,
             installed: [...this.#installed],
             members: this.members.map(({ login, user, devices }) => ({
