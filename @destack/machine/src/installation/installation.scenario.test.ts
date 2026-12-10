@@ -535,7 +535,7 @@ test("deploy across linked packages", async () => {
         applied: target,
         served: target,
         // present it as its package declares itself, a service without a main view
-        presented: [testIdentity.title, { icon: "cube" }, "blue", null],
+        presented: [testIdentity.title, { icon: "box" }, "blue", null],
     });
 });
 
@@ -622,7 +622,7 @@ test("wait for a granted type", async () => {
             target,
             applied: target,
             served: target,
-            presented: [testIdentity.title, { icon: "cube" }, "blue", null],
+            presented: [testIdentity.title, { icon: "box" }, "blue", null],
         },
     });
 });

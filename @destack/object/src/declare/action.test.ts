@@ -178,7 +178,7 @@ test("roundtrip action descriptions", () => {
             input: {
                 title: field
                     .string(schema.string())
-                    .labeled(t`Title`, "text-t")
+                    .labeled(t`Title`, "type")
                     .described(t`The note's heading.`),
             },
             call: ({ title }) => note.prepare("create", { title }),
@@ -254,7 +254,7 @@ test("roundtrip action descriptions", () => {
                             label: t`Title`,
                             presence: "required",
                             kind: "text",
-                            icon: "text-t",
+                            icon: "type",
                             description: t`The note's heading.`,
                         },
                     ],

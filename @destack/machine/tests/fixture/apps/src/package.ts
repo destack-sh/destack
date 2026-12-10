@@ -9,7 +9,7 @@ import { comment, issue, team } from "./tracker.ts";
 export default definePackage({
     title: t`Apps`,
     description: t`List the apps of a space.`,
-    icon: "squares-four",
+    icon: "layout-grid",
     color: "blue",
     objects: [team, issue, comment, workspace, page, file, shape, channel, message, presence],
 });

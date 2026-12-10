@@ -23,7 +23,7 @@ export const term = defineObject(
             aliases: field
                 .json(TextList)
                 .default([])
-                .labeled(t.context("label")`Aliases`, "text-aa"),
+                .labeled(t.context("label")`Aliases`, "case-sensitive"),
             /** Whether the space proposes, uses or no longer uses the term. */
             status: field
                 .state({
@@ -36,12 +36,12 @@ export const term = defineObject(
                         },
                         accepted: {
                             title: t.context("option")`Accepted`,
-                            icon: "check-circle",
+                            icon: "circle-check",
                             color: "green",
                         },
                         deprecated: {
                             title: t.context("option")`Deprecated`,
-                            icon: "prohibit",
+                            icon: "ban",
                             color: "gray",
                         },
                     },

@@ -49,7 +49,7 @@ const task = defineObject({
 const tasks = definePackage({
     title: t`Tasks`,
     description: t`Track tasks in projects.`,
-    icon: "check-square",
+    icon: "square-check",
     color: "orange",
     objects: [project, task],
 });
@@ -1071,7 +1071,7 @@ declare const task: ObjectDeclaration;
 const tasks = definePackage({
     title: t`Tasks`,
     description: t`Track tasks in projects.`,
-    icon: "check-square",
+    icon: "square-check",
     color: "orange",
     objects: [project, task],
 });
@@ -1093,7 +1093,7 @@ interface PackageDefinition {
     title: Message;
     /** One sentence on what the package does. */
     description: Message;
-    /** The Phosphor icon of its tile, such as `calendar-blank`. */
+    /** The icon of its tile, such as `calendar`. */
     icon: IconName;
     /** The swatch of the package, such as on its tile and in traces. */
     color: Hue;

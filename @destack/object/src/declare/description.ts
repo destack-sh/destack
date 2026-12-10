@@ -126,7 +126,7 @@ const packageDescription = schema.object({
     title: Message,
     /** What the package does, in one sentence. */
     description: Message,
-    /** The Phosphor icon its app's tile draws. */
+    /** The icon its app's tile draws. */
     icon: IconName,
     /** The swatch the stack draws it in wherever it appears. */
     color: Hue,

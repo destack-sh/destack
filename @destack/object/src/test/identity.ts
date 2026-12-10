@@ -4,6 +4,6 @@ import { t } from "@destack/locale";
 export const testIdentity = {
     title: t`Test`,
     description: t`Declare what a test needs.`,
-    icon: "cube",
+    icon: "box",
     color: "blue",
 } as const;

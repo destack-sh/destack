@@ -38,7 +38,7 @@ const task = defineObject({
         title: field.string(),
         priority: field.enum({
             low: { title: t`Low`, icon: "arrow-down", color: "gray" },
-            urgent: { title: t`Urgent`, icon: "warning", color: "red" },
+            urgent: { title: t`Urgent`, icon: "triangle-alert", color: "red" },
         }),
         size: field.enum(["s", "l"]),
         review: field.state({
@@ -65,7 +65,7 @@ test("list choice values in order", () => {
     ).toEqual([
         [
             { value: "low", title: "Low", icon: { icon: "arrow-down" }, color: "gray" },
-            { value: "urgent", title: "Urgent", icon: { icon: "warning" }, color: "red" },
+            { value: "urgent", title: "Urgent", icon: { icon: "triangle-alert" }, color: "red" },
         ],
         [
             { value: "s", title: "s" },
@@ -151,7 +151,7 @@ test("read stale stored values", () => {
             kind: "choice",
             value: "urgent",
             title: "Urgent",
-            icon: { icon: "warning" },
+            icon: { icon: "triangle-alert" },
             color: "red",
         },
         { kind: "choice", value: "gone", title: "gone" },

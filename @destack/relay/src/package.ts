@@ -6,7 +6,7 @@ import { RelayError } from "./error/error.ts";
 export default definePackage({
     title: t.context("title")`Relay`,
     description: t`Relay HTTP requests for Destack names to the machines serving them.`,
-    icon: "arrows-left-right",
+    icon: "arrow-left-right",
     color: "brown",
     mounts: [
         defineMount({ name: "tunnels", path: "/machines", callers: "self" }),

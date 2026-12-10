@@ -29,7 +29,7 @@ const status = defineMount({ name: "status", path: "/status" });
 const push = definePackage({
     title: t`Push`,
     description: t`Push notifications to devices.`,
-    icon: "bell-ringing",
+    icon: "bell-ring",
     color: "pink",
     resources: [keys, signingKey],
     mounts: [status],

@@ -24,7 +24,7 @@ import { t } from "@destack/locale";
 export default definePackage({
     title: t.context("title")`Observability`,
     description: t`Query, follow and alert on the telemetry and analytics of Destack scopes, group their failures into issues, and measure what their spaces use.`,
-    icon: "pulse",
+    icon: "activity",
     color: "purple",
     objects: [
         issue,

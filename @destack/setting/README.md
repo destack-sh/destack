@@ -35,7 +35,7 @@ const notes = defineMount({ name: "notes", path: "/notes" });
 const notesPackage = definePackage({
     title: t`Notes`,
     description: t`Keep notes.`,
-    icon: "note",
+    icon: "sticky-note",
     color: "yellow",
     mounts: [notes],
 });

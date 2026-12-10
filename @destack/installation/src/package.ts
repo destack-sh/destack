@@ -34,7 +34,7 @@ export const HOOK_PATH = "/hooks";
 export default definePackage({
     title: t.context("title")`Stack`,
     description: t`Install packages in a space with their dependencies, and apply their resources, bindings and deployments.`,
-    icon: "stack",
+    icon: "layers",
     color: "green",
     objects: [
         installation,

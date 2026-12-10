@@ -54,7 +54,7 @@ export interface PackageIdentity {
     readonly title: Message;
     /** What the package does, in one sentence, such as under its title when installing it. */
     readonly description: Message;
-    /** The Phosphor icon its app's tile draws, such as `calendar-blank`. */
+    /** The icon its app's tile draws, such as `calendar`. */
     readonly icon: IconName;
     /** The swatch the stack draws it in, such as on its tile, in traces and in diagrams. */
     readonly color: Hue;
@@ -168,7 +168,7 @@ export function definePackage<const Options extends PackageOptions>(
     options: Options & PackageIdentity,
     module?: ModuleMetadata,
 ): Package<Options> & PackageIdentity {
-    // build the handle with the identity, its icon checked as a Phosphor name
+    // build the handle with the identity, its icon checked as a core icon's name
     const owner = PackageVersion.parse(ModuleMetadata.require(module, "definePackage").package);
 
     return handleOf(owner, options, {
