@@ -137,9 +137,11 @@ export class PlatformBuild implements AsyncDisposable {
         const store = opened.use(await LocalBuildStore.open(join(root, RELEASES_DIRECTORY), host));
         await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
 
-        // stamp the members at the version, unreleased ones as source
+        // build the members for release at a release version, else in development as source
         const { version } = options;
-        const shared: WorkspaceMemberOptions = { isUnreleased: !Version.isRelease(version) };
+        const shared: WorkspaceMemberOptions = {
+            mode: Version.isRelease(version) ? "release" : "development",
+        };
 
         // read the workspace once at the release's version, and the packages of the services, the desktop and the template
         const workspace = await Workspace.open(root, compilers, { version });
