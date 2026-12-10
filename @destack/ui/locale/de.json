@@ -747,6 +747,12 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Spuren"
         },
+        "1ahxdec370k2p": {
+            "source": "Synced",
+            "context": "label",
+            "locations": ["src/status-bar/sync.tsx"],
+            "translation": "Synchronisiert"
+        },
         "1atqpkxdgk5zx": {
             "source": "Add a description…",
             "context": "label",
@@ -1107,6 +1113,11 @@
             "source": "Leaves the focus where it is, and closes on Escape or a press outside.",
             "locations": ["src/popover/popover.tsx"],
             "translation": "Lässt den Fokus, wo er ist, und schließt sich mit Escape oder einem Klick außerhalb."
+        },
+        "1env6js0w17h5": {
+            "source": "A rename made offline, shown on the device and waiting to sync.",
+            "locations": ["src/status-bar/sync.browser.scenario.tsx"],
+            "translation": "Eine offline vorgenommene Umbenennung, auf dem Gerät sichtbar und wartend auf die Synchronisierung."
         },
         "1esjluruhtpx7": {
             "source": "Move the focus with the arrow keys past an unavailable option, stopping at the end, choose with Space, and jump with Home and a typed letter.",
@@ -1898,6 +1909,16 @@
             "source": "How heavy the icon's strokes are, or whether it is filled.",
             "locations": ["src/icon/icon.tsx"],
             "translation": "Wie kräftig die Striche des Symbols sind oder ob es gefüllt ist."
+        },
+        "1nu3i924b3lne": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} unsynced change}}",
+                "* {{{$p0} unsynced changes}}"
+            ],
+            "locations": ["src/status-bar/sync.tsx"],
+            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} nicht synchronisierte Änderung}} * {{{$p0} nicht synchronisierte Änderungen}}"
         },
         "1nv86867d9o09": {
             "source": "Sizing",
@@ -3742,6 +3763,11 @@
             "locations": ["src/status-bar/status-bar.scenario.tsx"],
             "translation": "Das Panel der Workflows öffnen, eine Zeile für jeden laufenden Workflow."
         },
+        "2a76troubj7h6": {
+            "source": "A refused change dismissed from the sync status, leaving the space synced.",
+            "locations": ["src/status-bar/sync.browser.scenario.tsx"],
+            "translation": "Eine abgelehnte Änderung, aus dem Synchronisierungsstatus verworfen, sodass der Bereich synchron ist."
+        },
         "2ad47tuqio4hc": {
             "source": "A trip's files, opened large over the page.",
             "locations": ["src/viewer/viewer.scenario.tsx"],
@@ -4386,6 +4412,12 @@
                 "src/switch/switch.tsx"
             ],
             "translation": "Erforderlich"
+        },
+        "2hatm12fg9veu": {
+            "source": "Offline",
+            "context": "label",
+            "locations": ["src/status-bar/sync.tsx"],
+            "translation": "Offline"
         },
         "2hb8ius8o1s9v": {
             "source": "The side of the text it stands at.",
@@ -5678,6 +5710,16 @@
             "locations": ["src/action/action.scenario.tsx"],
             "translation": "Person"
         },
+        "2z9gnpb7x7ftq": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} change refused}}",
+                "* {{{$p0} changes refused}}"
+            ],
+            "locations": ["src/status-bar/sync.tsx"],
+            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} Änderung abgelehnt}} * {{{$p0} Änderungen abgelehnt}}"
+        },
         "2zb6lzqukagjq": {
             "source": "Add tags to a multiple combobox with Enter, its list open, and drop the last chip with Backspace from the empty input.",
             "locations": ["src/combobox/combobox.scenario.tsx"],
@@ -6634,6 +6676,12 @@
             "locations": ["src/value-field/shadow.tsx"],
             "translation": "Innenschatten"
         },
+        "3bsdyp3sosj2r": {
+            "source": "Connecting…",
+            "context": "label",
+            "locations": ["src/status-bar/sync.tsx"],
+            "translation": "Verbinden…"
+        },
         "3bubdenvmzcl5": {
             "source": "Precision",
             "context": "label",
@@ -6952,6 +7000,11 @@
             "source": "A person's profile while the pointer rests on a mention.",
             "locations": ["src/hover-card/hover-card.scenario.tsx"],
             "translation": "Das Profil einer Person, während der Zeiger auf einer Erwähnung ruht."
+        },
+        "3epar4b70bibv": {
+            "source": "A rename made offline, refused once back since the note was deleted meanwhile.",
+            "locations": ["src/status-bar/sync.browser.scenario.tsx"],
+            "translation": "Eine offline vorgenommene Umbenennung, nach der Rückkehr abgelehnt, da die Notiz inzwischen gelöscht wurde."
         },
         "3eqh9fvtljcnk": {
             "source": "A backlog of five hundred cards that mounts only the cards in view.",
@@ -8129,6 +8182,12 @@
             "locations": ["src/slider/slider.scenario.tsx"],
             "translation": "Ein Arbeitszeitbereich aus Spur, Bereich und Daumen des Schiebereglers."
         },
+        "3uceylanjnzq4": {
+            "source": "Sync",
+            "context": "title",
+            "locations": ["src/status-bar/sync.tsx"],
+            "translation": "Synchronisierung"
+        },
         "3ukjgcfcviai7": {
             "source": "A layer pinned to both sides, growing with its container, kept at its middle down.",
             "locations": ["src/constraint-field/constraint-field.scenario.tsx"],
@@ -8454,7 +8513,7 @@
         "7rcz2p7nq1cr": {
             "source": "Dismiss",
             "context": "action",
-            "locations": ["src/alert/alert.tsx"],
+            "locations": ["src/alert/alert.tsx", "src/status-bar/sync.tsx"],
             "translation": "Schließen"
         },
         "7rh8p0ir36hy": {

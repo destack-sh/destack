@@ -1,6 +1,7 @@
 import arrowRightIcon from "@destack/icon/phosphor/arrow-right";
 import { argument, t } from "@destack/locale";
 import type { DeclarationReference } from "@destack/package/declare";
+import type { JsonObject } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, space, swatch } from "@destack/theme/tokens.stylex";
@@ -8,7 +9,7 @@ import {
     For,
     type JSX,
     Show,
-    type StatusItem,
+    type StatusEntry,
     type StatusProgress,
     type StatusRow,
     useLocale,
@@ -142,27 +143,27 @@ const styles = style.create({
 /** The properties of a status's entry in the bar. */
 export interface StatusBarEntryProperties {
     /** The status. */
-    readonly item: StatusItem;
-    /** Run the status's action, or one of its rows'. */
-    readonly onRun: (action: DeclarationReference) => void;
+    readonly entry: StatusEntry;
+    /** Run the status's action, or one of its rows' with the row's input values. */
+    readonly onRun: (action: DeclarationReference, input: JsonObject) => void;
 }
 
 /** The properties of a status's panel. */
 export interface StatusBarPanelProperties {
     /** The status. */
-    readonly item: StatusItem;
+    readonly entry: StatusEntry;
     /** Its rows. */
     readonly rows: readonly StatusRow[];
-    /** Run the status's action, or a row's. */
-    readonly onRun: (action: DeclarationReference) => void;
+    /** Run the status's action, or a row's with the row's input values. */
+    readonly onRun: (action: DeclarationReference, input: JsonObject) => void;
 }
 
 /** The properties of one row of a status's panel. */
 export interface StatusBarPanelRowProperties {
     /** The row. */
     readonly row: StatusRow;
-    /** Run the row's action. */
-    readonly onRun: (action: DeclarationReference) => void;
+    /** Run the row's action with its input values. */
+    readonly onRun: (action: DeclarationReference, input: JsonObject) => void;
 }
 
 /** The properties of a status's mark. */
@@ -178,7 +179,7 @@ export interface StatusBarMarkProperties {
 /** Render a status as the bar shows it: a panel of its rows, a button for its action, or text. */
 export function StatusBarEntry(properties: StatusBarEntryProperties): JSX.Element {
     // draw the mark before the text, the status's place in the bar setting when it goes to the menu
-    const content = () => properties.item.content;
+    const content = () => properties.entry.content;
     const label = () => (
         <>
             <StatusBarMark
@@ -191,7 +192,7 @@ export function StatusBarEntry(properties: StatusBarEntryProperties): JSX.Elemen
             </span>
         </>
     );
-    const entry = () => ({ priority: properties.item.priority, label: properties.item.title });
+    const overflow = () => ({ priority: properties.entry.priority, label: properties.entry.title });
 
     // open the panel, run the action, or only tell
     return (
@@ -200,10 +201,13 @@ export function StatusBarEntry(properties: StatusBarEntryProperties): JSX.Elemen
             fallback={
                 <Show
                     when={content().action}
-                    fallback={<StatusBarItem {...entry()}>{label()}</StatusBarItem>}
+                    fallback={<StatusBarItem {...overflow()}>{label()}</StatusBarItem>}
                 >
                     {(action) => (
-                        <StatusBarButton {...entry()} onClick={() => properties.onRun(action())}>
+                        <StatusBarButton
+                            {...overflow()}
+                            onClick={() => properties.onRun(action(), {})}
+                        >
                             {label()}
                         </StatusBarButton>
                     )}
@@ -213,13 +217,13 @@ export function StatusBarEntry(properties: StatusBarEntryProperties): JSX.Elemen
             {(rows) => (
                 <Popover>
                     <PopoverTrigger
-                        render={(attributes) => <StatusBarButton {...attributes} {...entry()} />}
+                        render={(attributes) => <StatusBarButton {...attributes} {...overflow()} />}
                     >
                         {label()}
                     </PopoverTrigger>
                     <PopoverContent align="start" side="top" xstyle={styles.panel}>
                         <StatusBarPanel
-                            item={properties.item}
+                            entry={properties.entry}
                             rows={rows()}
                             onRun={properties.onRun}
                         />
@@ -238,9 +242,9 @@ export function StatusBarPanel(properties: StatusBarPanelProperties): JSX.Elemen
         <>
             {/* Title and text, then the status's own action */}
             <PopoverHeader xstyle={styles.header}>
-                <PopoverTitle>{properties.item.title}</PopoverTitle>
-                <span {...style.attrs(styles.muted)}>{properties.item.content.text}</span>
-                <Show when={properties.item.content.action}>
+                <PopoverTitle>{properties.entry.title}</PopoverTitle>
+                <span {...style.attrs(styles.muted)}>{properties.entry.content.text}</span>
+                <Show when={properties.entry.content.action}>
                     {(action) => (
                         <Button
                             variant="ghost"
@@ -249,10 +253,10 @@ export function StatusBarPanel(properties: StatusBarPanelProperties): JSX.Elemen
                             aria-label={locale.render(
                                 t.context("action")`Open ${argument("status")}`,
                                 {
-                                    status: properties.item.title,
+                                    status: properties.entry.title,
                                 },
                             )}
-                            onClick={() => properties.onRun(action())}
+                            onClick={() => properties.onRun(action(), {})}
                             xstyle={styles.open}
                         >
                             <Icon icon={arrowRightIcon} />
@@ -287,12 +291,12 @@ export function StatusBarPanelRow(properties: StatusBarPanelRowProperties): JSX.
 
     // render as a button where the row has an action
     const render = (attributes: RenderAttributes) => {
-        const { action } = properties.row;
+        const { action, input = {} } = properties.row;
 
         return action === undefined ? (
             <div {...attributes} />
         ) : (
-            <button {...attributes} type="button" onClick={() => properties.onRun(action)} />
+            <button {...attributes} type="button" onClick={() => properties.onRun(action, input)} />
         );
     };
 

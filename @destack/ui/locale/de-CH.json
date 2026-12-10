@@ -290,7 +290,7 @@
         "7rcz2p7nq1cr": {
             "source": "Dismiss",
             "context": "action",
-            "locations": ["src/alert/alert.tsx"],
+            "locations": ["src/alert/alert.tsx", "src/status-bar/sync.tsx"],
             "translation": "Schliessen"
         },
         "c4mi745m3lc0": {

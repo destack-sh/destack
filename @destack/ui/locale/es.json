@@ -747,6 +747,12 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Pistas"
         },
+        "1ahxdec370k2p": {
+            "source": "Synced",
+            "context": "label",
+            "locations": ["src/status-bar/sync.tsx"],
+            "translation": "Sincronizado"
+        },
         "1atqpkxdgk5zx": {
             "source": "Add a description…",
             "context": "label",
@@ -1107,6 +1113,11 @@
             "source": "Leaves the focus where it is, and closes on Escape or a press outside.",
             "locations": ["src/popover/popover.tsx"],
             "translation": "Deja el foco donde está y se cierra con Escape o al pulsar fuera."
+        },
+        "1env6js0w17h5": {
+            "source": "A rename made offline, shown on the device and waiting to sync.",
+            "locations": ["src/status-bar/sync.browser.scenario.tsx"],
+            "translation": "Un cambio de nombre hecho sin conexión, visible en el dispositivo y a la espera de sincronizarse."
         },
         "1esjluruhtpx7": {
             "source": "Move the focus with the arrow keys past an unavailable option, stopping at the end, choose with Space, and jump with Home and a typed letter.",
@@ -1898,6 +1909,16 @@
             "source": "How heavy the icon's strokes are, or whether it is filled.",
             "locations": ["src/icon/icon.tsx"],
             "translation": "Qué grosor tienen los trazos del icono, o si está relleno."
+        },
+        "1nu3i924b3lne": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} unsynced change}}",
+                "* {{{$p0} unsynced changes}}"
+            ],
+            "locations": ["src/status-bar/sync.tsx"],
+            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} cambio sin sincronizar}} * {{{$p0} cambios sin sincronizar}}"
         },
         "1nv86867d9o09": {
             "source": "Sizing",
@@ -3742,6 +3763,11 @@
             "locations": ["src/status-bar/status-bar.scenario.tsx"],
             "translation": "Abrir el panel de los flujos de trabajo, una fila por cada flujo en curso."
         },
+        "2a76troubj7h6": {
+            "source": "A refused change dismissed from the sync status, leaving the space synced.",
+            "locations": ["src/status-bar/sync.browser.scenario.tsx"],
+            "translation": "Un cambio rechazado descartado del estado de sincronización, dejando el espacio sincronizado."
+        },
         "2ad47tuqio4hc": {
             "source": "A trip's files, opened large over the page.",
             "locations": ["src/viewer/viewer.scenario.tsx"],
@@ -4386,6 +4412,12 @@
                 "src/switch/switch.tsx"
             ],
             "translation": "Obligatorio"
+        },
+        "2hatm12fg9veu": {
+            "source": "Offline",
+            "context": "label",
+            "locations": ["src/status-bar/sync.tsx"],
+            "translation": "Sin conexión"
         },
         "2hb8ius8o1s9v": {
             "source": "The side of the text it stands at.",
@@ -5678,6 +5710,16 @@
             "locations": ["src/action/action.scenario.tsx"],
             "translation": "Persona"
         },
+        "2z9gnpb7x7ftq": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} change refused}}",
+                "* {{{$p0} changes refused}}"
+            ],
+            "locations": ["src/status-bar/sync.tsx"],
+            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} cambio rechazado}} * {{{$p0} cambios rechazados}}"
+        },
         "2zb6lzqukagjq": {
             "source": "Add tags to a multiple combobox with Enter, its list open, and drop the last chip with Backspace from the empty input.",
             "locations": ["src/combobox/combobox.scenario.tsx"],
@@ -6634,6 +6676,12 @@
             "locations": ["src/value-field/shadow.tsx"],
             "translation": "Sombra interior"
         },
+        "3bsdyp3sosj2r": {
+            "source": "Connecting…",
+            "context": "label",
+            "locations": ["src/status-bar/sync.tsx"],
+            "translation": "Conectando…"
+        },
         "3bubdenvmzcl5": {
             "source": "Precision",
             "context": "label",
@@ -6952,6 +7000,11 @@
             "source": "A person's profile while the pointer rests on a mention.",
             "locations": ["src/hover-card/hover-card.scenario.tsx"],
             "translation": "El perfil de una persona mientras el puntero reposa sobre una mención."
+        },
+        "3epar4b70bibv": {
+            "source": "A rename made offline, refused once back since the note was deleted meanwhile.",
+            "locations": ["src/status-bar/sync.browser.scenario.tsx"],
+            "translation": "Un cambio de nombre hecho sin conexión, rechazado al volver porque la nota se eliminó mientras tanto."
         },
         "3eqh9fvtljcnk": {
             "source": "A backlog of five hundred cards that mounts only the cards in view.",
@@ -8129,6 +8182,12 @@
             "locations": ["src/slider/slider.scenario.tsx"],
             "translation": "Un rango de horario laboral compuesto por la pista, el rango y los pulgares del control."
         },
+        "3uceylanjnzq4": {
+            "source": "Sync",
+            "context": "title",
+            "locations": ["src/status-bar/sync.tsx"],
+            "translation": "Sincronización"
+        },
         "3ukjgcfcviai7": {
             "source": "A layer pinned to both sides, growing with its container, kept at its middle down.",
             "locations": ["src/constraint-field/constraint-field.scenario.tsx"],
@@ -8454,7 +8513,7 @@
         "7rcz2p7nq1cr": {
             "source": "Dismiss",
             "context": "action",
-            "locations": ["src/alert/alert.tsx"],
+            "locations": ["src/alert/alert.tsx", "src/status-bar/sync.tsx"],
             "translation": "Cerrar"
         },
         "7rh8p0ir36hy": {

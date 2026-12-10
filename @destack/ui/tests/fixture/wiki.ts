@@ -22,7 +22,11 @@ export const note = defineObject(
         },
         traits: [presentable({ color: true }), searchable({ text: ["title"], sort: ["title"] })],
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({
+        create: method.create("write"),
+        update: method.update("write"),
+        delete: method.delete("write"),
+    }),
 );
 
 /** A wiki of notes and their terms, whose scenarios render one part at a time. */

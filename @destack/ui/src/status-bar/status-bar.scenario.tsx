@@ -2,7 +2,7 @@ import sortAscendingIcon from "@destack/icon/phosphor/sort-ascending";
 import * as style from "@destack/style";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
-import { For, type JSX, StatusItem } from "@destack/view";
+import { For, type JSX, StatusEntry } from "@destack/view";
 import { Icon } from "../icon/index.ts";
 import { StatusBarEntry } from "./entry.tsx";
 import {
@@ -69,17 +69,17 @@ const STATUSES = [
         priority: 40,
         content: { text: "Installing Chat…", progress: 0.75 },
     },
-].map((item) => StatusItem.parse(item));
+].map((entry) => StatusEntry.parse(entry));
 
 /** Render a space's bar: Home's statuses at the start, a list's at the end. */
 function SpaceBar(properties: { readonly isNarrow: boolean }): JSX.Element {
     return (
         <div {...style.attrs(styles.window, properties.isNarrow && styles.narrow)}>
             <StatusBar aria-label="Status">
-                {/* Home's statuses, each drawn from its item */}
+                {/* Home's statuses, each drawn from its entry */}
                 <StatusBarGroup>
                     <For each={STATUSES}>
-                        {(item) => <StatusBarEntry item={item} onRun={() => {}} />}
+                        {(entry) => <StatusBarEntry entry={entry} onRun={() => {}} />}
                     </For>
                 </StatusBarGroup>
 

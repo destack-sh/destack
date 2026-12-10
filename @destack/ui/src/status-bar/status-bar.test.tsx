@@ -1,6 +1,14 @@
 import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
-import { StatusBar, StatusBarButton, StatusBarGroup, StatusBarItem } from "./index.ts";
+import type { JsonObject } from "@destack/schema";
+import { DeclarationReference } from "@destack/package/declare";
+import {
+    StatusBar,
+    StatusBarButton,
+    StatusBarGroup,
+    StatusBarItem,
+    StatusBarPanelRow,
+} from "./index.ts";
 
 test("render items that tell as text, and items that act as buttons", () => {
     // show a word count, and a sort a click changes
@@ -32,4 +40,22 @@ test("render items that tell as text, and items that act as buttons", () => {
         ],
         clicked: ["sort"],
     });
+});
+
+test("run a panel row's action with its input values", () => {
+    // show a refused change whose click dismisses it
+    const ran: [string, JsonObject][] = [];
+    const dismiss = DeclarationReference.ofKey(
+        "package-01996ab0-0000-7000-8000-000000000009/sync.dismiss",
+    );
+    const { container } = render(() => (
+        <StatusBarPanelRow
+            row={{ text: "New task", action: dismiss, input: { id: "refusal-1" } }}
+            onRun={(action, input) => void ran.push([DeclarationReference.key(action), input])}
+        />
+    ));
+    container.querySelector("button")?.click();
+
+    // expect the row's action to run with its input
+    expect(ran).toEqual([[DeclarationReference.key(dismiss), { id: "refusal-1" }]]);
 });
