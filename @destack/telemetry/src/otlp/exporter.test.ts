@@ -314,7 +314,7 @@ test("retry an unavailable receiver", async () => {
 
                 return new Response(null, { status });
             },
-            environment: { clock, random: environment.random },
+            environment: { clock, random: environment.random, network: environment.network },
         };
 
         return { posted, target };

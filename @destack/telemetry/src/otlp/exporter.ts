@@ -108,8 +108,8 @@ export interface OtlpTarget {
     readonly isKeepalive?: boolean;
     /** Send a request: an environment's network fetch, or a local client such as a machine's. */
     readonly fetch: (request: Request) => Promise<Response>;
-    /** The clock and randomness a refused export waits on before it retries. */
-    readonly environment: Pick<Environment, "clock" | "random">;
+    /** The clock, randomness and network a refused export waits on before it retries. */
+    readonly environment: Pick<Environment, "clock" | "random" | "network">;
 }
 
 /** Deliver one OTLP/JSON export request of a signal, rejecting a refused or aborted delivery. */
@@ -298,8 +298,8 @@ export class OtlpExporter {
 
         // retry a refusal OTLP/HTTP retries, backing off until the attempts or the export's time run out
         let response = await send();
-        const { clock, random } = target.environment;
-        const backoff = new Backoff(EXPORT_RETRY, clock, () => Random.fraction(random));
+        const { clock, random, network } = target.environment;
+        const backoff = new Backoff(EXPORT_RETRY, clock, network, () => Random.fraction(random));
         while (RETRYABLE_STATUSES.has(response.status) && backoff.fail()) {
             // end the retries on the export's timeout
             try {
