@@ -1,4 +1,6 @@
+import type { IconDrawing } from "@destack/icon";
 import * as style from "@destack/style";
+import { Icon } from "@destack/ui/icon";
 
 /** The lightest a mark's tint gets on dark fields, an OKLCH lightness for the night water. */
 const DARK_LIGHTNESS = 0.8;
@@ -191,20 +193,15 @@ export function Glyph(properties: { name: GlyphName; size?: number; weight?: num
     );
 }
 
-/** Draw a brand or app icon from the diagram set in its colour, lifted on dark fields. */
-export function Favicon(properties: { icon: string; tint: string; size?: number }) {
-    const size = () => `${properties.size ?? 14}px`;
-
+/** Draw a brand's mark in its colour, lifted on dark fields. */
+export function Favicon(properties: { icon: IconDrawing; tint: string; size?: number }) {
     return (
-        <span
-            aria-hidden="true"
-            style={{
-                "mask-image": `url(/diagram/${properties.icon}.svg)`,
-                "background-color": `light-dark(${properties.tint}, oklch(from ${properties.tint} max(l, ${DARK_LIGHTNESS}) c h))`,
-                height: size(),
-                width: size(),
-            }}
-            {...style.attrs(styles.favicon)}
+        <Icon
+            icon={properties.icon}
+            size={properties.size ?? 14}
+            xstyle={styles.tinted(
+                `light-dark(${properties.tint}, oklch(from ${properties.tint} max(l, ${String(DARK_LIGHTNESS)}) c h))`,
+            )}
         />
     );
 }
@@ -214,11 +211,5 @@ const styles = style.create({
     glyph: {
         flexShrink: 0,
     },
-    favicon: {
-        display: "inline-block",
-        flexShrink: 0,
-        maskPosition: "center",
-        maskRepeat: "no-repeat",
-        maskSize: "contain",
-    },
+    tinted: (color: string) => ({ color }),
 });

@@ -1,5 +1,15 @@
+import type { IconDrawing } from "@destack/icon";
+import claude from "@destack/icon/fill/brand-claude";
+import codex from "@destack/icon/fill/brand-codex";
+import gemini from "@destack/icon/fill/brand-googlegemini";
+import grok from "@destack/icon/fill/brand-grok";
+import muse from "@destack/icon/fill/brand-muse";
+import openai from "@destack/icon/fill/brand-openai";
+import opencode from "@destack/icon/fill/brand-opencode";
+import { BRAND_COLORS } from "@destack/icon/icons";
 import * as style from "@destack/style";
-import { type Accessor, createContext, Show, useContext } from "@destack/view";
+import { Icon } from "@destack/ui/icon";
+import { type Accessor, createContext, useContext } from "@destack/view";
 
 /** The icon name that stands for your agent, drawn as its avatar instead of a glyph. */
 const AGENT = "agent";
@@ -22,18 +32,18 @@ export type Terminal = (typeof terminals)[number];
 /** One assistant your agent can be. */
 export type Assistant = ChatApp | Terminal;
 
-/** Each assistant's app icon: its mark, the mark's colour or null for its own, and its ground. */
+/** Each assistant's app icon: its mark, the mark's colour and its ground. */
 const ICONS: Readonly<
-    Record<Assistant, readonly [icon: string, tint: string | null, ground: string]>
+    Record<Assistant, readonly [icon: IconDrawing, tint: string, ground: string]>
 > = {
-    Claude: ["claude", "#ffffff", "#d97757"],
-    ChatGPT: ["openai", "#ffffff", "#0d0d0d"],
-    Gemini: ["gemini", null, "#ffffff"],
-    Grok: ["grok", "#ffffff", "#0d0d0d"],
-    Muse: ["muse", null, "#ffffff"],
-    "Claude Code": ["claude", "#d97757", "#1f1e1d"],
-    Codex: ["codex", "#ffffff", "#4b53e8"],
-    opencode: ["opencode", "#ffffff", "#0d0d0d"],
+    Claude: [claude, "#ffffff", "#d97757"],
+    ChatGPT: [openai, "#ffffff", "#0d0d0d"],
+    Gemini: [gemini, BRAND_COLORS["brand-googlegemini"], "#ffffff"],
+    Grok: [grok, "#ffffff", "#0d0d0d"],
+    Muse: [muse, BRAND_COLORS["brand-muse"], "#ffffff"],
+    "Claude Code": [claude, "#d97757", "#1f1e1d"],
+    Codex: [codex, "#ffffff", "#4b53e8"],
+    opencode: [opencode, "#ffffff", "#0d0d0d"],
 };
 
 /** The assistant your agent is in a section, which its chat, dock and apps all show. */
@@ -71,26 +81,11 @@ export function AgentAvatar(properties: { size: "glyph" | "small" | "large" | "f
     );
 }
 
-/** Draw an assistant's mark filling its box: in one colour, or in its own colours. */
+/** Draw an assistant's mark filling its box in its colour. */
 export function AssistantMark(properties: { assistant: Assistant }) {
-    const icon = () => ICONS[properties.assistant][0];
+    const mark = () => ICONS[properties.assistant];
 
-    return (
-        <Show
-            when={ICONS[properties.assistant][1]}
-            fallback={<img alt="" src={`/diagram/${icon()}.svg`} {...style.attrs(styles.mark)} />}
-        >
-            {(tint) => (
-                <span
-                    style={{
-                        "background-color": tint(),
-                        "mask-image": `url(/diagram/${icon()}.svg)`,
-                    }}
-                    {...style.attrs(styles.mark, styles.masked)}
-                />
-            )}
-        </Show>
-    );
+    return <Icon icon={mark()[0]} xstyle={[styles.mark, styles.tinted(mark()[1])]} />;
 }
 
 /** The avatar's sizes: an in-page glyph, a small or large tile, or its container's full size. */
@@ -116,9 +111,5 @@ const styles = style.create({
         height: "62%",
         width: "62%",
     },
-    masked: {
-        maskPosition: "center",
-        maskRepeat: "no-repeat",
-        maskSize: "contain",
-    },
+    tinted: (color: string) => ({ color }),
 });

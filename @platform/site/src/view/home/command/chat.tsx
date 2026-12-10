@@ -1,3 +1,7 @@
+import claudeMark from "@destack/icon/fill/brand-claude";
+import geminiMark from "@destack/icon/fill/brand-googlegemini";
+import museMark from "@destack/icon/fill/brand-muse";
+import { BRAND_COLORS } from "@destack/icon/icons";
 import { media } from "@destack/style/media.stylex";
 import { color, font, motion } from "@destack/theme/tokens.stylex";
 import { present } from "@destack/schema";
@@ -244,10 +248,10 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                         <Layer isShown={isShown("Claude")}>
                             {properties.moment.isWorking ? (
                                 <span {...style.attrs(styles.spinning)}>
-                                    <Favicon icon="claude" tint={assistant.clay} size={18} />
+                                    <Favicon icon={claudeMark} tint={assistant.clay} size={18} />
                                 </span>
                             ) : isReplied() ? (
-                                <Favicon icon="claude" tint={assistant.clay} size={18} />
+                                <Favicon icon={claudeMark} tint={assistant.clay} size={18} />
                             ) : undefined}
                         </Layer>
                         <Layer isShown={isShown("ChatGPT")}>
@@ -267,7 +271,7 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                         <Layer isShown={isShown("Gemini")}>
                             {properties.moment.isWorking ? (
                                 <span {...style.attrs(styles.spinning)}>
-                                    <Favicon icon="gemini" tint={gemini.spark} size={18} />
+                                    <Favicon icon={geminiMark} tint={gemini.spark} size={18} />
                                 </span>
                             ) : isReplied() ? (
                                 <span {...style.attrs(styles.actions)}>
@@ -281,10 +285,10 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                         <Layer isShown={isShown("Muse")}>
                             {properties.moment.isWorking ? (
                                 <span {...style.attrs(styles.spinning)}>
-                                    <img
-                                        alt=""
-                                        src="/diagram/muse.svg"
-                                        {...style.attrs(styles.museMark)}
+                                    <Favicon
+                                        icon={museMark}
+                                        tint={BRAND_COLORS["brand-muse"]}
+                                        size={18}
                                     />
                                 </span>
                             ) : isReplied() ? (
@@ -1542,11 +1546,6 @@ const styles = style.create({
         height: "2rem",
         justifyContent: "center",
         width: "2rem",
-    },
-    museMark: {
-        display: "block",
-        height: "18px",
-        width: "18px",
     },
     grokComposer: {
         backgroundColor: grok.composer,
