@@ -3,12 +3,12 @@ import { defineScenario } from "@destack/scenario";
 import { desktopInteraction } from "../scenario/interaction.ts";
 import { Desktop } from "./desktop.ts";
 
-/** Start the desktop on a laptop until it opens its first window, quit it, and start it again. */
+/** Start the desktop until it opens the browser to sign in, quit it, and start it again. */
 export const startQuitAndRestart = defineScenario({
     of: Desktop,
     interaction: desktopInteraction,
     name: "startQuitAndRestart",
-    description: t`Start the desktop on a laptop until its first window opens, quit it, and start it again.`,
+    description: t`Start the desktop on a signed-out laptop until it opens the browser to sign in, quit it, and start it again.`,
 
     parameters: {},
     when: [
@@ -16,5 +16,5 @@ export const startQuitAndRestart = defineScenario({
         { quit: {}, operation: "desktop.quit" },
         { launch: {}, operation: "desktop.restart" },
     ],
-    then: [{ count: "window", is: 2 }],
+    then: [{ count: "browser", is: 2 }],
 });

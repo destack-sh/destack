@@ -15,10 +15,16 @@ import { openShell } from "./shell.ts";
 /** A command the desktop sends its shell, as far as the driver reads it. */
 const Command = schema.looseObject({ action: schema.string() });
 
-/** The command the desktop sends to open a window. */
-const WINDOW_OPEN = "window.open";
+/** The command the desktop sends to open each kind of page: a window, or one in the browser. */
+const OPENS = { window: "window.open", browser: "browser.open" } as const;
 
-/** The outcome of a start whose desktop ended before its first window. */
+/** The kinds of page the desktop opens. */
+const KINDS = ["window", "browser"] as const;
+
+/** The outcome of a start whose desktop opened a window or the browser. */
+const OPENED = "opened";
+
+/** The outcome of a start whose desktop ended before it opened a window or the browser. */
 const ENDED = "ended";
 
 /** A running desktop: its shell's recording and the loop that runs it. */
@@ -50,8 +56,8 @@ export class DesktopDriver implements Driver<DesktopStep, DesktopObservation> {
     readonly #laptop: TestComputer;
     /** The desktop running now, none before a start or after a quit. */
     #running: Running | undefined;
-    /** The windows the desktop opened so far. */
-    #windows = 0;
+    /** The pages the desktop opened in the runs that ended, by kind. */
+    readonly #opened = { window: 0, browser: 0 };
 
     /** Take a laptop beside the owner's home. */
     constructor(laptop: TestComputer) {
@@ -83,14 +89,14 @@ export class DesktopDriver implements Driver<DesktopStep, DesktopObservation> {
         return new DesktopDriver(laptop);
     }
 
-    /** Start the desktop until its first window opens, or quit it until it ends. */
+    /** Start the desktop until it opens a window or the browser, or quit it until it ends. */
     async act(step: SetStep | DesktopStep): Promise<void> {
         const { simulation } = this.#laptop.world;
         // refuse the set step, as a desktop world has no properties
         if ("set" in step) {
             throw new TypeError("a desktop world takes no properties");
         }
-        // launch the desktop and wait for its first window
+        // launch the desktop and wait for its first window or browser page
         else if ("launch" in step) {
             const shell = openShell();
             const desktop = await Desktop.open(
@@ -99,17 +105,17 @@ export class DesktopDriver implements Driver<DesktopStep, DesktopObservation> {
                 Link.of(new Profile("local")),
                 this.#laptop.environment,
             );
-            const opened = shell.next(isWindowOpen);
+            const opened = shell.next((command) => KINDS.some((kind) => isOpen(command, kind)));
             const running = (async () => {
                 await desktop.run(undefined);
                 await desktop[Symbol.asyncDispose]();
             })();
             this.#running = { shell, running };
             const first = await simulation.wait(
-                Promise.race([opened.then(() => WINDOW_OPEN), running.then(() => ENDED)]),
+                Promise.race([opened.then(() => OPENED), running.then(() => ENDED)]),
             );
             if (first === ENDED) {
-                throw new TypeError("the desktop ended before it opened a window");
+                throw new TypeError("the desktop ended before it opened a window or the browser");
             }
         }
         // quit the running desktop by closing its shell's pipe
@@ -118,16 +124,24 @@ export class DesktopDriver implements Driver<DesktopStep, DesktopObservation> {
             if (running === undefined) {
                 throw new TypeError("the desktop quits without having started");
             }
-            this.#windows += running.shell.sent.filter(isWindowOpen).length;
+
+            // count the pages the run opened, by kind, then close its pipe and wait for its end
+            for (const kind of KINDS) {
+                const opened = running.shell.sent.filter((command) => isOpen(command, kind));
+                this.#opened[kind] += opened.length;
+            }
             running.shell.close();
             await simulation.wait(running.running);
             this.#running = undefined;
         }
     }
 
-    /** Count the windows the desktop opened, the running one's included. */
-    observe(_observation: DesktopObservation): JsonValue {
-        return this.#windows + (this.#running?.shell.sent.filter(isWindowOpen).length ?? 0);
+    /** Count the pages of a kind the desktop opened, the running one's included. */
+    observe(observation: DesktopObservation): JsonValue {
+        const kind = observation.count;
+        const running = this.#running?.shell.sent.filter((command) => isOpen(command, kind));
+
+        return this.#opened[kind] + (running?.length ?? 0);
     }
 
     /** Read the fingerprint of everything the world did so far. */
@@ -142,9 +156,9 @@ export class DesktopDriver implements Driver<DesktopStep, DesktopObservation> {
     }
 }
 
-/** Report whether a command the desktop sent opens a window. */
-function isWindowOpen(command: unknown): boolean {
+/** Report whether a command the desktop sent opens a page of a kind. */
+function isOpen(command: unknown, kind: DesktopObservation["count"]): boolean {
     const parsed = Command.safeParse(command);
 
-    return parsed.success && parsed.data.action === WINDOW_OPEN;
+    return parsed.success && parsed.data.action === OPENS[kind];
 }

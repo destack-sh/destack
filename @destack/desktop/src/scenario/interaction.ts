@@ -4,7 +4,7 @@ import { schema } from "@destack/schema";
 /** A step of a desktop world: the desktop starting on a person's laptop, and quitting. */
 export const DesktopStep = schema.union([
     schema.object({
-        /** Launch the desktop until it opens its first window. */
+        /** Launch the desktop until it opens its first window or the browser. */
         launch: schema.object({}),
     }),
     schema.object({
@@ -15,10 +15,10 @@ export const DesktopStep = schema.union([
 /** A step of a desktop world. */
 export type DesktopStep = schema.Infer<typeof DesktopStep>;
 
-/** An observation of a desktop world: the windows the desktop opened. */
+/** An observation of a desktop world: the windows or browser pages the desktop opened. */
 export const DesktopObservation = schema.object({
-    /** Count the windows the desktop opened. */
-    count: schema.literal("window"),
+    /** Count the windows or the browser pages the desktop opened. */
+    count: schema.enum(["window", "browser"]),
 });
 /** An observation of a desktop world. */
 export type DesktopObservation = schema.Infer<typeof DesktopObservation>;
