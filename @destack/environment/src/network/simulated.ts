@@ -364,7 +364,21 @@ export class SimulatedNetwork {
                 // open a Unix socket's WebSocket on the host
                 url.startsWith(UNIX_WEBSOCKET)
                     ? this.#runtime.network.websocket(url, protocols)
-                    : this.#websocket(node, url, protocols),
+                    : this.#websocket(node, url, protocols, new Headers()),
+            forward: (upgrade, url) => {
+                // forward a Unix socket's WebSocket on the host
+                if (url.startsWith(UNIX_WEBSOCKET)) {
+                    return this.#runtime.network.forward(upgrade, url);
+                }
+
+                // offer the upgrade's subprotocols, sending its end-to-end headers
+                const forwarded = WebSocketUpgrade.of(upgrade);
+                if (forwarded === undefined) {
+                    throw new TypeError("a forwarded socket opens for a WebSocket upgrade alone");
+                }
+
+                return this.#websocket(node, url, forwarded.protocols, forwarded.forwarded());
+            },
             // route by name, each name its own address
             resolve: async (hostname) => [hostname],
         };
@@ -466,6 +480,7 @@ export class SimulatedNetwork {
             node,
             `wss://${hostname}${url.pathname}${url.search}`,
             protocols,
+            new Headers(),
         );
         const settled = new AbortController();
         const isOpen = await new Promise<boolean>((resolve) => {
@@ -1078,6 +1093,7 @@ export class SimulatedNetwork {
         from: string,
         url: string,
         protocols: string | readonly string[] | undefined,
+        headers: Headers,
     ): MemoryWebSocket {
         // make the client's socket, whose sends and close cross the network once it opens
         let connection: Connection | undefined;
@@ -1108,6 +1124,7 @@ export class SimulatedNetwork {
         target.protocol = target.protocol === "wss:" ? "https:" : "http:";
         const request = new Request(target.href, {
             headers: {
+                ...Object.fromEntries(headers),
                 upgrade: "websocket",
                 connection: "Upgrade",
                 ...(offered.length === 0 ? {} : { "sec-websocket-protocol": offered.join(", ") }),

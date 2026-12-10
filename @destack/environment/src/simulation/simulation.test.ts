@@ -735,6 +735,50 @@ test("carry socket messages in order", async () => {
     ]);
 });
 
+test("forward an upgrade's headers to the socket's server", async () => {
+    // record the head of each upgrade the server accepts
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 9,
+        start: START,
+    });
+    const heads: string[][] = [];
+    simulation.network.server("server").http({
+        hostname: "machine.test",
+        port: 443,
+        fetch: (request) => {
+            heads.push(
+                ["forwarded", "origin", "sec-websocket-protocol"].map(
+                    (name) => request.headers.get(name) ?? "",
+                ),
+            );
+
+            return { attachment: undefined, headers: { "sec-websocket-protocol": "orpc" } };
+        },
+        websocket: { open: () => undefined, message: () => undefined, close: () => undefined },
+    });
+
+    // forward a page's upgrade to the machine, as a relay does
+    const upgrade = new Request("https://notes.example.test/connect", {
+        headers: {
+            upgrade: "websocket",
+            connection: "Upgrade",
+            origin: "https://notes.example.test",
+            forwarded: "host=notes.example.test;proto=https",
+            "sec-websocket-protocol": "orpc",
+        },
+    });
+    const { network } = simulation.environment("relay");
+    const socket = network.forward(upgrade, "wss://machine.test/connect");
+    await simulation.waitUntil(() => socket.readyState === WebSocket.OPEN);
+    socket.close();
+
+    expect([heads, socket.protocol]).toEqual([
+        [["host=notes.example.test;proto=https", "https://notes.example.test", "orpc"]],
+        "orpc",
+    ]);
+});
+
 test("fail refused sockets", async () => {
     // refuse every upgrade with a streamed body, recording its cancellation
     await using simulation = new Simulation({
