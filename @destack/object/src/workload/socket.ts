@@ -512,7 +512,7 @@ export class HibernationHost {
         if (accepted === null || instance === null) {
             throw ObjectError.of(
                 "ACCEPTANCE_UNREACHABLE",
-                "could not read a socket acceptance for a named instance in the response",
+                `could not read a socket acceptance for a named instance in the response of status '${String(answer.status)}'`,
             );
         }
 
