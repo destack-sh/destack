@@ -423,6 +423,7 @@ export class CloudflareMachine {
             principal: principal.machine.reference(Scope.universe.id, this.id),
             publisher: () => publisher,
             tunnels: (request) => this.relayObject(RelayHost.partition(request)).fetch(request),
+            send: (request, options) => this.environment.network.fetch(request, options),
             environment: this.environment,
         });
     }

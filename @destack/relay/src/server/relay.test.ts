@@ -492,6 +492,19 @@ test("forward to managed machines", async () => {
     ]).toEqual([`cloud host=${name};proto=http`, `cloud host=${s3};proto=http`]);
 });
 
+test("forward encoded bodies as the machine encoded them", async () => {
+    // place a space on the eu managed machine, which answers gzip below /gzip
+    await using computer = await TestTunnelMachine.open();
+    const relay = await computer.relay();
+    computer.managed("eu", "cloud");
+    await computer.place("site");
+    await computer.waitCaughtUp(relay);
+
+    // expect the caller to decode the body once, the relay passing it on encoded
+    const name = "notes--site--example.destack.space";
+    expect(await computer.request(relay, name, "/gzip")).toBe(`cloud host=${name};proto=http`);
+});
+
 test("route across regions", async () => {
     // place a space of a us account on the us managed machine, and route its name from the eu relay
     await using computer = await TestTunnelMachine.open("us");
