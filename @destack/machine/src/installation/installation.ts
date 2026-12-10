@@ -694,6 +694,7 @@ async function open(
         image: built.image,
         view: name,
         package: reader.manifest.package.name,
+        ...(target.title === null ? {} : { title: target.title }),
         description: mounted,
         path,
         home,

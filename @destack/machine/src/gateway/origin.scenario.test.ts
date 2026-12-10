@@ -1593,7 +1593,7 @@ test("ask for consent at Home", async () => {
     expect({
         refused: [opening.status, refused.reason, ViewState.of(refused), lift],
         requested: [requested.status, location.pathname],
-        signed: [detail.installation, detail.delegate],
+        signed: [detail.installation, detail.title?.source, detail.delegate],
         consented: [consented.status, header(consented, "location")],
         reopened: reopened.status,
         frame: [frame.document.status, await viewOf(frame.document)],
@@ -1605,7 +1605,7 @@ test("ask for consent at Home", async () => {
     }).toEqual({
         refused: [403, "VIEW_GRANT_DENIED", "ungranted", { installation: "notes" }],
         requested: [302, "/oauth/oauth2/authorize"],
-        signed: ["notes", principal.installation.reference(spaceId, launched.id)],
+        signed: ["notes", "Test", principal.installation.reference(spaceId, launched.id)],
         consented: [303, "/notes"],
         reopened: 200,
         frame: [200, "home"],
