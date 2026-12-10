@@ -14,15 +14,7 @@ import {
     type SideEffects,
     TEST_EXPORT,
 } from "@destack/package";
-import {
-    Digest,
-    found,
-    type JsonObject,
-    JsonValue,
-    present,
-    schema,
-    Version,
-} from "@destack/schema";
+import { Digest, found, type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { ObjectDescription } from "@destack/object";
 import type {
     BuildExtension,
@@ -426,7 +418,7 @@ export class CompilerWorker implements AsyncDisposable {
         // evaluate each export entry in the first project with it, on warm bundles in development
         const catalog = await this.#catalog(options);
         const evaluated = new Set([opened.primary, ...opened.projects.values()]);
-        const mode = await this.#mode(options, packageJson);
+        const mode = await this.#mode(options);
 
         return await Evaluation.evaluate([...evaluated.values()], catalog, {
             transformer: opened.transformer,
@@ -470,7 +462,7 @@ export class CompilerWorker implements AsyncDisposable {
             files,
             cache,
             opened.transformer,
-            await this.#mode(options, opened.packageJson),
+            await this.#mode(options),
         );
 
         // render the extensions' pages from the compiled outputs into the build, distributing no prerender output
@@ -674,10 +666,9 @@ export class CompilerWorker implements AsyncDisposable {
     }
 
     /** Read how a build bundles, dropping the warm outputs and bundles of other inputs. */
-    async #mode(options: RequestedBuild, packageJson: PackageJson): Promise<BundleMode> {
-        // build in development when the package's version is stamped so, keyed by the inputs the bundles start from
-        const stamped = options.versions?.[packageJson.package.name];
-        const isDevelopment = stamped !== undefined && !Version.isRelease(stamped);
+    async #mode(options: RequestedBuild): Promise<BundleMode> {
+        // build in the requested mode, a development build keyed by the inputs the bundles start from
+        const isDevelopment = options.mode === "development";
         const inputs = JSON.stringify([
             options.directory,
             options.dependencies,

@@ -86,15 +86,12 @@ interface WorkspaceMember {
 export type WorkspaceBuildOptions = Omit<
     PackageBuildOptions,
     "directory" | "dependencies" | "links" | "engine"
-> & {
-    /** Whether every member builds unreleased source. */
-    readonly isUnreleased?: boolean;
-};
+>;
 
 /** The options a workspace's members share. */
 export type WorkspaceMemberOptions = Pick<
     WorkspaceBuildOptions,
-    "signal" | "timeout" | "versions" | "isUnreleased"
+    "signal" | "timeout" | "versions" | "mode"
 >;
 
 /** The compilers a workspace builds with, and their store. */
@@ -713,7 +710,7 @@ export class Workspace {
             .toSorted(([left], [right]) => Ordinal.compare(left, right));
         const shaping = JSON.stringify({
             versions,
-            isUnreleased: shared.isUnreleased ?? false,
+            mode: shared.mode,
         });
 
         // start it once
@@ -996,32 +993,32 @@ export class WorkspacePackage {
     /** Build the root with the given outputs. */
     async build(request: Omit<WorkspaceBuildOptions, "versions">): Promise<BuildReader> {
         // build the dependencies at the toolchain's version, which images stamp releases over
-        const { signal, timeout, isUnreleased = false, ...given } = request;
+        const { signal, timeout, mode, ...given } = request;
         const shared = {
             ...(signal === undefined ? {} : { signal }),
             ...(timeout === undefined ? {} : { timeout }),
         };
-        const stored = await this.#storeEach({ ...shared, isUnreleased }, this.#dependencies);
+        const stored = await this.#storeEach({ ...shared, mode }, this.#dependencies);
 
         // take the root's stored build with the given outputs
         const dependencies = await this.#inputs(this.root, stored);
-        const options = await this.#options(this.root, { ...shared, ...given }, dependencies);
+        const options = await this.#options(this.root, { ...shared, ...given, mode }, dependencies);
         const built = await this.#cachedPut(this.root, options);
-        const manifest = isUnreleased
-            ? await this.#release(this.root, built, { isUnreleased })
-            : built;
+        const manifest =
+            mode === "development" ? await this.#release(this.root, built, { mode }) : built;
         await this.#store.rootDirectory(this.root.directory, new Set([manifest]));
 
         return await this.#store.contents(manifest);
     }
 
     /** Serve the root live from its compiler, its dependencies built first. */
-    async serve(request: { readonly isUnreleased: boolean }): Promise<DevelopmentServer> {
+    async serve(request: Pick<WorkspaceMemberOptions, "mode">): Promise<DevelopmentServer> {
         // build the dependencies, then take the root's build options
         const stored = await this.#storeEach(request, this.#dependencies);
         const dependencies = await this.#inputs(this.root, stored);
         const outputs = outputsOf(this.root.packageJson);
-        const options = await this.#options(this.root, { outputs }, dependencies);
+        const { mode } = request;
+        const options = await this.#options(this.root, { outputs, mode }, dependencies);
 
         // start the server on the package's compiler, kept warm for it until the server stops
         const { directory } = this.root;
@@ -1032,7 +1029,7 @@ export class WorkspacePackage {
     }
 
     /** Make an image of the root's build with every build it runs with. */
-    async image(root: Digest, shared: WorkspaceMemberOptions = {}): Promise<Digest> {
+    async image(root: Digest, shared: WorkspaceMemberOptions): Promise<Digest> {
         // build the members it runs with and attach their graphs
         const members = await this.#storeEach(shared, this.#dependencies);
         await Promise.all([
@@ -1046,7 +1043,7 @@ export class WorkspacePackage {
     }
 
     /** Make the host of the builtin members, as a layer hosts the builtins it ships. */
-    async host(shared: WorkspaceMemberOptions = {}): Promise<BuildHost> {
+    async host(shared: WorkspaceMemberOptions): Promise<BuildHost> {
         // image each builtin member with the builds it runs with
         const imaged = [...(await this.images(shared)).values()];
         const roles = await Promise.all(
@@ -1450,8 +1447,7 @@ export class WorkspacePackage {
 
         // take its stored build
         const outputs = outputsOf(member.packageJson);
-        const { isUnreleased: _isUnreleased, ...given } = shared;
-        const options = await this.#options(member, { ...given, outputs }, dependencies);
+        const options = await this.#options(member, { ...shared, outputs }, dependencies);
         const manifest = await this.#cachedPut(member, options);
         const built = BuildManifest.package(await this.workspace.manifest(manifest));
 
@@ -1524,7 +1520,7 @@ export class WorkspacePackage {
         const toolchain = import.meta.destack.package;
         const { version: workspace } = this.workspace;
         const versionOf = (name: string) =>
-            shared.isUnreleased === true
+            shared.mode === "development"
                 ? toolchain.version
                 : (shared.versions?.[name] ?? workspace);
         const asked = versionOf(member.name);
@@ -1771,6 +1767,7 @@ export class WorkspacePackage {
             conversion: this.workspace.npm.conversion,
             checkout,
             outputs: options.outputs,
+            mode: options.mode,
             npm: await this.#npmReleases(member),
         };
     }

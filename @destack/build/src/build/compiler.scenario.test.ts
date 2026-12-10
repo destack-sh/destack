@@ -240,8 +240,9 @@ test("rebuild warm in development", async () => {
     const developing = {
         ...request,
         directory: source,
+        mode: "development",
         versions: { [name]: import.meta.destack.package.version },
-    };
+    } satisfies PackageBuildOptions;
     await using store = await LocalBuildStore.temporary(environment);
     await using builder = await Compiler.start(source, {
         store,
@@ -292,8 +293,9 @@ test("rebuild warm after a failed build", async () => {
     const developing = {
         ...request,
         directory: source,
+        mode: "development",
         versions: { [name]: import.meta.destack.package.version },
-    };
+    } satisfies PackageBuildOptions;
     await using store = await LocalBuildStore.temporary(environment);
     await using builder = await Compiler.start(source, {
         store,
@@ -356,6 +358,7 @@ test("rebuild warm after a missing export", async () => {
         ...request,
         outputs: { library: { kind: "module", runtime: "browser" } },
         directory: source,
+        mode: "development",
         versions: { [name]: import.meta.destack.package.version },
     };
     await using store = await LocalBuildStore.temporary(environment);
@@ -410,6 +413,7 @@ test("write server assets", async () => {
         links: {},
         engine: await testEngine(),
         outputs: request.outputs,
+        mode: "development",
         versions: { [name]: import.meta.destack.package.version },
     } as const;
     await using store = await LocalBuildStore.temporary(environment);
@@ -491,6 +495,7 @@ test("build generated sources without source maps", async () => {
             links: {},
             engine: await testEngine(),
             outputs: request.outputs,
+            mode: "development",
             versions: { "@example/build-library": import.meta.destack.package.version },
         });
         const paths = (await build.files())
@@ -537,6 +542,7 @@ test("write warm assets", async () => {
         links: {},
         engine: await testEngine(),
         outputs: { library: { ...request.outputs.library, runtime: "browser" } },
+        mode: "development",
         versions: { [name]: import.meta.destack.package.version },
     } as const;
     await using store = await LocalBuildStore.temporary(environment);
@@ -666,6 +672,7 @@ test("recover from invalid outputs", async () => {
                 dependencies: {},
                 links: {},
                 engine: await testEngine(),
+                mode: "release",
                 outputs: {},
             }),
         ),
@@ -681,6 +688,7 @@ test("recover from invalid outputs", async () => {
                 dependencies: {},
                 links: {},
                 engine: await testEngine(),
+                mode: "release",
                 outputs: { Library: { kind: "module", runtime: "bun" } },
             }),
         ),
@@ -783,8 +791,9 @@ test("close a compiler with warm bundles", async () => {
     const developing = {
         ...request,
         directory: source,
+        mode: "development",
         versions: { "@example/build-library": import.meta.destack.package.version },
-    };
+    } satisfies PackageBuildOptions;
     await using store = await LocalBuildStore.temporary(environment);
     const builder = await Compiler.start(source, {
         store,
@@ -871,6 +880,7 @@ test("compile with an extension", async () => {
             dependencies: {},
             links: {},
             engine: await testEngine(),
+            mode: "release",
             outputs,
         });
         await built.writeDirectory(join(directory, "build"), files);
@@ -961,6 +971,7 @@ test("bundle query imports", async () => {
             dependencies: {},
             links: {},
             engine: await testEngine(),
+            mode: "release",
             outputs,
         });
         await built.writeDirectory(join(directory, "build"), files);
@@ -1022,6 +1033,7 @@ test("compile commands", async () => {
         dependencies: {},
         links: {},
         engine: await testEngine(),
+        mode: "release",
         outputs: { bun: { kind: "module", runtime: "bun" } },
     });
     const bins = built.manifest.outputs["bun"]?.bins;
@@ -1080,6 +1092,7 @@ test("retain foreign declarations", async () => {
         dependencies: {},
         links: {},
         engine: await testEngine(),
+        mode: "release",
         outputs: { bun: { kind: "module", runtime: "bun" } },
     });
     await built.writeDirectory(join(directory, "build"), files);
@@ -1150,6 +1163,7 @@ test("retain type-only imports", async () => {
         dependencies: {},
         links: {},
         engine: await testEngine(),
+        mode: "release",
         outputs: { bun: { kind: "module", runtime: "bun" } },
     });
     const kept = (await built.files())
@@ -1204,6 +1218,7 @@ test("bundle page workers", async () => {
         dependencies: {},
         links: {},
         engine: await testEngine(),
+        mode: "release",
         outputs: { library: { ...request.outputs.library, runtime: "browser" } },
     } as const;
 
@@ -1264,6 +1279,7 @@ test("run the browser baseline", async () => {
         dependencies: {},
         links: {},
         engine: await testEngine(),
+        mode: "release",
         outputs: { library: { ...request.outputs.library, runtime: "browser" } },
     } as const;
 

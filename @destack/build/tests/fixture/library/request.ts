@@ -6,6 +6,7 @@ export const request = {
     dependencies: {},
     links: {},
     engine: await testEngine(),
+    mode: "release",
     outputs: {
         library: {
             kind: "module",

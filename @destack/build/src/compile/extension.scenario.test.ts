@@ -222,6 +222,7 @@ test("apply dependency extensions", async () => {
         dependencies: {},
         links: {},
         engine: await testEngine(),
+        mode: "release",
         outputs,
     });
     expect([
@@ -277,6 +278,7 @@ test("skip development extensions", async () => {
         dependencies: {},
         links: {},
         engine: await testEngine(),
+        mode: "release",
         outputs,
     });
 
@@ -288,6 +290,7 @@ test("skip development extensions", async () => {
         dependencies: {},
         links: {},
         engine: await testEngine(),
+        mode: "release",
         outputs,
     });
     expect([
@@ -434,6 +437,7 @@ test("refuse undeclared generated imports", async () => {
         dependencies: {},
         links: {},
         engine: await testEngine(),
+        mode: "release",
         outputs: { bun: { kind: "module", runtime: "bun" } },
     } as const;
     await using refusing = await LocalBuildStore.temporary(environment);
@@ -456,10 +460,10 @@ test("refuse undeclared generated imports", async () => {
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const workspacePackage = await (await Workspace.open(directory, compilers)).package();
-    const build = await workspacePackage.build({ outputs: request.outputs });
+    const build = await workspacePackage.build({ outputs: request.outputs, mode: "release" });
 
     // run the generated entry with the leaf's build from its image placed beside it
-    const image = await workspacePackage.image(await build.digest());
+    const image = await workspacePackage.image(await build.digest(), { mode: "release" });
     const entries = await store.entriesOf(await store.image(image));
     const leaf = present(entries["@fixture/leaf"], "the leaf build");
     const destination = join(root, "deployed");
@@ -574,6 +578,7 @@ test("compile outputs separately", async () => {
             bun: { kind: "module", runtime: "bun" },
             workerd: { kind: "module", runtime: "workerd" },
         },
+        mode: "release",
     });
 
     // emit the bun-only thing in the bun output alone

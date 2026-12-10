@@ -25,12 +25,13 @@ export async function buildAndLock(store: LocalBuildStore, directory: string) {
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const workspace = await Workspace.open(directory, compilers);
     const opened = await workspace.package();
-    const build = await opened.build({ outputs: outputsOf(opened.root.packageJson) });
+    const outputs = outputsOf(opened.root.packageJson);
+    const build = await opened.build({ outputs, mode: "release" });
 
     // store it, and make an image of it with every build it runs with
     const root = await store.put(build);
 
-    return await opened.image(root);
+    return await opened.image(root, { mode: "release" });
 }
 ```
 
@@ -44,18 +45,20 @@ Each output is a module for one runtime, and a browser output bundles its depend
 ```ts
 import type { WorkspacePackage } from "@destack/build";
 
-/** Build a library for Bun and a bundle for browsers, at a dev version. */
+/** Build a library for Bun and a bundle for browsers, in development. */
 export async function buildBoth(opened: WorkspacePackage) {
     return await opened.build({
         outputs: {
             library: { kind: "module", runtime: "bun" },
             browser: { kind: "module", runtime: "browser" },
         },
+        mode: "development",
     });
 }
 ```
 
-Each unit compiles only on a key miss, and `isUnreleased` stamps its build at `dev`, the version of unreleased code.
+Each unit compiles only on a key miss.
+A `development` build has scenario pages and warm bundles and stamps the root at the toolchain's version; a `release` build ships.
 
 | Verb                                      | What it does                                                |
 | ----------------------------------------- | ----------------------------------------------------------- |

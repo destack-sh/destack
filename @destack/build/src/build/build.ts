@@ -8,6 +8,7 @@ import {
 } from "@destack/package";
 import type { LocalBuildStore } from "../store/local.ts";
 import { mapExports } from "../source/source.ts";
+import type { BundleMode } from "@destack/package/build";
 import { Runtime } from "@destack/package/runtime";
 import { type Digest, schema, type Version } from "@destack/schema";
 import { join, resolve } from "node:path";
@@ -255,6 +256,8 @@ export interface PackageBuildOptions {
     signal?: AbortSignal;
     /** The longest a compilation may take, in milliseconds, absent for no deadline. */
     timeout?: number;
+    /** Whether the build develops the package, with scenario pages, or releases it. */
+    mode: BundleMode;
     /** The versions the build releases its source packages at, by package name. */
     versions?: Readonly<Record<string, Version>>;
     /** The workspace members among the dependencies, free to import internal exports. */

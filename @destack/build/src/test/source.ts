@@ -82,7 +82,7 @@ export class PackageCopy implements AsyncDisposable {
         // store the members it depends on
         const workspace = await Workspace.open(source, compilers, { resolver });
         const workspacePackage = await workspace.package();
-        const dependencies = await workspacePackage.storeDependencies({});
+        const dependencies = await workspacePackage.storeDependencies({ mode: "release" });
         const engine = BuildEngine.of(resolver);
 
         return new PackageCopy(directory, source, dependencies, engine, compilers);

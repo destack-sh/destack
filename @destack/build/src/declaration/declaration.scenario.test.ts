@@ -27,7 +27,7 @@ test("evaluate declarations alone", async () => {
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const workspacePackage = await (await Workspace.open(directory, compilers)).package();
-    const dependencies = await workspacePackage.storeDependencies({});
+    const dependencies = await workspacePackage.storeDependencies({ mode: "release" });
     const engine = await testEngine();
     const evaluate = async () =>
         await compilers.use(directory, (compiler) =>
@@ -98,7 +98,7 @@ async function evaluateApp(
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const dependencies = await (
         await (await Workspace.open(directory, compilers)).package()
-    ).storeDependencies({});
+    ).storeDependencies({ mode: "release" });
     const declarations = await compilers.use(directory, (compiler) =>
         compiler.declarations({ directory, runtime: "bun", dependencies, links: {}, engine }),
     );

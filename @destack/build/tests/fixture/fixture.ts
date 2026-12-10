@@ -244,7 +244,7 @@ export class Fixture implements AsyncDisposable {
     async index(): Promise<graph.Module[]> {
         // build the package's outputs, recording its declarations and their relationships
         const packageJson = await readPackageJson(this.source, testResolver(this.#files));
-        const built = await this.build({ outputs: outputsOf(packageJson) });
+        const built = await this.build({ outputs: outputsOf(packageJson), mode: "release" });
         const declared = {
             declarations: [...(await built.declarations()), ...(await built.members())],
             relationships: await built.relationships(),

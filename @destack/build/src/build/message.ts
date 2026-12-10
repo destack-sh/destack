@@ -94,6 +94,8 @@ export const RequestedBuild = schema.object({
     outputs: schema.record(schema.string(), ModuleOptions).readonly(),
     /** Exact dependency releases selected by the package resolver. */
     dependencies: schema.record(schema.string(), DependencyRelease).readonly(),
+    /** Whether the build develops the package, with scenario pages, or releases it. */
+    mode: schema.enum(["release", "development"]),
     /** The versions the build releases its source packages at, by package name. */
     versions: schema.record(PackageName, Version).readonly().exactOptional(),
     /** The workspace members among the dependencies, free to import internal exports. */

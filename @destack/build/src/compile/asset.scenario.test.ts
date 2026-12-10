@@ -61,8 +61,8 @@ test("publish public files unchanged in browser outputs alone", async () => {
         bun: { kind: "module", runtime: "bun" },
     } as const;
     const builds = [
-        await workspace.build({ outputs }),
-        await workspace.build({ outputs, isUnreleased: true }),
+        await workspace.build({ outputs, mode: "release" }),
+        await workspace.build({ outputs, mode: "development" }),
     ];
 
     // find each public file below the browser output's public directory, and none in bun's
