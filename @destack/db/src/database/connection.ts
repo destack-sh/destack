@@ -72,6 +72,12 @@ import type { Row } from "../table/row.ts";
 /** How a migration ended: applied, or skipped as the database applied the same declaration last. */
 type MigrationOutcome = "applied" | "copied" | "stamped";
 
+/** The histogram of a statement's engine time, its execution apart from preparing it. */
+const EXECUTION = "destack.db.client.execution.duration";
+
+/** The histogram of a statement's prepare time, recorded once per prepare. */
+const PREPARE = "destack.db.client.prepare.duration";
+
 /** The statement shapes a connection keeps rendered, as many as its prepared texts. */
 const RENDERED_SHAPES = 512;
 
@@ -971,6 +977,10 @@ export class DatabaseConnectionState {
     readonly retries: ReturnType<TelemetryScope["meter"]["createCounter"]>;
     /** The rows statements returned or changed, counted by operation and table. */
     readonly rows: ReturnType<TelemetryScope["meter"]["createCounter"]>;
+    /** The host seconds statements executed in the engine, by operation and table. */
+    readonly executions: ReturnType<TelemetryScope["meter"]["createHistogram"]>;
+    /** The host seconds of each statement prepare, by operation and table. */
+    readonly prepares: ReturnType<TelemetryScope["meter"]["createHistogram"]>;
     /** The spans this process's latest logging transactions ran in. */
     readonly transactionSpans: TransactionSpans;
     /** The SQL names of the tables the declaration replicates, empty over bare tables. */
@@ -1041,6 +1051,8 @@ export class DatabaseConnectionState {
         this.scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
         this.transactionSpans = new TransactionSpans(this.scope);
         this.rows = this.scope.meter.createCounter("destack.db.rows", { unit: "{row}" });
+        this.executions = this.scope.meter.createHistogram(EXECUTION, { unit: "s" });
+        this.prepares = this.scope.meter.createHistogram(PREPARE, { unit: "s" });
         this.retries = this.scope.meter.createCounter("destack.transaction.retries", {
             unit: "{retry}",
         });
