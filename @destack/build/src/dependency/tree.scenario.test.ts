@@ -8,7 +8,7 @@ import { present } from "@destack/schema";
 import { Compiler, Workspace, CompilerPool } from "../index.ts";
 import { LocalBuildStore } from "../store/local.ts";
 import { Toolchain } from "@destack/check/toolchain";
-import { linkEngine } from "@destack/check";
+import { linkPackages } from "@destack/check";
 import { Resolver } from "@destack/package/resolver";
 
 /** The schema every package definition names. */
@@ -340,7 +340,7 @@ test("link the engine packages an engine app imports", async () => {
             ["@destack/lamp", lamp],
         ]),
     });
-    await linkEngine(directory, resolver);
+    await linkPackages(directory, resolver);
     const outputs = { bun: { kind: "module", runtime: "bun" } } as const;
     const library = await (
         await Workspace.open(lamp, compilers, { resolver })
