@@ -92,6 +92,7 @@ export class FixtureSource {
                     dependencies,
                     links: {},
                     engine,
+                    mode: "release",
                     versions: given,
                 }),
             );
