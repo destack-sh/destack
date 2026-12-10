@@ -64,8 +64,6 @@ export interface ResolveOptions {
     readonly links?: readonly ScopeLink[];
     /** The approvals the decision assumes, none by default. */
     readonly assumed?: number;
-    /** The signal stopping the wait for live access replicas. */
-    readonly signal?: AbortSignal;
     /**
      * Read the scopes the caller sits inside, as reads of the resolution.
      *
@@ -110,12 +108,11 @@ export class Authorizer {
         this.server = options.server;
     }
 
-    /** Refuse a chain whose access replica stays stale for a lag, returning its replicas. */
+    /** Refuse a chain whose access replicas are stale at once, returning its replicas. */
     async requireLive(
         database: DatabaseConnection,
         chain: readonly string[],
         subject: Subject,
-        signal?: AbortSignal,
     ): Promise<readonly ReplicaRecord[]> {
         // pass the server at once, reading none
         if (this.#isServer(subject)) {
@@ -123,28 +120,24 @@ export class Authorizer {
         }
 
         // read the chain's access replicas, then require them live
-        const including = await new ReplicaSet(database).including(chain);
-        const replicas = including.filter(
-            (replica) => replica.subscription?.publication === CHAIN_PUBLICATION,
-        );
-        await this.#requireLive(database, chain, subject, replicas, signal);
+        const replicas = await this.#replicas(database, chain);
+        this.#requireLive(database, replicas, subject);
 
         return replicas;
     }
 
-    /** Refuse a chain whose replicas, read before, stay stale for a lag, except to its server. */
-    async #requireLive(
+    /** Wait a lag for a chain's stale access replicas until stopped, then refuse them. */
+    async waitLive(
         database: DatabaseConnection,
         chain: readonly string[],
         subject: Subject,
-        replicas: readonly ReplicaRecord[],
-        signal: AbortSignal | undefined,
+        signal?: AbortSignal,
     ): Promise<void> {
         // pass the server and a live chain at once
         const { lag } = this.schema;
         const set = new ReplicaSet(database);
-        const isLive = replicas.every((each) => set.isLive(each.name, each.scope, lag));
-        if (this.#isServer(subject) || isLive) {
+        const replicas = this.#isServer(subject) ? [] : await this.#replicas(database, chain);
+        if (replicas.every((each) => set.isLive(each.name, each.scope, lag))) {
             return;
         }
 
@@ -154,15 +147,47 @@ export class Authorizer {
         const stale = await this.scope(database).span(
             "destack.access.replica.wait",
             { "destack.access.scopes": [...chain] },
-            () => new ReplicaSet(database).waitLive(CHAIN_PUBLICATION, chain, lag, deadline),
+            () => set.waitLive(CHAIN_PUBLICATION, chain, lag, deadline),
         );
         signal?.throwIfAborted();
         if (stale !== undefined) {
-            throw AccessError.of(
-                "REPLICA_UNAVAILABLE",
-                `access replica '${stale.name}' of '${stale.scope}' is unavailable: its last page is older than ${lag} ms`,
-            );
+            throw Authorizer.#stale(stale, lag);
         }
+    }
+
+    /** Read the access replicas of a chain. */
+    async #replicas(
+        database: DatabaseConnection,
+        chain: readonly string[],
+    ): Promise<readonly ReplicaRecord[]> {
+        const including = await new ReplicaSet(database).including(chain);
+
+        return including.filter(
+            (replica) => replica.subscription?.publication === CHAIN_PUBLICATION,
+        );
+    }
+
+    /** Refuse the first stale replica of a chain, read before, except to its server. */
+    #requireLive(
+        database: DatabaseConnection,
+        replicas: readonly ReplicaRecord[],
+        subject: Subject,
+    ): void {
+        // find the first replica past the lag, refused to all but the server
+        const { lag } = this.schema;
+        const set = new ReplicaSet(database);
+        const stale = replicas.find((each) => !set.isLive(each.name, each.scope, lag));
+        if (!this.#isServer(subject) && stale !== undefined) {
+            throw Authorizer.#stale(stale, lag);
+        }
+    }
+
+    /** Describe a replica whose last page is older than the lag. */
+    static #stale(stale: ReplicaRecord, lag: number): Error {
+        return AccessError.of(
+            "REPLICA_UNAVAILABLE",
+            `access replica '${stale.name}' of '${stale.scope}' is unavailable: its last page is older than ${lag} ms`,
+        );
     }
 
     /** Read the first access replica of a chain whose last page is older than the lag. */
@@ -373,7 +398,7 @@ export class Authorizer {
         options: ResolveOptions = {},
     ): Promise<Access> {
         // start the commit watch, which cached accesses need
-        const { links, assumed = 0, signal, within } = options;
+        const { links, assumed = 0, within } = options;
         const { database } = snapshot;
         const { commits } = database.state;
         commits.listen();
@@ -388,15 +413,14 @@ export class Authorizer {
             return Access.resolve(snapshot, scope, inside, this, options);
         }
 
-        // bind a cached access, requiring the chain's access replicas live on the clock
+        // bind a cached access, requiring the chain's access replicas live on the clock at once
         const cache = this.cache(database);
         const key = this.#keyOf(scope, context, links, assumed, within !== undefined);
         const answer = await cache.get(key, snapshot, context.now);
         if ("access" in answer) {
             const cached = answer.access;
             SpanPath.add(counted, { [CACHE_HITS]: 1 });
-            const chain = cached.scopes.map((link) => link.id);
-            await this.#requireLive(database, chain, context.subject, cached.replicas, signal);
+            this.#requireLive(database, cached.replicas, context.subject);
 
             // keep the groups the resolution read the caller inside
             return cached.at({ ...context, groups: cached.context.groups });

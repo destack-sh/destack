@@ -173,7 +173,7 @@ export class Access {
         ]);
     }
 
-    /** Resolve a caller's access in a scope as a snapshot shows it, until stopped. */
+    /** Resolve a caller's access in a scope as a snapshot shows it. */
     static async resolve(
         snapshot: Snapshot,
         scope: string,
@@ -182,7 +182,7 @@ export class Access {
         options: ResolveOptions = {},
     ): Promise<Access> {
         // reject invalid request time before reading expiring records
-        const { links: known, assumed = 0, signal } = options;
+        const { links: known, assumed = 0 } = options;
         if (!Number.isFinite(context.now)) {
             throw AccessError.of("REQUEST_TIME_INVALID", "request time is invalid: must be finite");
         }
@@ -212,7 +212,7 @@ export class Access {
         // read the subject sets of the caller with their containing scopes, beside the chain's roles
         const [replicas, represented, chained] = await Promise.all([
             snapshot.position === undefined
-                ? authorizer.requireLive(snapshot.database, chain, context.subject, signal)
+                ? authorizer.requireLive(snapshot.database, chain, context.subject)
                 : [],
             Access.#represented(snapshot, context, scopes, authorizer).then((sets) =>
                 Access.expand(snapshot, sets, context, authorizer.schema, scopes),
@@ -232,7 +232,7 @@ export class Access {
                             scope,
                             AccessContext.of(Caller.of(approver), context.now),
                             authorizer,
-                            { links, ...(signal === undefined ? {} : { signal }) },
+                            { links },
                         ),
                 ),
             ),

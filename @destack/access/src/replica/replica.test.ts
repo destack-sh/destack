@@ -157,26 +157,32 @@ test("relay account access to apps", async () => {
             .map((row) => row.id);
     expect(await readable(carol)).toEqual(["a", "b", "c"]);
 
-    // revoke the binding in the account's database, and refuse deciding on a replica that stays stale for a lag
+    // revoke the binding in the account's database, and refuse deciding on the stale replica at once
     await owner((authorization) => Relationship.revoke(object, binding.id, authorization));
     const revoked = await global.database.log.position();
     await app.simulation.jump(app.simulation.clock.now() + notes.schema.lag);
-    const resolving = refusal(notes.resolve(app.database.snapshot(), "personal", carol));
-    await app.simulation.run(app.simulation.clock.now() + notes.schema.lag);
-    expect(await resolving).toEqual([
+    const stale = [
         "SERVICE_UNAVAILABLE",
         "REPLICA_UNAVAILABLE",
         "access replica 'chain:personal' of 'personal' is unavailable: its last page is older than 30000 ms",
-    ]);
+    ];
+    const refused = app.simulation.clock.now();
+    expect([
+        await refusal(notes.resolve(app.database.snapshot(), "personal", carol)),
+        app.simulation.clock.now() - refused,
+    ]).toEqual([stale, 0]);
+
+    // wait a lag for the stale replica, then refuse it
+    const waiting = refusal(notes.waitLive(app.database, chain, carol.subject));
+    await app.simulation.run(app.simulation.clock.now() + notes.schema.lag);
+    expect(await waiting).toEqual(stale);
 
     // stop a wait for the stale replica at once, before any time passes
     const stopping = new AbortController();
-    const stopped = notes
-        .resolve(app.database.snapshot(), "personal", carol, { signal: stopping.signal })
-        .then(
-            () => "resolved",
-            (error: unknown) => error,
-        );
+    const stopped = notes.waitLive(app.database, chain, carol.subject, stopping.signal).then(
+        () => "live",
+        (error: unknown) => error,
+    );
     const reason = new Error("stopped");
     const before = app.simulation.clock.now();
     stopping.abort(reason);
