@@ -9,7 +9,7 @@ import { testHost } from "@destack/test/host";
 import {
     checkConfiguration,
     configurePackage,
-    linkEngine,
+    linkPackages,
     settingsRoot,
     typescriptConfiguration,
     lintSettings,
@@ -158,8 +158,8 @@ test("refuse a hand-edited tsconfig.json", async () => {
     ]);
 });
 
-test("link the engine's packages into an app on the engine", async () => {
-    // write an engine of two packages, an app on it with a stale link, and a package off it
+test("link the engine's packages and linked devDependencies into an app on the engine", async () => {
+    // write an engine of two packages, an app on it with a stale link and a linked fixture, and a package off it
     await using simulation = world();
     const { files } = simulation.environment("test");
     const lamp = await files.makeTemporaryDirectory("lamp-");
@@ -174,7 +174,14 @@ test("link the engine's packages into an app on the engine", async () => {
     const app = await writePackage(
         files,
         ["bun"],
-        { name: "@example/app", engines: { destack: ">=2026.12.0" } },
+        {
+            name: "@example/app",
+            engines: { destack: ">=2026.12.0" },
+            devDependencies: {
+                "@example/fixture": "link:./tests/fixture",
+                "@example/kit": "^1.0.0",
+            },
+        },
         {},
     );
     const scoped = join(app, "node_modules", "@destack");
@@ -182,22 +189,31 @@ test("link the engine's packages into an app on the engine", async () => {
     await files.symlink(relative(scoped, bulb), join(scoped, "lamp"));
     const server = await writePackage(files, ["bun"], { name: "@example/server" }, {});
 
-    // link both into the app, relinking the stale one, and none into the package off the engine
-    await linkEngine(app, engine);
-    await linkEngine(server, engine);
+    // link both and the fixture into the app, relinking the stale one, leaving the registry one to its installer
+    await linkPackages(app, engine);
+    await linkPackages(server, engine);
+    const examples = join(app, "node_modules", "@example");
     expect({
         lamp: await files.readLink(join(scoped, "lamp")),
         bulb: await files.readLink(join(scoped, "bulb")),
+        fixture: await files.readLink(join(examples, "fixture")),
+        kit: await files.exists(join(examples, "kit")),
         server: await files.exists(join(server, "node_modules")),
-    }).toEqual({ lamp: relative(scoped, lamp), bulb: relative(scoped, bulb), server: false });
+    }).toEqual({
+        lamp: relative(scoped, lamp),
+        bulb: relative(scoped, bulb),
+        fixture: relative(examples, join(app, "tests", "fixture")),
+        kit: false,
+        server: false,
+    });
 
     // refuse a package installed in place of an engine package
     await files.remove(join(scoped, "bulb"));
     await files.mkdir(join(scoped, "bulb"));
-    expect(await refusal(linkEngine(app, engine))).toEqual([
+    expect(await refusal(linkPackages(app, engine))).toEqual([
         "BAD_REQUEST",
         "CONFIGURATION_INVALID",
-        `'${join(scoped, "bulb")}' is invalid: replaces engine package '@destack/bulb'`,
+        `'${join(scoped, "bulb")}' is invalid: replaces linked package '@destack/bulb'`,
     ]);
 });
 

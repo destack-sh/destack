@@ -3,7 +3,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { type Environment, FileSystemError } from "@destack/environment";
 import { BunFileSystem } from "@destack/environment/bun";
 import { checkPackage, fixPackage } from "../check/check.ts";
-import { configurePackage, linkEngine } from "../check/configuration.ts";
+import { configurePackage, linkPackages } from "../check/configuration.ts";
 import { formatPackage } from "../check/format.ts";
 import { type Manifest, readManifest } from "../check/manifest.ts";
 import { runBun, runTool, type ToolResult } from "../check/tool.ts";
@@ -399,9 +399,9 @@ export class Project {
         return await child.exited;
     }
 
-    /** Link the engine's packages into an app on the engine. */
+    /** Link the engine's packages and the `link:` devDependencies into an app on the engine. */
     async link(): Promise<void> {
-        await linkEngine(this.directory, await this.toolchain.engine(this.environment.files));
+        await linkPackages(this.directory, await this.toolchain.engine(this.environment.files));
     }
 
     /** Write the settings the toolchain generates for the package. */

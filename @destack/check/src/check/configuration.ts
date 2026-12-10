@@ -37,6 +37,9 @@ const TYPE_AWARE_RULES = [
     "typescript/no-unnecessary-type-assertion",
 ] as const;
 
+/** The dependency specifier protocol linking a package from a path, as Bun and Yarn read it. */
+const LINK_PROTOCOL = "link:";
+
 /** A bunfig.toml preload list, its quoted modules captured. */
 const PRELOAD = /^\s*preload\s*=\s*\[([^\]]*)\]/gmu;
 
@@ -472,7 +475,7 @@ export async function configurePackage(
     // write the compiler settings of a Destack package or workspace root, with the engine
     const engine = await toolchain.engine(files);
     if (await files.exists(resolve(directory, "destack.json"))) {
-        await linkEngine(directory, engine);
+        await linkPackages(directory, engine);
         await writeJson(
             resolve(directory, "tsconfig.json"),
             await typescriptConfiguration(directory, engine),
@@ -525,8 +528,8 @@ async function writeJson(
     await files.writeTextFile(path, formatted);
 }
 
-/** Link the engine's packages into the node_modules of an app on the engine. */
-export async function linkEngine(directory: string, engine: Resolver): Promise<void> {
+/** Link the engine's packages and the `link:` devDependencies into an app on the engine. */
+export async function linkPackages(directory: string, engine: Resolver): Promise<void> {
     // skip a package off the engine
     const { files } = engine;
     const manifest = await readManifest(directory, files);
@@ -534,26 +537,35 @@ export async function linkEngine(directory: string, engine: Resolver): Promise<v
         return;
     }
 
-    // link each engine package, replacing a link to anything else
-    for (const [name, target] of engine.packages) {
+    // take the engine's packages and the devDependencies the app links from its own directory
+    const linked = Object.entries(manifest.devDependencies ?? {})
+        .filter(([, specifier]) => specifier.startsWith(LINK_PROTOCOL))
+        .map(
+            ([name, specifier]) =>
+                [name, resolve(directory, specifier.slice(LINK_PROTOCOL.length))] as const,
+        );
+    const packages = [...engine.packages, ...linked];
+
+    // link each package, replacing a link to anything else
+    for (const [name, target] of packages) {
         const path = resolve(directory, "node_modules", name);
-        const linked = relative(dirname(path), target);
+        const link = relative(dirname(path), target);
         const status = await files.lstat(path).catch(FileSystemError.absent);
         // link an absent package
         if (status === undefined) {
             await files.mkdir(dirname(path), { recursive: true });
-            await files.symlink(linked, path);
+            await files.symlink(link, path);
         }
         // relink a link to another directory
-        else if (status.kind === "symlink" && (await files.readLink(path)) !== linked) {
+        else if (status.kind === "symlink" && (await files.readLink(path)) !== link) {
             await files.remove(path);
-            await files.symlink(linked, path);
+            await files.symlink(link, path);
         }
         // refuse a package installed in its place
         else if (status.kind !== "symlink") {
             throw CheckError.of(
                 "CONFIGURATION_INVALID",
-                `'${path}' is invalid: replaces engine package '${name}'`,
+                `'${path}' is invalid: replaces linked package '${name}'`,
             );
         }
     }
@@ -577,7 +589,7 @@ export async function checkConfiguration(
                 if (!(await files.exists(resolve(directory, "destack.json")))) {
                     return undefined;
                 }
-                await linkEngine(directory, engine);
+                await linkPackages(directory, engine);
 
                 return await typescriptConfiguration(directory, engine);
             },
