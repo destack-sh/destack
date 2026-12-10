@@ -2,10 +2,10 @@ import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import {
     createContext,
-    isServer,
     type JSX,
     Match,
     omit,
+    onBrowser,
     Outlet,
     useContext,
     useLink,
@@ -183,18 +183,16 @@ export function FrameTitle(properties: HeaderElementProperties): JSX.Element {
 export function FrameMain(): JSX.Element {
     const { view, part } = useFrame();
 
-    // show no screen as the server's sidebar
-    if (part === "navigation" && isServer) {
-        return <></>;
-    }
-    // follow the shell's tab of the view as the browser's sidebar, showing no screen
-    else if (part === "navigation") {
-        const shell = present(useShell(), "the shell of a frame's navigation");
-        const [location, navigate] = useLocation(view);
-        shell.follow(
-            () => FrameLocation.of(location()),
-            (at) => navigate.path(at.path, at.objects, { history: "replace" }),
-        );
+    // show no screen as the sidebar, following the shell's tab of the view in the browser
+    if (part === "navigation") {
+        onBrowser(() => {
+            const shell = present(useShell(), "the shell of a frame's navigation");
+            const [location, navigate] = useLocation(view);
+            shell.follow(
+                () => FrameLocation.of(location()),
+                (at) => navigate.path(at.path, at.objects, { history: "replace" }),
+            );
+        });
 
         return <></>;
     }
