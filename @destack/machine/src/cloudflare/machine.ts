@@ -339,7 +339,7 @@ export class CloudflareMachine {
         // store the replicas in the object's own storage, in the isolate's environment
         const host = new DurableObjectDatabaseHost(storage, this.environment);
         const database = host.connect(CloudflareMachine.database);
-        await database.migrate(CloudflareMachine.database.tables);
+        await database.migrate(CloudflareMachine.database.tables, { scope: this.id });
 
         // follow them as the machine through the universe's account package
         const publisher = this.publisher();

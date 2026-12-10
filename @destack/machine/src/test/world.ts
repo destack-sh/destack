@@ -296,6 +296,7 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
                 stack.defer(cleanup);
             };
             const storage = await TestDatabase.open(Universe.database, {
+                scope: Scope.universe.id,
                 simulation,
                 mount: UNIVERSE_DATABASE_MOUNT,
                 environment: simulation.environment(FILES_NODE),
@@ -806,6 +807,7 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
             environment,
         });
+        await DeviceReplica.migrate(database, this.owner.home, objects);
         const client = await DeviceReplica.open({
             environment,
             database,

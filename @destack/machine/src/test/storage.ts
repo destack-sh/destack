@@ -98,6 +98,7 @@ export class TestSpaceStorage implements SpaceStorage {
             environment,
         });
         const sockets = await SocketRegistry.open({
+            scope: space,
             objects,
             environment,
             tracker: database.tracker,

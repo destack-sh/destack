@@ -380,14 +380,15 @@ export class SpaceTransfer {
               };
     }
 
-    /** Create the tables a main database applied elsewhere, and return them. */
+    /** Create the tables a space's main database applied elsewhere, and return them. */
     static async migrate(
         database: DatabaseConnection,
+        space: Identifier<"space">,
         id: ResourceId,
         states: readonly DatabaseState[],
     ): Promise<Table[]> {
         const tables = SpaceTransfer.tables(database, states);
-        await database.migrate(tables, { manager: id });
+        await database.migrate(tables, { scope: space, manager: id });
 
         return tables;
     }
@@ -1194,7 +1195,7 @@ export class SpaceTransfer {
             const main = await source.main(move.spaceId);
             const states = main?.states ?? [];
             if (main !== null) {
-                await SpaceTransfer.migrate(database, main.id, states);
+                await SpaceTransfer.migrate(database, move.spaceId, main.id, states);
             }
             const moved = await SpaceTransfer.of(store, moving, options.machine, states);
 

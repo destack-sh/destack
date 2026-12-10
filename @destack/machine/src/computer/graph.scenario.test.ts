@@ -137,6 +137,7 @@ test("serve a build's graph", async () => {
         dialect: "sqlite",
     });
     onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, buildId, { module, declaration });
     const client = await DeviceReplica.open({
         environment: browser,
         database: local.database,

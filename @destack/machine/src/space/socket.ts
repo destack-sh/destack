@@ -48,6 +48,8 @@ export class SocketRegistry implements AsyncDisposable {
 
     /** Store the sockets and the spaces' other ephemeral objects in a migrated memory database. */
     static async open(options: {
+        /** The scope of the memory's rows: its host's identity. */
+        readonly scope: string;
         /** The ephemeral object types the spaces serve with the sockets, such as presence. */
         readonly objects: readonly ObjectType[];
         /** The tracker of the machine's live instances. */
@@ -60,6 +62,7 @@ export class SocketRegistry implements AsyncDisposable {
         readonly environment: Environment;
     }): Promise<SocketRegistry> {
         const storage = await EphemeralStorage.open(
+            options.scope,
             [...Object.values(installationPackage.objects), ...options.objects],
             options.tracker,
             (tables) => options.memory(tables),

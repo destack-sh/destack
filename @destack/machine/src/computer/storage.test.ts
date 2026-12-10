@@ -34,6 +34,7 @@ test("keep a space's own database, listing it and reopening it at its log until 
     const directory = await environment.files.makeTemporaryDirectory("storage-");
     const keyring = await LocalKeyring.open(new MemoryKeychain(), "keys/storage", environment);
     await using storage = await LocalSpaceStorage.open({
+        machine: Identifier.create("machine", environment),
         directory,
         endpoint: "http://127.0.0.1:1",
         keyring,

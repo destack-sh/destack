@@ -227,10 +227,10 @@ export class ComputerDevice<
                 }
             });
 
-        // migrate the local objects' tables beside the device store's own
-        const database = await ComputerDevice.#database(options.home, options.environment);
+        // migrate the local objects' tables beside the device store's own, in the device's scope
+        const { subject, database } = await ComputerDevice.#file(options.home, options.environment);
         try {
-            await DeviceReplica.migrate(database, objects, ComputerDevice.#stored());
+            await DeviceReplica.migrate(database, subject.id, objects, ComputerDevice.#stored());
         } finally {
             await database.close();
         }
@@ -398,7 +398,6 @@ export class ComputerDevice<
             scope: subject.id,
             caller: subject,
             device: subject,
-            isMigrated: true,
             remote: ObjectRemote.local(() =>
                 MachineError.of(
                     "METHOD_UNSUPPORTED",
@@ -738,12 +737,15 @@ export class ComputerDevice<
         stack.defer(() => database.close());
 
         // follow them as their owner until the stack closes: the device's own as the device, else as the machine in its partition
+        const scope = isLocal ? this.id : machineId;
+        await DeviceReplica.migrate(database, scope, objects);
+
         return DeviceReplica.start(
             {
                 environment: this.environment,
                 database,
                 objects,
-                scope: isLocal ? this.id : machineId,
+                scope,
                 caller: isLocal
                     ? principal.device.reference(Scope.universe.id, this.id)
                     : principal.machine.reference(Scope.universe.id, machineId),
@@ -778,11 +780,12 @@ export class ComputerDevice<
         stack: AsyncDisposableStack,
         consent: SessionConsent = {},
     ): Promise<DeviceReplica<Objects>> {
-        // store the objects in memory, closed after the client
+        // store the objects in memory in the device's scope, closed after the client
         const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
             environment: this.environment,
         });
         stack.defer(() => database.close());
+        await DeviceReplica.migrate(database, this.id, objects);
 
         return this.replicate(session, location, objects, database, stack, consent);
     }

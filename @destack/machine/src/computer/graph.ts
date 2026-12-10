@@ -171,7 +171,7 @@ async function write(
         environment,
     });
     try {
-        await database.migrate(BuildGraph.tables);
+        await database.migrate(BuildGraph.tables, { scope: index.manifest });
         await database.transaction((transaction) =>
             BuildGraph.write(transaction, rows, SQLITE_PARAMETERS),
         );
