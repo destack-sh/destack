@@ -330,6 +330,7 @@ export class Universe implements AsyncDisposable {
         // follow those rows from the platform's home
         const shapes = [
             Shape.per(account, {
+                parameters: async () => undefined,
                 shape: async (row) =>
                     row.handle === handle
                         ? Entitlement.shape("every", Account.home(row.id))
