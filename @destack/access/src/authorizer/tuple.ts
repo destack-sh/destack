@@ -96,10 +96,13 @@ export class Reader {
     readonly #snapshot: Snapshot;
     /** The chain of each scope read or known so far, nearest first, by scope. */
     readonly #chains: Map<string, Promise<readonly ObjectReference[]>>;
-    /** The relationships of each object read so far, by object key. */
-    readonly #read: Map<string, Promise<SelectRecord<typeof accessRelationship>[]>>;
-    /** The proper ancestors of each node read so far, by tree, scope and node. */
-    readonly #ancestry: Map<string, Promise<string[]>>;
+    /** The read holding each object's relationships, by object key. */
+    readonly #read: Map<
+        string,
+        Promise<ReadonlyMap<string, SelectRecord<typeof accessRelationship>[]>>
+    >;
+    /** The walk holding each node's proper ancestors, by tree, scope and node. */
+    readonly #ancestry: Map<string, Promise<ReadonlyMap<string, string[]>>>;
     /** The rows read so far, absent where none exists, by type, scope and identifier. */
     readonly #loaded: Map<string, Promise<Row | undefined>>;
 
@@ -107,8 +110,11 @@ export class Reader {
     constructor(authorizer: Authorizer, snapshot: Snapshot, scopes: readonly ObjectReference[]) {
         // start with empty state
         this.#chains = new Map<string, Promise<readonly ObjectReference[]>>();
-        this.#read = new Map<string, Promise<SelectRecord<typeof accessRelationship>[]>>();
-        this.#ancestry = new Map<string, Promise<string[]>>();
+        this.#read = new Map<
+            string,
+            Promise<ReadonlyMap<string, SelectRecord<typeof accessRelationship>[]>>
+        >();
+        this.#ancestry = new Map<string, Promise<ReadonlyMap<string, string[]>>>();
         this.#loaded = new Map<string, Promise<Row | undefined>>();
 
         // take the authorizer, the snapshot and the scope chain
@@ -136,7 +142,8 @@ export class Reader {
             Reader.#rowKey(mapping, object.scope, mapping.id, object.id),
             Promise.resolve(row),
         );
-        this.#read.set(ObjectReference.key(object), Promise.resolve([...relationships]));
+        const key = ObjectReference.key(object);
+        this.#read.set(key, Promise.resolve(new Map([[key, [...relationships]]])));
     }
 
     /** Read one object as a row of its type, absent where none exists. */
@@ -232,7 +239,7 @@ export class Reader {
         return Tree.some([bound, ...sets]);
     }
 
-    /** Read the relationships of rows, tree ancestors and scope chains, one query per chunk. */
+    /** Read the relationships of rows, ancestors, scope chains and referenced objects in bulk. */
     async #prefetch(mapping: TableMapping, rows: readonly Row[]): Promise<void> {
         // read the ancestry of each scope's rows in every tree of their type
         const definition = mapping.policy.definition;
@@ -249,18 +256,29 @@ export class Reader {
             const ids = within.map((row) => TableMapping.text(row, mapping.id));
             const ancestors = new Set<string>();
             for (const relation of TableMapping.selfRelations(mapping)) {
-                const byDescendant = new Map<string, string[]>(ids.map((id) => [id, []]));
-                for (const chunk of Reader.#chunks(ids)) {
-                    for (const entry of await this.#walkUp(mapping, relation, scope, chunk)) {
-                        found(byDescendant, entry.descendant).push(entry.ancestor);
-                        ancestors.add(entry.ancestor);
+                // walk up the rows of unread ancestry, noting the walk before it ends for callers at once
+                const key = (id: string) => Reader.#ancestryKey(relation, scope, id);
+                const unread = ids.filter((id) => !this.#ancestry.has(key(id)));
+                const walked = (async () => {
+                    const byDescendant = new Map<string, string[]>(unread.map((id) => [id, []]));
+                    for (const chunk of Reader.#chunks(unread)) {
+                        for (const entry of await this.#walkUp(mapping, relation, scope, chunk)) {
+                            found(byDescendant, entry.descendant).push(entry.ancestor);
+                        }
                     }
+
+                    return byDescendant;
+                })();
+                for (const id of unread) {
+                    this.#ancestry.set(key(id), walked);
                 }
-                for (const [id, above] of byDescendant) {
-                    this.#ancestry.set(
-                        Reader.#ancestryKey(relation, scope, id),
-                        Promise.resolve(above),
-                    );
+
+                // take each row's ancestors, read now or before
+                const known = await Promise.all(
+                    ids.map(async (id) => found(await found(this.#ancestry, key(id)), id)),
+                );
+                for (const id of known.flat()) {
+                    ancestors.add(id);
                 }
             }
             related.push(
@@ -273,16 +291,50 @@ export class Reader {
         const objects = [
             ...new Map(related.map((object) => [ObjectReference.key(object), object])).values(),
         ].filter((object) => !this.#read.has(ObjectReference.key(object)));
-        const byObject = new Map<string, SelectRecord<typeof accessRelationship>[]>(
-            objects.map((object) => [ObjectReference.key(object), []]),
-        );
-        for (const chunk of Reader.#chunks(objects)) {
-            for (const entry of await Relationship.readByObject(this.#snapshot, chunk)) {
-                found(byObject, ObjectReference.key(entry.object)).push(entry);
+        const read = (async () => {
+            const byObject = new Map<string, SelectRecord<typeof accessRelationship>[]>(
+                objects.map((object) => [ObjectReference.key(object), []]),
+            );
+            for (const chunk of Reader.#chunks(objects)) {
+                for (const entry of await Relationship.readByObject(this.#snapshot, chunk)) {
+                    found(byObject, ObjectReference.key(entry.object)).push(entry);
+                }
+            }
+
+            return byObject;
+        })();
+
+        // note the read before it ends, so callers at once share it
+        for (const object of objects) {
+            this.#read.set(ObjectReference.key(object), read);
+        }
+        await read;
+
+        // read the unread objects the rows reference, and their grants, in bulk for each type and scope
+        const referenced = new Map<TableMapping, Map<string, Set<string>>>();
+        for (const columns of Object.values(mapping.references ?? {})) {
+            for (const row of rows) {
+                // take another mapped type's object, unread so far
+                const type = {
+                    packageId: TableMapping.packageId(row, columns.packageId),
+                    type: TableMapping.text(row, columns.type),
+                };
+                const target = this.#authorizer.schema.mapping(type);
+                const scope = TableMapping.text(row, columns.scope);
+                const id = TableMapping.text(row, columns.id);
+                const isRead = (mapped: TableMapping) =>
+                    this.#loaded.has(Reader.#rowKey(mapped, scope, mapped.id, id));
+                if (target !== undefined && target.policy !== mapping.policy && !isRead(target)) {
+                    const scopes = referenced.get(target) ?? new Map<string, Set<string>>();
+                    scopes.set(scope, (scopes.get(scope) ?? new Set<string>()).add(id));
+                    referenced.set(target, scopes);
+                }
             }
         }
-        for (const [key, entries] of byObject) {
-            this.#read.set(key, Promise.resolve(entries));
+        for (const [target, scopes] of referenced) {
+            for (const [scope, ids] of scopes) {
+                await this.#prefetch(target, await this.#rows(target, scope, [...ids]));
+            }
         }
     }
 
@@ -1075,14 +1127,16 @@ export class Reader {
         const key = ObjectReference.key(object);
         const known = this.#read.get(key);
         if (known) {
-            return known;
+            return known.then((byObject) => found(byObject, key));
         }
 
         // read them all and leave their conditions to each caller
-        const read = Relationship.readByObject(this.#snapshot, [object]);
+        const read = Relationship.readByObject(this.#snapshot, [object]).then(
+            (entries) => new Map([[key, entries]]),
+        );
         this.#read.set(key, read);
 
-        return read;
+        return read.then((byObject) => found(byObject, key));
     }
 
     /** Read rows of a mapped type in a scope by a column's values, in the values' order. */
@@ -1139,21 +1193,17 @@ export class Reader {
         scope: string,
         ids: readonly string[],
     ): Promise<{ readonly descendant: string; readonly ancestor: string }[]> {
-        // key the rows by their scope and identity, the identity alone for a global type
-        const { column } = TableMapping.field(mapping, relation);
-        const keys = mapping.scope === undefined ? [mapping.id] : [mapping.scope, mapping.id];
-        const tuple = (id: string) => (mapping.scope === undefined ? [id] : [scope, id]);
-
         // step every walk to the parent its row names, ending at a root or a cycle
+        const { column } = TableMapping.field(mapping, relation);
         const entries: { descendant: string; ancestor: string }[] = [];
         const seen = new Map(ids.map((id) => [id, new Set([id])]));
         let frontier = ids.map((id) => ({ descendant: id, at: id }));
         while (frontier.length > 0) {
             // read the frontier's rows and take the parents not seen on their walk
-            const rows = await this.#snapshot.select(
-                mapping.table,
-                keys,
-                frontier.map(({ at }) => tuple(at)),
+            const rows = await this.#rows(
+                mapping,
+                scope,
+                frontier.map(({ at }) => at),
             );
             const parents = new Map(
                 rows.map((row) => [TableMapping.text(row, mapping.id), row[column]]),
@@ -1178,26 +1228,24 @@ export class Reader {
     /** Read the identifiers of a row's proper ancestors through a tree. */
     async #ancestors(mapping: TableMapping, relation: string, row: Row): Promise<string[]> {
         // reuse the ancestry read before
-        const key = Reader.#ancestryKey(
-            relation,
-            TableMapping.scope(mapping, row),
-            TableMapping.text(row, mapping.id),
-        );
+        const id = TableMapping.text(row, mapping.id);
+        const key = Reader.#ancestryKey(relation, TableMapping.scope(mapping, row), id);
         const known = this.#ancestry.get(key);
         if (known) {
-            return known;
+            return found(await known, id);
         }
 
         // read the node's proper ancestors
-        const read = (async () =>
-            (
-                await this.#walkUp(mapping, relation, TableMapping.scope(mapping, row), [
-                    TableMapping.text(row, mapping.id),
-                ])
-            ).map((entry) => entry.ancestor))();
+        const read = (async () => {
+            const walked = await this.#walkUp(mapping, relation, TableMapping.scope(mapping, row), [
+                id,
+            ]);
+
+            return new Map([[id, walked.map((entry) => entry.ancestor)]]);
+        })();
         this.#ancestry.set(key, read);
 
-        return read;
+        return found(await read, id);
     }
 
     /** Reference a mapped row's object. */
