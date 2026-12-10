@@ -11,7 +11,7 @@ import { BuildError } from "../error/index.ts";
 const COMPILER_ENTRY = new URL("../main.ts", import.meta.url);
 
 /** The key of the compiler's output: a raise makes every compiled build and local store stale. */
-export const COMPILER_CACHE_KEY = 36;
+export const COMPILER_CACHE_KEY = 37;
 
 /** The key of the npm conversion's output: a raise makes every converted release stale. */
 export const CONVERSION_CACHE_KEY = 13;
@@ -58,8 +58,8 @@ export class CompilerFingerprint {
     #digest: Promise<Digest> | undefined;
     /** The digest of the npm conversion, read once. */
     #conversion: Promise<Digest> | undefined;
-    /** The npm releases the compiler's entry loads, read once for both digests. */
-    #releases: Promise<string[]> | undefined;
+    /** The npm releases and source digest of the modules the compiler's entry loads, read once. */
+    #modules: Promise<CompilerModules> | undefined;
 
     /** Read the compiler through an environment. */
     private constructor(environment: Environment<"files" | "process" | "host">) {
@@ -108,8 +108,8 @@ export class CompilerFingerprint {
         }
 
         // identify Bun, the compiler's version and the releases the conversion runs
-        const compiler = await this.#compilerReleases();
-        const conversion = compiler.filter((release) =>
+        const { releases } = await this.#compilerModules();
+        const conversion = releases.filter((release) =>
             CONVERSION_RELEASES.has(release.slice(0, release.lastIndexOf("@"))),
         );
 
@@ -142,35 +142,39 @@ export class CompilerFingerprint {
             );
         }
 
-        // identify the compiler's version, Bun, its npm releases and its source version
-        const compiler = await this.#compilerReleases();
+        // identify the compiler's version, Bun, its npm releases and its source modules
+        const { releases, source } = await this.#compilerModules();
 
         return await Digest.json(
             {
                 version: COMPILER_CACHE_KEY,
                 bun: runtime.revision,
-                releases: await Digest.json(compiler, this.environment.crypto),
-                source: import.meta.destack.package.version,
+                releases: await Digest.json(releases, this.environment.crypto),
+                source,
             },
             this.environment.crypto,
         );
     }
 
-    /** Read the npm releases the compiler's entry loads, once. */
-    #compilerReleases(): Promise<string[]> {
-        this.#releases ??= CompilerFingerprint.releases(
+    /** Read the modules the compiler's entry loads, once. */
+    #compilerModules(): Promise<CompilerModules> {
+        this.#modules ??= CompilerFingerprint.modules(
             fileURLToPath(COMPILER_ENTRY),
             this.environment,
         );
 
-        return this.#releases;
+        return this.#modules;
     }
 
-    /** Read the npm releases an entry loads, as `name@version`, sorted, following its imports. */
-    static async releases(entry: string, environment: Environment<"files">): Promise<string[]> {
+    /** Read the modules an entry loads, following its imports: npm releases and a source digest. */
+    static async modules(
+        entry: string,
+        environment: Environment<"files">,
+    ): Promise<CompilerModules> {
         // follow each source's imports once, keeping a module under node_modules as its release
-        const { files } = environment;
+        const { files, crypto } = environment;
         const releases = new Set<string>();
+        const sources: Digest[] = [];
         const visited = new Set<string>();
         const pending = [entry];
         for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
@@ -185,14 +189,18 @@ export class CompilerFingerprint {
             if (owner?.version !== undefined) {
                 releases.add(`${owner.name}@${owner.version}`);
             }
-            // follow a source's imports
+            // digest a source and follow its imports
             else {
                 const text = await files.readTextFile(file);
+                sources.push(await Digest.of(text, crypto));
                 pending.push(...CompilerFingerprint.#imports(text, file));
             }
         }
 
-        return [...releases].toSorted();
+        // digest the sources in a stable order, independent of the checkout's location
+        const source = await Digest.json(sources.toSorted(), crypto);
+
+        return { releases: [...releases].toSorted(), source };
     }
 
     /** Resolve the imports Bun loads of a module to files, leaving runtime modules out. */
@@ -252,4 +260,12 @@ export class CompilerFingerprint {
             `module '${file}' is invalid: undeclared by any package`,
         );
     }
+}
+
+/** The modules a compiler entry loads: its npm releases and its source digest. */
+export interface CompilerModules {
+    /** The npm releases the entry loads, as `name@version`, sorted. */
+    readonly releases: readonly string[];
+    /** The digest of the source modules the entry loads, sorted by their digests. */
+    readonly source: Digest;
 }

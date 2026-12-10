@@ -71,7 +71,7 @@ async function writeFiles(
     }
 }
 
-test("list loaded npm releases", async () => {
+test("read loaded npm releases and sources", async () => {
     // write an application importing a module and a linked workspace library, which imports an npm release
     const simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -102,7 +102,7 @@ test("list loaded npm releases", async () => {
     );
     await files.mkdir(join(root, "app", "node_modules"));
     await files.symlink(join(root, "lib"), join(root, "app", "node_modules", "lib"));
-    const read = () => CompilerFingerprint.releases(join(root, "app", "entry.ts"), environment);
+    const read = () => CompilerFingerprint.modules(join(root, "app", "entry.ts"), environment);
     const initial = await read();
 
     // edit a loaded source, then the npm release's version
@@ -121,14 +121,14 @@ test("list loaded npm releases", async () => {
     );
     const released = await read();
 
-    // list the release the sources reach, the same after a source edit, another after its version moves
+    // list the release the sources reach, another after its version moves, and digest the sources apart after an edit
     expect({
-        initial,
-        edited,
-        released,
+        releases: [initial.releases, edited.releases, released.releases],
+        isSourceEdited: edited.source !== initial.source,
+        isSourceKept: released.source === edited.source,
     }).toEqual({
-        initial: ["dep@1.0.0"],
-        edited: ["dep@1.0.0"],
-        released: ["dep@1.0.1"],
+        releases: [["dep@1.0.0"], ["dep@1.0.0"], ["dep@1.0.1"]],
+        isSourceEdited: true,
+        isSourceKept: true,
     });
 });
