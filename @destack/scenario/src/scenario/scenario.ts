@@ -754,8 +754,6 @@ function requireChecks(
 export const ScenarioDescription = schema.object({
     /** One sentence saying what the scenario shows. */
     description: Message,
-    /** The scenario whose steps it continues, by declaration moniker, absent for none. */
-    from: graph.Moniker.exactOptional(),
     /** The interaction of the steps and observations, by symbol moniker, else its start's. */
     interaction: graph.Moniker.exactOptional(),
     /** Where a host puts the declaration. */
