@@ -257,6 +257,8 @@ export const installation = defineObject(
             savedAt: field.time().optional(),
             /** The targets it selects for its package's declarations. */
             bindings: field.json(InstallationBindings).default({}).guard({ read: "update" }),
+            /** The declarations document it applied last, by declaring package. */
+            applied: field.json(schema.record(PackageId, schema.jsonObject())).default({}),
             /** The space-local address. */
             name: field.string(InstallationName),
             /** Whether the installation should serve requests. */
