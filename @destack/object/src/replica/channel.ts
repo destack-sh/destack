@@ -1506,8 +1506,17 @@ export class ObjectChannel implements ObjectRemote {
                         const parent = Telemetry.extract(new Headers(envelope.trace), telemetry);
                         const received = telemetry.context.with(parent, () =>
                             scope.span("destack.channel.receive", {}, (span) => {
-                                // read the frame's kind and items, then take it
-                                const frame = Frame.parse(envelope.frame);
+                                // read the frame, refusing one the format does not describe by its issues
+                                const parsed = Frame.safeParse(envelope.frame);
+                                if (!parsed.success) {
+                                    const issues = parsed.error.issues
+                                        .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+                                        .join("; ");
+                                    throw new TypeError(`channel frame is invalid: '${issues}'`);
+                                }
+
+                                // read its kind and items, then take it
+                                const frame = parsed.data;
                                 span.setAttribute(FRAME_ATTRIBUTE, frame.kind);
                                 if (
                                     frame.kind === "value" ||

@@ -292,6 +292,31 @@ test("refuse a node of another format", async () => {
     ]);
 });
 
+test("report a frame its format does not describe by its issues", async () => {
+    // tell the party a node serves the channel with a frame of the current format missing a field
+    const { environment } = await openParty();
+    const node = broadcastChannel("destack:notes", environment);
+    onTestFinished(() => node.close());
+    const errors: unknown[] = [];
+    const report = globalThis.reportError;
+    globalThis.reportError = (error: unknown) => errors.push(error);
+    onTestFinished(() => {
+        globalThis.reportError = report;
+    });
+    node.notify({
+        format: CHANNEL_FORMAT.tag,
+        to: "parties",
+        trace: {},
+        frame: { kind: "serving", connection: "online", refusals: [] },
+    });
+
+    // report the frame by the field it lacks
+    await expect.poll(() => errors.length).toBe(1);
+    expect(errors.map((error) => (error instanceof Error ? error.message : error))).toEqual([
+        "channel frame is invalid: 'waiting: Invalid input: expected number, received undefined'",
+    ]);
+});
+
 test("share follows between readers", async () => {
     // follow the space's notebooks twice through one party, then close the first reader
     const { simulation, party, query } = await openParty();
