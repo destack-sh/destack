@@ -133,6 +133,8 @@ export interface ObjectRemote extends sync.Publisher {
         signer?: Signer,
     ) => Promise<void>;
 
+    /** Open the sockets anew at their next calls, as the caller's session is now. */
+    readonly reconnect: () => Promise<void>;
     /** Describe the store: the packages it serves, with their builds. */
     readonly describe: (signal?: AbortSignal) => Promise<StoreDescription>;
     /** Read a build's declarations of a kind. */
@@ -167,6 +169,7 @@ export const ObjectRemote = {
             apply: refuse,
             call: refuse,
             broadcast: refuse,
+            reconnect: async () => {},
             describe: refuse,
             declarations: refuse,
             types: refuse,
@@ -192,6 +195,7 @@ export const ObjectRemote = {
             apply: never,
             call: never,
             broadcast: never,
+            reconnect: never,
             describe: never,
             declarations: never,
             types: never,

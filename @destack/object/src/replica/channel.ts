@@ -96,6 +96,7 @@ const Send = schema.discriminatedUnion("verb", [
         scope: schema.string(),
         types: schema.array(sync.ObjectTypeReference),
     }),
+    schema.object({ verb: schema.literal("reconnect") }),
     schema.object({ verb: schema.literal("describe") }),
     schema.object({
         verb: schema.literal("declarations"),
@@ -530,6 +531,11 @@ export class ObjectChannel implements ObjectRemote {
     /** Answer a reading call at the node. */
     call(scope: string, call: sync.Call): Promise<JsonValue> {
         return this.#send({ verb: "call", scope, call });
+    }
+
+    /** Open the node's sockets anew at their next calls, as the caller's session is now. */
+    async reconnect(): Promise<void> {
+        await this.#send({ verb: "reconnect" });
     }
 
     /** Describe the store the node reaches: its packages with their builds. */
@@ -1747,6 +1753,7 @@ export class ObjectChannel implements ObjectRemote {
                     | "apply"
                     | "call"
                     | "broadcast"
+                    | "reconnect"
                     | "describe"
                     | "declarations"
                     | "types";
@@ -1773,6 +1780,12 @@ export class ObjectChannel implements ObjectRemote {
         // answer a reading call
         else if (send.verb === "call") {
             return remote.call(send.scope, send.call);
+        }
+        // open the sockets anew
+        else if (send.verb === "reconnect") {
+            await remote.reconnect();
+
+            return null;
         }
         // describe the store
         else if (send.verb === "describe") {

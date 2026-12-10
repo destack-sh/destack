@@ -455,6 +455,11 @@ export class ObjectConnection implements ObjectRemote {
         return connected;
     }
 
+    /** Open the sockets anew at their next calls, as the caller's session is now. */
+    async reconnect(): Promise<void> {
+        this.close();
+    }
+
     /** Close the sockets and the homes' and signers' connections, failing their calls as lost. */
     close(): void {
         this.#shared.close();

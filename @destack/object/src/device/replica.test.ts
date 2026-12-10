@@ -475,6 +475,52 @@ test("ready space tabs after chains", async () => {
     await tab.$close();
 });
 
+test("reconnect the device's remote from a tab", async () => {
+    // open a device whose remote counts its reconnects
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { notebook, note, draft };
+    const caller = principal.user.reference("universe", alice);
+    const browser = principal.device.reference("universe", Identifier.create("device", world));
+    const reached = connection(alice);
+    let reconnects = 0;
+    const worker = deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller,
+        device: browser,
+        remote: (scope: string) => {
+            // count the reconnects of the real remote
+            const remote = reached.at(scope);
+            const reconnect = remote.reconnect.bind(remote);
+            remote.reconnect = async () => {
+                reconnects += 1;
+                await reconnect();
+            };
+
+            return remote;
+        },
+        environment,
+    });
+    const tab = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    await tab.$ready;
+
+    // reconnect once through the tab, as a page does after its person consents
+    await tab.$reconnect();
+    expect(reconnects).toBe(1);
+    await tab.$close();
+});
+
 test("ready personal tabs after chains", async () => {
     // serve the person's own scope, answering the device only once its tab asked
     const { caller, alice, open, answer, devices } = await openOwnScope();
