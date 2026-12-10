@@ -848,6 +848,7 @@ export const Installation = {
         spaceId: Identifier<"space">,
         rows: readonly Installation[],
         serving: ReadonlyMap<Identifier<"installation">, Serving>,
+        signal: AbortSignal,
     ): Promise<readonly Installation[]> {
         // report each one's served revision, and why the space serves none of it
         const calls = rows.flatMap((row) => {
@@ -885,7 +886,7 @@ export const Installation = {
             return rows;
         }
         const context = AccessContext.of(Caller.of(store.principal), store.clock.now());
-        await store.mutate(context, { id: RequestId.create(store.environment), calls });
+        await store.mutate(context, { id: RequestId.create(store.environment), calls }, { signal });
 
         return await Installation.read(store.database.snapshot(), spaceId);
     },
@@ -896,6 +897,7 @@ export const Installation = {
         spaceId: Identifier<"space">,
         rows: readonly Installation[],
         hosted: (packageId: PackageId) => Digest | undefined,
+        signal: AbortSignal,
     ): Promise<readonly Installation[]> {
         // record the host's image of each planned one following the host, which follows no row, with a changed image
         const calls = rows.flatMap((row) => {
@@ -918,10 +920,11 @@ export const Installation = {
         if (calls.length === 0) {
             return rows;
         }
-        await store.mutate(store.as(installation), {
-            id: RequestId.create(store.environment),
-            calls,
-        });
+        await store.mutate(
+            store.as(installation),
+            { id: RequestId.create(store.environment), calls },
+            { signal },
+        );
 
         return await Installation.read(store.database.snapshot(), spaceId);
     },
