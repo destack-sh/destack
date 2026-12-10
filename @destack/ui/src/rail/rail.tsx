@@ -14,6 +14,9 @@ import {
     renderElement,
 } from "../render/index.ts";
 
+/** The size of a place's mark, a step over large text so app icons read at a glance. */
+const ICON_SIZE = "1.25rem";
+
 /** The width of the bar marking the shown place. */
 const MARK_WIDTH = "3px";
 
@@ -77,6 +80,7 @@ const styles = style.create({
     },
     item: {
         position: "relative",
+        fontSize: ICON_SIZE,
     },
     // sit on the mark's corner, small enough to leave the mark readable
     count: {
@@ -178,7 +182,6 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                         aria-describedby={isCounted() ? countId : undefined}
                         data-slot="rail-item"
                         xstyle={[
-                            text.lg,
                             styles.item,
                             properties.active === true && [state.current, styles.shown],
                             properties.xstyle,
