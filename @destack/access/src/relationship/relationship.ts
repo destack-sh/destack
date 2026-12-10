@@ -152,6 +152,21 @@ export const Relationship = {
         return rows.map((row) => Table.record(accessRelationship, row));
     },
 
+    /** Read the relationships on the objects of a type in some scopes. */
+    async readByObjectType(
+        snapshot: Snapshot,
+        type: { readonly packageId: string; readonly type: string },
+        scopes: readonly string[],
+    ): Promise<SelectRecord<typeof accessRelationship>[]> {
+        const rows = await snapshot.select(
+            accessRelationship,
+            ["objectPackageId", "objectType", "objectScope"],
+            scopes.map((scope) => [type.packageId, type.type, scope]),
+        );
+
+        return rows.map((row) => Table.record(accessRelationship, row));
+    },
+
     /** Read an object's relationships that match a relation or role and a subject exactly. */
     async read(
         reader: Pick<Snapshot, "read">,
