@@ -2369,6 +2369,7 @@ test("replicate an account brought earlier", async () => {
             audience: replicating.source.queriesPublication.audience,
             direction: "pull",
             synced: () => {},
+            network: world.network,
         },
     );
     const head = await home.database.log.position();

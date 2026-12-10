@@ -683,6 +683,7 @@ export class ObjectSink {
                     direction: "pull",
                     synced,
                     lag: this.store.authorizer.schema.lag,
+                    network: this.store.environment.network,
                     received: (page) => this.store.receive(page),
                     ...(prediction === undefined ? {} : { prediction }),
                 },
