@@ -308,8 +308,6 @@ type MutationRun = {
     readonly fingerprint: string;
     /** Each call's input as its record stores it. */
     readonly redacted: readonly JsonObject[];
-    /** The signal stopping the run's waits, such as a controller pass's. */
-    readonly signal?: AbortSignal;
 };
 
 /** How an authorization binds its caller beyond its scope. */
@@ -322,7 +320,7 @@ export interface AuthorizeOptions {
     readonly within?: readonly ObjectReference[];
     /** The time of the work the access is decided for, the store's clock when absent. */
     readonly now?: number;
-    /** The signal stopping the wait for live access replicas. */
+    /** The signal that stops a wait for stale access replicas. */
     readonly signal?: AbortSignal;
 }
 
@@ -2678,7 +2676,7 @@ export class ObjectStore {
 
         // execute through the journal, tracking the running call
         const progress: MutationProgress = { running: undefined };
-        const results = await this.#executeDurable(planned, progress);
+        const results = await this.#executeDurable(planned, progress, options.signal);
 
         // settle prepared work
         await this.#settle(ObjectStore.#settlementsOf(prepared));
@@ -2889,37 +2887,53 @@ export class ObjectStore {
             redacted: calls.map((call) =>
                 call.object.redaction(call.name).redactFields(call.input),
             ),
-            ...(options.signal === undefined ? {} : { signal: options.signal }),
         };
     }
 
     /** Execute a planned mutation once: commit it, else answer the outcome its journal recorded. */
-    async #executeDurable(planned: MutationRun, progress: MutationProgress): Promise<unknown[]> {
+    async #executeDurable(
+        planned: MutationRun,
+        progress: MutationProgress,
+        signal: AbortSignal | undefined,
+    ): Promise<unknown[]> {
         // reject a key expired or in the future
         RequestId.expiry(planned.request.requestId, this.clock.now());
         try {
             // run the authorized calls over a transaction committed with their records, again while it loses a race
-            return await this.database.commit(async (transaction) => {
-                // run the calls as their authorized caller
-                const authorization = await this.#authorizeRun(transaction, planned);
-                const results = await this.#run(transaction, authorization, planned, progress);
+            const commit = () =>
+                this.database.commit(async (transaction) => {
+                    // run the calls as their authorized caller
+                    const authorization = await this.#authorizeRun(transaction, planned);
+                    const results = await this.#run(transaction, authorization, planned, progress);
 
-                // skip the read check of a run that changes no rows
-                const isUnchanged = transaction.changes.writes("every") === 0;
-                if (isUnchanged && planned.prepared.every((work) => work === undefined)) {
-                    transaction.ignoreReads();
+                    // skip the read check of a run that changes no rows
+                    const isUnchanged = transaction.changes.writes("every") === 0;
+                    if (isUnchanged && planned.prepared.every((work) => work === undefined)) {
+                        transaction.ignoreReads();
+                    }
+
+                    // attribute a run that wrote changes
+                    if (transaction.changes.writes("every") > 0) {
+                        const attribution = Attribution.of(planned.caller);
+                        transaction.record(async (connection) => {
+                            connection.log.attribute(attribution, planned.after);
+                        }, "attribution");
+                    }
+
+                    return results;
+                });
+
+            // wait outside the transaction for stale access replicas, then commit again
+            try {
+                return await commit();
+            } catch (error) {
+                if (!ObjectStore.#isStale(error)) {
+                    throw error;
                 }
+                await this.waitAccess(planned.scope, planned.caller.subject, signal);
 
-                // attribute a run that wrote changes
-                if (transaction.changes.writes("every") > 0) {
-                    const attribution = Attribution.of(planned.caller);
-                    transaction.record(async (connection) => {
-                        connection.log.attribute(attribution, planned.after);
-                    }, "attribution");
-                }
-
-                return results;
-            });
+                return await commit();
+            }
         } catch (error) {
             // answer the outcome an earlier or concurrent run recorded
             const committed = await this.journal.replay(planned.request, planned.fingerprint);
@@ -2946,7 +2960,6 @@ export class ObjectStore {
             request: planned.id,
             links: chain,
             calls: planned.calls,
-            ...(planned.signal === undefined ? {} : { signal: planned.signal }),
         });
 
         // refuse an installation's writes to a space whose storage is capped, the submitted calls deciding
@@ -3804,12 +3817,22 @@ export class ObjectStore {
         };
 
         // resolve its access, reading the scopes its principal's row places it inside unless given
-        const access = await this.authorizer.resolve(transaction.view(), scope, placed, {
-            ...(links === undefined ? {} : { links }),
-            ...(options.signal === undefined ? {} : { signal: options.signal }),
-            ...(options.within === undefined
-                ? { within: (view) => this.source.within(caller.subject, view) }
-                : {}),
+        const resolve = () =>
+            this.authorizer.resolve(transaction.view(), scope, placed, {
+                ...(links === undefined ? {} : { links }),
+                ...(options.within === undefined
+                    ? { within: (view) => this.source.within(caller.subject, view) }
+                    : {}),
+            });
+
+        // wait for stale access replicas in a reading transaction, then resolve again
+        const access = await resolve().catch(async (error: unknown) => {
+            if (!transaction.isReading || !ObjectStore.#isStale(error)) {
+                throw error;
+            }
+            await this.waitAccess(scope, caller.subject, options.signal, links);
+
+            return await resolve();
         });
 
         // bind the caller with the scopes the access placed it inside
@@ -3818,6 +3841,23 @@ export class ObjectStore {
         return new Authorization(this.authorizer, transaction, bind, this.environment, {
             resolved: access,
         });
+    }
+
+    /** Report whether an error refuses a stale access replica. */
+    static #isStale(error: unknown): boolean {
+        return accessControl.AccessError.is(error) && error.reason === "REPLICA_UNAVAILABLE";
+    }
+
+    /** Wait up to a lag for a scope chain's access replicas to go live, then refuse a stale one. */
+    async waitAccess(
+        scope: string,
+        subject: Subject,
+        signal?: AbortSignal,
+        known?: readonly ScopeLink[],
+    ): Promise<void> {
+        const links = known ?? (await Scope.chain(this.database.snapshot(), scope));
+        const chain = [scope, ...links.map((link) => link.object.id)];
+        await this.authorizer.waitLive(this.database, chain, subject, signal);
     }
 
     /** Authorize a caller for work this store serves: an unmoved scope, in its partition. */
