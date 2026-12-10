@@ -7,9 +7,9 @@ import {
     createMemo,
     createSignal,
     For,
-    handleOnPage,
     isTextField,
     type JSX,
+    onCleanup,
     onSettled,
     Show,
     untrack,
@@ -169,14 +169,16 @@ export function ActionMenu(): JSX.Element {
     };
 
     // open it under what the person is on, by the key
-    handleOnPage(openMenu, {
-        run: ({ element }) => {
-            const bounds = element?.getBoundingClientRect();
-            if (element !== null && bounds !== undefined) {
-                open(element, { x: bounds.left, y: bounds.bottom }, "first");
-            }
-        },
-    });
+    onCleanup(
+        actions.handle(openMenu, {
+            run: ({ element }) => {
+                const bounds = element?.getBoundingClientRect();
+                if (element !== null && bounds !== undefined) {
+                    open(element, { x: bounds.left, y: bounds.bottom }, "first");
+                }
+            },
+        }),
+    );
 
     // mark what it is on while it is open
     createEffect(

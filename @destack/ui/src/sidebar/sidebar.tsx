@@ -24,7 +24,6 @@ import {
     createControllableSignal,
     createSignal,
     createUniqueId,
-    handleOnPage,
     type JSX,
     merge,
     omit,
@@ -32,10 +31,11 @@ import {
     onSettled,
     type Setter,
     Show,
+    untrack,
+    useActions,
     useContext,
     useEnvironment,
     useLocale,
-    untrack,
 } from "@destack/view";
 import { Hover, Move } from "../interaction/index.ts";
 import {
@@ -675,7 +675,8 @@ export function SidebarProvider(properties: SidebarProviderProperties): JSX.Elem
 
     // follow the viewport's width once mounted, and the person's keys for its placement
     onSettled(() => control.follow());
-    handleOnPage(control.toggleAction, { run: () => control.toggle(true) });
+    const actions = useActions();
+    onCleanup(actions.handle(control.toggleAction, { run: () => control.toggle(true) }));
 
     return (
         <SidebarContext value={control}>

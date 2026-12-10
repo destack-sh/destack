@@ -3,7 +3,7 @@ import { defineAction } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
-import { createSignal, For, handleOnPage, type JSX } from "@destack/view";
+import { createSignal, For, type JSX, onCleanup, useActions } from "@destack/view";
 import { ActionButton, items, removeItems } from "./index.ts";
 import { Checkbox } from "../checkbox/index.ts";
 import { Label } from "../label/index.ts";
@@ -52,14 +52,17 @@ function Notes(): JSX.Element {
         setNotes((all) => all.filter((note) => !keys.includes(note)));
         setSelected([]);
     };
-    handleOnPage(archive, { run: ({ values }) => drop(values.items) });
-    handleOnPage(removeItems, { run: ({ values }) => drop(values.items) });
-    handleOnPage(rename, {
-        run: ({ values }) =>
-            void setNotes((all) =>
-                all.map((note) => (values.items.includes(note) ? `${note} (new)` : note)),
-            ),
-    });
+    const actions = useActions();
+    onCleanup(actions.handle(archive, { run: ({ values }) => drop(values.items) }));
+    onCleanup(actions.handle(removeItems, { run: ({ values }) => drop(values.items) }));
+    onCleanup(
+        actions.handle(rename, {
+            run: ({ values }) =>
+                void setNotes((all) =>
+                    all.map((note) => (values.items.includes(note) ? `${note} (new)` : note)),
+                ),
+        }),
+    );
 
     return (
         <div {...style.attrs(styles.notes)}>

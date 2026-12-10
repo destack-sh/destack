@@ -5,8 +5,8 @@ import {
     createEffect,
     createMemo,
     createSignal,
-    handleOnPage,
     type JSX,
+    onCleanup,
     palette,
     untrack,
     useActions,
@@ -79,12 +79,14 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
     const [place, setPlace] = createSignal<Element | null>(null, { ownedWrite: true });
     const [isOpen, setOpen] = createSignal(false, { ownedWrite: true });
     const [listed, setListed] = createSignal<readonly Listed[]>([], { ownedWrite: true });
-    handleOnPage(palette, {
-        run: ({ element }) => {
-            setPlace(element);
-            setOpen(true);
-        },
-    });
+    onCleanup(
+        actions.handle(palette, {
+            run: ({ element }) => {
+                setPlace(element);
+                setOpen(true);
+            },
+        }),
+    );
     createEffect(
         () => ({ isShown: isOpen(), element: place() }),
         ({ isShown, element }) => {

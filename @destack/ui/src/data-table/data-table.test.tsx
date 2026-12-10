@@ -23,7 +23,7 @@ import {
     sortFn_basic,
     tableFeatures,
 } from "./index.ts";
-import { createSignal, handleOnPage, Errored, flush, type JSX } from "@destack/view";
+import { createSignal, Errored, flush, type JSX, onCleanup, useActions } from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
 import { SearchField } from "../search-field/index.ts";
 import {
@@ -482,7 +482,8 @@ function drawSheet(options: { readonly pageSize?: number; readonly isReadOnly?: 
             enableRowSelection: true,
             initialState: { pagination: { pageIndex: 0, pageSize: options.pageSize ?? 10 } },
         });
-        handleOnPage(water, { run: ({ values }) => void acted.push(values.items) });
+        const actions = useActions();
+        onCleanup(actions.handle(water, { run: ({ values }) => void acted.push(values.items) }));
 
         return (
             <>

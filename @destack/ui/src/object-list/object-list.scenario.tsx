@@ -13,7 +13,7 @@ import { defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
-import { createSignal, handleOnPage, type JSX, omit, useActions } from "@destack/view";
+import { createSignal, type JSX, omit, onCleanup, useActions } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { ActionBarClear, ActionBarCount } from "../action/index.ts";
 import { Button } from "../button/index.ts";
@@ -172,18 +172,20 @@ function Notes(): JSX.Element {
     const groups = () => note.groups(view(), notes(), [STAGES], {});
 
     // add an untitled note in the stage of the group it starts in
-    handleOnPage(createNote, {
-        run: ({ element }) => {
-            // read the stage the group gives
-            const given = creating(note).read(actions.places(element));
-            const stage = schema.enum(STAGES).parse(given["stage"]);
-            const id = `note-${String(notes().length + 1)}`;
-            setNotes((all) => [
-                ...all,
-                { id, scope: SCOPE, title: "Untitled", stage, parent: null },
-            ]);
-        },
-    });
+    onCleanup(
+        actions.handle(createNote, {
+            run: ({ element }) => {
+                // read the stage the group gives
+                const given = creating(note).read(actions.places(element));
+                const stage = schema.enum(STAGES).parse(given["stage"]);
+                const id = `note-${String(notes().length + 1)}`;
+                setNotes((all) => [
+                    ...all,
+                    { id, scope: SCOPE, title: "Untitled", stage, parent: null },
+                ]);
+            },
+        }),
+    );
 
     // move a note into a group's stage, after another note or first
     const move = (row: Note, group: ObjectGroup<Note>, after: string | null) => {

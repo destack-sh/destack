@@ -25,14 +25,14 @@ import {
     createContext,
     createEffect,
     createMemo,
-    handleOnPage,
-    merge,
     type JSX,
+    merge,
     omit,
+    onCleanup,
     place,
-    placeOnPage,
     Show,
     useActionContext,
+    useActions,
     useAppearance,
     useContext,
     useLocale,
@@ -406,12 +406,13 @@ export function ObjectList<Row extends ObjectRow>(
     properties: ObjectListProperties<Row>,
 ): JSX.Element {
     // move into the list with j and k from anywhere on the page, as the list moves within itself
-    handleOnPage(nextItem, { run: () => properties.control.grid.enter(1) });
-    handleOnPage(previousItem, { run: () => properties.control.grid.enter(-1) });
+    const actions = useActions();
+    onCleanup(actions.handle(nextItem, { run: () => properties.control.grid.enter(1) }));
+    onCleanup(actions.handle(previousItem, { run: () => properties.control.grid.enter(-1) }));
 
     // create the list's objects from it, and from the page where no part nearer starts any
     const starting = () => new Place().with(creating(properties.control.object), {});
-    placeOnPage(starting);
+    onCleanup(actions.place(starting));
 
     return (
         <GridListProvider control={properties.control.grid}>

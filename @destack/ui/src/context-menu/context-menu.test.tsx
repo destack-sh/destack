@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
 import { expect, test } from "@destack/test";
-import { ActionRegistry, flush, handleOnPage } from "@destack/view";
+import { ActionRegistry, flush, onCleanup, useActions } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
 import { MenuAction } from "../menu/index.ts";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "./index.ts";
@@ -15,7 +15,8 @@ test("act on the menu's element", () => {
     const ran: (string | null | undefined)[] = [];
     const { container } = render(
         () => {
-            handleOnPage(open, { run: ({ element }) => void ran.push(element?.id) });
+            const actions = useActions();
+            onCleanup(actions.handle(open, { run: ({ element }) => void ran.push(element?.id) }));
 
             return (
                 <ContextMenu>

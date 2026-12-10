@@ -28,7 +28,14 @@ import {
     sortFn_basic,
     tableFeatures,
 } from "./index.ts";
-import { createMemo, createSignal, handleOnPage, type JSX, useEnvironment } from "@destack/view";
+import {
+    createMemo,
+    createSignal,
+    type JSX,
+    onCleanup,
+    useActions,
+    useEnvironment,
+} from "@destack/view";
 import { type JsonCondition, Moment } from "@destack/db";
 import { present } from "@destack/schema";
 import { type Message, t } from "@destack/locale";
@@ -496,8 +503,9 @@ function LaunchTasksTable(): JSX.Element {
     const remove = (ids: readonly string[]): void => {
         setTasks((current) => current.filter((task) => !ids.includes(task.id)));
     };
-    handleOnPage(archive, { run: ({ values }) => remove(values.items) });
-    handleOnPage(removeItems, { run: ({ values }) => remove(values.items) });
+    const actions = useActions();
+    onCleanup(actions.handle(archive, { run: ({ values }) => remove(values.items) }));
+    onCleanup(actions.handle(removeItems, { run: ({ values }) => remove(values.items) }));
     const columns = LAUNCH.columns([
         LAUNCH.display(orderColumn()),
         LAUNCH.display(selectionColumn()),

@@ -4,7 +4,7 @@ import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, space } from "@destack/theme/tokens.stylex";
-import { createSignal, handleOnPage, type JSX, omit, useActions } from "@destack/view";
+import { createSignal, type JSX, omit, onCleanup, useActions } from "@destack/view";
 import {
     ActionDialog,
     duplicateItems,
@@ -110,38 +110,48 @@ function Notes(): JSX.Element {
         onAction: (note) => void setOpened(note.title),
     });
     const selected = () => list.selection?.values() ?? [];
-    handleOnPage(putOn, {
-        chosen: (_input, element) => {
-            // read the shelf the notes there share
-            const on = items.read(actions.places(element)) ?? [];
-            const shelves = notes().flatMap(({ id, shelf }) => (on.includes(id) ? [shelf] : []));
+    onCleanup(
+        actions.handle(putOn, {
+            chosen: (_input, element) => {
+                // read the shelf the notes there share
+                const on = items.read(actions.places(element)) ?? [];
+                const shelves = notes().flatMap(({ id, shelf }) =>
+                    on.includes(id) ? [shelf] : [],
+                );
 
-            return [...new Set(shelves)].slice(0, new Set(shelves).size === 1 ? 1 : 0);
-        },
-        run: ({ values }) => put(values.items, values.shelf),
-    });
-    handleOnPage(archive, { run: ({ values }) => put(values.items, "Archive") });
-    handleOnPage(take, { run: ({ values }) => put(values.items, "Desk") });
-    handleOnPage(openItem, {
-        run: ({ values }) => {
-            const found = notes().find(({ id }) => values.items.includes(id));
-            setOpened(found?.title ?? "");
-        },
-    });
-    handleOnPage(duplicateItems, {
-        run: ({ values }) =>
-            void setNotes((all) =>
-                all.flatMap((note) =>
-                    values.items.includes(note.id)
-                        ? [note, { ...note, id: `${note.id} copy` }]
-                        : [note],
+                return [...new Set(shelves)].slice(0, new Set(shelves).size === 1 ? 1 : 0);
+            },
+            run: ({ values }) => put(values.items, values.shelf),
+        }),
+    );
+    onCleanup(actions.handle(archive, { run: ({ values }) => put(values.items, "Archive") }));
+    onCleanup(actions.handle(take, { run: ({ values }) => put(values.items, "Desk") }));
+    onCleanup(
+        actions.handle(openItem, {
+            run: ({ values }) => {
+                const found = notes().find(({ id }) => values.items.includes(id));
+                setOpened(found?.title ?? "");
+            },
+        }),
+    );
+    onCleanup(
+        actions.handle(duplicateItems, {
+            run: ({ values }) =>
+                void setNotes((all) =>
+                    all.flatMap((note) =>
+                        values.items.includes(note.id)
+                            ? [note, { ...note, id: `${note.id} copy` }]
+                            : [note],
+                    ),
                 ),
-            ),
-    });
-    handleOnPage(removeItems, {
-        run: ({ values }) =>
-            void setNotes((all) => all.filter(({ id }) => !values.items.includes(id))),
-    });
+        }),
+    );
+    onCleanup(
+        actions.handle(removeItems, {
+            run: ({ values }) =>
+                void setNotes((all) => all.filter(({ id }) => !values.items.includes(id))),
+        }),
+    );
 
     return (
         <div {...style.attrs(styles.page)}>

@@ -17,12 +17,12 @@ import {
     createSignal,
     For,
     handle,
-    handleOnPage,
     type JSX,
     omit,
     onCleanup,
     Show,
     untrack,
+    useActions,
     useContext,
     useEnvironment,
     useLocale,
@@ -530,18 +530,21 @@ export function ViewerDownload(properties: ViewerDownloadProperties): JSX.Elemen
     // save the item from anywhere while the viewer is open
     const viewer = useViewer();
     const rest = omit(properties, "href", "name", "xstyle");
-    handleOnPage(downloadItem, {
-        isEnabled: () => viewer.dialog.isOpen(),
-        run: () => {
-            // follow a link of its own, as a browser saves by one
-            const link = document.createElement("a");
-            link.href = properties.href;
-            link.download = properties.name ?? "";
-            link.target = "_blank";
-            link.rel = "noreferrer";
-            link.click();
-        },
-    });
+    const actions = useActions();
+    onCleanup(
+        actions.handle(downloadItem, {
+            isEnabled: () => viewer.dialog.isOpen(),
+            run: () => {
+                // follow a link of its own, as a browser saves by one
+                const link = document.createElement("a");
+                link.href = properties.href;
+                link.download = properties.name ?? "";
+                link.target = "_blank";
+                link.rel = "noreferrer";
+                link.click();
+            },
+        }),
+    );
 
     return (
         <ActionButton

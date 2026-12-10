@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { ActionRegistry, createSignal, flush, handleOnPage } from "@destack/view";
+import { ActionRegistry, createSignal, flush, onCleanup } from "@destack/view";
 import { markup, render, stubPopovers, wait } from "@destack/view/test";
 import { ActionButton, removeItems } from "./index.ts";
 import { ActionBar } from "./index.ts";
@@ -45,7 +45,7 @@ test("act on the selected items", async () => {
     const actions = new ActionRegistry();
     const { container } = render(
         () => {
-            handleOnPage(removeItems, { run: ({ values }) => void ran.push(values) });
+            onCleanup(actions.handle(removeItems, { run: ({ values }) => void ran.push(values) }));
 
             return (
                 <ActionBar items={["a", "b"]}>

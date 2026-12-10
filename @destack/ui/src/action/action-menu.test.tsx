@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineAction, field } from "@destack/object";
 import { expect, test } from "@destack/test";
-import { ActionRegistry, flush, handleOnPage } from "@destack/view";
+import { ActionRegistry, flush, onCleanup } from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
 import {
     duplicateItems,
@@ -34,15 +34,17 @@ function drawNotes() {
     });
     const { container } = render(
         () => {
-            handleOnPage(removeItems, record("remove"));
-            handleOnPage(moveItems, {
-                ...record("move"),
-                accepts: ({ direction }) => direction !== "left" && direction !== "right",
-            });
-            handleOnPage(paint, record("paint"));
-            handleOnPage(duplicateItems, record("duplicate"));
-            handleOnPage(openItem, record("open"));
-            handleOnPage(add, record("add"));
+            onCleanup(actions.handle(removeItems, record("remove")));
+            onCleanup(
+                actions.handle(moveItems, {
+                    ...record("move"),
+                    accepts: ({ direction }) => direction !== "left" && direction !== "right",
+                }),
+            );
+            onCleanup(actions.handle(paint, record("paint")));
+            onCleanup(actions.handle(duplicateItems, record("duplicate")));
+            onCleanup(actions.handle(openItem, record("open")));
+            onCleanup(actions.handle(add, record("add")));
 
             return (
                 <main>

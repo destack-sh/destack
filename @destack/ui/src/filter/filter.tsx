@@ -25,9 +25,9 @@ import {
     createSignal,
     flush,
     For,
-    handleOnPage,
     type JSX,
     omit,
+    onCleanup,
     Show,
     untrack,
     useActions,
@@ -226,10 +226,12 @@ export function Filter(properties: FilterProperties): JSX.Element {
     );
     // lay the usual parts out in a row, and leave the layout of composed ones to the caller, seen without building them
     const isComposed = "children" in properties;
-    handleOnPage(clearFilter, {
-        isEnabled: () => control.root().items.length > 0,
-        run: () => control.clear(),
-    });
+    onCleanup(
+        actions.handle(clearFilter, {
+            isEnabled: () => control.root().items.length > 0,
+            run: () => control.clear(),
+        }),
+    );
 
     return (
         <FilterContext value={control}>
@@ -784,7 +786,8 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
     const label = (): string => locale.render(t.context("action")`Filter`);
     let trigger: HTMLElement | undefined;
     if (set === null) {
-        handleOnPage(addFilter, { run: () => void setOpen(true) });
+        const actions = useActions();
+        onCleanup(actions.handle(addFilter, { run: () => void setOpen(true) }));
     }
 
     // add to the set, and open what a condition without a value asks for

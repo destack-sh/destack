@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { ActionRegistry, createSignal, flush, handleOnPage } from "@destack/view";
+import { ActionRegistry, createSignal, flush, onCleanup } from "@destack/view";
 import { ActionMenu, removeItems } from "../action/index.ts";
 import {
     Tree,
@@ -180,7 +180,9 @@ test("act on the current item", async () => {
     const actions = new ActionRegistry();
     const { container } = render(
         () => {
-            handleOnPage(removeItems, { run: ({ values }) => void removed.push(values) });
+            onCleanup(
+                actions.handle(removeItems, { run: ({ values }) => void removed.push(values) }),
+            );
 
             return (
                 <>

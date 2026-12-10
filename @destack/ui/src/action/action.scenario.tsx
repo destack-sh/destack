@@ -5,7 +5,7 @@ import { argument, plural, t } from "@destack/locale";
 import { defineAction, field, ObjectError, ActionInput } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { schema, type JsonObject } from "@destack/schema";
-import { createSignal, For, handleOnPage, type JSX } from "@destack/view";
+import { createSignal, For, type JSX, onCleanup, useActions } from "@destack/view";
 import * as style from "@destack/style";
 import { FieldGroup, FieldSizeContext } from "../field/index.ts";
 import { Button } from "../button/index.ts";
@@ -100,20 +100,25 @@ function TaskProperties(): JSX.Element {
     // keep the status and the person
     const [status, setStatus] = createSignal("Doing");
     const [person, setPerson] = createSignal<string | undefined>(undefined);
-    handleOnPage(changeStatus, {
-        choices: () => STATUSES,
-        chosen: () => [status()],
-        run: ({ values }) => void setStatus(values.status),
-    });
-    handleOnPage(assign, {
-        choices: () => PEOPLE.map(({ name, icon }) => ({ value: name, title: name, icon })),
-        chosen: () => {
-            const current = person();
+    const actions = useActions();
+    onCleanup(
+        actions.handle(changeStatus, {
+            choices: () => STATUSES,
+            chosen: () => [status()],
+            run: ({ values }) => void setStatus(values.status),
+        }),
+    );
+    onCleanup(
+        actions.handle(assign, {
+            choices: () => PEOPLE.map(({ name, icon }) => ({ value: name, title: name, icon })),
+            chosen: () => {
+                const current = person();
 
-            return current === undefined ? [] : [current];
-        },
-        run: ({ values }) => void setPerson(values.person),
-    });
+                return current === undefined ? [] : [current];
+            },
+            run: ({ values }) => void setPerson(values.person),
+        }),
+    );
 
     return (
         <Cluster>
@@ -136,28 +141,39 @@ export const actionSelectTask = defineScenario({
 function TaskActions(): JSX.Element {
     // report what each action did
     const [done, setDone] = createSignal("Press a button, or its keys");
-    handleOnPage(assign, {
-        choices: () => PEOPLE.map(({ name, icon }) => ({ value: name, title: name, icon })),
-        run: ({ values }) => void setDone(`Assigned to ${values.person}`),
-    });
-    handleOnPage(changeStatus, {
-        choices: () => STATUSES,
-        run: ({ values }) => void setDone(`Moved to ${values.status}`),
-    });
-    handleOnPage(plan, {
-        run: ({ values }) => void setDone(`Planned ${values.title}, ${values.points} points`),
-    });
+    const actions = useActions();
+    onCleanup(
+        actions.handle(assign, {
+            choices: () => PEOPLE.map(({ name, icon }) => ({ value: name, title: name, icon })),
+            run: ({ values }) => void setDone(`Assigned to ${values.person}`),
+        }),
+    );
+    onCleanup(
+        actions.handle(changeStatus, {
+            choices: () => STATUSES,
+            run: ({ values }) => void setDone(`Moved to ${values.status}`),
+        }),
+    );
+    onCleanup(
+        actions.handle(plan, {
+            run: ({ values }) => void setDone(`Planned ${values.title}, ${values.points} points`),
+        }),
+    );
     const [isStarred, setStarred] = createSignal(false);
-    handleOnPage(star, { isOn: isStarred, run: () => void setStarred((is) => !is) });
-    handleOnPage(postpone, {
-        run: ({ values }) => void setDone(`Postponed by ${values.days} days`),
-    });
-    handleOnPage(publish, {
-        run: () => {
-            throw ObjectError.of("CALL_BLOCKED", "cannot publish the task: its launch is over");
-        },
-    });
-    handleOnPage(remove, { run: () => void setDone("Deleted") });
+    onCleanup(actions.handle(star, { isOn: isStarred, run: () => void setStarred((is) => !is) }));
+    onCleanup(
+        actions.handle(postpone, {
+            run: ({ values }) => void setDone(`Postponed by ${values.days} days`),
+        }),
+    );
+    onCleanup(
+        actions.handle(publish, {
+            run: () => {
+                throw ObjectError.of("CALL_BLOCKED", "cannot publish the task: its launch is over");
+            },
+        }),
+    );
+    onCleanup(actions.handle(remove, { run: () => void setDone("Deleted") }));
 
     return (
         <Stack>

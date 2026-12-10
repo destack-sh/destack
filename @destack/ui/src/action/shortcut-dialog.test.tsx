@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
 import { expect, test } from "@destack/test";
-import { ActionRegistry, flush, handleOnPage } from "@destack/view";
+import { ActionRegistry, flush, onCleanup } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
 import { ShortcutDialog, ShortcutHint, showShortcuts } from "./index.ts";
 
@@ -31,9 +31,9 @@ function drawPage() {
     const actions = new ActionRegistry();
     const { container } = render(
         () => {
-            handleOnPage(inbox, { run: () => void ran.push("inbox") });
-            handleOnPage(drafts, { run: () => void ran.push("drafts") });
-            handleOnPage(write, { run: () => void ran.push("write") });
+            onCleanup(actions.handle(inbox, { run: () => void ran.push("inbox") }));
+            onCleanup(actions.handle(drafts, { run: () => void ran.push("drafts") }));
+            onCleanup(actions.handle(write, { run: () => void ran.push("write") }));
 
             return (
                 <>

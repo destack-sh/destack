@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
-import { createSignal, For, handleOnPage, type JSX, useActions, useLocale } from "@destack/view";
+import { createSignal, For, type JSX, onCleanup, useActions, useLocale } from "@destack/view";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../dialog/index.ts";
 import { KbdShortcut } from "../kbd/index.ts";
 import { SearchField } from "../search-field/index.ts";
@@ -50,13 +50,15 @@ export function ShortcutDialog(): JSX.Element {
     const [place, setPlace] = createSignal<Element | null>(null, { ownedWrite: true });
     const [isOpen, setOpen] = createSignal(false, { ownedWrite: true });
     const [words, setWords] = createSignal("", { ownedWrite: true });
-    handleOnPage(showShortcuts, {
-        run: ({ element }) => {
-            setPlace(element);
-            setWords("");
-            setOpen(true);
-        },
-    });
+    onCleanup(
+        actions.handle(showShortcuts, {
+            run: ({ element }) => {
+                setPlace(element);
+                setWords("");
+                setOpen(true);
+            },
+        }),
+    );
 
     // list the actions there by category, those whose title has the words
     const groups = (): readonly (readonly [string, readonly ShortcutRow[]])[] => {

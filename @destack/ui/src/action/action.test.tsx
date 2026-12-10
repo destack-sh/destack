@@ -6,7 +6,15 @@ import { schema } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { present } from "@destack/schema";
 import { Button } from "../button/index.ts";
-import { ActionRegistry, createSignal, flush, handle, handleOnPage, Show } from "@destack/view";
+import {
+    ActionRegistry,
+    createSignal,
+    flush,
+    handle,
+    onCleanup,
+    Show,
+    useActions,
+} from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
 import { Toaster } from "../toast/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
@@ -40,12 +48,14 @@ function drawNote() {
     const actions = new ActionRegistry();
     const { container } = render(
         () => {
-            handleOnPage(archive, { run: () => void ran.push("archive") });
-            handleOnPage(share, {
-                choices: () => ["Ada", "Grace"].map((name) => ({ value: name, title: name })),
-                run: ({ values }) => void ran.push(values),
-            });
-            handleOnPage(rename, { run: ({ values }) => void ran.push(values) });
+            onCleanup(actions.handle(archive, { run: () => void ran.push("archive") }));
+            onCleanup(
+                actions.handle(share, {
+                    choices: () => ["Ada", "Grace"].map((name) => ({ value: name, title: name })),
+                    run: ({ values }) => void ran.push(values),
+                }),
+            );
+            onCleanup(actions.handle(rename, { run: ({ values }) => void ran.push(values) }));
 
             return (
                 <>
@@ -175,7 +185,8 @@ test("create from a title and chips", async () => {
     const create = note.action("create");
     render(
         () => {
-            handleOnPage(create, { run: ({ values }) => void ran.push(values) });
+            const actions = useActions();
+            onCleanup(actions.handle(create, { run: ({ values }) => void ran.push(values) }));
 
             return (
                 <>
@@ -233,7 +244,8 @@ test("label a form's object by its field", async () => {
     });
     render(
         () => {
-            handleOnPage(file, { run: () => undefined });
+            const actions = useActions();
+            onCleanup(actions.handle(file, { run: () => undefined }));
 
             return (
                 <>
@@ -275,11 +287,14 @@ test("toast a failed action", async () => {
     onTestFinished(() => report.mockRestore());
     const broken = new TypeError("broken");
     const { container } = render(() => {
-        handleOnPage(archive, {
-            run: () => {
-                throw broken;
-            },
-        });
+        const actions = useActions();
+        onCleanup(
+            actions.handle(archive, {
+                run: () => {
+                    throw broken;
+                },
+            }),
+        );
 
         return (
             <Toaster>
@@ -343,9 +358,10 @@ test("show checked state and submenus", async () => {
     const ran: unknown[] = [];
     const [isPinned, setPinned] = createSignal(false);
     const { container } = render(() => {
-        handleOnPage(pin, { isOn: isPinned, run: () => void setPinned((is) => !is) });
-        handleOnPage(paint, { run: ({ values }) => void ran.push(values) });
-        handleOnPage(postpone, { run: ({ values }) => void ran.push(values) });
+        const actions = useActions();
+        onCleanup(actions.handle(pin, { isOn: isPinned, run: () => void setPinned((is) => !is) }));
+        onCleanup(actions.handle(paint, { run: ({ values }) => void ran.push(values) }));
+        onCleanup(actions.handle(postpone, { run: ({ values }) => void ran.push(values) }));
 
         return (
             <>
@@ -425,7 +441,8 @@ test("disable a button without unfocusing it", () => {
     const [isEnabled, setEnabled] = createSignal(false, { ownedWrite: true });
     const { container } = render(
         () => {
-            handleOnPage(archive, { isEnabled, run: () => void ran.push("archive") });
+            const actions = useActions();
+            onCleanup(actions.handle(archive, { isEnabled, run: () => void ran.push("archive") }));
 
             return <ActionButton action={archive} />;
         },
@@ -452,7 +469,8 @@ test("disable a button without unfocusing it", () => {
 test("label icon-only buttons by action", () => {
     const { container } = render(
         () => {
-            handleOnPage(archive, { run: () => undefined });
+            const actions = useActions();
+            onCleanup(actions.handle(archive, { run: () => undefined }));
 
             return (
                 <>
@@ -477,7 +495,8 @@ test("follow a link instead of acting", () => {
     const [isEnabled, setEnabled] = createSignal(true, { ownedWrite: true });
     const { container } = render(
         () => {
-            handleOnPage(archive, { isEnabled, run: () => void ran.push("archive") });
+            const actions = useActions();
+            onCleanup(actions.handle(archive, { isEnabled, run: () => void ran.push("archive") }));
 
             return <ActionButton action={archive} href="#archive" download="archive.zip" />;
         },
@@ -530,15 +549,18 @@ function drawTask() {
     const [status, setStatus] = createSignal("todo");
     const { container } = render(
         () => {
-            handleOnPage(changeStatus, {
-                choices: () => [
-                    { value: "todo", title: "To do" },
-                    { value: "done", title: "Done" },
-                ],
-                chosen: () => [status()],
-                target: () => "Pack",
-                run: ({ values }) => void setStatus(values.status),
-            });
+            const actions = useActions();
+            onCleanup(
+                actions.handle(changeStatus, {
+                    choices: () => [
+                        { value: "todo", title: "To do" },
+                        { value: "done", title: "Done" },
+                    ],
+                    chosen: () => [status()],
+                    target: () => "Pack",
+                    run: ({ values }) => void setStatus(values.status),
+                }),
+            );
 
             return (
                 <>

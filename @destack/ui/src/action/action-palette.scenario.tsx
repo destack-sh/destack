@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
-import { createSignal, handleOnPage, type JSX } from "@destack/view";
+import { createSignal, type JSX, onCleanup, useActions } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { ActionPalette } from "./action-palette.tsx";
 
@@ -15,8 +15,10 @@ const bump = defineAction({
 
 /** A count the bump action raises, and the palette that runs it. */
 function Bumper(): JSX.Element {
+    // raise the count on each bump
     const [count, setCount] = createSignal(0);
-    handleOnPage(bump, { run: () => void setCount((current) => current + 1) });
+    const actions = useActions();
+    onCleanup(actions.handle(bump, { run: () => void setCount((current) => current + 1) }));
 
     return (
         <>

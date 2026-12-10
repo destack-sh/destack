@@ -1,7 +1,7 @@
 import { creating, Place, type ObjectRow, type ObjectType } from "@destack/object";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { type JSX, omit, place, placeOnPage, Show, useAppearance } from "@destack/view";
+import { type JSX, omit, onCleanup, place, Show, useActions, useAppearance } from "@destack/view";
 import { ActionSelect } from "../action/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Button } from "../button/index.ts";
@@ -41,7 +41,8 @@ export type ObjectTableProperties = TableElementProperties<JSX.HTMLAttributes<HT
 export function ObjectTable(properties: ObjectTableProperties): JSX.Element {
     // create the table's objects from it, and from the page where no part nearer starts any
     const starting = () => new Place().with(creating(properties.object), {});
-    placeOnPage(starting);
+    const actions = useActions();
+    onCleanup(actions.place(starting));
 
     return (
         <div data-slot="object-table-viewport" {...style.attrs(styles.viewport)}>

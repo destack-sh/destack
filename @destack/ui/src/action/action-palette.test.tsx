@@ -7,7 +7,7 @@ import { DeviceReplica } from "@destack/object/device";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
-import { ActionHost, ActionRegistry, flush, handle, handleOnPage, palette } from "@destack/view";
+import { ActionHost, ActionRegistry, flush, handle, onCleanup, palette } from "@destack/view";
 import { render, stubPopovers, testWorld, wait } from "@destack/view/test";
 import { ActionPalette, selectAll } from "./index.ts";
 
@@ -67,8 +67,8 @@ test("list actions in place first", async () => {
     const open = { id: "open", title: "Open", run: () => void ran.push("open") };
     const { container } = render(
         () => {
-            handleOnPage(selectAll, { run: () => void ran.push("select") });
-            handleOnPage(write, { run: () => void ran.push("write") });
+            onCleanup(actions.handle(selectAll, { run: () => void ran.push("select") }));
+            onCleanup(actions.handle(write, { run: () => void ran.push("write") }));
 
             return (
                 <>
