@@ -726,7 +726,7 @@ export class InstallationController {
 
     /** Revise the installation: a build at its bindings, retaining each revision once. */
     async revise(
-        call: MethodCall,
+        call: InstallationCall,
         input: RevisionDescription & {
             readonly build: Identifier<"build">;
         },
@@ -755,12 +755,14 @@ export class InstallationController {
                 !unprovided.includes(requirement.kind) &&
                 (!isRefused || selected[requirement.package.id]?.[requirement.name] !== undefined),
         );
-        const bindings = await this.#options.binder.bind(
+        const { bindings, applied } = await this.#options.binder.bind(
             call,
             target,
+            target.applied,
             requirements,
             await this.#running(call),
         );
+        await this.#observeDocuments(call, target.applied, applied);
 
         // retain the revision once per digest
         const [revision] = await call.mutate(call.self, [
@@ -776,19 +778,42 @@ export class InstallationController {
         return revision;
     }
 
-    /** Declare the revision's and live deployments' requirements, answering a deferred wait. */
+    /** Declare the revision's and live deployments' requirements against the applied documents. */
     async #redeclare(
-        call: MethodCall,
+        call: InstallationCall,
         revision: InstallationRevision,
-    ): Promise<PlanWait | undefined> {
-        return await this.#options.binder.declare(
+        applied: Installation["applied"],
+    ): Promise<{
+        readonly applied: Installation["applied"];
+        readonly waiting: PlanWait | undefined;
+    }> {
+        // declare them, and observe the documents the declarations left
+        const declared = await this.#options.binder.declare(
             call,
             this.#target,
+            applied,
             {
                 requirements: revision.requirements,
                 running: await this.#running(call),
             },
             revision.bindings,
+        );
+        await this.#observeDocuments(call, applied, declared.applied);
+
+        return declared;
+    }
+
+    /** Observe the documents a binder call left the installation applying, unless unchanged. */
+    async #observeDocuments(
+        call: InstallationCall,
+        last: Installation["applied"],
+        applied: Installation["applied"],
+    ): Promise<void> {
+        await call.observe(
+            installation,
+            { ...this.#target, applied: last },
+            { fields: { applied } },
+            DEPLOY_CONDITION,
         );
     }
 
@@ -825,15 +850,18 @@ export class InstallationController {
 
         // retire a deleted application's declarations, keeping it running until its own code finalized its records
         const isDeleted = target.deletedAt !== null;
+        let applied = target.applied;
         if (isDeleted && revision !== undefined) {
             const requirements = revision.requirements;
-            await this.#options.binder.retire(
+            applied = await this.#options.binder.retire(
                 call,
                 target,
+                applied,
                 [...requirements, ...(await this.#running(call))],
                 revision.bindings,
             );
-            if (await this.#options.binder.isFinalizing(call, target)) {
+            await this.#observeDocuments(call, target.applied, applied);
+            if (this.#options.binder.isFinalizing(target, applied)) {
                 await this.#relate(call);
                 await call.observe(
                     installation,
@@ -857,7 +885,7 @@ export class InstallationController {
             // release a deleted application once none of its deployments runs
             if (isDeleted && live.length === 0) {
                 await this.#relate(call);
-                await this.#finalize(call);
+                await this.#finalize(call, applied);
                 await call.mutate(call.self, [
                     installation.call("finalize", {
                         ...installation.target(target),
@@ -878,11 +906,12 @@ export class InstallationController {
     }
 
     /** Release a drained application's resources, delete its deployments and drop its grants. */
-    async #finalize(call: InstallationCall): Promise<void> {
+    async #finalize(call: InstallationCall, applied: Installation["applied"]): Promise<void> {
         // retire every record it declares, and let go of the ones their types keep, such as retained resources
         const target = this.#target;
-        await this.#options.binder.retire(call, target, [], []);
-        await this.#options.binder.disown(call, target);
+        const undeclared = await this.#options.binder.retire(call, target, applied, [], []);
+        const disowned = await this.#options.binder.disown(call, target, undeclared);
+        await this.#observeDocuments(call, applied, disowned);
 
         // delete its retired deployments with their instances
         const retired = await call
@@ -1002,7 +1031,7 @@ export class InstallationController {
                 return;
             }
             await InstallationAccess.upsert(call, target, description);
-            await this.#redeclare(call, revision);
+            await this.#redeclare(call, revision, target.applied);
             await this.#observeApplied(call, inputs, await InstallationPresentation.of(build));
 
             return;
@@ -1062,7 +1091,10 @@ export class InstallationController {
         }
 
         // declare its own records again, as their parents may be provisioned since its revision
-        const deferred = await this.#span("declare", () => this.#redeclare(call, revision));
+        const redeclared = await this.#span("declare", () =>
+            this.#redeclare(call, revision, target.applied),
+        );
+        const deferred = redeclared.waiting;
 
         // wait for a deferred declaration, else for every resource its revision binds
         const unready =
@@ -1128,7 +1160,7 @@ export class InstallationController {
         });
 
         // declare again what the revision and the live deployments require, retiring what only drained ones did
-        await this.#span("declare", () => this.#redeclare(call, revision));
+        await this.#span("declare", () => this.#redeclare(call, revision, redeclared.applied));
 
         // observe the revision applied, presenting the installation as its build's package does
         const inputs = await this.#inputs(call, revision, description, plan.image);

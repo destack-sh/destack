@@ -1054,6 +1054,54 @@ test("redeploy on binding change", async () => {
     });
 });
 
+test("adopt an uninstalled app's retained bucket on reinstall", async () => {
+    // deploy notes with the bucket it owns for its files
+    const { fixture } = await openSpace(TestRuntime);
+    const { database } = fixture;
+    const files: Declaration = {
+        resource: BucketKind,
+        name: "files",
+        description: { name: "files", spec: {} },
+    };
+    const build = await notesBuild([main, files], fixture.environment.crypto);
+    const notes = await installNotes(fixture, ids.notes, build);
+    await fixture.simulation.idle();
+    const owned = nth(await database.select().from(object.bucket.table), 0);
+    const declared = {
+        name: "notes.files",
+        definitionPackageId: ids.package,
+        definitionVersion: owned.definitionVersion,
+        definitionName: "files",
+        spec: {},
+    };
+    const applied = (await readInstalled(database, notes.id)).applied;
+
+    // uninstall it: retire the bucket, retained, and release it in the same finalize
+    await installations(fixture).delete({ scope: ids.space, id: notes.id });
+    await fixture.simulation.idle();
+    const released = nth(await database.select().from(object.bucket.table), 0);
+
+    // install notes again, adopting the retained bucket under its declaration
+    const again = await installNotes(
+        fixture,
+        Identifier.create("installation", fixture.environment),
+        build,
+    );
+    await fixture.simulation.idle();
+    const adopted = nth(await database.select().from(object.bucket.table), 0);
+    expect({
+        applied,
+        released: [released.id, released.deletedAt !== null, released.managerInstallationId],
+        adopted: [adopted.id, adopted.deletedAt, adopted.managerInstallationId],
+        reapplied: (await readInstalled(database, again.id)).applied,
+    }).toEqual({
+        applied: { [ids.package]: { buckets: { files: declared } } },
+        released: [owned.id, true, null],
+        adopted: [owned.id, null, again.id],
+        reapplied: { [ids.package]: { buckets: { files: declared } } },
+    });
+});
+
 test("refuse a build without outputs", async () => {
     // install notes with its workload only in a bun output
     const { fixture } = await openSpace(TestRuntime, { runtimes: ["workerd"] });
