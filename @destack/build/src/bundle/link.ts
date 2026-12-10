@@ -15,16 +15,10 @@ import {
     type BuildReader,
 } from "@destack/package/manifest";
 import { children } from "@destack/package/vite";
-import { canonicalize, Digest, found, nth, Ordinal, present, Version } from "@destack/schema";
+import { canonicalize, Digest, found, nth, Ordinal, present } from "@destack/schema";
 import { BuildError } from "../error/index.ts";
 import type { BuildStore } from "../store/store.ts";
-import {
-    BuildBundle,
-    BUNDLE_FORMAT,
-    BUNDLE_RUNTIMES,
-    type BuildBundleRuntime,
-    WHOLE_MODULE,
-} from "./bundle.ts";
+import { BuildBundle, BUNDLE_FORMAT, type BuildBundleRuntime, WHOLE_MODULE } from "./bundle.ts";
 
 /** The URL prefixes of builds and modules. */
 const PREFIXES = { builds: `${OriginPath.build}/`, modules: `${OriginPath.module}/` };
@@ -140,26 +134,16 @@ export class Linker {
         return bundles;
     }
 
-    /** Link an app over a store's platform bundles, a release for every runtime. */
+    /** Link an app over a store's platform bundles, for each runtime the layer bundles. */
     async app(image: Digest, platforms: BuildStore): Promise<BuildBundle[]> {
-        // read the app's root and the runtimes the platform layer bundles
+        // read the app's root and the runtimes the platform layer bundles that it has code for
         const store = this.#store;
         const root = await store.get((await store.image(image)).root);
-        const { name, version } = BuildManifest.package(root);
-        const bundled = BuildBundle.bundled(platforms.layer);
-
-        // link a release for every runtime it has code for, refusing runtimes the layer lacks
-        const isRelease = Version.isRelease(version);
-        const runtimes = (isRelease ? BUNDLE_RUNTIMES : bundled).filter((each) =>
+        const runtimes = BuildBundle.bundled(platforms.layer).filter((each) =>
             BuildBundle.isApp(root, each),
         );
-        const unbundled = runtimes.filter((each) => !bundled.includes(each));
-        if (unbundled.length > 0) {
-            throw BuildError.of(
-                "LINK_INVALID",
-                `release '${name}@${version}' is invalid: missing '${unbundled.join("', '")}' platform bundle`,
-            );
-        }
+
+        // link a release for each
         const bundles: BuildBundle[] = [];
         for (const runtime of runtimes) {
             const platform = await BuildBundle.platform(

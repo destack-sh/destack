@@ -888,7 +888,7 @@ test("link a layer for the runtimes asked alone", async () => {
     ]);
 });
 
-test("refuse a release app over a layer without its runtime", async () => {
+test("link a release app for the layer's runtimes alone", async () => {
     // ship a platform layer bundled for browsers alone, as a development layer is
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -919,11 +919,8 @@ test("refuse a release app over a layer without its runtime", async () => {
         layer: await BuildLayer.open(shipped, environment),
     });
 
-    // expect the release refused, as a machine running workerd could not run it
-    expect((await refusal(new Linker(distributor).app(release, layered))).slice(1)).toEqual([
-        "LINK_INVALID",
-        "release '@example/app@2026.12.0' is invalid: missing 'workerd' platform bundle",
-    ]);
+    // expect no bundle, as the layer bundles no runtime the app has code for
+    expect(await new Linker(distributor).app(release, layered)).toEqual([]);
 });
 
 test("publish the builds' assets by name", async () => {
