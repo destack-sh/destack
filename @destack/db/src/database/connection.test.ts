@@ -23,6 +23,7 @@ import {
 import { sql } from "../sql/index.ts";
 import { quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";
+import { LOG_CHECKPOINT, LOG_EPOCH } from "../log/schema.ts";
 
 /** The counters one upsert writes and one remove deletes. */
 const COUNTERS = 201;
@@ -282,6 +283,35 @@ test("read each table's manager", async () => {
             [tally[TABLE].sqlName, "tallies"],
             [counter[TABLE].sqlName, "counters"],
         ],
+    });
+});
+
+test("open databases in format 7", async () => {
+    // migrate counters, then give the checkpoints and the epoch the shape of format 7
+    const simulation = testSimulation();
+    const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await database.migrate([counter]);
+    await database.log.forward([{ name: "set", tables: [counter], wakes: {} }], 0, 1);
+    const { namespace } = database.state;
+    const [checkpoint, epoch] = [LOG_CHECKPOINT, LOG_EPOCH].map((name) =>
+        quote(relation(name, namespace)),
+    );
+    await database.executeScript(
+        `ALTER TABLE ${checkpoint} DROP COLUMN wakes;\nUPDATE ${epoch} SET format = 'destack.db.database/7'`,
+    );
+
+    // migrate the same declaration, adding the wakes and stamping the current format
+    const upgraded = await database.migrate([counter]);
+    expect({
+        steps: upgraded.steps,
+        checkpoints: await database.log.checkpointed(["set"]),
+        formats: await database.all(sql`SELECT format FROM ${sql.relation(LOG_EPOCH)}`),
+    }).toEqual({
+        steps: [],
+        checkpoints: new Map([["set", { sequence: 0, wakes: {} }]]),
+        formats: [{ format: "destack.db.database/8" }],
     });
 });
 

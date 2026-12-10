@@ -7,7 +7,7 @@ import { literal, quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";
 
 /** The format of a database on disk: its log's tables. */
-export const DATABASE_FORMAT = new Format("@destack/db", "database", { current: 7, oldest: 7 });
+export const DATABASE_FORMAT = new Format("@destack/db", "database", { current: 8, oldest: 7 });
 
 /** How long a database's log keeps windowed changes: a week. */
 export const LOG_WINDOW_MILLISECONDS = 7 * 24 * 60 * 60_000;
@@ -22,7 +22,7 @@ export const LOG = "__destack_log";
 /** The SQL name of each table's log start: how far its windowed changes are compacted. */
 export const LOG_START = "__destack_log_start";
 
-/** The SQL name of the readers' checkpoints: position, tables and how long each retains changes. */
+/** The SQL name of the readers' checkpoints: position, tables, retention and job wakes. */
 export const LOG_CHECKPOINT = "__destack_log_checkpoint";
 
 /** The SQL name of the log's identity row. */
@@ -132,6 +132,7 @@ export function createEpoch(namespace?: string): readonly string[] {
             tables TEXT NOT NULL,
             claim BIGINT,
             claimed_at BIGINT,
+            wakes TEXT NOT NULL DEFAULT '{}',
             CHECK ((claim IS NULL) = (claimed_at IS NULL))
         )`,
         `CREATE TABLE IF NOT EXISTS ${name(LOG_REPLICA)} (

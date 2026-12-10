@@ -3,7 +3,7 @@ import { DatabaseError } from "../error/index.ts";
 import { LockHolder } from "../limit/index.ts";
 import type { Tracker } from "../tracker/index.ts";
 import { Change, LogColumn, type Watermark } from "../log/index.ts";
-import type { LogCursor } from "../log/log.ts";
+import type { Checkpoint, LogCursor } from "../log/log.ts";
 import { LOG, LOG_CHECKPOINT } from "../log/schema.ts";
 import { and, eq, gt, gte, lte, min, or, type SQL, sql } from "../sql/index.ts";
 import { now, Now } from "../query/now.ts";
@@ -404,8 +404,8 @@ export class ControlLoop {
     #signal: AbortSignal | undefined;
     /** The loops, activations and settles a run waits for once stopped. */
     readonly #tasks = new Set<Promise<void>>();
-    /** Each set's position as the loop last read or wrote it, by name, absent before the first. */
-    readonly #checkpointed = new Map<string, number>();
+    /** Each set's checkpoint as the loop last read or wrote it, by name. */
+    readonly #checkpointed = new Map<string, Checkpoint>();
     /** The checkpoint each cursor's last pass left, by cursor name, absent before its first. */
     readonly #taken = new Map<string, number | undefined>();
     /** The time each set's position was last written at, by its name, in UTC epoch milliseconds. */
@@ -1082,13 +1082,11 @@ export class ControlLoop {
         return "project" in job;
     }
 
-    /** Report whether the log alone decides a job's keys. */
+    /** Report whether the log and the saved wakes alone decide a job's keys. */
     static #isContinuable(job: JobDefinition): boolean {
         return ControlLoop.#isProjection(job)
             ? job.result === "rows"
-            : !ControlLoop.#isCursor(job) &&
-                  "reconcile" in job &&
-                  ControlLoop.#countNows(job.when) === 0;
+            : !ControlLoop.#isCursor(job) && "reconcile" in job;
     }
 
     /** List a set's continued jobs. */
@@ -1276,8 +1274,15 @@ export class ControlLoop {
             return false;
         }
 
-        // wake them for the changes since
-        return await this.#replay(continued, from, until, signal);
+        // wake them at their saved wakes, then for the changes since
+        for (const job of continued) {
+            const wake = from.wakes[job.name];
+            if (wake !== undefined) {
+                this.#wakeAt(job, wake);
+            }
+        }
+
+        return await this.#replay(continued, from.sequence, until, signal);
     }
 
     /** Run some of a set's jobs once the set is activated. */
@@ -1303,7 +1308,9 @@ export class ControlLoop {
 
             // log whether the set continued from its position or listed its jobs
             const checkpoint =
-                set.position === undefined ? undefined : this.#checkpointed.get(set.position);
+                set.position === undefined
+                    ? undefined
+                    : this.#checkpointed.get(set.position)?.sequence;
             this.#instruments.log.info("destack.controller.set.activated", {
                 "db.namespace": this.database.state.name,
                 ...(set.position === undefined
@@ -1770,10 +1777,8 @@ export class ControlLoop {
             return "cursor";
         } else if (ControlLoop.#isProjection(definition) && definition.result !== "rows") {
             return "projection";
-        } else if (!ControlLoop.#isProjection(definition) && !("reconcile" in definition)) {
-            return "follow";
         } else if (!ControlLoop.#isContinuable(definition)) {
-            return "time";
+            return "follow";
         } else if (job.unlogged.length > 0) {
             return `unlogged ${job.unlogged.join(" ")}`;
         } else if (position === undefined) {
@@ -2202,7 +2207,7 @@ export class ControlLoop {
             (set) =>
                 set.position !== undefined &&
                 this.#continuedOf(set).length > 0 &&
-                this.#followed !== this.#checkpointed.get(set.position),
+                this.#followed !== this.#checkpointed.get(set.position)?.sequence,
         );
         const owing = behind.flatMap((set) =>
             this.#continuedOf(set).flatMap((job) => {
@@ -2258,7 +2263,7 @@ export class ControlLoop {
             return (
                 position !== undefined &&
                 this.#continuedOf(set).length > 0 &&
-                this.#followed !== this.#checkpointed.get(position) &&
+                this.#followed !== this.#checkpointed.get(position)?.sequence &&
                 (written === undefined || this.#clock.now() - written >= interval)
             );
         });
@@ -2270,8 +2275,8 @@ export class ControlLoop {
         const after = this.#followed;
         const settled = sets.filter((set) => this.#isSettled(set));
 
-        // leave each position to the instance leading every job it covers
-        const cursors: LogCursor[] = [];
+        // leave each position to the instance leading every job it covers, with the jobs' next wakes
+        const cursors: (LogCursor & Pick<Checkpoint, "wakes">)[] = [];
         for (const set of settled) {
             const continued = this.#continuedOf(set);
             const leading = await Promise.all(
@@ -2281,15 +2286,20 @@ export class ControlLoop {
                 const tables = [
                     ...new Set(continued.flatMap((each) => ControlLoop.#tables(each.definition))),
                 ];
-                cursors.push({ name: set.position, tables });
+                const wakes = Object.fromEntries(
+                    continued.flatMap((each) =>
+                        each.wake === undefined ? [] : [[each.name, each.wake]],
+                    ),
+                );
+                cursors.push({ name: set.position, tables, wakes });
             }
         }
 
         // move them forward, holding their changes for a stopped loop
         const expiresAt = this.#clock.now() + POSITION_HOLD_MILLISECONDS;
         await this.database.log.forward(cursors, after, expiresAt);
-        for (const { name } of cursors) {
-            this.#checkpointed.set(name, after);
+        for (const { name, wakes } of cursors) {
+            this.#checkpointed.set(name, { sequence: after, wakes });
             this.#written.set(name, this.#clock.now());
         }
     }
