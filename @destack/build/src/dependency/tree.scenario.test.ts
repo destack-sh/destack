@@ -8,7 +8,7 @@ import { BuildImage, DependencyRelease } from "@destack/package";
 import { expect, refusal, test } from "@destack/test";
 import { present } from "@destack/schema";
 import { Compiler, Workspace, CompilerPool } from "../index.ts";
-import { resolutionPlugin } from "../compile/dependency.ts";
+import { dependencyPlugin } from "../compile/dependency.ts";
 import { Project } from "../source/index.ts";
 import { LocalBuildStore } from "../store/local.ts";
 import { Toolchain } from "@destack/check/toolchain";
@@ -116,7 +116,16 @@ test("refuse invalid dependencies", async () => {
         root: source.directory,
         configFile: false,
         logLevel: "silent",
-        plugins: [resolutionPlugin(source, { "@fixture/pinned": pinned }, "browser")],
+        plugins: [
+            dependencyPlugin(
+                source,
+                { "@fixture/pinned": pinned },
+                { packages: {}, inputs: {}, outputs: {} },
+                new Map(),
+                join(root, "output"),
+                "browser",
+            ),
+        ],
         server: { middlewareMode: true, ws: false },
     });
     try {

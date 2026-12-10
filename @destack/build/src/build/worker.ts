@@ -100,9 +100,6 @@ const BASE = `${OriginPath.development}/`;
 /** The environment Vite serves pages from, which its client connects to. */
 const CLIENT_ENVIRONMENT = "client";
 
-/** The directory below Vite's cache directory it prebundles dependencies into, its default. */
-const PREBUNDLED_DIRECTORY = "deps";
-
 /** A runner's open stream of an environment's updates. */
 interface UpdateStream {
     /** Write an event. */
@@ -560,16 +557,7 @@ export class CompilerWorker implements AsyncDisposable {
         const outputs = [...opened.planned].map(([name, output]) => {
             // resolve imports as the output's build does, ahead of its extensions' plugins
             const created = createOutput(name, output, context);
-            const project = found(opened.projects, name);
-            const prebundled = join(written, PREBUNDLED_DIRECTORY);
-            const resolution = resolutionPlugin(
-                project,
-                options.dependencies,
-                output.runtime,
-                new Map(),
-                project.resolver,
-                prebundled,
-            );
+            const resolution = resolutionPlugin(found(opened.projects, name));
             const plugins = [resolution, ...created.plugins()];
 
             return { runtime: output.runtime, plugins, entries: created.entries };

@@ -1,7 +1,7 @@
 import { BuildDescription } from "@destack/package/manifest";
 import { type FileSystem, FileSystemError } from "@destack/environment";
 import { dirname, isAbsolute, join, resolve, sep, posix } from "node:path";
-import { type Plugin } from "vite";
+import { type Plugin, type Rollup } from "vite";
 import { type DependencyRelease, type DependencyResolution } from "@destack/package";
 import { comparePath } from "../build/serialization.ts";
 import { BuildError } from "../error/index.ts";
@@ -29,6 +29,9 @@ type ModuleImports = Pick<ModuleInfo, "importedIds" | "dynamicallyImportedIds">;
 
 /** A test module's path: a test file, or a module of a test directory or test kit. */
 const TEST_MODULE = /(?:\.test\.tsx?$|[\\/]tests?[\\/])/u;
+
+/** A bare import, which a package resolves from its tree: neither relative nor virtual. */
+const BARE_IMPORT = { id: { exclude: [/^(?:\.|\/|\0|#|virtual:|node:)/u] } };
 
 /** A dynamic import, the one import whose source a module can compute. */
 const DYNAMIC_IMPORT = /\bimport\s*\(/u;
@@ -459,8 +462,76 @@ export function dependencyPlugin(
     let root = project.directory;
 
     return {
-        ...resolutionPlugin(project, resolutions, runtime, runtimes, recorder.resolver),
         name: "destack-dependencies",
+        // see each bare import before Vite's resolver answers it
+        enforce: "pre",
+        resolveId: {
+            filter: BARE_IMPORT,
+            async handler(specifier, importer) {
+                // resolve the import from the tree, then refuse what the release must not import
+                const resolved = await resolveImport(this, project, specifier, importer);
+                if (
+                    importer === undefined ||
+                    resolved === null ||
+                    resolved.external === true ||
+                    !isAbsolute(resolved.id)
+                ) {
+                    return resolved;
+                }
+                const name = DependencyName.of(specifier);
+                const selected =
+                    runtime && (environmentName(this) === "client" ? "browser" : runtime);
+                const entry = specifier === name ? "." : `.${specifier.slice(name.length)}`;
+
+                // reject installed Destack releases that differ from the host's selected builds
+                const path = modulePath(resolved.id);
+                const owner = await modulePackage(dirname(path), recorder.resolver);
+                const declared = await recorder.resolver.definition(owner.directory);
+                requireSelected(
+                    project,
+                    resolutions,
+                    owner,
+                    declared !== undefined,
+                    path,
+                    importer,
+                );
+
+                // require authored imports in the manifest, a module the compiler shares among the peers
+                const isShared = project.program.shares(specifier) && declared?.role !== "builtin";
+                requireDeclared(project, importer, name, isShared);
+
+                // read the importing package, the package built for a generated module
+                const importerPath = modulePath(importer);
+                const importing = isAbsolute(importerPath)
+                    ? await modulePackage(dirname(importerPath), recorder.resolver)
+                    : { name: project.packageJson.package.name, directory: project.directory };
+                const importingDeclared = await recorder.resolver.definition(importing.directory);
+
+                // refuse an import the layout forbids between two Destack packages
+                if (declared !== undefined && importingDeclared !== undefined) {
+                    PackageDefinition.requireImport(
+                        {
+                            name: importing.name,
+                            role: importingDeclared.role,
+                            isTest: TEST_MODULE.test(importerPath),
+                        },
+                        { name: owner.name, role: declared.role },
+                        entry,
+                    );
+                }
+
+                // enforce compatibility for the exact imported Destack export
+                const required = declared && PackageDefinition.runtimes(declared, entry);
+                if (required) {
+                    const previous = runtimes.get(resolved.id);
+                    const narrowed = previous?.filter((candidate) => required.includes(candidate));
+                    runtimes.set(resolved.id, narrowed ?? required);
+                }
+                requireRuntime(declared, entry, selected, specifier);
+
+                return resolved;
+            },
+        },
         applyToEnvironment(candidate) {
             return environment === undefined || candidate.name === environment;
         },
@@ -518,101 +589,39 @@ export function dependencyPlugin(
     };
 }
 
-/**
- * Resolve installed dependencies under the same rules for builds and development servers.
- *
- * A development server passes the directory it prebundles into, whose modules belong to no package.
- */
-export function resolutionPlugin(
-    source: Project,
-    dependencies: Readonly<Record<string, DependencyRelease>>,
-    runtime?: Runtime,
-    runtimes = new Map<string, Runtime[]>(),
-    resolver: Resolver = source.resolver,
-    prebundled?: string,
-): Plugin {
+/** Resolve a package's bare imports from the builds placed in its tree. */
+export function resolutionPlugin(source: Project): Plugin {
     return {
         name: "destack-resolution",
         // see each bare import before Vite's resolver answers it
         enforce: "pre",
         resolveId: {
-            filter: { id: { exclude: [/^(?:\.|\/|\0|#|virtual:|node:)/u] } },
+            filter: BARE_IMPORT,
             async handler(specifier, importer) {
-                if (importer === undefined || isBuiltin(specifier)) {
-                    return null;
-                }
-                const name = DependencyName.of(specifier);
-
-                // resolve an authored or generated import of a placed dependency from its build in the tree
-                const placed = source.tree.directories[name];
-                const isOwn = isAuthored(source, importer) || !isAbsolute(modulePath(importer));
-                const from =
-                    placed !== undefined && isOwn ? join(placed, "package.json") : importer;
-
-                // let Vite apply package exports and the selected environment conditions
-                const resolved = await this.resolve(specifier, from, { skipSelf: true });
-                if (resolved === null || resolved.external === true || !isAbsolute(resolved.id)) {
-                    return resolved;
-                }
-
-                // take a module the development server prebundled, which belongs to no package
-                if (prebundled !== undefined && resolved.id.startsWith(`${prebundled}${sep}`)) {
-                    return resolved;
-                }
-                const selected =
-                    runtime && (environmentName(this) === "client" ? "browser" : runtime);
-                const entry = specifier === name ? "." : `.${specifier.slice(name.length)}`;
-
-                // reject installed Destack releases that differ from the host's selected builds
-                const path = modulePath(resolved.id);
-                const owner = await modulePackage(dirname(path), resolver);
-                const declared = await resolver.definition(owner.directory);
-                requireSelected(
-                    source,
-                    dependencies,
-                    owner,
-                    declared !== undefined,
-                    path,
-                    importer,
-                );
-
-                // require authored imports in the manifest, a module the compiler shares among the peers
-                const isShared = source.program.shares(specifier) && declared?.role !== "builtin";
-                requireDeclared(source, importer, name, isShared);
-
-                // read the importing package, the package built for a generated module
-                const importerPath = modulePath(importer);
-                const importing = isAbsolute(importerPath)
-                    ? await modulePackage(dirname(importerPath), resolver)
-                    : { name: source.packageJson.package.name, directory: source.directory };
-                const importingDeclared = await resolver.definition(importing.directory);
-
-                // refuse an import the layout forbids between two Destack packages
-                if (declared !== undefined && importingDeclared !== undefined) {
-                    PackageDefinition.requireImport(
-                        {
-                            name: importing.name,
-                            role: importingDeclared.role,
-                            isTest: TEST_MODULE.test(importerPath),
-                        },
-                        { name: owner.name, role: declared.role },
-                        entry,
-                    );
-                }
-
-                // enforce compatibility for the exact imported Destack export
-                const required = declared && PackageDefinition.runtimes(declared, entry);
-                if (required) {
-                    const previous = runtimes.get(resolved.id);
-                    const narrowed = previous?.filter((candidate) => required.includes(candidate));
-                    runtimes.set(resolved.id, narrowed ?? required);
-                }
-                requireRuntime(declared, entry, selected, specifier);
-
-                return resolved;
+                return await resolveImport(this, source, specifier, importer);
             },
         },
     };
+}
+
+/** Resolve a bare import, from the dependency's build in the tree for the package's own modules. */
+async function resolveImport(
+    context: Rollup.PluginContext,
+    source: Project,
+    specifier: string,
+    importer: string | undefined,
+): Promise<Rollup.ResolvedId | null> {
+    // leave entries and runtime builtins to Vite
+    if (importer === undefined || isBuiltin(specifier)) {
+        return null;
+    }
+
+    // resolve from the placed build, letting Vite apply package exports and environment conditions
+    const placed = source.tree.directories[DependencyName.of(specifier)];
+    const isOwn = isAuthored(source, importer) || !isAbsolute(modulePath(importer));
+    const from = placed !== undefined && isOwn ? join(placed, "package.json") : importer;
+
+    return await context.resolve(specifier, from, { skipSelf: true });
 }
 
 /** Require a Destack dependency's export to run on the runtime an output selects. */
