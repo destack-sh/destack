@@ -73,7 +73,8 @@ jobs:
                     POSTGRES_HOST_AUTH_METHOD: trust
                 # a host port Docker picks, as a fixed one may already be taken on the runner
                 ports: ["5432"]
-                options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+                # poll readiness each second, up to a minute, as the server is ready 1 to 3 s after it starts
+                options: --health-cmd pg_isready --health-interval 1s --health-timeout 5s --health-retries 60
         steps:
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
