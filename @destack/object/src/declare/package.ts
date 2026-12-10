@@ -165,7 +165,7 @@ export function definePackage<const Options extends PackageOptions>(
     options: Options & PackageIdentity,
     module?: ModuleMetadata,
 ): Package<Options> & PackageIdentity {
-    // build the handle with the identity, its icon checked as a core icon's name
+    // build the handle with the identity, its icon checked by its shape
     const owner = PackageVersion.parse(ModuleMetadata.require(module, "definePackage").package);
 
     return handleOf(owner, options, {
