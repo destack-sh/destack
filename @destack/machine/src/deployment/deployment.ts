@@ -143,7 +143,7 @@ export function implementDeployment(options: DeploymentOptions) {
                         fields: ["status"],
                         on: { installationId: "installationId" },
                     },
-                    // wake the space's live deployments once it stops or starts being served here, as Space.served reads
+                    // wake the space's live deployments once it stops or starts being primary here, as Space.primary.where reads
                     { table: Scope.table, fields: ["fencedAt"], on: { scope: "scope" } },
                     { table: replica, fields: [], on: { scope: "scope" } },
                 ],
@@ -1034,7 +1034,7 @@ async function readServed(
         .where(
             and(
                 eq(deployment.table.id, schema.identifier("deployment").parse(id)),
-                Space.served(),
+                Space.primary.where(),
                 selectAssigned(options.machine),
             ),
         );

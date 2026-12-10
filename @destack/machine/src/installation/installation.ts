@@ -276,6 +276,7 @@ export function followChannels(host: Subject): readonly RowShape[] {
     return [
         // follow the package's claim at the universe as the host, which finds its publisher
         Shape.per(installation, {
+            parameters: async () => undefined,
             shape: async (row) =>
                 InstallationSource.channel(row.source) === undefined
                     ? undefined
@@ -289,8 +290,9 @@ export function followChannels(host: Subject): readonly RowShape[] {
         }),
         // follow the channel at the publisher's home once the claim arrived
         Shape.per(installation, {
+            parameters: async () => undefined,
             reads: [claimTable],
-            shape: async (row, view) => {
+            shape: async (row, _parameters, view) => {
                 // read the active claim of a followed channel's package
                 const name = InstallationSource.channel(row.source);
                 if (name === undefined) {
