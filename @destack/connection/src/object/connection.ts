@@ -294,7 +294,8 @@ export const Connection = {
     /** Follow each integration of another scope a live connection refers to, from its home. */
     shape(): RowShape {
         return Shape.per(connection, {
-            where: { deletedAt: { isNull: true } },
+            parameters: async () => undefined,
+            where: () => ({ deletedAt: { isNull: true } }),
             shape: async (row) =>
                 row.integration === null || row.integration.scope === row.scope
                     ? undefined
