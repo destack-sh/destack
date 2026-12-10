@@ -341,6 +341,7 @@ export class Computer implements AsyncDisposable {
                 stack.defer(() => compilers[Symbol.asyncDispose]());
                 const spaces = stack.use(
                     await LocalSpaceStorage.open({
+                        machine: machineId,
                         directory: join(options.directory, "spaces"),
                         endpoint: origin,
                         keyring,
@@ -604,15 +605,6 @@ export class Computer implements AsyncDisposable {
 
     /** Open the machine's database, its device's database and the people's sessions. */
     static async #openState(stack: AsyncDisposableStack, options: ComputerOptions) {
-        // open and migrate the machine's database
-        const database: SqliteDatabase = await connectBunSqlite(
-            join(options.directory, MACHINE_FILE),
-            Computer.database,
-            { environment: options.environment },
-        );
-        stack.defer(() => database.close());
-        await database.migrate(Computer.database.tables);
-
         // open this computer's device, its local objects beside its logins, settings and sign-ins
         const device = await ComputerDevice.create(
             {
@@ -629,6 +621,15 @@ export class Computer implements AsyncDisposable {
             .from(computer.table);
         const machineId =
             options.machineId ?? existing?.id ?? Identifier.create("machine", options.environment);
+
+        // open and migrate the machine's database in the machine's scope
+        const database: SqliteDatabase = await connectBunSqlite(
+            join(options.directory, MACHINE_FILE),
+            Computer.database,
+            { environment: options.environment },
+        );
+        stack.defer(() => database.close());
+        await database.migrate(Computer.database.tables, { scope: machineId });
 
         return { machineId, database, device };
     }

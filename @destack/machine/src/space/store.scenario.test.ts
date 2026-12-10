@@ -283,6 +283,7 @@ test("follow home installations", async () => {
         dialect: "sqlite",
     });
     onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, homeId, { installation });
     const client = await DeviceReplica.open({
         environment: device,
         database: local.database,

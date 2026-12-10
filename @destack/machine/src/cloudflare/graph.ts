@@ -245,9 +245,9 @@ export class GraphIndexObject {
             Table.completeRow(catalog.table, Table.decode(catalog.table, row)),
         );
 
-        // migrate the tables, then insert the rows and the completion mark in one transaction
+        // migrate the tables in the manifest's scope, then insert the rows and the completion mark
         const database = this.#host.connect(BuildGraph.tables);
-        await database.migrate(BuildGraph.tables);
+        await database.migrate(BuildGraph.tables, { scope: body.index.manifest });
         await database.transaction(async (transaction) => {
             // insert the rows, then mark the index complete
             await BuildGraph.write(

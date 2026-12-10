@@ -46,6 +46,8 @@ const BLOBS_DIRECTORY = "blobs";
 
 /** What a computer stores its spaces with. */
 export interface LocalSpaceStorageOptions {
+    /** The machine keeping the spaces, whose scope their sockets' memory is in. */
+    readonly machine: Identifier<"machine">;
     /** The directory of the spaces' databases, buckets, events and snapshots. */
     readonly directory: string;
     /** The URL of the machine's listener, whose port the spaces' S3 origins answer at. */
@@ -118,6 +120,7 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
 
         // store the spaces' live sockets and their other ephemeral objects in memory
         const sockets = await SocketRegistry.open({
+            scope: options.machine,
             objects: declared.ephemeral,
             environment: options.environment,
             tracker: new Tracker(options.environment, undefined),
@@ -159,7 +162,7 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
                     const definition = this.main;
                     const database = await this.#connect(space, definition);
                     lifetime.defer(() => database.close());
-                    await database.migrate(definition.tables);
+                    await database.migrate(definition.tables, { scope: space });
                     await database.declareApplied(this.replicated);
 
                     // open its blobs in a directory of its own, and its events over them

@@ -1077,7 +1077,7 @@ export class Binder {
 
     /** Migrate the space's own database to its desired states at the call's commit. */
     static #migrateAtCommit(
-        call: Pick<MethodCall, "execution">,
+        call: Pick<MethodCall, "execution" | "scope">,
         manager: string,
         states: readonly unknown[],
         purged: readonly string[],
@@ -1087,7 +1087,12 @@ export class Binder {
         call.execution.transaction.record(
             async (committing) => {
                 const declared = desired.map((state) => state.tables[committing.dialect]);
-                await committing.migrate([], { states: declared, manager, purged });
+                await committing.migrate([], {
+                    scope: call.scope,
+                    states: declared,
+                    manager,
+                    purged,
+                });
             },
             `migrate:${manager}:${purged.join(",")}`,
         );

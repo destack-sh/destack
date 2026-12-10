@@ -190,7 +190,7 @@ class Space {
     /** Snapshot an installation's database into the space's store. */
     async copy(): Promise<Response> {
         // record a database owned by each installation in the space
-        await this.records.migrate(MAIN.tables);
+        await this.records.migrate(MAIN.tables, { scope: SPACE });
         const source = await this.#provision(INSTALLED, "source", SOURCE);
         const target = await this.#provision(RESTORED, "target", TARGET);
         const desired = [entries.state()];

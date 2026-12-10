@@ -142,7 +142,7 @@ export class DurableObjectSpaceStorage implements SpaceStorage {
             namespace: SPACE_NAMESPACE,
             openChannel: channelHub(),
         });
-        await database.migrate(declared.main.tables);
+        await database.migrate(declared.main.tables, { scope: options.space });
         await database.declareApplied(declared.replicated);
 
         return new DurableObjectSpaceStorage(options, declared, host, database);
@@ -150,12 +150,12 @@ export class DurableObjectSpaceStorage implements SpaceStorage {
 
     /** Open the space's builds in the object's storage, over the bundled releases. */
     async builds(releases: BuildLayer): Promise<BuildStore> {
-        // index the pulled builds in the object's storage, their blobs below the space's prefix
+        // index the pulled builds in the space's scope, their blobs below its prefix
         const { environment, space } = this.#options;
         const database = this.#host.connect(BuildStore.database.tables, {
             namespace: CACHE_NAMESPACE,
         });
-        await database.migrate(BuildStore.database.tables);
+        await database.migrate(BuildStore.database.tables, { scope: space });
         const storage = new BucketBlobStorage(
             this.#bucket,
             `${DurableObjectSpaceStorage.prefix(space)}builds/`,
@@ -217,6 +217,7 @@ export class DurableObjectSpaceStorage implements SpaceStorage {
                 // open the registry of the space's sockets, its memory fresh in the object's storage
                 const host = this.#host;
                 const sockets = await SocketRegistry.open({
+                    scope: this.#options.space,
                     objects: this.ephemeral,
                     environment: this.#options.environment,
                     tracker: new Tracker(this.#options.environment, undefined),

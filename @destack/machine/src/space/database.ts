@@ -60,7 +60,7 @@ export class SpaceDatabaseHost implements DatabaseHost {
         _desired: readonly DatabaseState[],
         plan: DatabasePlan,
     ): Promise<void> {
-        return this.#database.apply(plan, record.id);
+        return this.#database.apply(plan, record.id, record.scope);
     }
 
     /** Open the storage's desired tables on the volume's connection, which stays open. */
@@ -68,7 +68,7 @@ export class SpaceDatabaseHost implements DatabaseHost {
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
     ): Promise<DatabaseHandle> {
-        return DatabaseHandle.open(this.#database, this.#states(desired), record.id);
+        return DatabaseHandle.open(this.#database, this.#states(desired), record.id, record.scope);
     }
 
     /** Take the desired states' tables in the volume's dialect. */

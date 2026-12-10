@@ -688,6 +688,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                     const databases = {
                         universe: await TestDatabase.open(Universe.database, {
                             ...opened,
+                            scope: Scope.universe.id,
                             mount: MOUNTS.universe,
                         }),
                         machine: await TestDatabase.open(TestMachine.database, {
@@ -708,6 +709,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
                             return await TestDatabase.open(TestSpace.#base(options), {
                                 ...opened,
+                                scope: space,
                                 mount: `volume/${space}`,
                             });
                         },
@@ -867,6 +869,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const databases = {
             universe: await TestDatabase.open(Universe.database, {
                 ...opened,
+                scope: Scope.universe.id,
                 mount: MOUNTS.universe,
             }),
             machine: await TestDatabase.open(TestMachine.database, {
@@ -880,6 +883,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 space,
                 await TestDatabase.open(TestSpace.#base(fixture.options), {
                     ...opened,
+                    scope: space,
                     mount: `volume/${space}`,
                 }),
             );
@@ -1271,12 +1275,13 @@ export class TestSpace implements AsyncDisposable, TestScope {
             databases: lifetime.databases ?? new Map(),
             create:
                 lifetime.create ??
-                (async () => {
-                    // create a new space's database, closed with the others once the machine stops
+                (async (space) => {
+                    // create a new space's database in its scope, closed with the others once the machine stops
                     const database = await TestDatabase.create(TestSpace.#base(options), {
                         environment: storage,
                         dialect,
                         isMigrated: true,
+                        scope: space,
                     });
                     created.add(database);
 
