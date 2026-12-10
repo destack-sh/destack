@@ -48,27 +48,29 @@ test("count histogram records", async () => {
 });
 
 test("count and time statements by shape across databases", async () => {
-    // record selects of one table on two databases, an insert, a transaction and a statement of neither
+    // record selects of one table on two databases with their engine time and a prepare, an insert,
+    //  a transaction and a statement of neither
     const telemetry = new SimulatedTelemetry({
         clock: SimulatedClock.owned(0).clock,
         random: new SimulatedRandom(1),
     });
-    const statements = telemetry.meters
-        .getMeter("test")
-        .createHistogram("db.client.operation.duration", { unit: "s" });
+    const meter = telemetry.meters.getMeter("test");
+    const statements = meter.createHistogram("db.client.operation.duration", { unit: "s" });
+    const select = { "db.operation.name": "SELECT", "db.collection.name": "note" };
     for (const namespace of ["main.db", "main.db", "space.db"]) {
-        const select = { "db.operation.name": "SELECT", "db.collection.name": "note" };
         statements.record(1, { "db.namespace": namespace, ...select });
     }
+    meter.createHistogram("destack.db.client.execution.duration", { unit: "s" }).record(2, select);
+    meter.createHistogram("destack.db.client.prepare.duration", { unit: "s" }).record(0.5, select);
     statements.record(1, { "db.operation.name": "INSERT", "db.collection.name": "task" });
     statements.record(1, { "db.operation.name": "TRANSACTION" });
     statements.record(1, { "db.operation.name": "PRAGMA" });
 
-    // count and time the shapes, the most first, without transactions
+    // count and time the shapes with their engine time and prepares, the most first, without transactions
     expect(await telemetry.shapes()).toEqual([
-        { name: "SELECT note", count: 3, seconds: 3 },
-        { name: "INSERT task", count: 1, seconds: 1 },
-        { name: "PRAGMA", count: 1, seconds: 1 },
+        { name: "SELECT note", count: 3, seconds: 3, execution: 2, prepares: 1, preparation: 0.5 },
+        { name: "INSERT task", count: 1, seconds: 1, execution: 0, prepares: 0, preparation: 0 },
+        { name: "PRAGMA", count: 1, seconds: 1, execution: 0, prepares: 0, preparation: 0 },
     ]);
 });
 

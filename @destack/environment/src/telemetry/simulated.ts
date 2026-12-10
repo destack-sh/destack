@@ -46,6 +46,12 @@ const OUTSIDE = "outside spans";
 /** The histogram of the statements' time, by database, operation and table. */
 const DURATION = "db.client.operation.duration";
 
+/** The histogram of the statements' engine time, apart from preparing them. */
+const EXECUTION = "destack.db.client.execution.duration";
+
+/** The histogram of the statements' prepares. */
+const PREPARE = "destack.db.client.prepare.duration";
+
 /** The operation of a transaction, whose time spans its statements'. */
 const TRANSACTION = "TRANSACTION";
 
@@ -87,6 +93,12 @@ export interface StatementTime {
     readonly count: number;
     /** The host seconds from each statement's turn starting to its result. */
     readonly seconds: number;
+    /** The host seconds the engine executed them, apart from preparing them. */
+    readonly execution: number;
+    /** The prepares of their texts. */
+    readonly prepares: number;
+    /** The host seconds the prepares took. */
+    readonly preparation: number;
 }
 
 /** A metric reader the world collects from on demand, beside no timer. */
@@ -511,32 +523,56 @@ export class SimulatedTelemetry implements Telemetry {
 
     /** Count and time the statements by shape, their operation and table, the most first. */
     async shapes(): Promise<StatementTime[]> {
-        // add each database's points under their operation and table, apart from transactions
-        const counts = new Map<string, { count: number; seconds: number }>();
+        // add each database's points of the statements' histograms under their shape, apart from transactions
+        const counts = new Map<string, StatementTime>();
         for (const { metrics } of (await this.metrics()).flatMap((each) => each.scopeMetrics)) {
             for (const metric of metrics) {
+                const { name } = metric.descriptor;
                 if (
-                    metric.descriptor.name === DURATION &&
+                    (name === DURATION || name === EXECUTION || name === PREPARE) &&
                     metric.dataPointType === DataPointType.HISTOGRAM
                 ) {
                     for (const { attributes, value } of metric.dataPoints) {
                         // name the shape by its operation and table, a query without either by its kind
                         const shape = StatementShape.of(attributes);
                         if (attributes["db.operation.name"] !== TRANSACTION) {
-                            const known = counts.get(shape) ?? { count: 0, seconds: 0 };
-                            counts.set(shape, {
-                                count: known.count + value.count,
-                                seconds: known.seconds + (value.sum ?? 0),
-                            });
+                            const known = counts.get(shape) ?? {
+                                name: shape,
+                                count: 0,
+                                seconds: 0,
+                                execution: 0,
+                                prepares: 0,
+                                preparation: 0,
+                            };
+                            const sum = value.sum ?? 0;
+
+                            // add a duration point's statements and time
+                            if (name === DURATION) {
+                                counts.set(shape, {
+                                    ...known,
+                                    count: known.count + value.count,
+                                    seconds: known.seconds + sum,
+                                });
+                            }
+                            // add an execution point's engine time
+                            else if (name === EXECUTION) {
+                                counts.set(shape, { ...known, execution: known.execution + sum });
+                            }
+                            // add a prepare point's prepares and their time
+                            else {
+                                counts.set(shape, {
+                                    ...known,
+                                    prepares: known.prepares + value.count,
+                                    preparation: known.preparation + sum,
+                                });
+                            }
                         }
                     }
                 }
             }
         }
 
-        return [...counts]
-            .map(([name, { count, seconds }]) => ({ name, count, seconds }))
-            .toSorted((left, right) => right.count - left.count);
+        return [...counts.values()].toSorted((left, right) => right.count - left.count);
     }
 
     /** Count each ended span's own statements by caller, name and shape, the rest apart. */
