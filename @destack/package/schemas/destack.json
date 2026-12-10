@@ -500,6 +500,37 @@
                                     "postgresql"
                                 ]
                             }
+                        },
+                        "overrides": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "files": {
+                                        "minItems": 1,
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "databases": {
+                                        "minItems": 1,
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "enum": [
+                                                "sqlite",
+                                                "postgresql"
+                                            ]
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "databases",
+                                    "files"
+                                ],
+                                "additionalProperties": false
+                            }
                         }
                     },
                     "required": [
