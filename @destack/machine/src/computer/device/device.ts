@@ -9,6 +9,7 @@ import {
     type PermissionReference,
 } from "@destack/access";
 import { SpaceAddress, UniverseOrigin } from "@destack/account/address";
+import { ConsentRequest } from "@destack/account/authentication";
 import {
     Account,
     HOME_SPACE,
@@ -822,7 +823,7 @@ export class ComputerDevice<
         );
     }
 
-    /** Resolve an address to its page's signed-in URL at its space's origin, which Home serves. */
+    /** Resolve an address to its page's URL at its space's origin, signed in once granted. */
     async url(
         session: Session<UserIdentity>,
         address: Address,
@@ -841,9 +842,17 @@ export class ComputerDevice<
                 : `${origin}${ViewAddress.path(view)}`,
         );
 
-        // sign the page in as the person with a launch token for Home
-        const { token } = await this.#token(session, home, place);
-        url.searchParams.set(TOKEN_PARAMETER, token);
+        // sign the page in with a launch token for Home, else let the page ask for Home's grant
+        const signed = await this.#token(session, home, place).catch((error: unknown) => {
+            if (ConsentRequest.grant(error) === undefined) {
+                throw error;
+            }
+
+            return undefined;
+        });
+        if (signed !== undefined) {
+            url.searchParams.set(TOKEN_PARAMETER, signed.token);
+        }
 
         return { url: url.href, space: place.placement.space };
     }
