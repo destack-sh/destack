@@ -370,7 +370,7 @@
                 {
                     "directory": "@destack/icon",
                     "name": "@destack/icon",
-                    "description": "Name Phosphor icons and packages' own icons, and store their drawings, each loaded only where it is used."
+                    "description": "Draw interface icons and app icons."
                 },
                 {
                     "directory": "@destack/identity",
