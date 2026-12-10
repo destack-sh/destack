@@ -1,6 +1,5 @@
 import { present } from "@destack/schema";
 import { OriginPath, Distribution, WorkloadPath } from "@destack/package";
-import { CallFrame } from "../replica/frame.ts";
 import { Caller } from "@destack/access";
 import { ObjectError } from "../error/error.ts";
 import type { Deriver } from "@destack/identity";
@@ -536,15 +535,7 @@ export class WorkloadRunner implements AsyncDisposable {
             scope: start.scope,
             instance: start.instance,
             drainTimeout: DRAIN_MILLISECONDS,
-            authenticate: async (request: Request) => {
-                // answer a call its host refused as that refusal, else read the caller it forwarded
-                const refused = CallFrame.refusal(request);
-                if (refused !== undefined) {
-                    throw refused;
-                }
-
-                return Caller.forwarded(request);
-            },
+            authenticate: async (request: Request) => Caller.forwarded(request),
             authorizeMachine: async ({
                 access,
             }: {

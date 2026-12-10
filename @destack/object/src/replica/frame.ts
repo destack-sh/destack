@@ -1,10 +1,6 @@
 import { type Authentication, Caller, CALLER_HEADER } from "@destack/access";
-import { present, schema } from "@destack/schema";
-import { CallError } from "../error/call.ts";
+import { schema } from "@destack/schema";
 import { CONNECTION_PING } from "./connection.ts";
-
-/** The header a host refuses a socket's call's caller in, a call error's JSON. */
-export const CALLER_REFUSAL_HEADER = "Destack-Caller-Refusal";
 
 /** A call frame's head in oRPC's peer format: its identifier, type and headers. */
 const CallFrameHead = schema.looseObject({
@@ -44,32 +40,11 @@ export const CallFrame = {
         return rewriteCall(frame, (headers) => {
             // replace the call's own credentials with the vouched caller
             headers.delete("authorization");
-            headers.delete(CALLER_REFUSAL_HEADER);
             headers.delete(CALLER_HEADER);
             if (authentication !== undefined) {
                 Caller.forward(authentication, headers);
             }
         });
-    },
-
-    /** Refuse a call frame's caller, which its instance answers as the call's failure. */
-    refuse(frame: string, refusal: CallError<string, unknown>): string {
-        return rewriteCall(frame, (headers) => {
-            headers.delete("authorization");
-            headers.delete(CALLER_HEADER);
-            headers.set(CALLER_REFUSAL_HEADER, JSON.stringify(refusal.toJSON()));
-        });
-    },
-
-    /** Read the refusal a host forwarded with a call, absent for a call it vouched for. */
-    refusal(request: Request): CallError<string, unknown> | undefined {
-        // read no refusal without the header, and refuse a malformed one its host wrote
-        const refused = request.headers.get(CALLER_REFUSAL_HEADER);
-        if (refused === null) {
-            return undefined;
-        }
-
-        return present(CallError.fromJson(JSON.parse(refused)), "the host's refusal of the caller");
     },
 };
 
