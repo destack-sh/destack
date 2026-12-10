@@ -325,13 +325,17 @@ function worldReporter(environment: Environment<"process">): Reporter {
             // read the worlds the test summarised, none when it passed in time
             const worlds: readonly WorldSummary[] = test.meta().worlds ?? [];
 
-            // print each world's busy time and statements, then its trace
+            // print each world's busy time and statements, their top shapes and writers, then its trace
             const lines: string[] = [];
             for (const world of worlds) {
                 const duration = world.duration.toFixed(0);
                 const busy = world.busy.toFixed(0);
+                const shapes = world.shapes.map(({ name, count }) => `${count} ${name}`);
+                const writers = world.writers.map(({ name, count }) => `${count} ${name}`);
                 lines.push(
                     `test '${test.module.relativeModuleId} > ${test.fullName}' ran ${duration} ms: its world was busy ${busy} ms and ran ${world.statements} statements`,
+                    `  statements by shape: ${shapes.join(", ")}`,
+                    `  writes by span: ${writers.join(", ")}`,
                     ...(world.trace === null
                         ? []
                         : [world.trace.description, `trace: ${world.trace.file}`]),
