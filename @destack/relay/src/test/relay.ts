@@ -122,6 +122,7 @@ export class TestRelay implements AsyncDisposable {
             publisher: () => replicas,
             memory,
             hibernation: sockets,
+            send: (request, given) => environment.network.fetch(request, given),
             environment,
         });
 

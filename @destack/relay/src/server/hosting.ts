@@ -2,7 +2,7 @@ import { Caller } from "@destack/access";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import type { UniverseOrigin } from "@destack/account/address";
 import type { RegionCode } from "@destack/account/object";
-import type { Environment } from "@destack/environment";
+import type { Environment, FetchOptions } from "@destack/environment";
 import { type Fetch, PackageMount } from "@destack/object";
 import {
     CLIENT_HEAD_HEADER,
@@ -39,6 +39,8 @@ export interface RelayHostOptions {
     readonly publisher: (scope: string) => Publisher;
     /** Call the root, or the tunnel a call's partition names, where the runtime runs it. */
     readonly tunnels: Fetch;
+    /** Send a request to another origin as it is, a WebSocket upgrade as a socket. */
+    readonly send: (request: Request, options?: FetchOptions) => Promise<Response>;
     /** The machine's environment. */
     readonly environment: Environment;
 }
@@ -72,7 +74,7 @@ export class RelayHost {
         this.universe = options.universe;
         this.principal = options.principal;
         this.publisher = options.publisher;
-        this.fetch = (request) => options.environment.network.fetch(request, { decompress: false });
+        this.fetch = (request) => options.send(request, { decompress: false });
         this.tunnels = { url: TUNNELS_URL, fetch: options.tunnels };
         this.partition = partition;
         this.#options = options;
