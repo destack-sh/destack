@@ -16,7 +16,7 @@ test("derive targets per tier", () => {
             "tests/lint.node.test.ts",
             "src/note/note.ts",
         ],
-        ["sqlite", "postgresql"],
+        { databases: ["sqlite", "postgresql"] },
         "src/test/setup.ts",
         "dom",
     );
@@ -48,6 +48,25 @@ test("derive targets per tier", () => {
     ]);
 });
 
+test("run an overridden file against its own databases", () => {
+    // plan a SQLite package with one file on both databases
+    const targets = TestPlan.derive(
+        ["src/storage.test.ts", "src/space.test.ts"],
+        {
+            databases: ["sqlite"],
+            overrides: [{ files: ["src/storage.test.ts"], databases: ["sqlite", "postgresql"] }],
+        },
+        undefined,
+        "dom",
+    );
+
+    // expect every file on SQLite, the overridden one alone on PostgreSQL
+    expect(targets.map((each) => [each.name, each.files])).toEqual([
+        ["unit:bun:sqlite", ["src/space.test.ts", "src/storage.test.ts"]],
+        ["unit:bun:postgresql", ["src/storage.test.ts"]],
+    ]);
+});
+
 test("play view scenarios in a browser only to screenshot or open them", () => {
     // read the view of each kind of run
     const views = [
@@ -60,9 +79,12 @@ test("play view scenarios in a browser only to screenshot or open them", () => {
 
     // place a view scenario in each
     const placed = views.map((view) =>
-        TestPlan.derive(["src/note/note.scenario.tsx"], ["sqlite"], undefined, view).map(
-            (target) => target.name,
-        ),
+        TestPlan.derive(
+            ["src/note/note.scenario.tsx"],
+            { databases: ["sqlite"] },
+            undefined,
+            view,
+        ).map((target) => target.name),
     );
     expect(placed).toEqual([
         ["scenario:dom:sqlite", "bench:dom:sqlite"],

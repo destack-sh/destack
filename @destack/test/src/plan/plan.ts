@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { configDefaults, type ViteUserConfig } from "vitest/config";
 import type { Environment, FileSystem } from "@destack/environment";
-import { PackageDefinition, type TestDatabase } from "@destack/package";
+import { PackageDefinition, TestDatabase, type TestSettings } from "@destack/package";
 import type { TransformContext } from "@destack/package/build";
 import type { PluginOption } from "vite";
 import { Resolver } from "@destack/package/resolver";
@@ -35,7 +35,7 @@ const BuildManifest = schema.looseObject({
 });
 
 /** The databases a package's tests run against when its definition names none. */
-const DEFAULT_DATABASES = ["sqlite"] as const;
+const DEFAULT_DATABASES: TestDatabase[] = ["sqlite"];
 
 /** Where a test runs. */
 export type TestKind = "bun" | "node" | "dom" | "browser" | "server" | "hydration";
@@ -146,7 +146,7 @@ export class TestPlan {
         // read the databases the definition names, SQLite alone by default
         const path = join(directory, "destack.json");
         const definition = PackageDefinition.read(await files.readTextFile(path), path);
-        const databases = definition.test?.databases ?? DEFAULT_DATABASES;
+        const settings = definition.test ?? { databases: DEFAULT_DATABASES };
 
         // list the test files and the setup
         const listed = await TestPlan.#list(directory, files);
@@ -155,13 +155,13 @@ export class TestPlan {
         // read whether the package runs in Bun alone, outside any browser
         const isBunOnly = definition.runtimes?.includes("browser") !== true;
 
-        return new TestPlan(directory, TestPlan.derive(listed, databases, setup, view), isBunOnly);
+        return new TestPlan(directory, TestPlan.derive(listed, settings, setup, view), isBunOnly);
     }
 
     /** Derive a package's targets: one per tier, kind and database that has files. */
     static derive(
         listed: readonly string[],
-        databases: readonly TestDatabase[],
+        settings: Readonly<TestSettings>,
         setup: string | undefined,
         view: TestView,
     ): TestTarget[] {
@@ -179,18 +179,25 @@ export class TestPlan {
         });
         const groups = Map.groupBy(sorted, (each) => `${each.tier}:${each.kind}`);
 
-        // run each group per database
-        return [...groups.values()].flatMap((group): TestTarget[] => {
-            // take the group's tier, kind and files
-            const { tier, kind } = present(group[0], "a group's first file");
-            const files = group.map((each) => each.file);
-            const target = { tier, kind, files, setup };
+        // run each group's files per database, a file's override naming its own
+        const databasesOf = (file: string) =>
+            settings.overrides?.find((override) => override.files.includes(file))?.databases ??
+            settings.databases;
 
-            return databases.map((database) => ({
-                ...target,
-                name: `${tier}:${kind}:${database}`,
-                database,
-            }));
+        return [...groups.values()].flatMap((group): TestTarget[] => {
+            // take the group's tier and kind
+            const { tier, kind } = present(group[0], "a group's first file");
+
+            // plan one target per database with files
+            return TestDatabase.options.flatMap((database): TestTarget[] => {
+                const files = group
+                    .filter((each) => databasesOf(each.file).includes(database))
+                    .map((each) => each.file);
+
+                return files.length === 0
+                    ? []
+                    : [{ tier, kind, files, setup, name: `${tier}:${kind}:${database}`, database }];
+            });
         });
     }
 
