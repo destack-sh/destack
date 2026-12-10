@@ -356,8 +356,8 @@ export class ControlLoop {
     #isStopping = false;
     /** The instant the pass counts are for. */
     #instant = -Infinity;
-    /** The passes each key ran at that instant, by controller and key. */
-    readonly #passes = new Map<string, number>();
+    /** The wakes of each key's passes at that instant since its progress, by controller and key. */
+    readonly #passes = new Map<string, Wake[]>();
     /** The running reconciliations and follows. */
     readonly #reconciling = new Set<Promise<void>>();
     /** The running keys not settled yet, a follow settling once synced. */
@@ -406,6 +406,8 @@ export class ControlLoop {
     readonly #tasks = new Set<Promise<void>>();
     /** Each set's position as the loop last read or wrote it, by name, absent before the first. */
     readonly #checkpointed = new Map<string, number>();
+    /** The checkpoint each cursor's last pass left, by cursor name, absent before its first. */
+    readonly #taken = new Map<string, number | undefined>();
     /** The time each set's position was last written at, by its name, in UTC epoch milliseconds. */
     readonly #written = new Map<string, number>();
     /** The releases of removed jobs' locks in flight, by lock name. */
@@ -2252,22 +2254,27 @@ export class ControlLoop {
 
     /** Start a reconciliation or follow of a key. */
     #start(work: Pass): void {
-        // count the key's passes at this instant, starting over once the clock moves
+        // start the pass counts over once the clock moves
         const at = this.#clock.now();
         if (at !== this.#instant) {
             this.#instant = at;
             this.#passes.clear();
         }
+
+        // count the key's pass by what woke it
         const name = `${work.controller.name} ${work.key}`;
-        const passes = (this.#passes.get(name) ?? 0) + 1;
+        const passes = this.#passes.get(name) ?? [];
+        passes.push(work.wake);
         this.#passes.set(name, passes);
 
-        // fail a key that keeps passing without the clock moving, which no convergence needs
-        if (passes > LIVELOCK_PASSES) {
+        // fail a key that keeps passing without the clock moving, which no convergence needs, naming what woke it
+        if (passes.length > LIVELOCK_PASSES) {
+            const counts = Map.groupBy(passes, (wake) => wake);
+            const wakes = [...counts].map(([wake, each]) => `${each.length} ${wake}`);
             this.#failing.abort(
                 DatabaseError.of(
                     "CONTROL_BROKEN",
-                    `control loop of '${this.database.state.name}' is broken: '${name}' passed ${LIVELOCK_PASSES} times without the clock moving`,
+                    `control loop of '${this.database.state.name}' is broken: '${name}' passed ${LIVELOCK_PASSES} times without the clock moving, woken by '${wakes.join(", ")}'`,
                 ),
             );
 
@@ -2437,6 +2444,13 @@ export class ControlLoop {
                     const { definition } = job;
                     if (ControlLoop.#isCursor(definition)) {
                         await definition.take(reconciliation);
+
+                        // count the passes anew once the cursor moved its checkpoint, as that is progress
+                        const checkpoint = await this.database.log.checkpoint(definition.name);
+                        if (checkpoint !== this.#taken.get(definition.name)) {
+                            this.#taken.set(definition.name, checkpoint);
+                            this.#passes.delete(`${job.name} ${key}`);
+                        }
                         if (definition.isClaimed === true) {
                             await this.#readUntaken(job, definition);
                         }
