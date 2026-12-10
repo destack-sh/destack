@@ -138,7 +138,27 @@ export const Failure = Object.assign(failureSchema, {
     /** Describe a thrown value as the failure its caller receives. */
     of(error: unknown): Failure {
         // read an undeclared value as an internal failure with its message
-        return Failure.declared(error) ?? Failure.http("INTERNAL_SERVER_ERROR", messageOf(error));
+        return (
+            Failure.declared(error) ?? Failure.http("INTERNAL_SERVER_ERROR", Failure.message(error))
+        );
+    },
+
+    /** Read a thrown value's message, naming what a suppression or an aggregate holds. */
+    message(error: unknown): string {
+        // name the original, then the failure that suppressed it
+        if (error instanceof SuppressedError) {
+            return `${Failure.message(error.suppressed)}, then '${Failure.message(error.error)}'`;
+        }
+        // name each error an aggregate gathers
+        else if (error instanceof AggregateError) {
+            const gathered: unknown[] = error.errors;
+
+            return `${error.message}: ${gathered.map((each) => Failure.message(each)).join("; ")}`;
+        }
+        // read an error's own message, and any other value as text
+        else {
+            return error instanceof Error ? error.message : String(error);
+        }
     },
 
     /** Report whether a thrown value declares a failure other than an internal one. */
@@ -254,15 +274,3 @@ export const Failure = Object.assign(failureSchema, {
             : { ...failure, reason, domain };
     },
 });
-
-/** Read a thrown value's message, a suppression's as its original's naming the later failure. */
-function messageOf(error: unknown): string {
-    // name the original, then the failure that suppressed it
-    if (error instanceof SuppressedError) {
-        return `${messageOf(error.suppressed)}, then '${messageOf(error.error)}'`;
-    }
-    // read an error's own message, and any other value as text
-    else {
-        return error instanceof Error ? error.message : String(error);
-    }
-}

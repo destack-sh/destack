@@ -152,6 +152,20 @@ test("list aggregate causes", () => {
     expect(Failure.causes(gathered)).toEqual([gathered, first, cause, second]);
 });
 
+test("name what an aggregate gathers in its message", () => {
+    // gather an error, a suppression and thrown values that are not errors
+    const suppressed = new SuppressedError(new Error("close failed"), new Error("run failed"));
+    const gathered = new AggregateError(
+        [new Error("disk full"), suppressed, "stale", 1n, undefined],
+        "the servers reported failures",
+    );
+
+    // name each in order, a suppression as its original then its later failure, any value as text
+    expect(Failure.message(gathered)).toEqual(
+        "the servers reported failures: disk full; run failed, then 'close failed'; stale; 1; undefined",
+    );
+});
+
 test("read HTTP reason codes", () => {
     expect([401, 402, 403, 409, 410, 507].map((status) => CallErrorCode.of(status))).toEqual([
         "UNAUTHORIZED",
