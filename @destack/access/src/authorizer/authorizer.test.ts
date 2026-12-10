@@ -942,7 +942,7 @@ databaseTest(
     },
 );
 
-databaseTest("count cache hits and misses of each resolution", async ({ fixture }) => {
+databaseTest("count cache hits, and misses by why, of each resolution", async ({ fixture }) => {
     const { database, authorizer, bob, simulation } = fixture;
     const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
     const insert = async (transaction: Transaction, id: string, subject: Subject) =>
@@ -984,14 +984,14 @@ databaseTest("count cache hits and misses of each resolution", async ({ fixture 
         .filter((span) => span.name === "test.resolve")
         .map((span) => [
             span.attributes["destack.access.cache.hits"] ?? 0,
-            span.attributes["destack.access.cache.misses"] ?? 0,
+            span.attributes["destack.access.cache.misses"] ?? "",
         ]);
     expect(counted).toEqual([
-        [0, 1],
-        [1, 0],
-        [0, 1],
-        [1, 0],
-        [0, 1],
+        [0, "1 absent"],
+        [1, ""],
+        [0, "1 version destack__access__relationship"],
+        [1, ""],
+        [0, "1 touched"],
     ]);
 });
 

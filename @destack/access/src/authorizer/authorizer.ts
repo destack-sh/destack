@@ -52,7 +52,7 @@ const REPLICA_TABLES = [...replicaRecordTables, replicaKey].map((table) => table
 /** The span total counting resolutions the cache answered. */
 const CACHE_HITS = "destack.access.cache.hits";
 
-/** The span total counting resolutions the cache did not answer. */
+/** The span count of resolutions the cache did not answer, by why: `2 absent, 1 version x`. */
 const CACHE_MISSES = "destack.access.cache.misses";
 
 /** How an access resolves beyond its scope and caller. */
@@ -372,7 +372,8 @@ export class Authorizer {
         // resolve at a position, or while the watch misses commits, every time
         const counted = database.state.environment.telemetry.context.active();
         if (snapshot.position !== undefined || !commits.isComplete) {
-            SpanPath.add(counted, { [CACHE_MISSES]: 1 });
+            const miss = snapshot.position === undefined ? "incomplete" : "position";
+            SpanPath.count(counted, CACHE_MISSES, miss);
 
             return Access.resolve(snapshot, scope, context, this, options);
         }
@@ -380,15 +381,17 @@ export class Authorizer {
         // bind a cached access, requiring the chain's access replicas live on the clock
         const cache = this.cache(database);
         const key = this.#keyOf(scope, context, links, assumed);
-        const cached = await cache.get(key, snapshot, context.now);
-        if (cached !== undefined) {
+        const answer = await cache.get(key, snapshot, context.now);
+        if ("access" in answer) {
+            const cached = answer.access;
             SpanPath.add(counted, { [CACHE_HITS]: 1 });
             const chain = cached.scopes.map((link) => link.id);
             await this.#requireLive(database, chain, context.subject, cached.replicas, signal);
 
             return cached.at(context);
         }
-        SpanPath.add(counted, { [CACHE_MISSES]: 1 });
+        const miss = answer.miss === "version" ? `version ${answer.table}` : answer.miss;
+        SpanPath.count(counted, CACHE_MISSES, miss);
 
         // resolve recording its tables and reads, adding the reads to the snapshot's
         const tables = new Set<string>();
