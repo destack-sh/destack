@@ -52,7 +52,7 @@ onSqlite(
 
         // commit the written and the outer rows, without the nested one
         const response = await worker.dispatchFetch("https://notes.test/");
-        expect([response.status, await response.json()]).toEqual([
+        expect(await answer(response)).toEqual([
             200,
             [
                 { id: "a", title: "Changed" },
@@ -69,7 +69,7 @@ onSqlite(
 
         // find each namespace's own cards by a word, a pair of characters and several words
         const response = await worker.dispatchFetch("https://notes.test/search");
-        expect([response.status, await response.json()]).toEqual([
+        expect(await answer(response)).toEqual([
             200,
             ["first", "second"].map(() => ({
                 filled: [
@@ -94,7 +94,7 @@ onSqlite(
 
         // rebuild the folders, keeping the document and the page, which still cascade after
         const response = await worker.dispatchFetch("https://notes.test/rebuild");
-        expect([response.status, await response.json()]).toEqual([
+        expect(await answer(response)).toEqual([
             200,
             {
                 folders: [{ id: "f" }],
@@ -113,7 +113,7 @@ onSqlite(
 
         // read each namespace's row, its playlist's indexed track, its logged insert, and a plan touching only its tables
         const response = await worker.dispatchFetch("https://notes.test/namespaces");
-        expect([response.status, await response.json()]).toEqual([
+        expect(await answer(response)).toEqual([
             200,
             [1, 2].map((index) => {
                 const namespace = index === 1 ? "first" : "second";
@@ -139,7 +139,7 @@ onSqlite(
 
         // set up the database in its object, then write, measure and drop its relations
         const response = await worker.dispatchFetch("https://notes.test/host");
-        expect([response.status, await response.json()]).toEqual([
+        expect(await answer(response)).toEqual([
             200,
             {
                 reference: "durable-object:database-01996ab0-0000-7000-8000-00000000d002",
@@ -161,7 +161,7 @@ onSqlite(
 
         // drop a folder before the document, page and memo referencing it, twice over their rows
         const response = await worker.dispatchFetch("https://notes.test/drop");
-        expect([response.status, await response.json()]).toEqual([200, { first: [], second: [] }]);
+        expect(await answer(response)).toEqual([200, { first: [], second: [] }]);
     },
 );
 
@@ -171,7 +171,7 @@ onSqlite("keep memory databases apart and drop each as it closes", async () => {
     // open two memory databases of one table at once, each holding only its own row, and
     //  neither showing among the storage's own tables
     const response = await worker.dispatchFetch("https://notes.test/memory");
-    expect([response.status, await response.json()]).toEqual([
+    expect(await answer(response)).toEqual([
         200,
         { rows: [[{ id: "folder-0" }], [{ id: "folder-1" }]], own: [], left: [] },
     ]);
@@ -184,7 +184,7 @@ onSqlite(
 
         // write 80 rows in one statement of 160 values and read them back intact in one
         const response = await worker.dispatchFetch("https://notes.test/parameters");
-        expect([response.status, await response.json()]).toEqual([
+        expect(await answer(response)).toEqual([
             200,
             {
                 isEqual: true,
@@ -202,7 +202,7 @@ onSqlite(
 
         // answer 119 empty tables, the one matching note, the logged row with its 71 fields, and 301 notes
         const response = await worker.dispatchFetch("https://notes.test/limits");
-        expect([response.status, await response.json()]).toEqual([
+        expect(await answer(response)).toEqual([
             200,
             { empty: 119, matched: [{ id: "n149", title: "Last" }], logged: [71], notes: 301 },
         ]);
@@ -216,7 +216,7 @@ onSqlite(
 
         // commit only the later transaction's write
         const response = await worker.dispatchFetch("https://notes.test/leaked");
-        expect([response.status, await response.json()]).toEqual([
+        expect(await answer(response)).toEqual([
             200,
             {
                 refused: "the transaction has finished",
@@ -236,7 +236,7 @@ onSqlite(
 
         // count the insert's rows with key index entries and the first compaction's read, then the three notes read back
         const response = await worker.dispatchFetch("https://notes.test/rows");
-        expect([response.status, await response.json()]).toEqual([
+        expect(await answer(response)).toEqual([
             200,
             {
                 counts: [
@@ -257,7 +257,7 @@ onSqlite(
 
         // read a note, a file and a namespace's note, and refuse a measure and a delete
         const response = await worker.dispatchFetch("https://notes.test/reader");
-        expect([response.status, await response.json()]).toEqual([
+        expect(await answer(response)).toEqual([
             200,
             {
                 found: { id: "b", title: "Note b" },
@@ -303,3 +303,14 @@ onSqlite(
         });
     },
 );
+
+/** Read a worker's answer as its status and JSON body, else its text, so a failure shows it. */
+async function answer(response: Pick<Response, "status" | "text">): Promise<[number, unknown]> {
+    // read the body, then parse it as JSON when it is
+    const text = await response.text();
+    try {
+        return [response.status, JSON.parse(text)];
+    } catch {
+        return [response.status, text];
+    }
+}

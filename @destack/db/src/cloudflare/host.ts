@@ -307,8 +307,8 @@ export class DurableObjectDatabaseHost implements DatabaseHost, Snapshotter<type
 
     /** Create the database's namespace reference, upgrading an existing database. */
     async provision(record: ResourceRecord<typeof DatabaseKind>): Promise<{ reference: string }> {
-        // upgrade an existing database
-        const database = this.#connection(DurableObjectDatabaseHost.#namespace(record));
+        // upgrade an existing database in its namespace, which its id names
+        const database = this.#connection(record.id);
         await database.upgrade(record.scope);
 
         return { reference: DurableObjectDatabaseHost.reference(record.id) };
