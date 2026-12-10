@@ -15,7 +15,7 @@ import type { Query } from "../query/query.ts";
 import type { Node } from "../query/node.ts";
 import type { Page } from "../query/page.ts";
 import { Dataflow, type DataflowInspection } from "../dataflow/dataflow.ts";
-import { Run, type Walk } from "../dataflow/run.ts";
+import { Run } from "../dataflow/run.ts";
 import { type Decision, Patch, ViewRecord } from "../dataflow/sink.ts";
 import { type Audience, Invalidation, Watch } from "./audience.ts";
 import type { Feed } from "./feed.ts";
@@ -59,12 +59,10 @@ export class Evaluation {
     readonly #dataflows: Map<string, Dataflow>;
     /** The rows any query's dataflow has, which the subscriber has, by key. */
     readonly #present: Set<string>;
-    /** The current log position, absent before the first walk. */
+    /** The current log position, absent before the first hydration. */
     #position: LogPosition | undefined;
     /** The expiry of the decisions the waiting streams share, absent while none waits. */
     #expiry: Expiry | undefined;
-    /** Whether the subscriber's rows stand at the position unwalked, until a change needs them. */
-    #isDeferred = false;
 
     /** Compile queries for an audience over a feed. */
     constructor(feed: Feed, queries: Readonly<Record<string, Query>>, audience: Audience) {
@@ -125,7 +123,7 @@ export class Evaluation {
         return [...this.#dataflows.values()].map((dataflow) => dataflow.inspect());
     }
 
-    /** The current log position, absent before the first walk. */
+    /** The current log position, absent before the first hydration. */
     get position(): LogPosition | undefined {
         return this.#position;
     }
@@ -244,11 +242,15 @@ export class Evaluation {
         }
     }
 
-    /** Move to other queries at the current position. */
+    /** Move to other queries at the current position, sending the difference. */
     async reshape(queries: Readonly<Record<string, Query>>): Promise<Page> {
-        // keep the queries that stay alike, and compile the added and changed ones
+        // collect the subscriber's rows at the position, which rowwise queries hold only until a change
         const position = this.#requirePosition();
-        await this.#restoreRows(position);
+        if (this.isRowwise) {
+            await this.collect(position);
+        }
+
+        // keep the queries that stay alike, and compile the added and changed ones
         const kept = new Map<string, Dataflow>();
         const added = new Map<string, Dataflow>();
         for (const [name, query] of Object.entries(queries)) {
@@ -266,7 +268,7 @@ export class Evaluation {
         const patches: Patch[] = [];
         for (const dataflow of added.values()) {
             dataflow.forget(position);
-            const run = this.#run(position, "snapshot");
+            const run = this.#run(position);
             const batches = await dataflow.hydrate(run);
             while ((await batches.next()).done !== true) {
                 // select every batch
@@ -292,9 +294,9 @@ export class Evaluation {
         this.#idle = undefined;
 
         // send what entered and left the union at the position
-        const patch = this.#union([released, ...patches], "snapshot");
+        const patch = this.#union([released, ...patches], false);
 
-        return patch.page(position, this.#audience, this.#feed, this.#record, {
+        return await patch.page(position, this.#audience, this.#feed, this.#record, {
             reset: false,
             complete: false,
         });
@@ -307,8 +309,10 @@ export class Evaluation {
         isComplete: boolean,
         changes: readonly Change[],
     ): Promise<Page> {
-        // rebuild the subscriber's rows before the changes, then collect them under the new access
-        await this.#restoreRows(previous);
+        // take the subscriber's rows before the changes, collecting those of rowwise queries there
+        if (this.isRowwise) {
+            await this.collect(previous);
+        }
         const before = this.rows();
         await this.#audience.refresh();
         const after = await this.collect(position);
@@ -324,7 +328,7 @@ export class Evaluation {
             (table, key) => changed.has(key) || this.#audience.concealable(table).length > 0,
         );
 
-        return patch.page(position, this.#audience, this.#feed, this.#record, {
+        return await patch.page(position, this.#audience, this.#feed, this.#record, {
             reset: false,
             complete: isComplete,
         });
@@ -358,8 +362,6 @@ export class Evaluation {
         }
 
         // step each run of whole transactions, over the tables the queries read
-        const reads = [...this.#dataflows.values()].flatMap((dataflow) => dataflow.reads());
-        const tables = new Set(reads.map((watch) => watch.table));
         let from = sequence;
         const runs = Evaluation.#chunks(read.changes, this.#feed.pageSize);
         for (const [index, changes] of runs.entries()) {
@@ -382,13 +384,6 @@ export class Evaluation {
             // read what the run's changes invalidate, from the run's start
             const previous = { ...after, sequence: from };
             let invalidation = await this.#audience.invalidates(changes);
-
-            // walk the deferred rows at the run's start, under the access the subscriber had,
-            //  once the run reads a query's table or invalidates anything
-            const isRead = changes.some((change) => tables.has(change.table));
-            if (!this.isRowwise && (isRead || Invalidation.isAny(invalidation))) {
-                await this.#walkDeferred(previous, changes);
-            }
 
             // refresh the access, reading the invalidation again under it
             if (invalidation.access.length > 0) {
@@ -428,11 +423,11 @@ export class Evaluation {
             else {
                 const patches: Patch[] = [];
                 for (const dataflow of this.#dataflows.values()) {
-                    const run = this.#run(position, undefined, changes);
+                    const run = this.#run(position, changes);
                     await dataflow.step(run);
                     patches.push(run.patch);
                 }
-                const patch = this.#union(patches, undefined);
+                const patch = this.#union(patches, true);
                 if (patch.size > 0) {
                     yield dependent(
                         await patch.page(position, this.#audience, this.#feed, this.#record, {
@@ -445,7 +440,7 @@ export class Evaluation {
             from = position.sequence;
         }
 
-        // take the later position of the walk and the read
+        // take the later position of the steps and the read
         const latest = Math.max(sequence, read.sequence);
         const advanced = signal.aborted ? from : latest;
         this.#move({ ...after, sequence: advanced });
@@ -453,11 +448,9 @@ export class Evaluation {
         return advanced;
     }
 
-    /** Walk the queries as of a position in its own span, returning the last page. */
-    walk(position: LogPosition, walk: Walk): Promise<AsyncGenerator<Page, Page>> {
-        return this.#turn("destack.evaluation.walk", { "destack.evaluation.walk": walk }, () =>
-            this.#walk(position, walk),
-        );
+    /** Hydrate the queries at a position in its own span, sending pages and returning the last. */
+    hydrate(position: LogPosition): Promise<AsyncGenerator<Page, Page>> {
+        return this.#turn("destack.evaluation.hydrate", {}, () => this.#hydrate(position));
     }
 
     /** Run one turn of the evaluation in a span of its own, linked to the span asking for it. */
@@ -482,29 +475,21 @@ export class Evaluation {
         );
     }
 
-    /** Walk the queries as of a position, returning the last page. */
-    async *#walk(position: LogPosition, walk: Walk): AsyncGenerator<Page, Page> {
-        // clear every query's aggregates of a rebuilt subscriber first, as queries share relations' groups
-        let isFirst = walk === "snapshot";
-        const cleared = new Patch();
-        const pending: Patch[] = walk === "rebuild" ? [cleared] : [];
-        for (const node of walk === "rebuild" ? this.nodes : []) {
-            if (node.aggregate !== undefined) {
-                cleared.clear(node);
-            }
-        }
-
-        // walk each query in turn, sending a snapshot's full pages as they fill
+    /** Hydrate the queries at a position, sending pages and returning the last. */
+    async *#hydrate(position: LogPosition): AsyncGenerator<Page, Page> {
+        // hydrate each query in turn, sending full pages as they fill, the first one resetting
+        let isFirst = true;
+        const pending: Patch[] = [];
         for (const dataflow of this.#dataflows.values()) {
-            const run = this.#run(position, walk);
+            const run = this.#run(position);
             pending.push(run.patch);
 
             // select the query's rows and results
             const batches = await dataflow.hydrate(run);
             while ((await batches.next()).done !== true) {
-                if (walk === "snapshot" && run.patch.size >= this.#feed.pageSize) {
+                if (run.patch.size >= this.#feed.pageSize) {
                     await this.#feed.scheduler.yield();
-                    const patch = this.#union(pending.splice(0), walk);
+                    const patch = this.#union(pending.splice(0), false);
                     yield await patch.page(position, this.#audience, this.#feed, this.#record, {
                         reset: isFirst,
                         complete: false,
@@ -518,7 +503,7 @@ export class Evaluation {
         this.#position = position;
 
         // send what remains as the last page, then take the rows the queries have as the subscriber's
-        const patch = this.#union(pending, walk);
+        const patch = this.#union(pending, false);
         this.#rememberRows();
 
         return await patch.page(position, this.#audience, this.#feed, this.#record, {
@@ -533,14 +518,14 @@ export class Evaluation {
         this.forget(position);
         const patches: Patch[] = [];
         for (const dataflow of this.#dataflows.values()) {
-            const run = this.#run(position, "collect");
+            const run = this.#run(position);
             const batches = await dataflow.hydrate(run);
             while ((await batches.next()).done !== true) {
                 // collect every batch
             }
             patches.push(run.patch);
         }
-        const patch = this.#union(patches, "collect");
+        const patch = this.#union(patches, false);
         this.#rememberRows();
 
         return patch;
@@ -562,27 +547,11 @@ export class Evaluation {
         }
         this.#present.clear();
         this.#position = position;
-        this.#isDeferred = false;
-    }
-
-    /** Take the subscriber's rows as standing at a position, walked once a change needs them. */
-    defer(position: LogPosition): void {
-        this.forget(position);
-        this.#isDeferred = true;
     }
 
     /** Whether every query decides each row by itself, holding no rows between changes. */
     get isRowwise(): boolean {
         return [...this.#dataflows.values()].every((dataflow) => dataflow.isRowwise);
-    }
-
-    /** Rebuild the rows the subscriber has at a position. */
-    async #restoreRows(position: LogPosition): Promise<void> {
-        if (this.isRowwise) {
-            await this.collect(position);
-        } else {
-            await this.#walkDeferred(position, []);
-        }
     }
 
     /** Decide each changed or affected row by its first and last image. */
@@ -611,8 +580,8 @@ export class Evaluation {
             rows === undefined ? new Map<Table, Condition>() : await rows(snapshots);
         for (const [table, where] of invalidated) {
             const [before, after] = await Promise.all([
-                this.#run(previous, undefined).matching(table, where),
-                this.#run(position, undefined).matching(table, where),
+                this.#run(previous).matching(table, where),
+                this.#run(position).matching(table, where),
             ]);
             for (const [side, matched] of [
                 ["before", before],
@@ -667,7 +636,7 @@ export class Evaluation {
         }
 
         // keep each row a query has, deciding its visibility as of the position
-        const run = this.#run(position, undefined);
+        const run = this.#run(position);
         const selected = new Set<string>();
         for (const [table, rows] of tables) {
             for (const dataflow of this.#dataflows.values()) {
@@ -680,29 +649,8 @@ export class Evaluation {
         return selected;
     }
 
-    /** Walk deferred rows at a position without sending them, which the subscriber has. */
-    async #walkDeferred(position: LogPosition, changes: readonly Change[]): Promise<void> {
-        // leave rows walked already
-        if (!this.#isDeferred) {
-            return;
-        }
-
-        // log the tables whose changes woke the walk
-        const tables = [
-            ...new Set(changes.map((change) => change.table[TABLE].sqlName)),
-        ].toSorted();
-        this.#scope.log.info("destack.evaluation.woken", { "destack.evaluation.tables": tables });
-
-        // walk them, dropping every page
-        this.#isDeferred = false;
-        const pages = await this.walk(position, "rebuild");
-        while ((await pages.next()).done !== true) {
-            // drop each page
-        }
-    }
-
     /** Join the queries' decisions into the subscriber's rows. */
-    #union(patches: readonly Patch[], walk: Walk | undefined): Patch {
+    #union(patches: readonly Patch[], isStep: boolean): Patch {
         // take every group as decided, keeping a leaving group another query still shows
         const union = new Patch();
         const dataflows = [...this.#dataflows.values()];
@@ -736,7 +684,7 @@ export class Evaluation {
             if (isAfter && !isBefore) {
                 this.#present.add(key);
                 union.rows.set(key, { ...decision, operation: "insert" });
-            } else if (isAfter && decision.operation !== "delete" && walk === undefined) {
+            } else if (isAfter && decision.operation !== "delete" && isStep) {
                 union.rows.set(key, { ...decision, operation: "update" });
             } else if (!isAfter && isBefore) {
                 this.#present.delete(key);
@@ -759,11 +707,11 @@ export class Evaluation {
         this.#position = position;
     }
 
-    /** Read the current position, refusing an evaluation that never walked. */
+    /** Read the current position, refusing an evaluation that never hydrated. */
     #requirePosition(): LogPosition {
         const position = this.#position;
         if (position === undefined) {
-            throw new TypeError("an evaluation moves only once it walked");
+            throw new TypeError("an evaluation moves only once it hydrated");
         }
 
         return position;
@@ -784,9 +732,8 @@ export class Evaluation {
         const sequence = next.value;
         const until = await this.#audience.until();
         if (until !== undefined && until <= this.#feed.clock.now()) {
-            pages.push(
-                await this.redecide({ ...position, sequence }, { ...position, sequence }, true, []),
-            );
+            const at = { ...position, sequence };
+            pages.push(await this.redecide(at, at, true, []));
         }
 
         // move the last page to the sequence the pages arrive at, past commits outside the queries
@@ -805,8 +752,8 @@ export class Evaluation {
     }
 
     /** Start a run of the subscriber's audience as of a position, reading through the feed. */
-    #run(position: LogPosition, walk: Walk | undefined, changes: readonly Change[] = []): Run {
-        return new Run(this.#feed.database, position, this.#audience, walk, changes, this.#feed);
+    #run(position: LogPosition, changes: readonly Change[] = []): Run {
+        return new Run(this.#feed.database, position, this.#audience, changes, this.#feed);
     }
 
     /** Split changes into runs of about a page that end with whole transactions. */

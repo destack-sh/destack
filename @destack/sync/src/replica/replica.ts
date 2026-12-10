@@ -663,7 +663,7 @@ export class Replica {
                 isMaterialized: true,
             },
         );
-        await dataflow.load(await Run.latest(database, EVERYONE, "collect"));
+        await dataflow.load(await Run.latest(database, EVERYONE));
 
         return dataflow.read(name);
     }
@@ -747,7 +747,7 @@ export class Replica {
             ...(after === null ? [] : [{ image: after, sign: 1 as const }]),
         ]);
         if (images.length > 0) {
-            const run = await Run.latest(database, EVERYONE, "collect");
+            const run = await Run.latest(database, EVERYONE);
             const filter = new Filter(node, new Trace(this.upstream(database, prediction)));
             const candidates = new Set(
                 await filter.prepare(

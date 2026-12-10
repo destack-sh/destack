@@ -127,11 +127,8 @@ export class Sink {
         for (const [key, presence] of run.presences) {
             const isPresent = this.#rows.has(key);
             const table = presence.table;
-            if (run.walk === "rebuild") {
-                continue;
-            }
             // send a row entering the set
-            else if (isPresent && !presence.wasPresent) {
+            if (isPresent && !presence.wasPresent) {
                 run.patch.rows.set(key, {
                     table,
                     row: Sink.#rowOf(key, presence),

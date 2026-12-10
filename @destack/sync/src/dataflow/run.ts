@@ -39,8 +39,6 @@ export class Run {
     readonly #snapshot: Snapshot;
     /** Who the dataflow serves. */
     readonly #audience: Audience;
-    /** How a hydration treats its rows, absent for a step. */
-    readonly walk: Walk | undefined;
     /** The committed changes the step applies, in commit order. */
     readonly changes: readonly Change[];
     /** The page the run fills. */
@@ -67,7 +65,6 @@ export class Run {
         database: DatabaseConnection,
         position: LogPosition,
         audience: Audience,
-        walk: Walk | undefined,
         changes: readonly Change[] = [],
         cache: Cache = new LogCache(database),
         snapshot?: Snapshot,
@@ -97,19 +94,14 @@ export class Run {
 
         // store the audience and the changes
         this.#audience = audience;
-        this.walk = walk;
         this.changes = changes;
     }
 
     /** Start a run as the database's open transaction reads it now. */
-    static async latest(
-        database: DatabaseConnection,
-        audience: Audience,
-        walk: Walk | undefined,
-    ): Promise<Run> {
+    static async latest(database: DatabaseConnection, audience: Audience): Promise<Run> {
         const position = await database.log.position();
 
-        return new Run(database, position, audience, walk, [], undefined, database.snapshot());
+        return new Run(database, position, audience, [], undefined, database.snapshot());
     }
 
     /** Start a run as a snapshot reads, or as the open transaction reads now without one. */
@@ -117,15 +109,13 @@ export class Run {
         database: DatabaseConnection,
         snapshot: Snapshot | undefined,
         audience: Audience,
-        walk: Walk | undefined,
     ): Promise<Run> {
         return snapshot === undefined
-            ? Run.latest(database, audience, walk)
+            ? Run.latest(database, audience)
             : new Run(
                   database,
                   snapshot.position ?? (await database.log.position()),
                   audience,
-                  walk,
                   [],
                   undefined,
                   snapshot,
@@ -746,9 +736,6 @@ export class Run {
         };
     }
 }
-
-/** How a hydration treats its rows. */
-export type Walk = "snapshot" | "rebuild" | "collect";
 
 /** What a run has one pipeline do. */
 export interface Work {

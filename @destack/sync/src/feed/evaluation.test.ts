@@ -1,12 +1,12 @@
 import { expect, test } from "@destack/test";
-import { eq, type Row, type Table, type Change, type LogPosition } from "@destack/db";
+import { eq, type Row, type Table, type Change } from "@destack/db";
 import { first, note, open, project, START } from "../test/fixture.ts";
 import { type Audience, Invalidation, Watch } from "./audience.ts";
 import { Evaluation } from "./evaluation.ts";
 import { Feed } from "./feed.ts";
 import type { Page, RowChange } from "../query/page.ts";
 import { ConditionAudience } from "./test/audience.ts";
-import { SimulatedClock, type Simulation } from "@destack/environment/simulation";
+import { SimulatedClock } from "@destack/environment/simulation";
 import { testSimulation } from "@destack/test/world";
 
 /** An audience deciding by some conditions, then by others once it decides again. */
@@ -163,147 +163,6 @@ class ProjectAudience extends ConditionAudience {
     }
 }
 
-/** An audience showing open notes, then done notes once a project change refreshes its access. */
-class ProjectAccessAudience extends SwitchingAudience {
-    /** The project changes, which decide visibility. */
-    override readonly watches = [Watch.of(project, ["inbox"])];
-
-    /** Refresh the access on a project change, invalidating the rows it decides by. */
-    override async invalidates(changes: readonly Change[]): Promise<Invalidation> {
-        const access = changes.filter((change) => change.table === project);
-        const rows = access.length === 0 ? undefined : async () => new Map();
-
-        return { access, all: [], rows };
-    }
-}
-
-/** Advance an evaluation from a position to the log's end, reading each change it sends. */
-async function advanced(evaluation: Evaluation, position: LogPosition) {
-    const changes: RowChange[] = [];
-    for await (const page of await evaluation.advance(
-        position,
-        true,
-        new AbortController().signal,
-    )) {
-        changes.push(...page.changes);
-    }
-
-    return changes;
-}
-
-/** Read the tables that woke each deferred walk, in order. */
-function wakes(simulation: Simulation) {
-    return simulation.telemetry.logs
-        .filter((record) => record.eventName === "destack.evaluation.woken")
-        .map((record) => record.attributes["destack.evaluation.tables"]);
-}
-
-/** Show open notes, then done notes once a project change refreshes the access. */
-function openThenDone(): ProjectAccessAudience {
-    return new ProjectAccessAudience(
-        new ConditionAudience(new Map([[note, { title: "Open" }]])),
-        new ConditionAudience(new Map([[note, { title: "Done" }]])),
-    );
-}
-
-/** The first two notes by title, a query deciding rows together. */
-const FIRST_NOTES = {
-    notes: { table: note, scopes: ["inbox"], orderBy: { title: "asc" as const }, limit: 2 },
-};
-
-test("walk deferred rows once a change reads them", async () => {
-    const simulation = testSimulation({ seed: 1, start: START });
-    const database = await open({ simulation });
-    const feed = new Feed(database, [note, project]);
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values([
-                { ...first, id: "b", title: "B" },
-                { ...first, id: "c", title: "C" },
-            ]),
-    );
-
-    // resume one evaluation and collect another at the same position
-    const position = await database.log.position();
-    const resumed = new Evaluation(feed, FIRST_NOTES, new ConditionAudience(new Map()));
-    resumed.defer(position);
-    const fresh = new Evaluation(feed, FIRST_NOTES, new ConditionAudience(new Map()));
-    await fresh.collect(position);
-
-    // change a table no query reads, then a note that pushes another out
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(project).values({ id: "p", scope: "inbox", name: "Launch" }),
-    );
-    const unread = await advanced(resumed, position);
-    const unreadWakes = wakes(simulation);
-    const middle = await database.log.position();
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values({ ...first, id: "a", title: "A" }),
-    );
-
-    // walk once the note changes, then send exactly what the collected evaluation sends
-    const sent = await advanced(resumed, middle);
-    expect({
-        unread,
-        unreadWakes,
-        wakes: wakes(simulation),
-        sent: sent.map((change) => [change.operation, change.row["id"]]),
-        changes: sent,
-    }).toEqual({
-        unread: [],
-        unreadWakes: [],
-        wakes: [["destack__sync__note"]],
-        sent: [
-            ["insert", "a"],
-            ["delete", "c"],
-        ],
-        changes: await advanced(fresh, position),
-    });
-});
-
-test("walk deferred rows before an access change", async () => {
-    const simulation = testSimulation({ seed: 1, start: START });
-    const database = await open({ simulation });
-    const feed = new Feed(database, [note, project]);
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values([
-                { ...first, id: "a", title: "Open" },
-                { ...first, id: "b", title: "Done" },
-            ]),
-    );
-
-    // resume one evaluation and collect another at the same position
-    const position = await database.log.position();
-    const resumed = new Evaluation(feed, FIRST_NOTES, openThenDone());
-    resumed.defer(position);
-    const fresh = new Evaluation(feed, FIRST_NOTES, openThenDone());
-    await fresh.collect(position);
-
-    // change the access alone, no query's table
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(project).values({ id: "p", scope: "inbox", name: "Launch" }),
-    );
-
-    // walk under the old access, then swap the open note for the done one like the collected evaluation
-    const sent = await advanced(resumed, position);
-    expect({
-        wakes: wakes(simulation),
-        sent: sent.map((change) => [change.operation, change.row["id"]]),
-        changes: sent,
-    }).toEqual({
-        wakes: [["destack__sync__project"]],
-        sent: [
-            ["insert", "b"],
-            ["delete", "a"],
-        ],
-        changes: await advanced(fresh, position),
-    });
-});
-
 test("redecide on access changes", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
@@ -413,9 +272,9 @@ test("send changed images only", async () => {
         new SwitchingAudience(hiding("b"), hiding("c")),
     );
     const position = await database.log.position();
-    const walked = await evaluation.walk(position, "snapshot");
+    const hydrated = await evaluation.hydrate(position);
     const sent: Page[] = [];
-    for (let step = await walked.next(); ; step = await walked.next()) {
+    for (let step = await hydrated.next(); ; step = await hydrated.next()) {
         sent.push(step.value);
         if (step.done === true) {
             break;
