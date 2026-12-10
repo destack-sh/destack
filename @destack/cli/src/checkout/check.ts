@@ -1,3 +1,4 @@
+import { LocalBuildStore } from "@destack/build";
 import type { CheckResult } from "@destack/check/diagnostic";
 import type { TestMode } from "@destack/check/project";
 import { TEST_TIERS, type TestTier } from "@destack/test/config";
@@ -134,6 +135,10 @@ export const testCommand: CommandBody = {
             isProfiling: options["profile"] === true,
             ...testSpace({ ...options, space: context.spaceOption }, project.manifest.name),
         });
+
+        // collect the person's build store once a day, now that every test closed it
+        const { environment } = context;
+        await LocalBuildStore.collect(await LocalBuildStore.userRoot(environment), environment);
 
         // refuse a run with failures
         if (code !== 0) {
