@@ -9,6 +9,18 @@ test("parse every command and write it absolute", () => {
     );
 });
 
+test("split arc flags glued to the numbers after them", () => {
+    // read "00.5" as two flags and .5, "014" as two flags and 4, and "11-3" as two flags and -3
+    expect(Path.parse("M0 0a1 1 0 00.5 0a1 1 0 014 0a1 1 0 11-3 0").toString()).toBe(
+        "M0 0A1 1 0 0 0 0.5 0A1 1 0 0 1 4.5 0A1 1 0 1 1 1.5 0",
+    );
+});
+
+test("omit an arc that ends where it starts and draw a flat arc as a line", () => {
+    // an arc back to its own start draws nothing, and an arc with a zero radius is a straight line
+    expect(Path.parse("M2 2a3 3 0 0 1 0 0l2 0a0 3 0 0 1 2 2").toString()).toBe("M2 2L4 2L6 4");
+});
+
 test("refuse stray characters and numbers after a close", () => {
     // a stray letter and a close followed by bare numbers both fail instead of looping
     expect(() => Path.parse("M2 3h4ZX 1 1")).toThrow(

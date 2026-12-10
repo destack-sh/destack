@@ -128,12 +128,8 @@ export class Path {
             // take the token without stepping past it yet
             const token = tokens[index] ?? "";
 
-            // split a flag glued to the next number, like "01" or "1-3"
-            if (
-                token.length > 1 &&
-                (token[0] === "0" || token[0] === "1") &&
-                !/^[01]\./u.test(token)
-            ) {
+            // split a flag glued to the next number, like "01", "1-3" or "0.5", since a flag is one digit
+            if (token.length > 1 && (token[0] === "0" || token[0] === "1")) {
                 tokens[index] = token.slice(1);
 
                 return token[0] === "1";
@@ -245,15 +241,24 @@ export class Path {
                 const large = flag();
                 const sweep = flag();
                 const to = at(number(), number());
-                current().segments.push({
-                    kind: "arc",
-                    from: pen,
-                    radii,
-                    rotation,
-                    large,
-                    sweep,
-                    to,
-                });
+
+                // draw an arc without radius as a line, as SVG does
+                const isEmpty = to[0] === pen[0] && to[1] === pen[1];
+                if (!isEmpty && (radii[0] === 0 || radii[1] === 0)) {
+                    current().segments.push({ kind: "line", from: pen, to });
+                }
+                // draw any other arc, and omit one that ends where it starts
+                else if (!isEmpty) {
+                    current().segments.push({
+                        kind: "arc",
+                        from: pen,
+                        radii,
+                        rotation,
+                        large,
+                        sweep,
+                        to,
+                    });
+                }
                 pen = to;
                 control = undefined;
             }
