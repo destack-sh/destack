@@ -12,6 +12,7 @@ import {
     InstallationRevision,
     dependency,
     type ObjectBindingKind,
+    RUN_CONDITION,
 } from "@destack/installation/object";
 import type { RevisionOptions } from "../installation/target.ts";
 import {
@@ -22,6 +23,8 @@ import {
     InstallationBindingState,
     InstallationKind,
     Provisioned,
+    Report,
+    SYNCED,
 } from "@destack/object";
 import { Space, space } from "@destack/account/object";
 import { ResourceId } from "@destack/resource";
@@ -962,17 +965,54 @@ class InstanceReconciler {
             return;
         }
 
-        // record the fields and the reason
+        // record the fields and the reason, deciding the installation's run condition with them
         const time = this.#reconciliation.store.clock.now();
+        const update = { ...fields, reason, message, observedAt: time };
         await this.#reconciliation.mutate([
-            instance.call("update", {
-                ...instance.target(recorded),
-                ...fields,
-                reason,
-                message,
-                observedAt: time,
-            }),
+            instance.call("update", { ...instance.target(recorded), ...update }),
+            ...(await this.#decideRun({ ...recorded, ...update })),
         ]);
+    }
+
+    /** Decide the installation's run condition from its instances, with one observed anew. */
+    async #decideRun(observed: Instance) {
+        // read the installation and the instances of its live deployments, this one as observed
+        const snapshot = this.#reconciliation.database.snapshot();
+        const id = this.#current.installation.id;
+        const installed = present(
+            await snapshot.read(installation.table).findFirst({ where: { id } }),
+            `the installation ${id}`,
+        );
+        const deployed = await snapshot
+            .read(deployment.table)
+            .findMany({ where: { installation: { id }, ...Deployment.live() } });
+        const recorded = await snapshot.read(instance.table).findMany({
+            where: {
+                deployment: { id: { in: deployed.map((entry) => entry.id) } },
+                status: { in: [...UNSTOPPED_STATUSES] },
+            },
+        });
+        const instances = [observed, ...recorded.filter((entry) => entry.id !== observed.id)];
+
+        // fail with a failed instance's reason
+        const failed = instances.find((entry) => entry.status === "failed");
+        let report: Report;
+        if (failed !== undefined) {
+            const reason = present(failed.reason, `the reason of failed ${failed.id}`);
+            report = { decision: { status: "false", reason, message: failed.message } };
+        }
+        // run once every instance runs
+        else if (instances.every((entry) => entry.status === "running")) {
+            report = { decision: { status: "true", reason: SYNCED, message: "" } };
+        }
+        // leave the condition while an instance starts
+        else {
+            return [];
+        }
+
+        return Report.isRecorded(installed, report, RUN_CONDITION)
+            ? []
+            : [Report.call(installation, installed, report, RUN_CONDITION)];
     }
 }
 
