@@ -296,7 +296,22 @@ export class Dataflow implements Arrangement {
         // forget the items read, then run the pages in the run's span, which ends once the reader takes the last page
         this.#read.clear();
 
-        return this.#scope.span("destack.dataflow.hydrate", {}, () => this.#hydrate(run, start));
+        // name each node with what holds rows between changes: includes, relations, aggregates, limits
+        const nodes = this.nodes.map((node) =>
+            [
+                node.name,
+                ...node.children.map((child) => `include ${child.name}`),
+                ...node.relations.map((relation) => `relation ${relation.name}`),
+                ...(node.aggregate === undefined ? [] : ["aggregate"]),
+                ...(node.limit === undefined ? [] : ["limit"]),
+            ].join(" "),
+        );
+
+        return this.#scope.span(
+            "destack.dataflow.hydrate",
+            { "destack.dataflow.nodes": nodes },
+            () => this.#hydrate(run, start),
+        );
     }
 
     /** Select the roots' rows a page at a time, measuring every relation first. */
