@@ -57,13 +57,15 @@ const POLL_INTERVAL = 5;
 /** The test options a tier sets, which configurations leave to it. */
 type TierOption = "testTimeout" | "hookTimeout" | "slowTestThreshold";
 
-/** The test options of a tier: its hang ceiling for tests, hooks and polls, and slow threshold. */
-function tierOptions(tier: TestTier) {
+/** The test options of a tier: its hang ceiling, slow threshold, and setup files. */
+function tierOptions(tier: TestTier, setupFiles: string | readonly string[] | undefined) {
     const { slow, hang } = TEST_TIERS[tier];
 
     return {
         testTimeout: hang,
         hookTimeout: hang,
+        // run the configuration's own setup first, so the worker's setup imports over its globals
+        setupFiles: [setupFiles ?? [], ABORT_SETUP].flat(),
         slowTestThreshold: slow,
         expect: { poll: { interval: POLL_INTERVAL, timeout: hang } },
         // measure one file at a time, so no benchmark shares the machine with another
@@ -71,7 +73,7 @@ function tierOptions(tier: TestTier) {
     };
 }
 
-/** The setup each worker runs first. */
+/** The setup each worker runs after the configuration's own. */
 const ABORT_SETUP = new URL("../setup/abort.ts", import.meta.url).pathname;
 
 /** The time past a test's hang limit for its own timeout to fail it, in milliseconds. */
@@ -426,7 +428,7 @@ export function defineConfiguration(
               ...project,
               test: { ...project.test, server: withCaches(project.test?.server, environment) },
           }));
-    const tiered = tier === undefined ? {} : tierOptions(tier);
+    const tiered = tier === undefined ? {} : tierOptions(tier, root.setupFiles);
 
     // read the results file the run names
     const results = environment.process.variables[RESULTS_VARIABLE];
@@ -456,10 +458,6 @@ export function defineConfiguration(
                       ...root,
                       ...setup,
                       ...tiered,
-                      // run the configuration's own setup first, so the worker's setup imports over its globals
-                      ...(tier === undefined
-                          ? {}
-                          : { setupFiles: [root.setupFiles ?? [], ABORT_SETUP].flat() }),
                       ...(tier === undefined ? {} : { provide: { ...root.provide, tier } }),
                       // run nothing in a tier the run leaves out
                       ...(isExcluded ? { exclude: ["**"], passWithNoTests: true } : {}),
@@ -584,7 +582,7 @@ function targetProjects(
         ...options,
         test: {
             ...options.test,
-            ...tierOptions(tier),
+            ...tierOptions(tier, options.test?.setupFiles),
             provide: { ...options.test?.provide, tier },
         },
     };
