@@ -126,6 +126,7 @@ test("find and open objects by search", async () => {
     stubPopovers();
     const environment = testWorld().simulation.environment("view");
     const storage = await TestDatabase.create(DeviceReplica.tables({ card }), { environment });
+    await DeviceReplica.migrate(storage.database, BOARD, { card });
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,
