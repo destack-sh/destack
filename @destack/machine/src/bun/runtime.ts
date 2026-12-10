@@ -703,14 +703,20 @@ export class BunRuntime implements Runtime {
                     linked = linker;
                 }
 
-                // name the links for an addon of a dependency, none for the package's own
-                const through =
-                    chain.length === 0 ? "" : `, linked through '${chain.join("' <- '")}'`;
-
-                throw MachineError.of(
-                    "RELEASE_INVALID",
-                    `release '${name}@${version}' is invalid: runs the native addon '${addon.path}', which only host packages may${through}`,
-                );
+                // refuse the package's own addon
+                if (chain.length === 0) {
+                    throw MachineError.of(
+                        "RELEASE_INVALID",
+                        `release '${name}@${version}' is invalid: runs the native addon '${addon.path}', which only host packages may`,
+                    );
+                }
+                // refuse a dependency's addon, naming the links to it
+                else {
+                    throw MachineError.of(
+                        "RELEASE_INVALID",
+                        `release '${name}@${version}' is invalid: runs the native addon '${addon.path}', which only host packages may, linked through '${chain.join("' <- '")}'`,
+                    );
+                }
             }
         }
     }
