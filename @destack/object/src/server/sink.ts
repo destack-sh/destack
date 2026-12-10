@@ -182,7 +182,9 @@ export class ObjectSink {
                 `local replica has ${rows} rows, more than ${budget}, for open and forever followed queries`,
             );
         }
-        await database.delete(shapeFollower).where(Key.match(shapeFollower, earliest));
+        await database.transaction((transaction) =>
+            transaction.delete(shapeFollower).where(Key.match(shapeFollower, earliest)).execute(),
+        );
         this.#evictions += 1;
     }
 
@@ -306,9 +308,12 @@ export class ObjectSink {
             by: [],
             reconcile: async () => {
                 const { database, clock } = this.store;
-                await database
-                    .delete(shapeFollower)
-                    .where(lte(shapeFollower.expiresAt, clock.now()));
+                await database.transaction((transaction) =>
+                    transaction
+                        .delete(shapeFollower)
+                        .where(lte(shapeFollower.expiresAt, clock.now()))
+                        .execute(),
+                );
             },
         };
     }

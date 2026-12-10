@@ -20,5 +20,6 @@ export const shapeFollower = defineTable(
     },
     {
         constraints: (row) => [index("shape_follower_expiry").on(row.expiresAt)],
+        log: {},
     },
 );
