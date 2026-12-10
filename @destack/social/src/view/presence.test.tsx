@@ -122,8 +122,7 @@ test("show and leave a presence", async () => {
             actions: new ActionRegistry(),
             components: () => [],
             icons: new IconLibrary([]),
-            mount: {
-                describe: ViewMount.refuse,
+            mount: ViewMount.detached({
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000006",
                     space: SPACE,
@@ -139,15 +138,10 @@ test("show and leave a presence", async () => {
                     catalogs: [],
                     user: USER,
                 },
-                signal: new AbortController().signal,
-                host: null,
-                attach: null,
                 clients: () => new Map([[SPACE, client]]),
-                packages: new Map(),
+                signal: new AbortController().signal,
                 open: refuse,
-                origin: refuse,
-                connect: refuse,
-            },
+            }),
             localization: Localization.of(SOURCE_LOCALE, []),
             environment: tab,
         },
