@@ -12,22 +12,28 @@ export function useTextField(
     field: string,
     options: ScopeOptions = {},
 ): Accessor<TextBuffer> {
-    // open the field on the replica of the object's scope for the component's lifetime
+    // open the field on the replica of the object's scope for the component's lifetime,
+    //  in the browser alone, as a live document has no plain value to send from the server
     const replica = useReplica(object, options);
     const actions = useActions();
-    const opened = createMemo(async () => {
-        // register the close while the memo owns its cleanup, before the replica opens
-        const closing = new AbortController();
-        onCleanup(() => closing.abort());
-        const followed = (await replica().replica).$text(object, id, field);
-        if (closing.signal.aborted) {
-            await followed.close();
-        } else {
-            closing.signal.addEventListener("abort", () => void followed.close(), { once: true });
-        }
+    const opened = createMemo(
+        async () => {
+            // register the close while the memo owns its cleanup, before the replica opens
+            const closing = new AbortController();
+            onCleanup(() => closing.abort());
+            const followed = (await replica().replica).$text(object, id, field);
+            if (closing.signal.aborted) {
+                await followed.close();
+            } else {
+                closing.signal.addEventListener("abort", () => void followed.close(), {
+                    once: true,
+                });
+            }
 
-        return followed;
-    });
+            return followed;
+        },
+        { ssrSource: "client" },
+    );
 
     // build one buffer per opened document, its edits restoring the editor's selection on undo
     const schema = present(object.field(field)?.textSchema, `text field '${field}'`);
