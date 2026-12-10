@@ -67,6 +67,21 @@ const LOCKFILE = "bun.lock";
 /** Milliseconds per second. */
 const MILLISECONDS_PER_SECOND = 1000;
 
+/** The metric counting the statements a world's databases ran. */
+const STATEMENTS = "db.client.operation.duration.count";
+
+/** A driver's costs at a moment: host, CPU and world time, and its world's statements. */
+interface StepCost {
+    /** The host's time, in epoch milliseconds. */
+    readonly host: number;
+    /** The process's CPU time, in seconds. */
+    readonly cpu: number;
+    /** The world's time, in epoch milliseconds. */
+    readonly world: number;
+    /** The statements the world's databases ran. */
+    readonly statements: number;
+}
+
 /** The longest an image's build may take: 60 s, twice the longest measured, 31 s cold on CI. */
 const BUILD_MILLISECONDS = 60_000;
 
@@ -222,9 +237,43 @@ export const Driver = {
         // print the step with its scenario's cell, if the run has a matrix
         const { clock, process } = testHost();
         const seconds = ((clock.now() - started) / MILLISECONDS_PER_SECOND).toFixed(1);
-        const cell = Matrix.listed().cellOf(scenario);
-        const name = cell === undefined ? scenario.name : `${scenario.name} ${cell.name}`;
-        process.stderr.writeSync(`${name}: ${step} ${seconds} s\n`);
+        process.stderr.writeSync(`${nameOf(scenario)}: ${step} ${seconds} s\n`);
+    },
+
+    /** Read a driver's costs so far: host, CPU and world time, and its world's statements. */
+    async cost(driver: Driver): Promise<StepCost> {
+        // read the host's clock and usage, and the world's statement count
+        const { clock, process } = testHost();
+        const { user, system } = process.usage();
+        const counts = await driver.telemetry.counts();
+
+        return {
+            host: clock.now(),
+            cpu: user + system,
+            world: driver.clock.now(),
+            statements: counts[STATEMENTS] ?? 0,
+        };
+    },
+
+    /** Print what a step cost since an earlier reading, its host times bounding it in a trace. */
+    async measure(
+        driver: Driver,
+        scenario: Scenario,
+        step: string,
+        started: StepCost,
+    ): Promise<StepCost> {
+        // read the costs, and print their growth with the host times
+        const { process } = testHost();
+        const ended = await Driver.cost(driver);
+        const host = (ended.host - started.host) / MILLISECONDS_PER_SECOND;
+        const world = (ended.world - started.world) / MILLISECONDS_PER_SECOND;
+        const cpu = ended.cpu - started.cpu;
+        const statements = ended.statements - started.statements;
+        process.stderr.writeSync(
+            `${nameOf(scenario)}: ${step} cost ${host.toFixed(1)} s, ${cpu.toFixed(1)} s CPU, ${world.toFixed(1)} s simulated, ${String(statements)} statements, host ${String(started.host)}..${String(ended.host)}\n`,
+        );
+
+        return ended;
     },
 
     /** Start a driver of a type on a scenario, in a world restored at its start. */
@@ -256,7 +305,7 @@ export const Driver = {
         },
     ): Promise<Playthrough> {
         // take each step up to the last asked for, measuring operations and checking observations
-        const { clock, process } = testHost();
+        const { process } = testHost();
         const { tier, until, files } = options;
         const resolved = resolve(scenario, tier);
         const when = resolved.when.slice(0, until);
@@ -267,9 +316,9 @@ export const Driver = {
         const fingerprints: number[] = [];
         const watched = new Watch(Watch.listed(), files);
         await watched.read(driver, scenario, 0);
+        let cost = await Driver.cost(driver);
         for (const [index, entry] of when.entries()) {
             // take the step
-            const taken = clock.now();
             const failed = failures.length;
             try {
                 if (Operation.is(entry)) {
@@ -287,7 +336,7 @@ export const Driver = {
                 failures.push(...(await Driver.saveFailure(driver, scenario, index, files)));
                 break;
             }
-            Driver.report(scenario, labelOf(entry), taken);
+            cost = await Driver.measure(driver, scenario, labelOf(entry), cost);
             await watched.read(driver, scenario, index + 1);
 
             // save what the page shows after a step whose checks failed
@@ -988,6 +1037,13 @@ function pascal(name: string): string {
         .split(/[-.]/u)
         .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
         .join("");
+}
+
+/** Read a scenario's name, with its cell if the run has a matrix. */
+function nameOf(scenario: Scenario): string {
+    const cell = Matrix.listed().cellOf(scenario);
+
+    return cell === undefined ? scenario.name : `${scenario.name} ${cell.name}`;
 }
 
 /** Report whether a module export is a scenario. */
