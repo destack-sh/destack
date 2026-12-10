@@ -169,6 +169,14 @@ export class Resolver {
         return packages;
     }
 
+    /** Take the path a specifier resolves from: an engine package's manifest, else the importer. */
+    from(specifier: string, importer: string): string {
+        const isBare = DependencyName.isBare(specifier);
+        const root = isBare ? this.packages.get(DependencyName.of(specifier)) : undefined;
+
+        return root === undefined ? importer : join(root, "package.json");
+    }
+
     /** Resolve a specifier a module imports to its file, absent where no package provides it. */
     async resolve(specifier: string, from: string): Promise<string | undefined> {
         // resolve through the package's own exports, as it imports itself
