@@ -518,13 +518,18 @@ export function dependencyPlugin(
     };
 }
 
-/** Resolve installed dependencies under the same rules for builds and previews. */
+/**
+ * Resolve installed dependencies under the same rules for builds and development servers.
+ *
+ * A development server passes the directory it prebundles into, whose modules belong to no package.
+ */
 export function resolutionPlugin(
     source: Project,
     dependencies: Readonly<Record<string, DependencyRelease>>,
     runtime?: Runtime,
     runtimes = new Map<string, Runtime[]>(),
     resolver: Resolver = source.resolver,
+    prebundled?: string,
 ): Plugin {
     return {
         name: "destack-resolution",
@@ -547,6 +552,11 @@ export function resolutionPlugin(
                 // let Vite apply package exports and the selected environment conditions
                 const resolved = await this.resolve(specifier, from, { skipSelf: true });
                 if (resolved === null || resolved.external === true || !isAbsolute(resolved.id)) {
+                    return resolved;
+                }
+
+                // take a module the development server prebundled, which belongs to no package
+                if (prebundled !== undefined && resolved.id.startsWith(`${prebundled}${sep}`)) {
                     return resolved;
                 }
                 const selected =
