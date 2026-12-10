@@ -1,4 +1,5 @@
 import { ObjectConnectionState } from "@destack/object";
+import type { Refusal } from "@destack/sync";
 import { Observable, type ObjectReplica } from "@destack/object/client";
 import { useMount } from "../page/context.ts";
 import { type Accessor, createMemo, onCleanup } from "../solid/reactive.ts";
@@ -9,9 +10,13 @@ export interface ViewSync {
     readonly connection: Accessor<ObjectConnectionState>;
     /** How many changes made in the view wait for their homes. */
     readonly waiting: Accessor<number>;
+    /** The changes made in the view that their homes refused, until dismissed. */
+    readonly refusals: Accessor<readonly Refusal[]>;
+    /** Remove a refused change once its person dismisses it. */
+    readonly dismiss: (id: string) => Promise<void>;
 }
 
-/** Follow the connection of the view's replicas and the changes waiting for their homes. */
+/** Follow the view's replicas: their connection, and the changes waiting or refused. */
 export function useSync(): ViewSync {
     // follow each connection and count of the view's replicas, in the browser only
     const mount = useMount();
@@ -45,5 +50,16 @@ export function useSync(): ViewSync {
             (replica) => replica.$waiting,
             (counts) => counts.reduce((total, count) => total + count, 0),
         ),
+        refusals: follow(
+            (replica) => replica.$refusals,
+            (lists) => lists.flat(),
+        ),
+        dismiss: async (id) => {
+            // dismiss the refusal at each replica listing it
+            const listing = [...mount().clients().values()].filter((replica) =>
+                replica.$refusals.value.some((refusal) => refusal.id === id),
+            );
+            await Promise.all(listing.map((replica) => replica.$dismiss(id)));
+        },
     };
 }
