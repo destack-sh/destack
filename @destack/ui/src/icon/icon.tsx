@@ -8,7 +8,7 @@ import {
     Switch,
     useContext,
 } from "@destack/view";
-import { type IconDrawing, IconName } from "@destack/icon";
+import { IconDrawing, type IconName } from "@destack/icon";
 import { IconLibraryContext } from "@destack/view/declare";
 import {
     type ComponentProperties,
@@ -79,7 +79,7 @@ export const Icon = defineComponent({
         const symbol = () => {
             const { icon } = properties;
 
-            return typeof icon === "string" ? IconName.url(icon) : undefined;
+            return typeof icon === "string" ? IconDrawing.url(icon) : undefined;
         };
         const id = createUniqueId();
         const body = () => {

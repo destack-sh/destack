@@ -1,5 +1,6 @@
 import { expect, test } from "@destack/test";
 import { ICON_NAMES } from "../core/catalog/name.ts";
+import { IconDrawing } from "../icon/icon.ts";
 import { PackageVersion } from "@destack/package";
 import { CoreIconName, IconName } from "./name.ts";
 
@@ -12,8 +13,8 @@ const TASKS = PackageVersion.parse({
 
 test("validate names and locate their symbols", () => {
     // validate names of each kind, and locate the bell and its filled version
-    const url = IconName.url(CoreIconName.parse("bell"));
-    const filled = IconName.url("fill/bell");
+    const url = IconDrawing.url(CoreIconName.parse("bell"));
+    const filled = IconDrawing.url("fill/bell");
 
     expect({
         accepted: ["book-open", "fill/bell", "app/tasks"].map(

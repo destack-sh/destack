@@ -7,7 +7,6 @@ import { RULES } from "../core/rule/rule.ts";
 import { Figure } from "../path/path.ts";
 import { IconDrawing } from "./icon.ts";
 import { IconTier, type IconTierName } from "./tier.ts";
-import { IconName } from "../name/name.ts";
 
 /** The package's source directory, holding one directory per icon tier. */
 const SOURCE = fileURLToPath(new URL("../", import.meta.url));
@@ -136,7 +135,7 @@ test("locate each icon's symbol in its sheet by its name", async () => {
     // read the sheet and the symbol id of a core, a filled and an app icon
     const located = await Promise.all(
         (["nut", "fill/nut", "app/tasks"] as const).map(async (each) => {
-            const url = IconName.url(each);
+            const url = IconDrawing.url(each);
             const sheet = await testHost().files.readTextFile(fileURLToPath(url));
 
             return [

@@ -1,4 +1,5 @@
 import { schema } from "@destack/schema";
+import type { IconName, IconReference } from "../name/name.ts";
 
 /** The root element of an icon source: strokes in the current color on the 24 grid. */
 const SOURCE_ROOT =
@@ -55,5 +56,20 @@ export const IconDrawing = Object.assign(DRAWING, {
             .replaceAll(/ data-fill="[^"]*"/gu, "");
 
         return { body: drawn };
+    },
+
+    /** Read the URL of a named icon's symbol: its sheet, by its name's prefix, and its id there. */
+    url(icon: Exclude<IconName, IconReference>): URL {
+        // read the sheet from a filled or app icon's prefix, else the core sheet
+        const slash = icon.indexOf("/");
+        const sheet = slash < 0 ? "core" : icon.slice(0, slash);
+        const id = icon.slice(slash + 1);
+
+        // read the sheets' directory here, since a worker's import.meta.url is not a base
+        // NOTE #Robustness: Vite drops a directory URL's trailing slash, vitejs/vite#24352
+        const sheets = new URL("../sheet/", import.meta.url).href;
+        const directory = sheets.endsWith("/") ? sheets : `${sheets}/`;
+
+        return new URL(`${sheet}.svg#${id}`, directory);
     },
 });

@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { createSignal, flush } from "@destack/view";
 import { Icon } from "@destack/ui/icon";
-import { type IconDrawing, IconName } from "@destack/icon";
+import { IconDrawing } from "@destack/icon";
 
 /** A bin's body, as a package declares its own icon. */
 const trash: IconDrawing = { body: '<path d="M5 7h14M7 7l1 13h8l1-13"/>' };
@@ -105,7 +105,7 @@ test("draw a named icon's symbol from its sheet", () => {
         names.map((each) =>
             svg(
                 'width="1em" height="1em" aria-hidden="true"',
-                `<use href="${IconName.url(each).href}"></use>`,
+                `<use href="${IconDrawing.url(each).href}"></use>`,
             ),
         ),
     );
