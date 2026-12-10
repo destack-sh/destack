@@ -96,8 +96,8 @@ async function siteImage(platform: PlatformBuild): Promise<Digest> {
         Toolchain.workspace(),
     );
     const workspace = await Workspace.open(CHECKOUT, compilers, { version: platform.version });
-    const site = await workspace.package(join(CHECKOUT, SITE));
-    const images = await site.images({ mode: "release" });
+    const site = await workspace.package(join(CHECKOUT, SITE), "release");
+    const images = await site.images({});
 
     return found(images, SITE).image;
 }
