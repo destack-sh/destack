@@ -3792,27 +3792,28 @@ export class ObjectStore {
         caller: AccessContext,
         options: AuthorizeOptions = {},
     ): Promise<Authorization> {
-        // place the caller inside the scopes given, else those its principal's row places it
+        // place the caller inside the scopes given, at the work's time
         const { request, links } = options;
-        const within =
-            options.within === undefined
-                ? await this.source.within(caller.subject, transaction.view())
-                : options.within.map((inside) => ({ ...inside, relation: CONTAINED }));
-
-        // bind the caller with the scopes it sits inside, at the work's time
+        const given = options.within?.map((inside) => ({ ...inside, relation: CONTAINED })) ?? [];
         const now = options.now ?? this.clock.now();
-        const bind = (): AccessContext => ({
+        const placed: AccessContext = {
             ...caller,
-            groups: [...caller.groups, ...within],
+            groups: [...caller.groups, ...given],
             now,
             ...(request === undefined ? {} : { request }),
-        });
+        };
 
-        // resolve its access
-        const access = await this.authorizer.resolve(transaction.view(), scope, bind(), {
+        // resolve its access, reading the scopes its principal's row places it inside unless given
+        const access = await this.authorizer.resolve(transaction.view(), scope, placed, {
             ...(links === undefined ? {} : { links }),
             ...(options.signal === undefined ? {} : { signal: options.signal }),
+            ...(options.within === undefined
+                ? { within: (view) => this.source.within(caller.subject, view) }
+                : {}),
         });
+
+        // bind the caller with the scopes the access placed it inside
+        const bind = (): AccessContext => ({ ...placed, groups: access.context.groups });
 
         return new Authorization(this.authorizer, transaction, bind, this.environment, {
             resolved: access,
