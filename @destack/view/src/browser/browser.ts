@@ -105,7 +105,18 @@ class BrowserMount {
                     name,
                     election,
                     request: requested.resolve,
-                    consent: (refused) => authorization.request(Failure.of(refused)),
+                    consent: async (refused) => {
+                        // ask the person, then open the sockets anew under the session they gave
+                        const isLifted = await authorization.request(Failure.of(refused));
+                        if (isLifted) {
+                            await (await tabs).reconnect();
+                            for (const connection of connections.values()) {
+                                await connection.reconnect();
+                            }
+                        }
+
+                        return isLifted;
+                    },
                 },
                 environment,
             ),
@@ -766,6 +777,7 @@ async function openTabs(
     readonly tabs: Map<string, ChannelReplica>;
     readonly open: ViewMount["open"];
     readonly describe: ViewMount["describe"];
+    readonly reconnect: () => Promise<void>;
     readonly ready: Promise<void>;
     readonly close: () => Promise<void>;
 }> {
@@ -854,6 +866,7 @@ async function openTabs(
         tabs,
         open,
         describe: async () => await base.$describe(),
+        reconnect: () => base.$reconnect(),
         ready,
         close: () => base.$close(),
     };
