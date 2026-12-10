@@ -1,7 +1,6 @@
 import { TaskGroup } from "@destack/environment";
 import type { Scenario, SetStep } from "@destack/scenario";
-import type { Clock } from "@destack/environment";
-import type { SimulatedTelemetry, Simulation } from "@destack/environment/simulation";
+import type { Simulation } from "@destack/environment/simulation";
 import { TestDatabase } from "@destack/db/test";
 import { Identifier, type JsonValue, present, schema } from "@destack/schema";
 import type { Driver } from "@destack/test/scenario";
@@ -48,7 +47,7 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
     static readonly files = {};
 
     /** The world. */
-    readonly #simulation: Simulation;
+    readonly simulation: Simulation;
     /** The store serving the given packages, each person's client's home. */
     readonly #store: TestObjectStore;
     /** The served types, by name. */
@@ -71,7 +70,7 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
         packages: readonly ObjectPackage[],
     ) {
         // keep the world, the store, the packages and the served types by name
-        this.#simulation = simulation;
+        this.simulation = simulation;
         this.#store = store;
         this.#packages = packages;
         this.#types = new Map(
@@ -80,16 +79,6 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
                 .filter((type): type is ObjectType => ObjectType.is(type))
                 .map((type) => [type.name, type]),
         );
-    }
-
-    /** The world's clock. */
-    get clock(): Clock {
-        return this.#simulation.clock;
-    }
-
-    /** The telemetry the world records. */
-    get telemetry(): SimulatedTelemetry {
-        return this.#simulation.telemetry;
     }
 
     /** Start a home serving the package a scenario renders, as the object driver does. */
@@ -193,7 +182,7 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
 
     /** Read the fingerprint of everything the world did so far. */
     fingerprint(): number {
-        return this.#simulation.fingerprint;
+        return this.simulation.fingerprint;
     }
 
     /** Close the clients, then the store serving the packages. */

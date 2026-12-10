@@ -1,5 +1,4 @@
-import type { Clock } from "@destack/environment";
-import type { Simulation, SimulatedTelemetry } from "@destack/environment/simulation";
+import type { Simulation } from "@destack/environment/simulation";
 import type { SetStep } from "@destack/scenario";
 import { type JsonValue, nth } from "@destack/schema";
 import type { Driver } from "@destack/test/scenario";
@@ -60,7 +59,7 @@ export class TextDriver implements Driver<TextStep, TextObservation> {
     static readonly files = {};
 
     /** The world whose clock and telemetry the scenario reads. */
-    readonly #simulation: Simulation;
+    readonly simulation: Simulation;
     /** The text as the store ordered every edit. */
     #rope = new TextRope();
     /** The marks and nodes created so far, naming each new one. */
@@ -76,17 +75,7 @@ export class TextDriver implements Driver<TextStep, TextObservation> {
 
     /** Take a started world. */
     constructor(simulation: Simulation) {
-        this.#simulation = simulation;
-    }
-
-    /** The world's clock. */
-    get clock(): Clock {
-        return this.#simulation.clock;
-    }
-
-    /** The telemetry the world records. */
-    get telemetry(): SimulatedTelemetry {
-        return this.#simulation.telemetry;
+        this.simulation = simulation;
     }
 
     /** Start an empty text in a world, which lives in the driver alone. */
@@ -160,7 +149,7 @@ export class TextDriver implements Driver<TextStep, TextObservation> {
         const pieces = chunks.reduce((sum, chunk) => sum + chunk.runs.length, 0);
         const marks = chunks.reduce((sum, chunk) => sum + chunk.marks.length, 0);
 
-        return this.#simulation.fingerprint + length + 7 * pieces + 13 * marks;
+        return this.simulation.fingerprint + length + 7 * pieces + 13 * marks;
     }
 
     /** Replace visible characters as the editor's site, continuing its runs. */

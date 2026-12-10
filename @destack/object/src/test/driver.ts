@@ -1,6 +1,5 @@
 import type { Scenario, SetStep } from "@destack/scenario";
-import type { Clock } from "@destack/environment";
-import type { SimulatedTelemetry, Simulation } from "@destack/environment/simulation";
+import type { Simulation } from "@destack/environment/simulation";
 import { Identifier, type JsonObject, type JsonValue, present, schema } from "@destack/schema";
 import { isDeepStrictEqual } from "node:util";
 import type { Driver } from "@destack/test/scenario";
@@ -56,7 +55,7 @@ export class ObjectDriver implements Driver<CallStep, ObjectObservation> {
     static readonly files = {};
 
     /** The world. */
-    readonly #simulation: Simulation;
+    readonly simulation: Simulation;
     /** The store serving the given packages. */
     readonly #store: TestObjectStore;
     /** The served packages. */
@@ -74,19 +73,9 @@ export class ObjectDriver implements Driver<CallStep, ObjectObservation> {
         store: TestObjectStore,
         packages: readonly ObjectPackage[],
     ) {
-        this.#simulation = simulation;
+        this.simulation = simulation;
         this.#store = store;
         this.#packages = packages;
-    }
-
-    /** The world's clock. */
-    get clock(): Clock {
-        return this.#simulation.clock;
-    }
-
-    /** The telemetry the world records. */
-    get telemetry(): SimulatedTelemetry {
-        return this.#simulation.telemetry;
     }
 
     /** Start a store serving the package a scenario renders, restoring its people and bindings. */
@@ -198,7 +187,7 @@ export class ObjectDriver implements Driver<CallStep, ObjectObservation> {
 
     /** Read the fingerprint of everything the world did so far. */
     fingerprint(): number {
-        return this.#simulation.fingerprint;
+        return this.simulation.fingerprint;
     }
 
     /** Close the store serving the packages. */
