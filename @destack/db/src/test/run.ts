@@ -16,7 +16,7 @@ export interface TestRun {
 
 /** The verbs of a package's test run. */
 export const TestRun = {
-    /** Set up a package's test run: the test database, then the run's images before any test. */
+    /** Set up a package's test run: the PostgreSQL test database, then the run's images before any test. */
     setup(
         module: URL,
         options: {
@@ -29,12 +29,10 @@ export const TestRun = {
         const { variables = {}, images = [] } = options;
 
         return async (project) => {
-            // create the test database
-            await TestDatabase.provision(TestDatabase.address());
-
-            // drop the schemas of ended runs on PostgreSQL
+            // create the test database on PostgreSQL, dropping the schemas of ended runs
             const dialect = TestDatabase.target(project);
             if (dialect === "postgresql") {
+                await TestDatabase.provision(TestDatabase.address());
                 await TestDatabase.prune();
                 await TestDatabase.close();
             }
