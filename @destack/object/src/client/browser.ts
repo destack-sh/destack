@@ -20,6 +20,7 @@ import { ObjectChannel } from "../replica/channel.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
 import { Observable } from "./observable.ts";
 import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
+import { RelationGraph } from "../query/query.ts";
 
 /** What the device worker tells the tab that started it: it serves, or it failed to open. */
 const WorkerAnswer = schema.discriminatedUnion("kind", [
@@ -100,7 +101,9 @@ export class ChannelReplica<
         this.#base = base;
         this.$scope = options.scope;
         this.$caller = options.caller;
-        this.$objects = new Observable<readonly ObjectType[]>(Object.values(options.objects));
+        this.$objects = new Observable<readonly ObjectType[]>(
+            RelationGraph.withText(Object.values(options.objects)),
+        );
         this.#pool =
             base === undefined ? ObjectTypePool.of(Object.values(options.objects)) : base.#pool;
         this.$environment = options.environment;
@@ -286,8 +289,8 @@ export class ChannelReplica<
             return present(pool.objects.get(key), `the type ${key}`);
         });
 
-        // tell the tab's readers
-        this.$objects.set([...this.$objects.value, ...declared]);
+        // tell the tab's readers, with the text types beside types with text
+        this.$objects.set(RelationGraph.withText([...this.$objects.value, ...declared]));
     }
 
     /** Open another scope's tab over this one's party on the device's channel. */

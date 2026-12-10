@@ -62,7 +62,7 @@ export class RelationGraph {
     /** Derive served types' relations: references, parents, children, attachments, join types. */
     constructor(served: readonly ObjectType[]) {
         // serve the text types beside types with text
-        const objects = RelationGraph.#withText(served);
+        const objects = RelationGraph.withText(served);
         this.objects = objects;
 
         // index the listed types by table, keeping the first of each as `same` finds it
@@ -242,7 +242,7 @@ export class RelationGraph {
         policies: readonly (Policy | ObjectType | TableMapping)[],
     ): KnownDeclaration[] {
         // add the text types and every enclosing scope type
-        const served = RelationGraph.#withText(types);
+        const served = RelationGraph.withText(types);
         const scopes = new Set(served.flatMap((type) => type.scopes));
         for (const scope of scopes) {
             scope.scopes.forEach((enclosing) => scopes.add(enclosing));
@@ -414,7 +414,7 @@ export class RelationGraph {
     }
 
     /** Add the text types to served types that have text. */
-    static #withText(served: readonly ObjectType[]): ObjectType[] {
+    static withText(served: readonly ObjectType[]): ObjectType[] {
         const isText = served.some((object) => object.text.length > 0);
         const missing = [textChunk, textNode].filter(
             (type) => !served.some((each) => each.same(type)),

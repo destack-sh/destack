@@ -962,6 +962,86 @@ const card = defineObject({
 /** The package serving the cards. */
 const cardsPackage = definePackage({ ...testIdentity, objects: [card] });
 
+/** Sheets of a space, whose body whoever reads the space writes. */
+const sheet = defineObject(
+    {
+        name: "sheet",
+        plural: "sheets",
+        title: t`${plural(argument("count"), { one: "Sheet", other: "Sheets" })}`,
+        scope: space,
+        fields: { body: field.text() },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "read") },
+        },
+    },
+    (method) => ({ create: method.create("write"), update: method.update("write") }),
+);
+
+/** The package serving the sheets. */
+const sheetsPackage = definePackage({ ...testIdentity, objects: [sheet] });
+
+test("write and read a text field through a tab", async () => {
+    // serve a private space alice reads
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const alice = Identifier.create("user", world);
+    const caller = principal.user.reference("universe", alice);
+    const objects = await TestObjectStore.open({
+        packages: [sheetsPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        visibility: "private",
+        simulation,
+        node: "machine",
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+    const access = new TestAccess(objects.database, world);
+    await access.replicateRelationship(
+        space.reference(Scope.universe.id, spaceId),
+        "reader",
+        caller,
+        0,
+    );
+
+    // open a tab of sheets through alice's device
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const types = { sheet };
+    const browser = principal.device.reference("universe", Identifier.create("device", world));
+    const worker = deviceWorker({
+        database: await deviceDatabase(types, environment),
+        objects: types,
+        caller,
+        device: browser,
+        remote: (scope: string) => objects.as(alice).connect(sheetsPackage, { scope }),
+        environment,
+    });
+    const tab = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects: types,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    onTestFinished(() => tab.$close());
+    await tab.$ready;
+
+    // create a sheet, follow it as its page does, and write its body through the tab
+    const { id } = await tab.sheet.create({ spaceId });
+    const followed = tab.sheet.findMany().subscribe();
+    onTestFinished(() => followed.close());
+    await followed.ready;
+    const body = tab.$text(sheet, id, "body");
+    onTestFinished(() => body.close());
+    await body.ready;
+    await body.edit((transaction) => transaction.change({ from: 0, to: 0, insert: "Ship it" }));
+
+    // expect the tab to hold the text types beside sheets, and the body to read back
+    expect({
+        held: tab.$objects.value.map((each) => each.name),
+        text: body.rope.read().text(),
+    }).toEqual({ held: ["sheet", "text-chunk", "text-node"], text: "Ship it" });
+});
+
 test("follow nested cards through reopen", async () => {
     // serve a private space alice reads, with one card written at the machine
     const simulation = testSimulation();
