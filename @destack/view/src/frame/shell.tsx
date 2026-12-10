@@ -7,7 +7,7 @@ import type { ObjectReference } from "@destack/sync";
 import { type ActionRegistry, useActions } from "../page/action.ts";
 import type { ViewHost } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
-import { useSync } from "../scope/sync.ts";
+import { useSync, type ViewSync } from "../scope/sync.ts";
 import { createComponent, type JSX } from "../solid/component.ts";
 import { createContext, useContext } from "../solid/context.ts";
 import { type Accessor, createEffect, createSignal, onCleanup } from "../solid/reactive.ts";
@@ -21,8 +21,8 @@ import type {
     FrameDocument,
     FrameLifecycle,
     FrameLocation,
-    FrameSync,
     FramePlacement,
+    FrameSync,
 } from "./method.ts";
 
 /** The elements a person tabs to, as the browser's sequential focus navigation takes them. */
@@ -61,6 +61,8 @@ export class Shell {
     #navigate = Promise.withResolvers<(object: ObjectReference) => void>();
     /** Move the app where the shell asks, which the app's location follower gives. */
     #follow = Promise.withResolvers<(location: FrameLocation) => void>();
+    /** Remove a refused change the shell dismisses, which the app's sync gives. */
+    readonly #dismiss = Promise.withResolvers<(id: string) => Promise<void>>();
 
     /** Open the channel to the shell until the signal aborts. */
     constructor(host: ViewHost, actions: ActionRegistry, signal: AbortSignal) {
@@ -108,6 +110,13 @@ export class Shell {
             },
             "focus.enter": ({ edge }) => this.#enter(edge),
             "lifecycle.set": ({ state }) => void setLifecycle(state),
+            "sync.dismiss": async ({ id }) => {
+                // dismiss through the app's sync, once it follows
+                const dismiss = await this.#dismiss.promise;
+                await dismiss(id);
+
+                return null;
+            },
         };
 
         // open the channel
@@ -200,9 +209,20 @@ export class Shell {
         this.#channel.notify("status.hide", { status });
     }
 
-    /** Tell the shell the app's sync. */
-    sync(sync: FrameSync): void {
-        this.#channel.notify("sync.set", sync);
+    /** Tell the shell each sync of the app, and dismiss the refusals the shell dismisses. */
+    sync(sync: ViewSync): void {
+        // tell each change
+        createEffect(
+            (): FrameSync => ({
+                connection: sync.connection(),
+                waiting: sync.waiting(),
+                refusals: [...sync.refusals()],
+            }),
+            (state) => this.#channel.notify("sync.set", state),
+        );
+
+        // dismiss through it from now
+        this.#dismiss.resolve(sync.dismiss);
     }
 
     /** List the app's visible elements a person tabs to, in order. */
@@ -278,11 +298,8 @@ export function ShellRoot(properties: {
         },
     );
 
-    // tell each change of the sync
-    createEffect(
-        () => ({ connection: sync.connection(), waiting: sync.waiting() }),
-        (state) => shell.sync(state),
-    );
+    // tell each change of the sync, and dismiss what the shell dismisses
+    shell.sync(sync);
 
     // tell the actions where the person is, as the palette lists them
     createEffect(

@@ -1,14 +1,14 @@
 import { IconName } from "@destack/icon";
 import { Shortcut } from "@destack/locale";
 import { Icon, Keybinding, ObjectConnectionState } from "@destack/object";
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, Refusal } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
 import { Format, schema } from "@destack/schema";
 import type { ViewLocation } from "../location/location.ts";
 import { StatusItem } from "../status/status.ts";
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 5, oldest: 5 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 6, oldest: 6 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -141,12 +141,14 @@ export const FRAME_DIRECTIONS = ["forward", "backward"] as const;
 /** Where focus moves across a frame's edge. */
 export type FrameDirection = (typeof FRAME_DIRECTIONS)[number];
 
-/** A frame's sync: whether its replicas answer, and how many changes wait. */
+/** A frame's sync: whether its replicas answer, how many changes wait and which were refused. */
 export const FrameSync = schema.object({
     /** Whether the replicas answer. */
     connection: schema.enum(ObjectConnectionState.all),
     /** How many changes wait for their homes. */
     waiting: schema.number().int().min(0),
+    /** The changes their homes refused, until dismissed. */
+    refusals: schema.array(Refusal),
 });
 /** A frame's sync. */
 export type FrameSync = schema.Infer<typeof FrameSync>;
@@ -185,6 +187,12 @@ export const FRAME_METHODS = {
     "lifecycle.set": FrameMethod.define({
         from: "shell",
         parameters: schema.object({ state: schema.enum(FRAME_LIFECYCLES) }),
+    }),
+    /** Remove a refused change of the app once its person dismisses it. */
+    "sync.dismiss": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({ id: schema.string() }),
+        result: schema.null(),
     }),
 
     // ================================================================================

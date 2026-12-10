@@ -15,6 +15,9 @@ import {
     type FramePlacement,
 } from "./method.ts";
 
+/** A refused mutation the shell dismisses. */
+const REFUSED = "01996ab0-0000-7000-8000-00000000000a";
+
 /** Where the test opens an object: in the pane beside, taking focus. */
 const BESIDE: FramePlacement = "beside";
 
@@ -89,7 +92,8 @@ function connect(
     const keys: string[][] = [];
     const lifecycles: FrameLifecycle[] = [];
     const navigated: ObjectReference[] = [];
-    const called = { keys, lifecycles, navigated };
+    const dismissed: string[] = [];
+    const called = { keys, lifecycles, navigated, dismissed };
     const channel = new FrameChannel<"frame">(
         port1,
         {
@@ -104,6 +108,11 @@ function connect(
             "action.run": () => null,
             "focus.enter": () => undefined,
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
+            "sync.dismiss": ({ id }) => {
+                called.dismissed.push(id);
+
+                return null;
+            },
         },
         signal,
     );
@@ -134,12 +143,13 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("document.set", { title: "Ship v2", icon: null });
     app.channel.notify("actions.set", { actions: [action] });
     app.channel.notify("status.show", item);
-    app.channel.notify("sync.set", { connection: "offline", waiting: 2 });
+    app.channel.notify("sync.set", { connection: "offline", waiting: 2, refusals: [] });
     app.channel.notify("size.set", { height: 480 });
     app.channel.notify("object.open", { object: TASK, placement: BESIDE });
     app.channel.notify("keybinding.run", PALETTE);
     app.channel.notify("focus.leave", { direction: "forward" });
-    other.channel.notify("sync.set", { connection: "online", waiting: 0 });
+    other.channel.notify("sync.set", { connection: "online", waiting: 0, refusals: [] });
+    await frame.dismiss(REFUSED);
 
     // follow only the frame's own app, and tell it the shell's keybindings and its lifecycle
     await expect
@@ -162,14 +172,19 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             document: { title: "Ship v2", icon: null },
             actions: [action],
             items: [item],
-            sync: { connection: "offline", waiting: 2 },
+            sync: { connection: "offline", waiting: 2, refusals: [] },
             size: 480,
             shell: {
                 opened: [{ object: TASK, placement: BESIDE }],
                 ran: [PALETTE],
                 blurred: ["forward"],
             },
-            called: { keys: [["mod+k"]], lifecycles: ["active"], navigated: [] },
+            called: {
+                keys: [["mod+k"]],
+                lifecycles: ["active"],
+                navigated: [],
+                dismissed: [REFUSED],
+            },
         });
 });
 
@@ -221,5 +236,10 @@ test("move the app and set its lifecycle once it opens a channel", async () => {
 
     await expect
         .poll(() => app.called)
-        .toEqual({ keys: [["mod+k"]], lifecycles: ["hidden", "active"], navigated: [TASK] });
+        .toEqual({
+            keys: [["mod+k"]],
+            lifecycles: ["hidden", "active"],
+            navigated: [TASK],
+            dismissed: [],
+        });
 });
