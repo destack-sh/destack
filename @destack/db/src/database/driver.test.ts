@@ -93,15 +93,20 @@ test("span a slow statement with its text, and count the rest on the enclosing s
         await database.executeScript("SELECT 1");
     });
 
-    // span the slow count with its text, a network's round trip possibly slowing the script, and count all three
+    // span the slow count with its text, a network's round trip possibly slowing the script, and count all three by table
     const spans = telemetry.spans.slice(opened);
     const texts = spans
         .filter((span) => span.name === "WITH")
         .map((span) => [span.name, span.attributes["db.query.text"]]);
     const read = spans.find((span) => span.name === "test.read");
-    expect({ texts, statements: read?.attributes["db.client.operation.count"] }).toEqual({
+    expect({
+        texts,
+        statements: read?.attributes["db.client.operation.count"],
+        tables: read?.attributes["db.client.operation.tables"],
+    }).toEqual({
         texts: [["WITH", slow]],
         statements: 3,
+        tables: "1 SELECT destack__db__telemetry_note, 1 WITH, 1 SCRIPT destack__db__telemetry_note",
     });
 });
 
@@ -264,6 +269,7 @@ testOn("sqlite")("add a wait for the connection to the spans waiting", async () 
         "db.client.connection.wait_time": 0.005,
         "db.client.operation.count": 1,
         "db.client.operation.duration": 0,
+        "db.client.operation.tables": "1 SELECT destack__db__telemetry_note",
         "db.client.operation.write.count": 0,
         "db.response.returned_rows": 1,
         "destack.span.elapsed": 0.005,

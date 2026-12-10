@@ -15,6 +15,9 @@ const MILLISECONDS_PER_SECOND = 1000;
 /** The operations that change rows. */
 const WRITE_OPERATIONS: ReadonlySet<string> = new Set(["INSERT", "UPDATE", "DELETE"]);
 
+/** The span count of its own statements by operation and table, most counted first. */
+const TABLES = "db.client.operation.tables";
+
 /** The span total counting the statements that change rows. */
 const WRITES = "db.client.operation.write.count";
 
@@ -183,6 +186,15 @@ export class DatabaseDriver {
                             "db.response.returned_rows": rows,
                         });
                         state.rows.add(rows, attributes);
+
+                        // count a statement on its own span by its operation and table
+                        if (!isTransaction) {
+                            const key =
+                                table === undefined
+                                    ? statement.operation
+                                    : `${statement.operation} ${table}`;
+                            SpanPath.count(entered, TABLES, key);
+                        }
 
                         // span a slow statement over its time
                         if (!isTransaction && seconds >= SLOW_STATEMENT_SECONDS) {
