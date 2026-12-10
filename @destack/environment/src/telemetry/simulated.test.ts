@@ -47,8 +47,35 @@ test("count histogram records", async () => {
     });
 });
 
-test("count statements by shape across databases", async () => {
-    // record selects of one table on two databases, an insert, a transaction and a statement of neither
+test("count and time statements by shape across databases", async () => {
+    // record selects of one table on two databases with their engine time and a prepare, an insert,
+    //  a transaction and a statement of neither
+    const telemetry = new SimulatedTelemetry({
+        clock: SimulatedClock.owned(0).clock,
+        random: new SimulatedRandom(1),
+    });
+    const meter = telemetry.meters.getMeter("test");
+    const statements = meter.createHistogram("db.client.operation.duration", { unit: "s" });
+    const select = { "db.operation.name": "SELECT", "db.collection.name": "note" };
+    for (const namespace of ["main.db", "main.db", "space.db"]) {
+        statements.record(1, { "db.namespace": namespace, ...select });
+    }
+    meter.createHistogram("destack.db.client.execution.duration", { unit: "s" }).record(2, select);
+    meter.createHistogram("destack.db.client.prepare.duration", { unit: "s" }).record(0.5, select);
+    statements.record(1, { "db.operation.name": "INSERT", "db.collection.name": "task" });
+    statements.record(1, { "db.operation.name": "TRANSACTION" });
+    statements.record(1, { "db.operation.name": "PRAGMA" });
+
+    // count and time the shapes with their engine time and prepares, the most first, without transactions
+    expect(await telemetry.shapes()).toEqual([
+        { name: "SELECT note", count: 3, seconds: 3, execution: 2, prepares: 1, preparation: 0.5 },
+        { name: "INSERT task", count: 1, seconds: 1, execution: 0, prepares: 0, preparation: 0 },
+        { name: "PRAGMA", count: 1, seconds: 1, execution: 0, prepares: 0, preparation: 0 },
+    ]);
+});
+
+test("count the statements each span ran itself, by its caller, the rest outside spans", async () => {
+    // run two selects in a transaction below an apply, an insert in the apply, and a select in no span
     const telemetry = new SimulatedTelemetry({
         clock: SimulatedClock.owned(0).clock,
         random: new SimulatedRandom(1),
@@ -56,41 +83,23 @@ test("count statements by shape across databases", async () => {
     const statements = telemetry.meters
         .getMeter("test")
         .createHistogram("db.client.operation.duration", { unit: "s" });
-    for (const namespace of ["main.db", "main.db", "space.db"]) {
-        const select = { "db.operation.name": "SELECT", "db.collection.name": "note" };
-        statements.record(1, { "db.namespace": namespace, ...select });
+    const select = { "db.operation.name": "SELECT", "db.collection.name": "note" };
+    const insert = { "db.operation.name": "INSERT", "db.collection.name": "task" };
+    for (const attributes of [select, select, insert, select]) {
+        statements.record(1, attributes);
     }
-    statements.record(1, { "db.operation.name": "INSERT", "db.collection.name": "task" });
-    statements.record(1, { "db.operation.name": "TRANSACTION" });
-    statements.record(1, { "db.operation.name": "PRAGMA" });
-
-    // count the shapes, the most first, without transactions
-    expect(await telemetry.shapes()).toEqual([
-        { name: "SELECT note", count: 3 },
-        { name: "INSERT task", count: 1 },
-        { name: "PRAGMA", count: 1 },
-    ]);
-});
-
-test("count the writes each span ran itself, by its caller", () => {
-    // write twice in a transaction below an apply, once in the apply itself, and once in a root span
-    const telemetry = new SimulatedTelemetry({
-        clock: SimulatedClock.owned(0).clock,
-        random: new SimulatedRandom(1),
-    });
     const tracer = telemetry.tracers.getTracer("test");
-    const writes = "db.client.operation.write.count";
-    const apply = tracer.startSpan("apply", { attributes: { [writes]: 3 } });
+    const tables = "destack.db.statement.shapes";
+    const apply = tracer.startSpan("apply", { attributes: { [tables]: "1 INSERT task" } });
     const below = trace.setSpan(ROOT_CONTEXT, apply);
-    tracer.startSpan("run", { attributes: { [writes]: 2 } }, below).end();
+    tracer.startSpan("run", { attributes: { [tables]: "2 SELECT note" } }, below).end();
     apply.end();
-    tracer.startSpan("start", { attributes: { [writes]: 1 } }).end();
 
-    // attribute each span's own writes to its caller and its name
-    expect(telemetry.writers()).toEqual([
-        { name: "apply>run", count: 2 },
-        { name: "apply", count: 1 },
-        { name: "start", count: 1 },
+    // attribute each span's own statements to its caller and its name, and the select in no span apart
+    expect(await telemetry.statements()).toEqual([
+        { name: "apply>run: SELECT note", count: 2 },
+        { name: "apply: INSERT task", count: 1 },
+        { name: "outside spans: SELECT note", count: 1 },
     ]);
 });
 
