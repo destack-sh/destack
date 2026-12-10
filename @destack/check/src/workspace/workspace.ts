@@ -93,6 +93,15 @@ export class Workspace {
         return this.#walk(directory, (member) => member.dependencies);
     }
 
+    /** List the members nested below a directory, from the workspace root. */
+    nested(directory: string): string[] {
+        const member = relative(this.root, directory);
+
+        return this.members
+            .map((each) => each.directory)
+            .filter((each) => each !== "." && (member === "" || each.startsWith(`${member}/`)));
+    }
+
     /** List a member's existing changed modules, from the member, leaving out nested members'. */
     async modules(
         directory: string,
@@ -101,11 +110,11 @@ export class Workspace {
     ): Promise<string[]> {
         // take the modules below the member and outside the members nested in it
         const member = relative(this.root, directory);
-        const nested = this.members.filter((each) => each.directory.startsWith(`${member}/`));
+        const nested = this.nested(directory);
         const below = files.filter(
             (file) =>
                 (member === "" || file.startsWith(`${member}/`)) &&
-                !nested.some((each) => file.startsWith(`${each.directory}/`)) &&
+                !nested.some((each) => file.startsWith(`${each}/`)) &&
                 MODULE_EXTENSIONS.some((extension) => file.endsWith(extension)),
         );
 
