@@ -1,3 +1,4 @@
+import { principal } from "@destack/access";
 import { TaskGroup } from "@destack/environment";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { TelemetryScope } from "@destack/telemetry";
@@ -730,14 +731,11 @@ export class ActionRegistry {
         element: Element | null,
         localization: Localization,
     ): Promise<Choice[]> {
-        // find the kinds the input's field takes, any a relationship relates for none given
+        // find the kinds the input's field takes, people for none given
         const { call } = action;
         const field = call?.template.fieldOf(input.name);
         const declared = field === undefined ? undefined : call?.object.fields[field];
-        const subjects = relationship.policy.definition.relations["subject"]?.subjects ?? [];
-        const kinds =
-            declared?.principals?.map((kind) => kind.typeReference) ??
-            subjects.map(({ packageId, type }) => ({ packageId, type }));
+        const kinds = (declared?.principals ?? [principal.user]).map((kind) => kind.typeReference);
         const reading = call?.object.reading;
         if (call === undefined || declared === undefined || reading === undefined) {
             throw new TypeError(`input '${input.name}' of '${action.name}' writes no person field`);
@@ -874,15 +872,21 @@ export class ActionRegistry {
         value: JsonValue | undefined,
         client = this.#host?.clients.get(ObjectReference.parse(value).scope),
     ): Promise<{ readonly type: ObjectType; readonly row: JsonObject } | undefined> {
-        // find its type in the replica of its scope
+        // hold its type in the replica of its scope, as the scope's home describes it
         const reference = ObjectReference.parse(value);
-        const key = ObjectTypeReference.key(reference);
-        const type = client?.$objects.value.find(
-            (each) => ObjectTypeReference.key(each.typeReference) === key,
-        );
-        if (client === undefined || type === undefined) {
+        if (client === undefined) {
             return undefined;
         }
+        await client.$declare([{ packageId: reference.packageId, type: reference.type }]);
+
+        // find the type the replica now holds
+        const key = ObjectTypeReference.key(reference);
+        const type = present(
+            client.$objects.value.find(
+                (each) => ObjectTypeReference.key(each.typeReference) === key,
+            ),
+            `the type ${key} of scope '${reference.scope}'`,
+        );
 
         // read its row
         const [row] = await client.$collection(type).getMany([reference]);
