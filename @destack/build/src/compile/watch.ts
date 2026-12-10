@@ -56,8 +56,6 @@ export class BuildWatch implements AsyncDisposable {
     #first: BuildWatchOutput | undefined;
     /** The newest output or failure. */
     #output: EngineOutput | undefined;
-    /** The wait for the next output. */
-    #next = Promise.withResolvers<void>();
     /** The engine call running now, which a close waits for, as a close during one aborts. */
     #calling: Promise<unknown> = Promise.resolve();
     /** The failure of every wait once the bundle closed, absent while open. */
@@ -169,11 +167,8 @@ export class BuildWatch implements AsyncDisposable {
 
     /** Stop the engine and its watcher, failing the waits for an output it no longer makes. */
     async [Symbol.asyncDispose](): Promise<void> {
-        // refuse later engine calls, and fail the waits for the next output, marked handled as none may wait
-        const closed = BuildError.of("BUILD_CANCELLED", "build was cancelled: its bundle closed");
-        this.#closed = closed;
-        this.#next.reject(closed);
-        this.#next.promise.catch(() => undefined);
+        // refuse later engine calls, which fails the waits for an output
+        this.#closed = BuildError.of("BUILD_CANCELLED", "build was cancelled: its bundle closed");
 
         // stop the engine once its running call settled
         await this.#calling;
@@ -227,12 +222,14 @@ export class BuildWatch implements AsyncDisposable {
         }
     }
 
-    /** Build in full, and wait for the next output. */
+    /** Build in full once the running build finished, and wait for the full build. */
     async #build(): Promise<void> {
-        // trigger the full build and wait for its output
-        const next = this.#next.promise;
+        // finish the running build, so the engine starts the full build at once
+        await this.#engineCall(() => this.#engine.ensureCurrentBuildFinish());
+
+        // build in full
         await this.#engineCall(() => this.#engine.triggerFullBuild());
-        await next;
+        await this.#engineCall(() => this.#engine.ensureCurrentBuildFinish());
     }
 
     /** Call the engine unless closed, breaking the bundle once the engine fails outside a build. */
@@ -259,7 +256,7 @@ export class BuildWatch implements AsyncDisposable {
         }
     }
 
-    /** Take an output with its modules and stylesheets, and wake the waits for it. */
+    /** Take an output with its modules and stylesheets. */
     #take(result: RolldownOutput | Error): void {
         // record each asset an output emits, from the engine's first full build on
         if (!(result instanceof Error)) {
@@ -282,10 +279,6 @@ export class BuildWatch implements AsyncDisposable {
             });
             this.#output = { result: broken, modules, imports: undefined };
         }
-
-        // wake the waits for it
-        this.#next.resolve();
-        this.#next = Promise.withResolvers<void>();
     }
 
     /** Add the assets an output's chunks import that its rebuild left out, and forget the rest. */
