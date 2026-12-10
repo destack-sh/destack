@@ -64,6 +64,12 @@
             "internal": true
         }
     },
+    "test": {
+        "databases": ["sqlite"],
+        "overrides": [
+            { "files": ["src/computer/storage.test.ts"], "databases": ["sqlite", "postgresql"] }
+        ]
+    },
     "check": {
         "expect": [
             {
