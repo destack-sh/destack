@@ -1091,7 +1091,10 @@ export class StackPlan {
 
         // create a missing record, or update a changed attached record against what the stack applied last
         const existing = await this.#records(declaration);
-        const applied = StackPlan.#declarations(declaration, this.stack.options.applied);
+        const applied = StackPlan.#declarations(
+            declaration,
+            StackPlan.#known(declaration, this.stack.options.applied),
+        );
         const steps: Step[] = [];
         for (const [name, resolved] of desired) {
             // read the declared input with the owner the stack supplies
@@ -1406,6 +1409,16 @@ export class StackPlan {
                 return [name, declarationSchema ? declarationSchema.parse(declared) : declared];
             }),
         );
+    }
+
+    /** Drop a type's empty applied entries, which keep names of unknown declarations. */
+    static #known(declaration: TypeDeclaration, applied: JsonObject): JsonObject {
+        const { collection } = declaration.object;
+        const entries = Object.entries(APPLIED.parse(applied[collection] ?? {})).filter(
+            ([, entry]) => Object.keys(entry).length > 0,
+        );
+
+        return { [collection]: Object.fromEntries(entries) };
     }
 
     /** Write a column value in its JSON form, null for a missing one. */
