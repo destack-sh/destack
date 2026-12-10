@@ -573,7 +573,7 @@ export class PartitionObject {
 
                 // require a call into the space bound to it, or to the account the space is the home of
                 if (partition === space) {
-                    await (await machine.space(space)).requirePartition(verified);
+                    (await machine.space(space)).requirePartition(verified);
                 }
                 // refuse a token bound to another partition
                 else if (partition !== undefined) {

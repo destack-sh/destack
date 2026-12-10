@@ -506,6 +506,12 @@ export class Space {
                     return root === undefined ? undefined : S3Credentials.derive(root, scope);
                 });
 
+                // serve the partitions of the account the space is placed in
+                const [placed] = await accountObject.Placement.find(
+                    this.machine.directory.snapshot,
+                    [this.id],
+                );
+
                 // start serving a primary's applied installations, following the forge's references on a building machine
                 const role = await this.role();
                 const { installed, unavailable } =
@@ -524,7 +530,7 @@ export class Space {
                 const start: SpaceStart = {
                     role,
                     context,
-                    partitions: await this.partitions(),
+                    partitions: this.partitions(placed?.scope),
                     buckets,
                     s3: serveS3(buckets, this.database, machine.environment),
                     remote,
@@ -983,6 +989,22 @@ export class Space {
         const root = { kind: "image", digest: image } as const;
 
         return (await this.builds.storeOf(root, this.machine.targets)) !== undefined;
+    }
+
+    /** Report whether the machine keeps an image with every bundle below it. */
+    async #isKept(image: Digest): Promise<boolean> {
+        // take a pulled image whose bundles lack nothing below them
+        const { builds } = this.machine;
+        if (!(await this.isPulled(image))) {
+            return false;
+        }
+        const lacking = await Promise.all(
+            BUNDLE_RUNTIMES.map(async (runtime) =>
+                (await builds.bundle(image, runtime)).missing(builds),
+            ),
+        );
+
+        return lacking.every((missing) => missing.length === 0);
     }
 
     /** Pull an image with the builds it loads into the machine's builds once. */
@@ -1567,9 +1589,13 @@ export class Space {
 
     /** Serve the deployed revisions in this start, or restart one serving moved partitions. */
     async apply(store: ObjectStore, binder: Binder): Promise<void> {
-        // read the partitions the space's row places it in
+        // read the account the space's replicated row places it in, once it arrived
         const start = this.#current();
-        const partitions = await this.partitions();
+        const [row] = await this.database
+            .select({ account: accountObject.space.table.scope })
+            .from(accountObject.space.table)
+            .where(eq(accountObject.space.table.id, this.id));
+        const partitions = row === undefined ? start.partitions : this.partitions(row.account);
 
         // request the reload without awaiting it: reload awaits this start's controllers stopping, this one among them
         if (canonicalize(partitions) !== canonicalize(start.partitions)) {
@@ -2418,23 +2444,17 @@ export class Space {
         });
     }
 
-    /** List the partitions the space serves: itself, and its account when it is the home. */
-    async partitions(): Promise<readonly string[]> {
-        // read the account the space's row places it in
-        const [row] = await this.database
-            .select({ account: accountObject.space.table.scope })
-            .from(accountObject.space.table)
-            .where(eq(accountObject.space.table.id, this.id));
-
-        return row !== undefined && accountObject.Account.home(row.account) === this.id
-            ? [this.id, row.account]
+    /** List the partitions the space serves in an account: itself, and the account at its home. */
+    partitions(account: string | undefined): readonly string[] {
+        return account !== undefined && accountObject.Account.home(account) === this.id
+            ? [this.id, account]
             : [this.id];
     }
 
     /** Require a token bound to one of the partitions the space serves, or to none. */
-    async requirePartition(verified: Authentication): Promise<void> {
+    requirePartition(verified: Authentication): void {
         const { scope } = verified.credential;
-        if (scope !== undefined && !(await this.partitions()).includes(scope)) {
+        if (scope !== undefined && !this.#current().partitions.includes(scope)) {
             throw InstallationError.of(
                 "PARTITION_TOKEN_DENIED",
                 "partition is forbidden: the universe token is bound to another partition",
@@ -2972,9 +2992,9 @@ export class Space {
         // open the image each installation runs, noting an unavailable one
         const unavailable: Digest[] = [];
         const open = async (packageId: PackageId, image: Digest) => {
-            // open the root of an image the machine keeps
+            // open the root of an image the machine keeps whole, as a pull may need this start to serve
             if (source === "machine") {
-                const isKept = await this.isPulled(image);
+                const isKept = await this.#isKept(image);
                 if (!isKept) {
                     unavailable.push(image);
                 }
