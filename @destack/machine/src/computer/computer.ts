@@ -15,7 +15,7 @@ import {
 import objectPackage from "@destack/object/package";
 import { checkout } from "./checkout/index.ts";
 import { defineDatabase, TABLE } from "@destack/db";
-import { BUILD_STORE_TABLES } from "@destack/build/store";
+import { LOCAL_BUILD_STORE_TABLES } from "@destack/build/store";
 import { join } from "node:path";
 import { Install, DISTRIBUTION_DIRECTORY } from "@destack/update";
 import { Toolchain } from "@destack/check/toolchain";
@@ -187,7 +187,7 @@ export class Computer implements AsyncDisposable {
             packages: [objectPackage, { objects: { checkout }, tables: [] }],
             follows: [],
             // index the machine's build store beside its objects
-            tables: BUILD_STORE_TABLES,
+            tables: LOCAL_BUILD_STORE_TABLES,
         }),
         // replicate the universe's directory, the steps placed on this machine and the installations selecting its checkouts
         replicated: [BUILD_COMPILE.workflow.step.table, installation.table, ...Machine.replicated],
