@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { installHydration, render } from "../test/dom.ts";
+import { frame, installHydration, render } from "../test/dom.ts";
 import { renderOnServer } from "../test/hydration.ts";
 import { EmailForm } from "./script.fixture.tsx";
 
@@ -27,14 +27,14 @@ test("defer a submit before hydration, then submit once hydrated", async () => {
     form?.dispatchEvent(early);
     uninstall();
 
-    // hydrate it, then wait for the deferred submit, which runs at the next frame
+    // hydrate it, then run the next frame, which submits the deferred form
     let submitted = 0;
     render(() => <EmailForm onSubmit={() => void (submitted += 1)} />, {
         container,
         hydrate: true,
     });
     const before = submitted;
-    await expect.poll(() => submitted).toBe(1);
+    await frame();
 
     // expect the native submit deferred, and the form's handler to run once it hydrated
     expect({ isDeferred: early.defaultPrevented, before, submitted }).toEqual({
