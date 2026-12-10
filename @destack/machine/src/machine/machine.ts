@@ -828,14 +828,21 @@ export class Machine {
             return;
         }
 
-        // refuse a subject who does not operate this machine
+        // wait for the live access replicas of the machine's chain
         const { accountId } = await this.enrolled("running work");
         const { machine } = accountObject;
+        const target = machine.reference(accountId, this.id);
+        const scope = store.authorizer.chain.governingScope(target);
+        const links = await Scope.chain(store.database.snapshot(), scope);
+        const chain = [scope, ...links.map((link) => link.object.id)];
+        await store.authorizer.waitLive(store.database, chain, subject, signal);
+
+        // refuse a subject who does not operate this machine
         const isOperator = await store.authorizer.permits(
             store.database.snapshot(),
             subject,
             machine.permission("operate"),
-            machine.reference(accountId, this.id),
+            target,
             this.clock.now(),
         );
         if (!isOperator) {
