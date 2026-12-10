@@ -124,6 +124,7 @@ test("show and leave a presence", async () => {
             icons: new IconLibrary([]),
             mount: {
                 describe: ViewMount.refuse,
+                lifts: ViewMount.unlifted,
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000006",
                     space: SPACE,
