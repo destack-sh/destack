@@ -864,6 +864,7 @@ test("upsert over a pending creation", async () => {
         storage: "file",
     });
     onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { desk });
     const client = await DeviceReplica.open({
         environment: world,
         database: local.database,
