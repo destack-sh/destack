@@ -89,7 +89,7 @@ export class SimulatedScheduler implements Scheduler {
     /** Schedule a world's work, completing operations in order when ordered, traced as asked. */
     constructor(options: {
         readonly isOrdered: boolean;
-        /** Whether each work records where it began, for failures to list, as tracing does too. */
+        /** Whether each work records where it began, for failures and traces to list. */
         readonly isRecordingSites?: boolean;
         readonly telemetry?: Telemetry;
         readonly world?: Simulation;
@@ -98,8 +98,7 @@ export class SimulatedScheduler implements Scheduler {
     }) {
         // set the options, leaving the failure unhandled until a wait races it
         this.#isOrdered = options.isOrdered;
-        this.#isRecordingSites =
-            options.isRecordingSites === true || options.telemetry !== undefined;
+        this.#isRecordingSites = options.isRecordingSites === true;
         this.#jitter = options.jitter;
         this.#telemetry = options.telemetry;
         this.world = options.world;
