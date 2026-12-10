@@ -33,7 +33,7 @@ test("declare space values", async () => {
     const apply = async (settings: JsonObject) => {
         // apply the settings against the ones applied last
         const document = { settings };
-        const plan = await new Stack({
+        const planned = await new Stack({
             database: served.database,
             objects,
             store: served.store,
@@ -43,10 +43,11 @@ test("declare space values", async () => {
             scope: spaceId,
             document,
             applied,
-        }).apply(served.environment.clock.now());
-        applied = document;
+        }).plan(served.environment.clock.now());
+        await planned.apply();
+        applied = planned.applied;
 
-        return plan;
+        return planned.plan;
     };
 
     // set the space template and recommend the editor mode to the space's users
