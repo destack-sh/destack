@@ -41,6 +41,8 @@ const grantRequestSchema = schema.object({
     installation: schema.string().min(1).exactOptional(),
     /** The installed package's name, such as @example/notes. */
     package: schema.string().min(1),
+    /** The installed package's title, as launchers show it, absent for a package without one. */
+    title: Message.exactOptional(),
     /** The address of the installation's space. */
     space: schema.string().min(1),
     /** The permissions it asks for, none for a view that lends nothing. */
