@@ -7,7 +7,6 @@ import {
     type VerificationRow,
     type VerificationState,
 } from "@destack/object";
-import { present } from "@destack/schema";
 import type { Hue } from "@destack/style";
 import {
     createSignal,
@@ -75,8 +74,7 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
     const state = () => Verifiable.state(properties.row, now());
     const run = (method: string, given: Readonly<Record<string, number | null>> = {}) =>
         actions.start(properties.object.action(method), trigger() ?? null, given);
-    const methodTitle = (method: string) =>
-        locale.render(present(properties.object.method(method).title, `title of '${method}'`));
+    const methodTitle = (method: string) => locale.render(properties.object.methodTitle(method));
 
     return (
         <DropdownMenu>
