@@ -1770,6 +1770,8 @@ export class ControlLoop {
             return "cursor";
         } else if (ControlLoop.#isProjection(definition) && definition.result !== "rows") {
             return "projection";
+        } else if (!ControlLoop.#isProjection(definition) && !("reconcile" in definition)) {
+            return "follow";
         } else if (!ControlLoop.#isContinuable(definition)) {
             return "time";
         } else if (job.unlogged.length > 0) {
