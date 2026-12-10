@@ -551,6 +551,22 @@ export class LocalBuildStore
         return directory;
     }
 
+    /** Link a path to the cached layer of some images, rooting them while the path exists. */
+    async linkLayer(
+        images: readonly Digest[],
+        bundles: readonly Digest[],
+        path: string,
+    ): Promise<string> {
+        // link the path to the layer written once per set of images and bundles
+        const layer = await this.cacheLayer(images, bundles);
+        await this.link(layer, path);
+
+        // root the images under the path, so a collection keeps their layer while the link exists
+        await this.rootDirectory(path, new Set(images));
+
+        return layer;
+    }
+
     /** Remove the blobs a layer directory no longer lists, and partial writes a writer left. */
     async pruneLayer(directory: string): Promise<void> {
         // open the layer's index and table

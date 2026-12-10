@@ -1154,6 +1154,135 @@ test("collect cached layers and their blobs", async () => {
     });
 });
 
+test("keep linked layers while their links exist", async () => {
+    // link a path to an unrooted build's cached layer
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("test-stores-");
+    const linked = join(await files.makeTemporaryDirectory("test-links-"), "releases");
+    const { clock } = simulation;
+    let layer: string;
+    {
+        await using store = await LocalBuildStore.open(directory, environment);
+        const build = await store.put(
+            await written("export const answer = 45;\n", environment.crypto),
+        );
+        layer = await store.linkLayer([await imageAlone(store, build)], [], linked);
+    }
+
+    // collect past the week with the link, then again once it is gone
+    const collected = async () => {
+        await simulation.jump(clock.now() + WEEK_MILLISECONDS);
+        await LocalBuildStore.collect(directory, environment);
+
+        return await files.exists(layer);
+    };
+    const kept = await collected();
+    await files.remove(linked, { force: true });
+    expect({ kept, unlinked: await collected() }).toEqual({ kept: true, unlinked: false });
+});
+
+test("retain recently used builds", async () => {
+    // store an unrooted build, and use it six days later
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("test-stores-");
+    const { clock } = simulation;
+    let used: Digest;
+    {
+        await using store = await LocalBuildStore.open(directory, environment);
+        used = await store.put(await written("export const answer = 44;\n", environment.crypto));
+    }
+    await simulation.jump(clock.now() + DAY_MILLISECONDS * 6);
+    {
+        await using store = await LocalBuildStore.open(directory, environment);
+        await store.contents(used);
+    }
+
+    // read whether two collections a day apart keep it
+    const contains = async () => {
+        await LocalBuildStore.collect(directory, environment);
+        await using store = await LocalBuildStore.open(directory, environment);
+
+        return await store.contains(used);
+    };
+    const opens = async () => {
+        const first = await contains();
+        await simulation.jump(clock.now() + DAY_MILLISECONDS);
+
+        return [first, await contains()];
+    };
+
+    // retain it past the week after storing it, then collect it a week after its use
+    await simulation.jump(clock.now() + DAY_MILLISECONDS * 2);
+    const kept = await opens();
+    await simulation.jump(clock.now() + WEEK_MILLISECONDS);
+    const dropped = await opens();
+    expect({ kept, dropped }).toEqual({ kept: [true, true], dropped: [false, false] });
+});
+
+test("renew builds after views", async () => {
+    // store an unrooted build, and use it six days later through a view another node opens
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await environment.files.makeTemporaryDirectory("test-stores-");
+    const { clock } = simulation;
+    let used: Digest;
+    {
+        await using store = await LocalBuildStore.open(directory, environment);
+        used = await store.put(await written("export const answer = 45;\n", environment.crypto));
+    }
+    await simulation.jump(clock.now() + DAY_MILLISECONDS * 6);
+    {
+        const host = await LocalBuildStore.open(directory, environment);
+        await using view = await host.view(simulation.environment("world"));
+        await view.contents(used);
+    }
+
+    // read whether a collection keeps it past the week after storing it, then a week after its use
+    const contains = async () => {
+        await LocalBuildStore.collect(directory, environment);
+        await using store = await LocalBuildStore.open(directory, environment);
+
+        return await store.contains(used);
+    };
+    await simulation.jump(clock.now() + DAY_MILLISECONDS * 2);
+    const kept = await contains();
+    await simulation.jump(clock.now() + WEEK_MILLISECONDS);
+    const dropped = await contains();
+    expect({ kept, dropped }).toEqual({ kept: true, dropped: false });
+});
+
+test("refuse empty cache directories", async () => {
+    // run in a world whose cache directory variable is empty
+    const host = testHost();
+    const simulation = testSimulation({
+        seed: 1,
+        start: TEST_START,
+        host: host.host,
+        process: {
+            arguments: [],
+            variables: { DESTACK_CACHE_DIRECTORY: "" },
+            workingDirectory: "/",
+            id: 1,
+            userId: host.process.userId,
+            executable: host.process.executable,
+            script: host.process.script,
+            runtime: host.process.runtime,
+        },
+    });
+    const environment = simulation.environment("test");
+
+    // refuse to open the store
+    expect(await refusal(LocalBuildStore.user(environment))).toEqual([
+        "BAD_REQUEST",
+        "CACHE_DIRECTORY_INVALID",
+        "DESTACK_CACHE_DIRECTORY is invalid: empty",
+    ]);
+});
+
 test("pool a moved build once", async () => {
     // move the same build from two written directories
     const simulation = testSimulation();
