@@ -13,7 +13,12 @@ import {
     MetricReader,
     type ResourceMetrics,
 } from "@opentelemetry/sdk-metrics";
-import { type ReadableSpan, type Span, TracerProvider } from "@opentelemetry/sdk-trace";
+import {
+    type ReadableSpan,
+    type Span,
+    type SpanProcessor,
+    TracerProvider,
+} from "@opentelemetry/sdk-trace";
 import type { ContextManager, TextMapPropagator } from "@opentelemetry/api";
 import { SpanStatusCode } from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
@@ -140,6 +145,8 @@ export class SimulatedTelemetry implements Telemetry {
     readonly #logs = new InMemoryLogRecordExporter();
     /** The further processors each log record passes through, such as a readback's. */
     readonly #processors: readonly LogRecordProcessor[];
+    /** The further processors each ended span passes through, such as a printer's. */
+    readonly #spanProcessors: readonly SpanProcessor[];
     /** The readers collecting the world's metrics and each host's. */
     readonly #readers: CollectedMetrics[] = [];
     /** The watch rejecting on the first captured exception. */
@@ -154,10 +161,12 @@ export class SimulatedTelemetry implements Telemetry {
         readonly clock: Clock;
         readonly random: Random;
         readonly processors?: readonly LogRecordProcessor[];
+        readonly spanProcessors?: readonly SpanProcessor[];
     }) {
         // set the clock and the further processors, and record every span, record and metric in memory
         this.clock = environment.clock;
         this.#processors = environment.processors ?? [];
+        this.#spanProcessors = environment.spanProcessors ?? [];
         this.#identifiers = new TraceIdGenerator(environment);
         const providers = this.#providers(resourceFromAttributes({}));
         this.tracers = providers.tracers;
@@ -213,7 +222,7 @@ export class SimulatedTelemetry implements Telemetry {
             tracers: new TracerProvider({
                 idGenerator: this.#identifiers,
                 resource,
-                spanProcessors: [this.#spans],
+                spanProcessors: [this.#spans, ...this.#spanProcessors],
             }),
             meters: new MeterProvider({ resource, readers: [reader] }),
             loggers: new LoggerProvider({
@@ -232,6 +241,9 @@ export class SimulatedTelemetry implements Telemetry {
         for (const span of spans) {
             this.#spans.add(span, undefined);
             recordSpanDuration(meters, span);
+            for (const processor of this.#spanProcessors) {
+                processor.onEnd(span);
+            }
         }
     }
 
