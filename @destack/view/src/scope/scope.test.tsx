@@ -89,6 +89,7 @@ async function openClient(
     const storage = await TestDatabase.create(DeviceReplica.tables({ card }), {
         environment,
     });
+    await DeviceReplica.migrate(storage.database, BOARD_ID, { card });
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,
@@ -673,6 +674,7 @@ test("show a setting's value", async () => {
     const storage = await TestDatabase.create(DeviceReplica.tables({ setting, deviceSetting }), {
         environment: simulation.environment("view"),
     });
+    await DeviceReplica.migrate(storage.database, CONTEXT.user.id, { setting, deviceSetting });
     const client = await DeviceReplica.open({
         environment: simulation.environment("view"),
         database: storage.database,

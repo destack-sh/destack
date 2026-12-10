@@ -67,6 +67,7 @@ function refuse(target: string): never {
 /** Open the notes offline, predicting every change locally. */
 async function openClient(environment: Environment) {
     const storage = await TestDatabase.create(DeviceReplica.tables({ note }), { environment });
+    await DeviceReplica.migrate(storage.database, SCOPE, { note });
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,

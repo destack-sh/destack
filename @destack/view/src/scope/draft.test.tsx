@@ -45,6 +45,7 @@ test("keep a draft after a pause", async () => {
     const storage = await TestDatabase.create(DeviceReplica.tables({ draft }), {
         environment: simulation.environment("view"),
     });
+    await DeviceReplica.migrate(storage.database, USER.id, { draft });
     const client = await DeviceReplica.open({
         environment: simulation.environment("view"),
         database: storage.database,

@@ -208,6 +208,7 @@ export class MemorySpace {
                     !always.some((other) => other.same(object)),
             );
             const memory = await MemorySpace.#memory(
+                Scope.universe.id,
                 [settingPackage, ...MemorySpace.#packages([...always, ...served])],
                 environment,
                 lifetime,
@@ -465,6 +466,7 @@ export class MemorySpace {
 
             // follow the home until the lifetime ends, then close it, on the machine's link
             const network = this.machine.network(environment.network);
+            await DeviceReplica.migrate(local, scope, named);
             const client = await DeviceReplica.open({
                 database: local,
                 objects: named,
@@ -517,6 +519,7 @@ export class MemorySpace {
 
             // receive the scope at its home, following its chain from the universe's home in process
             const memory = await MemorySpace.#memory(
+                scope,
                 MemorySpace.#packages(objects),
                 environment,
                 lifetime,
@@ -601,8 +604,9 @@ export class MemorySpace {
         );
     }
 
-    /** Open a home's servers, database and event log in memory, closed with its lifetime. */
+    /** Open a scope's home servers, database and event log in memory, closed with its lifetime. */
     static async #memory(
+        scope: string,
         packages: readonly ObjectPackage[],
         environment: Environment,
         lifetime: MemoryLifetime,
@@ -627,7 +631,7 @@ export class MemorySpace {
             name: "memory",
             images: MemorySpace.#images,
         });
-        await database.migrate(declared.tables);
+        await database.migrate(declared.tables, { scope });
         lifetime.resources.defer(async () => stored.close());
 
         // log its calls and events in memory once per kind, sealing personal values under a new keyring
@@ -649,15 +653,20 @@ export class MemorySpace {
 
         // keep the ephemeral types' rows in a database of their own, as a host does
         const objects = packages.flatMap((each) => Object.values(each.objects));
-        const ephemeral = await EphemeralStorage.open(objects, database.tracker, async (tables) => {
-            const client = await WasmClient.memory(environment);
+        const ephemeral = await EphemeralStorage.open(
+            scope,
+            objects,
+            database.tracker,
+            async (tables) => {
+                const client = await WasmClient.memory(environment);
 
-            return new SqliteDatabase(client, tables, "embedded", "writer", {
-                environment,
-                name: "ephemeral",
-                images: MemorySpace.#images,
-            });
-        });
+                return new SqliteDatabase(client, tables, "embedded", "writer", {
+                    environment,
+                    name: "ephemeral",
+                    images: MemorySpace.#images,
+                });
+            },
+        );
         if (ephemeral !== undefined) {
             lifetime.resources.use(ephemeral);
         }

@@ -232,6 +232,7 @@ async function openClient<
     scope: string,
 ): Promise<DeviceReplica<Objects>> {
     const storage = await TestDatabase.create(DeviceReplica.tables(objects), { environment });
+    await DeviceReplica.migrate(storage.database, scope, objects);
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,

@@ -332,6 +332,7 @@ test("report waiting queries", async () => {
         environment,
     });
     await using opened = new AsyncDisposableStack();
+    await DeviceReplica.migrate(database, CONTEXT.space, objects);
     const client = await DeviceReplica.start(
         { database, objects, scope: CONTEXT.space, caller: CONTEXT.user, environment, remote },
         opened,
@@ -422,6 +423,7 @@ test("show a type the home does not describe as not found", async () => {
     const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
         environment: host,
     });
+    await DeviceReplica.migrate(database, CONTEXT.space, objects);
     const client = await DeviceReplica.open({
         database,
         objects,
@@ -458,6 +460,7 @@ test("send a query's groups and totals to the page", async () => {
     const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
         environment,
     });
+    await DeviceReplica.migrate(database, DEVICE.id, objects);
     const client = await DeviceReplica.open({
         environment,
         database,
