@@ -249,18 +249,23 @@ export class Reader {
             const ids = within.map((row) => TableMapping.text(row, mapping.id));
             const ancestors = new Set<string>();
             for (const relation of TableMapping.selfRelations(mapping)) {
-                const byDescendant = new Map<string, string[]>(ids.map((id) => [id, []]));
-                for (const chunk of Reader.#chunks(ids)) {
+                // walk up the rows of unread ancestry
+                const key = (id: string) => Reader.#ancestryKey(relation, scope, id);
+                const unread = ids.filter((id) => !this.#ancestry.has(key(id)));
+                const byDescendant = new Map<string, string[]>(unread.map((id) => [id, []]));
+                for (const chunk of Reader.#chunks(unread)) {
                     for (const entry of await this.#walkUp(mapping, relation, scope, chunk)) {
                         found(byDescendant, entry.descendant).push(entry.ancestor);
-                        ancestors.add(entry.ancestor);
                     }
                 }
                 for (const [id, above] of byDescendant) {
-                    this.#ancestry.set(
-                        Reader.#ancestryKey(relation, scope, id),
-                        Promise.resolve(above),
-                    );
+                    this.#ancestry.set(key(id), Promise.resolve(above));
+                }
+
+                // take each row's ancestors, read now or before
+                const known = await Promise.all(ids.map((id) => found(this.#ancestry, key(id))));
+                for (const id of known.flat()) {
+                    ancestors.add(id);
                 }
             }
             related.push(
@@ -1139,21 +1144,17 @@ export class Reader {
         scope: string,
         ids: readonly string[],
     ): Promise<{ readonly descendant: string; readonly ancestor: string }[]> {
-        // key the rows by their scope and identity, the identity alone for a global type
-        const { column } = TableMapping.field(mapping, relation);
-        const keys = mapping.scope === undefined ? [mapping.id] : [mapping.scope, mapping.id];
-        const tuple = (id: string) => (mapping.scope === undefined ? [id] : [scope, id]);
-
         // step every walk to the parent its row names, ending at a root or a cycle
+        const { column } = TableMapping.field(mapping, relation);
         const entries: { descendant: string; ancestor: string }[] = [];
         const seen = new Map(ids.map((id) => [id, new Set([id])]));
         let frontier = ids.map((id) => ({ descendant: id, at: id }));
         while (frontier.length > 0) {
             // read the frontier's rows and take the parents not seen on their walk
-            const rows = await this.#snapshot.select(
-                mapping.table,
-                keys,
-                frontier.map(({ at }) => tuple(at)),
+            const rows = await this.#rows(
+                mapping,
+                scope,
+                frontier.map(({ at }) => at),
             );
             const parents = new Map(
                 rows.map((row) => [TableMapping.text(row, mapping.id), row[column]]),
