@@ -68,6 +68,9 @@ const queuedJob = defineTable("controller_queued_job", {
     status: text("status").notNull(),
 });
 
+/** The changes a cursor takes at one instant in a test, past the passes a key may run at one. */
+const BUSY_CHANGES = 120;
+
 /** The keys one burst reconciles. */
 const BURST_KEYS = 20;
 
@@ -1531,6 +1534,47 @@ test("take cursor changes once", async () => {
     await waitEqual(simulation, () => taken, ["a/first", "b/other", "a/second", "b/again"]);
     await loop.idle();
     expect(taken).toEqual(["a/first", "b/other", "a/second", "b/again"]);
+});
+
+test("take more changes at one instant than a key may pass", async () => {
+    // append notes one at a time, each taken before the next, with the clock standing still
+    await using simulation = testSimulation();
+    const { database } = await openJobs(simulation, [note, lock]);
+    const taken: string[] = [];
+    const cursor: Cursor = {
+        name: "note-cursor",
+        tables: [note],
+        take: async () => {
+            const after = (await database.log.checkpoint("note-cursor")) ?? 0;
+            const page = await database.log.read({ tables: [note], after });
+            taken.push(...page.changes.map((change) => change.key["id"]));
+            await database.log.move(
+                { name: "note-cursor", tables: [note] },
+                after,
+                page.sequence,
+                Number.MAX_SAFE_INTEGER,
+            );
+        },
+    };
+    const loop = new ControlLoop(database, [
+        { projections: [], controllers: [], cursors: [cursor] },
+    ]);
+    running(loop);
+    await loop.idle();
+    const started = simulation.clock.now();
+    const ids = Array.from({ length: BUSY_CHANGES }, (_, index) => `note-${index}`);
+    for (const id of ids) {
+        await database.transaction((transaction) =>
+            transaction.insert(note).values({ id, scope: "a" }).execute(),
+        );
+        await loop.idle();
+    }
+
+    // take each note in its own pass, as new changes are progress rather than a livelock
+    expect({ taken, isStill: simulation.clock.now() === started }).toEqual({
+        taken: ids,
+        isStill: true,
+    });
 });
 
 test("take cursor batches by age", async () => {

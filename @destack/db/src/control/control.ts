@@ -356,8 +356,8 @@ export class ControlLoop {
     #isStopping = false;
     /** The instant the pass counts are for. */
     #instant = -Infinity;
-    /** The passes each key ran at that instant, by controller and key. */
-    readonly #passes = new Map<string, number>();
+    /** The wakes of the passes each key ran at that instant, by controller and key. */
+    readonly #passes = new Map<string, Wake[]>();
     /** The running reconciliations and follows. */
     readonly #reconciling = new Set<Promise<void>>();
     /** The running keys not settled yet, a follow settling once synced. */
@@ -2252,22 +2252,29 @@ export class ControlLoop {
 
     /** Start a reconciliation or follow of a key. */
     #start(work: Pass): void {
-        // count the key's passes at this instant, starting over once the clock moves
+        // start the pass counts over once the clock moves
         const at = this.#clock.now();
         if (at !== this.#instant) {
             this.#instant = at;
             this.#passes.clear();
         }
+
+        // count every pass but a cursor's over new changes, which it takes past its checkpoint
         const name = `${work.controller.name} ${work.key}`;
-        const passes = (this.#passes.get(name) ?? 0) + 1;
+        const isTaking =
+            ControlLoop.#isCursor(work.controller.definition) &&
+            (work.wake === "change" || work.wake === "page");
+        const passes = [...(this.#passes.get(name) ?? []), ...(isTaking ? [] : [work.wake])];
         this.#passes.set(name, passes);
 
-        // fail a key that keeps passing without the clock moving, which no convergence needs
-        if (passes > LIVELOCK_PASSES) {
+        // fail a key that keeps passing without the clock moving, which no convergence needs, naming what woke it
+        if (passes.length > LIVELOCK_PASSES) {
+            const counts = Map.groupBy(passes, (wake) => wake);
+            const wakes = [...counts].map(([wake, each]) => `${each.length} ${wake}`);
             this.#failing.abort(
                 DatabaseError.of(
                     "CONTROL_BROKEN",
-                    `control loop of '${this.database.state.name}' is broken: '${name}' passed ${LIVELOCK_PASSES} times without the clock moving`,
+                    `control loop of '${this.database.state.name}' is broken: '${name}' passed ${LIVELOCK_PASSES} times without the clock moving, woken by '${wakes.join(", ")}'`,
                 ),
             );
 
