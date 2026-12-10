@@ -866,18 +866,32 @@ export class Access {
         keys: readonly string[],
         column: "scope" | "id",
     ): Promise<RoleRows> {
-        // read the roles, then their permissions and the relationships on them together
-        const rows =
-            keys.length === 0
-                ? []
-                : await snapshot.select(
-                      accessRole,
-                      [column],
-                      keys.map((key) => [key]),
-                  );
-        if (rows.length === 0) {
-            return { rows, permissions: [], relationships: [] };
+        // read none for no keys
+        if (keys.length === 0) {
+            return { rows: [], permissions: [], relationships: [] };
         }
+        // read the roles of scopes with their permissions and the relationships on them together
+        else if (column === "scope") {
+            const scopes = keys.map((scope) => [scope]);
+            const [rows, permissions, relationships] = await Promise.all([
+                snapshot.select(accessRole, ["scope"], scopes),
+                snapshot.select(accessRolePermission, ["scope"], scopes),
+                Relationship.readByObjectType(
+                    snapshot,
+                    { packageId: ACCESS_PACKAGE_ID, type: principal.role.name },
+                    keys,
+                ),
+            ]);
+
+            return { rows, permissions, relationships };
+        }
+
+        // read the roles by identifier, then their permissions and the relationships on them together
+        const rows = await snapshot.select(
+            accessRole,
+            ["id"],
+            keys.map((id) => [id]),
+        );
         const [permissions, relationships] = await Promise.all([
             snapshot.select(
                 accessRolePermission,

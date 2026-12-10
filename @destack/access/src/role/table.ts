@@ -75,6 +75,7 @@ export const accessRolePermission = defineTable(
                 permission.type,
                 permission.name,
             ),
+            index("role_permission_scope").on(permission.scope),
             index("role_permission_reference").on(
                 permission.packageId,
                 permission.type,
