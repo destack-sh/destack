@@ -96,9 +96,12 @@ export class PlatformBuild implements AsyncDisposable {
     readonly version: string;
     /** The platform and app bundles of each runtime. */
     readonly bundles: readonly BuildBundle[];
+    /** What closes the store, then collects it once a day. */
+    readonly #opened: AsyncDisposableStack;
 
-    /** Keep the releases, images and bundles. */
+    /** Keep the releases, images and bundles, and what closes the store. */
     private constructor(
+        opened: AsyncDisposableStack,
         store: LocalBuildStore,
         releases: ReadonlyMap<string, BuildReader>,
         images: ReadonlyMap<string, Digest>,
@@ -106,6 +109,7 @@ export class PlatformBuild implements AsyncDisposable {
         bundles: readonly BuildBundle[],
     ) {
         // keep the build's parts
+        this.#opened = opened;
         this.store = store;
         this.releases = releases;
         this.images = images;
@@ -134,9 +138,11 @@ export class PlatformBuild implements AsyncDisposable {
         host: Environment<"files" | "process" | "host">,
         options: PlatformBuildOptions,
     ): Promise<PlatformBuild> {
-        // open the store and the compilers, closing the store when a build fails
+        // open the store and the compilers, closing the store when a build fails, then collecting it
         await using opened = new AsyncDisposableStack();
-        const store = opened.use(await LocalBuildStore.open(join(root, RELEASES_DIRECTORY), host));
+        const directory = join(root, RELEASES_DIRECTORY);
+        opened.defer(() => LocalBuildStore.collect(directory, host));
+        const store = opened.use(await LocalBuildStore.open(directory, host));
         await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
 
         // build the members in the mode asked
@@ -158,9 +164,9 @@ export class PlatformBuild implements AsyncDisposable {
         }
 
         // hand the store to the build, which closes it
-        opened.move();
+        const owned = opened.move();
 
-        return new PlatformBuild(store, releases, images, version, bundles);
+        return new PlatformBuild(owned, store, releases, images, version, bundles);
     }
 
     /** Build an image of each member of the packages. */
@@ -527,9 +533,9 @@ export class PlatformBuild implements AsyncDisposable {
         return runs;
     }
 
-    /** Close the builds' store, releasing its lock. */
+    /** Close the builds' store, releasing its lock, then collect it once a day. */
     async [Symbol.asyncDispose](): Promise<void> {
-        await this.store[Symbol.asyncDispose]();
+        await this.#opened.disposeAsync();
     }
 
     /** Every release the build keeps, which machines ship and seed their pull caches with. */
