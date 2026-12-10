@@ -1,14 +1,30 @@
 import type { IconDrawing } from "@destack/icon";
-import calendarBlank from "@destack/icon/core/calendar";
-import chatCircle from "@destack/icon/core/message-circle";
-import listChecks from "@destack/icon/core/list-checks";
-import envelopeSimple from "@destack/icon/core/mail";
-import fileText from "@destack/icon/core/file-text";
-import pianoKeys from "@destack/icon/core/piano";
+import calendarApp from "@destack/icon/app/calendar";
+import chatApp from "@destack/icon/app/chat";
+import mailApp from "@destack/icon/app/mail";
+import pagesApp from "@destack/icon/app/pages";
+import pianoApp from "@destack/icon/app/piano";
+import tasksApp from "@destack/icon/app/tasks";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
-import { Show, type JSX } from "@destack/view";
+import cloud from "@destack/icon/core/cloud";
+import plus from "@destack/icon/core/plus";
+import { Button } from "@destack/ui/button";
+import { Icon } from "@destack/ui/icon";
+import {
+    Pane,
+    PaneContent,
+    PaneGroup,
+    PaneLayout,
+    PaneTab,
+    PaneTabLink,
+    PaneTabs,
+    PaneTabsList,
+} from "@destack/ui/pane";
 import { Shell, ShellContent } from "@destack/ui/shell";
+import { StatusBar, StatusBarGroup, StatusBarItem } from "@destack/ui/status-bar";
+import { TabsClose, TabsTitle } from "@destack/ui/tabs";
+import { createEffect, createSignal, type JSX, untrack } from "@destack/view";
 import { AppRail } from "../figure/app";
 import { browserStyles } from "../figure/browser";
 import { TrafficLights } from "../../layout/window";
@@ -28,41 +44,44 @@ export type App = {
     view: (properties: { isChanged: boolean }) => JSX.Element;
 };
 
+/** The apps open as tabs before you open another. */
+const OPENED = ["Pages", "Tasks"] as const;
+
 /** The apps of your space, in the order the rail and the tabs show them. */
 export const apps: readonly App[] = [
     {
         name: "Pages",
-        icon: fileText,
+        icon: pagesApp,
         path: "/pages/welcome",
         view: Pages,
     },
     {
         name: "Tasks",
-        icon: listChecks,
+        icon: tasksApp,
         path: "/tasks",
         view: Tasks,
     },
     {
         name: "Mail",
-        icon: envelopeSimple,
+        icon: mailApp,
         path: "/mail",
         view: Mail,
     },
     {
         name: "Chat",
-        icon: chatCircle,
+        icon: chatApp,
         path: "/chat/books",
         view: Chat,
     },
     {
         name: "Calendar",
-        icon: calendarBlank,
+        icon: calendarApp,
         path: "/calendar",
         view: Calendar,
     },
     {
         name: "Piano",
-        icon: pianoKeys,
+        icon: pianoApp,
         path: "/piano",
         view: Piano,
     },
@@ -124,24 +143,101 @@ export function SpaceBrowser(properties: {
     );
 }
 
-/** Draw your space: its rail of apps, then the app shown. */
+/** Draw your space as Home frames it: its rail, its apps in tabs, and its status bar. */
 export function Space(properties: { shown: App; isChanged: boolean; onShow: (app: App) => void }) {
+    // open the shown app as a tab, selecting it when open already
+    const [layout, setLayout] = createSignal(
+        PaneLayout.open(
+            PaneLayout.of([...OPENED]),
+            untrack(() => properties.shown.name),
+        ),
+    );
+    createEffect(
+        () => properties.shown.name,
+        (name) => {
+            setLayout((all) => PaneLayout.open(all, name));
+        },
+    );
+
+    // show the app of the tab selected
+    const select = (next: PaneLayout) => {
+        setLayout(next);
+        const selected = PaneLayout.selected(PaneLayout.active(next));
+        if (selected !== undefined && selected.value !== properties.shown.name) {
+            properties.onShow(appOf(selected.value));
+        }
+    };
+
     return (
         <Shell>
+            {/* Space and its apps */}
             <AppRail open={properties.shown.name} apps={apps} onOpen={properties.onShow} />
-            {/* mount the shown app once, updating whether it changed in place */}
+
+            {/* Open apps, each in its tab */}
             <ShellContent xstyle={styles.content}>
-                <Show when={properties.shown} keyed>
-                    {(app) => <app.view isChanged={properties.isChanged} />}
-                </Show>
+                <PaneGroup
+                    layout={layout()}
+                    onLayoutChange={select}
+                    label={(item) => item.value}
+                    content={(item) => {
+                        const View = appOf(item().value).view;
+
+                        return <View isChanged={properties.isChanged} />;
+                    }}
+                    xstyle={styles.panes}
+                >
+                    {() => <SpacePane />}
+                </PaneGroup>
             </ShellContent>
+
+            {/* The space's status */}
+            <StatusBar>
+                <StatusBarGroup>
+                    <StatusBarItem priority={100}>
+                        <Icon icon={cloud} />
+                        Synced
+                    </StatusBarItem>
+                </StatusBarGroup>
+            </StatusBar>
         </Shell>
+    );
+}
+
+/** Draw a pane of your space: its tabs and a new tab's button over the app its tab shows. */
+function SpacePane() {
+    return (
+        <Pane>
+            {/* Tabs, then a new one */}
+            <PaneTabs>
+                <PaneTabsList sizing="fixed">
+                    {(item) => (
+                        <PaneTab item={item()}>
+                            <PaneTabLink item={item()}>
+                                <Icon icon={appOf(item().value).icon} />
+                                <TabsTitle>{item().value}</TabsTitle>
+                            </PaneTabLink>
+                            <TabsClose />
+                        </PaneTab>
+                    )}
+                </PaneTabsList>
+                <Button variant="ghost" size="sm" aria-label="New tab">
+                    <Icon icon={plus} />
+                </Button>
+            </PaneTabs>
+
+            {/* The app its tab shows */}
+            <PaneContent />
+        </Pane>
     );
 }
 
 /** The space styles. */
 const styles = style.create({
-    // fade the app off the window's bottom edge, beside the rail running to it
+    panes: {
+        flexGrow: 1,
+        minBlockSize: 0,
+    },
+    // fade the app off its pane's bottom edge, over the status bar
     content: {
         maskImage: "linear-gradient(to bottom, black calc(100% - 1rem), transparent)",
         // fade on the app's own layer, so the mask is never redrawn as the app scrolls

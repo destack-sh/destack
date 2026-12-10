@@ -1,5 +1,5 @@
 import type { IconDrawing } from "@destack/icon";
-import house from "@destack/icon/core/house";
+import homeApp from "@destack/icon/app/home";
 import plus from "@destack/icon/core/plus";
 import sidebarSimple from "@destack/icon/core/panel-left";
 import { Icon } from "@destack/ui/icon";
@@ -37,7 +37,7 @@ export function AppRail<App extends { name: string; icon: IconDrawing }>(propert
             {/* home, each app, then adding an app */}
             <RailContent>
                 <RailItem aria-label="Home" count={3}>
-                    <Icon icon={house} />
+                    <Icon icon={homeApp} />
                 </RailItem>
                 {properties.apps.map((app) => (
                     <RailItem
