@@ -71,6 +71,8 @@ export interface Frame extends Disposable {
     readonly actions: ActionRegistry;
     /** The language the frame renders in. */
     readonly localization: Localization;
+    /** Read the memory space the frame's view opened, failing before it opens or without a view. */
+    readonly memory: () => MemorySpace;
 }
 
 /** What a scenario's frame shows. */
@@ -187,6 +189,12 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
         );
     }
 
+    // take the memory space a view opens, for the steps that cut its link or call in it
+    let memory: MemorySpace | undefined;
+    const opened = (space: MemorySpace) => {
+        memory = space;
+    };
+
     // render the declaration under its package's root as every page does, removing the frame on unmount
     const dispose = render(
         () =>
@@ -198,7 +206,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
                 components: () => theme.components,
                 icons: new IconLibrary(frame.declared?.icons ?? []),
                 get children() {
-                    return renderFrame(frame);
+                    return renderFrame(frame, opened);
                 },
             }),
         container,
@@ -207,6 +215,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     return {
         actions,
         localization,
+        memory: () => present(memory, "the memory space of a view's scenario"),
         [Symbol.dispose]: () => {
             closing.abort();
             dispose();
@@ -218,6 +227,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
 /** Render what a scenario shows: its view, or its declaration with properties. */
 function renderFrame<Of, Step, Observation, Scope, Instance>(
     frame: ScenarioFrame<Of, Step, Observation, Scope, Instance>,
+    opened: (memory: MemorySpace) => void,
 ): JSX.Element {
     // read the properties its set steps and a host's controls give, as its declaration takes them
     const { scenario } = frame;
@@ -239,6 +249,7 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
             actions: frame.declared?.actions ?? [],
             // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a view's scenario sets its location as its properties
             location: properties,
+            opened,
             ...(part === undefined ? {} : { render: () => elementOf(part(properties)) }),
         });
     }
@@ -263,12 +274,15 @@ function elementOf(rendered: unknown): JSX.Element {
 
 /** List the calls a view makes as it opens: its start's, then its own leading ones. */
 function callsOf(scenario: Scenario): CallStep[] {
-    // take the start's calls, then the scenario's own until a step other than a call or a property
-    const own = scenario.when.map((entry) => Operation.step(entry));
-    const first = own.findIndex((step) => !("set" in Object(step)) && !("call" in Object(step)));
-    const leading = first === -1 ? own : own.slice(0, first);
+    // take the calls leading the start's steps and the scenario's own, until a step other than a call or a property
+    const steps = [
+        ...Scenario.start(scenario),
+        ...scenario.when.map((entry) => Operation.step(entry)),
+    ];
+    const first = steps.findIndex((step) => !("set" in Object(step)) && !("call" in Object(step)));
+    const leading = first === -1 ? steps : steps.slice(0, first);
 
-    return [...Scenario.start(scenario), ...leading].flatMap((step) => {
+    return leading.flatMap((step) => {
         const call = CallStep.safeParse(step);
 
         return call.success ? [call.data] : [];

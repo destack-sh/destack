@@ -1,7 +1,7 @@
 import type { ObjectType } from "@destack/object";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { type Clock, Environment, type Scheduler } from "@destack/environment";
-import { LineExporter, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
+import { LineExporter, LOG_LEVEL_VARIABLE, SeverityNumber } from "@destack/environment/line";
 import { SpanBuffer } from "@destack/telemetry/otlp";
 import { Scenario, SetStep } from "@destack/scenario";
 import { SimulationStep } from "@destack/environment/simulation/step";
@@ -264,13 +264,19 @@ export class SyntheticScreen {
         else if ("set" in step) {
             this.set(step.set);
         }
-        // refuse a call, which a view makes when it opens, before its other steps
+        // make a call at a home, as a change outside the page
         else if ("call" in step) {
-            throw new TypeError(
-                `a page makes '${step.call}' only as its view opens, before other steps`,
-            );
+            await this.#frame.memory().call(step);
         }
-        // let time pass, refusing the simulation's faults, which a page has none of
+        // cut the device's link to the homes
+        else if ("isolate" in step) {
+            this.#frame.memory().isolate(step.isolate);
+        }
+        // join the device's link again
+        else if ("rejoin" in step) {
+            this.#frame.memory().rejoin(step.rejoin);
+        }
+        // let time pass, refusing the simulation's other faults, which a page has none of
         else if ("wait" in step) {
             await this.#sleep(step.wait);
         } else {
@@ -425,11 +431,13 @@ export class ScenarioPage {
         owner: PackageId,
         system: BrowserEnvironment,
     ): Promise<void> {
-        // log the homes' records to the page's console from the level its address asks, failures as errors
+        // log the homes' records to the page's console from the level its address asks,
+        //  spans at info, as the driver fails a page on its error lines
         const url = new URL(system.navigation.currentEntry.url);
         const level = url.searchParams.get(LOG_PARAMETER) ?? undefined;
         const exporter = new LineExporter(
-            (line, severity) => LineExporter.console(line, severity),
+            (line, severity, signal) =>
+                LineExporter.console(line, signal === "traces" ? SeverityNumber.INFO : severity),
             LineExporter.options({ [LOG_LEVEL_VARIABLE]: level }),
         );
 
@@ -585,14 +593,16 @@ export class ScenarioPage {
         const start = scenario.from === undefined ? {} : Scenario.properties(scenario.from);
         const synthetic = this.#synthetic(scenario, start, element, globals);
 
-        // take the start's steps other than properties and opening calls, each once the page settles,
+        // take the start's steps after its opening calls, other than properties, each once the page settles,
         //  unless the driver takes them with real input
         const started = player === "page" ? Scenario.start(scenario) : [];
-        for (const step of started) {
-            if (!("set" in Object(step)) && !("call" in Object(step))) {
-                await synthetic.screen.settle();
-                await synthetic.act(SyntheticStep.parse(step));
-            }
+        const opened = started.findIndex(
+            (step) => !("set" in Object(step)) && !("call" in Object(step)),
+        );
+        const later = opened === -1 ? [] : started.slice(opened);
+        for (const step of later.filter((each) => !("set" in Object(each)))) {
+            await synthetic.screen.settle();
+            await synthetic.act(SyntheticStep.parse(step));
         }
 
         return {

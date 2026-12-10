@@ -1,4 +1,5 @@
 import { type Environment, MemoryWebSocket, TaskGroup } from "@destack/environment";
+import { MemoryMachine } from "./machine.ts";
 import { MemoryNavigation } from "@destack/environment/browser";
 import { ViewScreen } from "@destack/package/manifest";
 import { AccessContext, Authorization, Caller, type Creation, principal } from "@destack/access";
@@ -45,6 +46,9 @@ import type { ActionDeclaration } from "../../palette/declaration.ts";
 /** The address of the memory space's packages, which never answer. */
 const OFFLINE = { url: "https://memory.invalid", fetch: () => new Promise<Response>(() => {}) };
 
+/** The node name of the person's device in a memory space, which steps take offline. */
+const MEMORY_DEVICE = "device";
+
 /** What a memory view renders. */
 interface MemoryViewProperties {
     /** The view to render. */
@@ -59,6 +63,8 @@ interface MemoryViewProperties {
     readonly location: Partial<ViewProperties<schema.Object>>;
     /** Render a part of the view in its place, in the view's world, the whole view when absent. */
     readonly render?: () => JSX.Element;
+    /** Take the memory space once it opens, for the steps that cut its link or call in it. */
+    readonly opened: (memory: MemorySpace) => void;
 }
 
 /** Render a view in a memory space, after the calls its scenario makes. */
@@ -156,6 +162,10 @@ export class MemorySpace {
     readonly homes = new Map<string, ObjectStore>();
     /** The person's replicas, by scope. */
     readonly clients = new Map<string, DeviceReplica>();
+    /** The machine serving the homes to the person's device. */
+    readonly machine: MemoryMachine;
+    /** The answers of the scenario's calls, by the names they bind. */
+    readonly outputs = new Map<string, JsonValue[]>();
     /** What the space opened, closed in reverse as it closes. */
     readonly #lifetime: MemoryLifetime;
 
@@ -171,6 +181,11 @@ export class MemorySpace {
         this.objects = objects;
         this.universe = universe;
         this.#lifetime = lifetime;
+
+        // serve the universe's home to the person's device, for the universe and the person's scope
+        this.machine = new MemoryMachine(person, universe.environment);
+        this.machine.serve(universe, [Scope.universe.id, person.id]);
+        lifetime.resources.defer(async () => this.machine.close());
     }
 
     /** Open a memory space with a person's packages and settings until a signal aborts. */
@@ -250,6 +265,9 @@ export class MemorySpace {
             signal,
         );
 
+        // hand the space to the page's steps, which cut its link and make later calls in it
+        properties.opened(memory);
+
         // open each scope the context opens, and make the scenario's calls in them
         for (const name of CONTEXT_SCOPES) {
             const scope = context[name];
@@ -257,9 +275,8 @@ export class MemorySpace {
                 await memory.scope(scope, name === "account" ? account : space);
             }
         }
-        const outputs = new Map<string, JsonValue[]>();
         for (const step of properties.calls) {
-            await memory.call(step, outputs);
+            await memory.call(step);
         }
 
         // find the objects the location's path opens, in the space's home
@@ -373,8 +390,20 @@ export class MemorySpace {
         }
     }
 
-    /** Make a scenario's call as the person, at the home of the scope with its type. */
-    async call(step: CallStep, outputs: Map<string, JsonValue[]>): Promise<void> {
+    /** Take the person's device offline, refusing a node other than the device. */
+    isolate(node: string): void {
+        MemorySpace.#require(node);
+        this.machine.isolate();
+    }
+
+    /** Bring the person's device back online, refusing a node other than the device. */
+    rejoin(node: string): void {
+        MemorySpace.#require(node);
+        this.machine.rejoin();
+    }
+
+    /** Make a scenario's call at the home of its type's scope, as the person or the store. */
+    async call(step: CallStep): Promise<void> {
         // find the home of the scope holding the call's type
         const { type, method } = CallStep.target(step.call);
         const [scope, object] = present(
@@ -392,6 +421,7 @@ export class MemorySpace {
         const home = present(this.homes.get(scope), `the home of scope '${scope}'`);
 
         // call it there as the person, or as the store without one, binding its answer under the step's name
+        const { outputs } = this;
         const input = CallStep.input(step.input, outputs, () => this.person);
         const caller = step.as === undefined ? home.principal : this.person;
         const remote = home.asRemote(Caller.of(caller));
@@ -433,15 +463,16 @@ export class MemorySpace {
             );
             lifetime.resources.defer(async () => replicated.close());
 
-            // follow the home until the lifetime ends, then close it
+            // follow the home until the lifetime ends, then close it, on the machine's link
+            const network = this.machine.network(environment.network);
             const client = await DeviceReplica.open({
                 database: local,
                 objects: named,
                 scope,
                 caller: this.person,
                 device: this.device,
-                environment,
-                remote: home.asRemote(Caller.of(this.person)),
+                environment: { ...environment, network },
+                remote: this.machine.connect(scope),
             });
             lifetime.resources.defer(async () => client.$close());
             lifetime.run((running) => client.$run(running));
@@ -459,6 +490,15 @@ export class MemorySpace {
             home.asRemote(Caller.of(this.person)),
             client.$objects.value,
         );
+    }
+
+    /** Require the one node of a memory space a step can cut: the person's device. */
+    static #require(node: string): void {
+        if (node !== MEMORY_DEVICE) {
+            throw new TypeError(
+                `node '${node}' is unknown: a memory space has the person's '${MEMORY_DEVICE}' alone`,
+            );
+        }
     }
 
     /** Open the home of a scope born owned by the person, following the universe's home. */
@@ -496,6 +536,7 @@ export class MemorySpace {
                 environment,
             });
             const signal = lifetime.run((running) => home.run(running));
+            this.machine.serve(home, [scope]);
 
             // wait until the universe's rows arrive, the person's ownership among them
             const head = await this.universe.database.log.position();

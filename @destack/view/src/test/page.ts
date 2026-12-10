@@ -193,9 +193,9 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         tab.page.on("load", driver.#reloaded);
 
         // take the start's steps with real input, as the scenario's own, but for the properties
-        //  and calls the view took as it opened
+        //  the view took as it opened, its opening calls taken as done
         for (const step of Scenario.start(scenario)) {
-            if (!("set" in Object(step)) && !("call" in Object(step))) {
+            if (!("set" in Object(step))) {
                 await driver.act(step);
             }
         }
@@ -237,9 +237,15 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             return;
         }
 
-        // refuse a call after other steps, as the view makes its calls as it opens
+        // make a later call, or cut or join the device's link, in a memory space
         this.#hasActed ||= !("set" in step) && !("call" in step);
-        if ("call" in step) {
+        if (this.#kind === "memory" && ("call" in step || "isolate" in step || "rejoin" in step)) {
+            await this.#screen.call("synthetic", "act", step);
+            await this.#screen.settle();
+            this.#screen.requireClean();
+        }
+        // refuse a call in a space after other steps, as the view makes its calls as it opens
+        else if ("call" in step) {
             throw new TypeError(
                 `a page makes '${String(step.call)}' only as its view opens, before other steps`,
             );
