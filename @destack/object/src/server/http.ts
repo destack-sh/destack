@@ -204,6 +204,20 @@ export class Server implements AsyncDisposable {
 
     /** Serve a request, each of its calls as the caller a voucher in this process vouches for. */
     async fetch(request: Request, voucher?: Voucher): Promise<Response> {
+        return await this.#answer(request, WebSocketUpgrade.of(request), voucher);
+    }
+
+    /** Accept a socket's upgrade at its connection path, as an in-process machine hands it over. */
+    async accept(upgrade: WebSocketUpgrade, voucher?: Voucher): Promise<Response> {
+        return await this.#answer(upgrade.request, upgrade, voucher);
+    }
+
+    /** Answer a request, accepting its upgrade where it asks for a connection. */
+    async #answer(
+        request: Request,
+        upgrade: WebSocketUpgrade | undefined,
+        voucher: Voucher | undefined,
+    ): Promise<Response> {
         // answer probes
         const probe = this.health.probe(request);
         if (probe) {
@@ -233,8 +247,10 @@ export class Server implements AsyncDisposable {
             signal.throwIfAborted();
 
             // accept a connection, which stays open as one request until its socket closes
-            if (ObjectConnection.isUpgrade(accepted)) {
-                return this.#headers(this.#connect(accepted, verified, controller, voucher));
+            if (upgrade !== undefined && ObjectConnection.isConnect(accepted)) {
+                return this.#headers(
+                    this.#connect(accepted, upgrade, verified, controller, voucher),
+                );
             }
 
             // dispatch a request
@@ -296,9 +312,9 @@ export class Server implements AsyncDisposable {
     }
 
     /** Select the connection's format among an upgrade's offered subprotocols. */
-    static #format(upgrade: Request): string {
+    static #format(upgrade: WebSocketUpgrade): string {
         try {
-            return STORE_FORMAT.select(WebSocketUpgrade.of(upgrade)?.protocols ?? []);
+            return STORE_FORMAT.select(upgrade.protocols);
         } catch (error) {
             throw ObjectError.of(
                 "CONNECTION_UNAVAILABLE",
@@ -310,7 +326,8 @@ export class Server implements AsyncDisposable {
 
     /** Accept a connection's upgrade, closing it as the server drains. */
     #connect(
-        upgrade: Request,
+        request: Request,
+        upgrade: WebSocketUpgrade,
         verified: RequestContextOptions,
         controller: AbortController,
         voucher: Voucher | undefined,
@@ -335,7 +352,7 @@ export class Server implements AsyncDisposable {
         const format = Server.#format(upgrade);
 
         // refuse a connection confined to a scope outside its credential's, then serve its calls
-        Server.#confine(upgrade, verified);
+        Server.#confine(request, verified);
         const id = Uuid.v7(this.#options.environment);
         const attachment: ObjectConnectionAttachment = {
             connection: this.#options.package.id,
@@ -343,12 +360,12 @@ export class Server implements AsyncDisposable {
         const socket = hibernation.socket({ id, attachment });
         const connection = new ObjectConnectionServer(
             socket,
-            upgrade,
+            request,
             () => this.#procedures(),
             this.#options.environment.telemetry,
-            async (request) =>
+            async (call) =>
                 // vouch for an in-process caller again at each call, and verify any other call's own credential
-                Server.#confine(upgrade, await this.#authenticate(request, voucher)),
+                Server.#confine(request, await this.#authenticate(call, voucher)),
         );
         this.#connections.set(id, { connection, controller });
 

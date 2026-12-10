@@ -20,7 +20,6 @@ import {
     type Environment,
     REFUSAL_PROTOCOL,
     WebSocketClosure,
-    WebSocketUpgrade,
 } from "@destack/environment";
 import {
     createORPCClient,
@@ -250,12 +249,9 @@ export class ObjectConnection implements ObjectRemote {
         return `${mounted.replace(/^http/u, "ws")}${ObjectStorePath.connect}`;
     }
 
-    /** Report whether a request upgrades to a store's connection. */
-    static isUpgrade(request: Request): boolean {
-        return (
-            WebSocketUpgrade.of(request) !== undefined &&
-            new URL(request.url).pathname === ObjectStorePath.connect
-        );
+    /** Report whether a request goes to a store's connection path. */
+    static isConnect(request: Request): boolean {
+        return new URL(request.url).pathname === ObjectStorePath.connect;
     }
 
     /** Stream a replica's pages from the store serving the scope. */
