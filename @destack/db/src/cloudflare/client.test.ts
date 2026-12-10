@@ -234,13 +234,13 @@ onSqlite(
     async () => {
         const worker = await start();
 
-        // count the insert's rows with key index entries, then the three notes read back
+        // count the insert's rows with key index entries and the first compaction's read, then the three notes read back
         const response = await worker.dispatchFetch("https://notes.test/rows");
         expect([response.status, await response.json()]).toEqual([
             200,
             {
                 counts: [
-                    [0, 6],
+                    [1, 6],
                     [3, 0],
                     [0, 0],
                 ],

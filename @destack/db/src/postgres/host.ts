@@ -77,7 +77,10 @@ export class PostgresDatabaseHost implements DatabaseCluster {
     /** Create an empty database schema unless it exists. */
     async create(reference: string): Promise<void> {
         await using connection = await this.connect(reference);
-        await connection.executeScript(`CREATE SCHEMA IF NOT EXISTS ${quote(reference)}`);
+        await connection.executeScript(
+            `CREATE SCHEMA IF NOT EXISTS ${quote(reference)}`,
+            new Set(),
+        );
     }
 
     /** List the schemas of the cluster whose names start with a prefix, by name. */
@@ -117,7 +120,7 @@ export class PostgresDatabaseHost implements DatabaseCluster {
         // close the database's connection, then drop its schema on a connection of the drop's own
         await this.#close(reference);
         await using connection = await this.connect(reference);
-        await connection.executeScript(`DROP SCHEMA ${quote(reference)} CASCADE`);
+        await connection.executeScript(`DROP SCHEMA ${quote(reference)} CASCADE`, new Set());
     }
 
     /** Diff the applied state against the desired states. */

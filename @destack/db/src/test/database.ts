@@ -206,7 +206,7 @@ export class TestDatabase<
                     await options.environment.scheduler.run(() =>
                         HOST.files.mkdir(join(directory, ".."), { recursive: true }),
                     );
-                    await memory.executeScript(`VACUUM INTO '${file}'`);
+                    await memory.executeScript(`VACUUM INTO '${file}'`, new Set());
 
                     return { dialect: "sqlite", file };
                 },
@@ -378,7 +378,7 @@ export class TestDatabase<
                 openChannel,
                 environment,
             });
-            await opened.executeScript("PRAGMA synchronous = OFF");
+            await opened.executeScript("PRAGMA synchronous = OFF", new Set());
 
             return keyed(opened);
         };
@@ -401,7 +401,7 @@ export class TestDatabase<
         return new TestDatabase(database, open, remove, async (directory) => {
             // checkpoint the log into the file, then copy it
             const copied = `${directory}.db`;
-            await database.executeScript("PRAGMA wal_checkpoint(TRUNCATE)");
+            await database.executeScript("PRAGMA wal_checkpoint(TRUNCATE)", new Set());
             await environment.scheduler.run(async () => {
                 await HOST.files.mkdir(join(directory, ".."), { recursive: true });
                 await HOST.files.copyFile(file, copied);
@@ -966,7 +966,7 @@ async function sqliteTemplate(
         environment: templateEnvironment(),
     });
     await database.migrate(tables, options);
-    await database.executeScript("PRAGMA journal_mode = DELETE");
+    await database.executeScript("PRAGMA journal_mode = DELETE", new Set());
     await database.close();
 
     // move the file in whole, then remove its directory with the index file macOS's SQLite leaves

@@ -300,6 +300,7 @@ test("open databases in format 7", async () => {
     );
     await database.executeScript(
         `ALTER TABLE ${checkpoint} DROP COLUMN wakes;\nUPDATE ${epoch} SET format = 'destack.db.database/7'`,
+        new Set(),
     );
 
     // migrate the same declaration, adding the wakes and stamping the current format
@@ -327,19 +328,24 @@ test("open pre-manager databases", async () => {
     );
     const { namespace } = database.state;
     const [state, stamp] = [STATE, STAMP].map((name) => quote(relation(name, namespace)));
-    await database.executeScript(`ALTER TABLE ${state} DROP COLUMN manager`);
-    await database.executeScript(`DROP TABLE ${stamp}`);
+    await database.executeScript(`ALTER TABLE ${state} DROP COLUMN manager`, new Set());
+    await database.executeScript(`DROP TABLE ${stamp}`, new Set());
     await database.executeScript(
         `CREATE TABLE ${stamp} (slot INTEGER PRIMARY KEY, digest TEXT NOT NULL)`,
+        new Set(),
     );
-    await database.executeScript(`INSERT INTO ${stamp} (slot, digest) VALUES (1, 'before')`);
+    await database.executeScript(
+        `INSERT INTO ${stamp} (slot, digest) VALUES (1, 'before')`,
+        new Set(),
+    );
 
     // read its unapplied tables, migrate the same declaration, then give it the old stamp alone once more
     const unapplied = await database.unapplied([counter]);
     const upgraded = await database.migrate([counter]);
-    await database.executeScript(`DROP TABLE ${stamp}`);
+    await database.executeScript(`DROP TABLE ${stamp}`, new Set());
     await database.executeScript(
         `CREATE TABLE ${stamp} (slot INTEGER PRIMARY KEY, digest TEXT NOT NULL)`,
+        new Set(),
     );
     const again = await database.migrate([counter]);
 

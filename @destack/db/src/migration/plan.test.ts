@@ -2520,6 +2520,7 @@ test("refuse a database in an older format", async () => {
     // write the previous format, and stale the stamp so the migration plans
     await database.executeScript(
         [`UPDATE ${epoch} SET format = 'destack.db.database/5'`, stamped].join(";\n"),
+        new Set(),
     );
 
     // refuse it with the range this code reads

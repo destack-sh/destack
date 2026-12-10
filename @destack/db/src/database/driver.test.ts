@@ -98,7 +98,7 @@ test("span a slow statement with its text, and count the rest on the enclosing s
             .from(note)
             .where(sql`${note.id} = ${"a"}`);
         await database.all(sql.raw(slow));
-        await database.executeScript("SELECT 1");
+        await database.executeScript("SELECT 1", new Set());
     });
 
     // span the slow count with its text, a network's round trip possibly slowing the script, and count all three by table
@@ -114,7 +114,7 @@ test("span a slow statement with its text, and count the rest on the enclosing s
     }).toEqual({
         texts: [["WITH", slow]],
         statements: 3,
-        tables: "1 SELECT destack__db__telemetry_note, 1 WITH, 1 SCRIPT destack__db__telemetry_note",
+        tables: "1 SELECT destack__db__telemetry_note, 1 WITH, 1 SCRIPT",
     });
 });
 
