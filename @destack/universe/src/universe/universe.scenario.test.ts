@@ -2,6 +2,7 @@ import { UniverseOrigin } from "@destack/account/address";
 import { accessInvitation, INVITATION_LIFETIME_MILLISECONDS } from "@destack/access";
 import { schema, present } from "@destack/schema";
 import { TestDatabase } from "@destack/db/test";
+import { Scope } from "@destack/sync";
 import { testSimulation } from "@destack/object/test";
 import { expect, onTestFinished, test } from "@destack/test";
 import { TestUniverse, type TestUniverseOptions, UNIVERSE_NODE } from "../test/index.ts";
@@ -44,7 +45,11 @@ test("apply a definition once", async () => {
     const simulation = testSimulation();
     onTestFinished(() => simulation[Symbol.asyncDispose]());
     const environment = simulation.environment(UNIVERSE_NODE);
-    const storage = await TestDatabase.create(Universe.database, { environment, isMigrated: true });
+    const storage = await TestDatabase.create(Universe.database, {
+        environment,
+        isMigrated: true,
+        scope: Scope.universe.id,
+    });
     onTestFinished(() => storage.close());
     const counts = async () => ({
         runs: (await storage.database.snapshot().read(apply.run.table).findMany()).length,
