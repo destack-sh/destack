@@ -262,6 +262,25 @@ export const Space = {
         return row !== undefined && scope?.fencedAt === null && existing === undefined;
     },
 
+    /** List the spaces a database serves now, as `served` matches them: unfenced, no replica. */
+    async listServed(view: Pick<Snapshot, "read">): Promise<Identifier<"space">[]> {
+        // read the unfenced scopes that are spaces
+        const scopes = await view
+            .read(Scope.table)
+            .findMany({ where: { fencedAt: { isNull: true } } });
+        const spaces = scopes.flatMap((row) => {
+            const parsed = schema.identifier("space").safeParse(row.scope);
+
+            return parsed.success ? [parsed.data] : [];
+        });
+
+        // leave out the spaces with a replica here
+        const replicas = await view.read(replica).findMany({ where: { scope: { in: spaces } } });
+        const replicated = new Set(replicas.map((row) => row.scope));
+
+        return spaces.filter((id) => !replicated.has(id));
+    },
+
     /** Select the keys of the spaces within a space or account scope. */
     async within(database: DatabaseConnection, scope: string): Promise<KeyFields[]> {
         // take a space as itself
