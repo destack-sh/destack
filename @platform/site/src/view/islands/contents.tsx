@@ -1,7 +1,7 @@
 import { media } from "@destack/style/media.stylex";
 import { Icon } from "@destack/ui/icon";
 import { Button } from "@destack/ui/button";
-import caretDown from "@destack/icon/phosphor/caret-down";
+import caretDown from "@destack/icon/core/chevron-down";
 import { text } from "@destack/theme/text";
 import { Popover, PopoverContent, PopoverTrigger } from "@destack/ui/popover";
 import { createSignal, type JSX } from "@destack/view";

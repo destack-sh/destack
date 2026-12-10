@@ -1,9 +1,9 @@
 import { Icon } from "@destack/ui/icon";
-import arrowRight from "@destack/icon/phosphor/arrow-right";
-import arrowDown from "@destack/icon/phosphor/arrow-down";
-import arrowUpRight from "@destack/icon/phosphor/arrow-up-right";
-import list from "@destack/icon/phosphor/list";
-import xIcon from "@destack/icon/phosphor/x";
+import arrowRight from "@destack/icon/core/arrow-right";
+import arrowDown from "@destack/icon/core/arrow-down";
+import arrowUpRight from "@destack/icon/core/arrow-up-right";
+import list from "@destack/icon/core/list";
+import xIcon from "@destack/icon/core/x";
 import { media } from "@destack/style/media.stylex";
 import { color, font, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";

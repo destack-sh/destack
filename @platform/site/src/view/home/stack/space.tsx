@@ -1,10 +1,10 @@
 import type { IconDrawing } from "@destack/icon";
-import calendarBlank from "@destack/icon/phosphor/calendar-blank";
-import chatCircle from "@destack/icon/phosphor/chat-circle";
-import listChecks from "@destack/icon/phosphor/list-checks";
-import envelopeSimple from "@destack/icon/phosphor/envelope-simple";
-import fileText from "@destack/icon/phosphor/file-text";
-import pianoKeys from "@destack/icon/phosphor/piano-keys";
+import calendarBlank from "@destack/icon/core/calendar";
+import chatCircle from "@destack/icon/core/message-circle";
+import listChecks from "@destack/icon/core/list-checks";
+import envelopeSimple from "@destack/icon/core/mail";
+import fileText from "@destack/icon/core/file-text";
+import pianoKeys from "@destack/icon/core/piano";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { Show, type JSX } from "@destack/view";

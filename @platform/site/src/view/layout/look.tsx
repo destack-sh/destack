@@ -1,4 +1,4 @@
-import palette from "@destack/icon/phosphor/palette";
+import palette from "@destack/icon/core/palette";
 import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { DEFAULT_DISPLAY, type Theme } from "@destack/theme";

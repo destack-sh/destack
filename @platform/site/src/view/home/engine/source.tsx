@@ -1,9 +1,9 @@
-import bracketsCurly from "@destack/icon/phosphor/brackets-curly";
-import caretDown from "@destack/icon/phosphor/caret-down";
-import fileTs from "@destack/icon/phosphor/file-ts";
-import fileTsx from "@destack/icon/phosphor/file-tsx";
-import gitBranch from "@destack/icon/phosphor/git-branch";
-import x from "@destack/icon/phosphor/x";
+import bracketsCurly from "@destack/icon/core/braces";
+import caretDown from "@destack/icon/core/chevron-down";
+import fileTs from "@destack/icon/core/file-code";
+import fileTsx from "@destack/icon/core/file-code";
+import gitBranch from "@destack/icon/core/git-branch";
+import x from "@destack/icon/core/x";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { font, motion, stroke, swatch } from "@destack/theme/tokens.stylex";

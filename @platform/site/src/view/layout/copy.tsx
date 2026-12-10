@@ -1,6 +1,6 @@
 import { Icon } from "@destack/ui/icon";
-import check from "@destack/icon/phosphor/check";
-import copy from "@destack/icon/phosphor/copy";
+import check from "@destack/icon/core/check";
+import copy from "@destack/icon/core/copy";
 import * as style from "@destack/style";
 import { type Accessor, createSignal, type JSX, merge, omit, Show } from "@destack/view";
 import { writeClipboard } from "@destack/view/primitives/clipboard";

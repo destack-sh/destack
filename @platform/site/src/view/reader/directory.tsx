@@ -1,6 +1,6 @@
 import { media } from "@destack/style/media.stylex";
 import { Icon } from "@destack/ui/icon";
-import arrowRight from "@destack/icon/phosphor/arrow-right";
+import arrowRight from "@destack/icon/core/arrow-right";
 import { text } from "@destack/theme/text";
 import { color, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";

@@ -1,8 +1,8 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { IconDrawing } from "@destack/icon";
-import fileText from "@destack/icon/phosphor/file-text";
-import hash from "@destack/icon/phosphor/hash";
-import magnifyingGlass from "@destack/icon/phosphor/magnifying-glass";
+import fileText from "@destack/icon/core/file-text";
+import hash from "@destack/icon/core/hash";
+import magnifyingGlass from "@destack/icon/core/search";
 import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { ActionPalette } from "@destack/ui/action";

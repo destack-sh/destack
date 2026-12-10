@@ -1,12 +1,12 @@
 import type { IconDrawing } from "@destack/icon";
-import bookOpen from "@destack/icon/phosphor/book-open";
-import house from "@destack/icon/phosphor/house";
-import discordLogo from "@destack/icon/phosphor/discord-logo";
-import githubLogo from "@destack/icon/phosphor/github-logo";
-import linkedinLogo from "@destack/icon/phosphor/linkedin-logo";
-import megaphone from "@destack/icon/phosphor/megaphone";
-import tag from "@destack/icon/phosphor/tag";
-import xLogo from "@destack/icon/phosphor/x-logo";
+import bookOpen from "@destack/icon/core/book-open";
+import house from "@destack/icon/core/house";
+import discordLogo from "../../vendor/phosphor/discord-logo.ts";
+import githubLogo from "../../vendor/phosphor/github-logo.ts";
+import linkedinLogo from "../../vendor/phosphor/linkedin-logo.ts";
+import megaphone from "@destack/icon/core/megaphone";
+import tag from "@destack/icon/core/tag";
+import xLogo from "../../vendor/phosphor/x-logo.ts";
 import type { Shortcut } from "@destack/locale";
 
 /** A site destination, with the key combination that opens it. */

@@ -1,7 +1,7 @@
 import type { Element, ElementContent, Root } from "hast";
 import { Icon } from "@destack/ui/icon";
-import arrowDown from "@destack/icon/phosphor/arrow-down";
-import play from "@destack/icon/phosphor/play";
+import arrowDown from "@destack/icon/core/arrow-down";
+import play from "@destack/icon/fill/play";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, font, space, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
@@ -190,7 +190,7 @@ function Figure(properties: ContentElementProperties) {
                                 {...style.attrs(styles.cover)}
                             />
                             <span aria-hidden="true" {...style.attrs(styles.play)}>
-                                <Icon icon={play} weight="fill" />
+                                <Icon icon={play} />
                             </span>
                         </a>
                     )}

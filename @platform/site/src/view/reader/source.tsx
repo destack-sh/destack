@@ -1,7 +1,7 @@
 import { Icon } from "@destack/ui/icon";
 import { Button } from "@destack/ui/button";
-import caretDown from "@destack/icon/phosphor/caret-down";
-import copy from "@destack/icon/phosphor/copy";
+import caretDown from "@destack/icon/core/chevron-down";
+import copy from "@destack/icon/core/copy";
 import { ButtonGroup } from "@destack/ui/button-group";
 import {
     DropdownMenu,

@@ -1,7 +1,7 @@
 import type { IconDrawing } from "@destack/icon";
-import house from "@destack/icon/phosphor/house";
-import plus from "@destack/icon/phosphor/plus";
-import sidebarSimple from "@destack/icon/phosphor/sidebar-simple";
+import house from "@destack/icon/core/house";
+import plus from "@destack/icon/core/plus";
+import sidebarSimple from "@destack/icon/core/panel-left";
 import { Icon } from "@destack/ui/icon";
 import {
     Breadcrumb,

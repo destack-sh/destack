@@ -20,7 +20,7 @@ export const PACKAGE: SourceFile = {
             "    description: t`Learn pieces, book practice into your week, and read your teacher's notes.`,",
             "Code",
         ],
-        ['    icon: "piano-keys",', "Code"],
+        ['    icon: "piano",', "Code"],
         ['    color: "orange",', "Code"],
         ["    objects: [piece, session, note, ...book.objects],", "Code"],
         ["    views: [main],", "Code"],

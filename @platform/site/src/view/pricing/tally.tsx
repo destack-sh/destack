@@ -4,7 +4,7 @@ import { color, font, stroke, weight } from "@destack/theme/tokens.stylex";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@destack/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@destack/ui/toggle-group";
 import { Icon } from "@destack/ui/icon";
-import usersThree from "@destack/icon/phosphor/users-three";
+import usersThree from "@destack/icon/core/users-round";
 import { createMemo, createSignal, For } from "@destack/view";
 
 import { rates } from "../content/generated/pricing";

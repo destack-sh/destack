@@ -6,7 +6,7 @@ import { createVisibilityObserver } from "@destack/view/primitives/intersection-
 
 import { lattice } from "../../layout/lattice.stylex";
 import { AssistantContext } from "../figure/agent";
-import codeIcon from "@destack/icon/phosphor/code";
+import codeIcon from "@destack/icon/core/code";
 import { Icon } from "@destack/ui/icon";
 import {
     AgentChat,
