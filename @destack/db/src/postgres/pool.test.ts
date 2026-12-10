@@ -3,8 +3,10 @@ import { expect, onTestFinished, refusal, testOn } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TestDatabase } from "../test/database.ts";
 import { environmentOn } from "../test/environment.ts";
+import { PostgresSession } from "../database/session.ts";
 import { PostgresPool } from "./pool.ts";
 import { Uuid } from "@destack/schema";
+import postgres from "postgres";
 
 /** Test against PostgreSQL alone, as the file tests its own connector or host. */
 const onPostgresql = testOn("postgresql");
@@ -128,6 +130,15 @@ onPostgresql(
     },
 );
 
+onPostgresql("run every session's statements without JIT compilation", async () => {
+    // read the setting through a session on the pool
+    const pool = openPool();
+    const environment = environmentOn(new SimulatedClock(START));
+    const session = new PostgresSession({ pool }, "public", environment);
+
+    expect(await session.values("SHOW jit", [])).toEqual([["off"]]);
+});
+
 /** Read who finishes each work in flight. */
 function kinds(pending: readonly string[]): string[] {
     return pending.map((line) => line.split(" ")[0] ?? "");
@@ -143,4 +154,57 @@ onPostgresql("create one database from many creators at once", async () => {
 
     // take the losers' duplicate and unique violation alike as the database created
     expect(created.map((each) => each.status)).toEqual(pools.map(() => "fulfilled"));
+});
+
+onPostgresql(
+    "create a database whose sessions start without a schema or JIT, past a reset",
+    async () => {
+        // create the database from eight pools at once
+        const environment = environmentOn(new SimulatedClock(START));
+        const name = `destack_create_${Uuid.v4(environment.random).replaceAll("-", "")}`;
+        const pools = Array.from({ length: 8 }, () => openPool());
+        onTestFinished(() => pools[0]?.drop(name, environment));
+        await Promise.all(pools.map((pool) => pool.create(name, environment)));
+
+        // read the settings on a connection without startup settings, as a pooler opens it, then past a reset
+        const address = new URL(TestDatabase.address());
+        address.pathname = `/${name}`;
+        const sql = postgres(address.href, { max: 1 });
+        try {
+            const started =
+                await sql`SELECT current_setting('search_path') AS search_path, current_setting('jit') AS jit`;
+            await sql`SET search_path = public`;
+            await sql`SET jit = on`;
+            await sql`RESET ALL`;
+            const reset =
+                await sql`SELECT current_setting('search_path') AS search_path, current_setting('jit') AS jit`;
+            expect([[...started], [...reset]]).toEqual([
+                [{ search_path: '""', jit: "off" }],
+                [{ search_path: '""', jit: "off" }],
+            ]);
+        } finally {
+            await sql.end();
+        }
+    },
+);
+
+onPostgresql("refuse a database whose sessions start with JIT compilation", async () => {
+    // create the database, then drop its JIT default
+    const environment = environmentOn(new SimulatedClock(START));
+    const name = `destack_create_${Uuid.v4(environment.random).replaceAll("-", "")}`;
+    const pool = openPool();
+    onTestFinished(() => pool.drop(name, environment));
+    await pool.create(name, environment);
+    await pool.run(environment, (sql) => sql.unsafe(`ALTER DATABASE "${name}" RESET jit`));
+
+    // require it through a pool of its own
+    const address = new URL(TestDatabase.address());
+    address.pathname = `/${name}`;
+    const own = new PostgresPool(address.href, testHost(), { connections: 1 });
+    onTestFinished(() => own.end());
+    expect(await refusal(own.requireDatabase(environment))).toEqual([
+        "INTERNAL_SERVER_ERROR",
+        "DATABASE_BROKEN",
+        `database '${address.host}${address.pathname}' is broken: starts sessions with jit 'on', not 'off'`,
+    ]);
 });

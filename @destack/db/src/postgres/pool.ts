@@ -2,6 +2,7 @@ import type { DatabaseEnvironment } from "../database/connection.ts";
 import { type Environment, type Scheduler, SpanPath } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import postgres from "postgres";
+import { present } from "@destack/schema";
 import { DatabaseError, errorCode } from "../error/error.ts";
 
 /** The histogram and span total of the time spent waiting for a connection, after OpenTelemetry. */
@@ -13,8 +14,20 @@ const POOL_CONNECTIONS = 5;
 /** How long a reservation waits for an idle connection before failing: 30 s, HikariCP's default. */
 const RESERVE_WAIT_MILLISECONDS = 30_000;
 
-/** The search path of every connection: none, so a statement naming no schema fails. */
-const NO_SCHEMA = '""';
+/**
+ * The settings every session of a Destack database starts with, as the database's defaults.
+ *
+ * Poolers such as Hyperdrive keep no startup settings, so the database keeps them.
+ * The search path is empty, so a statement naming no schema fails.
+ * JIT compilation is off, as compiling a costly plan takes up to seconds.
+ */
+const SESSION_DEFAULTS = [
+    { name: "search_path", value: "''", shown: '""' },
+    { name: "jit", value: "off", shown: "off" },
+] as const;
+
+/** The advisory lock class serialising the setting of a database's defaults, keyed by its name. */
+const DEFAULTS_LOCK = 471_026_382;
 
 /** The collation of every database Destack stores in: C, comparing text by its UTF-8 bytes. */
 const COLLATION = "C";
@@ -58,8 +71,8 @@ export class PostgresPool {
     readonly #pending;
     /** The waits for a connection that ran out. */
     readonly #timeouts;
-    /** The check that the pool's database compares text by byte, run once. */
-    #locale: Promise<void> | undefined;
+    /** The check that the pool's database compares text by byte and has its defaults, run once. */
+    #required: Promise<void> | undefined;
 
     /** Open a pool of a server, passing JSON as text and reporting the server's warnings. */
     constructor(
@@ -68,19 +81,19 @@ export class PostgresPool {
         options: {
             /** The connections, five by default. */
             readonly connections?: number;
-            /** The server settings of each connection, besides its empty search path. */
+            /** The server settings of each connection, besides its database's defaults. */
             readonly settings?: Readonly<Record<string, string>>;
             /** How long a reservation waits for an idle connection, 30 s by default. */
             readonly wait?: number;
         } = {},
     ) {
-        // open the connections lazily, each starting without a schema
+        // open the connections lazily, each starting with its database's defaults
         const open = (closed?: () => void) => {
             const sql: postgres.Sql = postgres(address, {
                 max: 1,
                 // prepare named statements, as Hyperdrive's transaction pooling requires of postgres.js
                 prepare: true,
-                connection: { ...options.settings, search_path: NO_SCHEMA },
+                connection: { ...options.settings },
                 onnotice: reportNotices(environment.telemetry),
                 onclose: () => {
                     closed?.();
@@ -182,7 +195,7 @@ export class PostgresPool {
         }
     }
 
-    /** Create a database on the pool's server unless it exists, collating text by byte. */
+    /** Create a database unless it exists, collating text by byte, with its session defaults. */
     async create(
         name: string,
         environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
@@ -199,6 +212,27 @@ export class PostgresPool {
                     throw error;
                 }
             }
+
+            // set the session defaults one creator at a time, as concurrent changes fail
+            await sql.begin(async (transaction) => {
+                // read the defaults set, under the lock
+                await transaction`SELECT pg_advisory_xact_lock(${DEFAULTS_LOCK}, hashtext(${name}))`;
+                const [read] = await transaction<{ readonly settings: string[] | null }[]>`
+                    SELECT setting.setconfig AS settings FROM pg_database AS database
+                    LEFT JOIN pg_db_role_setting AS setting
+                        ON setting.setdatabase = database.oid AND setting.setrole = 0
+                    WHERE database.datname = ${name}`;
+                const settings = read?.settings ?? [];
+
+                // set each one missing
+                for (const { name: setting, value, shown } of SESSION_DEFAULTS) {
+                    if (!settings.includes(`${setting}=${shown}`)) {
+                        await transaction.unsafe(
+                            `ALTER DATABASE "${name}" SET ${setting} = ${value}`,
+                        );
+                    }
+                }
+            });
         });
     }
 
@@ -212,22 +246,43 @@ export class PostgresPool {
         });
     }
 
-    /** Require the pool's database to collate text by byte, as SQLite and memory do, once. */
+    /** Require the pool's database to collate text by byte and have its session defaults, once. */
     requireDatabase(environment: Pick<DatabaseEnvironment, "clock" | "scheduler">): Promise<void> {
-        this.#locale ??= this.run(environment, async (sql) => {
-            // read the database's collation provider and collation
-            const [found] = await sql<{ readonly provider: string; readonly collation: string }[]>`
-                SELECT datlocprovider AS provider, coalesce(datlocale, datcollate) AS collation
+        this.#required ??= this.run(environment, async (sql) => {
+            // read the database's collation provider, collation and session settings
+            const [found] = await sql<
+                {
+                    readonly provider: string;
+                    readonly collation: string;
+                    readonly search_path: string;
+                    readonly jit: string;
+                }[]
+            >`
+                SELECT datlocprovider AS provider, coalesce(datlocale, datcollate) AS collation,
+                    current_setting('search_path') AS search_path, current_setting('jit') AS jit
                 FROM pg_database WHERE datname = current_database()`;
-            if (found?.provider !== "c" || found.collation !== COLLATION) {
+            const database = present(found, "the current database");
+
+            // refuse a database collating by anything but byte
+            if (database.provider !== "c" || database.collation !== COLLATION) {
                 throw DatabaseError.of(
                     "DATABASE_BROKEN",
-                    `database '${this.#pool}' is broken: collates text by '${found?.collation ?? "unknown"}', not by byte as '${COLLATION}'`,
+                    `database '${this.#pool}' is broken: collates text by '${database.collation}', not by byte as '${COLLATION}'`,
                 );
+            }
+
+            // refuse a database starting sessions without its defaults
+            for (const { name, shown } of SESSION_DEFAULTS) {
+                if (database[name] !== shown) {
+                    throw DatabaseError.of(
+                        "DATABASE_BROKEN",
+                        `database '${this.#pool}' is broken: starts sessions with ${name} '${database[name]}', not '${shown}'`,
+                    );
+                }
             }
         });
 
-        return this.#locale;
+        return this.#required;
     }
 
     /** Call back whenever the listening connection closes, until stopped. */
