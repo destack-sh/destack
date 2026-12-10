@@ -1,0 +1,59 @@
+name: Set up the toolchain
+description: Unpack the platform tools, the sandbox, the workspace's dependencies and the browser, which build-toolchain built.
+inputs:
+    isBrowsing:
+        default: "false"
+        description: Whether to unpack the browser scenarios' Chromium and its system libraries.
+
+runs:
+    using: composite
+    steps:
+        - name: Key the layers by their inputs
+          id: toolchain
+          shell: bash
+          run: echo "key=$("$GITHUB_ACTION_PATH/key.sh")" >> "$GITHUB_OUTPUT"
+
+        # ================================================================================
+        # Base layer: Bun, Node, just, OpenTofu, the sandbox's tools and node_modules
+        # ================================================================================
+
+        - name: Restore the base layer
+          uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: ~/.cache/toolchain/base
+              key: ${{ steps.toolchain.outputs.key }}-base
+              fail-on-cache-miss: true
+        - name: Unpack the base layer
+          shell: bash
+          run: |
+              # unpack the system files and the workspace's dependencies, then put the tools on the path
+              zstd -T0 -d --stdout ~/.cache/toolchain/base/system.tar.zst | sudo tar --extract --directory / --no-same-owner --no-overwrite-dir --keep-directory-symlink
+              zstd -T0 -d --stdout ~/.cache/toolchain/base/modules.tar.zst | tar --extract
+              echo /opt/destack/bin >> "$GITHUB_PATH"
+              echo /opt/destack/node/bin >> "$GITHUB_PATH"
+              sudo ldconfig
+        - name: Allow unprivileged user namespaces
+          shell: bash
+          # bubblewrap needs unprivileged user namespaces, which Ubuntu 24.04 restricts through AppArmor
+          run: sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
+
+        # ================================================================================
+        # Browser layer: Chromium's headless shell, its system libraries and fonts
+        # ================================================================================
+
+        - name: Restore the browser layer
+          if: inputs.isBrowsing == 'true'
+          uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: ~/.cache/toolchain/browser
+              key: ${{ steps.toolchain.outputs.key }}-browser
+              fail-on-cache-miss: true
+        - name: Unpack the browser layer
+          if: inputs.isBrowsing == 'true'
+          shell: bash
+          run: |
+              # unpack the libraries, fonts and headless shell, then index the libraries and fonts
+              zstd -T0 -d --stdout ~/.cache/toolchain/browser/system.tar.zst | sudo tar --extract --directory / --no-same-owner --no-overwrite-dir --keep-directory-symlink
+              sudo chown -R "$USER" ~/.cache/ms-playwright
+              sudo ldconfig
+              fc-cache

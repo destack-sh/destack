@@ -68,8 +68,8 @@ jobs:
                   fi
                   git checkout --quiet --detach "$commit"
                   echo "commit=$commit" >> "$GITHUB_OUTPUT"
-            - name: Set up
-              uses: ./.github/actions/setup
+            - name: Build the toolchain the release's jobs unpack
+              uses: ./.github/actions/build-toolchain
             - name: Select release version and work
               id: release
               run: bun run src/main.ts release prepare
@@ -93,10 +93,8 @@ jobs:
               with:
                   persist-credentials: false
                   ref: ${{ needs.prepare.outputs.commit }}
-            - name: Set up
-              uses: ./.github/actions/setup
-            - name: Set up the sandbox the releases compile in
-              uses: ./.github/actions/setup-sandbox
+            - name: Set up the toolchain the releases compile in
+              uses: ./.github/actions/setup-toolchain
             - name: Restore the release store
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
@@ -148,11 +146,12 @@ jobs:
                   rustup toolchain install
                   rustup default "$(rustup show active-toolchain | cut -d ' ' -f 1)"
                   rustup target add "$TARGET"
-            - name: Set up
-              uses: ./.github/actions/setup
-            - name: Set up the sandbox the build compiles in
+            - name: Set up the toolchain the build compiles in
               if: runner.os == 'Linux'
-              uses: ./.github/actions/setup-sandbox
+              uses: ./.github/actions/setup-toolchain
+            - name: Set up
+              if: runner.os != 'Linux'
+              uses: ./.github/actions/setup
             - name: Restore the release store
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
@@ -476,10 +475,8 @@ jobs:
               with:
                   persist-credentials: false
                   ref: ${{ needs.prepare.outputs.commit }}
-            - name: Set up platform tools
-              uses: ./.github/actions/setup-platform
-            - name: Set up the sandbox the platform build compiles in
-              uses: ./.github/actions/setup-sandbox
+            - name: Set up the toolchain the platform build compiles in
+              uses: ./.github/actions/setup-toolchain
             - name: Restore the release store
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
@@ -524,10 +521,8 @@ jobs:
               with:
                   persist-credentials: false
                   ref: ${{ needs.prepare.outputs.commit }}
-            - name: Set up
-              uses: ./.github/actions/setup
-            - name: Set up the sandbox the site build compiles in
-              uses: ./.github/actions/setup-sandbox
+            - name: Set up the toolchain the site build compiles in
+              uses: ./.github/actions/setup-toolchain
             - name: Restore the release store
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
