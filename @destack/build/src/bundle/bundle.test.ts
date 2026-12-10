@@ -930,6 +930,29 @@ test("link the modules a page's URLs load", async () => {
     ]);
 });
 
+test("link the files Vite preloads before a dynamic import", async () => {
+    // link an app whose module preloads a stylesheet, as Vite writes it
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const platformImage = await platform(store, VIEW, crypto);
+    const base = await new Linker(store).link("browser", [platformImage], []);
+    const code =
+        'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./asset/style-B1.css"])))=>i.map(i=>d[i]);\nexport const deps = () => __vite__mapDeps([0]).map((dep) => new URL(dep, import.meta.url).href);\n';
+    const image = await app(store, code, platformImage, crypto, {
+        "browser/asset/style-B1.css": ".style { color: red; }\n",
+    });
+    const linked = await new Linker(store).link("browser", [image], [base]);
+
+    // expect the preloaded path to load the stylesheet from the bundle
+    const entry = found(linked.exports, "@example/app").chunk;
+    const urls = (await linked.code(entry)).matchAll(/new URL\(`(?<path>[^`]+)`/gu);
+    const loaded = await Promise.all(
+        [...urls].map((url) => text(linked.file(url.groups?.["path"] ?? ""))),
+    );
+    expect(loaded).toEqual([".style { color: red; }\n"]);
+});
+
 test("leave a stylesheet off a page importing an empty module", async () => {
     // link a platform, then an app that imports only the view's empty types module
     await using simulation = testSimulation();
