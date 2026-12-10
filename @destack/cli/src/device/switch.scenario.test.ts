@@ -1,7 +1,10 @@
 import { currentSpace } from "@destack/account/native";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { TerminalFixture } from "../test/terminal.ts";
+import { TestCli } from "../test/cli.ts";
+import { HOME, TestWorld } from "@destack/machine/test";
+import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import * as scenarios from "@destack/machine/scenario";
 
 /** A printed space's identifier. */
 const Created = schema.looseObject({ id: schema.identifier("space") });
@@ -15,13 +18,14 @@ const Installed = schema.array(
 );
 
 /** Write what whoami prints as JSON for the owner acting in a space. */
-function whoami(terminal: TerminalFixture, space: string | null): string {
+function whoami(terminal: TestCli, space: string | null): string {
     return JSON.stringify({ ...terminal.login, space });
 }
 
 test("switch and create spaces", async () => {
     // open the owner's home with a desk beside it
-    const terminal = await TerminalFixture.open();
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const desk = await terminal.space("desk");
     const [deskAddress, homeAddress] = [terminal.address("desk"), terminal.address("home")];
     const missing = terminal.address("missing");
@@ -173,7 +177,10 @@ test("switch and create spaces", async () => {
 
 test("act in DESTACK_SPACE", async () => {
     // act in the home by the variable
-    const terminal = await TerminalFixture.open({ DESTACK_SPACE: "home" });
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, {
+        DESTACK_SPACE: "home",
+    });
     const missing = terminal.address("missing");
 
     // ask who acts where without --space, then in a space --space gives instead
@@ -195,9 +202,9 @@ test("act in DESTACK_SPACE", async () => {
 
 test("delete a space", async () => {
     // create a desk beside the owner's home
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" });
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
     const desk = await terminal.space("desk");
-    const { world } = terminal.computer;
 
     // delete it, which opens the browser for a second factor, and approve that at the universe
     const unconfirmed = await terminal.printed(["space", desk, "delete", "--json"]);

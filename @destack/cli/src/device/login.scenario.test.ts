@@ -3,7 +3,10 @@ import { Account } from "@destack/account/object";
 import { OWNER_EMAIL } from "@destack/machine/computer/test";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { TerminalFixture } from "../test/terminal.ts";
+import { TestCli } from "../test/cli.ts";
+import { HOME, TestWorld } from "@destack/machine/test";
+import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import * as scenarios from "@destack/machine/scenario";
 
 /** The email of a second person signed in on the computer. */
 const OTHER_EMAIL = "bea@example.test";
@@ -25,7 +28,8 @@ function typed(code: string): string {
 
 test("sign in by mailed code", async () => {
     // sign the owner in again, then once more after they switched to a space
-    const terminal = await TerminalFixture.open();
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const { device } = terminal;
     const first = await terminal.signIn(["login", "--email", OWNER_EMAIL], OWNER_EMAIL, [], typed);
     await device.set(currentSpace, terminal.computer.world.owner.home);
@@ -55,7 +59,8 @@ test("sign in by mailed code", async () => {
 
 test("report a refused sign-in", async () => {
     // sign in typing a code nobody mailed
-    const terminal = await TerminalFixture.open();
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const refused = await terminal.signIn(
         ["login", "--email", OWNER_EMAIL],
         OWNER_EMAIL,
@@ -75,7 +80,8 @@ test("report a refused sign-in", async () => {
 
 test("sign in beside another person", async () => {
     // leave a second person signed in, acting in their home
-    const terminal = await TerminalFixture.open();
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const { device } = terminal;
     const other = await terminal.computer.signIn(OTHER_EMAIL);
     await device.set(currentLogin, other.id);
@@ -101,7 +107,8 @@ test("sign in beside another person", async () => {
 
 test("sign in again after sign-out", async () => {
     // pick the owner as the person the terminal acts as, then sign them out, reporting the login
-    const terminal = await TerminalFixture.open();
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const { device } = terminal;
     await device.set(currentLogin, terminal.login.id);
     const signedOut = await terminal.printed(["logout", "--json"]);
@@ -134,7 +141,8 @@ test("sign in again after sign-out", async () => {
 
 test("sign up", async () => {
     // sign Ada up with a mailed code, then show the login and list the spaces
-    const terminal = await TerminalFixture.open();
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const email = "ada@example.test";
     const words = ["login", "--email", email, "--handle", "ada", "--region", "eu", "--name", "Ada"];
     const signedUp = await terminal.signIn(words, email, [], typed);

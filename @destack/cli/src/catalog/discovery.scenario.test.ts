@@ -1,11 +1,15 @@
 import { expect, test, vi } from "@destack/test";
 import { MachineError } from "@destack/machine/error";
-import { TerminalFixture } from "../test/terminal.ts";
+import { TestCli } from "../test/cli.ts";
 import { Discovery } from "./discovery.ts";
+import { HOME, TestWorld } from "@destack/machine/test";
+import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import * as scenarios from "@destack/machine/scenario";
 
 test("serve nouns at the innermost store", async () => {
     // describe the stores of the device, the machine, the universe and the home
-    const terminal = await TerminalFixture.open();
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const discovery = await terminal.wait(Discovery.describe(terminal.context("home")));
     const sourceOf = (word: string) => {
         const found = discovery.find(word);
@@ -31,7 +35,8 @@ test("serve nouns at the innermost store", async () => {
 
 test("read nouns as the last command listed them", async () => {
     // describe the stores, then read the listing
-    const terminal = await TerminalFixture.open();
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const described = await terminal.wait(Discovery.describe(terminal.context("home")));
     const listed = await terminal.wait(Discovery.read(terminal.context("home")));
 
@@ -58,7 +63,8 @@ test("read nouns as the last command listed them", async () => {
 
 test("describe each space once", async () => {
     // describe the home's stores, then read the desk, the home and the desk again
-    const terminal = await TerminalFixture.open();
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     await terminal.space("desk");
     await terminal.wait(Discovery.describe(terminal.context("home")));
     const reads: string[] = [];
@@ -72,7 +78,8 @@ test("describe each space once", async () => {
 
 test("close every store's connection after the machine's partition refuses", async () => {
     // describe the stores while the machine's partition refuses its connection
-    const terminal = await TerminalFixture.open();
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const context = terminal.context("home");
     const { loopback } = terminal.device;
     const connect = loopback.connection.bind(loopback);

@@ -1,13 +1,13 @@
 import { TerminalSize } from "@destack/environment";
 import { testHost } from "@destack/test/host";
 import { expect, test } from "@destack/test";
-import { TerminalFixture } from "../test/terminal.ts";
+import { TestCli } from "../test/cli.ts";
 import { Terminal } from "./terminal.ts";
 
 /** Open a terminal over a process, a person's or a program's, with colour or without. */
 function open(isTerminal: boolean, variables: Readonly<Record<string, string>> = {}): Terminal {
     const input = isTerminal ? { terminal: TerminalSize.VT100 } : {};
-    const running = TerminalFixture.process(variables, testHost(), input);
+    const running = TestCli.process(variables, testHost(), input);
 
     return new Terminal(running, { timeZone: "UTC", locale: "en-US" });
 }

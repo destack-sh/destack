@@ -2,7 +2,7 @@ import { TerminalSize } from "@destack/environment";
 import { testSimulation } from "@destack/object/test";
 import { expect, test } from "@destack/test";
 import { schema } from "@destack/schema";
-import { TerminalFixture } from "../test/terminal.ts";
+import { TestCli } from "../test/cli.ts";
 import { Plan } from "@destack/resource";
 import { DEPLOY_CONDITION, installationRevision } from "@destack/installation/object";
 import { PROVISION_CONDITION, SYNCED } from "@destack/object";
@@ -49,7 +49,7 @@ test("render a plan", async () => {
         InstallationStatus.renderPlan(
             plan,
             await Plan.digest(plan, crypto),
-            TerminalFixture.terminal(TerminalSize.VT100),
+            TestCli.terminal(TerminalSize.VT100),
         ).join("\n"),
     ).toBe(
         [
@@ -66,7 +66,7 @@ test("render a plan", async () => {
         InstallationStatus.renderPlan(
             { steps: [] },
             await Plan.digest({ steps: [] }, crypto),
-            TerminalFixture.terminal(TerminalSize.VT100),
+            TestCli.terminal(TerminalSize.VT100),
         ),
     ).toEqual(["  no changes"]);
 });
@@ -136,7 +136,7 @@ test("render resource readiness", async () => {
             version: "2026.10.0 · pinned",
             resources,
             plan: { plan: waiting, digest, approval: APPROVAL },
-        }).render(TerminalFixture.terminal(TerminalSize.VT100)),
+        }).render(TestCli.terminal(TerminalSize.VT100)),
     ).toBe(
         [
             "   Pending  installation 'notes' WaitingForResources",
@@ -196,7 +196,7 @@ test("render a pending grant", async () => {
     // wait on the approval, and show the grant with the command approving it by the installation's name
     expect({
         progress: status.progress,
-        rendered: status.render(TerminalFixture.terminal(TerminalSize.VT100)),
+        rendered: status.render(TestCli.terminal(TerminalSize.VT100)),
     }).toEqual({
         progress: "approval",
         rendered: [

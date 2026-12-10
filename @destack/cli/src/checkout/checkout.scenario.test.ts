@@ -4,7 +4,9 @@ import { type JsonValue, present, schema } from "@destack/schema";
 import { type Installation, installation } from "@destack/installation/object";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { TerminalFixture, type TerminalInput } from "../test/terminal.ts";
+import { TestCli, type TerminalInput } from "../test/cli.ts";
+import { HOME, TestWorld } from "@destack/machine/test";
+import { DESKTOP_OBJECTS } from "@destack/desktop/object";
 
 /** The first release of the fixture clock's month, which the registry assigns a new package. */
 const NEXT_RELEASE = "2026.10.0";
@@ -39,7 +41,7 @@ const Built = schema.looseObject({
 
 /** Run a command line in the owner's home, printing JSON. */
 async function json(
-    terminal: TerminalFixture,
+    terminal: TestCli,
     words: readonly string[],
     input: TerminalInput = {},
 ): Promise<JsonValue> {
@@ -54,7 +56,7 @@ async function json(
 }
 
 /** Read the build an installation's targeted revision runs, through the command line. */
-async function build(terminal: TerminalFixture, target: Installation) {
+async function build(terminal: TestCli, target: Installation) {
     // read the revision, then its build
     const revisionId = present(target.desired, `the revision of ${target.name}`).id;
     const revision = Revised.parse(await json(terminal, ["installation-revision", revisionId]));
@@ -64,7 +66,7 @@ async function build(terminal: TerminalFixture, target: Installation) {
 }
 
 /** Make the owner's notebooks package from the starter template, with a change when asked. */
-async function notebooks(terminal: TerminalFixture, state: "committed" | "uncommitted") {
+async function notebooks(terminal: TestCli, state: "committed" | "uncommitted") {
     // make it under the owner's handle in a new directory
     const { files } = terminal.device.environment;
     const name = `@${terminal.computer.world.owner.handle}/notebooks-${state}`;
@@ -110,7 +112,8 @@ function isReady(target: Installation): boolean {
 
 test("follow latest then pin", async () => {
     // open the owner's terminal in the world publishing the starter template
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, starterHome);
+    const world = await TestWorld.open(starterHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
 
     // publish a committed checkout, allowing the stack to publish
     const { name, directory } = await notebooks(terminal, "committed");
@@ -164,7 +167,8 @@ test("follow latest then pin", async () => {
 
 test("publish checkouts with --yes", async () => {
     // point a committed checkout's remote of the universe at a repository the universe lacks
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, starterHome);
+    const world = await TestWorld.open(starterHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
     const { name, directory } = await notebooks(terminal, "committed");
     const [remote = "", url = ""] = (await git(directory, "remote", "-v")).split(/\s+/u);
     const pointed = new URL(`/${name}.git`, url).href;

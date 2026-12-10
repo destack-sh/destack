@@ -2,7 +2,10 @@ import { join } from "node:path";
 import { present } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { TerminalFixture } from "../test/terminal.ts";
+import { TestCli } from "../test/cli.ts";
+import { HOME, TestWorld } from "@destack/machine/test";
+import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import * as scenarios from "@destack/machine/scenario";
 
 test("register the git credential helper", async () => {
     // set git up in a terminal whose global git configuration is a file of its own
@@ -11,7 +14,8 @@ test("register the git credential helper", async () => {
     onTestFinished(() => files.remove(directory, { recursive: true }));
     const configuration = join(directory, "gitconfig");
     await files.writeTextFile(configuration, "");
-    const terminal = await TerminalFixture.open({
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, {
         NO_COLOR: "1",
         GIT_CONFIG_GLOBAL: configuration,
         PATH: present(host.variables["PATH"], "the host's PATH"),

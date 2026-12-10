@@ -2,7 +2,9 @@ import { notebooksHome } from "../test/home.ts";
 import { FIXTURE_RELEASE } from "@destack/machine/computer/test";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { jsonLines, TerminalFixture } from "../test/terminal.ts";
+import { jsonLines, TestCli } from "../test/cli.ts";
+import { HOME, TestWorld } from "@destack/machine/test";
+import { DESKTOP_OBJECTS } from "@destack/desktop/object";
 
 /** A printed installation. */
 const Installed = schema.object({
@@ -46,7 +48,8 @@ function identify(printed: { readonly output: string }) {
 
 test("install, reinstall and place an app", async () => {
     // open the owner's home, the notebooks published by their example organization
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, notebooksHome);
+    const world = await TestWorld.open(notebooksHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
     const run = (words: readonly string[]) => terminal.printed(["--space", "home", ...words]);
 
     // install the latest release in the owner's home, which returns once the home serves it
@@ -168,7 +171,8 @@ test("install, reinstall and place an app", async () => {
 
 test("uninstall and purge", async () => {
     // install the example notebooks in the owner's home
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, notebooksHome);
+    const world = await TestWorld.open(notebooksHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
     const run = (words: readonly string[]) => terminal.printed(["--space", "home", ...words]);
     const names = async () =>
         schema
@@ -187,7 +191,6 @@ test("uninstall and purge", async () => {
     const again = await run(["uninstall", "notebooks", "--yes"]);
 
     // install it again, and uninstall it with its data once the person takes the step-up its purge asks
-    const { world } = terminal.computer;
     await run(["install", "@example/notebooks", "--json"]);
     const purging = terminal.start([
         "--space",

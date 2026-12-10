@@ -1,5 +1,5 @@
 import { expect, refusal, test } from "@destack/test";
-import { TerminalFixture } from "../test/terminal.ts";
+import { TestCli } from "../test/cli.ts";
 import { SignInPrompt } from "./login.ts";
 import { testHost } from "@destack/test/host";
 
@@ -9,7 +9,7 @@ const EMAIL = "ada@example.test";
 /** A terminal's environment with some environment variables, in UTC and US English. */
 function environment(variables: Readonly<Record<string, string>> = {}) {
     return {
-        process: TerminalFixture.process(variables, testHost()),
+        process: TestCli.process(variables, testHost()),
         timeZone: "UTC",
         locale: "en-US",
     };

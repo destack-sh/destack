@@ -10,7 +10,7 @@ import {
 } from "@destack/object";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { TerminalFixture } from "../test/terminal.ts";
+import { TestCli } from "../test/cli.ts";
 import { Frame } from "./frame.ts";
 
 /** A card titled by its headline, with fields that sort before it. */
@@ -82,7 +82,7 @@ const cards = [
 
 test("show a table", () => {
     expect(
-        new Frame(TerminalFixture.terminal(TerminalSize.VT100), CONTEXT, new Map()).table(
+        new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map()).table(
             cards,
             Frame.columns(card, { kind: "table" }),
             card,
@@ -102,14 +102,11 @@ test("show a table", () => {
 test("show one object", () => {
     const [launch] = cards;
     expect({
-        person: new Frame(TerminalFixture.terminal(TerminalSize.VT100), CONTEXT, new Map()).record(
+        person: new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map()).record(
             launch ?? {},
             card,
         ),
-        program: new Frame(TerminalFixture.terminal(), CONTEXT, new Map()).record(
-            launch ?? {},
-            card,
-        ),
+        program: new Frame(TestCli.terminal(), CONTEXT, new Map()).record(launch ?? {}, card),
     }).toEqual({
         person: ["  Launch  card-1", "", "  author  ada", "  body    Write the post"].join("\n"),
         program: "id\tcard-1\nheadline\tLaunch\nauthor\tada\nbody\tWrite the post\ncolor\t-",
@@ -145,10 +142,10 @@ test("draw states", () => {
         },
     ];
     const every = ["title", "state", "estimate", "dueAt", "color", "id"];
-    const narrow = TerminalFixture.terminal({ columns: 40, rows: 24 });
+    const narrow = TestCli.terminal({ columns: 40, rows: 24 });
 
     expect({
-        wide: new Frame(TerminalFixture.terminal(TerminalSize.VT100), CONTEXT, new Map())
+        wide: new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map())
             .table(issues, Frame.columns(issue, { kind: "table" }), issue)
             .split("\n"),
         narrow: new Frame(narrow, CONTEXT, new Map()).table(issues, every, issue).split("\n"),
@@ -228,12 +225,12 @@ test("draw steps as a tree", () => {
     const tree = viewOf({ kind: "tree", id: "span", parent: "parent" });
 
     expect({
-        person: new Frame(TerminalFixture.terminal(TerminalSize.VT100), CONTEXT, new Map()).draw(
+        person: new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map()).draw(
             steps,
             tree,
             step,
         ),
-        program: new Frame(TerminalFixture.terminal(), CONTEXT, new Map()).draw(steps, tree, step),
+        program: new Frame(TestCli.terminal(), CONTEXT, new Map()).draw(steps, tree, step),
     }).toEqual({
         person: [
             "  request       done     s1",
@@ -251,7 +248,7 @@ test("draw a waterfall", () => {
     const timeline = viewOf({ kind: "timeline" });
 
     expect(
-        new Frame(TerminalFixture.terminal(TerminalSize.VT100), CONTEXT, new Map())
+        new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map())
             .draw(steps, timeline, step)
             .split("\n"),
     ).toEqual([
@@ -322,13 +319,13 @@ test("draw a feed", () => {
     const feed = { ...viewOf({ kind: "feed" }), fields: ["severity", "name", "attributes"] };
 
     expect({
-        person: new Frame(TerminalFixture.terminal(TerminalSize.VT100), CONTEXT, new Map())
+        person: new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map())
             .draw(records, feed, record)
             .split("\n"),
-        program: new Frame(TerminalFixture.terminal(), CONTEXT, new Map())
+        program: new Frame(TestCli.terminal(), CONTEXT, new Map())
             .draw(records, feed, record)
             .split("\n"),
-        derived: new Frame(TerminalFixture.terminal(TerminalSize.VT100), CONTEXT, new Map())
+        derived: new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map())
             .draw(records.slice(0, 1), viewOf({ kind: "feed" }), record)
             .split("\n"),
     }).toEqual({
@@ -354,12 +351,12 @@ test("draw a board", () => {
     const board = viewOf({ kind: "board" }, "state");
 
     expect({
-        person: new Frame(TerminalFixture.terminal(TerminalSize.VT100), CONTEXT, new Map()).draw(
+        person: new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map()).draw(
             steps,
             board,
             step,
         ),
-        program: new Frame(TerminalFixture.terminal(), CONTEXT, new Map()).draw(steps, board, step),
+        program: new Frame(TestCli.terminal(), CONTEXT, new Map()).draw(steps, board, step),
     }).toEqual({
         person: [
             "  queued 1                  running 1                 done 2",
@@ -403,7 +400,7 @@ test("draw a calendar", () => {
     const calendar = viewOf({ kind: "calendar", by: "dueAt" });
     const window = { start: Date.UTC(2026, 10, 1), end: Date.UTC(2026, 11, 1) };
     const draw = (size: TerminalSize) =>
-        new Frame(TerminalFixture.terminal(size), CONTEXT, new Map())
+        new Frame(TestCli.terminal(size), CONTEXT, new Map())
             .draw(rows, calendar, issue, window)
             .split("\n");
 
@@ -469,7 +466,7 @@ test("draw groups inside groups", () => {
         { id: "t3", title: "Fix the logout", state: "closed", kind: "bug" },
     ];
     const draw = (kind: "list" | "board", size?: TerminalSize) =>
-        new Frame(TerminalFixture.terminal(size), CONTEXT, new Map())
+        new Frame(TestCli.terminal(size), CONTEXT, new Map())
             .draw(tickets, { ...viewOf({ kind }), groupBy: ["state", "kind"] }, ticket)
             .split("\n");
 

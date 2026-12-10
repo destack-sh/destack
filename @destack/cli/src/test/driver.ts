@@ -1,6 +1,5 @@
+import type { Simulation } from "@destack/environment/simulation";
 import type { Scenario, SetStep } from "@destack/scenario";
-import type { Clock } from "@destack/environment";
-import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import { type JsonValue, present, schema } from "@destack/schema";
 import type { Driver } from "@destack/test/scenario";
 import {
@@ -8,7 +7,10 @@ import {
     type TerminalObservation,
     type TerminalStep,
 } from "../scenario/interaction.ts";
-import { TerminalFixture } from "./terminal.ts";
+import { TestCli } from "./cli.ts";
+import { HOME, TestWorld } from "@destack/machine/test";
+import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import * as scenarios from "@destack/machine/scenario";
 
 /** A driver that plays terminal scenarios as command lines on the owner's home computer. */
 export class TerminalDriver implements Driver<TerminalStep, TerminalObservation> {
@@ -28,29 +30,26 @@ export class TerminalDriver implements Driver<TerminalStep, TerminalObservation>
     static readonly files = {};
 
     /** The terminal on the owner's home computer. */
-    readonly #terminal: TerminalFixture;
+    readonly #terminal: TestCli;
     /** What the last command line printed. */
     #output = "";
 
     /** Take an opened terminal. */
-    constructor(terminal: TerminalFixture) {
+    constructor(terminal: TestCli) {
         this.#terminal = terminal;
-    }
-
-    /** The world's clock. */
-    get clock(): Clock {
-        return this.#terminal.computer.clock;
-    }
-
-    /** The telemetry the world records. */
-    get telemetry(): SimulatedTelemetry {
-        return this.#terminal.computer.world.simulation.telemetry;
     }
 
     // TODO #Architecture: start in the given world once fixture worlds are scenarios, which images then cover
     /** Open a terminal on the owner's home computer. */
     static async start(_scenario: Scenario): Promise<TerminalDriver> {
-        return new TerminalDriver(await TerminalFixture.open());
+        const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+
+        return new TerminalDriver(await TestCli.open(await world.computer(HOME), world.owner));
+    }
+
+    /** The simulation the world runs on. */
+    get simulation(): Simulation {
+        return this.#terminal.computer.world.simulation;
     }
 
     /** Run a command line until it ends, refusing one that fails. */
@@ -95,8 +94,9 @@ export class TerminalDriver implements Driver<TerminalStep, TerminalObservation>
         return this.#terminal.computer.world.simulation.fingerprint;
     }
 
-    /** Close the terminal's computer. */
+    /** Close the terminal's device, then its world. */
     async [Symbol.asyncDispose](): Promise<void> {
-        await this.#terminal[Symbol.asyncDispose]();
+        await this.#terminal.device[Symbol.asyncDispose]();
+        await this.#terminal.computer.world[Symbol.asyncDispose]();
     }
 }

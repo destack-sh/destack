@@ -2,7 +2,10 @@ import { currentLogin, currentSpace } from "@destack/account/native";
 import { Account } from "@destack/account/object";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { TerminalFixture } from "../test/terminal.ts";
+import { TestCli } from "../test/cli.ts";
+import { HOME, TestWorld } from "@destack/machine/test";
+import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import * as scenarios from "@destack/machine/scenario";
 
 /** The email of the person the owner shares a space with. */
 const OTHER_EMAIL = "other@example.test";
@@ -12,7 +15,8 @@ const Invited = schema.looseObject({ id: schema.string() });
 
 test("share a space", async () => {
     // open the owner's home with a desk beside it, and sign a second person in on the computer
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" });
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
     const { device } = terminal;
     await terminal.space("desk");
     const other = await terminal.computer.signIn(OTHER_EMAIL);
@@ -51,7 +55,8 @@ test("share a space", async () => {
 
 test("list an invitation right after signing in", async () => {
     // share the owner's desk with an email nobody signed in with yet
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" });
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
     const { device } = terminal;
     await terminal.space("desk");
     await device.set(currentLogin, terminal.login.id);

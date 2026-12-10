@@ -4,10 +4,13 @@ import { schema } from "@destack/schema";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { ViewAddress } from "@destack/view/declare";
 import { expect, onTestFinished, test } from "@destack/test";
-import { TerminalFixture } from "../test/terminal.ts";
+import { TestCli } from "../test/cli.ts";
+import { HOME, TestWorld } from "@destack/machine/test";
+import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import * as scenarios from "@destack/machine/scenario";
 
 /** Run a command line through this computer's device, returning what it prints. */
-async function output(terminal: TerminalFixture, words: readonly string[]): Promise<string> {
+async function output(terminal: TestCli, words: readonly string[]): Promise<string> {
     const shown = await terminal.printed([...words, "--json"]);
     expect(shown.error).toBe("");
 
@@ -15,7 +18,10 @@ async function output(terminal: TerminalFixture, words: readonly string[]): Prom
 }
 
 test("open a link", async () => {
-    const terminal = await TerminalFixture.open({ DESTACK_PROFILE: "local" });
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, {
+        DESTACK_PROFILE: "local",
+    });
     const { device } = terminal;
     const link = "destack-local:@example/home/home/inbox";
 
@@ -45,7 +51,10 @@ test("open a link", async () => {
 
 test("open an object", async () => {
     // create a card in the board installed in the owner's home
-    const terminal = await TerminalFixture.open({ DESTACK_PROFILE: "local" });
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, {
+        DESTACK_PROFILE: "local",
+    });
     await terminal.publish("board");
     await terminal.install("board", "work");
     const created = await terminal.printed([
@@ -85,7 +94,10 @@ test("open an object", async () => {
 
 test("open a view", async () => {
     // open the start page of the Home a work space of the owner's installed at its creation
-    const terminal = await TerminalFixture.open({ DESTACK_PROFILE: "local" });
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, {
+        DESTACK_PROFILE: "local",
+    });
     await terminal.space("work");
     const start = InstallationOrigin.format({
         ...SpaceAddress.origin(terminal.address("work")),

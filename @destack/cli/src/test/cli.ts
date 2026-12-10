@@ -4,9 +4,9 @@ import { Terminal } from "../terminal/index.ts";
 import { SpaceAddress } from "@destack/account/address";
 import type { Login } from "@destack/account/native";
 import { ComputerDevice, type LoopbackCredential } from "@destack/machine/device";
-import { TestComputer, TestDistribution, OWNER_EMAIL } from "@destack/machine/computer/test";
+import { TestComputer, TestDistribution } from "@destack/machine/computer/test";
+import type { TestPerson } from "@destack/account/test";
 import type { ObjectType } from "@destack/object";
-import type { Scenario } from "@destack/scenario";
 import { Installation, installation } from "@destack/installation/object";
 import { type Identifier, type JsonObject, present, schema } from "@destack/schema";
 import { onTestFinished } from "@destack/test";
@@ -16,7 +16,6 @@ import type { Environment, TerminalSize } from "@destack/environment";
 import { type Simulation, SimulatedProcess } from "@destack/environment/simulation";
 import { CommandLine } from "../command/line.ts";
 import { CommandContext } from "../command/context.ts";
-import { DESKTOP_OBJECTS } from "@destack/desktop/object";
 
 /** The node this computer's command lines and their device run as. */
 const TERMINAL_NODE = "terminal";
@@ -51,96 +50,53 @@ export interface Printed {
     readonly error: string;
 }
 
-/** A terminal on the computer serving the owner's home, its command lines calling its machine. */
-export class TerminalFixture {
-    /** The computer serving the owner's home, the owner signed in on its device. */
+/** A terminal on a test computer, its command lines calling the computer's machine as a person. */
+export class TestCli {
+    /** The computer the command lines run on. */
     readonly computer: TestComputer;
     /** The computer's device as its command lines open it, a client of its machine. */
     readonly device: ComputerDevice<LoopbackCredential>;
-    /** The owner's login on the computer. */
+    /** The person's login on the computer. */
     readonly login: Login["row"];
     /** The environment variables each command line runs with. */
     readonly #variables: Readonly<Record<string, string>>;
 
-    /** Take the computer, its client device and the owner's login. */
+    /** Take the computer, its client device and the person's login. */
     private constructor(
         computer: TestComputer,
         device: ComputerDevice<LoopbackCredential>,
         login: Login["row"],
         variables: Readonly<Record<string, string>>,
     ) {
-        // set the computer, its client device, the owner's login and the variables
+        // set the computer, its client device, the person's login and the variables
         this.computer = computer;
         this.device = device;
         this.login = login;
         this.#variables = variables;
     }
 
-    /** Open a terminal on the owner's home computer with variables, in a scenario's world. */
+    /** Open a terminal on a computer as a person signed in on it, closed with the test. */
     static async open(
+        computer: TestComputer,
+        person: TestPerson,
         variables: Readonly<Record<string, string>> = {},
-        from?: Scenario,
-    ): Promise<TerminalFixture> {
-        // start the owner's home with the desktop's local objects, then open its device as command lines do
-        const { home, login } = await TestComputer.home({
-            localObjects: DESKTOP_OBJECTS,
-            ...(from === undefined ? {} : { from }),
-        });
-        const { world } = home;
-        const device = await ComputerDevice.open({
-            home: home.directory,
-            environment: world.simulation.environment(TERMINAL_NODE),
-            universe: world.universe.origin,
-        });
-        onTestFinished(() => device[Symbol.asyncDispose]());
-
-        // read the owner's login as the command lines read it
-        const row = await device.local.login.findFirst({ where: { id: login } });
-        if (row === undefined) {
-            throw new TypeError(`the home's device has no login '${login}'`);
-        }
-
-        return new TerminalFixture(home, device, row, variables);
-    }
-
-    /** Open a terminal on the owner's own computer in the home's world, enrolled with its space. */
-    static async personal(
-        variables: Readonly<Record<string, string>> = {},
-        from?: Scenario,
-    ): Promise<TerminalFixture> {
-        // start the owner's home, then enroll their own computer through its relay
-        const { home } = await TestComputer.home({
-            localObjects: DESKTOP_OBJECTS,
-            ...(from === undefined ? {} : { from }),
-        });
-        const { world } = home;
-        const computer = await TestComputer.open({
-            world,
-            relay: { kind: "url", url: home.relay().url },
-            localObjects: DESKTOP_OBJECTS,
-        });
-        const login = await computer.signIn(OWNER_EMAIL);
-        await computer.enroll(login, world.owner.account);
-
-        // open its device as command lines do
+    ): Promise<TestCli> {
+        // open the computer's device as command lines do
+        const { world } = computer;
         const device = await ComputerDevice.open({
             home: computer.directory,
             environment: world.simulation.environment(TERMINAL_NODE),
             universe: world.universe.origin,
         });
         onTestFinished(() => device[Symbol.asyncDispose]());
-        const row = await device.local.login.findFirst({ where: { id: login.id } });
-        if (row === undefined) {
-            throw new TypeError(`the computer's device has no login '${login.id}'`);
+
+        // read the person's login as the command lines read it
+        const login = await device.local.login.findFirst({ where: { subject: { id: person.id } } });
+        if (login === undefined) {
+            throw new TypeError(`the computer's device has no login of '${person.email}'`);
         }
 
-        return new TerminalFixture(computer, device, row, variables);
-    }
-
-    /** Close the computer's client device, then the computer. */
-    async [Symbol.asyncDispose](): Promise<void> {
-        await this.device[Symbol.asyncDispose]();
-        await this.computer[Symbol.asyncDispose]();
+        return new TestCli(computer, device, login, variables);
     }
 
     /** Read the address of one of the owner's spaces by its name. */
@@ -160,7 +116,7 @@ export class TerminalFixture {
     /** Open a terminal without colour of a size, else a program's pipe. */
     static terminal(size?: TerminalSize): Terminal {
         const input = size === undefined ? {} : { terminal: size };
-        const running = TerminalFixture.process({ NO_COLOR: "1" }, testHost(), input);
+        const running = TestCli.process({ NO_COLOR: "1" }, testHost(), input);
 
         return new Terminal(running, { timeZone: "UTC", locale: "en-US" });
     }
@@ -273,7 +229,7 @@ export class TerminalFixture {
         // run on the terminal's node with a process of the terminal's variables
         const { simulation } = this.computer.world;
         const node = simulation.environment(TERMINAL_NODE);
-        const process = TerminalFixture.process(this.#variables, node);
+        const process = TestCli.process(this.#variables, node);
 
         return new CommandContext(
             async () => this.device,
@@ -319,7 +275,7 @@ export class TerminalFixture {
     static async printed(words: readonly string[], input: TerminalInput = {}): Promise<Printed> {
         // run the command line in a world of its own, refusing to open a device
         const node = testSimulation().environment(TERMINAL_NODE);
-        const running = TerminalFixture.process({}, node, input);
+        const running = TestCli.process({}, node, input);
         const code = await CommandLine.run(
             words,
             () => Promise.reject(new TypeError(`'${words.join(" ")}' opened the device`)),
@@ -344,7 +300,7 @@ export class TerminalFixture {
         // run the command line on the terminal's node through the computer's client device
         const { simulation } = this.computer.world;
         const node = simulation.environment(TERMINAL_NODE);
-        const process = TerminalFixture.process(this.#variables, node, input);
+        const process = TestCli.process(this.#variables, node, input);
         const ended = CommandLine.run(
             words,
             async () => this.device,

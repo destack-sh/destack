@@ -10,7 +10,7 @@ import {
     type ObjectView,
 } from "@destack/object";
 import { expect, test } from "@destack/test";
-import { TerminalFixture } from "../test/terminal.ts";
+import { TestCli } from "../test/cli.ts";
 import { Frame } from "./frame.ts";
 import { Pager, type PagerAnswer, type PagerStep } from "./pager.ts";
 
@@ -62,7 +62,7 @@ const NOW = Date.UTC(2026, 10, 19, 12);
 function pressed(keys: readonly string[]): PagerAnswer {
     // draw the tickets as a table, and press each key in order
     const frame = new Frame(
-        TerminalFixture.terminal(TerminalSize.VT100),
+        TestCli.terminal(TerminalSize.VT100),
         {
             subject: undefined,
             scope: "space-1",

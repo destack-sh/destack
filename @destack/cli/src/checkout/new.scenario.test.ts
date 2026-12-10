@@ -3,8 +3,10 @@ import { join } from "node:path";
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { TerminalFixture } from "../test/terminal.ts";
+import { TestCli } from "../test/cli.ts";
 import { testHost } from "@destack/test/host";
+import { HOME, TestWorld } from "@destack/machine/test";
+import { DESKTOP_OBJECTS } from "@destack/desktop/object";
 
 /** The identifier of Example's template, which a package made from it replaces. */
 const STARTER_ID = "package-01996ab0-0000-7000-8000-0000000000d5";
@@ -27,7 +29,8 @@ async function git(directory: string, ...command: readonly string[]): Promise<st
 
 test("make a package from a template", async () => {
     // open the owner's home, the template published by their example organization
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, starterHome);
+    const world = await TestWorld.open(starterHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
 
     // make a package from the template in a new repository, checked out in a directory
     const directory = join(terminal.device.home, "notes");

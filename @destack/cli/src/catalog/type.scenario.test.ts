@@ -10,7 +10,10 @@ import { schema } from "@destack/schema";
 import { expect, onTestFinished, single, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TestDistribution } from "@destack/machine/computer/test";
-import { jsonLines, TerminalFixture } from "../test/terminal.ts";
+import { jsonLines, TestCli } from "../test/cli.ts";
+import { HOME, TestWorld } from "@destack/machine/test";
+import * as scenarios from "@destack/machine/scenario";
+import { DESKTOP_OBJECTS } from "@destack/desktop/object";
 
 /** A bucket identifier for reading its verbs' help. */
 const BUCKET = "bucket-01996ab0-0000-7000-8000-000000000001";
@@ -22,12 +25,14 @@ const LAPTOP_ORIGIN = "https://laptop.test";
 const Printed = schema.looseObject({ id: schema.string() });
 
 /** Open the owner's home, with fixtures its template installed. */
-function open(from?: Scenario): Promise<TerminalFixture> {
-    return TerminalFixture.open({ NO_COLOR: "1" }, from);
+async function open(from: Scenario = scenarios.home): Promise<TestCli> {
+    const world = await TestWorld.open(from, { localObjects: DESKTOP_OBJECTS });
+
+    return await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
 }
 
 /** Run a command line in the home, returning what it printed. */
-function line(terminal: TerminalFixture, words: readonly string[], isTerminal = false) {
+function line(terminal: TestCli, words: readonly string[], isTerminal = false) {
     return terminal.printed(
         ["--space", "home", ...words],
         isTerminal ? { terminal: TerminalSize.VT100 } : {},
@@ -35,7 +40,7 @@ function line(terminal: TerminalFixture, words: readonly string[], isTerminal = 
 }
 
 /** Create a card of a title through the command line, returning its identifier. */
-async function create(terminal: TerminalFixture, title: string): Promise<string> {
+async function create(terminal: TestCli, title: string): Promise<string> {
     const created = await line(terminal, ["card", "create", "--title", title, "--json"]);
 
     return Printed.parse(JSON.parse(created.output)).id;
@@ -379,7 +384,8 @@ test("group a view", async () => {
 
 test("offer installed nouns", async () => {
     // open the work board with mention published by example
-    const terminal = await TerminalFixture.open({ NO_COLOR: "1" }, mentionHome);
+    const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
 
     // list the work cards and the archive's cards before the archive's install
     const listed = async (words: string[]) => {

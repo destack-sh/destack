@@ -1,10 +1,13 @@
 import { TerminalSize } from "@destack/environment";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { TerminalFixture } from "../test/terminal.ts";
+import { TestCli } from "../test/cli.ts";
+import { HOME, TestWorld } from "@destack/machine/test";
+import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import * as scenarios from "@destack/machine/scenario";
 
 /** Run a command line through this computer's device, returning what it prints. */
-async function output(terminal: TerminalFixture, words: readonly string[]): Promise<string> {
+async function output(terminal: TestCli, words: readonly string[]): Promise<string> {
     const shown = await terminal.printed([...words, "--json"]);
     expect(shown.error).toBe("");
 
@@ -13,7 +16,8 @@ async function output(terminal: TerminalFixture, words: readonly string[]): Prom
 
 test("set and complete device settings", async () => {
     // complete the value of the autostart toggle and of the start link
-    const terminal = await TerminalFixture.open();
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const toggle = await terminal.printed(["__complete", "setting", "autostart", "set", ""]);
     const completed = await terminal.printed(["__complete", "setting", "start", "set", ""]);
 
@@ -55,7 +59,8 @@ test("set and complete device settings", async () => {
 });
 
 test("show effective settings", async () => {
-    const terminal = await TerminalFixture.open();
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const link = "destack-local://example/home";
     await output(terminal, ["setting", "start", "set", link, "--scope", "device"]);
 
