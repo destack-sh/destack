@@ -669,7 +669,7 @@ export class Workspace {
         shared: WorkspaceMemberOptions,
         mode: BundleMode,
         closure: readonly string[],
-        outputs: readonly string[],
+        outputs: "host" | "every",
         start: () => Promise<DependencyBuild>,
     ): Promise<DependencyBuild> {
         return Workspace.#once(this.#builds, member, shared, mode, closure, outputs, start);
@@ -683,9 +683,7 @@ export class Workspace {
         closure: readonly string[],
         start: () => Promise<void>,
     ): Promise<void> {
-        const outputs = Object.keys(outputsOf(member.packageJson));
-
-        return Workspace.#once(this.#graphs, member, shared, mode, closure, outputs, start);
+        return Workspace.#once(this.#graphs, member, shared, mode, closure, "every", start);
     }
 
     /** Take a member's image once per options. */
@@ -696,9 +694,7 @@ export class Workspace {
         closure: readonly string[],
         start: () => Promise<Digest>,
     ): Promise<Digest> {
-        const outputs = Object.keys(outputsOf(member.packageJson));
-
-        return Workspace.#once(this.#images, member, shared, mode, closure, outputs, start);
+        return Workspace.#once(this.#images, member, shared, mode, closure, "every", start);
     }
 
     /** Take a member's value once per options. */
@@ -708,7 +704,7 @@ export class Workspace {
         shared: WorkspaceMemberOptions,
         mode: BundleMode,
         closure: readonly string[],
-        outputs: readonly string[],
+        outputs: "host" | "every",
         start: () => Promise<Value>,
     ): Promise<Value> {
         // key by the closure's versions, the mode and the outputs
@@ -1011,7 +1007,7 @@ export class WorkspacePackage {
         // take the root's stored build with the given outputs
         const dependencies = await this.#inputs(this.root, stored);
         const options = await this.#options(this.root, { ...shared, ...given }, dependencies);
-        const built = await this.#cachedPut(this.root, options, options.outputs);
+        const built = await this.#build(this.root, options, "every");
         const manifest =
             this.mode === "development" ? await this.#release(this.root, built, {}) : built;
         await this.#store.rootDirectory(this.root.directory, new Set([manifest]));
@@ -1430,16 +1426,11 @@ export class WorkspacePackage {
         const started = new Map<string, Promise<DependencyBuild>>();
         const hosts = new Map<string, Promise<DependencyBuild>>();
         for (const member of members) {
-            // build the host outputs first when they are fewer, as dependents compile against them
+            // build the host outputs first, as dependents compile against them
             const closure = this.#closureOf(member).map((each) => each.name);
-            const outputs = outputsOf(member.packageJson);
-            const host = hostOutputsOf(member.packageJson);
-            const isHostWhole = Object.keys(host).length === Object.keys(outputs).length;
-            const hostBuild = isHostWhole
-                ? undefined
-                : this.workspace.build(member, shared, this.mode, closure, Object.keys(host), () =>
-                      this.#storeMember(member, hosts, shared, host),
-                  );
+            const hostBuild = this.workspace.build(member, shared, this.mode, closure, "host", () =>
+                this.#storeMember(member, hosts, shared, "host"),
+            );
 
             // then build every output, the host outputs cached
             const build = this.workspace.build(
@@ -1447,18 +1438,18 @@ export class WorkspacePackage {
                 shared,
                 this.mode,
                 closure,
-                Object.keys(outputs),
+                "every",
                 async () => {
                     // wait for the host build, then build and root every output
                     await hostBuild;
-                    const stored = await this.#storeMember(member, hosts, shared, outputs);
+                    const stored = await this.#storeMember(member, hosts, shared, "every");
                     await this.#store.rootDirectory(member.directory, new Set([stored.manifest]));
 
                     return stored;
                 },
             );
             started.set(member.name, build);
-            hosts.set(member.name, hostBuild ?? build);
+            hosts.set(member.name, hostBuild);
         }
 
         return started;
@@ -1469,7 +1460,7 @@ export class WorkspacePackage {
         member: WorkspaceMember,
         hosts: ReadonlyMap<string, Promise<DependencyBuild>>,
         shared: WorkspaceMemberOptions,
-        outputs: PackageBuildOptions["outputs"],
+        outputs: "host" | "every",
     ): Promise<DependencyBuild> {
         // wait for the host builds of the members it requires
         const required = new Map<string, DependencyBuild>();
@@ -1481,7 +1472,7 @@ export class WorkspacePackage {
         // take its stored build, evaluated over every output
         const every = outputsOf(member.packageJson);
         const options = await this.#options(member, { ...shared, outputs: every }, dependencies);
-        const manifest = await this.#cachedPut(member, options, outputs);
+        const manifest = await this.#build(member, options, outputs);
 
         return {
             kind: "destack",
@@ -1490,13 +1481,13 @@ export class WorkspacePackage {
         };
     }
 
-    /** Take a member's build of some outputs, refusing sources edited meanwhile. */
-    #cachedPut(
+    /** Build a member's outputs, or take its build from the cache, in the member's span. */
+    #build(
         member: WorkspaceMember,
         options: PackageBuildOptions,
-        outputs: PackageBuildOptions["outputs"],
+        outputs: "host" | "every",
     ): Promise<Digest> {
-        // build in the member's span
+        // record the cache outcome on the span once known
         let cache: BuildCacheOutcome["cache"] | undefined;
         const answered = () =>
             cache === undefined ? {} : { "destack.workspace.build.cache": cache };
@@ -1505,49 +1496,45 @@ export class WorkspacePackage {
             "destack.workspace.build",
             { "destack.package.name": member.name },
             async (span) => {
-                // take the build and record the cache outcome
-                const cached = await this.#takeBuild(member, options, outputs);
-                cache = cached.cache;
+                // read the member's current sources
+                const checkout = await this.workspace.checkoutOf(member.directory);
+                const sources = await checkout.identify(member.directory, UNREAD_FILES);
+
+                // build workspace members without versions, which releases stamp
+                const names = new Set(
+                    [member, ...this.#closureOf(member)].map((each) => each.name),
+                );
+                const given = Object.entries(WorkspacePackage.#versionsOf(options)).filter(
+                    ([name]) => !names.has(name),
+                );
+                const stamped = { ...options, versions: Object.fromEntries(given) };
+
+                // read the declarations evaluated before over every output, else evaluate them
+                const evaluation = await this.#evaluationKey(member, options, sources);
+                const known = await this.#store.cache.read(evaluation);
+                const { declarations, isRendering } =
+                    known === undefined
+                        ? await this.#evaluate(member, stamped, sources, evaluation)
+                        : MemberEvaluation.parse(JSON.parse(new TextDecoder().decode(known)));
+
+                // build the host's outputs alone, or every output for a package whose pages read them
+                const isHost = outputs === "host" && !isRendering;
+                const compiled = isHost ? hostOutputsOf(member.packageJson) : options.outputs;
+
+                // take the build of those declarations, outputs and dependencies, compiling it when missing
+                const selected = { ...options, outputs: compiled };
+                const key = await this.#key(member, selected, sources, declarations, isRendering);
+                const built = await this.#store.cache.build(key, () =>
+                    this.#compile(member, { ...stamped, outputs: compiled }, sources, declarations),
+                );
+
+                // record the cache outcome
+                cache = built.cache;
                 span.setAttributes(answered());
 
-                return cached.manifest;
+                return built.manifest;
             },
             { duration: { attributes: answered } },
-        );
-    }
-
-    /** Key a member by its current sources, then take or build its build of some outputs. */
-    async #takeBuild(
-        member: WorkspaceMember,
-        options: PackageBuildOptions,
-        outputs: PackageBuildOptions["outputs"],
-    ): Promise<BuildCacheOutcome> {
-        // read the member's current sources
-        const checkout = await this.workspace.checkoutOf(member.directory);
-        const sources = await checkout.identify(member.directory, UNREAD_FILES);
-
-        // build workspace members without versions, which releases stamp
-        const names = new Set([member, ...this.#closureOf(member)].map((each) => each.name));
-        const given = Object.entries(WorkspacePackage.#versionsOf(options)).filter(
-            ([name]) => !names.has(name),
-        );
-        const stamped = { ...options, versions: Object.fromEntries(given) };
-
-        // read the declarations evaluated before over every output, else evaluate them
-        const { cache } = this.#store;
-        const evaluation = await this.#evaluationKey(member, options, sources);
-        const known = await cache.read(evaluation);
-        const { declarations, isRendering } =
-            known === undefined
-                ? await this.#evaluate(member, stamped, sources, evaluation)
-                : MemberEvaluation.parse(JSON.parse(new TextDecoder().decode(known)));
-
-        // take the build of those declarations, outputs and dependencies, compiling it when missing
-        const selected = { ...options, outputs };
-        const key = await this.#key(member, selected, sources, declarations, isRendering);
-
-        return await cache.build(key, () =>
-            this.#compile(member, { ...stamped, outputs }, sources, declarations),
         );
     }
 
