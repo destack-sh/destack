@@ -67,11 +67,23 @@ export const TestDatabase = schema.enum(["sqlite", "postgresql"]);
 /** A database a package's tests run against. */
 export type TestDatabase = schema.Infer<typeof TestDatabase>;
 
-/** How a package's tests run beyond the conventions: the databases, SQLite alone by default. */
-const TestSettings = schema.object({
-    /** The databases every test runs against, for a package storing in each. */
+/** The databases some of a package's test files run against instead of the package's. */
+const TestOverride = schema.object({
+    /** The test files, relative to the package. */
+    files: schema.array(schema.string()).min(1),
+    /** The databases the files run against. */
     databases: schema.array(TestDatabase).min(1),
 });
+
+/** How a package's tests run beyond the conventions: the databases, SQLite alone by default. */
+export const TestSettings = schema.object({
+    /** The databases every test runs against, for a package storing in each. */
+    databases: schema.array(TestDatabase).min(1),
+    /** The databases some files run against instead, such as a test of one storage backend. */
+    overrides: schema.array(TestOverride).exactOptional(),
+});
+/** How a package's tests run beyond the conventions. */
+export type TestSettings = schema.Infer<typeof TestSettings>;
 
 /** The roles a package takes: runtime, bundled, installed, or a host running the engine. */
 export const PACKAGE_ROLES = ["builtin", "library", "app", "host"] as const;
