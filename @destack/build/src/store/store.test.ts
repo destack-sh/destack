@@ -186,7 +186,7 @@ async function openStore(
     const database = await connectBunSqlite(join(directory, "store.db"), BuildStore.database, {
         environment,
     });
-    await database.migrate(BuildStore.database.tables);
+    await database.migrate(BuildStore.database.tables, { scope: "test" });
 
     return {
         store: new BuildStore({
