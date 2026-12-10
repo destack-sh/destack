@@ -3,7 +3,7 @@ import { Bookmark } from "@destack/object/client";
 import type { Environment, HostCapability } from "@destack/environment";
 import { eq, defineDatabase } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { TestDatabase, type TestRun } from "@destack/db/test";
+import { TestDatabase } from "@destack/db/test";
 import { Scope, Subject, RequestId } from "@destack/sync";
 import { InstallationId, type Policy, principal, type Relationship } from "@destack/access";
 import {
@@ -467,12 +467,13 @@ export class TestAccount implements AsyncDisposable {
         return this.simulation.environment(WORLD_NODE);
     }
 
-    /** Read a fixture's image in a run, writing its rows and world the first time. */
+    /** Read a fixture's image in the run, writing its rows and world the first time. */
     static async image<World extends JsonValue>(
         fixture: AccountFixture<World>,
-        run: TestRun,
     ): Promise<SimulationImage> {
-        return await run.store.image(`world/${fixture.name}`, async (directory) => {
+        const store = await testImageStore();
+
+        return await store.image(`world/${fixture.name}`, async (directory) => {
             // open the universe's database in a fresh world, mounted in its images
             await using simulation = new Simulation({
                 ...testSimulationOptions(),
@@ -483,7 +484,6 @@ export class TestAccount implements AsyncDisposable {
                 simulation,
                 mount: DATABASE_MOUNT,
                 environment: simulation.environment(WORLD_NODE),
-                ...(run.dialect === undefined ? {} : { dialect: run.dialect }),
             });
 
             // write and serve the fixture's rows, then the world over them
@@ -551,10 +551,7 @@ export class TestAccount implements AsyncDisposable {
         options: TestAccountOptions = {},
     ): Promise<{ readonly accounts: TestAccount; readonly world: World }> {
         // restore the fixture's world and its universe's database
-        const image = await TestAccount.image(fixture, {
-            store: await testImageStore(),
-            variables: {},
-        });
+        const image = await TestAccount.image(fixture);
         const simulation = testSimulation({ image });
         const value = schema
             .object({
