@@ -1,6 +1,6 @@
 import { ViewMount } from "../page/context.ts";
 import { testWorld } from "../test/browser.ts";
-import { IconLibrary } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
@@ -142,7 +142,7 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
             package: import.meta.destack.package,
             actions,
             components: () => [],
-            icons: new IconLibrary([]),
+            sprite: new IconSprite(new IconLibrary([]), document),
             mount: ViewMount.detached({
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000006",

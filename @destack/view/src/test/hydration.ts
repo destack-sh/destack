@@ -1,4 +1,5 @@
 import { ActionRegistry } from "../page/action.ts";
+import { IconLibrary, IconSprite } from "@destack/icon";
 import { resolve } from "node:path";
 import { loadTransforms } from "@destack/build/local";
 import { BrowserEnvironment } from "@destack/environment/browser";
@@ -48,6 +49,7 @@ export async function renderOnServer(
                 create(pageRoot, {
                     environment,
                     actions: new ActionRegistry(),
+                    sprite: new IconSprite(new IconLibrary([])),
                     get children() {
                         return create(component, {});
                     },

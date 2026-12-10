@@ -39,7 +39,7 @@ import { useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
 import { useLocale } from "../../page/locale.ts";
 import { ViewRoot } from "../../page/mount.ts";
 import { ComponentDefaultsContext } from "../../declare/component.ts";
-import { IconLibraryContext } from "../../declare/icon.ts";
+import { IconSpriteContext } from "../../declare/icon.ts";
 import { type ActionRegistry, useActions } from "../../page/action.ts";
 import type { ActionDeclaration } from "../../palette/declaration.ts";
 
@@ -88,7 +88,7 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     const actions = useActions();
     const localization = useLocale();
     const components = useContext(ComponentDefaultsContext);
-    const icons = useContext(IconLibraryContext);
+    const sprite = useContext(IconSpriteContext);
     const closing = new AbortController();
     onCleanup(() => closing.abort());
     const opened = createMemo(() =>
@@ -108,7 +108,7 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
                 actions,
                 localization,
                 components,
-                icons,
+                sprite,
                 mount,
                 get children() {
                     return properties.render === undefined

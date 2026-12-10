@@ -9,7 +9,7 @@ import { reportToDevtools, startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import type { PageDeclarations } from "../page/view.ts";
-import { IconLibrary } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon";
 import { themeOf } from "@destack/theme/declare";
 import { type Component, createComponent } from "solid-js";
 import { hydrate } from "@solidjs/web";
@@ -82,7 +82,7 @@ export async function hydrateIslands(
             actions,
             localization,
             components: () => theme.components,
-            icons,
+            sprite: new IconSprite(icons, document),
         }),
     );
     performance.mark(HYDRATED_MARK);

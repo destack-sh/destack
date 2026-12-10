@@ -2,11 +2,11 @@ import type { BrowserEnvironment } from "@destack/environment/browser";
 import "../styles/styles.ts";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import type { Theme } from "@destack/theme";
-import { IconLibrary } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon";
 import type { PageDeclarations } from "../page/view.ts";
 import { themeOf } from "@destack/theme/declare";
 import { type Component, createComponent, NoHydration } from "solid-js";
-import type { JSX } from "@solidjs/web";
+import { isServer, type JSX } from "@solidjs/web";
 import type { View } from "../declare/view.ts";
 import { HostWait, type ViewMount } from "../page/context.ts";
 import { ViewError } from "../error/error.ts";
@@ -76,11 +76,11 @@ export class ViewPage {
         mount: ViewMount | null,
         root: Pick<
             ViewRootProperties,
-            "actions" | "localization" | "environment" | "components" | "icons" | "hostWait"
+            "actions" | "localization" | "environment" | "components" | "sprite" | "hostWait"
         >,
     ): JSX.Element {
         const { component } = this;
-        const { actions, localization, environment, components, icons, hostWait } = root;
+        const { actions, localization, environment, components, sprite, hostWait } = root;
 
         return createComponent(ViewRoot, {
             package: this.view.package,
@@ -88,7 +88,7 @@ export class ViewPage {
             actions,
             localization,
             components,
-            icons,
+            sprite,
             ...(hostWait === undefined ? {} : { hostWait }),
             ...(mount === null ? {} : { mount }),
             get children() {
@@ -102,7 +102,7 @@ export class ViewPage {
         mount: ViewMount | null,
         root: Pick<
             ViewRootProperties,
-            "actions" | "localization" | "environment" | "components" | "icons" | "hostWait"
+            "actions" | "localization" | "environment" | "components" | "sprite" | "hostWait"
         >,
     ): JSX.Element {
         // render the content inside the shell
@@ -132,13 +132,13 @@ export class ViewPage {
         });
     }
 
-    /** Read the view root a render starts with: actions of its own, in the source language. */
+    /** Read the root a render starts with: its own actions and sprite, in the source language. */
     root(
         environment: BrowserEnvironment,
         lifetime?: AbortSignal,
     ): Pick<
         ViewRootProperties,
-        "actions" | "localization" | "environment" | "components" | "icons" | "hostWait"
+        "actions" | "localization" | "environment" | "components" | "sprite" | "hostWait"
     > {
         // wait for a host until the render's lifetime ends
         const { name } = this.view;
@@ -161,7 +161,7 @@ export class ViewPage {
             localization: Localization.of(SOURCE_LOCALE, []),
             environment,
             components: () => this.theme.components,
-            icons: this.icons,
+            sprite: new IconSprite(this.icons, isServer ? undefined : document),
         };
     }
 }

@@ -23,7 +23,7 @@ test("hydrate a framed page in the category its server rendered", () => {
 
     // render the host's category on both sides, connecting to the shell in the browser alone
     expect([html, container.textContent, warnings, connects]).toEqual([
-        "<p _hk=00000010>opened as <!--$-->navigation<!--/--></p>",
+        "<p _hk=000000010>opened as <!--$-->navigation<!--/--></p>",
         "opened as navigation",
         [],
         ["https://home.example.test"],

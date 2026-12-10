@@ -29,7 +29,7 @@ import {
 import { THEMES, themeOf } from "@destack/theme/declare";
 import { ViewError } from "../../error/error.ts";
 import type { PageDeclarations } from "../../page/view.ts";
-import { IconLibrary } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon";
 import { Reference } from "@destack/style";
 
 /** The paint of a point's frame, the theme's paint of a page's root in `theme.css`. */
@@ -204,7 +204,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
                 actions,
                 localization,
                 components: () => theme.components,
-                icons: new IconLibrary(frame.declared?.icons ?? []),
+                sprite: new IconSprite(new IconLibrary(frame.declared?.icons ?? []), document),
                 get children() {
                     return renderFrame(frame, opened);
                 },

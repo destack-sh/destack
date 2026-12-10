@@ -1,3 +1,4 @@
+import { IconSheetName } from "@destack/icon";
 import { abortable, type Clock, type Environment } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { BrowserEnvironment } from "@destack/environment/browser";
@@ -172,8 +173,9 @@ export class ViewServer {
         const rendered = BrowserEnvironment.server(this.environment, request.url);
         const mounted = mount === null ? null : mount(signal, opened);
 
-        // run the render's actions for the mount's person in its space
+        // run the render's actions for the mount's person in its space, its icons' sheets loaded
         const root = page.root(rendered, signal);
+        await Promise.all(IconSheetName.options.map(async (sheet) => await page.icons.load(sheet)));
         if (mounted !== null) {
             root.actions.attach(
                 {
@@ -248,7 +250,13 @@ export class ViewServer {
                 // link the head once, into the chunk closing it
                 const isClosing = !isLinked && chunk.includes("</head>");
                 isLinked ||= isClosing;
-                const spliced = isClosing ? chunk.replace("</head>", `${links}</head>`) : chunk;
+                const headed = isClosing ? chunk.replace("</head>", `${links}</head>`) : chunk;
+
+                // write the symbols of the icons drawn so far into the body, before its end
+                const symbols = isLinked ? root.sprite.write() : "";
+                const spliced = headed.includes("</body>")
+                    ? headed.replace("</body>", `${symbols}</body>`)
+                    : `${headed}${symbols}`;
 
                 // hold it while no response reads, else write it
                 if (writable === undefined) {

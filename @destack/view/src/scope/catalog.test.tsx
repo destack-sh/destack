@@ -1,6 +1,6 @@
 import { ViewMount } from "../page/context.ts";
 import { testWorld } from "../test/browser.ts";
-import { IconLibrary } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon";
 import { principal, through } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
@@ -121,7 +121,7 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             components: () => [],
-            icons: new IconLibrary([]),
+            sprite: new IconSprite(new IconLibrary([]), document),
             mount: ViewMount.detached({
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000013",

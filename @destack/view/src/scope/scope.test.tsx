@@ -1,6 +1,6 @@
 import { ViewMount } from "../page/context.ts";
 import { testWorld } from "../test/browser.ts";
-import { IconLibrary } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
@@ -167,7 +167,7 @@ test("show and rerender rows", async () => {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
                 components: () => [],
-                icons: new IconLibrary([]),
+                sprite: new IconSprite(new IconLibrary([]), document),
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -229,7 +229,7 @@ test("tell of a refused change", async () => {
             package: import.meta.destack.package,
             actions,
             components: () => [],
-            icons: new IconLibrary([]),
+            sprite: new IconSprite(new IconLibrary([]), document),
             mount: ViewMount.detached({
                 context: CONTEXT,
                 clients: () => new Map([[BOARD_ID, client]]),
@@ -276,7 +276,7 @@ test("show the connection and waiting changes", async () => {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
                 components: () => [],
-                icons: new IconLibrary([]),
+                sprite: new IconSprite(new IconLibrary([]), document),
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -327,7 +327,7 @@ test("follow a changing filter", async () => {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
                 components: () => [],
-                icons: new IconLibrary([]),
+                sprite: new IconSprite(new IconLibrary([]), document),
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -411,7 +411,7 @@ test("end a query quietly once its scope stops opening", async () => {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             components: () => [],
-            icons: new IconLibrary([]),
+            sprite: new IconSprite(new IconLibrary([]), document),
             mount: ViewMount.detached({
                 context: CONTEXT,
                 clients: () => new Map(),
@@ -454,7 +454,7 @@ test("follow objects by reference", async () => {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
                 components: () => [],
-                icons: new IconLibrary([]),
+                sprite: new IconSprite(new IconLibrary([]), document),
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -528,7 +528,7 @@ test("open and close a space", async () => {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             components: () => [],
-            icons: new IconLibrary([]),
+            sprite: new IconSprite(new IconLibrary([]), document),
             mount: ViewMount.detached({
                 context: CONTEXT,
                 clients: () => new Map(),
@@ -581,7 +581,7 @@ test("keep an opened space as the page's tabs arrive", async () => {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
                 components: () => [],
-                icons: new IconLibrary([]),
+                sprite: new IconSprite(new IconLibrary([]), document),
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients,
@@ -632,7 +632,7 @@ test("fail types the home does not describe", async () => {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
                 components: () => [],
-                icons: new IconLibrary([]),
+                sprite: new IconSprite(new IconLibrary([]), document),
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -696,7 +696,7 @@ test("show a setting's value", async () => {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             components: () => [],
-            icons: new IconLibrary([]),
+            sprite: new IconSprite(new IconLibrary([]), document),
             mount: ViewMount.detached({
                 context: {
                     ...CONTEXT,
@@ -754,7 +754,7 @@ test("refuse a device setting", async () => {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
                 components: () => [],
-                icons: new IconLibrary([]),
+                sprite: new IconSprite(new IconLibrary([]), document),
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () => new Map([[BOARD_ID, client]]),

@@ -7,8 +7,7 @@ import type { Localization } from "@destack/locale";
 import type { ComponentDefaults } from "@destack/theme";
 import type { Accessor } from "solid-js";
 import { ComponentDefaultsContext } from "../declare/component.ts";
-import { IconLibraryContext } from "../declare/icon.ts";
-import type { IconLibrary } from "@destack/icon";
+import type { IconSprite } from "@destack/icon";
 import { type ActionRegistry, useActions } from "./action.ts";
 import { LocaleContext } from "./locale.ts";
 import { PageRoot } from "./root.ts";
@@ -36,8 +35,8 @@ export interface ViewRootProperties {
     readonly localization: Localization;
     /** The defaults the theme gives components. */
     readonly components: Accessor<readonly ComponentDefaults[]>;
-    /** The icons the package and its dependencies declare. */
-    readonly icons: IconLibrary;
+    /** The page's icons: the package's and its dependencies' declared ones, and the named ones. */
+    readonly sprite: IconSprite;
     /** The mounted view, absent on a static page. */
     readonly mount?: ViewMount;
     /** The render's wait for a host. */
@@ -57,12 +56,7 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
                 return createComponent(ComponentDefaultsContext, {
                     value: properties.components,
                     get children() {
-                        return createComponent(IconLibraryContext, {
-                            value: properties.icons,
-                            get children() {
-                                return properties.children;
-                            },
-                        });
+                        return properties.children;
                     },
                 });
             },
@@ -81,6 +75,7 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
     return createComponent(PageRoot, {
         environment: properties.environment,
         actions: properties.actions,
+        sprite: properties.sprite,
         get children() {
             return createComponent(TelemetryContext, {
                 value: telemetry,

@@ -23,7 +23,7 @@ test("hydrate time without mismatch", async () => {
     warn.mockRestore();
 
     expect([html, hydrated, container.textContent, warnings]).toEqual([
-        "<p _hk=000>time <!--$-->unknown<!--/--></p>",
+        "<p _hk=0000>time <!--$-->unknown<!--/--></p>",
         "time unknown",
         `time ${TEST_START}`,
         [],

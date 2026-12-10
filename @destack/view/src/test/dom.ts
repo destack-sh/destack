@@ -1,3 +1,5 @@
+import { IconLibrary, IconSprite } from "@destack/icon";
+import { IconSpriteContext } from "../declare/icon.ts";
 import { computeAccessibleName } from "dom-accessibility-api";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { setContext } from "@solidjs/signals";
@@ -104,6 +106,7 @@ export function render<Of, Step, Observation, Scope>(
                   createComponent(PageRoot, {
                       environment,
                       actions,
+                      sprite: new IconSprite(new IconLibrary([]), document),
                       get children() {
                           return ui();
                       },
@@ -188,8 +191,10 @@ export function createPageRoot<Result>(
     environment: BrowserEnvironment = testBrowser(),
 ): Result {
     return createRoot((dispose) => {
+        // provide the environment, the actions and the icons' sprite a page root provides
         setContext(EnvironmentContext, environment);
         setContext(ActionRegistryContext, new ActionRegistry());
+        setContext(IconSpriteContext, new IconSprite(new IconLibrary([]), document));
 
         return run(dispose);
     });

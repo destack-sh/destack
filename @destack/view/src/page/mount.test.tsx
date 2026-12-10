@@ -1,6 +1,6 @@
 import { ViewMount } from "./context.ts";
 import { testIdentity } from "@destack/object/test";
-import { IconLibrary } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon";
 import { testSimulation } from "@destack/test/world";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import type { BrowserEnvironment } from "@destack/environment/browser";
@@ -75,7 +75,7 @@ function readText(locale: LocaleTag, environment: BrowserEnvironment): string {
         package: import.meta.destack.package,
         actions: new ActionRegistry(),
         components: () => [],
-        icons: new IconLibrary([]),
+        sprite: new IconSprite(new IconLibrary([]), document),
         mount: ViewMount.detached({
             context: CONTEXT,
             clients: () => new Map(),
@@ -176,7 +176,7 @@ test("call declared packages only", async () => {
         package: import.meta.destack.package,
         actions: new ActionRegistry(),
         components: () => [],
-        icons: new IconLibrary([]),
+        sprite: new IconSprite(new IconLibrary([]), document),
         mount: ViewMount.detached({
             context: CONTEXT,
             clients: () => new Map(),
@@ -210,7 +210,7 @@ test("call declared packages only", async () => {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             components: () => [],
-            icons: new IconLibrary([]),
+            sprite: new IconSprite(new IconLibrary([]), document),
             mount: ViewMount.detached({
                 context: CONTEXT,
                 clients: () => new Map(),
@@ -244,7 +244,7 @@ test("tick the view's clock", async () => {
         package: import.meta.destack.package,
         actions: new ActionRegistry(),
         components: () => [],
-        icons: new IconLibrary([]),
+        sprite: new IconSprite(new IconLibrary([]), document),
         mount: ViewMount.detached({
             context: CONTEXT,
             clients: () => new Map(),

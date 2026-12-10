@@ -1,5 +1,5 @@
 import { ActionRegistry } from "../page/action.ts";
-import { IconLibrary } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon";
 import { expect, test, vi } from "@destack/test";
 import { flush } from "solid-js";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
@@ -45,7 +45,7 @@ test("hydrate an island alone", async () => {
             environment: testBrowser(),
             actions: new ActionRegistry(),
             components: () => [],
-            icons: new IconLibrary([]),
+            sprite: new IconSprite(new IconLibrary([]), document),
             localization: Localization.of(SOURCE_LOCALE, []),
         },
     );
@@ -99,7 +99,7 @@ test("hydrate around server children", async () => {
             environment: testBrowser(),
             actions: new ActionRegistry(),
             components: () => [],
-            icons: new IconLibrary([]),
+            sprite: new IconSprite(new IconLibrary([]), document),
             localization: Localization.of(SOURCE_LOCALE, []),
         },
     );

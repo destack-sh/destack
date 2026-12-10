@@ -1,3 +1,4 @@
+import { IconSprite } from "@destack/icon";
 import { createEffect, createRoot, createSignal, untrack } from "solid-js";
 import { hydrate, render } from "@solidjs/web";
 import { TelemetryScope } from "@destack/telemetry";
@@ -263,7 +264,7 @@ async function attach(
                 localization: Localization.follow(localization),
                 environment,
                 components: page.components,
-                icons: loaded.icons,
+                sprite: new IconSprite(loaded.icons, document),
             }),
         host.element,
     );
@@ -424,7 +425,7 @@ export async function mount(
                             localization: Localization.follow(localization),
                             environment: rendered,
                             components,
-                            icons: page.icons,
+                            sprite: server.sprite,
                         }),
                     document,
                 ),

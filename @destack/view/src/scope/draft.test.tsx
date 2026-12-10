@@ -1,6 +1,6 @@
 import { ViewMount } from "../page/context.ts";
 import { testWorld } from "../test/browser.ts";
-import { IconLibrary } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { principal } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
@@ -70,7 +70,7 @@ test("keep a draft after a pause", async () => {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             components: () => [],
-            icons: new IconLibrary([]),
+            sprite: new IconSprite(new IconLibrary([]), document),
             mount: ViewMount.detached({
                 context: {
                     installation: INSTALLATION,

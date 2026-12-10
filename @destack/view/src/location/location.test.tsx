@@ -1,4 +1,4 @@
-import { IconLibrary } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon";
 import { Localization, SOURCE_LOCALE, t } from "@destack/locale";
 import { principal } from "@destack/access";
 import { Digest, schema } from "@destack/schema";
@@ -44,7 +44,7 @@ function shown(view: View, board: ReturnType<typeof defineScreen>, path: string)
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             components: () => [],
-            icons: new IconLibrary([]),
+            sprite: new IconSprite(new IconLibrary([]), document),
             mount: ViewMount.detached({
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000003",
