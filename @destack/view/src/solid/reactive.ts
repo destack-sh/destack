@@ -40,6 +40,7 @@ export {
     untrack,
 } from "solid-js";
 export { ContextNotFoundError, NoOwnerError } from "@solidjs/signals";
+export { onBrowser } from "./browser.ts";
 export { createControllableSignal, type ControllableValue } from "./controllable.ts";
 export type {
     Accessor,
