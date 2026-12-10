@@ -22,6 +22,9 @@ import { RESULTS_VARIABLE, TIERS_VARIABLE } from "./variable.ts";
 import type { WorldSummary } from "../world/world.ts";
 import type { Reporter, TestCase, TestModule } from "vitest/node";
 
+/** The milliseconds in a second. */
+const MILLISECONDS_PER_SECOND = 1000;
+
 /** The modules whose exported scenarios a run plays as tests. */
 const SCENARIO_MODULE = /\.scenario\.tsx?$/u;
 
@@ -326,17 +329,26 @@ function worldReporter(environment: Environment<"process">): Reporter {
             // read the worlds the test summarised, none when it passed in time
             const worlds: readonly WorldSummary[] = test.meta().worlds ?? [];
 
-            // print each world's busy time and statements, their top shapes and writers, then its trace
+            // print each world's busy time and statements, their top shapes and spans, then its trace
             const lines: string[] = [];
             for (const world of worlds) {
                 const duration = world.duration.toFixed(0);
                 const busy = world.busy.toFixed(0);
-                const shapes = world.shapes.map(({ name, count }) => `${count} ${name}`);
-                const writers = world.writers.map(({ name, count }) => `${count} ${name}`);
+                const statementTime = world.statementTime.toFixed(0);
+                const shapes = world.shapes.map((shape) => {
+                    const [turns, execution, preparation] = [
+                        shape.seconds,
+                        shape.execution,
+                        shape.preparation,
+                    ].map((seconds) => (seconds * MILLISECONDS_PER_SECOND).toFixed(0));
+
+                    return `${shape.count} ${shape.name} ${turns} ms (executing ${execution} ms, ${shape.prepares} prepares ${preparation} ms)`;
+                });
+                const spans = world.spans.map(({ name, count }) => `${count} ${name}`);
                 lines.push(
-                    `test '${test.module.relativeModuleId} > ${test.fullName}' ran ${duration} ms: its world was busy ${busy} ms and ran ${world.statements} statements`,
-                    `  statements by shape: ${shapes.join(", ")}`,
-                    `  writes by span: ${writers.join(", ")}`,
+                    `test '${test.module.relativeModuleId} > ${test.fullName}' ran ${duration} ms: its world was busy ${busy} ms and ran ${world.statements} statements in ${statementTime} ms of their turns`,
+                    `  statement time by shape: ${shapes.join(", ")}`,
+                    `  statements by span: ${spans.join(", ")}`,
                     ...(world.trace === null
                         ? []
                         : [world.trace.description, `trace: ${world.trace.file}`]),
