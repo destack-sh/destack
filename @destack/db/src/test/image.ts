@@ -25,12 +25,14 @@ export const DatabaseImage = schema.discriminatedUnion("dialect", [
                 isCalled: schema.boolean(),
             }),
         ),
-        /** The log's identity: its log and epoch. */
+        /** The log's identity: its log, epoch and scope. */
         log: schema.object({
             /** The log's id. */
             log: schema.string(),
             /** The log's epoch. */
             epoch: schema.string(),
+            /** The scope of the log's owner. */
+            scope: schema.string(),
         }),
     }),
 ]);
