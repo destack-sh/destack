@@ -2406,6 +2406,7 @@ export class Space {
                     `name resolution of '${hostname}' is forbidden: fetches and connections only for installation '${name}'`,
                 );
             },
+            online: (signal) => network.online(signal),
         };
     }
 
