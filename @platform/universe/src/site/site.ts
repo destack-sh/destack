@@ -62,6 +62,7 @@ async function writeSite(environment: Environment<HostCapability>): Promise<stri
     // build the platform's releases, and the site's image in the same store
     await using platform = await PlatformBuild.build(CHECKOUT, environment, {
         version: releaseVersion(environment),
+        mode: "release",
     });
     const { store } = platform;
     const image = await siteImage(platform);

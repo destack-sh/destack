@@ -381,6 +381,7 @@ export class LocalUniverse {
         if (!(await environment.files.exists(manifest))) {
             await using build = await PlatformBuild.build(CHECKOUT, environment, {
                 version: releaseVersion(environment),
+                mode: "development",
             });
             await this.#writeDistribution(build);
         }
@@ -619,6 +620,7 @@ export class LocalUniverse {
         );
         await using build = await PlatformBuild.build(CHECKOUT, environment, {
             version,
+            mode: "development",
         });
 
         // publish the changed ones at the checkout's commit, then ship them to the serving universe
@@ -848,6 +850,7 @@ export class LocalUniverse {
         const { deployment, environment } = this;
         await using build = await PlatformBuild.build(CHECKOUT, environment, {
             version: await this.#version(),
+            mode: "development",
         });
 
         // serve the universe's files from a local bucket over S3
