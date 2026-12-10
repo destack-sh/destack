@@ -198,25 +198,21 @@ export class BuildWatch implements AsyncDisposable {
             else if (output !== undefined && (await this.#isCurrent(output.modules))) {
                 return;
             }
-            // build in full and wait for its output, as a stale engine may never rebuild on its own
+            // build in full, as a stale engine may never rebuild on its own
             else {
                 this.#scope.log.debug("destack.bundle.waited", {
                     "destack.bundle.builds": this.#builds,
                 });
-                const next = this.#next.promise;
-                await this.#engineCall(() => this.#engine.triggerFullBuild());
-                await next;
+                await this.#build();
             }
         }
     }
 
     /** Build the bundle again in full, breaking it when it still fails on a file it missed. */
     async #rebuild(): Promise<void> {
-        // build in full and wait for its output
+        // build in full
         this.#scope.log.debug("destack.bundle.rebuilt", { "destack.bundle.builds": this.#builds });
-        const next = this.#next.promise;
-        await this.#engineCall(() => this.#engine.triggerFullBuild());
-        await next;
+        await this.#build();
 
         // break a bundle that still fails on a file it read before that file changed
         const output = present(this.#output, "the output");
@@ -229,6 +225,17 @@ export class BuildWatch implements AsyncDisposable {
             );
             this.#output = { ...output, result: broken, imports: undefined };
         }
+    }
+
+    /** Build in full once the engine's current build ended, and wait for the next output. */
+    async #build(): Promise<void> {
+        // wait for the current build, as rolldown drops a full build triggered while one ends
+        await this.#engineCall(() => this.#engine.ensureCurrentBuildFinish());
+
+        // trigger the full build and wait for its output
+        const next = this.#next.promise;
+        await this.#engineCall(() => this.#engine.triggerFullBuild());
+        await next;
     }
 
     /** Call the engine unless closed, breaking the bundle once the engine fails outside a build. */
