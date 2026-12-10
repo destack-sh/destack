@@ -29,7 +29,13 @@ import {
     type TestContext,
 } from "vitest";
 import { testHost } from "../host/index.ts";
-import { SEED, TEST_START, testSimulation, testSimulationOptions } from "../world/world.ts";
+import {
+    exportWorld,
+    SEED,
+    TEST_START,
+    testSimulation,
+    testSimulationOptions,
+} from "../world/world.ts";
 import { Trace } from "../config/trace.ts";
 import { OBSERVE_VARIABLE, PROFILE_VARIABLE } from "../config/variable.ts";
 import { testImageStore } from "./image.ts";
@@ -572,7 +578,11 @@ async function build(
     const { files, process } = testHost();
     const trace = new Trace(process.workingDirectory, `image ${scenario.name}`);
 
-    return await trace.build(simulation, () => play(scenario, type, simulation, directory), files);
+    return await trace.build(
+        () => play(scenario, type, simulation, directory),
+        () => exportWorld(simulation),
+        files,
+    );
 }
 
 /** Play a scenario and image its settled world. */

@@ -1,7 +1,7 @@
 import { schema } from "@destack/schema";
 import { expect, test } from "vitest";
 import { testHost } from "../host/index.ts";
-import { testSimulation } from "../world/world.ts";
+import { exportWorld, testSimulation } from "../world/world.ts";
 import { Trace } from "./trace.ts";
 
 /** The lines of a trace's file: a traces request, then a logs request. */
@@ -27,7 +27,7 @@ test("write a world's spans and logs", async () => {
     const simulation = testSimulation();
     const { files, process } = testHost();
     const trace = new Trace(process.workingDirectory, "Write a World: its Trace");
-    const file = await trace.world(7, simulation, files);
+    const file = await trace.write(7, exportWorld(simulation), files);
 
     // expect the file at the test's path, its second line listing the log record
     const text = await files.readTextFile(file);
@@ -54,7 +54,11 @@ test("fail a build with where its world's trace is", async () => {
     const trace = new Trace(process.workingDirectory, "image broken");
     const failure = new TypeError("the world is invalid");
     const built = await trace
-        .build(simulation, () => Promise.reject(failure), files)
+        .build(
+            () => Promise.reject(failure),
+            () => exportWorld(simulation),
+            files,
+        )
         .catch((error: unknown) => error);
 
     // expect the build's failure as the cause of one naming the written trace

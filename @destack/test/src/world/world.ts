@@ -1,4 +1,4 @@
-import { OtlpExporter } from "@destack/telemetry/otlp";
+import { OtlpExport, OtlpExporter } from "@destack/telemetry/otlp";
 import { TelemetryScope } from "@destack/telemetry";
 import {
     type SimulatedTelemetry,
@@ -37,6 +37,13 @@ declare module "vitest" {
         /** The objects of the test's stores as it failed, each store's listing in text. */
         objects?: string[];
     }
+}
+
+/** Export a running world's spans and logs, logging its unfinished work first. */
+export function exportWorld(simulation: Simulation): OtlpExport[] {
+    simulation.logUnfinished();
+
+    return OtlpExport.world(simulation.telemetry);
 }
 
 /** What a test's world spent, which a slow or failed test reports. */
@@ -137,7 +144,8 @@ export function testSimulation(options: TestSimulationOptions = {}): Simulation 
             if (traced === undefined) {
                 const { files, process } = testHost();
                 const written = new Trace(process.workingDirectory, current.name);
-                traced = written.world(current.meta.worlds?.length ?? 0, simulation, files);
+                const index = current.meta.worlds?.length ?? 0;
+                traced = written.write(index, exportWorld(simulation), files);
             }
 
             return traced;
@@ -219,7 +227,7 @@ export async function summarize(
               description: await telemetry.describe(),
               file: await new Trace(process.workingDirectory, current.name).write(
                   index,
-                  telemetry,
+                  OtlpExport.world(telemetry),
                   files,
               ),
           }
