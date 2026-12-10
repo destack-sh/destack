@@ -582,7 +582,10 @@ export class ObjectChannel implements ObjectRemote {
                     verb: "get",
                     scope,
                     query: ObjectChannel.#whole(object, query),
-                    references: [...references],
+                    // send each reference's address alone, as callers pass whole references
+                    references: references.map(({ scope: at, id }) =>
+                        at === undefined ? { id } : { scope: at, id },
+                    ),
                 }),
             measure: async (object, query) =>
                 groups.parse(

@@ -170,6 +170,17 @@ test("query through the device", async () => {
     await notebooks.close();
 });
 
+test("get an object by its whole reference through the device", async () => {
+    // serve a device to a party on the tabs' channel, then create a notebook through it
+    const { party, query } = await openParty();
+    const created = await party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    const { id } = schema.looseObject({ id: schema.string() }).parse(created);
+
+    // get it by its whole reference, type and package included, as callers hold them
+    const got = await query.notebook.get(notebook.reference(spaceId, id));
+    expect(got.name).toBe("Travel");
+});
+
 test("trace a create as one tree", async () => {
     // serve a device to a party on the tabs' channel, beside another tab's idle party
     const { simulation, environment, party, query } = await openParty();
