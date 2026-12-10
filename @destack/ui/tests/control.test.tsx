@@ -1,7 +1,7 @@
 import { expect, test, vi } from "@destack/test";
 import { flush } from "@destack/view";
 import { accessibleName, render, stubPopovers } from "@destack/view/test";
-import { SCENARIOS } from "./fixture/scenarios.ts";
+import { isRepeat, SCENARIOS } from "./fixture/scenarios.ts";
 
 /** What a person operates, hidden inputs of a form left out. */
 const CONTROLS =
@@ -10,7 +10,7 @@ const CONTROLS =
 /** The attributes that list the ids of other elements on the page. */
 const REFERENCES = ["aria-labelledby", "aria-describedby", "for"];
 
-test.each(SCENARIOS)(
+test.each(SCENARIOS.filter(([, scenario]) => !isRepeat(scenario)))(
     "render %s quietly, its controls named, typed and referring to elements there are",
     (_name, scenario) => {
         // listen to the console while the scenario renders alone

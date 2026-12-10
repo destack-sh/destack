@@ -26,6 +26,7 @@ import { Icon } from "@destack/ui/icon";
 import { Sidebar, SidebarContent, SidebarProvider, SidebarTrigger } from "@destack/ui/sidebar";
 import { Toaster } from "@destack/ui/toast";
 import { DIRECTORIES } from "./fixture/components.ts";
+import { isRepeat } from "./fixture/scenarios.ts";
 
 /** The class attributes StyleX writes, whose names hash the styles. */
 const CLASS_ATTRIBUTE = / class="[^"]*"/gu;
@@ -81,6 +82,16 @@ const APP_ICONS = [
 const SCENARIOS: readonly (readonly [string, object])[] = await Promise.all(
     DIRECTORIES.map(
         async (name) => [name, await import(`../src/${name}/${name}.scenario.tsx`)] as const,
+    ),
+);
+
+/** Each scenario that renders on its own, by export, with its component's directory. */
+const RENDERED = SCENARIOS.flatMap(([directory, scenarios]) =>
+    Object.entries(scenarios).flatMap(([exported, scenario]) =>
+        // skip the module URL the server compile adds, and a scenario repeating its start's render
+        isRendering(scenario) && scenario.render !== undefined && !isRepeat(scenario)
+            ? [[exported, scenario, directory] as const]
+            : [],
     ),
 );
 
@@ -181,58 +192,41 @@ test("render named icons without a URL", async () => {
     expect(icons.map(([, body]) => body)).toEqual(APP_ICONS.map(() => "<use></use>"));
 });
 
-test("render every scenario to strings", async () => {
-    // render the scenarios of each component the package exports on a server's environment
+test.each(RENDERED)("render %s to a string", async (_exported, scenario) => {
+    // render the scenario on a server's page for a person
     await using simulation = testSimulation();
     const server = BrowserEnvironment.server(
         simulation.environment("server"),
         "https://example.test/",
     );
-    const rendered = new Set<string>();
-    const failures: string[] = [];
-    for (const [name, scenarios] of SCENARIOS) {
-        for (const [exported, scenario] of Object.entries(scenarios)) {
-            // skip the module URL the server compile adds to component modules
-            if (!isRendering(scenario) || scenario.render === undefined) {
-                continue;
-            }
+    const actions = new ActionRegistry();
+    actions.attach(
+        {
+            clients: new Map(),
+            open: ActionHost.closed,
+            scope: SPACE,
+            person: PERSON,
+            installation: "installation-1",
+        },
+        new AbortController().signal,
+    );
+    const warned = warn.mock.calls.length;
+    const html = renderToString(() => (
+        <PageRoot environment={server} actions={actions}>
+            {scenario.render?.(Scenario.properties(scenario))}
+        </PageRoot>
+    ));
 
-            // render the scenario on a page for a person, recording an empty result, an error or a warning
-            const actions = new ActionRegistry();
-            actions.attach(
-                {
-                    clients: new Map(),
-                    open: ActionHost.closed,
-                    scope: SPACE,
-                    person: PERSON,
-                    installation: "installation-1",
-                },
-                new AbortController().signal,
-            );
-            const warned = warn.mock.calls.length;
-            try {
-                const html = renderToString(() => (
-                    <PageRoot environment={server} actions={actions}>
-                        {scenario.render?.(Scenario.properties(scenario))}
-                    </PageRoot>
-                ));
-                if (html === "") {
-                    failures.push(`${exported}: empty`);
-                }
-            } catch (error) {
-                failures.push(
-                    `${exported}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
-                );
-            }
-            for (const [message] of warn.mock.calls.slice(warned)) {
-                failures.push(`${exported}: ${String(message).split("\n", 1)[0]}`);
-            }
-            rendered.add(name);
-        }
-    }
+    // render something without a write, which Solid warns of
+    const warnings = warn.mock.calls
+        .slice(warned)
+        .map(([message]) => String(message).split("\n", 1)[0]);
+    expect({ isEmpty: html === "", warnings }).toEqual({ isEmpty: false, warnings: [] });
+});
 
-    // render every scenario without a write, which Solid warns of, and at least one of each component
-    expect([failures, [...rendered]]).toEqual([[], DIRECTORIES]);
+test("render a scenario of every component to strings", () => {
+    // render at least one scenario of each component the package exports
+    expect([...new Set(RENDERED.map(([, , directory]) => directory))]).toEqual(DIRECTORIES);
 });
 
 /** Report whether an export is a scenario, which renders an element. */
