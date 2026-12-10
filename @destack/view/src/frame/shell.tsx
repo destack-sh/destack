@@ -2,7 +2,6 @@ import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { present } from "@destack/schema";
-import type { ViewCategory } from "@destack/package";
 import type { ObjectReference } from "@destack/sync";
 import { type ActionRegistry, useActions } from "../page/action.ts";
 import { useMount, type ViewHost } from "../page/context.ts";
@@ -55,8 +54,6 @@ export class Shell {
     readonly origin: string;
     /** The element holding the app. */
     readonly root: HTMLElement;
-    /** The category the shell opens the app's view in. */
-    readonly category: ViewCategory;
     /** The shell's key combinations, whose presses the app passes on. */
     readonly keybindings: Accessor<readonly Keybinding[]>;
     /** How present the shell shows the app. */
@@ -75,7 +72,6 @@ export class Shell {
         // follow the shell's keybindings and lifecycle
         this.origin = host.origin;
         this.root = host.kind === "frame" ? document.body : host.element;
-        this.category = host.category;
         const [keybindings, setKeybindings] = createSignal<readonly Keybinding[]>([], {
             ownedWrite: true,
         });
