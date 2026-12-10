@@ -945,7 +945,7 @@ databaseTest(
 databaseTest("count each resolution as kept, missed or unkept by reason", async ({ fixture }) => {
     const { database, authorizer, bob, simulation } = fixture;
     const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
-    const insert = async (transaction: Transaction, id: string) =>
+    const insert = async (transaction: Transaction, id: string, subject: Subject) =>
         await transaction.write({
             table: accessRelationship,
             before: null,
@@ -954,7 +954,7 @@ databaseTest("count each resolution as kept, missed or unkept by reason", async 
                     id: Identifier.create("relationship", fixture.environment),
                     object: node.reference("personal", id),
                     relation: "editor",
-                    subject: userSubject(`${id}-stranger`),
+                    subject,
                     createdAt: bob.now,
                     expiresAt: null,
                 }),
@@ -966,17 +966,20 @@ databaseTest("count each resolution as kept, missed or unkept by reason", async 
             await authorizer.resolve(snapshot, "personal", bob);
         });
 
-    // resolve twice, then once after a commit and once in a transaction that wrote a relationship
+    // resolve twice, then after a commit, then after writing another subject's relationship and bob's
+    const stranger = userSubject("stranger");
     await resolve(database.snapshot());
     await resolve(database.snapshot());
-    await database.commit(async (transaction) => await insert(transaction, "a"));
+    await database.commit(async (transaction) => await insert(transaction, "a", stranger));
     await resolve(database.snapshot());
     await database.commit(async (transaction) => {
-        await insert(transaction, "b");
+        await insert(transaction, "b", stranger);
+        await resolve(transaction.view());
+        await insert(transaction, "c", bob.subject);
         await resolve(transaction.view());
     });
 
-    // keep the first, bind it again, renew it after the commit, and leave the written one unkept
+    // keep the first, bind it again, renew it after the commit, pass the stranger's row, and miss bob's
     const counted = simulation.telemetry.spans
         .filter((span) => span.name === "test.resolve")
         .map((span) => span.attributes["destack.access.resolutions"]);
@@ -984,6 +987,7 @@ databaseTest("count each resolution as kept, missed or unkept by reason", async 
         "1 missed absent",
         "1 kept",
         "1 missed committed destack__access__relationship",
+        "1 kept",
         "1 missed written destack__access__relationship, 1 unkept written destack__access__relationship",
     ]);
 });

@@ -371,16 +371,9 @@ export class Authorizer {
         );
         snapshot.reads?.add(reads);
 
-        // keep it once no commit came meanwhile and the snapshot wrote none of its tables
+        // keep it once no commit came meanwhile and the snapshot wrote none of the rows it read
         const read = [...tables];
-        const unkept =
-            generation !== commits.generation
-                ? "committed"
-                : !read.every((table) => commits.isVersioned(table))
-                  ? "unversioned"
-                  : await Authorizer.#firstWritten(snapshot, tables).then((written) =>
-                        written === undefined ? undefined : `written ${written}`,
-                    );
+        const unkept = await Authorizer.#unkept(snapshot, read, reads, generation);
         if (unkept === undefined) {
             kept.delete(key);
             kept.set(key, {
@@ -430,29 +423,33 @@ export class Authorizer {
             return `committed ${committed[0]}`;
         }
 
-        // the snapshot wrote one of its tables, or none
-        const written = await Authorizer.#firstWritten(snapshot, known.tables);
+        // the snapshot wrote a row it read, or none
+        const written = await snapshot.touched(known.reads);
 
-        return written === undefined ? undefined : `written ${written}`;
+        return written === undefined ? undefined : `written ${written.table[TABLE].sqlName}`;
     }
 
-    /** Find the first of some tables the snapshot wrote, by SQL name. */
-    static async #firstWritten(
+    /** Read why a resolution stays unkept, with the table that changed, none to keep it. */
+    static async #unkept(
         snapshot: Snapshot,
-        tables: Iterable<string>,
+        tables: readonly string[],
+        reads: ReadSet,
+        generation: number,
     ): Promise<string | undefined> {
-        // check all at once, then find the one only when written
-        const named = new Set(tables);
-        if (!(await snapshot.isWritten(named))) {
-            return undefined;
+        // a commit came meanwhile
+        const { commits } = snapshot.database.state;
+        if (generation !== commits.generation) {
+            return "committed";
         }
-        for (const table of named) {
-            if (await snapshot.isWritten(new Set([table]))) {
-                return table;
-            }
+        // a table it read has no commit version
+        else if (!tables.every((table) => commits.isVersioned(table))) {
+            return "unversioned";
         }
 
-        return undefined;
+        // the snapshot wrote a row it read, or none
+        const written = await snapshot.touched(reads);
+
+        return written === undefined ? undefined : `written ${written.table[TABLE].sqlName}`;
     }
 
     /** Key a resolution by its inputs apart from time, each list of the caller written once. */
