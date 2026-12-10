@@ -38,8 +38,11 @@ export function deviceWorker(options: {
     readonly served?: (device: BrowserDevice) => void;
 }): BrowserTabWorker {
     return async () => {
-        // serve the device on the tabs' channel in its scope, following each scope over the one connection
+        // migrate the database in the person's scope, as the page's worker does
         const { environment, remote, scope: own = spaceId } = options;
+        await DeviceReplica.migrate(options.database, options.caller.id, options.objects);
+
+        // serve the device on the tabs' channel in its scope, following each scope over the one connection
         const device = await BrowserDevice.open({
             ...options,
             channel: broadcastChannel("destack:notes", environment),

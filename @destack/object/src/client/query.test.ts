@@ -78,6 +78,11 @@ test("search rows live", async () => {
     const storage = await TestDatabase.create(DeviceReplica.tables({ note, task }), {
         environment,
     });
+    await DeviceReplica.migrate(
+        storage.database,
+        schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000d3"),
+        { note, task },
+    );
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,
@@ -218,6 +223,11 @@ test("search rich text as read", async () => {
     // open a client whose server never answers, with a page of a heading, a split word and a mention
     const environment = testSimulation().environment("view");
     const storage = await TestDatabase.create(DeviceReplica.tables({ page }), { environment });
+    await DeviceReplica.migrate(
+        storage.database,
+        schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000d3"),
+        { page },
+    );
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,

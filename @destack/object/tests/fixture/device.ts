@@ -118,6 +118,7 @@ export class Device {
             dialect: "sqlite",
             storage: "file",
         });
+        await DeviceReplica.migrate(storage.database, spaceId, DEVICE_OBJECTS);
         const client = await DeviceReplica.open({
             database: storage.database,
             objects: DEVICE_OBJECTS,

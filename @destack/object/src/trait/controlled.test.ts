@@ -663,6 +663,7 @@ test("control local objects", async () => {
         Scope.universe.id,
         Identifier.create("device", environment),
     );
+    await DeviceReplica.migrate(database, owner.id, { lamp });
     const client = await DeviceReplica.open({
         environment,
         database,

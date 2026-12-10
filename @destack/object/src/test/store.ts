@@ -291,6 +291,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
 
         // store the served ephemeral types in memory, as a host does, failing the test on a lost write
         const ephemeral = await EphemeralStorage.open(
+            scope.id,
             implementations.flatMap((each) => Object.values(each.package.objects)),
             storage.database.tracker,
             (tables) => connectBunSqlite(":memory:", tables, { environment }),

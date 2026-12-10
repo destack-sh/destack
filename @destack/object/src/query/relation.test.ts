@@ -310,6 +310,7 @@ async function openClient() {
     onTestFinished(() => database.close());
     const id = Identifier.create("device", environment);
     const caller = principal.device.reference(Scope.universe.id, id);
+    await DeviceReplica.migrate(database, caller.id, { task, label, taskLabel });
     const client = await DeviceReplica.open({
         environment,
         database,

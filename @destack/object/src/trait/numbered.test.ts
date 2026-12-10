@@ -489,6 +489,7 @@ async function openDevice(
         dialect: "sqlite",
         storage: "file",
     });
+    await DeviceReplica.migrate(storage.database, scope, { order });
     const client = await DeviceReplica.open({
         environment: world,
         database: storage.database,

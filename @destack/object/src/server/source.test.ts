@@ -1884,6 +1884,7 @@ async function openDevice(
     onTestFinished(() => storage.close());
 
     // follow the space through the store's in-process remote, signed as the caller
+    await DeviceReplica.migrate(storage.database, scope.id, objects);
     const device = await DeviceReplica.open({
         environment: world,
         database: storage.database,

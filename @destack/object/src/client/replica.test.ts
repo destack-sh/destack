@@ -321,6 +321,7 @@ async function openRoom(world: Environment, served: Awaited<ReturnType<typeof se
         dialect: "sqlite",
         isMigrated: true,
     });
+    await DeviceReplica.migrate(storage.database, "test", { preference });
     const client = await DeviceReplica.open({
         database: storage.database,
         objects: { preference },
@@ -467,6 +468,7 @@ test("read universe rows through a room", async () => {
         isMigrated: true,
     });
     onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, "test", { person, preference });
     const client = await DeviceReplica.open({
         database: storage.database,
         objects: { person, preference },
@@ -505,6 +507,7 @@ test("read one's own universe row", async () => {
         isMigrated: true,
     });
     onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, "test", { person, preference });
     const client = await DeviceReplica.open({
         database: storage.database,
         objects: { person, preference },
@@ -543,6 +546,7 @@ test("read rows in every scope", async () => {
         isMigrated: true,
     });
     onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, "test", { person, preference });
     const client = await DeviceReplica.open({
         database: storage.database,
         objects: { person, preference },
@@ -910,6 +914,7 @@ test("forward writes to a moved scope", async () => {
     });
     onTestFinished(() => storage.close());
     const machines: string[] = [];
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook, note });
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,
@@ -982,6 +987,7 @@ test("follow a moved scope separately", async () => {
         dialect: "sqlite",
     });
     onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook, note });
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,
@@ -1236,6 +1242,7 @@ test("queue and rebase offline writes", async () => {
     const queued = await device.client.$prediction.pending(device.client.$database);
     await device.offline();
     const reconnected = await device.storage.connect(DeviceReplica.tables({ notebook, note }));
+    await DeviceReplica.migrate(reconnected, spaceId, { notebook, note });
     const restarted = await DeviceReplica.open({
         environment,
         database: reconnected,
@@ -2384,6 +2391,11 @@ test("fail queries the source refuses", async () => {
         dialect: "sqlite",
         storage: "file",
     });
+    await DeviceReplica.migrate(
+        storage.database,
+        schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000ff"),
+        { notebook, note },
+    );
     const client = await DeviceReplica.open({
         database: storage.database,
         objects: { notebook, note },
@@ -2503,6 +2515,7 @@ test("back off after dropped connections", async () => {
         dialect: "sqlite",
     });
     onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook, note });
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,
@@ -2590,6 +2603,7 @@ test.for([
         dialect: "sqlite",
     });
     onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook, note });
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,
@@ -2631,6 +2645,7 @@ test("refuse a rollup without its relation's type", async () => {
     onTestFinished(() => storage.close());
 
     // open a client with notebooks alone, lacking the notes their note count counts
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook });
     const opening = DeviceReplica.open({
         environment,
         database: storage.database,

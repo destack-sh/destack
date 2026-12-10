@@ -404,6 +404,7 @@ test("serve two packages from one store", async () => {
     );
     const tables = types.flatMap((type) => type.tables);
     await storage.database.migrate(tables, {
+        scope: "test",
         manager: MAIN_DATABASE,
         packages: [notebooks.id, tasks.id],
     });
