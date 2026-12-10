@@ -61,9 +61,10 @@ export const MAX_WRITE_BYTES = 64 * 1024 * 1024;
 /** The most bytes a write buffers into one pack, and a file's part: 8 MiB, one bucket part. */
 export const PACK_BYTES = 8 * 1024 * 1024;
 
-/** Where a blob lies, with its byte count: in the store's layer, or in one of its packs. */
+/** Where a blob lies, with its byte count: in the layer, a pooled build's tree, or a pack. */
 export type BlobLocation =
     | { readonly kind: "layered"; readonly size: number }
+    | { readonly kind: "pooled"; readonly path: string; readonly size: number }
     | ({ readonly kind: "packed" } & Awaited<ReturnType<BlobStore["placements"]>>[number]);
 
 /** A file sent in parts, as a transfer sends it: its size and its parts' digests in order. */
@@ -476,8 +477,7 @@ export class BuildStore<
             kind: "packed",
             digests: [],
         };
-        const flush = () =>
-            run.kind === "packed" ? this.#batch(run.digests) : this.#layered(run.digests);
+        const flush = () => this.#run(run.kind, run.digests, located);
         for (const object of objects) {
             const location = object.kind === "file" ? located.get(object.digest) : undefined;
 
@@ -503,6 +503,31 @@ export class BuildStore<
             yield { path: BuildObject.path(object), size: head.size, body: this.#stream(head) };
         }
         yield* flush();
+    }
+
+    /** Read a run of files that lie alike in order as tarball entries. */
+    #run(
+        kind: BlobLocation["kind"],
+        digests: readonly Digest[],
+        located: ReadonlyMap<Digest, BlobLocation>,
+    ): AsyncIterable<TarballEntry> {
+        return kind === "packed"
+            ? this.#batch(digests)
+            : kind === "layered"
+              ? this.#layered(digests)
+              : this.#pooled(digests, located);
+    }
+
+    /** Read pooled files one after another from their builds' trees as tarball entries. */
+    async *#pooled(
+        digests: readonly Digest[],
+        located: ReadonlyMap<Digest, BlobLocation>,
+    ): AsyncIterable<TarballEntry> {
+        for (const digest of digests) {
+            const location = found(located, digest);
+            const body = BuildStore.#readable(this.#bytes(digest, location));
+            yield { path: BuildObject.path({ kind: "file", digest }), size: location.size, body };
+        }
     }
 
     /** Read layered files in order as tarball entries. */
@@ -1636,9 +1661,26 @@ export class BuildStore<
         await files.copyFile(layered, destination);
     }
 
-    /** Read a blob's bytes. */
+    /** Read a pooled file, which only a store pooling builds on a disk locates. */
+    protected readPooled(path: string): Promise<Uint8Array<ArrayBuffer>> {
+        throw BuildError.of(
+            "BLOB_NOT_FOUND",
+            `pooled file '${path}' not found: the store pools no builds`,
+        );
+    }
+
+    /** Read a blob's bytes from where it lies, refusing a missing one through the packs. */
     async bytes(digest: Digest): Promise<Uint8Array<ArrayBuffer>> {
-        return await (this.layer.read(digest) ?? this.blobs.bytes(digest));
+        // refuse a blob found nowhere through the packs
+        const location = (await this.locate([digest])).get(digest);
+        if (location === undefined) {
+            return await this.blobs.bytes(digest);
+        }
+
+        // read it whole from where it lies
+        const body = BuildStore.#readable(this.#bytes(digest, location));
+
+        return new Uint8Array(await new Response(body).arrayBuffer());
     }
 
     /** Read one complete file and verify its exact bytes. */
@@ -1736,6 +1778,11 @@ export class BuildStore<
               };
     }
 
+    /** Find which blobs lie in the store itself, outside its layer: in its packs. */
+    protected async here(digests: readonly Digest[]): Promise<Set<Digest>> {
+        return new Set((await this.blobs.placements(digests)).map(({ digest }) => digest));
+    }
+
     /** Find where each blob lies: the layer first, then the store's packs, absent for neither. */
     protected async locate(digests: readonly Digest[]): Promise<Map<Digest, BlobLocation>> {
         // take the layered blobs, then find the others in the packs
@@ -1764,6 +1811,11 @@ export class BuildStore<
         // cut the range from a layered blob's bytes
         if (location.kind === "layered") {
             const bytes = await present(this.layer.read(digest), `the layered blob ${digest}`);
+            yield bytes.subarray(offset, Math.min(bytes.byteLength, offset + length));
+        }
+        // cut the range from a pooled blob's file
+        else if (location.kind === "pooled") {
+            const bytes = await this.readPooled(location.path);
             yield bytes.subarray(offset, Math.min(bytes.byteLength, offset + length));
         }
         // read the range from its pack through the blob store
@@ -1912,20 +1964,19 @@ export class BuildStore<
             builds.set(digest, { size, files: distinctFiles(distributed), outputs });
         }
 
-        // find which of every listed file the store holds in its packs, at once, and which its layer holds
+        // find which of every listed file lies in the store itself, at once, and which in its layer
         const listed = [...builds.values()].flatMap((build) => [
             ...build.files,
             ...build.outputs.flatMap((output) => output.files),
         ]);
         const digests = [...new Set(listed.map((file) => file.digest))];
-        const packed = new Set((await this.blobs.placements(digests)).map(({ digest }) => digest));
+        const here = await this.here(digests);
+        const isHere = (file: PackageFile) => here.has(file.digest);
         const isLayered = (file: PackageFile) => this.layer.size(file.digest) !== undefined;
         const locate: FileLocator = (files) =>
-            files.every((file) => packed.has(file.digest) || isLayered(file))
+            files.every((file) => isHere(file) || isLayered(file))
                 ? {
-                      layer: files.every((file) => packed.has(file.digest))
-                          ? null
-                          : this.#layerDigest(),
+                      layer: files.every((file) => isHere(file)) ? null : this.#layerDigest(),
                   }
                 : undefined;
 

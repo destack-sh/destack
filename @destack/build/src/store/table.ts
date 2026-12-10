@@ -91,3 +91,22 @@ export const BUILD_STORE_TABLES = [
     buildRoot,
     buildCache,
 ];
+
+/** The files of a store's pooled builds, each at a path in its build's tree. */
+export const buildLocation = defineTable(
+    "location",
+    {
+        /** The pooled build's manifest. */
+        build: blob("build", { onDelete: "cascade" }).primaryKey(),
+        /** The file's path in the build's tree. */
+        path: text("path").primaryKey(),
+        /** The file's digest. */
+        digest: text("digest").validate(Digest).notNull(),
+        /** The file's size in bytes. */
+        size: integer("size").notNull(),
+    },
+    { constraints: (table) => [index("location_digest").on(table.digest)] },
+);
+
+/** The tables of a store on a machine's disk, which pools builds whose files it reads in place. */
+export const LOCAL_BUILD_STORE_TABLES = [...BUILD_STORE_TABLES, buildLocation];
