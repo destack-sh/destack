@@ -244,24 +244,6 @@ export const Space = {
         return rows.map((row) => row.id);
     },
 
-    /** The rows `isServing` reads beside the space's own: its scope and its replicas. */
-    serving: [
-        { table: Scope.table, fields: ["fencedAt"], on: { id: "scope" } },
-        { table: replica, fields: [], on: { id: "scope" } },
-    ] satisfies Watch[],
-
-    /** Report whether a space's database serves the space now. */
-    async isServing(view: Pick<Snapshot, "read">, spaceId: Identifier<"space">): Promise<boolean> {
-        // read the space, its scope and a replica of it
-        const [row, scope, existing] = await Promise.all([
-            view.read(space.table).findFirst({ where: { id: spaceId } }),
-            view.read(Scope.table).findFirst({ where: { scope: spaceId } }),
-            view.read(replica).findFirst({ where: { scope: spaceId } }),
-        ]);
-
-        return row !== undefined && scope?.fencedAt === null && existing === undefined;
-    },
-
     /** Select the keys of the spaces within a space or account scope. */
     async within(database: DatabaseConnection, scope: string): Promise<KeyFields[]> {
         // take a space as itself
@@ -281,9 +263,51 @@ export const Space = {
             : [];
     },
 
-    /** Match the space a database serves by its identifier: born here, unfenced and no replica. */
-    served(id: SQLWrapper = space.table.id): SQL {
-        return sql`EXISTS (SELECT 1 FROM ${Scope.table} WHERE ${Scope.table.scope} = ${id} AND ${Scope.table.fencedAt} IS NULL) AND NOT EXISTS (SELECT 1 FROM ${replica} WHERE ${replica.scope} = ${id})`;
+    /** The spaces whose writes live in a database: born here, unfenced, without a replica here. */
+    primary: {
+        /** Match a primary space by its identifier, inside a statement. */
+        where(id: SQLWrapper = space.table.id): SQL {
+            return sql`EXISTS (SELECT 1 FROM ${Scope.table} WHERE ${Scope.table.scope} = ${id} AND ${Scope.table.fencedAt} IS NULL) AND NOT EXISTS (SELECT 1 FROM ${replica} WHERE ${replica.scope} = ${id})`;
+        },
+
+        /** Read the primary spaces. */
+        async read(view: Pick<Snapshot, "read">): Promise<Identifier<"space">[]> {
+            // read the unfenced scopes that are spaces
+            const scopes = await view
+                .read(Scope.table)
+                .findMany({ where: { fencedAt: { isNull: true } } });
+            const spaces = scopes.flatMap((row) => {
+                const parsed = schema.identifier("space").safeParse(row.scope);
+
+                return parsed.success ? [parsed.data] : [];
+            });
+
+            // leave out the spaces with a replica here
+            const replicas = await view
+                .read(replica)
+                .findMany({ where: { scope: { in: spaces } } });
+            const replicated = new Set(replicas.map((row) => row.scope));
+
+            return spaces.filter((id) => !replicated.has(id));
+        },
+
+        /** Report whether a space is primary here. */
+        async has(view: Pick<Snapshot, "read">, spaceId: Identifier<"space">): Promise<boolean> {
+            // read the space, its scope and a replica of it
+            const [row, scope, existing] = await Promise.all([
+                view.read(space.table).findFirst({ where: { id: spaceId } }),
+                view.read(Scope.table).findFirst({ where: { scope: spaceId } }),
+                view.read(replica).findFirst({ where: { scope: spaceId } }),
+            ]);
+
+            return row !== undefined && scope?.fencedAt === null && existing === undefined;
+        },
+
+        /** The rows the reads watch beside the space's own: its scope and its replicas. */
+        watches: [
+            { table: Scope.table, fields: ["fencedAt"], on: { id: "scope" } },
+            { table: replica, fields: [], on: { id: "scope" } },
+        ] satisfies Watch[],
     },
 
     /** Match a space a database has not given birth to by its identifier: no scope, no replica. */
