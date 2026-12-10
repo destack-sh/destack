@@ -173,10 +173,10 @@ async function openReplica(
     tunnels: (request: Request) => Promise<Response>,
     names: (request: Request) => Promise<Response>,
 ): Promise<ObjectStore> {
-    // open the replica in a memory database, closed with the start
+    // open the replica in a memory database in the hosting machine's scope, closed with the start
     const ephemeral = present(context.ephemeral, "the memory of the relay's instance");
     const database = await ephemeral.open(REPLICA);
-    await database.migrate(REPLICA.tables);
+    await database.migrate(REPLICA.tables, { scope: host.principal.id });
     context.defer(() => database.close());
 
     // follow the rows from the universe as the machine hosting the relay
