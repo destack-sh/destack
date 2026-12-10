@@ -703,10 +703,20 @@ export class BunRuntime implements Runtime {
                     linked = linker;
                 }
 
-                throw MachineError.of(
-                    "RELEASE_INVALID",
-                    `release '${name}@${version}' is invalid: runs the native addon '${addon.path}', which only host packages may, linked through '${chain.join("' <- '")}'`,
-                );
+                // refuse the release's own addon
+                if (chain.length === 0) {
+                    throw MachineError.of(
+                        "RELEASE_INVALID",
+                        `release '${name}@${version}' is invalid: runs the native addon '${addon.path}', which only host packages may`,
+                    );
+                }
+                // refuse a dependency's addon, listing the links to it
+                else {
+                    throw MachineError.of(
+                        "RELEASE_INVALID",
+                        `release '${name}@${version}' is invalid: runs the native addon '${addon.path}', which only host packages may, linked through '${chain.join("' <- '")}'`,
+                    );
+                }
             }
         }
     }
