@@ -292,7 +292,11 @@ export class TestUniverse implements AsyncDisposable {
         const environment = simulation.environment(UNIVERSE_NODE);
         const storage =
             options.storage ??
-            (await TestDatabase.create(Universe.database, { environment, isMigrated: true }));
+            (await TestDatabase.create(Universe.database, {
+                environment,
+                isMigrated: true,
+                scope: Scope.universe.id,
+            }));
         if (options.storage === undefined) {
             opening.defer(() => storage.close());
         }

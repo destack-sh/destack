@@ -218,8 +218,8 @@ export class Universe implements AsyncDisposable {
         const { clock, network } = options.environment;
         const now = clock.now();
 
-        // migrate the universe's tables
-        await database.migrate(Universe.database.tables);
+        // migrate the universe's tables in the universe's scope
+        await database.migrate(Universe.database.tables, { scope: Scope.universe.id });
         const id = await Universe.#id(database, options.environment);
 
         // record the universe's calls as call events, their segments in its blobs
