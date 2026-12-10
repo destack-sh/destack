@@ -9,6 +9,7 @@ import { resourceFromAttributes } from "@opentelemetry/resources";
 import type { ReadableLogRecord } from "@opentelemetry/sdk-logs";
 import type { ResourceMetrics } from "@opentelemetry/sdk-metrics";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
+import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
 import { StackFrame } from "@destack/package/stack";
 import { TelemetryError } from "../error/error.ts";
@@ -313,6 +314,11 @@ export class OtlpExport {
         const bytes = JsonLogsSerializer.serializeRequest([...records]);
 
         return new OtlpExport("logs", JSON.parse(new TextDecoder().decode(bytes)));
+    }
+
+    /** Export a world's host spans and logs. */
+    static world(telemetry: SimulatedTelemetry): OtlpExport[] {
+        return [OtlpExport.traces(telemetry.hostSpans), OtlpExport.logs(telemetry.logs)];
     }
 
     /** Read an OTLP/JSON request body, its top field telling its signal. */
