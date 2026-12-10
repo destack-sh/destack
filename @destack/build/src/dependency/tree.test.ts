@@ -175,8 +175,8 @@ test("place running trees", async () => {
         exported: "lists",
         isTyped: false,
         roots: [
-            `${lists.manifest}.v7.bun`,
-            `${npmPackage.manifest}+${await Digest.json([`${npmPackage.manifest} lists ${lists.manifest}`], environment.crypto)}.v7.bun`,
+            `${lists.manifest}.v8.bun`,
+            `${npmPackage.manifest}+${await Digest.json([`${npmPackage.manifest} lists ${lists.manifest}`], environment.crypto)}.v8.bun`,
         ].toSorted(),
     });
 });
@@ -200,6 +200,7 @@ test("guard internal exports", async () => {
             id: "package-01996ab0-0000-7000-8000-0000000000a1",
             role: "library",
             language: "typescript",
+            runtimes: ["bun"],
             exports: { "./server": { internal: true } },
         }),
     );

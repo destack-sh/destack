@@ -27,7 +27,7 @@ import { BuildError } from "../error/index.ts";
 import type { LocalBuildStore } from "../store/local.ts";
 
 /** The key of the tree layout: a raise makes every realized tree stale. */
-export const TREE_CACHE_KEY = 7;
+export const TREE_CACHE_KEY = 8;
 
 /** How a workspace installed npm packages: for its members, and where it put each one. */
 interface WorkspaceInstall {
@@ -84,6 +84,8 @@ export const BuildTreePackage = schema.object({
             role: PackageRole,
             /** The package's runtime exports. */
             exports: MaterializedExports,
+            /** The runtimes each export declares, its build placing their modules or not. */
+            runtimes: schema.record(schema.string().min(1), schema.array(Runtime)),
             /** The subpaths only its workspace members import. */
             internal: schema.array(schema.string()),
         })
@@ -773,6 +775,12 @@ export class BuildTree {
             id: read.id,
             role: read.role,
             exports: packageJson.exports,
+            runtimes: Object.fromEntries(
+                Object.keys(packageJson.exports).map((subpath) => [
+                    subpath,
+                    PackageDefinition.runtimes(read, subpath),
+                ]),
+            ),
             internal: settings.flatMap(([subpath, each]) =>
                 each.internal === true ? [subpath] : [],
             ),
@@ -876,6 +884,28 @@ export class BuildTree {
                 `dependency '${specifier}' is invalid: internal to the platform`,
             );
         }
+    }
+
+    /** Read the runtimes a Destack dependency's export declares, none for another package. */
+    runtimes(specifier: string): readonly Runtime[] | undefined {
+        // find the package by its name, and the subpath past it
+        const name = DependencyName.of(specifier);
+        const runtimes = this.packages[name]?.build?.runtimes;
+        if (runtimes === undefined) {
+            return undefined;
+        }
+        const subpath = specifier === name ? "." : `.${specifier.slice(name.length)}`;
+
+        // refuse a subpath the package does not export
+        const declared = runtimes[subpath];
+        if (declared === undefined) {
+            throw BuildError.of(
+                "DEPENDENCY_INVALID",
+                `subpath '${subpath}' is invalid: missing export in '${name}'`,
+            );
+        }
+
+        return declared;
     }
 
     /** Find the export a specifier names among the Destack dependencies, by its runtime modules. */

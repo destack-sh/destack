@@ -777,8 +777,8 @@ test("link closures only", async () => {
     }).toEqual({
         linked: ["answer", "library"],
         roots: [
-            `${built.manifest}+${await Digest.json([`${built.manifest} @example/library ${library.manifest}`], crypto)}.v7.bun`,
-            `${library.manifest}.v7.bun`,
+            `${built.manifest}+${await Digest.json([`${built.manifest} @example/library ${library.manifest}`], crypto)}.v8.bun`,
+            `${library.manifest}.v8.bun`,
         ].toSorted(),
     });
 });
@@ -830,8 +830,8 @@ test("move trees after links", async () => {
 
     // move the library's tree in before the app's, which links it
     expect(moved.filter((name) => name.endsWith(".bun"))).toEqual([
-        `${required.manifest}.v7.bun`,
-        `${built.manifest}+${await Digest.json([`${built.manifest} @example/library ${required.manifest}`], crypto)}.v7.bun`,
+        `${required.manifest}.v8.bun`,
+        `${built.manifest}+${await Digest.json([`${built.manifest} @example/library ${required.manifest}`], crypto)}.v8.bun`,
     ]);
 });
 

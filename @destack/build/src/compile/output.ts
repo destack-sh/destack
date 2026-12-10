@@ -1180,8 +1180,8 @@ export class ModuleOutput implements Compilation {
         const by = importer ?? this.project.packageJson.package.name;
         const selected = dependencies[dependency];
         if (selected?.kind === "destack") {
-            const modules = this.project.tree.export(specifier);
-            if (modules !== undefined && modules[this.runtime] === undefined) {
+            const runtimes = this.project.tree.runtimes(specifier);
+            if (runtimes !== undefined && !runtimes.includes(this.runtime)) {
                 throw BuildError.of(
                     "RUNTIME_MODULE_INVALID",
                     `dependency '${specifier}' of '${by}' is invalid: missing '${this.runtime}' module`,
