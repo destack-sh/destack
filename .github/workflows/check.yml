@@ -110,44 +110,47 @@ jobs:
                   docker logs postgres
                   echo "the test PostgreSQL did not start within a minute" >&2
                   exit 1
-            - name: Name the cache after the packages this runner checks
-              id: cache
-              env:
-                  WORK: ${{ toJSON(matrix.work) }}
-              run: |
-                  packages="$(jq --raw-output '[.[].package] | sort | join(" ")' <<< "$WORK" | sha256sum | cut -c1-16)"
-                  echo "packages=$packages" >> "$GITHUB_OUTPUT"
-            - name: Restore the test builds, templates, images and module cache
-              id: restore
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  # the content-addressed caches: the whole build store, as it lays out its own versions, templates and images by their inputs, transformed modules by source
-                  path: |
-                      ~/.cache/destack/builds
-                      ~/.cache/destack/templates
-                      ~/.cache/destack/images
-                      node_modules/.vitest-cache
-                  # restore the newest entry of the package set, else of any set, as each entry is named after its content
-                  key: destack-test-records-5-${{ runner.os }}-${{ steps.cache.outputs.packages }}-
-                  restore-keys: |
-                      destack-test-records-5-${{ runner.os }}-${{ steps.cache.outputs.packages }}-
-                      destack-test-records-5-${{ runner.os }}-
             - name: Run the checks
               env:
                   WORK: ${{ toJSON(matrix.work) }}
               run: |
+                  # keep the browser where the toolchain put it, as each package gets a cache directory of its own
+                  export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
+
                   # run each package and go on past failures
                   failed=()
                   while read -r item; do
                       package="$(jq --raw-output .package <<< "$item")"
+                      key="$(jq --raw-output .cache <<< "$item")"
                       mapfile -t files < <(jq --raw-output '.files[]' <<< "$item")
                       echo "::group::$package"
+
+                      # restore the package's build outputs by their key into a cache directory of its own
+                      export XDG_CACHE_HOME="$HOME/.cache/packages/$package"
+                      archive="$RUNNER_TEMP/outputs.tar.zst"
+                      mkdir -p "$XDG_CACHE_HOME"
+                      cached="$(just cache restore "$package" "$key" "$archive")" || failed+=("$package cache")
+                      if [ "$cached" = hit ]; then
+                          zstd -T0 -d --stdout "$archive" | tar --extract --directory "$XDG_CACHE_HOME"
+                      fi
 
                       # check the package on its one runner, then test its files
                       if [ "$(jq --raw-output .isChecked <<< "$item")" = true ]; then
                           just check-package "$package" || failed+=("$package checks")
                       fi
                       just test "$package" "${files[@]}" || failed+=("$package tests")
+
+                      # save the build outputs the package wrote on a miss, none when it wrote none
+                      if [ "$cached" = miss ]; then
+                          outputs=()
+                          for directory in destack/builds destack/templates destack/images; do
+                              if [ -d "$XDG_CACHE_HOME/$directory" ]; then
+                                  outputs+=("$directory")
+                              fi
+                          done
+                          tar --create --directory "$XDG_CACHE_HOME" --files-from /dev/null "${outputs[@]}" | zstd -T0 -3 -o "$archive" --force
+                          just cache save "$package" "$key" "$archive" || failed+=("$package cache")
+                      fi
                       echo "::endgroup::"
                   done < <(jq --compact-output '.[]' <<< "$WORK")
 
@@ -169,37 +172,6 @@ jobs:
                   include-hidden-files: true
                   if-no-files-found: ignore
                   retention-days: 7
-            - name: Name the cache after its content
-              id: content
-              env:
-                  PACKAGES: ${{ steps.cache.outputs.packages }}
-              run: |
-                  # take the cached directories the checks wrote, as a runner writes no templates or builds for some packages
-                  directories=()
-                  for directory in ~/.cache/destack/builds/*/files ~/.cache/destack/templates ~/.cache/destack/images node_modules/.vitest-cache; do
-                      if [ -d "$directory" ]; then
-                          directories+=("$directory")
-                      fi
-                  done
-                  if [ "${#directories[@]}" -eq 0 ]; then
-                      echo "::error::the checks wrote no cached directories"
-                      exit 1
-                  fi
-
-                  # digest the names of their files, which are content-addressed
-                  digest="$(find "${directories[@]}" -type f | sort | sha256sum | cut -c1-16)"
-                  echo "key=destack-test-records-5-${RUNNER_OS}-${PACKAGES}-${digest}" >> "$GITHUB_OUTPUT"
-            - name: Save the test builds, templates, images and module cache
-              # save once the content changed, so the next run of these packages starts warm
-              if: steps.content.outputs.key != steps.restore.outputs.cache-matched-key
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: |
-                      ~/.cache/destack/builds
-                      ~/.cache/destack/templates
-                      ~/.cache/destack/images
-                      node_modules/.vitest-cache
-                  key: ${{ steps.content.outputs.key }}
 
     macos:
         name: Test updates on macOS

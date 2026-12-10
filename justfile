@@ -147,9 +147,13 @@ bench *arguments:
     done
     bun run @destack/test/src/bench/main.ts target/bench "$baseline"
 
-# print the CI runners for packages, as JSON: their checks and test files not yet passed, packed by duration
+# print the CI runners for packages, as JSON: their checks and test files, packed by duration
 schedule +directories:
     @cd "{{justfile_directory()}}/@destack/check" && bun run --silent destack-check schedule {{directories}}
+
+# restore a package's build outputs from the shared test store into a file by their key, or save them
+cache verb package key file:
+    @cd "{{justfile_directory()}}/@destack/check" && bun run --silent destack-check cache {{verb}} {{package}} {{key}} {{file}}
 
 # start, stop or report the test PostgreSQL
 postgres action:
