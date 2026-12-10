@@ -1758,6 +1758,31 @@ export class ControlLoop {
         }
     }
 
+    /** Tell why a job lists instead of continuing from its set's position. */
+    #uncontinued(job: Job): string {
+        // read the job's set and its saved position
+        const definition = job.definition;
+        const set = [...this.#sets].find(([, members]) => members.includes(job))?.[0];
+        const position = set?.position;
+
+        // tell what the job's shape lacks, else what its set lacks
+        if (ControlLoop.#isCursor(definition)) {
+            return "cursor";
+        } else if (ControlLoop.#isProjection(definition) && definition.result !== "rows") {
+            return "projection";
+        } else if (!ControlLoop.#isContinuable(definition)) {
+            return "time";
+        } else if (job.unlogged.length > 0) {
+            return `unlogged ${job.unlogged.join(" ")}`;
+        } else if (position === undefined) {
+            return "unpositioned";
+        } else if (!this.#checkpointed.has(position)) {
+            return "uncheckpointed";
+        } else {
+            return "compacted";
+        }
+    }
+
     /** List a controller's matching keys and its next wake, one listing at a time. */
     #list(controller: Job, by: Listing): Promise<void> {
         // count the listing by what listed it
@@ -1765,12 +1790,18 @@ export class ControlLoop {
         this.#metrics.listings.add(1, listed);
 
         // read the job's keys in a span after its listing in flight, unsettled until read
+        const attributes = {
+            ...listed,
+            ...(by === "start" || by === "activation"
+                ? { "destack.controller.uncontinued": this.#uncontinued(controller) }
+                : {}),
+        };
         controller.unsettled += 1;
         const listing = controller.listing
             .then(() =>
                 this.#instruments.span(
                     "destack.controller.list",
-                    listed,
+                    attributes,
                     () => this.#read(controller, by),
                     { duration: false },
                 ),
