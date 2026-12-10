@@ -19,6 +19,7 @@ export async function localObjects<const Objects extends Readonly<Record<string,
     const database = await connectBunSqlite(":memory:", [], { environment: environment });
     onTestFinished(() => database.close());
     const device = principal.device.reference(Scope.universe.id, id);
+    await DeviceReplica.migrate(database, device.id, objects);
     const opened = await DeviceReplica.open({
         environment,
         database,
