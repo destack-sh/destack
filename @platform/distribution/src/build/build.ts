@@ -9,10 +9,10 @@ import {
     LocalBuildStore,
     Workspace,
     type WorkspacePackage,
-    type WorkspaceMemberOptions,
     BuildBundle,
     Linker,
 } from "@destack/build";
+import type { BundleMode } from "@destack/package/build";
 import { BuildError } from "@destack/build/error";
 import type { Clock, Environment, Network } from "@destack/environment";
 import {
@@ -139,16 +139,14 @@ export class PlatformBuild implements AsyncDisposable {
 
         // build the members for release at a release version, else in development as source
         const { version } = options;
-        const shared: WorkspaceMemberOptions = {
-            mode: Version.isRelease(version) ? "release" : "development",
-        };
+        const mode = Version.isRelease(version) ? "release" : "development";
 
         // read the workspace once at the release's version, and the packages of the services, the desktop and the template
         const workspace = await Workspace.open(root, compilers, { version });
-        const packages = await PlatformBuild.#packages(workspace, root, host.files);
+        const packages = await PlatformBuild.#packages(workspace, root, mode, host.files);
 
         // image each member
-        const { releases, images } = await PlatformBuild.#image(store, packages, shared);
+        const { releases, images } = await PlatformBuild.#image(store, packages);
 
         // bundle the platform, then each app, for each runtime
         const bundles = await new Linker(store).layer([...images.values()]);
@@ -168,12 +166,11 @@ export class PlatformBuild implements AsyncDisposable {
     static async #image(
         store: LocalBuildStore,
         packages: readonly WorkspacePackage[],
-        shared: WorkspaceMemberOptions,
     ): Promise<{ releases: Map<string, BuildReader>; images: Map<string, Digest> }> {
         // build them at once, then read each root build
         const releases = new Map<string, BuildReader>();
         const images = new Map<string, Digest>();
-        const imaged = await Promise.all(packages.map((each) => each.images(shared)));
+        const imaged = await Promise.all(packages.map((each) => each.images({})));
         for (const [name, { image }] of imaged.flatMap((made) => [...made])) {
             releases.set(name, await store.root(image));
             images.set(name, image);
@@ -208,17 +205,18 @@ export class PlatformBuild implements AsyncDisposable {
         return { releases, images };
     }
 
-    /** Read the packages a workspace releases: each open Destack member. */
+    /** Read the packages a workspace releases in a mode: each open Destack member. */
     static async #packages(
         workspace: Workspace,
         root: string,
+        mode: BundleMode,
         files: Environment<"files">["files"],
     ): Promise<WorkspacePackage[]> {
         // take every Destack member that is open and exports modules, a private one opting out
         const packages: WorkspacePackage[] = [];
         for (const directory of Object.values(await workspace.members())) {
             if (await PlatformBuild.isOpen(directory, files)) {
-                packages.push(await workspace.package(directory));
+                packages.push(await workspace.package(directory, mode));
             }
         }
 
@@ -253,7 +251,7 @@ export class PlatformBuild implements AsyncDisposable {
         const workspace = await Workspace.open(root, compilers, {});
 
         // name every member of the released packages' closures once
-        const packages = await PlatformBuild.#packages(workspace, root, host.files);
+        const packages = await PlatformBuild.#packages(workspace, root, "release", host.files);
 
         return [...new Set(packages.flatMap((each) => each.members.map((member) => member.name)))];
     }
