@@ -266,7 +266,6 @@ test.concurrent("declare examples with their properties", async ({ expect }) => 
                 name: "noteCard.complete",
                 description: {
                     description: sentence("Complete a card."),
-                    from: `${owner}/src/card.example.ts#noteCardLoud:scenario:noteCard.loud`,
                     layout: "centered",
                     globals: { width: 320 },
                     parameters: {},

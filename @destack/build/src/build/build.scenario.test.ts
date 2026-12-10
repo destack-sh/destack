@@ -15,9 +15,9 @@ import {
     property,
 } from "../../tests/fixture/fixture.ts";
 import * as library from "../../tests/fixture/library/request.ts";
-import { BuildReader, BuildListCache, BuildImage } from "@destack/package/manifest";
+import { BuildReader, BuildListCache, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { Catalog } from "@destack/locale";
-import { PackageDefinition } from "@destack/package";
+import { graph, PackageDefinition } from "@destack/package";
 import type { Environment, FileSystem } from "@destack/environment";
 import { fileURLToPath } from "node:url";
 import { BuildStore } from "../store/index.ts";
@@ -27,6 +27,76 @@ import { Toolchain } from "@destack/check/toolchain";
 
 /** The release the pinned build stamps the library at, apart from the run's source version. */
 const PINNED_RELEASE = "2026.1.0";
+
+/** A library module declaring an interaction of greetings and a scenario greeting the world. */
+const LIBRARY_SCENARIO = `import { t } from "@destack/locale";
+import { defineScenario, type Interaction } from "@destack/scenario";
+import { schema } from "@destack/schema";
+import { greet } from "./greeting.ts";
+
+/** The interaction of greetings: greeting a name and reading the text. */
+export const greetingInteraction: Interaction<{ readonly greet: string }, { readonly text: object }, object> = {
+    name: "greeting",
+    step: schema.object({ greet: schema.string() }),
+    observation: schema.object({ text: schema.object({}) }),
+    globals: schema.object({}),
+};
+
+/** Greet the world. */
+export const world = defineScenario({
+    of: greet,
+    interaction: greetingInteraction,
+    name: "world",
+    description: t\`Greet the world.\`,
+    when: [{ greet: "world" }],
+});
+`;
+
+/** An application module continuing the library's scenario. */
+const APPLICATION_SCENARIO = `import { t } from "@destack/locale";
+import { defineScenario } from "@destack/scenario";
+import { world } from "@example/build-member-library";
+import { greetWorld } from "./world.ts";
+
+/** Greet the world twice. */
+export const twice = defineScenario({
+    of: greetWorld,
+    from: world,
+    name: "twice",
+    description: t\`Greet the world twice.\`,
+    when: [{ greet: "world" }],
+});
+`;
+
+/** Write a member's scenario modules, and depend on the packages they import. */
+async function writeScenarios(
+    directory: string,
+    modules: Readonly<Record<string, string>>,
+    files: FileSystem,
+): Promise<void> {
+    // depend on the declaring packages, beside the member's own dependencies
+    const manifest = join(directory, "package.json");
+    const declared = schema
+        .looseObject({ dependencies: schema.record(schema.string(), schema.string()).default({}) })
+        .parse(JSON.parse(await files.readTextFile(manifest)));
+    await files.writeTextFile(
+        manifest,
+        JSON.stringify({
+            ...declared,
+            dependencies: {
+                ...declared.dependencies,
+                "@destack/locale": "workspace:*",
+                "@destack/scenario": "workspace:*",
+                "@destack/schema": "workspace:*",
+            },
+        }),
+    );
+
+    // write the modules
+    for (const [path, source] of Object.entries(modules)) {
+        await files.writeTextFile(join(directory, path), source);
+    }
+}
 
 test.concurrent("relocate and call a library build", async () => {
     await using simulation = testSimulation();
@@ -306,6 +376,59 @@ test("build members once", async () => {
         ],
         imports: [LIBRARY],
         requires: { [LIBRARY]: "workspace:*" },
+    });
+});
+
+test("declare a scenario starting in a library", async () => {
+    // lay out the members, the library declaring a scenario and the application continuing it
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const { library: libraryDirectory, application } = await layOut(environment);
+    await writeScenarios(libraryDirectory, { "src/greeting.scenario.ts": LIBRARY_SCENARIO }, files);
+    await files.writeTextFile(
+        join(libraryDirectory, "src/index.ts"),
+        `${await files.readTextFile(join(libraryDirectory, "src/index.ts"))}export { world } from "./greeting.scenario.ts";\n`,
+    );
+    await writeScenarios(application, { "src/world.scenario.ts": APPLICATION_SCENARIO }, files);
+
+    // build the application and index it with its declarations
+    await using store = await LocalBuildStore.temporary(environment);
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const opened = await (await Workspace.open(application, compilers)).package();
+    const built = await opened.build({ outputs: OUTPUTS });
+    const declared = {
+        declarations: [...(await built.declarations()), ...(await built.members())],
+        relationships: await built.relationships(),
+    };
+    const modules = await opened.index({ runtime: "bun" }, declared);
+
+    // declare the application's scenario, covering the application's function
+    const module = present(
+        modules.find((each) => each.path === "src/world.scenario.ts"),
+        "the scenario module's graph",
+    );
+    const owner = BuildManifest.package(built.manifest).id;
+    expect({
+        declarations: module.declarations.map(({ moniker, kind, name }) => [moniker, kind, name]),
+        edges: graph.Module.edges(module)
+            .filter((edge) => edge.kind === "covers")
+            .map((edge) => [edge.from, edge.kind, edge.to]),
+    }).toEqual({
+        declarations: [
+            [
+                `${owner}/src/world.scenario.ts#twice:scenario:greetWorld.twice`,
+                "scenario",
+                "greetWorld.twice",
+            ],
+        ],
+        edges: [
+            [
+                `${owner}/src/world.scenario.ts#twice:scenario:greetWorld.twice`,
+                "covers",
+                `${owner}/src/world.ts#greetWorld`,
+            ],
+        ],
     });
 });
 

@@ -97,7 +97,7 @@ const EvaluatedDefinitions = schema.object({
     /** The name of each scenario, as its module qualifies it. */
     names: schema.array(schema.string()),
     /** The description of each scenario, as its module evaluates it. */
-    descriptions: schema.array(ScenarioDescription.omit({ interaction: true, from: true })),
+    descriptions: schema.array(ScenarioDescription.omit({ interaction: true })),
 });
 
 /** The name a description gives its declaration. */
