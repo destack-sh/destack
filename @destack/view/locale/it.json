@@ -72,12 +72,6 @@
             "locations": ["src/form/form.ts"],
             "translation": "Inserisci un indirizzo e-mail"
         },
-        "1nfsyia3oulrk": {
-            "source": "Save",
-            "context": "action",
-            "locations": ["src/scope/query.ts"],
-            "translation": "Salva"
-        },
         "1oilqzpyytrc": {
             "source": "Use the system motion preference, or show or remove transitions.",
             "locations": ["src/setting/display.ts"],

@@ -20,7 +20,6 @@ import {
     Submission,
     Subscription,
 } from "@destack/object/client";
-import { t } from "@destack/locale";
 import { type ContextScope, ScopePath, ViewContext } from "../declare/context.ts";
 import { RENDER_DEADLINE } from "../declare/render.ts";
 import { abortable, type Scheduler } from "@destack/environment";
@@ -181,9 +180,9 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
             const answered = called.then(async ({ submission }) => await submission);
 
             // tell the person of a change its home refused
-            const title = object.method(name).title ?? t.context("action")`Save`;
+            const title = object.methodTitle(name);
             const key = `call-${object.package.id}/${object.name}.${name}`;
-            answered.catch((error: unknown) => actions.fail({ key, title }, error));
+            answered.catch((error: unknown) => actions.refuse({ key, title }, error));
 
             return new Submission(
                 called.then(({ submission }) => submission.predicted),

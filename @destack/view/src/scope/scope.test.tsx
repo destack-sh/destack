@@ -241,10 +241,10 @@ test("tell of a refused change", async () => {
     );
     await expect.poll(() => told.length).toBe(1);
 
-    // tell of the update by its method, reporting its failure as no declared error explains it
+    // tell of the update by its method, leaving the refusal to its replica's list
     expect([told, reported.map(failureMessage)]).toEqual([
         [[`call-${card.package.id}/card.update`, undefined]],
-        [`card '${missing}' not found`],
+        [],
     ]);
 });
 

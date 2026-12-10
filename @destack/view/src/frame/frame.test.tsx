@@ -2,15 +2,22 @@ import { t } from "@destack/locale";
 import { DeclarationReference } from "@destack/package/declare";
 import { ObjectReference } from "@destack/sync";
 import { Failure } from "@destack/error";
+import { present } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { flush } from "../solid/reactive.ts";
+import { render, renderHook } from "../test/dom.ts";
+import { MountRoot } from "../page/mount.ts";
+import { ActionRegistry } from "../page/action.ts";
+import { useSync, type ViewSync } from "../scope/sync.ts";
 import { defineStatus } from "../status/status.ts";
 import type { Keybinding } from "@destack/object";
 import { FrameChannel } from "./channel.ts";
-import { Frame } from "./frame.ts";
+import { Frame, FrameRegistry, useFrames } from "./frame.ts";
+import { framedMount } from "./shell.fixture.tsx";
 import {
     FRAME_FORMAT,
     type FrameDirection,
+    FrameRefusal,
     type FrameLifecycle,
     type FramePlacement,
 } from "./method.ts";
@@ -242,4 +249,69 @@ test("move the app and set its lifecycle once it opens a channel", async () => {
             navigated: [TASK],
             dismissed: [],
         });
+});
+
+test("list a view's frames until they go", () => {
+    // adopt two frames, then let the first go
+    const registry = new FrameRegistry(new ActionRegistry());
+    const { frame: going } = frameApp();
+    const { frame: staying } = frameApp();
+    const leaving = new AbortController();
+    renderHook(() => {
+        registry.adopt(going, leaving.signal);
+        registry.adopt(staying, new AbortController().signal);
+    });
+    flush();
+    const before = registry.frames();
+    leaving.abort();
+    flush();
+
+    expect({ before, after: registry.frames() }).toEqual({
+        before: [going, staying],
+        after: [staying],
+    });
+});
+
+test("join a framed app's sync with its view's, and dismiss its refusal in the app", async () => {
+    // follow the sync of a view framing an app
+    const { element, frame, closing } = frameApp();
+    let sync: ViewSync | undefined;
+    const Framing = () => {
+        useFrames()().adopt(frame, closing.signal);
+        sync = useSync();
+
+        return null;
+    };
+    render(() => (
+        <MountRoot mount={{ ...framedMount("main"), host: null }}>
+            <Framing />
+        </MountRoot>
+    ));
+
+    // let the app tell of a change waiting and one its home refused
+    const refusal = FrameRefusal.parse({
+        id: REFUSED,
+        calls: [],
+        error: {
+            code: "NOT_FOUND",
+            reason: "OBJECT_NOT_FOUND",
+            domain: "@destack/object",
+            message: "task not found",
+        },
+        title: "Rename task",
+    });
+    const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    app.channel.notify("sync.set", { connection: "offline", waiting: 1, refusals: [refusal] });
+    const joined = present(sync, "the view's sync");
+    await expect
+        .poll(() => ({
+            connection: joined.connection(),
+            waiting: joined.waiting(),
+            refusals: joined.refusals(),
+        }))
+        .toEqual({ connection: "offline", waiting: 1, refusals: [refusal] });
+
+    // dismiss the refusal in the app that made it
+    await joined.dismiss(REFUSED);
+    expect(app.called.dismissed).toEqual([REFUSED]);
 });

@@ -45,7 +45,7 @@ import {
     type ValuesOf,
 } from "@destack/object";
 import { type Observable, type ObjectReplica, Subscription } from "@destack/object/client";
-import { FamilyError } from "@destack/error";
+import { FamilyError, Failure } from "@destack/error";
 import {
     canonicalize,
     type JsonObject,
@@ -1547,7 +1547,7 @@ export class ActionRegistry {
         given: Partial<ValuesOf<Inputs>> = {},
     ): void {
         void this.run(action, element, given).catch((error: unknown) =>
-            this.#failed(action, error),
+            this.fail(ActionRegistry.#change(action), error),
         );
     }
 
@@ -1775,19 +1775,13 @@ export class ActionRegistry {
         // tell of a refusal after the prediction, whose own failure the caller takes
         const submission = client.$perform(action, resolved);
         const { predicted } = submission;
-        const refuse = (error: unknown): void => this.#failed(action, error);
+        const refuse = (error: unknown): void => this.refuse(ActionRegistry.#change(action), error);
         void predicted.then(
             () => Promise.resolve(submission).catch(refuse),
             () => undefined,
         );
 
         return predicted;
-    }
-
-    /** Tell the person an action failed. */
-    #failed(action: Action, error: unknown): void {
-        const key = `action-${action.package.id}/${action.name}`;
-        this.fail({ key, title: action.title }, error);
     }
 
     /** Tell the person a change failed, and report a failure nothing declares. */
@@ -1806,6 +1800,24 @@ export class ActionRegistry {
         if (report === undefined || reason === undefined) {
             globalThis.reportError(error);
         }
+    }
+
+    /** Tell the person of a predicted change its home refused, listed by its replica. */
+    refuse(change: Omit<ActionFailure, "reason">, error: unknown): void {
+        // tell a refusal through the latest part
+        if (Failure.isRefusal(error)) {
+            const reason = error instanceof FamilyError ? error.message : undefined;
+            this.#reports.at(-1)?.({ ...change, reason });
+        }
+        // fail anything else
+        else {
+            this.fail(change, error);
+        }
+    }
+
+    /** Read an action as the change it makes. */
+    static #change(action: Action): Omit<ActionFailure, "reason"> {
+        return { key: `action-${action.package.id}/${action.name}`, title: action.title };
     }
 
     /** Find the client with the type an action calls: the page's space's, else another's. */
