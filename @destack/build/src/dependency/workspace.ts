@@ -1426,11 +1426,16 @@ export class WorkspacePackage {
         const started = new Map<string, Promise<DependencyBuild>>();
         const hosts = new Map<string, Promise<DependencyBuild>>();
         for (const member of members) {
-            // build the host outputs first, as dependents compile against them
+            // build the host outputs first when the package has others, as dependents compile
+            //  against them
             const closure = this.#closureOf(member).map((each) => each.name);
-            const hostBuild = this.workspace.build(member, shared, this.mode, closure, "host", () =>
-                this.#storeMember(member, hosts, shared, "host"),
-            );
+            const host = Object.keys(hostOutputsOf(member.packageJson));
+            const isHostWhole = host.length === Object.keys(outputsOf(member.packageJson)).length;
+            const hostBuild = isHostWhole
+                ? undefined
+                : this.workspace.build(member, shared, this.mode, closure, "host", () =>
+                      this.#storeMember(member, hosts, shared, "host"),
+                  );
 
             // then build every output, the host outputs cached
             const build = this.workspace.build(
@@ -1449,7 +1454,7 @@ export class WorkspacePackage {
                 },
             );
             started.set(member.name, build);
-            hosts.set(member.name, hostBuild);
+            hosts.set(member.name, hostBuild ?? build);
         }
 
         return started;
