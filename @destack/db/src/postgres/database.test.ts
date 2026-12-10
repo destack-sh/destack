@@ -75,6 +75,50 @@ onPostgresql(
     },
 );
 
+onPostgresql("count a party's message in flight until the other parties receive it", async () => {
+    // listen and notify as two parties of one pool in a simulated world
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const pool = new PostgresPool(TestDatabase.address(), world, { connections: 2 });
+    const name = `destack_test_${Uuid.v4(world.random).replaceAll("-", "")}`;
+    const listening = typedChannel(postgresChannel(pool, Promise.resolve(name), world), Note);
+    const sending = typedChannel(postgresChannel(pool, Promise.resolve(name), world), Note);
+    const received: Note[] = [];
+    const joined = Promise.withResolvers<void>();
+    const stop = listening.listen({
+        receive: (message) => received.push(message),
+        resume: () => joined.resolve(),
+    });
+    onTestFinished(async () => {
+        // stop listening and close both channels before ending the pool
+        stop();
+        await Promise.all([listening.close(), sending.close()]);
+        await pool.end();
+    });
+    await joined.promise;
+
+    await simulation.idle();
+
+    // send a message, and run the world until the listener received it
+    sending.notify({ from: "sender", body: "hello" });
+    const sent = simulation.scheduler.inFlight;
+    await simulation.waitUntil(() => received.length > 0);
+    await simulation.idle();
+
+    // count the message in flight from its send, leaving the clock where it started
+    expect({
+        sent,
+        received,
+        now: simulation.clock.now(),
+        settled: simulation.scheduler.inFlight,
+    }).toEqual({
+        sent: 1,
+        received: [{ from: "sender", body: "hello" }],
+        now: Date.UTC(2026, 9, 1),
+        settled: 0,
+    });
+});
+
 /** The test database collating text by ICU's English order, where `_` < `a` < `B`. */
 const ICU_DATABASE = "destack_test_icu";
 

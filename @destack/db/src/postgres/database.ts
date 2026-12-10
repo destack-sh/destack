@@ -1,4 +1,4 @@
-import { type Clock, Random } from "@destack/environment";
+import type { Clock } from "@destack/environment";
 import type { DatabaseEnvironment } from "../database/connection.ts";
 import { errorCode } from "../error/error.ts";
 import { present, Uuid } from "@destack/schema";
@@ -145,7 +145,7 @@ export function postgresChannel(
     };
 
     // send each payload on a reserved connection, failing the listeners as it fails
-    const send = (payload: string) => {
+    const send = (payload: string, delivery: Delivery) => {
         const sending = name.then((resolved) =>
             environment.scheduler.waitUntil(
                 pool.run(environment, (sql) => sql`SELECT pg_notify(${resolved}, ${payload})`),
@@ -153,7 +153,8 @@ export function postgresChannel(
         );
         track(sending);
         void sending.catch((error: unknown) => {
-            // drop a notification a closed connection leaves nobody to send to
+            // stop waiting for the message, then drop it when a closed connection leaves nobody to send to
+            delivery.forget();
             const code = errorCode(error);
             if (code !== undefined && CLOSED_CODES.has(code)) {
                 return;
@@ -170,7 +171,13 @@ export function postgresChannel(
     };
 
     return {
-        notify: (message) => notifyInFragments(send, party, message, random),
+        notify: (message) => {
+            // keep the world busy until every party of the pool receives the message, its sender included
+            const id = Uuid.v4(random);
+            const delivery = deliverToEveryParty(pool, name, id);
+            track(environment.scheduler.waitUntil(delivery.delivered));
+            notifyInFragments(send, party, id, message, delivery);
+        },
         listen: (listener) => {
             const stop = listenToChannel(pool, name, party, failures, listener, environment);
 
@@ -218,15 +225,15 @@ function deliverToEveryParty(pool: PostgresPool, name: Promise<string>, token: s
 
 /** Send a party's message in numbered fragments, one for a small message. */
 function notifyInFragments(
-    send: (payload: string) => void,
+    send: (payload: string, delivery: Delivery) => void,
     party: string,
+    id: string,
     message: unknown,
-    random: Random,
+    delivery: Delivery,
 ): void {
-    const id = Uuid.v4(random);
     const chunks = fragments(JSON.stringify(message), PAYLOAD_BYTES);
     for (const [index, chunk] of chunks.entries()) {
-        send(`${FRAGMENT}${party}:${id}:${index}:${chunks.length}:${chunk}`);
+        send(`${FRAGMENT}${party}:${id}:${index}:${chunks.length}:${chunk}`, delivery);
     }
 }
 
@@ -259,6 +266,10 @@ function listenToChannel(
     if (fail !== undefined) {
         failures.add(failing);
     }
+    const settle = (token: string) => {
+        expected.get(token)?.();
+        expected.delete(token);
+    };
     const deliver = (message: unknown) => {
         // deliver the message, then settle the wait for the commit's token
         receive(message);
@@ -267,8 +278,7 @@ function listenToChannel(
                 ? Reflect.get(message, "token")
                 : undefined;
         if (typeof token === "string") {
-            expected.get(token)?.();
-            expected.delete(token);
+            settle(token);
         }
     };
     const subscription = name.then(async (resolved) => {
@@ -276,7 +286,7 @@ function listenToChannel(
         const subscribed = await environment.scheduler.waitUntil(
             pool.listener.listen(
                 resolved,
-                reassembler(resolved, party, deliver, environment.clock),
+                reassembler(resolved, party, deliver, settle, environment.clock),
                 () => {
                     // settle every token wait on a reconnect, which may have lost notifications
                     deliverAll();
@@ -318,11 +328,12 @@ function listenToChannel(
     };
 }
 
-/** Deliver the database's messages and reassemble the other parties', skipping a party's echo. */
+/** Deliver the database's messages and reassemble the parties', settling a party's own echo. */
 function reassembler(
     name: string,
     party: string,
     receive: (message: unknown) => void,
+    settle: (id: string) => void,
     clock: Clock,
 ): (payload: string) => void {
     const pending = new Map<string, { chunks: string[]; received: number; at: number }>();
@@ -336,11 +347,8 @@ function reassembler(
             return;
         }
 
-        // skip this party's echo, and drop the messages whose fragments stopped arriving
+        // drop the messages whose fragments stopped arriving
         const { sender, id, position, total, chunk } = parseFragment(name, payload);
-        if (sender === party) {
-            return;
-        }
         const now = clock.now();
         for (const [key, entry] of pending) {
             if (now - entry.at > FRAGMENT_MILLISECONDS) {
@@ -358,9 +366,13 @@ function reassembler(
         entry.chunks[position] = chunk;
         entry.received += 1;
         if (entry.received === entry.chunks.length) {
+            // deliver another party's message, then settle the waits for it, this party's echo alone
             pending.delete(id);
-            const message: unknown = JSON.parse(entry.chunks.join(""));
-            receive(message);
+            if (sender !== party) {
+                const message: unknown = JSON.parse(entry.chunks.join(""));
+                receive(message);
+            }
+            settle(id);
         }
     };
 }
