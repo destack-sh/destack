@@ -377,21 +377,30 @@ test("replicate several scopes", async () => {
     controller.abort();
     await simulation.wait(following);
 
-    // store both scopes' notes, and find the one silent record past the lag as the replica of each scope with its row in the replica
+    // store both scopes' notes, and find the one silent replica past the lag for each scope with its row in the replica
     await simulation.jump(simulation.clock.now() + LAG);
+    const set = new ReplicaSet(local);
+    const silentOf = async (included: readonly string[]) =>
+        (await set.including(included)).find(
+            (each) =>
+                each.subscription?.publication === "notes" &&
+                !set.isLive(each.name, each.scope, LAG),
+        )?.scope;
     const silent = await Promise.all(
-        [...scopes, "drafts", "universe"].map((scope) =>
-            new ReplicaSet(local).stale("notes", [scope], LAG),
-        ),
+        [...scopes, "drafts", "universe"].map(async (scope) => await silentOf([scope])),
     );
-    const merged = nth(await new ReplicaSet(local).including("inbox"), 0);
-    new ReplicaSet(local).mark(merged, head);
-    const live = await new ReplicaSet(local).stale("notes", scopes, LAG);
+    const merged = nth(await set.including(["inbox"]), 0);
+    set.mark(merged, head);
+    const live = await silentOf(scopes);
     expect([
         (await local.select({ id: note.id }).from(note).orderBy(asc(note.id))).map((row) => row.id),
         silent,
         live,
-    ]).toEqual([["a", "b"], ["inbox", "archive", undefined, "universe"], undefined]);
+    ]).toEqual([
+        ["a", "b"],
+        [Scope.universe.id, Scope.universe.id, undefined, Scope.universe.id],
+        undefined,
+    ]);
 });
 
 test("promote replicated scope rows", async () => {
@@ -935,7 +944,8 @@ test("leave pushed replicas out of a scope's replicas", async () => {
     });
 
     // expect the pulled one alone, as only it moves with the inbox's log
-    expect(await new ReplicaSet(local).including("inbox")).toEqual([
+    const including = await new ReplicaSet(local).including(["inbox"]);
+    expect(including.map(({ name, scope }) => ({ name, scope }))).toEqual([
         { name: "pulled", scope: "inbox" },
     ]);
 });
@@ -959,7 +969,7 @@ test("arrive through the log's replicas", async () => {
 
     // arrive at the inbox's position with the other replica required, which follows another log
     const required = [{ name: "notes", scope: "elsewhere" }];
-    const including = await new ReplicaSet(local).including("inbox");
+    const including = await new ReplicaSet(local).including(["inbox"]);
     expect([
         await new ReplicaSet(local).isAt([...including, ...required], {
             log: LOG,
@@ -1000,7 +1010,7 @@ test("arrive after restore epochs", async () => {
     // wait on the other replica behind the restore, then arrive at the position once it follows
     const required = [{ name: "notes", scope: "elsewhere" }];
     const position = { log: LOG, epoch: restored, sequence: 5 };
-    const replicas = [...(await new ReplicaSet(local).including("inbox")), ...required];
+    const replicas = [...(await new ReplicaSet(local).including(["inbox"])), ...required];
     const behind = await new ReplicaSet(local).isAt(replicas, position);
     await follow(other, restored);
     expect([behind, await new ReplicaSet(local).isAt(replicas, position)]).toEqual([false, true]);

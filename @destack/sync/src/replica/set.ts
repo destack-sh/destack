@@ -413,10 +413,10 @@ export class ReplicaSet {
     /** Wait until the replicas including a scope reflect its home up to a position. */
     async wait(scope: string, position: LogPosition, signal: AbortSignal): Promise<void> {
         // read the replicas of the scope
-        let replicas = await this.including(scope);
+        let replicas = await this.including([scope]);
         await this.waitMarked(async () => {
             if (replicas.length === 0) {
-                replicas = await this.including(scope);
+                replicas = await this.including([scope]);
             }
 
             return this.isAt(replicas, position);
@@ -429,7 +429,7 @@ export class ReplicaSet {
         const { clock } = this.database.state.environment;
         for (const watermark of watermarks) {
             // wait for the scope's replicas
-            const replicas = await this.including(watermark.scope);
+            const replicas = await this.including([watermark.scope]);
             const bounded = AbortSignal.any([signal, clock.timeout(AFTER_TIMEOUT_MILLISECONDS)]);
             if (replicas.length > 0) {
                 await this.waitAt(replicas, watermark, bounded).catch((error: unknown) => {
@@ -510,11 +510,47 @@ export class ReplicaSet {
         );
     }
 
-    /** List the pulled replicas including a scope's rows, by name and the scope each replicates. */
-    async including(scope: string): Promise<{ readonly name: string; readonly scope: string }[]> {
-        const including = await this.#recordsIncluding([scope]);
+    /** List the pulled replicas including some scopes' rows, in the scopes' order, each once. */
+    async including(scopes: readonly string[]): Promise<ReplicaRecord[]> {
+        // read every replica with the scopes' rows it includes, a database having a few replicas
+        const { database } = this;
+        const keys = new Map(scopes.map((scope) => [Key.name(scopeTable, { scope }), scope]));
+        const rows = await ReplicaSet.#including.select(database, {
+            keys: JSON.stringify([...keys.keys()]),
+        });
 
-        return including.map(({ record }) => ({ name: record.name, scope: record.scope }));
+        // pair each pulled replica with the scopes it replicates and the scopes whose rows it includes,
+        //  as a pushed one moves only once its publisher pushes
+        const pulled = rows.filter((row) => row.replica_subscription?.direction !== "push");
+        const pairs: { readonly scope: string; readonly record: ReplicaRecord }[] = [];
+        for (const {
+            replica: registration,
+            replica_position: position,
+            replica_subscription: subscription,
+            replica_key: included,
+            living,
+        } of pulled) {
+            const record = ReplicaSet.#merge(
+                registration,
+                position,
+                subscription,
+                ReplicaSet.#readLiving(living),
+            );
+            const matched = [
+                ...ReplicaSet.#livingScopes(record).filter((scope) => scopes.includes(scope)),
+                ...(included === null ? [] : [found(keys, included.key)]),
+            ];
+            pairs.push(...matched.map((scope) => ({ scope, record })));
+        }
+
+        // list each replica once, in the order of the first scope it includes
+        const ordered = scopes.flatMap((scope) => pairs.filter((pair) => pair.scope === scope));
+
+        return [
+            ...new Map(
+                ordered.map(({ record }) => [`${record.name} ${record.scope}`, record]),
+            ).values(),
+        ];
     }
 
     /** Report whether a home position arrived at a position of its log, refusing older history. */
@@ -644,11 +680,16 @@ export class ReplicaSet {
         scopes: readonly string[],
         lag: number,
         signal: AbortSignal,
-    ): Promise<string | undefined> {
+    ): Promise<ReplicaRecord | undefined> {
         // check the scopes
-        let stale: string | undefined;
+        let stale: ReplicaRecord | undefined;
         const waiting = this.waitMarked(async () => {
-            stale = await this.stale(publication, scopes, lag);
+            const replicas = await this.including(scopes);
+            stale = replicas.find(
+                (each) =>
+                    each.subscription?.publication === publication &&
+                    !this.isLive(each.name, each.scope, lag),
+            );
 
             return stale === undefined;
         }, signal);
@@ -659,23 +700,6 @@ export class ReplicaSet {
         });
 
         return stale;
-    }
-
-    /** Find the first scope a replica includes that is not live or has not received a page. */
-    async stale(
-        publication: string,
-        scopes: readonly string[],
-        lag: number,
-    ): Promise<string | undefined> {
-        // take the replicas of the publication including each scope
-        const records = await this.#recordsIncluding(scopes);
-        const silent = records.filter(
-            ({ record }) =>
-                record.subscription?.publication === publication &&
-                !this.isLive(record.name, record.scope, lag),
-        );
-
-        return scopes.find((scope) => silent.some((each) => each.scope === scope));
     }
 
     /** Report whether a replica is live: a follow on any instance received a page within a lag. */
@@ -761,46 +785,6 @@ export class ReplicaSet {
                 ),
             ),
     );
-
-    /** Read the pulled replicas including some scopes, once per scope and replica. */
-    async #recordsIncluding(
-        scopes: readonly string[],
-    ): Promise<{ readonly scope: string; readonly record: ReplicaRecord }[]> {
-        // read every replica with the scopes' rows it includes, a database having a few replicas
-        const { database } = this;
-        const keys = new Map(scopes.map((scope) => [Key.name(scopeTable, { scope }), scope]));
-        const rows = await ReplicaSet.#including.select(database, {
-            keys: JSON.stringify([...keys.keys()]),
-        });
-
-        // pair each pulled replica with the scopes it replicates and the scopes whose rows it includes,
-        //  as a pushed one moves only once its publisher pushes
-        const pulled = rows.filter((row) => row.replica_subscription?.direction !== "push");
-        const pairs = new Map<string, { scope: string; record: ReplicaRecord }>();
-        for (const {
-            replica: registration,
-            replica_position: position,
-            replica_subscription: subscription,
-            replica_key: included,
-            living,
-        } of pulled) {
-            const record = ReplicaSet.#merge(
-                registration,
-                position,
-                subscription,
-                ReplicaSet.#readLiving(living),
-            );
-            const kept = [
-                ...ReplicaSet.#livingScopes(record).filter((scope) => scopes.includes(scope)),
-                ...(included === null ? [] : [found(keys, included.key)]),
-            ];
-            for (const scope of kept) {
-                pairs.set(`${scope} ${record.name} ${record.scope}`, { scope, record });
-            }
-        }
-
-        return [...pairs.values()];
-    }
 
     /** Select a replica's living scopes beside its row, as JSON text of table and scope pairs. */
     static #livingText(dialect: Dialect): SQL<string> {
