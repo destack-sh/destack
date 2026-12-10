@@ -217,6 +217,7 @@ test("store late registered kinds", async () => {
     const { store } = fixture;
     const before = store.has(line);
     await fixture.database.database.migrate(eventTables([line]), {
+        scope: "test",
         manager: "database-01996ab0-0000-7000-8000-0000000000e1",
         packages: [meters.id],
     });
