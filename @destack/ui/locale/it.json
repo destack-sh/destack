@@ -6051,6 +6051,11 @@
             "locations": ["src/value-field/color.tsx"],
             "translation": "Colore {$p0}"
         },
+        "354w5xt5wscvf": {
+            "source": "A five-digit code clicked on its active slot while typing, keeping the focus.",
+            "locations": ["src/otp-field/otp-field.browser.scenario.tsx"],
+            "translation": "Un codice di cinque cifre, cliccato sulla casella attiva durante la digitazione, mantiene il focus."
+        },
         "356ueqkap8ohk": {
             "source": "Removed",
             "context": "option",
