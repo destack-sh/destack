@@ -997,6 +997,51 @@ databaseTest("count cache hits, misses and skips of each resolution", async ({ f
     ]);
 });
 
+databaseTest("drop a cached access once the caller moves out of a scope", async ({ fixture }) => {
+    const { database, authorizer, bob, simulation } = fixture;
+    const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
+    const crew = { id: "crew", scope: "personal", member: bob.subject.id };
+    const write = async (before: Row | null, after: Row) =>
+        await database.commit(
+            async (transaction) => await transaction.write({ table: teamTable, before, after }),
+        );
+    const within = async (snapshot: Snapshot) =>
+        (await snapshot.read(teamTable).findMany({ where: { member: bob.subject.id } })).map(
+            (row) => ({ ...group.reference(row.scope, row.id), relation: CONTAINED }),
+        );
+    const resolve = async () =>
+        await scope.span("test.resolve", {}, async () => {
+            const access = await authorizer.resolve(database.snapshot(), "personal", bob, {
+                within,
+            });
+
+            return access.context.groups.map((each) => each.id);
+        });
+
+    // resolve inside the crew twice, then once the crew's member moved
+    await write(null, crew);
+    const inside = [await resolve(), await resolve()];
+    await write(crew, { ...crew, member: "nobody" });
+    const moved = await resolve();
+
+    // miss the first, hit it again with the crew, and miss once the crew's row moved
+    const counted = simulation.telemetry.spans
+        .filter((span) => span.name === "test.resolve")
+        .map((span) => [
+            span.attributes["destack.access.cache.hits"] ?? 0,
+            span.attributes["destack.access.cache.misses"] ?? "",
+        ]);
+    expect({ inside, moved, counted }).toEqual({
+        inside: [["crew"], ["crew"]],
+        moved: [],
+        counted: [
+            [0, "1 absent"],
+            [1, ""],
+            [0, "1 version destack__access__example_team"],
+        ],
+    });
+});
+
 test("resolve policies by prefix", async () => {
     // read the cell and entity policies by identifiers of theirs
     await using simulation = testSimulation();

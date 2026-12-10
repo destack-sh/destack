@@ -66,6 +66,8 @@ export interface ResolveOptions {
     readonly assumed?: number;
     /** The signal stopping the wait for live access replicas. */
     readonly signal?: AbortSignal;
+    /** Read the scopes the caller sits inside, as reads of the resolution it caches with. */
+    readonly within?: (snapshot: Snapshot) => Promise<readonly Subject[]>;
 }
 
 /** Decide policies over their objects' tables, in SQL or in memory from grants. */
@@ -367,7 +369,7 @@ export class Authorizer {
         options: ResolveOptions = {},
     ): Promise<Access> {
         // start the commit watch, which cached accesses need
-        const { links, assumed = 0, signal } = options;
+        const { links, assumed = 0, signal, within } = options;
         const { database } = snapshot;
         const { commits } = database.state;
         commits.listen();
@@ -377,8 +379,9 @@ export class Authorizer {
         if (snapshot.position !== undefined || !commits.isComplete) {
             const miss = snapshot.position === undefined ? "incomplete" : "position";
             SpanPath.count(counted, CACHE_MISSES, miss);
+            const inside = await Authorizer.#inside(snapshot, context, within);
 
-            return Access.resolve(snapshot, scope, context, this, options);
+            return Access.resolve(snapshot, scope, inside, this, options);
         }
 
         // bind a cached access, requiring the chain's access replicas live on the clock
@@ -391,7 +394,8 @@ export class Authorizer {
             const chain = cached.scopes.map((link) => link.id);
             await this.#requireLive(database, chain, context.subject, cached.replicas, signal);
 
-            return cached.at(context);
+            // keep the groups the resolution read the caller inside
+            return cached.at({ ...context, groups: cached.context.groups });
         }
         const miss = answer.miss === "version" ? `version ${answer.table}` : answer.miss;
         SpanPath.count(counted, CACHE_MISSES, miss);
@@ -400,13 +404,9 @@ export class Authorizer {
         const tables = new Set<string>();
         const reads = new ReadSet();
         const generation = commits.generation;
-        const access = await Access.resolve(
-            snapshot.tracking(tables).recording(reads),
-            scope,
-            context,
-            this,
-            options,
-        );
+        const recorded = snapshot.tracking(tables).recording(reads);
+        const inside = await Authorizer.#inside(recorded, context, within);
+        const access = await Access.resolve(recorded, scope, inside, this, options);
         snapshot.reads?.add(reads);
 
         // cache it once no commit came meanwhile, every table it read is versioned, and the snapshot
@@ -424,6 +424,20 @@ export class Authorizer {
         }
 
         return access;
+    }
+
+    /** Add the scopes a caller sits inside to its groups, read in a snapshot. */
+    static async #inside(
+        snapshot: Snapshot,
+        context: AccessContext,
+        within: ResolveOptions["within"],
+    ): Promise<AccessContext> {
+        // read the scopes, adding them to the caller's groups
+        if (within === undefined) {
+            return context;
+        }
+
+        return { ...context, groups: [...context.groups, ...(await within(snapshot))] };
     }
 
     /** Key a resolution by its inputs apart from time, each list of the caller written once. */
