@@ -1330,16 +1330,13 @@ test("run again only the keys of a released lock", async () => {
     });
     const first = new ControlLoop(database, [setOf(["a", "b"])]);
     const second = new ControlLoop(other, [setOf(["a", "b"])]);
-    const runs = [first, second].map((loop) => {
-        const tasks = new TaskGroup();
-        tasks.run((signal) => loop.run(signal));
-
-        return tasks;
-    });
-    onTestFinished(async () => {
-        await Promise.all(runs.map((tasks) => tasks.close()));
-    });
+    const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
+    tasks.run((signal) => first.run(signal));
     await first.idle();
+
+    // start the second instance once the first holds both locks
+    tasks.run((signal) => second.run(signal));
     await second.idle();
 
     // remove one controller from the first instance, releasing its lock alone
