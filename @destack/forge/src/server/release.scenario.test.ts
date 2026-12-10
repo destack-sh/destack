@@ -337,45 +337,6 @@ test("publish an image with its requirement", async () => {
     });
 });
 
-test("publish an image over a published image", async () => {
-    // publish answer in an image alone
-    const forge = await TestForge.open();
-    const answer = (await fixtureBuild("answer")).reader;
-    const greeting = (await fixtureBuild("greeting")).reader;
-    await using store = await TestBuildStore.create(forge.environment);
-    const answerRoot = await store.putIndexed(answer);
-    const answerImage = await store.putImage(BuildImage.of(answerRoot));
-    await forge.publishImages(store, [answerImage], { commit: TEST_COMMIT });
-
-    // make greeting's image over answer's, naming its package, then naming greeting's instead
-    const root = await store.putIndexed(greeting);
-    const over = (packageId: PackageId) =>
-        store.putImage(
-            BuildImage.of(root, { [root]: { "@example/answer": answerRoot }, [answerRoot]: {} }, [
-                { package: packageId, image: answerImage },
-            ]),
-        );
-    const answerId = BuildManifest.package(answer.manifest).id;
-    const greetingId = BuildManifest.package(greeting.manifest).id;
-    const misnamed = await over(greetingId);
-    const named = await over(answerId);
-
-    // refuse the image naming another package below, and publish the other
-    expect({
-        misnamed: await refusal(forge.publishImages(store, [misnamed], { commit: TEST_COMMIT })),
-        named: (await forge.publishImages(store, [named], { commit: TEST_COMMIT })).map(
-            (release) => release.image,
-        ),
-    }).toEqual({
-        misnamed: [
-            "BAD_REQUEST",
-            "BUILD_INVALID",
-            `image '${misnamed}' is invalid: its image below '${answerImage}' is not a stored image of package '${greetingId}'`,
-        ],
-        named: [named],
-    });
-});
-
 test("release requirements first", async () => {
     // host answer's package without releasing it
     const forge = await TestForge.open();

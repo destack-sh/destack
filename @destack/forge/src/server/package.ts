@@ -172,7 +172,7 @@ async function check(
 
     // refuse a locked package hosted here, the versions this publish releases counting as released
     const entries = await store.entriesOf(read);
-    await requirePublished(context, id, entries, publishing);
+    await requirePublished(context, id, entries, publishing, distribution);
 
     // answer the release of this version again when another image of the same build published it
     const [taken] = await context
@@ -183,23 +183,8 @@ async function check(
         taken.image !== image &&
         (await store.image(taken.image)).root === read.root;
 
-    // require each image below whole in the store, an image of its package, as pullers pull it from there
-    for (const below of read.below) {
-        const isStored = await store.contains(below.image);
-        const owner = isStored
-            ? BuildManifest.package(await store.get((await store.image(below.image)).root)).id
-            : undefined;
-        if (owner !== below.package) {
-            throw ForgeError.of(
-                "BUILD_INVALID",
-                `image '${image}' is invalid: its image below '${below.image}' is not a stored image of package '${below.package}'`,
-            );
-        }
-    }
-
-    // copy up the image and its own builds, leaving the builds of the images below to their releases
-    const belowImages = await Promise.all(read.below.map((each) => store.image(each.image)));
-    const builds = BuildImage.own(read, belowImages).map((build) => ({
+    // copy up the image and every build it lists
+    const builds = BuildImage.builds(read).map((build) => ({
         kind: "manifest" as const,
         digest: build,
     }));
@@ -254,10 +239,15 @@ async function requirePublished(
     root: PackageId,
     entries: Readonly<Record<string, DependencyRelease>>,
     publishing: ReadonlySet<string>,
+    distribution: Distribution,
 ): Promise<void> {
-    // read the hosted dependencies and their releases in two reads
+    // read the hosted dependencies the host does not ship at their version, and their releases in two reads
     const dependencies = Object.values(entries).flatMap((entry) =>
-        entry.kind === "destack" && entry.package.id !== root ? [entry.package] : [],
+        entry.kind === "destack" &&
+        entry.package.id !== root &&
+        distribution.release(entry.package.id)?.package.version !== entry.package.version
+            ? [entry.package]
+            : [],
     );
     const hosted = await context
         .read(packageObject)
