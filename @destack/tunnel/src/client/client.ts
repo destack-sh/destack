@@ -156,7 +156,9 @@ export class TunnelClient {
 
     /** Dial until closed, waiting a jittered delay after each ended tunnel. */
     async #run(signal: AbortSignal): Promise<void> {
-        const backoff = new Backoff(this.#retry, this.#options.environment.clock, (failures) =>
+        // back off by the machine, ending a wait once the network comes back
+        const { clock, network } = this.#options.environment;
+        const backoff = new Backoff(this.#retry, clock, network, (failures) =>
             RetryPolicy.draw(`${this.#options.machineId} ${failures}`),
         );
         while (!signal.aborted) {
