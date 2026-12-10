@@ -623,7 +623,7 @@ export class SpaceTransfer {
                         { signal: stop },
                     ),
                 following,
-                { synced: () => isSynced.resolve() },
+                { synced: () => isSynced.resolve(), network: store.environment.network },
             )
             .catch((error: unknown) => halted.abort(error));
         try {
