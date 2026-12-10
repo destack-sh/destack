@@ -12,7 +12,7 @@ import {
     PackageName,
     type graph,
 } from "@destack/package";
-import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
+import { type BuildReader, BuildHost, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { Resolver } from "@destack/package/resolver";
 import { BuildEngine } from "../build/engine.ts";
 import { BuildMode } from "@destack/package/build";
@@ -1042,6 +1042,19 @@ export class WorkspacePackage {
         return await this.#image(this.root, root, members, shared);
     }
 
+    /** Make the host of the builtin members, as a layer hosts the builtins it ships. */
+    async host(shared: WorkspaceMemberOptions = {}): Promise<BuildHost> {
+        // image each builtin member with the builds it runs with
+        const imaged = [...(await this.images(shared)).values()];
+        const roles = await Promise.all(
+            imaged.map(async ({ build }) => (await this.workspace.manifest(build.manifest)).role),
+        );
+        const builtins = imaged.filter((_, index) => roles[index] === "builtin");
+        const images = await Promise.all(builtins.map(({ image }) => this.#store.image(image)));
+
+        return await BuildHost.of(images, (digest) => this.workspace.manifest(digest));
+    }
+
     /** Build an image of every member by name. */
     async images(
         shared: WorkspaceMemberOptions,
@@ -1152,15 +1165,15 @@ export class WorkspacePackage {
         }
         const released = await this.#releaseLinks();
 
-        // leave an app's builtins to the host that installs it, which links its layer's
+        // leave the builtins to the host that runs the image, unless the image is a builtin's own
         const role = async (digest: Digest) => (await this.workspace.manifest(digest)).role;
-        const isApp = (await role(root)) === "app";
+        const isBuiltin = (await role(root)) === "builtin";
         const named = await Promise.all(
             [...destack].map(async ([name, digest]) =>
                 (await role(digest)) === "builtin" ? [name] : [],
             ),
         );
-        const builtins = new Set(isApp ? named.flat() : []);
+        const builtins = new Set(isBuiltin ? [] : named.flat());
 
         // link each build from the root to its requirements' builds, npm packages in the root's mode
         const index = {

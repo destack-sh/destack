@@ -768,8 +768,8 @@ export class LocalBuildStore
     tree(image: BuildImage, runtime: Runtime): Promise<BuildTree> {
         return this.scope.span("destack.build.tree", {}, async () => {
             // link the builtins the image leaves to its host, from the layer the store ships
-            const layer = this.layer ?? BuildLayer.empty();
-            const hosted = await layer.host(image, (digest) => this.get(digest));
+            const host = await (this.layer ?? BuildLayer.empty()).host();
+            const hosted = await host.link(image, (digest) => this.get(digest));
 
             return await this.#tree(hosted, runtime);
         });
