@@ -1,4 +1,4 @@
-import { OtlpExport, OtlpExporter } from "@destack/telemetry/otlp";
+import { OtlpExporter } from "@destack/telemetry/otlp";
 import { TelemetryScope } from "@destack/telemetry";
 import {
     type SimulatedTelemetry,
@@ -8,7 +8,8 @@ import {
     SimulationOptions,
 } from "@destack/environment/simulation";
 import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
-import { afterAll, afterEach, inject, onTestFinished, TestRunner } from "vitest";
+import { afterAll, afterEach, onTestFinished, TestRunner } from "vitest";
+import { inject } from "../project/inject.ts";
 import { type JsonValue, present } from "@destack/schema";
 import { TEST_TIERS } from "../config/tier.ts";
 import { Trace } from "../config/trace.ts";
@@ -136,12 +137,7 @@ export function testSimulation(options: TestSimulationOptions = {}): Simulation 
             if (traced === undefined) {
                 const { files, process } = testHost();
                 const written = new Trace(process.workingDirectory, current.name);
-                simulation.logUnfinished();
-                traced = written.write(
-                    current.meta.worlds?.length ?? 0,
-                    otlp(simulation.telemetry),
-                    files,
-                );
+                traced = written.world(current.meta.worlds?.length ?? 0, simulation, files);
             }
 
             return traced;
@@ -223,7 +219,7 @@ export async function summarize(
               description: await telemetry.describe(),
               file: await new Trace(process.workingDirectory, current.name).write(
                   index,
-                  otlp(telemetry),
+                  telemetry,
                   files,
               ),
           }
@@ -240,9 +236,4 @@ export async function summarize(
         trace,
     };
     meta.worlds = [...(meta.worlds ?? []), summary];
-}
-
-/** Export a world's spans on the host's clock, which orders them, then its logs. */
-export function otlp(telemetry: SimulatedTelemetry): OtlpExport[] {
-    return [OtlpExport.traces(telemetry.hostSpans), OtlpExport.logs(telemetry.logs)];
 }

@@ -1,6 +1,7 @@
 import { dirname, join } from "node:path";
 import type { FileSystem } from "@destack/environment";
-import type { OtlpExport } from "@destack/telemetry/otlp";
+import type { SimulatedTelemetry, Simulation } from "@destack/environment/simulation";
+import { OtlpExport } from "@destack/telemetry/otlp";
 import type { JsonValue } from "@destack/schema";
 
 /** The directory below a package its tests' traces are written to. */
@@ -29,11 +30,35 @@ export class Trace {
         return join(this.directory, TRACE_DIRECTORY, `${test}-${String(index)}.${kind}`);
     }
 
-    /** Write a world's exports as OTLP/JSON lines, answering the file. */
-    async write(index: number, exports: readonly OtlpExport[], files: FileSystem): Promise<string> {
+    /** Write a world's host spans and logs as OTLP/JSON lines, answering the file. */
+    async write(index: number, telemetry: SimulatedTelemetry, files: FileSystem): Promise<string> {
+        const exports = [OtlpExport.traces(telemetry.hostSpans), OtlpExport.logs(telemetry.logs)];
         const text = exports.map((each) => `${JSON.stringify(each.body)}\n`).join("");
 
         return await this.#write(this.path(index, "otlp.jsonl"), text, files);
+    }
+
+    /** Write a running world's trace, its unfinished work logged first, answering the file. */
+    async world(index: number, simulation: Simulation, files: FileSystem): Promise<string> {
+        simulation.logUnfinished();
+
+        return await this.write(index, simulation.telemetry, files);
+    }
+
+    /** Build in a world, failing with where the world's trace is once the build fails. */
+    async build<Value>(
+        simulation: Simulation,
+        build: () => Promise<Value>,
+        files: FileSystem,
+    ): Promise<Value> {
+        try {
+            return await build();
+        }
+        // write the failed world's trace
+        catch (error) {
+            const file = await this.world(0, simulation, files);
+            throw new Error(`building '${this.test}' failed, trace: '${file}'`, { cause: error });
+        }
     }
 
     /** Write a store's objects whole as JSON, answering the file. */

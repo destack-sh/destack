@@ -29,7 +29,7 @@ import {
     type TestContext,
 } from "vitest";
 import { testHost } from "../host/index.ts";
-import { otlp, SEED, TEST_START, testSimulationOptions } from "../world/world.ts";
+import { SEED, TEST_START, testSimulation, testSimulationOptions } from "../world/world.ts";
 import { Trace } from "../config/trace.ts";
 import { OBSERVE_VARIABLE, PROFILE_VARIABLE } from "../config/variable.ts";
 import { testImageStore } from "./image.ts";
@@ -274,6 +274,18 @@ export const Driver = {
         );
 
         return ended;
+    },
+
+    /** Read the image a scenario ends in, built once per run under the store's lock. */
+    async image(scenario: Scenario, type: DriverType): Promise<SimulationImage> {
+        return await imageOf(scenario, type, startOf(scenario));
+    },
+
+    /** Open the world a scenario ends in, from its image, as a test's world. */
+    async world(scenario: Scenario, type: DriverType): Promise<Simulation> {
+        const image = await Driver.image(scenario, type);
+
+        return testSimulation({ image, isBridged: type.isBridged });
     },
 
     /** Start a driver of a type on a scenario, in a world restored at its start. */
@@ -555,25 +567,12 @@ async function build(
     start: number,
     directory: string,
 ): Promise<SimulationImage> {
-    // play it in a world at its start
-    const simulation = await worldOf(scenario, type, start);
-    try {
-        return await play(scenario, type, simulation, directory);
-    }
-    // write the failed world's trace
-    catch (error) {
-        const { files, process } = testHost();
-        const trace = await new Trace(process.workingDirectory, `image ${scenario.name}`).write(
-            0,
-            otlp(simulation.telemetry),
-            files,
-        );
-        throw new Error(`building the image of '${scenario.name}' failed, trace: '${trace}'`, {
-            cause: error,
-        });
-    } finally {
-        await simulation[Symbol.asyncDispose]();
-    }
+    // play it in a world at its start, traced once the play fails
+    await using simulation = await worldOf(scenario, type, start);
+    const { files, process } = testHost();
+    const trace = new Trace(process.workingDirectory, `image ${scenario.name}`);
+
+    return await trace.build(simulation, () => play(scenario, type, simulation, directory), files);
 }
 
 /** Play a scenario and image its settled world. */
