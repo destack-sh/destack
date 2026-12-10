@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { inject } from "../project/inject.ts";
 import type { TestProject } from "vitest/node";
 import { testHost } from "../host/index.ts";
+import { TelemetryScope } from "@destack/telemetry";
 
 /** The prefix of a test process's own images directory, removed by a later process once it ends. */
 const PROCESS_IMAGES = "destack-images-";
@@ -140,14 +141,6 @@ export function testImages(
         const record = { directory: cache.entry(key), openedAt: testHost().clock.now() };
         project.provide("images", record);
 
-        // read the run's provided values in this setup process too, as its image builds do
-        inject.setup(project);
-
-        // open the same store in the setup process, as its fixture worlds build there
-        STORE.current = Promise.resolve(
-            SimulationImage.store({ ...record, files: testHost().files }),
-        );
-
         return () => using.close();
     };
 }
@@ -166,19 +159,31 @@ export function testImageStore(): Promise<SimulationImageStore> {
 async function openImageStore(): Promise<SimulationImageStore> {
     // take the run's directory, else make this process's own, removing those of ended processes
     const provided = inject("images");
-    if (provided !== undefined) {
-        return SimulationImage.store({ ...ImageRecord.parse(provided), files: testHost().files });
-    }
+    const record = provided === undefined ? await processImages() : ImageRecord.parse(provided);
+    const store = SimulationImage.store({ ...record, files: testHost().files });
+
+    // record each build in a span of its own, apart from the test that restores it first
+    const scope = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
+
+    return {
+        directory: store.directory,
+        image: (key, build) =>
+            store.image(key, (directory) =>
+                scope.span("destack.test.image.build", { "destack.image.key": key }, () =>
+                    build(directory),
+                ),
+            ),
+    };
+}
+
+/** Make this process's own images directory, removing those of ended processes. */
+async function processImages(): Promise<schema.Infer<typeof ImageRecord>> {
     BunFileSystem.prune(PROCESS_IMAGES);
     const directory = await testHost().files.makeTemporaryDirectory(
         BunFileSystem.owned(PROCESS_IMAGES),
     );
 
-    return SimulationImage.store({
-        directory,
-        files: testHost().files,
-        openedAt: testHost().clock.now(),
-    });
+    return { directory, openedAt: testHost().clock.now() };
 }
 
 /** Find the checkout's root above a path, the directory with the workspace's lockfile. */
