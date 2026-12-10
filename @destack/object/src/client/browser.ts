@@ -178,6 +178,11 @@ export class ChannelReplica<
         return this.#submit(() => this.#remote.mutation(this.$scope, run));
     }
 
+    /** Open the device's sockets anew at their next calls, as the person's session is now. */
+    $reconnect(): Promise<void> {
+        return this.#remote.reconnect();
+    }
+
     /** Submit a write, once more after a consent when the tab asks for consents. */
     #submit<Value>(submit: () => Submission<Value>): Submission<Value> {
         return this.#consent === undefined ? submit() : Submission.retry(submit, this.#consent);

@@ -1709,6 +1709,7 @@ export class ObjectStore {
                         await remote.broadcast(scope, object, event);
                     }
                 }),
+            reconnect: async () => {},
             describe: () => traced(["describe"], () => this.describe()),
             declarations: (build, kind) =>
                 traced(["declarations"], () => this.declarations(build, kind)),

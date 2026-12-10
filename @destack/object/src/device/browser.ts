@@ -84,6 +84,7 @@ export class BrowserDevice<
             client,
             {
                 ...client.$store.asRemote(Caller.of(options.caller)),
+                reconnect: () => remote.reconnect(),
                 describe: (signal) => remote.describe(signal),
                 declarations: (build, kind, signal) => remote.declarations(build, kind, signal),
                 types: (types, signal) => remote.types(types, signal),

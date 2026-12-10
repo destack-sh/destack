@@ -1298,6 +1298,12 @@ export class Space {
                     object,
                     event,
                 ),
+            // open the machine's and the signers' sockets anew
+            reconnect: async () => {
+                for (const connection of [machine, ...signers.values()]) {
+                    await connection.reconnect();
+                }
+            },
             // describe the account store as the machine
             describe: (signal) => machine.describe(signal),
             declarations: (digest, kind, signal) => machine.declarations(digest, kind, signal),

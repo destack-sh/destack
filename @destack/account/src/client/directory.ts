@@ -275,6 +275,8 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
                 (await connect(await located())).call(at, call, signer),
             broadcast: async (at, object, event, signer) =>
                 (await connect(await located())).broadcast(at, object, event, signer),
+            // open the sockets to where the space is placed now anew
+            reconnect: async () => (await connect(await located())).reconnect(),
             // describe the store where the space is placed now
             describe: async (signal) => (await connect(await located())).describe(signal),
             declarations: async (build, kind, signal) =>
