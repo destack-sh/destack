@@ -110,7 +110,7 @@ const INSTALL_MILLISECONDS = 45_000;
 /** What a test computer's resources live as long as: the test, or a fixture world's build. */
 type Defer = (cleanup: () => Promise<void> | void) => void;
 
-/** The longest a home image build takes: about 6x the 15.9 s it takes locally, for slower CI runners. */
+/** The longest a home image build takes, about 6x its local 15.9 s for slower CI runners. */
 const BUILD_MILLISECONDS = 100_000;
 
 /** The name of the universe's image in the run. */
