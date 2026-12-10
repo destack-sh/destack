@@ -28,17 +28,21 @@ export function serveDevice(
     return BrowserDevice.start(
         scope,
         async (started) => {
-            // export the device's telemetry and uncaught failures to the package's origin, as its pages do
+            // store the device's telemetry and uncaught failures in its database once open,
+            //  delivered to the package's origin as the network allows
             const request = DeviceRequest.parse(started);
             const authorize = async (call: Request) =>
                 PageAuthorization.authorize(call, request.session);
-            const exporter = OtlpExporter.http(
-                {
-                    endpoint: `${request.root}${OriginPath.telemetry}`,
-                    isKeepalive: false,
-                    fetch: async (fetched) => environment.network.fetch(await authorize(fetched)),
-                    environment,
-                },
+            const target = {
+                endpoint: `${request.root}${OriginPath.telemetry}`,
+                isKeepalive: false,
+                fetch: async (fetched: Request) =>
+                    environment.network.fetch(await authorize(fetched)),
+                environment,
+            };
+            const replica = Promise.withResolvers<DeviceReplica>();
+            const exporter = new OtlpExporter(
+                async (signal, body) => (await replica.promise).$export(signal, body),
                 reportToDevtools,
             );
             const telemetry = await startWorkerTelemetry(
@@ -60,7 +64,7 @@ export function serveDevice(
             );
 
             // open the device in a span, each of its steps in its own
-            return await instruments.span("destack.device.open", {}, async () => {
+            const opening = instruments.span("destack.device.open", {}, async () => {
                 // open the device's database file with the tables of the object types it stores
                 const { name } = request;
                 const stored = DeviceRole.objects(objects, DeviceRole.played(request.device));
@@ -91,8 +95,8 @@ export function serveDevice(
                 });
                 const publisher = (followed: string) => connection.at(followed);
 
-                // serve the person's device in the person's scope
-                return await instruments.span("destack.device.client", {}, () =>
+                // serve the person's device in the person's scope, storing the telemetry in it
+                const device = await instruments.span("destack.device.client", {}, () =>
                     BrowserDevice.open({
                         database,
                         channel: broadcastChannel(`destack:${name}`, traced),
@@ -102,10 +106,20 @@ export function serveDevice(
                         ...(request.device === undefined ? {} : { device: request.device }),
                         remote: connection,
                         publisher,
+                        deliver: (signal, body, abort) =>
+                            OtlpExporter.post(target, signal, body, abort),
                         environment: traced,
                     }),
                 );
+                replica.resolve(device.client);
+
+                return device;
             });
+
+            // fail the stored telemetry's wait once the device cannot open
+            opening.catch((error: unknown) => replica.reject(error));
+
+            return await opening;
         },
         message,
     );
