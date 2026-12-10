@@ -49,6 +49,9 @@ import {
 } from "@destack/schema";
 import { InstallationError } from "@destack/installation/error";
 
+/** The declarations documents an installation applied last, by declaring package. */
+export type Applied = NonNullable<Installation["applied"]>;
+
 /** A resource kind bindings target, whose providers provision its objects. */
 export interface ResourceBindingKind extends BindingKind<ResourceType<typeof space>> {
     /** The resource kind the objects are. */
@@ -209,10 +212,10 @@ export class Binder {
     async bind(
         context: MethodCall,
         target: Installation,
-        applied: Installation["applied"],
+        applied: Applied,
         requirements: readonly ResourceRequirement[],
         running: readonly ResourceRequirement[],
-    ): Promise<{ readonly bindings: Binding[]; readonly applied: Installation["applied"] }> {
+    ): Promise<{ readonly bindings: Binding[]; readonly applied: Applied }> {
         // bind each requirement the installation selects a target for, at the target's version unless pinned
         const bound: Binding[] = [];
         const set = (requirement: ResourceRequirement, selection: BindingSelection) => {
@@ -395,14 +398,14 @@ export class Binder {
     async declare(
         context: MethodCall,
         target: Installation,
-        applied: Installation["applied"],
+        applied: Applied,
         declared: {
             readonly requirements: readonly ResourceRequirement[];
             readonly running: readonly ResourceRequirement[];
         },
         bindings: readonly Binding[],
     ): Promise<{
-        readonly applied: Installation["applied"];
+        readonly applied: Applied;
         readonly waiting: PlanWait | undefined;
     }> {
         // keep what a live deployment still runs beside the build's own requirements
@@ -440,10 +443,10 @@ export class Binder {
     async retire(
         context: MethodCall,
         target: Installation,
-        applied: Installation["applied"],
+        applied: Applied,
         kept: readonly ResourceRequirement[],
         bindings: readonly Binding[],
-    ): Promise<Installation["applied"]> {
+    ): Promise<Applied> {
         // keep declaring the requirements of other packages' kinds, which their consumers stop using first
         const others = kept.filter(
             (requirement) =>
@@ -469,8 +472,33 @@ export class Binder {
         return Kind.key(requirement.kindPackageId, requirement.kind);
     }
 
+    /** Read the documents an installation applied: recorded, else derived from its records. */
+    async applied(context: MethodCall, target: Installation): Promise<Applied> {
+        // read the recorded documents
+        if (target.applied !== null) {
+            return target.applied;
+        }
+
+        // derive each managed record's name under its declaring package, its last declaration unknown
+        const derived: Record<PackageId, Record<string, Record<string, JsonObject>>> = {};
+        for (const type of this.targets()) {
+            const object = Binder.#declarable(type);
+            const rows = await context.read(object.table).findMany({
+                where: { scope: target.scope, managerInstallationId: target.id },
+            });
+            for (const row of rows) {
+                const packageId = PackageId.parse(row.managerPackageId);
+                const document = (derived[packageId] ??= {});
+                const names = (document[object.collection] ??= {});
+                names[String(row.managerName)] = {};
+            }
+        }
+
+        return derived;
+    }
+
     /** Report whether a removed installation still applies records its own code finalizes. */
-    isFinalizing(target: Installation, applied: Installation["applied"]): boolean {
+    isFinalizing(target: Installation, applied: Applied): boolean {
         const own = this.targets()
             .filter((object) => object.package.id === target.packageId)
             .map((object) => Binder.#declarable(object).collection);
@@ -481,11 +509,7 @@ export class Binder {
     }
 
     /** Let go of the retired records a removed installation still applies, which types keep. */
-    async disown(
-        context: MethodCall,
-        target: Installation,
-        applied: Installation["applied"],
-    ): Promise<Installation["applied"]> {
+    async disown(context: MethodCall, target: Installation, applied: Applied): Promise<Applied> {
         // release each applied record by its declared name, one document per declaring package
         let disowned = applied;
         for (const [packageId, document] of Binder.#documents(applied)) {
@@ -503,11 +527,11 @@ export class Binder {
     async #declare(
         context: MethodCall,
         target: Installation,
-        applied: Installation["applied"],
+        applied: Applied,
         requirements: readonly ResourceRequirement[],
         bindings: readonly Binding[],
     ): Promise<{
-        readonly applied: Installation["applied"];
+        readonly applied: Applied;
         readonly waiting: PlanWait | undefined;
     }> {
         // apply a document for each package declaring a requirement or applied last
@@ -611,7 +635,7 @@ export class Binder {
     }
 
     /** List an installation's applied documents by declaring package. */
-    static #documents(applied: Installation["applied"]): [PackageId, JsonObject][] {
+    static #documents(applied: Applied): [PackageId, JsonObject][] {
         return Object.entries(applied).map(([packageId, document]) => [
             PackageId.parse(packageId),
             document,
@@ -619,11 +643,7 @@ export class Binder {
     }
 
     /** Record a package's applied document, dropping one that applies and defers nothing. */
-    static #record(
-        applied: Installation["applied"],
-        packageId: PackageId,
-        planned: StackPlan,
-    ): Installation["applied"] {
+    static #record(applied: Applied, packageId: PackageId, planned: StackPlan): Applied {
         const { [packageId]: _replaced, ...others } = applied;
         const isDone =
             Object.keys(planned.applied).length === 0 && planned.plan.deferred === undefined;

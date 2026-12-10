@@ -1102,6 +1102,72 @@ test("adopt an uninstalled app's retained bucket on reinstall", async () => {
     });
 });
 
+test("plan an unrecorded installation like a recorded one", async () => {
+    // deploy notes with the bucket it owns for its files
+    const { fixture } = await openSpace(TestRuntime);
+    const { database } = fixture;
+    const build = await notesBuild([main, bucketOf("files")], fixture.environment.crypto);
+    const notes = await installNotes(fixture, ids.notes, build);
+    await fixture.simulation.idle();
+    const owned = nth(await database.select().from(object.bucket.table), 0);
+    const declaredOf = (name: string) => ({
+        name: `notes.${name}`,
+        definitionPackageId: ids.package,
+        definitionVersion: owned.definitionVersion,
+        definitionName: name,
+        spec: {},
+    });
+
+    // drop its recorded documents, as an installation applied before the record existed
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(object.installation.table)
+                .set({ applied: null })
+                .where(eq(object.installation.table.id, notes.id)),
+    );
+
+    // move it to a build adding a bucket for images, declaring against the derived documents
+    await recordBuild(
+        fixture,
+        await notesBuild([main, bucketOf("files"), bucketOf("images")], fixture.environment.crypto),
+    );
+    const buckets = await database.select().from(object.bucket.table);
+    const kept = present(
+        buckets.find((each) => each.id === owned.id),
+        "the files bucket",
+    );
+    const applied = (await readInstalled(database, notes.id)).applied;
+
+    // uninstall it, retiring both buckets
+    await installations(fixture).delete({ scope: ids.space, id: notes.id });
+    await fixture.simulation.idle();
+    const released = await database.select().from(object.bucket.table);
+
+    // leave the files bucket as it was, record both declarations, and release both on uninstall
+    expect({
+        kept: [kept.updatedAt, kept.managerInstallationId],
+        applied,
+        released: released.map((each) => [each.deletedAt !== null, each.managerInstallationId]),
+    }).toEqual({
+        kept: [owned.updatedAt, notes.id],
+        applied: {
+            [ids.package]: {
+                buckets: { files: declaredOf("files"), images: declaredOf("images") },
+            },
+        },
+        released: [
+            [true, null],
+            [true, null],
+        ],
+    });
+});
+
+/** Declare a bucket by name with an empty spec. */
+function bucketOf(name: string): Declaration {
+    return { resource: BucketKind, name, description: { name, spec: {} } };
+}
+
 test("refuse a build without outputs", async () => {
     // install notes with its workload only in a bun output
     const { fixture } = await openSpace(TestRuntime, { runtimes: ["workerd"] });

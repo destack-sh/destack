@@ -48,7 +48,7 @@ import { Entitlement } from "@destack/finance/object";
 import { Scope } from "@destack/sync";
 import { database } from "@destack/installation/object";
 import type { Space } from "../space/space.ts";
-import type { Binder } from "../resource/binding.ts";
+import type { Applied, Binder } from "../resource/binding.ts";
 import {
     HOST_SANDBOX,
     Sandbox,
@@ -755,14 +755,15 @@ export class InstallationController {
                 !unprovided.includes(requirement.kind) &&
                 (!isRefused || selected[requirement.package.id]?.[requirement.name] !== undefined),
         );
+        const recorded = await this.#recorded(call);
         const { bindings, applied } = await this.#options.binder.bind(
             call,
             target,
-            target.applied,
+            recorded,
             requirements,
             await this.#running(call),
         );
-        await this.#observeDocuments(call, target.applied, applied);
+        await this.#observeDocuments(call, recorded, applied);
 
         // retain the revision once per digest
         const [revision] = await call.mutate(call.self, [
@@ -782,9 +783,9 @@ export class InstallationController {
     async #redeclare(
         call: InstallationCall,
         revision: InstallationRevision,
-        applied: Installation["applied"],
+        applied: Applied,
     ): Promise<{
-        readonly applied: Installation["applied"];
+        readonly applied: Applied;
         readonly waiting: PlanWait | undefined;
     }> {
         // declare them, and observe the documents the declarations left
@@ -803,11 +804,21 @@ export class InstallationController {
         return declared;
     }
 
+    /** Read the documents the installation applied, recording them once its binder derived them. */
+    async #recorded(call: InstallationCall): Promise<Applied> {
+        // read or derive them, writing derived ones once
+        const target = this.#target;
+        const applied = await this.#options.binder.applied(call, target);
+        await this.#observeDocuments(call, target.applied, applied);
+
+        return applied;
+    }
+
     /** Observe the documents a binder call left the installation applying, unless unchanged. */
     async #observeDocuments(
         call: InstallationCall,
         last: Installation["applied"],
-        applied: Installation["applied"],
+        applied: Applied,
     ): Promise<void> {
         await call.observe(
             installation,
@@ -850,7 +861,8 @@ export class InstallationController {
 
         // retire a deleted application's declarations, keeping it running until its own code finalized its records
         const isDeleted = target.deletedAt !== null;
-        let applied = target.applied;
+        const recorded = await this.#recorded(call);
+        let applied = recorded;
         if (isDeleted && revision !== undefined) {
             const requirements = revision.requirements;
             applied = await this.#options.binder.retire(
@@ -860,7 +872,7 @@ export class InstallationController {
                 [...requirements, ...(await this.#running(call))],
                 revision.bindings,
             );
-            await this.#observeDocuments(call, target.applied, applied);
+            await this.#observeDocuments(call, recorded, applied);
             if (this.#options.binder.isFinalizing(target, applied)) {
                 await this.#relate(call);
                 await call.observe(
@@ -906,7 +918,7 @@ export class InstallationController {
     }
 
     /** Release a drained application's resources, delete its deployments and drop its grants. */
-    async #finalize(call: InstallationCall, applied: Installation["applied"]): Promise<void> {
+    async #finalize(call: InstallationCall, applied: Applied): Promise<void> {
         // retire every record it declares, and let go of the ones their types keep, such as retained resources
         const target = this.#target;
         const undeclared = await this.#options.binder.retire(call, target, applied, [], []);
@@ -1031,7 +1043,7 @@ export class InstallationController {
                 return;
             }
             await InstallationAccess.upsert(call, target, description);
-            await this.#redeclare(call, revision, target.applied);
+            await this.#redeclare(call, revision, await this.#recorded(call));
             await this.#observeApplied(call, inputs, await InstallationPresentation.of(build));
 
             return;
@@ -1091,8 +1103,8 @@ export class InstallationController {
         }
 
         // declare its own records again, as their parents may be provisioned since its revision
-        const redeclared = await this.#span("declare", () =>
-            this.#redeclare(call, revision, target.applied),
+        const redeclared = await this.#span("declare", async () =>
+            this.#redeclare(call, revision, await this.#recorded(call)),
         );
         const deferred = redeclared.waiting;
 
