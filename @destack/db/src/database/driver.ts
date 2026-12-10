@@ -5,6 +5,7 @@ import type { Dialect } from "../dialect/dialect.ts";
 import type { DriverStatement } from "../sql/index.ts";
 import type { Session } from "./session.ts";
 import { SpanPath } from "@destack/environment";
+import { Failure } from "@destack/error";
 import { type Context, createContextKey } from "@destack/telemetry";
 import { LOG_TABLES } from "../log/schema.ts";
 
@@ -412,15 +413,17 @@ async function failing<Value>(
     try {
         return await pending;
     } catch (error) {
-        // rethrow a classified failure, else report it with the statement
+        // rethrow a classified failure, else report it with the driver's reason and the statement
         const classified = classifyError(error, state.declared);
         if (DatabaseError.is(classified)) {
             throw classified;
         }
 
-        throw DatabaseError.of("QUERY_BROKEN", `query failed: '${statement.text}'`, {
-            cause: error,
-        });
+        throw DatabaseError.of(
+            "QUERY_BROKEN",
+            `query failed with '${Failure.message(error)}': '${statement.text}'`,
+            { cause: error },
+        );
     }
 }
 
