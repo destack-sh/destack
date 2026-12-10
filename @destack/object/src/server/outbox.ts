@@ -320,8 +320,11 @@ export class Outbox {
         const { database, clock } = this.#store;
         const origin = (await database.log.position()).log;
         let seed = "";
-        const backoff = new Backoff(this.#retry, clock, (failures) =>
-            RetryPolicy.draw(`${seed} ${failures}`),
+        const backoff = new Backoff(
+            this.#retry,
+            clock,
+            this.#store.environment.network,
+            (failures) => RetryPolicy.draw(`${seed} ${failures}`),
         );
         while (!signal.aborted) {
             // wait for pending mutations
