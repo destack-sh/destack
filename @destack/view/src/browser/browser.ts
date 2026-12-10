@@ -19,7 +19,7 @@ import {
     Subscription,
 } from "@destack/object/client";
 import { reportToDevtools, startTelemetry } from "@destack/telemetry/browser";
-import { OtlpExporter } from "@destack/telemetry/otlp";
+import { OtlpExporter, type OtlpSend } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import {
     BUILD_PARAMETER,
@@ -307,15 +307,12 @@ export async function mount(
     const context = ViewContext.parse(JSON.parse(element.textContent));
     const release = view.package.version;
 
-    // export the page's telemetry and uncaught failures to its origin, which stamps the build it serves
+    // export the page's telemetry and uncaught failures once its tabs open: through the person's device,
+    //  which stores them until its origin takes them, else straight to the origin for a page without tabs
     const { network, navigation } = environment;
-    const exporter = OtlpExporter.http(
-        {
-            endpoint: `${context.base}${OriginPath.telemetry}`,
-            isKeepalive: true,
-            fetch: (request) => network.fetch(request),
-            environment,
-        },
+    const sending = Promise.withResolvers<OtlpSend>();
+    const exporter = new OtlpExporter(
+        async (signal, body, abort) => (await sending.promise)(signal, body, abort),
         reportToDevtools,
     );
     const telemetry = await startTelemetry(
@@ -364,6 +361,26 @@ export async function mount(
                 rendered,
             );
             const device = await devicing;
+
+            // send through a tab once they open, else to the origin, failing the exports once they cannot open
+            const target = {
+                endpoint: `${context.base}${OriginPath.telemetry}`,
+                isKeepalive: true,
+                fetch: (request: Request) => network.fetch(request),
+                environment,
+            };
+            opened.tabs.then(
+                ({ tabs }) => {
+                    const tab = tabs.values().next().value;
+                    sending.resolve(
+                        tab === undefined
+                            ? (signal, body, abort) =>
+                                  OtlpExporter.post(target, signal, body, abort)
+                            : async (signal, body) => await tab.$export(signal, body),
+                    );
+                },
+                (error: unknown) => sending.reject(error),
+            );
 
             // present the page as this browser last showed it, else its defaults, under the package's theme
             const theme = themeOf(declared.theme);
@@ -822,8 +839,18 @@ async function openTabs(
         ),
     );
 
-    // open a scope's tab over the device, usable at once as its sends wait for the device, ready once its access replica holds the scope's chain
+    // ask the browser to keep the device's database under storage pressure, as it holds unsynced changes
     const instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+    environment.storage
+        .persist()
+        .then((isPersisted) =>
+            instruments.log.info("destack.device.persisted", {
+                "destack.storage.persisted": isPersisted,
+            }),
+        )
+        .catch((error: unknown) => globalThis.reportError(error));
+
+    // open a scope's tab over the device, usable at once as its sends wait for the device, ready once its access replica holds the scope's chain
     const traced = (tab: ChannelReplica) => {
         const ready = instruments.span(
             "destack.tab.ready",
