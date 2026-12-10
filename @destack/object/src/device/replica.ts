@@ -587,9 +587,12 @@ class Replica<
                 ),
             );
             await Replica.migrate(this.$database, served);
-            const follows = base.#types.filter((object) => base.#isFollowed(object));
+
+            // serve them with the text types beside types with text, as the store opened
+            const objects = RelationGraph.withText(base.#types);
+            const follows = objects.filter((object) => base.#isFollowed(object));
             base.$store.apply(
-                Replica.#servers(base.#types, follows, { isLocalServed: !base.#isLocalFollowed }),
+                Replica.#servers(objects, follows, { isLocalServed: !base.#isLocalFollowed }),
                 [],
             );
         }

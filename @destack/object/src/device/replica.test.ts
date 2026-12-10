@@ -1002,8 +1002,21 @@ const sheet = defineObject(
     (method) => ({ create: method.create("write"), update: method.update("write") }),
 );
 
-/** The package serving the sheets. */
-const sheetsPackage = definePackage({ ...testIdentity, objects: [sheet] });
+/** Shelves of a space, which a page of sheets declares later. */
+const shelf = defineObject(
+    {
+        name: "shelf",
+        plural: "shelves",
+        title: t`${plural(argument("count"), { one: "Shelf", other: "Shelves" })}`,
+        scope: space,
+        fields: {},
+        access: { permissions: { read: through("scope", "read") } },
+    },
+    () => ({}),
+);
+
+/** The package serving the sheets and shelves. */
+const sheetsPackage = definePackage({ ...testIdentity, objects: [sheet, shelf] });
 
 test("write and read a text field through a tab", async () => {
     // serve a private space alice reads
@@ -1057,14 +1070,45 @@ test("write and read a text field through a tab", async () => {
     await followed.ready;
     const body = tab.$text(sheet, id, "body");
     onTestFinished(() => body.close());
-    await body.ready;
-    await body.edit((transaction) => transaction.change({ from: 0, to: 0, insert: "Ship it" }));
 
-    // expect the tab to hold the text types beside sheets, and the body to read back
+    // type into the empty body key by key at once, without waiting, as an editor does
+    const typed = "Ship it"
+        .split("")
+        .map((key, index) =>
+            body.edit((transaction) => transaction.change({ from: index, to: index, insert: key })),
+        );
+    await Promise.all(typed);
+
+    // hold shelves too while following the body, as a page reading another type does
+    const texts: string[] = [];
+    const watching = new AbortController();
+    const watched = (async () => {
+        for await (const rope of body.watch(watching.signal)) {
+            texts.push(rope.read().text());
+        }
+    })().catch((error: unknown) => {
+        // end once aborted
+        if (error !== watching.signal.reason) {
+            throw error;
+        }
+    });
+    await tab.$declare([shelf.typeReference]);
+    const shelves = tab.$collection(shelf).findMany().subscribe();
+    onTestFinished(() => shelves.close());
+    await shelves.ready;
+    watching.abort();
+    await watched;
+
+    // expect the tab to hold the declared types, and the body to keep its text throughout
     expect({
         held: tab.$objects.value.map((each) => each.name),
         text: body.rope.read().text(),
-    }).toEqual({ held: ["sheet", "text-chunk", "text-node"], text: "Ship it" });
+        texts: [...new Set(texts)],
+    }).toEqual({
+        held: ["sheet", "text-chunk", "text-node", "shelf"],
+        text: "Ship it",
+        texts: ["Ship it"],
+    });
 });
 
 test("follow nested cards through reopen", async () => {
