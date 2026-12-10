@@ -1,5 +1,8 @@
 import type { Attributes } from "@opentelemetry/api";
 
+/** The span attribute listing the statements a span ran itself by shape: `3 SELECT note`. */
+export const STATEMENT_TABLES_ATTRIBUTE = "db.client.operation.tables";
+
 /** The operation of a statement whose verb `db.operation.name` does not list. */
 const QUERY = "QUERY";
 

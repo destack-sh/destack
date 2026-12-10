@@ -112,6 +112,22 @@ export const SpanPath = {
         return attributes;
     },
 
+    /** Read the counts a span listed under an attribute name by key, none without the attribute. */
+    counted(attributes: Attributes, name: string): Map<string, number> {
+        // read each entry as its count, a space and its key
+        const listed = attributes[name];
+        const counts = new Map<string, number>();
+        if (typeof listed === "string" && listed !== "") {
+            for (const entry of listed.split(", ")) {
+                const space = entry.indexOf(" ");
+                const key = entry.slice(space + 1);
+                counts.set(key, (counts.get(key) ?? 0) + Number(entry.slice(0, space)));
+            }
+        }
+
+        return counts;
+    },
+
     /** Read one total of the innermost span running in a context, zero before any adds. */
     total(context: Context, name: string): number {
         return innermost(context)?.totals.get(name) ?? 0;

@@ -28,7 +28,7 @@ import type { Random } from "../random/random.ts";
 import { TraceIdGenerator } from "./generator.ts";
 import { type Telemetry, W3C_PROPAGATOR } from "./telemetry.ts";
 import { SpanPath } from "./span.ts";
-import { StatementShape } from "./statement.ts";
+import { STATEMENT_TABLES_ATTRIBUTE, StatementShape } from "./statement.ts";
 import { EXCEPTION_EVENT, exceptionCauses } from "./exception.ts";
 import { STATE_ATTRIBUTE } from "./state.ts";
 import { recordSpanDuration } from "./runner.ts";
@@ -36,9 +36,6 @@ import { type HostTime, SpanTable } from "./table.ts";
 
 /** The span attribute counting the statements run inside a span, as the database totals them. */
 const STATEMENTS = "db.client.operation.count";
-
-/** The span attribute listing the statements a span ran itself by shape: `3 SELECT note`. */
-const TABLES = "db.client.operation.tables";
 
 /** The name of the statements no ended span ran itself, in spans still running or in none. */
 const OUTSIDE = "outside spans";
@@ -582,8 +579,8 @@ export class SimulatedTelemetry implements Telemetry {
         const counts = new Map<string, number>();
         const spanned = new Map<string, number>();
         for (const span of spans) {
-            const listed = span.attributes[TABLES];
-            if (typeof listed === "string" && listed !== "") {
+            const listed = SpanPath.counted(span.attributes, STATEMENT_TABLES_ATTRIBUTE);
+            if (listed.size > 0) {
                 // label the span below its caller, as a transaction runs for its caller
                 const parent = span.parentSpanContext?.spanId;
                 const at = parent === undefined ? undefined : this.#spans.indexOf(parent);
@@ -594,11 +591,8 @@ export class SimulatedTelemetry implements Telemetry {
                         ? label
                         : `${SpanPath.label(caller.name, caller.attributes)}>${label}`;
 
-                // add each shape's count, listed as its count, a space and its shape
-                for (const entry of listed.split(", ")) {
-                    const space = entry.indexOf(" ");
-                    const count = Number(entry.slice(0, space));
-                    const shape = entry.slice(space + 1);
+                // add each shape's count
+                for (const [shape, count] of listed) {
                     const key = `${name}: ${shape}`;
                     counts.set(key, (counts.get(key) ?? 0) + count);
                     spanned.set(shape, (spanned.get(shape) ?? 0) + count);
