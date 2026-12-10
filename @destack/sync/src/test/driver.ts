@@ -1,7 +1,7 @@
 import { type Condition, eq, Expression, type Table, type LogPosition } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { Scenario, SetStep } from "@destack/scenario";
-import { Simulation, type SimulatedTelemetry } from "@destack/environment/simulation";
+import { Simulation } from "@destack/environment/simulation";
 import { type JsonValue, present } from "@destack/schema";
 import type { Driver } from "@destack/test/scenario";
 import { Replica } from "../replica/replica.ts";
@@ -74,7 +74,7 @@ export class FeedDriver implements Driver<FeedStep, FeedObservation> {
     static readonly files = {};
 
     /** The world. */
-    readonly #simulation: Simulation;
+    readonly simulation: Simulation;
     /** The written database. */
     readonly #source: DatabaseConnection;
     /** The feed of its log. */
@@ -103,20 +103,10 @@ export class FeedDriver implements Driver<FeedStep, FeedObservation> {
     /** Take a started world and its feed. */
     constructor(simulation: Simulation, source: DatabaseConnection) {
         // keep the world and database, and feed its log to every subscriber
-        this.#simulation = simulation;
+        this.simulation = simulation;
         this.#source = source;
         this.#feed = new Feed(source, Workload.tables, { subscribers: SUBSCRIBERS });
         this.#workload = new Workload(new Random(SEED));
-    }
-
-    /** The world's clock. */
-    get clock(): Simulation["clock"] {
-        return this.#simulation.clock;
-    }
-
-    /** The telemetry the world records. */
-    get telemetry(): SimulatedTelemetry {
-        return this.#simulation.telemetry;
     }
 
     /** Start a world with a database of the project's tables. */
@@ -147,7 +137,7 @@ export class FeedDriver implements Driver<FeedStep, FeedObservation> {
             const queries = "snapshot" in step ? step.snapshot : step.replicate;
             const database =
                 "replicate" in step
-                    ? await openReplica({ simulation: this.#simulation })
+                    ? await openReplica({ simulation: this.simulation })
                     : undefined;
             const replica = new Replica({
                 name: "replica",
@@ -238,7 +228,7 @@ export class FeedDriver implements Driver<FeedStep, FeedObservation> {
 
     /** Read the fingerprint of everything the world did so far. */
     fingerprint(): number {
-        return this.#simulation.fingerprint;
+        return this.simulation.fingerprint;
     }
 
     /** Stop the followers and subscribers, leaving the world to its owner. */
