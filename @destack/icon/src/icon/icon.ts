@@ -11,6 +11,11 @@ const SOURCE_END = "</svg>\n";
 /** The opening of each shape element, which takes the non-scaling stroke. */
 const SHAPE = /<(?:path|circle|ellipse|rect|line|polyline|polygon)\b/gu;
 
+/** A sheet of named icons: the core icons, their filled versions, or the app icons. */
+export const IconSheetName = schema.enum(["core", "fill", "app"]);
+/** A sheet of named icons. */
+export type IconSheetName = schema.Infer<typeof IconSheetName>;
+
 /** An icon's SVG body on the 24 grid. */
 export type IconDrawing = schema.Infer<typeof DRAWING>;
 
@@ -58,18 +63,14 @@ export const IconDrawing = Object.assign(DRAWING, {
         return { body: drawn };
     },
 
-    /** Read the URL of a named icon's symbol: its sheet, by its name's prefix, and its id there. */
-    url(icon: Exclude<IconName, IconReference>): URL {
-        // read the sheet from a filled or app icon's prefix, else the core sheet
+    /** Locate a named icon: its sheet, by its name's prefix, and its id there. */
+    locate(icon: Exclude<IconName, IconReference>): {
+        readonly sheet: IconSheetName;
+        readonly id: string;
+    } {
         const slash = icon.indexOf("/");
-        const sheet = slash < 0 ? "core" : icon.slice(0, slash);
-        const id = icon.slice(slash + 1);
+        const sheet = slash < 0 ? "core" : IconSheetName.parse(icon.slice(0, slash));
 
-        // read the sheets' directory here, since a worker's import.meta.url is not a base
-        // NOTE #Robustness: Vite drops a directory URL's trailing slash, vitejs/vite#24352
-        const sheets = new URL("../sheet/", import.meta.url).href;
-        const directory = sheets.endsWith("/") ? sheets : `${sheets}/`;
-
-        return new URL(`${sheet}.svg#${id}`, directory);
+        return { sheet, id: icon.slice(slash + 1) };
     },
 });

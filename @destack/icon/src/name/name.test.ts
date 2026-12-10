@@ -14,8 +14,8 @@ const TASKS = PackageVersion.parse({
 
 test("validate names and locate their symbols", () => {
     // validate names of each kind, and locate the bell and its filled version
-    const url = IconDrawing.url("bell");
-    const filled = IconDrawing.url("fill/bell");
+    const core = IconDrawing.locate("bell");
+    const filled = IconDrawing.locate("fill/bell");
 
     expect({
         accepted: ["book-open", "fill/bell", "app/tasks"].map(
@@ -26,15 +26,16 @@ test("validate names and locate their symbols", () => {
             (name) => IconName.safeParse(name).success,
         ),
         first: ICON_NAMES[0],
-        located: [url, filled].map(
-            (each) => each.pathname.split("/").slice(-2).join("/") + each.hash,
-        ),
+        located: [core, filled],
     }).toEqual({
         accepted: [true, true, true],
         declared: true,
         refused: [false, false, false, false],
         first: "a-arrow-down",
-        located: ["sheet/core.svg#bell", "sheet/fill.svg#bell"],
+        located: [
+            { sheet: "core", id: "bell" },
+            { sheet: "fill", id: "bell" },
+        ],
     });
 });
 

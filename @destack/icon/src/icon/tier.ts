@@ -144,16 +144,25 @@ export class IconTier {
               );
     }
 
-    /** Write a sheet of drawings as SVG symbols by name, each symbol's mask ids its own. */
+    /** Write the module of a sheet: its drawings as SVG symbols by name, one per line. */
     static sheet(drawings: ReadonlyMap<string, IconDrawing>): string {
+        // draw each symbol on its own line
         const symbols = [...drawings].map(([name, { body }]) => {
-            // prefix the mask ids, which every symbol of the sheet's one document shares
+            // prefix the mask ids, which every symbol of the page's one document shares
             const masked = body.replaceAll(/(id="|url\(#)cut-/gu, `$1${name}-cut-`);
 
             return `<symbol id="${name}" viewBox="0 0 24 24">${masked}</symbol>`;
         });
 
-        return `<svg xmlns="http://www.w3.org/2000/svg">\n${symbols.join("\n")}\n</svg>\n`;
+        // refuse a symbol a template literal would read as code
+        const escaped = symbols.find((symbol) => /[`\\]|\$\{/u.test(symbol));
+        if (escaped !== undefined) {
+            throw new TypeError(
+                `icon symbol must not hold a backtick, backslash or '\${': '${escaped}'`,
+            );
+        }
+
+        return `/** The sheet's SVG symbols, one per line. */\nexport const SYMBOLS = \`\n${symbols.join("\n")}\n\`;\n`;
     }
 }
 

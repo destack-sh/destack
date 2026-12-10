@@ -19,7 +19,7 @@ async function generate(files: FileSystem): Promise<void> {
     const sheets = { core: core.outlines, fill: core.fills, app: app.outlines };
     await files.mkdir(join(SOURCE, "sheet"), { recursive: true });
     for (const [sheet, drawings] of Object.entries(sheets)) {
-        await files.writeTextFile(join(SOURCE, "sheet", `${sheet}.svg`), IconTier.sheet(drawings));
+        await files.writeTextFile(join(SOURCE, "sheet", `${sheet}.ts`), IconTier.sheet(drawings));
     }
 
     // list each tier's names

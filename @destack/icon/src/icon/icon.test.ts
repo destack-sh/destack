@@ -6,6 +6,7 @@ import { testHost } from "@destack/test/host";
 import { RULES } from "../core/rule/rule.ts";
 import { Figure } from "../path/path.ts";
 import { IconDrawing } from "./icon.ts";
+import { IconLibrary } from "../library/library.ts";
 import { IconTier, type IconTierName } from "./tier.ts";
 
 /** The package's source directory, holding one directory per icon tier. */
@@ -123,7 +124,7 @@ test("write each sheet as its tier draws it", async () => {
     const core = await IconTier.read("core", files);
     const app = await IconTier.read("app", files);
     const sheets = { core: core.outlines, fill: core.fills, app: app.outlines };
-    const read = async (sheet: string) => files.readTextFile(join(SOURCE, "sheet", `${sheet}.svg`));
+    const read = async (sheet: string) => files.readTextFile(join(SOURCE, "sheet", `${sheet}.ts`));
 
     // find each sheet as the generator writes it
     for (const [sheet, drawings] of Object.entries(sheets)) {
@@ -132,24 +133,21 @@ test("write each sheet as its tier draws it", async () => {
 });
 
 test("locate each icon's symbol in its sheet by its name", async () => {
-    // read the sheet and the symbol id of a core, a filled and an app icon
+    // load each sheet and read a core, a filled and an app icon's symbol from it
+    const library = new IconLibrary([]);
     const located = await Promise.all(
         (["nut", "fill/nut", "app/tasks"] as const).map(async (each) => {
-            const url = IconDrawing.url(each);
-            const sheet = await testHost().files.readTextFile(fileURLToPath(url));
+            const { sheet, id } = IconDrawing.locate(each);
+            await library.load(sheet);
 
-            return [
-                url.pathname.split("/").slice(-2).join("/"),
-                url.hash,
-                sheet.includes(`<symbol id="${url.hash.slice(1)}" `),
-            ];
+            return [sheet, id, library.symbol(each).split(">")[0]];
         }),
     );
 
     expect(located).toEqual([
-        ["sheet/core.svg", "#nut", true],
-        ["sheet/fill.svg", "#nut", true],
-        ["sheet/app.svg", "#tasks", true],
+        ["core", "nut", '<symbol id="nut" viewBox="0 0 24 24"'],
+        ["fill", "nut", '<symbol id="nut" viewBox="0 0 24 24"'],
+        ["app", "tasks", '<symbol id="tasks" viewBox="0 0 24 24"'],
     ]);
 });
 

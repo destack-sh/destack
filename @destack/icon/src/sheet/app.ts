@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg">
+/** The sheet's SVG symbols, one per line. */
+export const SYMBOLS = `
 <symbol id="analytics" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M10.5 13V5.5A7.5 7.5 0 1 0 18 13Z"/><path vector-effect="non-scaling-stroke" d="M12 11.5V4A7.5 7.5 0 0 1 19.5 11.5Z" fill="currentColor" stroke="none"/></symbol>
 <symbol id="assistant" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M6.5 8H17.5A2.5 2.5 0 0 1 20 10.5V18A2.5 2.5 0 0 1 17.5 20.5H6.5A2.5 2.5 0 0 1 4 18V10.5A2.5 2.5 0 0 1 6.5 8ZM12 8V5.5M2 12.5v3.5M22 12.5v3.5"/><path vector-effect="non-scaling-stroke" d="M13.5 4a1.5 1.5 0 1 1 -3 0a1.5 1.5 0 1 1 3 0Z" fill="currentColor" stroke="none"/><path vector-effect="non-scaling-stroke" d="M8.5 11H15.5A2 2 0 0 1 17.5 13V13.5A2 2 0 0 1 15.5 15.5H8.5A2 2 0 0 1 6.5 13.5V13A2 2 0 0 1 8.5 11ZM10.65 13.25a0.9 0.9 0 1 0 -1.8 0a0.9 0.9 0 1 0 1.8 0ZM15.15 13.25a0.9 0.9 0 1 0 -1.8 0a0.9 0.9 0 1 0 1.8 0Z" fill-rule="evenodd" fill="currentColor" stroke="none"/></symbol>
 <symbol id="automations" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M19.5 12A7.5 7.5 0 0 1 6.7 17.3M4.5 12A7.5 7.5 0 0 1 17.3 6.7M17.5 3.5v3.5H14M6.5 20.5V17H10"/><path vector-effect="non-scaling-stroke" d="M13 7.5 9 12.75h3l-1 3.75 4-5.25h-3Z" fill="currentColor" stroke="none"/></symbol>
@@ -48,4 +49,4 @@
 <symbol id="weather" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M6.75 20.5a3.75 3.75 0 0 1-.6-7.45 5.25 5.25 0 0 1 10.1-1.4 3.5 3.5 0 0 1 .5 8.85ZM16 4L16 2.5M18.83 5.17L19.89 4.11M20 8L21.5 8M18.83 10.83L19.89 11.89M13.17 5.17L12.11 4.11"/><path vector-effect="non-scaling-stroke" d="M18.5 8a2.5 2.5 0 1 1 -5 0a2.5 2.5 0 1 1 5 0Z" fill="currentColor" stroke="none"/></symbol>
 <symbol id="whiteboard" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M4 3.5H20A1.5 1.5 0 0 1 21.5 5V15.5H2.5V5A1.5 1.5 0 0 1 4 3.5ZM6.5 17 5 21.5M17.5 17l1.5 4.5M6 6.5h4v4H6ZM10 8.5h3.5l1.5 2.5h3"/><path vector-effect="non-scaling-stroke" d="M2.5 15.5H21.5V17H2.5Z" fill="currentColor" stroke="none"/></symbol>
 <symbol id="wiki" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M12 6.5C10 5 7 4.5 3.5 5V18.5C7 18 10 18.5 12 20 14 18.5 17 18 20.5 18.5V5C17 4.5 14 5 12 6.5ZM12 6.5V20M5.75 8.5c1.5-.1 2.75.1 4 .6M5.75 11.5c1.5-.1 2.75.1 4 .6M5.75 14.5c1.5-.1 2.75.1 4 .6"/><path vector-effect="non-scaling-stroke" d="M14.5 5.6V13l1.75-1.4L18 13V5.1Z" fill="currentColor" stroke="none"/></symbol>
-</svg>
+`;

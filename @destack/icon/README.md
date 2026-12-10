@@ -8,8 +8,9 @@ Draw interface icons and app icons.
 Most icons also come filled, brands come with their own marks and colors, and each app has its own icon.
 
 1. **Names**: draw and store an icon by its name, such as `bell`, `fill/bell` or `app/tasks`.
-2. **Brand icons**: draw a brand's mark, in its official color if you like.
-3. **Declared icons**: declare your package's own icon with `defineIcon`.
+2. **Sprites**: draw named icons from symbols each page holds once.
+3. **Brand icons**: draw a brand's mark, in its official color if you like.
+4. **Declared icons**: declare your package's own icon with `defineIcon`.
 
 For example, this is how you name a bell that fills when it is on.
 
@@ -25,15 +26,15 @@ export const icon = (isOn: boolean): IconName => (isOn ? "fill/bell" : "bell");
 ### Names
 
 `IconName` types the name of a core, filled or app icon, or a reference to a declared icon, and checks only a name's shape at runtime so stored schemas stay small.
-A name's prefix picks its sheet, one SVG file of symbols, so a page loads each sheet once.
+A name\'s prefix picks its sheet, one generated module of SVG symbols.
 
-| Name          | What it draws    | Sheet            |
-| ------------- | ---------------- | ---------------- |
-| `<name>`      | an icon          | `sheet/core.svg` |
-| `fill/<name>` | the icon, filled | `sheet/fill.svg` |
-| `app/<name>`  | an app's icon    | `sheet/app.svg`  |
+| Name          | What it draws    | Sheet           |
+| ------------- | ---------------- | --------------- |
+| `<name>`      | an icon          | `sheet/core.ts` |
+| `fill/<name>` | the icon, filled | `sheet/fill.ts` |
+| `app/<name>`  | an app's icon    | `sheet/app.ts`  |
 
-`IconDrawing.url` locates a name's symbol in its sheet.
+`IconDrawing.locate` reads a name's sheet and its id there.
 `ICONS` lists every core icon with its categories and search words.
 
 ```ts
@@ -45,6 +46,22 @@ export const result = IconName.safeParse("Bell");
 
 // find the icons for money
 export const money = ICONS.filter((icon) => icon.categories.includes("finance"));
+```
+
+### Sprites
+
+A page draws each named icon as `<use href="#icon-<name>">`, the same on the server and in the browser.
+`IconSprite` notes the icons a page draws and writes their symbols into its document once each, from sheets its `IconLibrary` imports once.
+
+```ts
+import { IconLibrary, IconSprite } from "@destack/icon";
+
+// draw a bell on a server, then write its symbol into the page
+const library = new IconLibrary([]);
+await library.load("core");
+const sprite = new IconSprite(library);
+export const href = `#${sprite.use("bell")}`;
+export const symbols = sprite.write();
 ```
 
 ### Brand icons

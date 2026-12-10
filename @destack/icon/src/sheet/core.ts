@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg">
+/** The sheet's SVG symbols, one per line. */
+export const SYMBOLS = `
 <symbol id="a-arrow-down" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 19.5 7.5 5.5l5 14M4.5 14.5h6M18 5v13.5M15 15.5l3 3 3-3"/></symbol>
 <symbol id="a-arrow-up" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 19.5 7.5 5.5l5 14M4.5 14.5h6M18 18.5V5M15 8l3-3 3 3"/></symbol>
 <symbol id="a-large-small" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 18.5 7.5 5.5l5 13M4.5 14h6M20.5 15.5a2.5 2.5 0 1 1 -5 0a2.5 2.5 0 1 1 5 0ZM20.5 13v5"/></symbol>
@@ -3201,4 +3202,4 @@
 <symbol id="zebra" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M8.5 21V15.75C8.5 13.5 7.75 11.75 7 10.25C6.25 8.5 6.75 6.25 8.5 5L9.25 2.75L10.5 4.5C12 4.25 13.5 4.75 14.75 5.75L19.75 10.25C20.75 11.25 20.75 12.75 19.5 13.25C18.5 13.75 17.25 13.25 16.5 12.5L14.25 11.25C13.5 13.25 14 16.5 15.5 21Z"/><path vector-effect="non-scaling-stroke" d="M8 5.5 6.25 5.75M7.25 7.25 5.25 7.5M6.75 9.25 4.75 9.75M6.75 11.5 4.75 12.25M7.5 13.75l-1.75 1"/><path vector-effect="non-scaling-stroke" d="M8.25 12.5c1.5-.25 2.75-1 3.5-2M8.5 15.5c1.75-.25 3.5-1.25 4.75-2.75M8.5 18.5c2-.25 4-1.25 5.25-3M12 6c1 .5 1.75 1.25 2 2"/><path vector-effect="non-scaling-stroke" d="M13.05 8.75a0.8 0.8 0 1 1 -1.6 0a0.8 0.8 0 1 1 1.6 0Z" fill="currentColor" stroke="none"/><path vector-effect="non-scaling-stroke" d="M19.35 11.5a0.6 0.6 0 1 1 -1.2 0a0.6 0.6 0 1 1 1.2 0Z" fill="currentColor" stroke="none"/></symbol>
 <symbol id="zoom-in" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M17 10.5A6.5 6.5 0 1 1 4 10.5A6.5 6.5 0 1 1 17 10.5Z"/><path vector-effect="non-scaling-stroke" d="M15.25 15.25L20.5 20.5"/><path vector-effect="non-scaling-stroke" d="M10.5 7.75L10.5 13.25"/><path vector-effect="non-scaling-stroke" d="M7.75 10.5L13.25 10.5"/></symbol>
 <symbol id="zoom-out" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M17 10.5A6.5 6.5 0 1 1 4 10.5A6.5 6.5 0 1 1 17 10.5Z"/><path vector-effect="non-scaling-stroke" d="M15.25 15.25L20.5 20.5"/><path vector-effect="non-scaling-stroke" d="M7.75 10.5L13.25 10.5"/></symbol>
-</svg>
+`;
