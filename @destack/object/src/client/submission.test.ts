@@ -23,7 +23,7 @@ test("retry a refused write after a consent", async () => {
     const refusal = new Error("refused");
     const { submit, submits } = writes([refusal, "answer"]);
     const refusals: unknown[] = [];
-    const submission = Submission.retry(submit, async (refused) => {
+    const submission = Submission.retry(submit(), submit, async (refused) => {
         refusals.push(refused);
 
         return true;
@@ -42,7 +42,7 @@ test("reject a refused write without a consent", async () => {
     // refuse the write and withhold the consent
     const refusal = new Error("refused");
     const { submit, submits } = writes([refusal, "answer"]);
-    const submission = Submission.retry(submit, async () => false);
+    const submission = Submission.retry(submit(), submit, async () => false);
     const rejection = await Promise.resolve(submission).then(
         () => undefined,
         (error: unknown) => error,

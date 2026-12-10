@@ -104,6 +104,8 @@ export class Outbox {
     readonly #results = new Map<string, JsonValue>();
     /** How many mutations wait for their homes, counted while the outbox pushes. */
     readonly waiting = new Observable<number>(0);
+    /** The mutations their homes refused, followed while the outbox pushes until dismissed. */
+    readonly refusals = new Observable<readonly sync.Refusal[]>([]);
 
     /** Queue a store's writes of rows homed elsewhere, pushing them to their homes. */
     constructor(store: ObjectStore, options: OutboxOptions = {}) {
@@ -170,9 +172,9 @@ export class Outbox {
         }
     }
 
-    /** Wait for a party's queued mutation to end at its home, answering its calls' results. */
-    async results(id: string, origin: string): Promise<readonly unknown[]> {
-        const value = await this.outcome(id, origin);
+    /** Wait for a queued mutation to end at its home, answering its calls' results. */
+    async results(id: string): Promise<readonly unknown[]> {
+        const value = await this.outcome(id);
 
         return MUTATION_RESULTS.parse(present(value, `the results of mutation '${id}'`));
     }
@@ -288,6 +290,7 @@ export class Outbox {
         const group = new TaskGroup(signal);
         group.run(async (running) => await this.#push(running));
         group.run(async (running) => await this.#count(running));
+        group.run(async (running) => await this.#follow(running));
         await group.join();
         signal.throwIfAborted();
     }
@@ -297,6 +300,18 @@ export class Outbox {
         for await (const waiting of this.prediction.waiting(this.#store.database, signal)) {
             this.waiting.setIfChanged(waiting);
         }
+    }
+
+    /** Follow the mutations their homes refused at each change until aborted. */
+    async #follow(signal: AbortSignal): Promise<void> {
+        for await (const refusals of this.prediction.refusals(this.#store.database, signal)) {
+            this.refusals.set(refusals);
+        }
+    }
+
+    /** Remove a refused mutation once its person dismisses it. */
+    async dismiss(id: string): Promise<void> {
+        await this.prediction.dismiss(this.#store.database, id);
     }
 
     /** Push the queued mutations until aborted, retrying transient failures. */
@@ -379,7 +394,7 @@ export class Outbox {
     }
 
     /** Wait for a mutation's outcome, answering what its home answered or its rejection. */
-    async outcome(id: string, origin: string): Promise<JsonValue | undefined> {
+    async outcome(id: string): Promise<JsonValue | undefined> {
         // wait for the settle loop
         const outcome = await new Promise<dataflow.MutationState>((resolve, reject) => {
             this.#waiting.set(id, [...(this.#waiting.get(id) ?? []), { resolve, reject }]);
@@ -388,9 +403,8 @@ export class Outbox {
             }
         });
 
-        // throw a rejection once, else answer what the home answered this outbox
+        // throw a rejection, kept in the outbox until dismissed, else answer what the home answered
         if (outcome.kind === "rejected") {
-            await this.prediction.forget(this.#store.database, origin, id);
             throw Failure.error(outcome.error);
         }
         const results = this.#results.get(id);

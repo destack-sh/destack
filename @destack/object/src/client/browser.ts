@@ -3,7 +3,7 @@ import { type JsonObject, present, schema } from "@destack/schema";
 import { broadcastChannel } from "@destack/db/channel";
 import { type Environment, waitAborted } from "@destack/environment";
 import type {} from "@destack/environment/browser";
-import { ObjectTypeReference, RequestId, type Subject } from "@destack/sync";
+import { ObjectTypeReference, type Refusal, RequestId, type Subject } from "@destack/sync";
 import { ObjectError } from "../error/index.ts";
 import { type MutationContext, Submission } from "./submission.ts";
 import type { SearchOptions, SearchResult } from "./search.ts";
@@ -73,6 +73,11 @@ export class ChannelReplica<
     /** How many changes made through the device wait for their homes. */
     get $waiting(): Observable<number> {
         return this.#remote.waiting;
+    }
+
+    /** The changes made through the device that their homes refused, followed until dismissed. */
+    get $refusals(): Observable<readonly Refusal[]> {
+        return this.#remote.refusals;
     }
 
     /** Read and write one scope through the device on a channel. */
@@ -165,7 +170,9 @@ export class ChannelReplica<
 
     /** Call an object type's mutating method by name as one mutation, predicted at the device. */
     $call(object: ObjectType, name: string, input: JsonObject): Submission<unknown> {
-        return this.#submit(() => this.#remote.mutate(this.$scope, object, name, input));
+        return this.#submit((mutation) =>
+            this.#remote.mutate(this.$scope, object, name, input, mutation),
+        );
     }
 
     /** Call an object type's method that reads by name at its home, through the device. */
@@ -175,7 +182,12 @@ export class ChannelReplica<
 
     /** Predict several calls together at the device and queue them as one mutation. */
     $mutation<Value>(run: (mutation: MutationContext) => Promise<Value>): Submission<Value> {
-        return this.#submit(() => this.#remote.mutation(this.$scope, run));
+        return this.#submit((mutation) => this.#remote.mutation(this.$scope, run, mutation));
+    }
+
+    /** Remove a refused change at the device once its person dismisses it. */
+    async $dismiss(id: string): Promise<void> {
+        await this.#remote.dismiss(this.$scope, id);
     }
 
     /** Open the device's sockets anew at their next calls, as the person's session is now. */
@@ -183,9 +195,28 @@ export class ChannelReplica<
         return this.#remote.reconnect();
     }
 
-    /** Submit a write, once more after a consent when the tab asks for consents. */
-    #submit<Value>(submit: () => Submission<Value>): Submission<Value> {
-        return this.#consent === undefined ? submit() : Submission.retry(submit, this.#consent);
+    /** Submit a write, and once more as a new mutation after a consent where the tab asks. */
+    #submit<Value>(submit: (mutation: string) => Submission<Value>): Submission<Value> {
+        // submit the write once without consents
+        const consent = this.#consent;
+        const first = RequestId.create(this.$environment);
+        if (consent === undefined) {
+            return submit(first);
+        }
+
+        // dismiss the refused write once the person consents, as its new mutation replaces it
+        return Submission.retry(
+            submit(first),
+            () => submit(RequestId.create(this.$environment)),
+            async (error) => {
+                const isConsented = await consent(error);
+                if (isConsented) {
+                    await this.$dismiss(first);
+                }
+
+                return isConsented;
+            },
+        );
     }
 
     /** Run an action's call on resolved inputs, predicted at the device. */

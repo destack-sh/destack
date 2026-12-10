@@ -1,4 +1,5 @@
-import { ReplicaSet, RequestId, Scope, type Page, SyncError } from "@destack/sync";
+import { Call, ReplicaSet, RequestId, Scope, type Page, SyncError } from "@destack/sync";
+import { Failure } from "@destack/error";
 import { worldTelemetry } from "../test/world.ts";
 import {
     testSimulation,
@@ -1683,6 +1684,59 @@ test("end an aborted undo watch", async () => {
 });
 
 test("reject a refused queued write", async () => {
+    // rename a notebook the home archives while the tab's device holds the rename
+    const { tab, renamed } = await renameArchived();
+    expect(await refusal(renamed)).toEqual([
+        "PRECONDITION_FAILED",
+        "OBJECT_BLOCKED",
+        "cannot change notebook: archived",
+    ]);
+
+    // list the refusal at the tab until dismissed there
+    const refusals = () =>
+        tab.$refusals.value.map((each) => [
+            each.calls.map((call) => Call.label(call)),
+            each.error.reason,
+        ]);
+    await expect.poll(refusals).toEqual([[["notebook.update"], "OBJECT_BLOCKED"]]);
+    await tab.$dismiss(present(tab.$refusals.value[0], "the refusal").id);
+    await expect.poll(refusals).toEqual([]);
+});
+
+test("dismiss a refused write its consented retry replaces", async () => {
+    // rename an archived notebook, retrying once after a consent, which the tab refuses itself
+    const consents: string[] = [];
+    const { simulation, tab, renamed } = await renameArchived(async (refused) => {
+        consents.push(Failure.of(refused).reason);
+
+        return true;
+    });
+
+    // record each list of refusals the tab sees until none is left
+    const listed: number[] = [];
+    const following = simulation.clock.timeout(5000);
+    const seen = (async () => {
+        for await (const refusals of tab.$refusals.watch(following)) {
+            listed.push(refusals.length);
+            if (listed.includes(1) && refusals.length === 0) {
+                return;
+            }
+        }
+    })();
+    const refused = await refusal(renamed);
+    await seen;
+
+    // list the first refusal, then none once the consent dismissed it
+    expect([refused[1], consents, listed.at(-1), Math.max(...listed)]).toEqual([
+        "OBJECT_BLOCKED",
+        ["OBJECT_BLOCKED"],
+        0,
+        1,
+    ]);
+});
+
+/** Rename a notebook in a tab whose device holds its push until the home archived the notebook. */
+async function renameArchived(consent?: (refused: unknown) => Promise<boolean>) {
     const simulation = testSimulation();
     const { connect, connection } = await serveNotes({ simulation, node: "browser" });
     const alice = connect(users.alice);
@@ -1709,6 +1763,7 @@ test("reject a refused queued write", async () => {
         scope: spaceId,
         caller,
         election: openElection(worker, environment),
+        ...(consent === undefined ? {} : { consent }),
     });
     onTestFinished(() => tab.$close());
     await tab.$ready;
@@ -1726,14 +1781,16 @@ test("reject a refused queued write", async () => {
     await renamed.predicted;
     await alice.notebook.archive({ spaceId, id: plans.id });
 
-    // release the device's push, and expect the home's refusal to reach the tab through its device
+    // release the device's push once the tab sees the notebook archived
+    for await (const { value: notebooks } of live.watch(simulation.clock.timeout(5000))) {
+        if (notebooks[0]?.archivedAt != null) {
+            break;
+        }
+    }
     released.resolve();
-    expect(await refusal(renamed)).toEqual([
-        "PRECONDITION_FAILED",
-        "OBJECT_BLOCKED",
-        "cannot change notebook: archived",
-    ]);
-});
+
+    return { simulation, tab, renamed };
+}
 
 test("decide checks from replicated access", async () => {
     const { connect, openDevice } = await serveNotes();
