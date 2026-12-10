@@ -1,5 +1,5 @@
 name: Set up platform tools
-description: Set up the workspace, then install just.
+description: Set up the workspace, then install just and OpenTofu.
 
 runs:
     using: composite
@@ -10,3 +10,8 @@ runs:
           uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
           with:
               tool: just
+        - name: Install OpenTofu
+          uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+          with:
+              tofu_version: 1.12.6
+              tofu_wrapper: false
