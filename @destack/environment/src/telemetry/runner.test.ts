@@ -49,7 +49,7 @@ test("end streams their reader aborts or closes as closed by the reader", async 
 });
 
 test("fail spans by their own faults", async () => {
-    // refuse and fail a call in a server span each, and refuse one in an internal span
+    // refuse and fail a call in a server span each, refuse one in an internal span and one to a client
     await using simulation = testSimulation();
     const { telemetry } = simulation.environment("node");
     const run = SpanRunner.of(
@@ -62,8 +62,9 @@ test("fail spans by their own faults", async () => {
     await run("refused", {}, failing(missing), { kind: "server" }).catch(() => undefined);
     await run("broken", {}, failing(broken), { kind: "server" }).catch(() => undefined);
     await run("lookup", {}, failing(missing)).catch(() => undefined);
+    await run("request", {}, failing(missing), { kind: "client" }).catch(() => undefined);
 
-    // expect the server's refusal unfailed with its type, its fault and the internal refusal failed
+    // expect the refusals unfailed with their type, the fault and the client's refused request failed
     const spans = simulation.telemetry.spans.map((span) => ({
         name: span.name,
         type: span.attributes["error.type"],
@@ -72,7 +73,8 @@ test("fail spans by their own faults", async () => {
     expect(spans).toEqual([
         { name: "refused", type: "NOT_FOUND", status: SpanStatusCode.UNSET },
         { name: "broken", type: "INTERNAL_SERVER_ERROR", status: SpanStatusCode.ERROR },
-        { name: "lookup", type: "NOT_FOUND", status: SpanStatusCode.ERROR },
+        { name: "lookup", type: "NOT_FOUND", status: SpanStatusCode.UNSET },
+        { name: "request", type: "NOT_FOUND", status: SpanStatusCode.ERROR },
     ]);
 });
 

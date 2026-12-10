@@ -163,10 +163,11 @@ export const SpanRunner = {
                 const failed =
                     failure === undefined ? {} : { "error.type": Failure.of(failure).code };
                 if (failure !== undefined) {
-                    // fail a span by its own faults: a server's refusals are the caller's, a cancellation its owner's
+                    // fail a span by its own faults: a refusal is its caller's unless a server refused this client,
+                    //  a cancellation its owner's
                     const { code, message } = Failure.of(failure);
                     const isCancelled = code === "CLIENT_CLOSED_REQUEST";
-                    const isRefused = kind === SpanKind.SERVER && !CallErrorCode.isFault(code);
+                    const isRefused = kind !== SpanKind.CLIENT && !CallErrorCode.isFault(code);
                     const isFault = !isCancelled && !isRefused;
                     recordSpanException(span, failure);
                     if (isFault) {
