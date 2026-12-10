@@ -2,6 +2,12 @@
     "package": "package-01a0d462-1b26-7401-be27-6258e0a32141",
     "locale": "it",
     "messages": {
+        "10micdeon0xuf": {
+            "source": "Change {$type}",
+            "context": "action",
+            "locations": ["src/object/object.ts"],
+            "translation": "Modifica {$type}"
+        },
         "11mtm5sifuflc": {
             "source": "Duplicated by",
             "context": "option",

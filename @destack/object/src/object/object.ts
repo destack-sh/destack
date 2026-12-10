@@ -2655,6 +2655,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
+    /** Title a method as people read it: its declared title, else a change of one object. */
+    methodTitle(this: ObjectType, method: string): Message {
+        // take the declared title
+        const { title } = this.method(method);
+        if (title !== undefined) {
+            return title;
+        }
+
+        // else change one object of the type
+        const change = t.context("action")`Change ${argument("type")}`;
+
+        return { ...change, values: { type: { ...this.source.title, values: { count: 1 } } } };
+    }
+
     /** Build a titled method's action, under each selected object of a host where given. */
     action(this: ObjectType, method: string, host?: ObjectType): Action {
         // call the method on its own, by its title
