@@ -82,7 +82,7 @@ export class TestBuildStore extends BuildStore implements AsyncDisposable {
     /** Connect to an index database, migrated to the store's tables. */
     static async #migrated(file: string, environment: Environment): Promise<SqliteDatabase> {
         const database = await connectBunSqlite(file, BuildStore.database, { environment });
-        await database.migrate(BuildStore.database.tables);
+        await database.migrate(BuildStore.database.tables, { scope: "test" });
 
         return database;
     }

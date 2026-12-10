@@ -29,7 +29,7 @@ import {
     type BuildLayerMachine,
 } from "@destack/package/manifest";
 import { BuildTree, BuildTreePackage, TREE_CACHE_KEY } from "../dependency/tree.ts";
-import { Digest, JsonValue, present, schema, Uuid } from "@destack/schema";
+import { Digest, Identifier, JsonValue, present, schema, Uuid } from "@destack/schema";
 import { Runtime } from "@destack/package/runtime";
 
 /** The URL prefix a layer names its builds' modules below. */
@@ -262,13 +262,14 @@ export class LocalBuildStore
         const storage = await LocalBlobStorage.open(join(directory, FILES_DIRECTORY), environment, {
             synchronous: "off",
         });
-        const database = await connectBunSqlite(
-            join(directory, DATABASE_FILE),
-            BuildStore.database,
-            { environment },
-        );
+        const file = join(directory, DATABASE_FILE);
+        const isNew = !(await environment.files.exists(file));
+        const database = await connectBunSqlite(file, BuildStore.database, { environment });
         disposables.defer(() => database.close());
-        await database.migrate(BuildStore.database.tables);
+
+        // migrate it in the scope its log keeps, or a store id drawn for a new store under the open lock
+        const scope = isNew ? Identifier.create("store", environment) : await database.log.scope();
+        await database.migrate(BuildStore.database.tables, { scope });
         const blobs = new BlobStore({ storage, database, environment });
 
         return await LocalBuildStore.#create(
