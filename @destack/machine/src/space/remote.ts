@@ -92,6 +92,13 @@ export class PartitionRemote implements ObjectRemote, Disposable {
         await (await this.#signer([], signer)).broadcast(scope, object, event);
     }
 
+    /** Open each signer's sockets to the home anew. */
+    async reconnect(): Promise<void> {
+        for (const connected of this.#connected.values()) {
+            await connected.reconnect();
+        }
+    }
+
     /** Describe the home's store as the space. */
     async describe(signal?: AbortSignal): Promise<StoreDescription> {
         return (await this.#signer([], undefined)).describe(signal);
