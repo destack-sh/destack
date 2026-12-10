@@ -40,6 +40,8 @@ interface EngineOutput {
 export class BuildWatch implements AsyncDisposable {
     /** The engine that rebuilds the bundle on file changes. */
     readonly #engine: DevEngine;
+    /** The package directory the bundle's failures point into. */
+    readonly #directory: string;
     /** The files the bundle's modules come from. */
     readonly #files: FileSystem;
     /** The telemetry each wait for an output logs to. */
@@ -64,13 +66,15 @@ export class BuildWatch implements AsyncDisposable {
     /** Wrap a started engine, the bytes it read, a Vite bundle's recorder and its first output. */
     private constructor(
         engine: DevEngine,
+        directory: string,
         environment: Environment<"files">,
         read: ReadonlyMap<string, Uint8Array>,
         recorder: BundleRecorder | undefined,
         first: BuildWatchOutput | undefined,
     ) {
-        // wrap the engine, its files, the bytes it read, the recorder and the first output
+        // wrap the engine, its directory, its files, the bytes it read, the recorder and the first output
         this.#engine = engine;
+        this.#directory = directory;
         this.#files = environment.files;
         this.#scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
         this.#read = read;
@@ -121,7 +125,7 @@ export class BuildWatch implements AsyncDisposable {
                 watch: { skipWrite: true },
             },
         );
-        const watch = new BuildWatch(engine, environment, read, recorder, first);
+        const watch = new BuildWatch(engine, root, environment, read, recorder, first);
         received.take = (result) => watch.#take(result);
         await engine.run();
 
@@ -151,7 +155,7 @@ export class BuildWatch implements AsyncDisposable {
         if (BuildError.is(result, "BUNDLE_BROKEN")) {
             throw result;
         } else if (result instanceof Error) {
-            throw bundleFailureOf(result);
+            throw bundleFailureOf(result, this.#directory);
         }
 
         // complete the output with the assets its chunks import

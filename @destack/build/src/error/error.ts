@@ -6,9 +6,23 @@ import {
     type ReasonOf,
 } from "@destack/error";
 import { schema } from "@destack/schema";
+import { relative } from "node:path";
+import { stripVTControlCharacters } from "node:util";
+
+/** The place a bundle error points at, absent for an error of the whole bundle. */
+const BundleLocation = schema.object({
+    /** The module's absolute path. */
+    file: schema.string(),
+    /** The line, counted from one. */
+    line: schema.number(),
+    /** The column, counted from zero. */
+    column: schema.number(),
+});
 
 /** The errors a Rolldown bundle failure aggregates. */
-const BundleErrors = schema.array(schema.looseObject({ message: schema.string() })).min(1);
+const BundleErrors = schema
+    .array(schema.looseObject({ message: schema.string(), loc: BundleLocation.exactOptional() }))
+    .min(1);
 
 /** The build package's failures, each reason with the call error code it answers. */
 export const BuildError = defineErrorFamily({
@@ -63,14 +77,14 @@ export const BuildError = defineErrorFamily({
 export type BuildReason = ReasonOf<typeof BuildError>;
 
 /** Report a build extension's failure, keeping a package's own failure and a bundle failure. */
-export function extensionFailureOf(cause: unknown): Error {
+export function extensionFailureOf(cause: unknown, directory: string): Error {
     // keep a package's declared failure, such as a web or view refusal, as it is
     if (DomainError.is(cause)) {
         return cause;
     }
     // report the bundle failure of a compiling extension
     else if (isBundleFailure(cause)) {
-        return bundleFailureOf(cause);
+        return bundleFailureOf(cause, directory);
     }
     // report any other failure as the extension's
     else {
@@ -80,8 +94,8 @@ export function extensionFailureOf(cause: unknown): Error {
     }
 }
 
-/** Report a failed bundle by its error messages, keeping a plugin's family failure as it is. */
-export function bundleFailureOf(error: unknown): Error {
+/** Report a failed bundle by its errors located in a package, keeping a plugin's failure. */
+export function bundleFailureOf(error: unknown, directory: string): Error {
     // find a family failure a plugin threw among the errors a Rolldown bundle failure aggregates
     const errors: unknown = error instanceof Error ? Reflect.get(error, "errors") : undefined;
     const entries: unknown[] = Array.isArray(errors) ? errors : [];
@@ -113,9 +127,33 @@ export function bundleFailureOf(error: unknown): Error {
 
         return BuildError.of("BUNDLE_INVALID", message, { cause: error });
     }
-    const messages = parsed.data.map((entry) => entry.message);
+    const reasons = parsed.data.map((entry) => locate(entry, directory));
 
-    return BuildError.of("BUNDLE_INVALID", messages.join("\n"), { cause: error });
+    return BuildError.of("BUNDLE_INVALID", reasons.join("\n"), { cause: error });
+}
+
+/** Read a bundle error, a located one as its place and first telling line, past its code frame. */
+function locate(
+    entry: {
+        readonly message: string;
+        readonly loc?: schema.Infer<typeof BundleLocation>;
+    },
+    directory: string,
+): string {
+    // keep an error of the whole bundle as it is
+    if (entry.loc === undefined) {
+        return entry.message;
+    }
+
+    // skip a heading line that only counts the errors under it, and the code frame after the reason
+    const lines = stripVTControlCharacters(entry.message)
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line !== "");
+    const reason = lines.find((line) => !line.endsWith(":")) ?? entry.message;
+    const { file, line, column } = entry.loc;
+
+    return `${relative(directory, file)}:${String(line)}:${String(column + 1)}: ${reason}`;
 }
 
 /** Report whether a failure is a Rolldown bundle failure, which aggregates its errors. */

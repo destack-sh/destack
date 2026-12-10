@@ -1,7 +1,7 @@
 import { Digest, present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Program } from "@destack/package/bun";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { SourceTextModule, SyntheticModule } from "node:vm";
@@ -29,7 +29,7 @@ import type { ConstructorCatalog, ConstructorKind } from "./catalog.ts";
 import type { Project } from "../source/index.ts";
 import { modulePlugin } from "@destack/package/vite";
 import type { ModuleTransformer } from "@destack/package/transform";
-import { BuildError } from "../error/index.ts";
+import { BuildError, bundleFailureOf } from "../error/index.ts";
 import { stringifyDescription } from "../build/serialization.ts";
 import { type PluginOption, runtimeConditions } from "@destack/package/build";
 import { isHostModule } from "@destack/package/bun";
@@ -60,19 +60,6 @@ const RECORDER_SOURCE = [
     "export const declare = (value, site) => (declared.push([value, site]), value);",
     "",
 ].join("\n");
-
-/** The place a bundle error points at, among the error's other fields. */
-const BundleLocation = schema.looseObject({
-    /** The place in its module. */
-    loc: schema.object({
-        /** The module's absolute path. */
-        file: schema.string(),
-        /** The line, counted from one. */
-        line: schema.number(),
-        /** The column, counted from zero. */
-        column: schema.number(),
-    }),
-});
 
 /** The exports of the generated entry. */
 const EvaluatedEntry = schema.object({
@@ -503,7 +490,7 @@ async function evaluateEntry(
 ): Promise<EvaluatedModule> {
     return await bundleAndEvaluate(source, project, options).catch((cause: unknown) => {
         // tell the person why, since the record of a failed build has only its message
-        const reason = reasonsOf(cause, project.directory).join("; ");
+        const reason = reasonsOf(cause).join("; ");
         throw BuildError.of(
             "INSPECTION_INVALID",
             `declaration evaluation of '${project.packageJson.package.name}' is invalid: failed with '${reason}'`,
@@ -528,6 +515,7 @@ async function bundleAndEvaluate(
                   await scope.span("destack.evaluate.prepare", {}, () =>
                       entryOptions(source, project, options.transformer),
                   ),
+                  project.directory,
               )
             : await bundleWarm(source, project, options.transformer, options.watches),
     );
@@ -550,11 +538,18 @@ async function bundleAndEvaluate(
     return { namespace: module.namespace, modules: chunk.moduleIds };
 }
 
-/** Bundle an entry once, closing the bundle either way. */
-async function bundleOnce(input: InputOptions): Promise<readonly (OutputChunk | OutputAsset)[]> {
-    const bundle = await rolldown(input);
+/** Bundle an entry once, closing the bundle either way, failing as a warm bundle fails. */
+async function bundleOnce(
+    input: InputOptions,
+    directory: string,
+): Promise<readonly (OutputChunk | OutputAsset)[]> {
+    const bundle = await rolldown(input).catch((error: unknown) => {
+        throw bundleFailureOf(error, directory);
+    });
     try {
         return (await bundle.generate(ENTRY_OUTPUT)).output;
+    } catch (error) {
+        throw bundleFailureOf(error, directory);
     } finally {
         await bundle.close();
     }
@@ -635,37 +630,26 @@ async function entryOptions(
     };
 }
 
-/** List each failure of an evaluation by its first telling line, after its place in the package. */
-function reasonsOf(cause: unknown, directory: string): string[] {
-    // read each error of a bundle failure, whose own message only counts them
-    const errors: unknown = cause instanceof Error && "errors" in cause ? cause.errors : [cause];
-    const causes: readonly unknown[] = Array.isArray(errors) ? errors : [cause];
+/** List an evaluation's failures: a bundle's located errors, else the telling lines. */
+function reasonsOf(cause: unknown): string[] {
+    // take each error of a bundle failure, which reads one located error per line
+    if (BuildError.is(cause, "BUNDLE_INVALID")) {
+        return cause.message.split("\n").filter((line) => line !== "");
+    }
 
-    return causes.map((each) => {
-        // skip a heading line that only counts the errors under it
-        const message = each instanceof Error ? each.message : String(each);
-        const lines = stripVTControlCharacters(message)
-            .split("\n")
-            .map((line) => line.trim())
-            .filter((line) => line !== "");
-        const start = Math.max(
-            lines.findIndex((line) => !line.endsWith(":")),
-            0,
-        );
-        const kept = lines.slice(start);
-        const [reason = "no message"] = kept;
+    // keep a runtime error's message from its first telling line, as the engine prints a failed call across lines
+    const message = cause instanceof Error ? cause.message : String(cause);
+    const lines = stripVTControlCharacters(message)
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line !== "");
+    const start = Math.max(
+        lines.findIndex((line) => !line.endsWith(":")),
+        0,
+    );
+    const kept = lines.slice(start);
 
-        // keep a runtime error's whole message, as the engine prints a failed call across lines
-        const located = BundleLocation.safeParse(each);
-        if (!located.success) {
-            return kept.length === 0 ? reason : kept.join(" ");
-        }
-
-        // put the file, line and column a bundle error points at before its reason, past its code frame
-        const { file, line, column } = located.data.loc;
-
-        return `${relative(directory, file)}:${String(line)}:${String(column + 1)}: ${reason}`;
-    });
+    return [kept.length === 0 ? "no message" : kept.join(" ")];
 }
 
 /** Link an external of the entry as the host loads it: shared, builtin, build module or file. */

@@ -324,16 +324,7 @@ test("rebuild warm after a failed build", async () => {
             [
                 "BAD_REQUEST",
                 "BUNDLE_INVALID",
-                [
-                    "[UNRESOLVED_IMPORT] Could not resolve './title.ts' in src/index.ts",
-                    "   ╭─[ src/index.ts:2:23 ]",
-                    "   │",
-                    ' 2 │ export { title } from "./title.ts";',
-                    "   │                       ──────┬─────  ",
-                    "   │                             ╰─────── Module not found.",
-                    "───╯",
-                    "",
-                ].join("\n"),
+                "src/index.ts:2:23: [UNRESOLVED_IMPORT] Could not resolve './title.ts' in src/index.ts",
             ],
             "Moved",
         ]);

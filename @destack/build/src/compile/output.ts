@@ -334,8 +334,11 @@ export class ModuleOutput implements Compilation {
         const input = { dependencies, sources: files, destinationRoot, entries, recorder };
         const generated =
             this.runtime === "browser"
-                ? await runVite(this.#configuration(compiled, plugins, input))
-                : await runRolldown(await this.#serverOptions(compiled, plugins, input));
+                ? await runVite(this.#configuration(compiled, plugins, input), this.directory)
+                : await runRolldown(
+                      await this.#serverOptions(compiled, plugins, input),
+                      this.directory,
+                  );
 
         return this.#finish(generated, compiled, importedFiles(generated));
     }
@@ -520,7 +523,7 @@ export class ModuleOutput implements Compilation {
         };
         const recording = [...plugins, capturing, recorder.vitePlugin()];
         const configuration = this.#configuration(recorded, recording, input);
-        const generated = await runVite(configuration);
+        const generated = await runVite(configuration, this.directory);
         const { input: options, output, modules } = captured;
         if (options === undefined || output === undefined || modules === undefined) {
             throw BuildError.of("INVARIANT_BROKEN", "vite built without its bundler options");
@@ -691,7 +694,7 @@ export class ModuleOutput implements Compilation {
             try {
                 return extension.compile?.(this) ?? [];
             } catch (cause) {
-                throw extensionFailureOf(cause);
+                throw extensionFailureOf(cause, this.directory);
             }
         });
 
@@ -1378,11 +1381,14 @@ async function retainPages(
     }
 }
 
-/** Run Vite and return the chunks and assets of its one output. */
-async function runVite(configuration: InlineConfig): Promise<(OutputChunk | OutputAsset)[]> {
+/** Run Vite over a package directory and return the chunks and assets of its one output. */
+async function runVite(
+    configuration: InlineConfig,
+    directory: string,
+): Promise<(OutputChunk | OutputAsset)[]> {
     // report a bundler failure as a build failure
     const generated = await build(configuration).catch((error: unknown) => {
-        throw bundleFailureOf(error);
+        throw bundleFailureOf(error, directory);
     });
     if (!("output" in generated)) {
         throw BuildError.of("INVARIANT_BROKEN", "expected one Vite output");
@@ -1391,9 +1397,10 @@ async function runVite(configuration: InlineConfig): Promise<(OutputChunk | Outp
     return generated.output;
 }
 
-/** Run Rolldown and return the chunks and assets it generates. */
+/** Run Rolldown over a package directory and return the chunks and assets it generates. */
 async function runRolldown(
     options: RolldownOptions & { readonly output: OutputOptions },
+    directory: string,
 ): Promise<(OutputChunk | OutputAsset)[]> {
     // report a bundler failure as a build failure, closing the bundle either way
     let bundle: Awaited<ReturnType<typeof rolldown>> | undefined;
@@ -1403,7 +1410,7 @@ async function runRolldown(
 
         return generated.output;
     } catch (error) {
-        throw bundleFailureOf(error);
+        throw bundleFailureOf(error, directory);
     } finally {
         await bundle?.close();
     }
@@ -1523,7 +1530,7 @@ function describe(
     try {
         return extension.describe?.(compilation, bundle) ?? {};
     } catch (cause) {
-        throw extensionFailureOf(cause);
+        throw extensionFailureOf(cause, compilation.directory);
     }
 }
 

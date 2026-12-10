@@ -1105,7 +1105,7 @@ export class CompilerWorker implements AsyncDisposable {
                 try {
                     pages = (await extension.prerender?.render(context)) ?? new Map();
                 } catch (cause) {
-                    throw extensionFailureOf(cause);
+                    throw extensionFailureOf(cause, context.directory);
                 }
                 for (const [path, bytes] of pages) {
                     await files.write(path, bytes);

@@ -275,7 +275,7 @@ test("refuse a declaration stamped with a bare package name", async () => {
     ]);
 });
 
-test("report syntax errors", async () => {
+test("report syntax errors at their place in either mode", async () => {
     // declare a thing in a module with a syntax error
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
@@ -284,16 +284,21 @@ test("report syntax errors", async () => {
         environment,
     );
 
-    // refuse the build while it evaluates the declaration
+    // refuse the build while it evaluates the declaration, once bundled and on a warm bundle alike
     await using store = await LocalBuildStore.temporary(environment);
     const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const workspacePackage = await (await Workspace.open(directory, compilers)).package();
+    const refusals = [];
+    for (const mode of ["release", "development"] as const) {
+        refusals.push(await refusal(workspacePackage.build({ outputs: OUTPUTS, mode })));
+    }
 
-    expect(await refusal(workspacePackage.build({ outputs: OUTPUTS, mode: "release" }))).toEqual([
+    const refused = [
         "BAD_REQUEST",
         "INSPECTION_INVALID",
         "declaration evaluation of '@example/app' is invalid: failed with 'src/app.ts:3:14: Unexpected token'",
-    ]);
+    ];
+    expect(refusals).toEqual([refused, refused]);
 });
 
 test("report a call across lines whole", async () => {

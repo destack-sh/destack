@@ -158,7 +158,7 @@ export function transformPlugins(
         try {
             return extension.transform?.(context) ?? [];
         } catch (cause) {
-            throw extensionFailureOf(cause);
+            throw extensionFailureOf(cause, context.directory);
         }
     });
 }
