@@ -356,7 +356,7 @@ test("serve once bound", async () => {
     const open = async (packageId: PackageId, image: Digest) =>
         image === release.image ? notes : space.root(packageId, image);
     const served = async () =>
-        (await space.installations(open))
+        (await space.installations(open)).installed
             .map((entry) => [entry.installation.id, entry.declarations.map((each) => each.name)])
             .toSorted(([left], [right]) => String(left).localeCompare(String(right)));
 
