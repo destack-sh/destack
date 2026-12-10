@@ -776,15 +776,31 @@ export class BuildTree {
             role: read.role,
             exports: packageJson.exports,
             runtimes: Object.fromEntries(
-                Object.keys(packageJson.exports).map((subpath) => [
+                Object.entries(packageJson.exports).map(([subpath, conditions]) => [
                     subpath,
-                    PackageDefinition.runtimes(read, subpath),
+                    BuildTree.#runtimes(read, subpath, conditions),
                 ]),
             ),
             internal: settings.flatMap(([subpath, each]) =>
                 each.internal === true ? [subpath] : [],
             ),
         };
+    }
+
+    /** Read the runtimes an export declares, or for an export its build adds, those it emits. */
+    static #runtimes(
+        definition: PackageDefinition,
+        subpath: string,
+        conditions: Readonly<Record<string, string>>,
+    ): Runtime[] {
+        // take the runtimes the definition declares for the export or the package
+        const isDeclared =
+            definition.exports?.[subpath] !== undefined || definition.runtimes !== undefined;
+        if (isDeclared || PackageDefinition.isTestKit(subpath)) {
+            return PackageDefinition.runtimes(definition, subpath);
+        }
+
+        return Runtime.options.filter((runtime) => conditions[runtime] !== undefined);
     }
 
     /** Open a tree from its packages as a store records them. */

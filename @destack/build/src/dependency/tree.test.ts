@@ -224,3 +224,37 @@ test("guard internal exports", async () => {
         within: "done",
     });
 });
+
+test("read declared and emitted export runtimes", async () => {
+    // place a dependency declaring runtimes per export, with an export its build adds
+    await using simulation = testSimulation();
+    const { files } = simulation.environment("test");
+    const directory = await files.makeTemporaryDirectory("tree-");
+    await files.writeFile(
+        join(directory, "package.json"),
+        encode({
+            name: "@example/notes",
+            exports: {
+                ".": { bun: "./index.js" },
+                "./workload/view": { bun: "./view.js", workerd: "./view.worker.js" },
+            },
+        }),
+    );
+    await files.writeFile(
+        join(directory, "destack.json"),
+        encode({
+            $schema: "https://destack.app/schemas/2026.11.0/destack.json",
+            id: "package-01996ab0-0000-7000-8000-0000000000a2",
+            role: "app",
+            language: "typescript",
+            exports: { ".": { runtimes: ["bun", "browser"] } },
+        }),
+    );
+
+    // read the declared export's runtimes, and the emitted ones of the added export
+    const tree = await BuildTree.read({ "@example/notes": directory }, files);
+    expect({
+        declared: tree.runtimes("@example/notes"),
+        emitted: tree.runtimes("@example/notes/workload/view"),
+    }).toEqual({ declared: ["bun", "browser"], emitted: ["bun", "workerd"] });
+});
