@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { TestDatabase } from "@destack/package";
 import { Project } from "./project.ts";
 import type { Environment } from "@destack/environment";
 import type { TestStore } from "./store.ts";
@@ -36,6 +37,8 @@ export interface Runner {
     readonly milliseconds: number;
     /** Whether any of its test files runs in a browser, so the runner installs Chromium. */
     readonly isBrowsing: boolean;
+    /** The databases its test files run against, so the runner starts their servers. */
+    readonly databases: readonly TestDatabase[];
     /** The packages and files it checks and tests. */
     readonly work: readonly Work[];
 }
@@ -78,13 +81,25 @@ export class Schedule {
             const project = await Project.open(join(root, name), environment);
             const planned = await TestPlan.of(project.directory, environment.files, "dom");
             const files = project.files(planned, {});
+            const databases = TestDatabase.options.map(
+                (database) => [database, project.files(planned, { database })] as const,
+            );
 
             // read the package's last durations
             const durations = await store.durations(name);
             const check = await store.checked(name);
 
-            return { name, files, durations, check };
+            return { name, files, databases, durations, check };
         });
+        const databasesOf = new Map<string, TestDatabase[]>();
+        for (const { name, databases } of read) {
+            for (const [database, files] of databases) {
+                for (const file of files) {
+                    const path = join(name, file);
+                    databasesOf.set(path, [...(databasesOf.get(path) ?? []), database]);
+                }
+            }
+        }
 
         // weigh unknown files and checks by every package's median, by an assumed one before any run recorded
         const fileMedian =
@@ -175,12 +190,24 @@ export class Schedule {
                 };
             });
 
-            // note whether a file it runs needs a browser
+            // note whether a file it runs needs a browser, and the databases its files run against
             const isBrowsing = bin.items.some((part) =>
                 part.files.some(([file]) => file.includes(BROWSER_SUFFIX)),
             );
+            const used = new Set(
+                bin.items.flatMap((part) =>
+                    part.files.flatMap(([file]) => databasesOf.get(join(part.package, file)) ?? []),
+                ),
+            );
+            const databases = TestDatabase.options.filter((database) => used.has(database));
 
-            return { runner: index + 1, milliseconds: Math.round(bin.weight), isBrowsing, work };
+            return {
+                runner: index + 1,
+                milliseconds: Math.round(bin.weight),
+                isBrowsing,
+                databases,
+                work,
+            };
         });
 
         return new Schedule(runners);

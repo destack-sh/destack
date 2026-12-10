@@ -40,6 +40,7 @@ test("schedule a package by its recorded durations", async () => {
             runner: 1,
             milliseconds: 9_000 + 100 * durations.size,
             isBrowsing: false,
+            databases: ["sqlite"],
             work: [{ package: "@destack/check", files: [], isChecked: true }],
         },
     ]);
@@ -61,4 +62,21 @@ test("assume durations without a store", async () => {
         work: [{ package: "@destack/check", files: [], isChecked: true }],
         isWhole: true,
     });
+});
+
+test("list the databases of each runner's test files", async () => {
+    // schedule a package testing on SQLite alone and one testing on both
+    const packages = ["@destack/check", "@destack/db"];
+    const schedule = await Schedule.of(ROOT, packages, emptyStore(), testHost());
+
+    // expect PostgreSQL exactly where db's files run
+    const runners = schedule.runners.map((runner) => ({
+        databases: runner.databases,
+        isDb: runner.work.some((work) => work.package === "@destack/db"),
+    }));
+    const kinds = new Set(runners.map((runner) => JSON.stringify(runner)));
+    expect([...kinds].toSorted()).toEqual([
+        JSON.stringify({ databases: ["sqlite", "postgresql"], isDb: true }),
+        JSON.stringify({ databases: ["sqlite"], isDb: false }),
+    ]);
 });
