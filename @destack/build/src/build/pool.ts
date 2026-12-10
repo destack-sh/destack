@@ -270,7 +270,7 @@ export class CompilerPool implements AsyncDisposable {
         }
     }
 
-    /** Pick a waiter's compiler: the package's, a new one, the workspace's oldest idle, or none. */
+    /** Pick a waiter's compiler: the package's, the workspace's oldest idle, a new one, or none. */
     #pick(waiter: Waiter): Warm | undefined {
         // find the package's compiler, and the idle ones by their last use
         const matching = this.#warm.find((warm) => warm.directory === waiter.directory);
@@ -286,13 +286,13 @@ export class CompilerPool implements AsyncDisposable {
         if (matching !== undefined) {
             return matching.isBusy ? undefined : matching;
         }
+        // switch the workspace's oldest idle compiler to the package, as a start costs seconds
+        else if (shared !== undefined) {
+            return shared;
+        }
         // start one while a core is free
         else if (!isFull) {
             return this.#start(waiter.workspace, waiter.directory);
-        }
-        // switch the workspace's oldest idle compiler to the package
-        else if (shared !== undefined) {
-            return shared;
         }
         // close another workspace's oldest idle compiler, starting this one once it stopped
         else if (other !== undefined) {

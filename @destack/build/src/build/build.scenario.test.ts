@@ -717,7 +717,7 @@ test("trace member builds", async () => {
         ),
     );
 
-    // expect each member compiled once by its own started compiler, then taken from the cache
+    // expect each member compiled once on one started compiler, then taken from the cache
     expect({ spans, counts }).toEqual({
         spans: {
             "destack.build.move": 2,
@@ -725,9 +725,9 @@ test("trace member builds", async () => {
             "destack.compiler.build": 2,
             "destack.compiler.compile": 2,
             "destack.compiler.evaluate": 2,
-            "destack.compiler.load": 2,
+            "destack.compiler.load": 1,
             "destack.compiler.open": 2,
-            "destack.compiler.start": 2,
+            "destack.compiler.start": 1,
             "destack.dependency.install": 2,
             "destack.dependency.place": 2,
             "destack.dependency.read": 2,
@@ -742,11 +742,11 @@ test("trace member builds", async () => {
             "destack.build.write.duration.count": 2,
             "destack.compiler.build.duration.count": 2,
             "destack.compiler.compile.duration.count": 2,
-            "destack.compiler.count": 2,
+            "destack.compiler.count": 1,
             "destack.compiler.evaluate.duration.count": 2,
-            "destack.compiler.load.duration.count": 2,
+            "destack.compiler.load.duration.count": 1,
             "destack.compiler.open.duration.count": 2,
-            "destack.compiler.start.duration.count": 2,
+            "destack.compiler.start.duration.count": 1,
             "destack.compiler.wait_time.count": 4,
             "destack.workspace.build.duration.count": 4,
             "destack.workspace.open.duration.count": 2,
