@@ -124,7 +124,13 @@ import { BuildObject, RemoteBuildStore, BuildStore } from "@destack/build/store"
 import { fixtureGraph, TestBuildStore, testStore } from "@destack/build/test";
 import { TestDistribution } from "../computer/test/distribution.ts";
 import { InstallationTarget } from "../installation/target.ts";
-import { reportObjects, testSimulation, testSimulationOptions, Trace } from "@destack/test/world";
+import {
+    exportWorld,
+    reportObjects,
+    testSimulation,
+    testSimulationOptions,
+    Trace,
+} from "@destack/test/world";
 import { testImageStore } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 
@@ -672,7 +678,6 @@ export class TestSpace implements AsyncDisposable, TestScope {
             const trace = new Trace(host.process.workingDirectory, `image ${fixture.name}`);
 
             return await trace.build(
-                simulation,
                 async () => {
                     // open the universe's and the machine's databases, mounted in the world's images
                     const opened = {
@@ -714,6 +719,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
                     return await simulation.image(directory);
                 },
+                () => exportWorld(simulation),
                 host.files,
             );
         });
