@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test, vi } from "@destack/test";
+import { beforeEach, expect, test } from "@destack/test";
 import { createRoot, flush } from "solid-js";
 import { createRemSize, getRemSize } from "./styles.ts";
 
@@ -30,16 +30,12 @@ class StubObserver implements ResizeObserver {
 /** The root font size the stand-in style reports. */
 let fontSize = 16;
 
-beforeAll(() => {
-    vi.stubGlobal("ResizeObserver", StubObserver);
+beforeEach(() => {
+    globalThis.ResizeObserver = StubObserver;
     const original = getComputedStyle;
-    vi.stubGlobal("getComputedStyle", (element: Element) =>
+    Reflect.set(globalThis, "getComputedStyle", (element: Element) =>
         element === document.documentElement ? { fontSize: `${fontSize}px` } : original(element),
     );
-});
-
-afterAll(() => {
-    vi.unstubAllGlobals();
 });
 
 test("read the root's font size", () => {

@@ -1,12 +1,8 @@
 import { testWorld } from "../test/browser.ts";
-import { afterEach, expect, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { createSignal, flush } from "solid-js";
 import { createPageRoot } from "../test/dom.ts";
 import { autofocus, createAutofocus, createFocusSignal } from "./focus.ts";
-
-afterEach(() => {
-    document.body.replaceChildren();
-});
 
 /** Add a button to the document. */
 function button(): HTMLButtonElement {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "@destack/test";
+import { beforeEach, expect, test } from "@destack/test";
 import { createRoot, flush } from "solid-js";
 import { createCameras, createDevices, createMicrophones, createSpeakers } from "./devices.ts";
 import { wait } from "../test/dom.ts";
@@ -36,10 +36,6 @@ let media = new StubDevices();
 beforeEach(() => {
     media = new StubDevices();
     Object.defineProperty(navigator, "mediaDevices", { configurable: true, get: () => media });
-});
-
-afterEach(() => {
-    Reflect.deleteProperty(navigator, "mediaDevices");
 });
 
 /** Wait for the listing to answer. */

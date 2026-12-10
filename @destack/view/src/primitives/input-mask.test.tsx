@@ -1,9 +1,5 @@
-import { afterEach, expect, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { createInputMask, createMaskPattern } from "./input-mask.ts";
-
-afterEach(() => {
-    document.body.replaceChildren();
-});
 
 /** Type values into a masked input one after another, reading each masked value. */
 function typeInto(handler: (event: Event) => string, values: readonly string[]): string[] {

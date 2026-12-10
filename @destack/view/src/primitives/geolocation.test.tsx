@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, refusal, test } from "@destack/test";
+import { beforeEach, expect, refusal, test } from "@destack/test";
 import { createRoot, createSignal, flush, NotReadyError, resolve } from "solid-js";
 import {
     createDistance,
@@ -97,10 +97,6 @@ let geolocation = new StubGeolocation();
 beforeEach(() => {
     geolocation = new StubGeolocation();
     Object.defineProperty(navigator, "geolocation", { configurable: true, get: () => geolocation });
-});
-
-afterEach(() => {
-    Reflect.deleteProperty(navigator, "geolocation");
 });
 
 test("query once", async () => {

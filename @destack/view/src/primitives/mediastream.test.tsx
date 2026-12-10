@@ -69,7 +69,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    Reflect.deleteProperty(navigator, "mediaDevices");
     vi.unstubAllGlobals();
 });
 

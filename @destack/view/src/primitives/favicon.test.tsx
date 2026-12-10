@@ -1,5 +1,5 @@
 import { testWorld } from "../test/browser.ts";
-import { afterAll, afterEach, beforeAll, expect, refusal, test, vi } from "@destack/test";
+import { afterAll, beforeAll, expect, refusal, test, vi } from "@destack/test";
 import { createSignal, flush } from "solid-js";
 import { createPageRoot } from "../test/dom.ts";
 import {
@@ -79,12 +79,6 @@ beforeAll(() => {
             return `data:drawn,${drawn.length - 1}`;
         },
     });
-});
-
-afterEach(() => {
-    for (const link of document.head.querySelectorAll("link")) {
-        link.remove();
-    }
 });
 
 afterAll(() => {

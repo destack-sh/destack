@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "@destack/test";
+import { beforeEach, expect, test } from "@destack/test";
 import { createRoot, flush } from "solid-js";
 import { createElementBounds, getElementBounds } from "./bounds.ts";
 import { wait } from "../test/dom.ts";
@@ -23,15 +23,8 @@ class StubObserver implements ResizeObserver {
     disconnect(): void {}
 }
 
-/** The browser's resize observer, restored after the tests. */
-const original = globalThis.ResizeObserver;
-
-beforeAll(() => {
+beforeEach(() => {
     globalThis.ResizeObserver = StubObserver;
-});
-
-afterAll(() => {
-    globalThis.ResizeObserver = original;
 });
 
 /** Make an element whose rectangle the test moves. */

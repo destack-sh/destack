@@ -33,8 +33,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    Reflect.deleteProperty(document, "fullscreenElement");
-    Reflect.deleteProperty(document, "exitFullscreen");
     Reflect.deleteProperty(HTMLElement.prototype, "requestFullscreen");
 });
 

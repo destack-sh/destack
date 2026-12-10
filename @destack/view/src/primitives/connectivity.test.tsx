@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "@destack/test";
+import { beforeEach, expect, test } from "@destack/test";
 import { createRoot, flush } from "solid-js";
 import {
     type ConnectionType,
@@ -47,11 +47,6 @@ beforeEach(() => {
     connection = new StubConnection();
     Object.defineProperty(navigator, "onLine", { configurable: true, get: () => isOnline });
     Object.defineProperty(navigator, "connection", { configurable: true, get: () => connection });
-});
-
-afterEach(() => {
-    Reflect.deleteProperty(navigator, "onLine");
-    Reflect.deleteProperty(navigator, "connection");
 });
 
 /** Go online or offline, telling the window. */

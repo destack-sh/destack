@@ -62,8 +62,6 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.unstubAllGlobals();
-    Reflect.deleteProperty(window, "Notification");
-    Reflect.deleteProperty(navigator, "permissions");
 });
 
 test("replace and close notifications", () => {

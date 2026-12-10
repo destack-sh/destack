@@ -2,7 +2,7 @@ import { TEST_START, testSimulationOptions } from "@destack/test/world";
 import { testWorld } from "../test/browser.ts";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { Simulation } from "@destack/environment/simulation";
-import { afterEach, beforeEach, expect, test } from "@destack/test";
+import { beforeEach, expect, test } from "@destack/test";
 import { createSignal, flush } from "solid-js";
 import { renderHook } from "../test/dom.ts";
 import {
@@ -28,10 +28,6 @@ beforeEach(() => {
             return true;
         },
     });
-});
-
-afterEach(() => {
-    Reflect.deleteProperty(navigator, "vibrate");
 });
 
 test("vibrate once or repeatedly", async () => {

@@ -1,10 +1,6 @@
-import { afterEach, expect, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { createRoot, flush } from "solid-js";
 import { createActiveElement, focus, makeActiveElementListener } from "./active-element.ts";
-
-afterEach(() => {
-    document.body.replaceChildren();
-});
 
 /** Add a button to the document. */
 function button(): HTMLButtonElement {

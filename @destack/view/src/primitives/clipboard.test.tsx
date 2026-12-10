@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "@destack/test";
+import { beforeEach, expect, test } from "@destack/test";
 import { createRoot, createSignal, flush, resolve } from "solid-js";
 import { copyToClipboard, createClipboard, input, writeClipboard } from "./clipboard.ts";
 
@@ -41,10 +41,6 @@ let clipboard = new StubClipboard();
 beforeEach(() => {
     clipboard = new StubClipboard();
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });
-});
-
-afterEach(() => {
-    document.body.replaceChildren();
 });
 
 test("write text", async () => {

@@ -80,7 +80,6 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.unstubAllGlobals();
-    Reflect.deleteProperty(navigator, "getBattery");
 });
 
 /** Give an event the moment it happened, as the page's timeline stamps it. */

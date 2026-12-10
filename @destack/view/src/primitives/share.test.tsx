@@ -1,11 +1,6 @@
-import { afterEach, expect, refusal, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { createRoot, flush, runWithOwner } from "solid-js";
 import { createWebShare, makeWebShare } from "./share.ts";
-
-afterEach(() => {
-    Reflect.deleteProperty(navigator, "share");
-    Reflect.deleteProperty(navigator, "canShare");
-});
 
 /** Give the browser a share sheet that resolves or rejects. */
 function stubShare(outcome: "resolve" | Error): ShareData[] {

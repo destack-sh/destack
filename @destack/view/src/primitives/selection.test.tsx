@@ -1,11 +1,6 @@
-import { afterEach, expect, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { createRoot, flush } from "solid-js";
 import { createSelection, getTextNodes } from "./selection.ts";
-
-afterEach(() => {
-    window.getSelection()?.removeAllRanges();
-    document.body.replaceChildren();
-});
 
 /** Make an editable paragraph of two text runs. */
 function editable(): HTMLElement {

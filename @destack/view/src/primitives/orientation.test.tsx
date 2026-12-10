@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "@destack/test";
+import { beforeEach, expect, test } from "@destack/test";
 import { createRoot, flush } from "solid-js";
 import { createOrientation, makeOrientation, type OrientationState } from "./orientation.ts";
 
@@ -23,10 +23,6 @@ let orientation = new StubOrientation();
 beforeEach(() => {
     orientation = new StubOrientation();
     Object.defineProperty(screen, "orientation", { configurable: true, get: () => orientation });
-});
-
-afterEach(() => {
-    Reflect.deleteProperty(screen, "orientation");
 });
 
 test("call back on rotation", () => {

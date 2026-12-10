@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "@destack/test";
+import { beforeEach, expect, test } from "@destack/test";
 import { createRoot, createSignal, createStore, flush } from "solid-js";
 import {
     createElementSize,
@@ -45,21 +45,11 @@ class StubObserver implements ResizeObserver {
     }
 }
 
-/** The browser's resize observer, restored after the tests. */
-const original = globalThis.ResizeObserver;
-
-beforeAll(() => {
-    globalThis.ResizeObserver = StubObserver;
-});
-
 beforeEach(() => {
+    globalThis.ResizeObserver = StubObserver;
     observed = new Set();
     observeCalls = [];
     callbacks = [];
-});
-
-afterAll(() => {
-    globalThis.ResizeObserver = original;
 });
 
 /** Make an element measure to fixed sizes. */

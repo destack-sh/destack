@@ -6,7 +6,6 @@ import { wait } from "../test/dom.ts";
 afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    document.body.replaceChildren();
 });
 
 /** Make a file. */

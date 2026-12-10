@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "@destack/test";
+import { beforeEach, expect, test } from "@destack/test";
 import { createRoot, createSignal, flush, NotReadyError } from "solid-js";
 import {
     createIntersectionObserver,
@@ -71,15 +71,8 @@ class StubObserver implements IntersectionObserver {
     }
 }
 
-/** The browser's intersection observer, restored after the tests. */
-const original = globalThis.IntersectionObserver;
-
-beforeAll(() => {
+beforeEach(() => {
     globalThis.IntersectionObserver = StubObserver;
-});
-
-afterAll(() => {
-    globalThis.IntersectionObserver = original;
 });
 
 /** Build an element's entry for a change. */

@@ -1,25 +1,27 @@
-import { expect, onTestFinished, test, vi } from "@destack/test";
+import { beforeEach, expect, onTestFinished, test, vi } from "@destack/test";
 import { type Component, createComponent } from "solid-js";
 import { render } from "../test/dom.ts";
 import { renderOnServer } from "../test/hydration.ts";
 import * as fixture from "./primitives.fixture.tsx";
 
-// stand in for the browser features the test DOM lacks
-Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: Object.assign(new EventTarget(), { read: async () => [], readText: async () => "" }),
-});
-Object.defineProperty(navigator, "mediaDevices", {
-    configurable: true,
-    value: Object.assign(new EventTarget(), { enumerateDevices: async () => [] }),
-});
-Object.defineProperty(navigator, "permissions", {
-    configurable: true,
-    value: { query: async () => Object.assign(new EventTarget(), { state: "prompt" }) },
-});
-Object.defineProperty(screen, "orientation", {
-    configurable: true,
-    value: Object.assign(new EventTarget(), { angle: 0, type: "portrait-primary" }),
+// stand in for the browser features each test's DOM lacks
+beforeEach(() => {
+    Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: Object.assign(new EventTarget(), { read: async () => [], readText: async () => "" }),
+    });
+    Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: Object.assign(new EventTarget(), { enumerateDevices: async () => [] }),
+    });
+    Object.defineProperty(navigator, "permissions", {
+        configurable: true,
+        value: { query: async () => Object.assign(new EventTarget(), { state: "prompt" }) },
+    });
+    Object.defineProperty(screen, "orientation", {
+        configurable: true,
+        value: Object.assign(new EventTarget(), { angle: 0, type: "portrait-primary" }),
+    });
 });
 
 /** The server's HTML of every fixture component, by export name. */

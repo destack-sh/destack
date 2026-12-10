@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { createRoot, flush } from "solid-js";
 import { createPermission } from "./permission.ts";
 import { wait } from "../test/dom.ts";
@@ -25,10 +25,6 @@ class StubStatus extends EventTarget implements PermissionStatus {
         this.dispatchEvent(new Event("change"));
     }
 }
-
-afterEach(() => {
-    Reflect.deleteProperty(navigator, "permissions");
-});
 
 /** Answer permission queries with statuses, refusing names without one. */
 function stubPermissions(statuses: Record<string, StubStatus>): void {
