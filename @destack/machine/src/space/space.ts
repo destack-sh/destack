@@ -1573,10 +1573,10 @@ export class Space {
                 ...binder.watches(),
             ].map((watch) => ({ ...watch, isObserving: true })),
             // leave a suspended space alone
-            reconcile: async (rows) => {
+            reconcile: async (rows, { signal }) => {
                 const isSuspended = rows.some((row) => row.suspendedAt !== null);
                 if (!isSuspended) {
-                    await this.apply(store, binder);
+                    await this.apply(store, binder, signal);
                 }
             },
         };
@@ -1588,7 +1588,7 @@ export class Space {
     }
 
     /** Serve the deployed revisions in this start, or restart one serving moved partitions. */
-    async apply(store: ObjectStore, binder: Binder): Promise<void> {
+    async apply(store: ObjectStore, binder: Binder, signal: AbortSignal): Promise<void> {
         // read the account the space's replicated row places it in, once it arrived
         const start = this.#current();
         const [row] = await this.database
@@ -1604,7 +1604,7 @@ export class Space {
         // declare the tables main replicates once applied, then serve
         else {
             await binder.declareReplicas(store, this.id);
-            await this.#reconcile();
+            await this.#reconcile(signal);
         }
     }
 
@@ -1612,6 +1612,7 @@ export class Space {
     async #serveInstalled(
         installed: readonly InstallationBuild[],
         rows: readonly Installation[],
+        signal: AbortSignal,
     ): Promise<readonly Installation[]> {
         // load the set's servers, reusing this start's, and hand them to the store once the served set changes
         const start = this.#current();
@@ -1637,6 +1638,7 @@ export class Space {
                 this.id,
                 rows,
                 (packageId) => this.machine.distribution.release(packageId)?.image,
+                signal,
             ),
         );
 
@@ -1651,7 +1653,7 @@ export class Space {
         }
         const refusals = Installation.refusals(followed, outcomes);
         const recorded = await scope.span("destack.space.serve.record", {}, () =>
-            Installation.serve(store, this.id, followed, outcomes),
+            Installation.serve(store, this.id, followed, outcomes, signal),
         );
 
         // report each refusal of the store it recorded, a failed load or start being reported where it failed
@@ -2957,7 +2959,7 @@ export class Space {
     }
 
     /** Apply a primary's installed set in place, then report whether it serves each revision. */
-    async #reconcile(): Promise<void> {
+    async #reconcile(signal: AbortSignal): Promise<void> {
         // read the start's role, and the status and builds its serving leaves
         const serving = present(this.#start, `the serving of ${this.id}`);
         let unavailable: readonly Digest[] = [];
@@ -2982,7 +2984,7 @@ export class Space {
             await scope.span("destack.space.serve.root", {}, () =>
                 this.#root(installed.installed, installed.unavailable),
             );
-            const rows = await this.#serveInstalled(installed.installed, installed.rows);
+            const rows = await this.#serveInstalled(installed.installed, installed.rows, signal);
             [status, reason] = Space.#readiness(rows);
         }
 

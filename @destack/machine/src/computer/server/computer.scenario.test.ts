@@ -1,4 +1,4 @@
-import { TEST_UNIVERSE } from "@destack/universe/test";
+import { TEST_UNIVERSE, UNIVERSE_NODE } from "@destack/universe/test";
 import { log, LogData } from "@destack/observability/object";
 import { ObjectReference, Scope, RequestId, Subject } from "@destack/sync";
 import { fileURLToPath } from "node:url";
@@ -15,7 +15,7 @@ import * as accountObject from "@destack/account/object";
 import { eq, ne, or } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Identifier, present, schema } from "@destack/schema";
-import { CallError } from "@destack/object";
+import { CallError, tag } from "@destack/object";
 import observabilityPackage from "@destack/observability/package";
 import { ObjectCollection } from "@destack/object/client";
 import { expect, refusal, test } from "@destack/test";
@@ -857,4 +857,87 @@ test("follow the distribution on restart", async () => {
         ),
     );
     expect(await release()).toBe("2099.1.0");
+});
+
+test("wait to mutate over a stale access replica, then refuse past the lag", async () => {
+    // open the owner's home store
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const { owner } = home.world;
+    await home.ready(owner.home);
+    const store = await (await home.machine.space(owner.home)).store();
+    const { lag } = store.authorizer.schema;
+    const { simulation } = world;
+    const create = (name: string) =>
+        store.mutate(AccessContext.of(Caller.of(owner.subject), store.clock.now()), {
+            id: RequestId.create(store.environment),
+            calls: [tag.call("create", { scope: owner.home, name })],
+        });
+    const waiting = () =>
+        simulation.waitUntil(() =>
+            simulation.telemetry
+                .running()
+                .some(({ span }) => span.name === "destack.access.replica.wait"),
+        );
+
+    // isolate the universe until the replicas go stale, then rejoin it during a waiting mutate
+    simulation.network.isolate(UNIVERSE_NODE);
+    await simulation.jump(simulation.clock.now() + lag);
+    const waited = create("Waited");
+    await waiting();
+    simulation.network.rejoin(UNIVERSE_NODE);
+    const [created] = await simulation.wait(waited);
+
+    // isolate it again, and refuse a mutate after a lag
+    simulation.network.isolate(UNIVERSE_NODE);
+    await simulation.jump(simulation.clock.now() + lag);
+    const refused = refusal(create("Refused"));
+    await waiting();
+    await simulation.jump(simulation.clock.now() + lag);
+    expect({
+        created: schema.looseObject({ name: schema.string() }).parse(created).name,
+        refused: await simulation.wait(refused),
+    }).toEqual({
+        created: "Waited",
+        refused: [
+            "SERVICE_UNAVAILABLE",
+            "REPLICA_UNAVAILABLE",
+            `access replica 'chain/${owner.home}' of '${owner.account}' is unavailable: its last page is older than ${lag} ms`,
+        ],
+    });
+});
+
+test("stop a restart's apply pass waiting for a stale access replica", async () => {
+    // find a home installation that follows the distribution
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const spaceId = home.world.owner.home;
+    await home.ready(spaceId);
+    const space = await home.machine.space(spaceId);
+    const rows = await space.database
+        .snapshot()
+        .read(installation.table)
+        .findMany({ where: { scope: spaceId, deletedAt: { isNull: true } } });
+    const following = present(
+        rows.find((row) => row.source.kind === "distribution"),
+        "an installation following the distribution",
+    );
+    const { lag } = (await space.store()).authorizer.schema;
+
+    // restart on a newer release with the universe isolated and the replicas stale
+    const bundle = await world.distribution.with(following.packageId, "2099.1.0");
+    const { simulation } = world;
+    simulation.network.isolate(UNIVERSE_NODE);
+    await simulation.jump(simulation.clock.now() + lag);
+    const restarted = await home.restart({ bundle });
+
+    // close the computer while the follow waits for the replicas
+    await simulation.waitUntil(() =>
+        simulation.telemetry
+            .running()
+            .some(({ span }) => span.name === "destack.access.replica.wait"),
+    );
+    const before = simulation.clock.now();
+    await simulation.wait(restarted.close());
+    expect(simulation.clock.now() - before).toBeLessThan(lag);
 });
