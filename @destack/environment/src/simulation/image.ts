@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { schema } from "@destack/schema";
 import type { FileSystem } from "../file/file.ts";
 import { FileSystemError } from "../file/error.ts";
@@ -16,7 +17,7 @@ const image = schema.object({
 });
 
 /** A build that failed in a store's run, which later reads in that run fail with at once. */
-const Failure = schema.object({
+const ImageFailure = schema.object({
     /** When the store that failed was opened. */
     openedAt: schema.number(),
     /** Why it failed. */
@@ -92,7 +93,7 @@ async function readOrBuild(
     const failure = `${entry}.failed`;
     const text = await files.readTextFile(failure).catch(FileSystemError.absent);
     if (text !== undefined) {
-        const failed = Failure.parse(JSON.parse(text));
+        const failed = ImageFailure.parse(JSON.parse(text));
         if (failed.openedAt === openedAt) {
             throw new Error(`building image '${key}' failed: ${failed.message}`);
         }
@@ -108,7 +109,7 @@ async function readOrBuild(
 
         return built;
     } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const message = Failure.message(error);
         await files.writeTextFile(failure, JSON.stringify({ openedAt, message }));
         throw error;
     }
