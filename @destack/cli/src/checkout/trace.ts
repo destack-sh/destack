@@ -1,6 +1,10 @@
 import { SpanTree } from "@destack/telemetry/inspect";
 import { OtlpExport } from "@destack/telemetry/otlp";
-import { SPAN_OUTERMOST_ATTRIBUTE } from "@destack/environment";
+import {
+    SPAN_OUTERMOST_ATTRIBUTE,
+    SpanPath,
+    STATEMENT_TABLES_ATTRIBUTE,
+} from "@destack/environment";
 import { present, schema } from "@destack/schema";
 import type { CommandBody } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
@@ -72,12 +76,20 @@ export class Trace {
 
     /** Sum a run's spans into sections. */
     constructor(spans: readonly ReadableSpan[]) {
-        // sum the statements by the owners nearest and farthest from them
+        // count each span's own statements, owned by the spans nearest and farthest from them
         const tree = new SpanTree(spans);
-        const statements = spans.filter((span) => STATEMENT.test(span.name));
-        const owners = statements.map((span) =>
-            tree.ancestors(span).flatMap((ancestor) => Trace.#owner(ancestor) ?? []),
+        const running = spans
+            .map((span) => {
+                const counts = SpanPath.counted(span.attributes, STATEMENT_TABLES_ATTRIBUTE);
+
+                return { span, count: [...counts.values()].reduce((sum, each) => sum + each, 0) };
+            })
+            .filter(({ count }) => count > 0);
+        const counted = running.map(({ count }) => count);
+        const owners = running.map(({ span }) =>
+            [span, ...tree.ancestors(span)].flatMap((each) => Trace.#owner(each) ?? []),
         );
+        const statements = counted.reduce((sum, count) => sum + count, 0);
         const passes = spans.filter((span) => span.name === "destack.controller.pass");
         const outermost = spans.filter(
             (span) => span.attributes[SPAN_OUTERMOST_ATTRIBUTE] === true,
@@ -89,15 +101,24 @@ export class Trace {
                 "totals",
                 new Map([
                     ["spans", spans.length],
-                    ["statements", statements.length],
+                    ["statements", statements],
                     ["passes", passes.length],
                 ]),
             ],
             [
                 "statements by outermost owner",
-                Trace.#sum(owners.map((each) => each.at(-1) ?? "(none)")),
+                Trace.#sum(
+                    owners.map((each) => each.at(-1) ?? "(none)"),
+                    counted,
+                ),
             ],
-            ["statements by owner", Trace.#sum(owners.map((each) => each[0] ?? "(none)"))],
+            [
+                "statements by owner",
+                Trace.#sum(
+                    owners.map((each) => each[0] ?? "(none)"),
+                    counted,
+                ),
+            ],
             [
                 "passes by controller",
                 Trace.#sum(
