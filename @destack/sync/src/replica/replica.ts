@@ -55,7 +55,13 @@ import { Filter } from "../dataflow/filter.ts";
 import { Run } from "../dataflow/run.ts";
 import { Trace, type Group, type Upstream } from "../dataflow/upstream.ts";
 import { scopeTable } from "../scope/table.ts";
-import { exceptionAttributes, Backoff, RetryPolicy, Telemetry } from "@destack/environment";
+import {
+    exceptionAttributes,
+    Backoff,
+    type Network,
+    RetryPolicy,
+    Telemetry,
+} from "@destack/environment";
 import {
     replica,
     replicaScope,
@@ -1060,6 +1066,8 @@ export class Replica {
             readonly received?: (page: Page) => Promise<void>;
             /** End a stream silent for twice this lag, in milliseconds, to resume it. */
             readonly lag?: number;
+            /** The network whose return ends a wait to resume. */
+            readonly network: Pick<Network, "online">;
         },
     ): Promise<void> {
         // log the follow's start
@@ -1085,13 +1093,13 @@ export class Replica {
         );
         let isSynced = false;
         const { clock } = database.state;
-        const lapses = new Backoff(LAPSE_RETRY, clock, (failures) =>
+        const lapses = new Backoff(LAPSE_RETRY, clock, options.network, (failures) =>
             RetryPolicy.draw(`${this.name} ${this.scope} ${failures}`),
         );
-        const refusals = new Backoff(REFUSAL_RETRY, clock, (failures) =>
+        const refusals = new Backoff(REFUSAL_RETRY, clock, options.network, (failures) =>
             RetryPolicy.draw(`${this.name} ${this.scope} refused ${failures}`),
         );
-        const losses = new Backoff(LOSS_RETRY, clock, (failures) =>
+        const losses = new Backoff(LOSS_RETRY, clock, options.network, (failures) =>
             RetryPolicy.draw(`${this.name} ${this.scope} lost ${failures}`),
         );
         let changes = 0;

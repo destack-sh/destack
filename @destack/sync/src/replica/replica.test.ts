@@ -48,7 +48,7 @@ import type { Query } from "../query/query.ts";
 import type { AggregateGroup } from "../query/aggregate.ts";
 import type { Page } from "../query/page.ts";
 import { Scope } from "../scope/scope.ts";
-import { waitAborted } from "@destack/environment";
+import { waitAborted, type Network } from "@destack/environment";
 import { testSimulation } from "@destack/test/world";
 
 /** The lag a replica stays live within, as access sets it: 30 s. */
@@ -96,7 +96,14 @@ test("follow and promote a scope", async () => {
 
     // follow until the replica has the renamed note, confirming each awaited position
     const controller = new AbortController();
-    const { following, confirmed } = followConfirmed(notes, local, source, feed, controller.signal);
+    const { following, confirmed } = followConfirmed(
+        notes,
+        local,
+        source,
+        feed,
+        controller.signal,
+        simulation.network.of("replica"),
+    );
     await confirmed();
 
     // record the replica synced, storing the scope's notes and no other table, for no reader without a subscription
@@ -149,7 +156,14 @@ test("record the watermarks of replicated writes", async () => {
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
     const watermark = { scope: "universe", log: LOG, epoch: "epoch", sequence: 4 };
     const controller = new AbortController();
-    const { following, confirmed } = followConfirmed(notes, local, source, feed, controller.signal);
+    const { following, confirmed } = followConfirmed(
+        notes,
+        local,
+        source,
+        feed,
+        controller.signal,
+        simulation.network.of("replica"),
+    );
     await confirmed();
     await source.transaction(async (transaction) => {
         await transaction.insert(note).values(first);
@@ -187,7 +201,7 @@ test("delete unreplicated rows", async () => {
             local,
             (from, signal) => feed.subscribe(replica.queries, from.after, signal),
             controller.signal,
-            { synced: () => {} },
+            { network: simulation.network.of("replica"), synced: () => {} },
         );
         const signal = AbortSignal.timeout(5000);
         await new ReplicaSet(local).wait("inbox", await source.log.position(), signal);
@@ -234,13 +248,14 @@ test("replicate each other's tables", async () => {
     const controller = new AbortController();
     const following = Promise.all([
         notes.follow(other, recordFrom(homeFeed, notes, received.notes), controller.signal, {
+            network: simulation.network.of("replica"),
             synced: () => {},
         }),
         projects.follow(
             home,
             recordFrom(otherFeed, projects, received.projects),
             controller.signal,
-            { synced: () => {} },
+            { network: simulation.network.of("replica"), synced: () => {} },
         ),
     ]);
 
@@ -290,7 +305,7 @@ test("refuse publishing back", async () => {
         other,
         followFrom(new Feed(home, [note, replicaPosition]), inbox),
         controller.signal,
-        { synced: () => {} },
+        { network: simulation.network.of("replica"), synced: () => {} },
     );
     const signal = AbortSignal.timeout(5000);
     await new ReplicaSet(other).wait("inbox", await home.log.position(), signal);
@@ -368,7 +383,13 @@ test("replicate several scopes", async () => {
         local,
         (from, signal) => feed.subscribe(folders.queries, from.after, signal),
         controller.signal,
-        { synced: () => {}, subscription, audience: "contained", direction: "pull" },
+        {
+            network: simulation.network.of("replica"),
+            synced: () => {},
+            subscription,
+            audience: "contained",
+            direction: "pull",
+        },
     );
     const head = await source.log.position();
     const signal = AbortSignal.timeout(5000);
@@ -427,7 +448,7 @@ test("promote replicated scope rows", async () => {
         local,
         (from, signal) => feed.subscribe(inbox.queries, from.after, signal),
         controller.signal,
-        { synced: () => {} },
+        { network: simulation.network.of("replica"), synced: () => {} },
     );
     await new ReplicaSet(local).wait(
         "inbox",
@@ -498,7 +519,7 @@ test("replicate a whole database", async () => {
         target,
         (from, signal) => feed.subscribe(replica.queries, from.after, signal),
         controller.signal,
-        { synced: () => {} },
+        { network: simulation.network.of("replica"), synced: () => {} },
     );
     const signal = AbortSignal.timeout(5000);
     await new ReplicaSet(target).wait("database", await source.log.position(), signal);
@@ -556,7 +577,14 @@ test("follow in fixed statements", async () => {
 
     // follow the inbox until the replica has its first note
     const controller = new AbortController();
-    const { following, confirmed } = followConfirmed(notes, local, source, feed, controller.signal);
+    const { following, confirmed } = followConfirmed(
+        notes,
+        local,
+        source,
+        feed,
+        controller.signal,
+        simulation.network.of("replica"),
+    );
     await source.transaction(async (transaction) => await transaction.insert(note).values(first));
     await confirmed();
 
@@ -680,7 +708,7 @@ test("keep unchanged positions", async () => {
         local,
         (from, signal) => feed.subscribe(projects.queries, from.after, signal),
         controller.signal,
-        { synced: () => {} },
+        { network: simulation.network.of("replica"), synced: () => {} },
     );
     const signal = AbortSignal.timeout(5000);
     await new ReplicaSet(local).wait("inbox", await source.log.position(), signal);
@@ -720,7 +748,7 @@ test("reshape past deletes", async () => {
             local,
             (from, signal) => feed.subscribe(replica.queries, from.after, signal, { isMoved }),
             controller.signal,
-            { synced: () => synced.resolve() },
+            { network: simulation.network.of("replica"), synced: () => synced.resolve() },
         );
         await simulation.wait(synced.promise);
         controller.abort();
@@ -761,7 +789,7 @@ test("resnapshot on column changes", async () => {
         local,
         (from, signal) => feed.subscribe(projects.queries, from.after, signal),
         controller.signal,
-        { synced: () => synced.resolve() },
+        { network: simulation.network.of("replica"), synced: () => synced.resolve() },
     );
     await simulation.wait(synced.promise);
     controller.abort();
@@ -816,6 +844,7 @@ test("resnapshot rekeyed rows", async () => {
         source,
         local,
         feed,
+        simulation.network.of("replica"),
     );
 
     // replace the label under a new key, then snapshot again with the replica reshaped
@@ -831,6 +860,7 @@ test("resnapshot rekeyed rows", async () => {
         source,
         local,
         feed,
+        simulation.network.of("replica"),
     );
 
     // retain only the replacing row
@@ -856,7 +886,7 @@ test("replicate swapped names", async () => {
 
     // replicate the labels until synced
     const labels = new Replica({ name: "work", scope: "inbox", tables: [label] });
-    await syncLabels(labels, source, local, feed);
+    await syncLabels(labels, source, local, feed, simulation.network.of("replica"));
 
     // swap the names through a third one, one commit each
     await source.transaction(
@@ -871,7 +901,7 @@ test("replicate swapped names", async () => {
         async (transaction) =>
             await transaction.update(label).set({ name: "blue" }).where(eq(label.id, "l1")),
     );
-    await syncLabels(labels, source, local, feed);
+    await syncLabels(labels, source, local, feed, simulation.network.of("replica"));
 
     // retain both rows under their swapped names
     expect(await local.select().from(label).orderBy(label.id)).toEqual([
@@ -1117,7 +1147,7 @@ test("nest retained measures", async () => {
         local,
         (from, signal) => feed.subscribe({ projects: query }, from.after, signal),
         controller.signal,
-        { synced: () => {} },
+        { network: simulation.network.of("replica"), synced: () => {} },
     );
     await new ReplicaSet(local).wait(
         "inbox",
@@ -1167,7 +1197,7 @@ test("replicate binary columns", async () => {
         local,
         (from, signal) => feed.subscribe(assets.queries, from.after, signal),
         controller.signal,
-        { synced: () => {} },
+        { network: simulation.network.of("replica"), synced: () => {} },
     );
     const signal = AbortSignal.timeout(5000);
     await new ReplicaSet(local).wait("inbox", await source.log.position(), signal);
@@ -1210,6 +1240,7 @@ test("resume an ended stream", async () => {
         },
         controller.signal,
         {
+            network: simulation.network.of("replica"),
             synced: () => {
                 syncs += 1;
             },
@@ -1259,7 +1290,7 @@ test("fail on failed sources", async () => {
             throw new Error("source failed");
         },
         signal,
-        { synced: () => {} },
+        { network: simulation.network.of("replica"), synced: () => {} },
     );
     await expect(failing).rejects.toThrow(new Error("source failed"));
     const empty = notes.follow(
@@ -1268,7 +1299,7 @@ test("fail on failed sources", async () => {
             yield* [];
         },
         signal,
-        { synced: () => {} },
+        { network: simulation.network.of("replica"), synced: () => {} },
     );
     expect(await refusal(empty)).toEqual([
         "BAD_GATEWAY",
@@ -1300,7 +1331,7 @@ test("back off lapsed credentials", async () => {
             controller.abort();
         },
         controller.signal,
-        { synced: () => {} },
+        { network: simulation.network.of("replica"), synced: () => {} },
     );
     await simulation.waitUntil(() => controller.signal.aborted);
     await simulation.wait(following);
@@ -1335,7 +1366,7 @@ test("wait out refused followers", async () => {
             controller.abort();
         },
         controller.signal,
-        { synced: () => {} },
+        { network: simulation.network.of("replica"), synced: () => {} },
     );
     await simulation.waitUntil(() => controller.signal.aborted);
     await simulation.wait(following);
@@ -1391,7 +1422,7 @@ test("retry a lost or unavailable source", async () => {
             controller.abort();
         },
         controller.signal,
-        { synced: () => {} },
+        { network: simulation.network.of("replica"), synced: () => {} },
     );
     await simulation.waitUntil(() => controller.signal.aborted);
     await simulation.wait(following);
@@ -1449,7 +1480,7 @@ test("fail after five lapses", async () => {
                 }),
             }),
             new AbortController().signal,
-            { synced: () => {} },
+            { network: simulation.network.of("replica"), synced: () => {} },
         )
         .finally(() => {
             isSettled = true;
@@ -1510,7 +1541,7 @@ test("finish a snapshot past drain", async () => {
             }
         },
         controller.signal,
-        { synced: () => {} },
+        { network: simulation.network.of("replica"), synced: () => {} },
     );
     const position = await source.log.position();
     await third.promise;
@@ -1800,7 +1831,7 @@ test("replicate nested scopes", async () => {
         local,
         (from, stream) => feed.subscribe(work.queries, from.after, stream),
         controller.signal,
-        { synced: () => {} },
+        { network: simulation.network.of("replica"), synced: () => {} },
     );
     expect(await tags()).toEqual([
         ["g1", "p1"],
@@ -1847,7 +1878,7 @@ test("replicate nested scopes", async () => {
         local,
         (_from, stream) => feed.subscribe(work.queries, undefined, stream),
         again.signal,
-        { synced: () => {} },
+        { network: simulation.network.of("replica"), synced: () => {} },
     );
     expect(await tags()).toEqual([
         ["g5", "p2"],
@@ -2115,7 +2146,7 @@ test("end silent streams", async () => {
             reasons.push(signal.reason instanceof Error ? signal.reason.message : "none");
         },
         controller.signal,
-        { synced: () => {}, lag: 30_000 },
+        { network: simulation.network.of("replica"), synced: () => {}, lag: 30_000 },
     );
     const isLive = () => new ReplicaSet(local).isLive("notes", "inbox", LAG);
 
@@ -2182,7 +2213,7 @@ async function waitsLeftAfter(end: "stop" | "failure") {
                 await waitAborted(signal);
             },
             controller.signal,
-            { synced: () => {}, lag: 30_000 },
+            { network: simulation.network.of("replica"), synced: () => {}, lag: 30_000 },
         )
         .then(
             () => "stopped",
@@ -2235,7 +2266,7 @@ test("keep live across follows", async () => {
                 await waitAborted(signal);
             },
             controller.signal,
-            { synced: () => {}, lag: 30_000 },
+            { network: simulation.network.of("replica"), synced: () => {}, lag: 30_000 },
         );
         await simulation.waitUntil(
             () => new ReplicaSet(local).marked("notes", "inbox")?.position.sequence === sequence,
@@ -2381,6 +2412,7 @@ async function syncLabels(
     source: DatabaseConnection,
     local: DatabaseConnection,
     feed: Feed,
+    network: Pick<Network, "online">,
 ): Promise<void> {
     // follow the replica's queries from the feed until it arrives at the source's position
     const controller = new AbortController();
@@ -2388,7 +2420,7 @@ async function syncLabels(
         local,
         (from, signal) => feed.subscribe(labels.queries, from.after, signal),
         controller.signal,
-        { synced: () => {} },
+        { network, synced: () => {} },
     );
     await new ReplicaSet(local).wait(
         labels.scope,
@@ -2425,7 +2457,7 @@ test("leave predefined rows out", async () => {
 
     // replicate the units, including only the written one
     const units = new Replica({ name: "work", scope: "inbox", tables: [unit] });
-    await syncLabels(units, source, local, feed);
+    await syncLabels(units, source, local, feed, simulation.network.of("replica"));
     const included = await local.select({ key: replicaKey.key }).from(replicaKey);
     const replicated = await local.select().from(unit).orderBy(asc(unit.id));
 
@@ -2458,7 +2490,7 @@ test("drop a replica without tables", async () => {
             await transaction.insert(unit).values({ id: "foot", scope: "inbox", name: "Foot" }),
     );
     const units = new Replica({ name: "work", scope: "inbox", tables: [unit] });
-    await syncLabels(units, source, local, feed);
+    await syncLabels(units, source, local, feed, simulation.network.of("replica"));
 
     // drop it without its tables, retaining the predefined unit
     await Replica.drop(local, { name: "work", scope: "inbox", tables: [] });
@@ -2480,13 +2512,14 @@ function followConfirmed(
     source: DatabaseConnection,
     feed: Feed,
     signal: AbortSignal,
+    network: Pick<Network, "online">,
 ) {
     // follow the feed
     const following = replica.follow(
         local,
         (from, subscribed) => feed.subscribe(replica.queries, from.after, subscribed),
         signal,
-        { synced: () => {} },
+        { network, synced: () => {} },
     );
 
     // beat the feed once it read the source's head, and wait for the replica to arrive at it
@@ -2582,7 +2615,14 @@ test("include two-step links", async () => {
         relations: new Map([[link, { targets: TARGETS }]]),
     });
     const controller = new AbortController();
-    const { following, confirmed } = followConfirmed(links, local, source, feed, controller.signal);
+    const { following, confirmed } = followConfirmed(
+        links,
+        local,
+        source,
+        feed,
+        controller.signal,
+        simulation.network.of("replica"),
+    );
     const linkedRows = async () =>
         (await local.select({ id: link.id }).from(link).orderBy(asc(link.id))).map((row) => row.id);
     await confirmed();
@@ -2638,6 +2678,7 @@ test("hold included comments", async () => {
         source,
         feed,
         controller.signal,
+        simulation.network.of("replica"),
     );
     await confirmed();
     const held = {
@@ -2699,6 +2740,7 @@ test("prune by related conditions", async () => {
         source,
         feed,
         controller.signal,
+        simulation.network.of("replica"),
     );
     const held = async () =>
         (await local.select({ id: comment.id }).from(comment).orderBy(asc(comment.id))).map(
