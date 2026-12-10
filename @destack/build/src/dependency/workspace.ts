@@ -21,7 +21,7 @@ import { Digest, found, nth, Ordinal, present, schema, Version } from "@destack/
 import { NpmInstallation, type NpmCopy } from "./npm.ts";
 import { Bunfig, REGISTRY_VARIABLE } from "./bunfig.ts";
 import type { WorkspaceRegistry } from "./registry.ts";
-import { outputsOf, type PackageBuildOptions } from "../build/build.ts";
+import { hostOutputsOf, outputsOf, type PackageBuildOptions } from "../build/build.ts";
 import type { Compiler } from "../build/compiler.ts";
 import type { CompilerPool } from "../build/pool.ts";
 import { BuildError } from "../error/index.ts";
@@ -663,15 +663,16 @@ export class Workspace {
         return read;
     }
 
-    /** Take a member's stored build once per options. */
+    /** Take a member's stored build of some outputs once per options. */
     build(
         member: WorkspaceMember,
         shared: WorkspaceMemberOptions,
         mode: BundleMode,
         closure: readonly string[],
+        outputs: readonly string[],
         start: () => Promise<DependencyBuild>,
     ): Promise<DependencyBuild> {
-        return Workspace.#once(this.#builds, member, shared, mode, closure, start);
+        return Workspace.#once(this.#builds, member, shared, mode, closure, outputs, start);
     }
 
     /** Attach a member's graph once per options. */
@@ -682,7 +683,9 @@ export class Workspace {
         closure: readonly string[],
         start: () => Promise<void>,
     ): Promise<void> {
-        return Workspace.#once(this.#graphs, member, shared, mode, closure, start);
+        const outputs = Object.keys(outputsOf(member.packageJson));
+
+        return Workspace.#once(this.#graphs, member, shared, mode, closure, outputs, start);
     }
 
     /** Take a member's image once per options. */
@@ -693,7 +696,9 @@ export class Workspace {
         closure: readonly string[],
         start: () => Promise<Digest>,
     ): Promise<Digest> {
-        return Workspace.#once(this.#images, member, shared, mode, closure, start);
+        const outputs = Object.keys(outputsOf(member.packageJson));
+
+        return Workspace.#once(this.#images, member, shared, mode, closure, outputs, start);
     }
 
     /** Take a member's value once per options. */
@@ -703,14 +708,15 @@ export class Workspace {
         shared: WorkspaceMemberOptions,
         mode: BundleMode,
         closure: readonly string[],
+        outputs: readonly string[],
         start: () => Promise<Value>,
     ): Promise<Value> {
-        // key by the closure's versions and the mode
+        // key by the closure's versions, the mode and the outputs
         const names = new Set([member.name, ...closure]);
         const versions = Object.entries(shared.versions ?? {})
             .filter(([name]) => names.has(name))
             .toSorted(([left], [right]) => Ordinal.compare(left, right));
-        const shaping = JSON.stringify({ versions, mode });
+        const shaping = JSON.stringify({ versions, mode, outputs });
 
         // start it once
         let byOptions = started.get(member);
@@ -1005,7 +1011,7 @@ export class WorkspacePackage {
         // take the root's stored build with the given outputs
         const dependencies = await this.#inputs(this.root, stored);
         const options = await this.#options(this.root, { ...shared, ...given }, dependencies);
-        const built = await this.#cachedPut(this.root, options);
+        const built = await this.#cachedPut(this.root, options, options.outputs);
         const manifest =
             this.mode === "development" ? await this.#release(this.root, built, {}) : built;
         await this.#store.rootDirectory(this.root.directory, new Set([manifest]));
@@ -1415,51 +1421,81 @@ export class WorkspacePackage {
         return new Map(built);
     }
 
-    /** Start every member's build after the members it requires, once per workspace. */
+    /** Start every member's build after its requirements' host builds, once per workspace. */
     #startEach(
         shared: WorkspaceMemberOptions,
         members: readonly WorkspaceMember[],
     ): ReadonlyMap<string, Promise<DependencyBuild>> {
-        // start each as the pool leases compilers
+        // start each member's host build and whole build as the pool leases compilers
         const started = new Map<string, Promise<DependencyBuild>>();
+        const hosts = new Map<string, Promise<DependencyBuild>>();
         for (const member of members) {
+            // build the host outputs first when they are fewer, as dependents compile against them
             const closure = this.#closureOf(member).map((each) => each.name);
-            const build = this.workspace.build(member, shared, this.mode, closure, () =>
-                this.#storeMember(member, started, shared),
+            const outputs = outputsOf(member.packageJson);
+            const host = hostOutputsOf(member.packageJson);
+            const isHostWhole = Object.keys(host).length === Object.keys(outputs).length;
+            const hostBuild = isHostWhole
+                ? undefined
+                : this.workspace.build(member, shared, this.mode, closure, Object.keys(host), () =>
+                      this.#storeMember(member, hosts, shared, host),
+                  );
+
+            // then build every output, the host outputs cached
+            const build = this.workspace.build(
+                member,
+                shared,
+                this.mode,
+                closure,
+                Object.keys(outputs),
+                async () => {
+                    // wait for the host build, then build and root every output
+                    await hostBuild;
+                    const stored = await this.#storeMember(member, hosts, shared, outputs);
+                    await this.#store.rootDirectory(member.directory, new Set([stored.manifest]));
+
+                    return stored;
+                },
             );
             started.set(member.name, build);
+            hosts.set(member.name, hostBuild ?? build);
         }
 
         return started;
     }
 
-    /** Take a member's stored build, building it when missing. */
+    /** Take a member's stored build of some outputs, building it when missing. */
     async #storeMember(
         member: WorkspaceMember,
-        started: ReadonlyMap<string, Promise<DependencyBuild>>,
+        hosts: ReadonlyMap<string, Promise<DependencyBuild>>,
         shared: WorkspaceMemberOptions,
+        outputs: PackageBuildOptions["outputs"],
     ): Promise<DependencyBuild> {
-        // wait for the members it requires
+        // wait for the host builds of the members it requires
         const required = new Map<string, DependencyBuild>();
         for (const name of this.#closureOf(member).map((each) => each.name)) {
-            required.set(name, await found(started, name));
+            required.set(name, await found(hosts, name));
         }
         const dependencies = await this.#inputs(member, required);
 
-        // take its stored build
-        const outputs = outputsOf(member.packageJson);
-        const options = await this.#options(member, { ...shared, outputs }, dependencies);
-        const manifest = await this.#cachedPut(member, options);
-        const built = BuildManifest.package(await this.workspace.manifest(manifest));
+        // take its stored build, evaluated over every output
+        const every = outputsOf(member.packageJson);
+        const options = await this.#options(member, { ...shared, outputs: every }, dependencies);
+        const manifest = await this.#cachedPut(member, options, outputs);
 
-        // root the build as the member's latest
-        await this.#store.rootDirectory(member.directory, new Set([manifest]));
-
-        return { kind: "destack", package: built, manifest };
+        return {
+            kind: "destack",
+            package: BuildManifest.package(await this.workspace.manifest(manifest)),
+            manifest,
+        };
     }
 
-    /** Take a member's build, refusing sources edited meanwhile. */
-    #cachedPut(member: WorkspaceMember, options: PackageBuildOptions): Promise<Digest> {
+    /** Take a member's build of some outputs, refusing sources edited meanwhile. */
+    #cachedPut(
+        member: WorkspaceMember,
+        options: PackageBuildOptions,
+        outputs: PackageBuildOptions["outputs"],
+    ): Promise<Digest> {
         // build in the member's span
         let cache: BuildCacheOutcome["cache"] | undefined;
         const answered = () =>
@@ -1470,7 +1506,7 @@ export class WorkspacePackage {
             { "destack.package.name": member.name },
             async (span) => {
                 // take the build and record the cache outcome
-                const cached = await this.#takeBuild(member, options);
+                const cached = await this.#takeBuild(member, options, outputs);
                 cache = cached.cache;
                 span.setAttributes(answered());
 
@@ -1480,10 +1516,11 @@ export class WorkspacePackage {
         );
     }
 
-    /** Key a member by its current sources, then take or build its build. */
+    /** Key a member by its current sources, then take or build its build of some outputs. */
     async #takeBuild(
         member: WorkspaceMember,
         options: PackageBuildOptions,
+        outputs: PackageBuildOptions["outputs"],
     ): Promise<BuildCacheOutcome> {
         // read the member's current sources
         const checkout = await this.workspace.checkoutOf(member.directory);
@@ -1496,7 +1533,7 @@ export class WorkspacePackage {
         );
         const stamped = { ...options, versions: Object.fromEntries(given) };
 
-        // read the declarations evaluated before, else evaluate them
+        // read the declarations evaluated before over every output, else evaluate them
         const { cache } = this.#store;
         const evaluation = await this.#evaluationKey(member, options, sources);
         const known = await cache.read(evaluation);
@@ -1505,10 +1542,13 @@ export class WorkspacePackage {
                 ? await this.#evaluate(member, stamped, sources, evaluation)
                 : MemberEvaluation.parse(JSON.parse(new TextDecoder().decode(known)));
 
-        // take the build of those declarations and its dependencies, compiling it when missing
-        const key = await this.#key(member, options, sources, declarations, isRendering);
+        // take the build of those declarations, outputs and dependencies, compiling it when missing
+        const selected = { ...options, outputs };
+        const key = await this.#key(member, selected, sources, declarations, isRendering);
 
-        return await cache.build(key, () => this.#compile(member, stamped, sources, declarations));
+        return await cache.build(key, () =>
+            this.#compile(member, { ...stamped, outputs }, sources, declarations),
+        );
     }
 
     /** Release a member's build at its version, with the toolchain's version in its closure. */

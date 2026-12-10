@@ -9,7 +9,7 @@ import {
 import type { LocalBuildStore } from "../store/local.ts";
 import { mapExports } from "../source/source.ts";
 import type { BundleMode } from "@destack/package/build";
-import { Runtime } from "@destack/package/runtime";
+import { HOST_RUNTIME, Runtime } from "@destack/package/runtime";
 import { type Digest, schema, type Version } from "@destack/schema";
 import { join, resolve } from "node:path";
 import type { Environment, FileSystem } from "@destack/environment";
@@ -296,4 +296,22 @@ export function outputsOf(
     }
 
     return Object.fromEntries(Object.entries(implied).filter(([name]) => names.includes(name)));
+}
+
+/** List the outputs dependents compile against: the host's, and those of exports the host lacks. */
+export function hostOutputsOf(packageJson: PackageJson): Readonly<Record<string, ModuleOptions>> {
+    // take the host runtime, and every runtime of an export without a host module
+    const runtimes = new Set<Runtime>([HOST_RUNTIME]);
+    for (const name of Object.keys(mapExports(packageJson))) {
+        const declared =
+            name === TEST_EXPORT ? [] : PackageDefinition.runtimes(packageJson.definition, name);
+        if (!declared.includes(HOST_RUNTIME)) {
+            declared.forEach((runtime) => runtimes.add(runtime));
+        }
+    }
+
+    // select the package's outputs on those runtimes
+    return Object.fromEntries(
+        Object.entries(outputsOf(packageJson)).filter(([, output]) => runtimes.has(output.runtime)),
+    );
 }
