@@ -427,19 +427,9 @@ export function Pane(properties: PaneProperties): JSX.Element {
                 get children() {
                     return contentOr(properties, () => (
                         <>
-                            <Tabs control={control.tabs} xstyle={styles.tabs}>
-                                <PaneHeader
-                                    render={(bar) => (
-                                        <Overflow
-                                            {...bar}
-                                            xstyle={tabsListVariants({ variant: "card" })}
-                                        />
-                                    )}
-                                >
-                                    <PaneTabsList />
-                                    <OverflowMenu />
-                                </PaneHeader>
-                            </Tabs>
+                            <PaneTabs>
+                                <PaneTabsList />
+                            </PaneTabs>
                             <PaneContent>
                                 <PaneEmpty>
                                     <Empty>
@@ -503,6 +493,30 @@ export function PaneEmpty(properties: {
     const { pane } = usePane();
 
     return <Show when={pane().items.length === 0}>{properties.children}</Show>;
+}
+
+/** The properties of a pane's tabs: its list, and controls beside it such as a new tab's button. */
+export type PaneTabsProperties = {
+    /** The list of tabs and the controls beside it. */
+    readonly children: JSX.Element;
+};
+
+/** Render a pane's tabs as cards in its bar, those that do not fit in its overflow menu. */
+export function PaneTabs(properties: PaneTabsProperties): JSX.Element {
+    const { tabs } = usePane();
+
+    return (
+        <Tabs control={tabs} xstyle={styles.tabs}>
+            <PaneHeader
+                render={(bar) => (
+                    <Overflow {...bar} xstyle={tabsListVariants({ variant: "card" })} />
+                )}
+            >
+                {properties.children}
+                <OverflowMenu />
+            </PaneHeader>
+        </Tabs>
+    );
 }
 
 /** The properties of a pane's bar, the native element's attributes included. */
