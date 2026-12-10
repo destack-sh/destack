@@ -5,12 +5,18 @@ import { present } from "@destack/schema";
 import type { ViewCategory } from "@destack/package";
 import type { ObjectReference } from "@destack/sync";
 import { type ActionRegistry, useActions } from "../page/action.ts";
-import type { ViewHost } from "../page/context.ts";
+import { useMount, type ViewHost } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { useSync, type ViewSync } from "../scope/sync.ts";
-import { createComponent, type JSX } from "../solid/component.ts";
+import { createComponent, isServer, type JSX } from "../solid/component.ts";
 import { createContext, useContext } from "../solid/context.ts";
-import { type Accessor, createEffect, createSignal, onCleanup } from "../solid/reactive.ts";
+import {
+    type Accessor,
+    createEffect,
+    createSignal,
+    onCleanup,
+    untrack,
+} from "../solid/reactive.ts";
 import { StatusContext, type StatusItem } from "../status/status.ts";
 import { Keybinding } from "@destack/object";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
@@ -253,6 +259,11 @@ export function useShell(): Shell | null {
     return useContext(ShellContext);
 }
 
+/** Read the page hosting the view, the same on the server and in the browser, null for none. */
+export function useHost(): ViewHost | null {
+    return untrack(useMount()).host;
+}
+
 /** Connect an app to its shell, telling it the app's statuses, sync, actions and size. */
 export function ShellRoot(properties: {
     /** The page hosting the app. */
@@ -260,9 +271,18 @@ export function ShellRoot(properties: {
     /** The app's components. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    // read the app's statuses, sync, actions and localization
+    // render the app alone on the server, the browser connecting it to its shell
+    if (isServer) {
+        return createComponent(ShellContext, {
+            value: null,
+            get children() {
+                return properties.children;
+            },
+        });
+    }
+
+    // read the app's statuses, actions and localization
     const statuses = present(useContext(StatusContext), "the statuses of a mounted view");
-    const sync = useSync();
     const actions = useActions();
     const localization = useLocale();
 
@@ -272,6 +292,15 @@ export function ShellRoot(properties: {
     const { signal } = closing;
     const { host } = properties;
     const shell = new Shell(host, actions, signal);
+
+    // render the app before the browser's own computations, keeping the server's hydration keys
+    const content = createComponent(ShellContext, {
+        value: shell,
+        get children() {
+            return properties.children;
+        },
+    });
+    const sync = useSync();
 
     // show each changed status and hide each gone one
     let shown = new Map<DeclarationKey, StatusItem>();
@@ -337,10 +366,5 @@ export function ShellRoot(properties: {
         signal.addEventListener("abort", () => observer.disconnect(), { once: true });
     }
 
-    return createComponent(ShellContext, {
-        value: shell,
-        get children() {
-            return properties.children;
-        },
-    });
+    return content;
 }

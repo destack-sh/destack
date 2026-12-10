@@ -81,11 +81,11 @@ export type ViewHost =
 
 /** The page hosting a view. */
 export const ViewHost = {
-    /** Read the page's host from its address, null on a page without a frame. */
-    read(address: URL, isFramed: boolean): ViewHost | null {
-        // take the host from the address, only where a page frames this one
+    /** Read the page's host from its address, as its server renders it, null for none. */
+    read(address: URL): ViewHost | null {
+        // take the host from the address, the same on the server and in the browser
         const given = address.searchParams.get(HOST_PARAMETER);
-        if (given === null || !isFramed) {
+        if (given === null) {
             return null;
         }
 

@@ -349,7 +349,7 @@ export async function mount(
                 context,
                 new PageAuthorization(root, null, environment),
                 devicing,
-                ViewHost.read(new URL(navigation.currentEntry.url), window.parent !== window),
+                ViewHost.read(new URL(navigation.currentEntry.url)),
                 stopping.signal,
                 rendered,
             );

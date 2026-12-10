@@ -76,10 +76,7 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     const environment = { ...host, navigation: new MemoryNavigation(url.href) };
 
     // connect to Home where it frames the page, as a framed app does
-    const frame = ViewHost.read(
-        new URL(host.navigation.currentEntry.url),
-        window.parent !== window,
-    );
+    const frame = ViewHost.read(new URL(host.navigation.currentEntry.url));
 
     // open the memory space and load the view's component as the world's work, closing it on unmount
     const actions = useActions();

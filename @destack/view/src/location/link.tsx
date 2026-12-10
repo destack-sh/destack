@@ -1,9 +1,10 @@
-import type { schema } from "@destack/schema";
+import { present, type schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { ObjectPath } from "../declare/address.ts";
 import type { ScreenParameters, View } from "../declare/view.ts";
 import { FramePlacement } from "../frame/method.ts";
 import { useShell } from "../frame/shell.tsx";
+import { useMount } from "../page/context.ts";
 import { ViewError } from "../error/error.ts";
 import { useLocation, type ViewDestination } from "./location.ts";
 
@@ -21,8 +22,9 @@ export function useLink<State extends schema.Object>(
 ): <Declared extends ScreenParameters>(
     to: ViewDestination<State, Declared> | ObjectReference,
 ) => LinkAttributes {
-    // read the view's moves, and the shell framing it, if any
+    // read the view's moves, its host, and the shell the browser connects to it, if any
     const [, navigate] = useLocation(view);
+    const mount = useMount();
     const shell = useShell();
 
     // link a location of the view, moved within the page
@@ -40,31 +42,31 @@ export function useLink<State extends schema.Object>(
 
     // link an object to the view's screen showing it, else to Home, which the shell opens it in
     const objectLink = (object: ObjectReference): LinkAttributes => {
-        const destination = view.destination(object);
-
         // link the view's own screen
+        const destination = view.destination(object);
         if (destination !== undefined) {
             return screenLink(destination);
         }
-        // link Home's screen of the object, opened by the shell where the click asks
-        else if (shell !== null) {
-            return {
-                href: new URL(ObjectPath.of(object), shell.origin).href,
-                onClick: (event: MouseEvent) => {
-                    if (!event.defaultPrevented && event.button === 0) {
-                        event.preventDefault();
-                        shell.open(object, FramePlacement.of(event));
-                    }
-                },
-            };
-        }
-        // fail without a shell around the view
-        else {
+
+        // fail without a host around the view
+        const { host } = mount();
+        if (host === null) {
             throw ViewError.of(
                 "SHELL_REQUIRED",
                 `shell is required: a link to ${object.type} '${object.id}' needs one`,
             );
         }
+
+        // link Home's screen of the object at the host, opened by the shell where the click asks
+        return {
+            href: new URL(ObjectPath.of(object), host.origin).href,
+            onClick: (event: MouseEvent) => {
+                if (!event.defaultPrevented && event.button === 0) {
+                    event.preventDefault();
+                    present(shell, "the shell").open(object, FramePlacement.of(event));
+                }
+            },
+        };
     };
 
     return <Declared extends ScreenParameters>(

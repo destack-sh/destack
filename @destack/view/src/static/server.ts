@@ -13,7 +13,7 @@ import { CONTEXT_ELEMENT } from "../declare/context.ts";
 import { type PageHead, RENDER_DEADLINE, RenderRequest } from "../declare/render.ts";
 import { type RouteTable, Site } from "../declare/site.ts";
 import { ViewError } from "../error/error.ts";
-import { ViewMount } from "../page/context.ts";
+import { ViewHost, ViewMount } from "../page/context.ts";
 import { ActionHost } from "../page/action.ts";
 import { createRequestEvent, createSSRResponse, renderToStream } from "@solidjs/web";
 import { TELEMETRY_META, ViewPage } from "./page.ts";
@@ -441,7 +441,7 @@ export class ViewServer {
             origin: refuse("origin"),
             connect: refuse("connect"),
             signal,
-            host: null,
+            host: ViewHost.read(new URL(asked.url)),
             attach: null,
         };
     }
