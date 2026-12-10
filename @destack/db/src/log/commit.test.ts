@@ -537,7 +537,7 @@ test("record the change a commit lost its reads to", async () => {
     changes.write({ table: task, before: null, after: { id: "z", scope: "inbox", priority: 0 } });
     await refusal(changes.commit(database, base, reads, async () => {}));
 
-    // record the task's key and the update on the refused transaction's span
+    // record the task's key, the update and its changed column on the refused transaction's span
     const span = simulation.telemetry.spans.findLast(
         (each) => each.name === "destack.transaction.run" && each.status.message !== undefined,
     );
@@ -545,7 +545,8 @@ test("record the change a commit lost its reads to", async () => {
         table: span?.attributes["destack.conflict.table"],
         key: span?.attributes["destack.conflict.key"],
         operation: span?.attributes["destack.conflict.operation"],
-    }).toEqual({ table: "commit_task", key: ["a"], operation: "update" });
+        columns: span?.attributes["destack.conflict.columns"],
+    }).toEqual({ table: "commit_task", key: ["a"], operation: "update", columns: ["priority"] });
 });
 
 test("read and count own writes", async () => {
