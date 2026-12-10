@@ -24,6 +24,7 @@ import {
 import { AccessContext } from "../context/context.ts";
 import { accessRelationship } from "../relationship/table.ts";
 import type { Access } from "./access.ts";
+import type { Authority } from "./authority.ts";
 import type { Authorizer } from "./authorizer.ts";
 import { TableMapping } from "./mapping.ts";
 
@@ -34,7 +35,7 @@ const MAX_HOP_IDS = 10_000;
 type Reach = "all" | SQL;
 
 /** An object a role binding sits on. */
-interface BoundObject {
+export interface BoundObject {
     /** The object's package. */
     readonly packageId: PackageId;
     /** The object's type. */
@@ -538,23 +539,31 @@ export class Lookup {
             id: binding.object.id,
         }));
 
-        // read this database's bindings to the authority, its wildcards, anyone and link secrets among them
-        this.#record(accessRelationship);
+        // add this database's, which the authorizer keeps per authority
+        const stored = await this.#authorizer.bound(this.#snapshot, this.#access.authority);
+
+        return stored === "all" ? "all" : [...resolved, ...stored];
+    }
+
+    /** Read the objects this database's bindings to an authority sit on, all past the bound. */
+    static async readBound(
+        snapshot: Snapshot,
+        authority: Authority,
+    ): Promise<"all" | readonly BoundObject[]> {
+        // read the bindings to the authority, its wildcards, anyone and link secrets among them
+        snapshot.reads?.rows(accessRelationship, {});
         const relationship = alias(accessRelationship, "access_candidate_binding");
-        const rows = await this.#snapshot.database.execute(
+        const rows = await snapshot.database.execute(
             sql`SELECT ${relationship.objectPackageId} AS package_id, ${relationship.objectType} AS type, ${relationship.objectId} AS id
                 FROM ${from(relationship)}
-                WHERE ${relationship.roleId} IS NOT NULL AND ${this.#access.authority.member(relationship)}
+                WHERE ${relationship.roleId} IS NOT NULL AND ${authority.member(relationship)}
                 LIMIT ${MAX_HOP_IDS + 1}`,
             schema.object({ package_id: PackageId, type: schema.string(), id: schema.string() }),
         );
-        const stored = rows.map((each) => ({
-            packageId: each.package_id,
-            type: each.type,
-            id: each.id,
-        }));
 
-        return rows.length > MAX_HOP_IDS ? "all" : [...resolved, ...stored];
+        return rows.length > MAX_HOP_IDS
+            ? "all"
+            : rows.map((each) => ({ packageId: each.package_id, type: each.type, id: each.id }));
     }
 
     /** Read the identifiers one hop reaches, once per type and permission, all past the bound. */

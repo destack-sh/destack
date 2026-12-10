@@ -18,7 +18,7 @@ import {
     ReadSet,
 } from "@destack/db/database";
 import { PackageId } from "@destack/package";
-import { canonicalize, Identifier, type UuidEnvironment, schema, zip } from "@destack/schema";
+import { canonicalize, Identifier, nth, type UuidEnvironment, schema, zip } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { Manager } from "../manager/manager.ts";
 import { PermissionReference, type Policy } from "../declare/policy.ts";
@@ -35,7 +35,7 @@ import { earliest, Access, type Related } from "./access.ts";
 import { TupleCondition } from "./condition.ts";
 import type { Decision, Explanation } from "./decision.ts";
 import { Reader, Tree, type Tuple } from "./tuple.ts";
-import { Lookup } from "./lookup.ts";
+import { type BoundObject, Lookup } from "./lookup.ts";
 import { TableMapping } from "./mapping.ts";
 import { type Environment, SpanPath } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
@@ -49,6 +49,9 @@ const KEPT_ACCESSES = 4096;
 
 /** The SQL names of the tables of the replicas a live check reads, which a kept access read too. */
 const INCLUSION_TABLES = replicaInclusionTables.map((table) => table[TABLE].sqlName);
+
+/** The SQL name of the relationship table, whose version a kept read of bindings follows. */
+const RELATIONSHIPS = accessRelationship[TABLE].sqlName;
 
 /** The span attribute counting resolutions by outcome: kept, missed or unkept, with the reason. */
 const RESOLUTIONS = "destack.access.resolutions";
@@ -65,6 +68,16 @@ interface KeptAccess {
     readonly reads: ReadSet;
     /** The time a subject set, role or elevation it read changes, absent for never. */
     readonly until: number | undefined;
+}
+
+/** A database's bindings to an authority, current while its relationship table stays unchanged. */
+interface KeptBound {
+    /** The objects the bindings sit on, all past the bound, shared with calls while it reads. */
+    readonly bound: Promise<"all" | readonly BoundObject[]>;
+    /** The relationship table's commit version before the read. */
+    readonly version: number;
+    /** The rows the read scanned, added to each later call's reads. */
+    readonly reads: ReadSet;
 }
 
 /** How an access resolves beyond its scope and caller. */
@@ -175,6 +188,9 @@ export class Authorizer {
 
     /** The resolved accesses kept per database connection, by caller, scope and links. */
     readonly #accesses = new WeakMap<DatabaseConnection["state"], Map<string, KeptAccess>>();
+
+    /** This database's bindings to each authority, kept per database connection. */
+    readonly #bounds = new WeakMap<DatabaseConnection["state"], WeakMap<Authority, KeptBound>>();
 
     /** The telemetry scope of each environment the authorizer decides in, by its telemetry. */
     readonly #scopes = new WeakMap<Environment["telemetry"], TelemetryScope>();
@@ -534,6 +550,51 @@ export class Authorizer {
         this.#accesses.set(state, known);
 
         return known;
+    }
+
+    /** Read the objects this database's bindings to an authority sit on, kept until a commit. */
+    async bound(snapshot: Snapshot, authority: Authority): Promise<"all" | readonly BoundObject[]> {
+        // read at a position, or while the watch misses commits, every time
+        const { state } = snapshot.database;
+        const { commits } = state;
+        commits.listen();
+        if (
+            snapshot.position !== undefined ||
+            !commits.isComplete ||
+            !commits.isVersioned(RELATIONSHIPS)
+        ) {
+            return Lookup.readBound(snapshot, authority);
+        }
+
+        // read every time in a snapshot that wrote relationships
+        const reads = new ReadSet();
+        reads.rows(accessRelationship, {});
+        if ((await snapshot.touched(reads)) !== undefined) {
+            return Lookup.readBound(snapshot, authority);
+        }
+
+        // take a kept read no commit changed since, adding its reads
+        const kept = this.#bounds.get(state) ?? new WeakMap<Authority, KeptBound>();
+        this.#bounds.set(state, kept);
+        const known = kept.get(authority);
+        const version = nth(commits.versions([RELATIONSHIPS]), 0);
+        if (known?.version === version) {
+            snapshot.reads?.add(known.reads);
+
+            return known.bound;
+        }
+
+        // read it, sharing the read with calls meanwhile, and keep none that fails
+        const bound = Lookup.readBound(snapshot, authority);
+        const read = { bound, version, reads };
+        kept.set(authority, read);
+        bound.catch(() => {
+            if (kept.get(authority) === read) {
+                kept.delete(authority);
+            }
+        });
+
+        return bound;
     }
 
     /** Read the telemetry scope of the environment a database runs in, made once per telemetry. */
