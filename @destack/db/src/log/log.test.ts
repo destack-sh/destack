@@ -768,6 +768,35 @@ test("refuse scripts outside transactions", async () => {
     });
 });
 
+test("pass updates changing nothing outside transactions", async () => {
+    // insert a note in a transaction, then update it outside one without and with a change
+    const { database } = await open();
+    const table = note[TABLE].sqlName;
+    await database.transaction((transaction) =>
+        transaction.executeScript(
+            `INSERT INTO ${table} (id, title, scope, views, labels, edited_at) VALUES ('a', 'Script', 'inbox', 1, '[]', 1)`,
+        ),
+    );
+    const unchanged = await refusal(() =>
+        database.executeScript(`UPDATE ${table} SET title = 'Script' WHERE id = 'a'`),
+    );
+    const changed = await refusal(() =>
+        database.executeScript(`UPDATE ${table} SET title = 'Other' WHERE id = 'a'`),
+    );
+
+    // pass the update changing nothing, refuse the other, and log the insertion alone
+    const { changes } = await database.log.read({ tables: [note], after: 0 });
+    expect({ unchanged, changed, logged: changes.map((change) => change.operation) }).toEqual({
+        unchanged: "done",
+        changed: [
+            "INTERNAL_SERVER_ERROR",
+            "TRANSACTION_BROKEN",
+            `a logged write of ${table} runs outside a transaction: run it in a transaction`,
+        ],
+        logged: ["insert"],
+    });
+});
+
 test("move checkpoints forward together", async () => {
     const { database, clock } = await open();
     const expiresAt = clock.now() + 60_000;

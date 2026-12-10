@@ -20,7 +20,7 @@ const NOTIFICATION_BYTES = 7_800;
 
 /** The PostgreSQL log: its tables, functions and triggers. */
 export const postgresLog: LogDialect = {
-    triggerCacheKey: 5,
+    triggerCacheKey: 6,
     create: () => createPostgresLog(),
     install: (table, description) => postgresLogTriggers(table, description),
     remove: (table) => [
@@ -184,13 +184,13 @@ function createRecord(): string {
             new_recorded JSONB;
             name TEXT;
         BEGIN
+            IF TG_OP <> 'INSERT' THEN old_row := to_jsonb(OLD); END IF;
+            IF TG_OP <> 'DELETE' THEN new_row := to_jsonb(NEW); END IF;
+            IF TG_OP = 'UPDATE' AND old_row = new_row THEN RETURN NULL; END IF;
             IF now_ms IS NULL THEN
                 RAISE EXCEPTION 'a logged write of % runs outside a transaction: run it in a transaction', TG_TABLE_NAME USING ERRCODE = '25P01';
             END IF;
             ${createStage()}
-            IF TG_OP <> 'INSERT' THEN old_row := to_jsonb(OLD); END IF;
-            IF TG_OP <> 'DELETE' THEN new_row := to_jsonb(NEW); END IF;
-            IF TG_OP = 'UPDATE' AND old_row = new_row THEN RETURN NULL; END IF;
             ${recordedImage("old")}
             ${recordedImage("new")}
             IF scope_column IS NULL THEN
