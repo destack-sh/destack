@@ -1,8 +1,0 @@
-import type { IconDrawing } from "../../icon/icon.ts";
-
-/** The SVG body of the filled box core icon. */
-const icon = {
-    body: '<mask id="cut-box" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><path vector-effect="non-scaling-stroke" d="M0 0h24v24H0Z" fill="#fff" stroke="none"/><path vector-effect="non-scaling-stroke" d="M4 7.5L12 12L20 7.5" stroke="#000"/><path vector-effect="non-scaling-stroke" d="M12 12L12 21" stroke="#000"/></mask><g mask="url(#cut-box)"><path vector-effect="non-scaling-stroke" d="M12 3L20 7.5L20 16.5L12 21L4 16.5L4 7.5L12 3Z" fill="currentColor"/></g>',
-} satisfies IconDrawing;
-
-export default icon;

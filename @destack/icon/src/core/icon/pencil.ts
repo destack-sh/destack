@@ -1,8 +1,0 @@
-import type { IconDrawing } from "../../icon/icon.ts";
-
-/** The SVG body of the pencil core icon. */
-const icon = {
-    body: '<path vector-effect="non-scaling-stroke" d="M16.6 3.87L20.13 7.4L10.23 17.3L5.64 18.36L6.7 13.77L16.6 3.87Z"/><path vector-effect="non-scaling-stroke" d="M14.12 6.34L17.66 9.88"/>',
-} satisfies IconDrawing;
-
-export default icon;

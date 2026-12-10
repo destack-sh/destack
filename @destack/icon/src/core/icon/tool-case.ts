@@ -1,8 +1,0 @@
-import type { IconDrawing } from "../../icon/icon.ts";
-
-/** The SVG body of the tool-case core icon. */
-const icon = {
-    body: '<path vector-effect="non-scaling-stroke" d="M4 8L20 8A1.5 1.5 0 0 1 21.5 9.5L21.5 19A1.5 1.5 0 0 1 20 20.5L4 20.5A1.5 1.5 0 0 1 2.5 19L2.5 9.5A1.5 1.5 0 0 1 4 8Z"/><path vector-effect="non-scaling-stroke" d="M8.5 8L8.5 5.5A1.5 1.5 0 0 1 10 4L14 4A1.5 1.5 0 0 1 15.5 5.5L15.5 8"/><path vector-effect="non-scaling-stroke" d="M2.5 13.5L21.5 13.5"/><path vector-effect="non-scaling-stroke" d="M10.5 12L10.5 15"/><path vector-effect="non-scaling-stroke" d="M13.5 12L13.5 15"/>',
-} satisfies IconDrawing;
-
-export default icon;

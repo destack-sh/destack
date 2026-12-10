@@ -7,37 +7,33 @@ Draw interface icons and app icons.
 `@destack/icon` is an icon set with Lucide's names, drawn in one style.
 Most icons also come filled, brands come with their own marks and colors, and each app has its own icon.
 
-1. **Drawings**: import an icon's `IconDrawing` from `core`, `fill` or `app`.
-2. **Names**: store an icon by its name, and check it with `IconName`.
-3. **Brand icons**: draw a brand's mark, in its official color if you like.
-4. **Declared icons**: declare your package's own icon with `defineIcon`.
+1. **Names**: draw and store an icon by its name, such as `bell`, `fill/bell` or `app/tasks`.
+2. **Brand icons**: draw a brand's mark, in its official color if you like.
+3. **Declared icons**: declare your package's own icon with `defineIcon`.
 
-For example, this is how you draw a bell that fills when it is on.
+For example, this is how you name a bell that fills when it is on.
 
 ```ts
-import bell from "@destack/icon/core/bell";
-import bellFilled from "@destack/icon/fill/bell";
+import type { IconName } from "@destack/icon";
 
 // fill the bell when notifications are on
-export const drawing = (isOn: boolean) => (isOn ? bellFilled : bell);
+export const icon = (isOn: boolean): IconName => (isOn ? "fill/bell" : "bell");
 ```
 
 ## Reference
 
-### Drawings
-
-An `IconDrawing` is the SVG body of an icon.
-Each icon is its own module, so a page loads only the icons it uses.
-
-| Module                      | What it holds    | Example              |
-| --------------------------- | ---------------- | -------------------- |
-| `@destack/icon/core/<name>` | an icon          | `core/calendar-plus` |
-| `@destack/icon/fill/<name>` | the icon, filled | `fill/calendar-plus` |
-| `@destack/icon/app/<name>`  | an app's icon    | `app/calendar`       |
-
 ### Names
 
-`IconName` accepts the name of a core icon, an app icon such as `{ app: "tasks" }`, or a reference to a declared icon.
+`IconName` accepts the name of a core, filled or app icon, or a reference to a declared icon.
+A name's prefix picks its sheet, one SVG file of symbols, so a page loads each sheet once.
+
+| Name          | What it draws    | Sheet            |
+| ------------- | ---------------- | ---------------- |
+| `<name>`      | an icon          | `sheet/core.svg` |
+| `fill/<name>` | the icon, filled | `sheet/fill.svg` |
+| `app/<name>`  | an app's icon    | `sheet/app.svg`  |
+
+`IconDrawing.url` locates a name's symbol in its sheet.
 `ICONS` lists every core icon with its categories and search words.
 
 ```ts
@@ -65,17 +61,19 @@ export const color = BRAND_COLORS["brand-github"];
 
 ### Declared icons
 
-`defineIcon` declares an icon for your package.
+`defineIcon` declares an icon for your package from its own `IconDrawing`, the SVG body on the 24 grid.
 An `IconLibrary` draws it by its reference.
 
 ```ts
 import { IconLibrary } from "@destack/icon";
-import bin from "@destack/icon/core/trash";
 import { defineIcon } from "@destack/icon/declare";
 import { describeIcon } from "@destack/icon/inspect";
 
 // declare a bin icon and draw it
-export const icon = defineIcon({ name: "bin", drawing: bin });
+export const icon = defineIcon({
+    name: "bin",
+    drawing: { body: '<path d="M5 7h14M7 7l1 13h8l1-13"/>' },
+});
 export const drawing = new IconLibrary([describeIcon(icon)]).get(icon);
 ```
 
@@ -144,7 +142,7 @@ A fix to a base icon then fixes its variants too.
 | app icon | `src/app/drawing/<name>.svg`                                                                         | `calendar.svg`            |
 
 Add variants for things people act on, and keep each vendored mark's license beside it.
-Then generate the modules and run the tests.
+Then generate the sheets and names, and run the tests.
 
 ```sh
 bun run src/icon/generate.ts

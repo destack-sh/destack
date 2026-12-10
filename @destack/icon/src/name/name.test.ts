@@ -1,10 +1,6 @@
-import { fileURLToPath } from "node:url";
 import { expect, test } from "@destack/test";
-import bell from "../core/icon/bell.ts";
 import { ICON_NAMES } from "../core/catalog/name.ts";
-import { IconDrawing } from "../icon/icon.ts";
 import { PackageVersion } from "@destack/package";
-import { testHost } from "@destack/test/host";
 import { CoreIconName, IconName } from "./name.ts";
 
 /** A package declaring its own icons. */
@@ -14,24 +10,28 @@ const TASKS = PackageVersion.parse({
     version: "2026.9.0",
 });
 
-test("validate names and read a drawing file", async () => {
-    // validate three names and read the bell's symbol file
-    const { files } = testHost();
-    const drawing = await files.readTextFile(
-        fileURLToPath(IconDrawing.url(CoreIconName.parse("bell"))),
-    );
+test("validate names and locate their symbols", () => {
+    // validate names of each kind, and locate the bell and its filled version
+    const url = IconName.url(CoreIconName.parse("bell"));
+    const filled = IconName.url("fill/bell");
 
     expect({
-        accepted: IconName.safeParse("book-open").success,
+        accepted: ["book-open", "fill/bell", "app/tasks"].map(
+            (name) => IconName.safeParse(name).success,
+        ),
         declared: IconName.safeParse({ package: TASKS, name: "priority-high" }).success,
-        refused: IconName.safeParse("book-closed-shut").success,
+        refused: ["book-closed-shut", "fill/book-closed-shut", "tasks"].map(
+            (name) => IconName.safeParse(name).success,
+        ),
         first: ICON_NAMES[0],
-        drawing,
+        located: [url, filled].map(
+            (each) => each.pathname.split("/").slice(-2).join("/") + each.hash,
+        ),
     }).toEqual({
-        accepted: true,
+        accepted: [true, true, true],
         declared: true,
-        refused: false,
+        refused: [false, false, false],
         first: "a-arrow-down",
-        drawing: `<svg xmlns="http://www.w3.org/2000/svg"><symbol id="icon" viewBox="0 0 24 24">${bell.body}</symbol></svg>\n`,
+        located: ["sheet/core.svg#bell", "sheet/fill.svg#bell"],
     });
 });

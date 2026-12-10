@@ -1,8 +1,0 @@
-import type { IconDrawing } from "../../icon/icon.ts";
-
-/** The SVG body of the wallpaper core icon. */
-const icon = {
-    body: '<path vector-effect="non-scaling-stroke" d="M4 3.5L20 3.5A1.5 1.5 0 0 1 21.5 5L21.5 15A1.5 1.5 0 0 1 20 16.5L4 16.5A1.5 1.5 0 0 1 2.5 15L2.5 5A1.5 1.5 0 0 1 4 3.5Z"/><path vector-effect="non-scaling-stroke" d="M8 21L16 21"/><path vector-effect="non-scaling-stroke" d="M12 16.5L12 21"/><path vector-effect="non-scaling-stroke" d="M2.5 13L7.5 8.5L12.5 13L15.5 10.5L21.5 15.5"/>',
-} satisfies IconDrawing;
-
-export default icon;

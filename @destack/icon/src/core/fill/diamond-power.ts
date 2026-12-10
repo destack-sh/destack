@@ -1,8 +1,0 @@
-import type { IconDrawing } from "../../icon/icon.ts";
-
-/** The SVG body of the filled diamond-power core icon. */
-const icon = {
-    body: '<mask id="cut-diamond-power" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><path vector-effect="non-scaling-stroke" d="M0 0h24v24H0Z" fill="#fff" stroke="none"/><g stroke="#000"><g transform="translate(12 12) scale(0.55) translate(-12 -12)"><path vector-effect="non-scaling-stroke" d="M12 3L12 11M7.5 5.75A8.4 8.4 0 1 0 16.5 5.75"/></g></g></mask><g mask="url(#cut-diamond-power)"><path vector-effect="non-scaling-stroke" d="M12 2.5L21.5 12L12 21.5L2.5 12L12 2.5Z" fill="currentColor"/></g>',
-} satisfies IconDrawing;
-
-export default icon;

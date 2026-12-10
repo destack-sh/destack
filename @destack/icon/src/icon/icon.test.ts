@@ -3,10 +3,11 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { schema } from "@destack/schema";
 import { RULES } from "../core/rule/rule.ts";
 import { Figure } from "../path/path.ts";
 import { IconDrawing } from "./icon.ts";
+import { IconTier, type IconTierName } from "./tier.ts";
+import { IconName } from "../name/name.ts";
 
 /** The package's source directory, holding one directory per icon tier. */
 const SOURCE = fileURLToPath(new URL("../", import.meta.url));
@@ -29,17 +30,13 @@ const INK = {
     app: { least: 0.1, most: 0.36 },
 } as const;
 
-/** The icon tiers: the interface icons and the app icons. */
-type Tier = keyof typeof INK;
-
 /** The tiers in a fixed order. */
-const TIERS: readonly Tier[] = ["core", "app"];
-
-/** A generated icon module, its drawing as the default export. */
-const MODULE = schema.object({ default: IconDrawing });
+const TIERS: readonly IconTierName[] = ["core", "app"];
 
 /** Read every source's name and text in a tier, in name order. */
-async function sources(tier: Tier): Promise<readonly (readonly [name: string, source: string])[]> {
+async function sources(
+    tier: IconTierName,
+): Promise<readonly (readonly [name: string, source: string])[]> {
     const { files } = testHost();
     const drawings = join(SOURCE, tier, "drawing");
     const entries = await files.readDirectory(drawings);
@@ -57,29 +54,19 @@ async function sources(tier: Tier): Promise<readonly (readonly [name: string, so
     );
 }
 
-/** Import every generated module's drawing in a tier, in name order. */
-async function modules(
-    tier: Tier,
+/** Draw every icon's outline in a tier, in name order. */
+async function outlines(
+    tier: IconTierName,
 ): Promise<readonly (readonly [name: string, drawing: IconDrawing])[]> {
-    const { files } = testHost();
-    const entries = await files.readDirectory(join(SOURCE, tier, "icon"));
-    const names = entries.map((entry) => entry.name.slice(0, -".ts".length)).toSorted();
-
-    return Promise.all(
-        names.map(async (name) => {
-            const module: unknown = await import(`../${tier}/icon/${name}.ts`);
-
-            return [name, MODULE.parse(module).default] as const;
-        }),
-    );
+    return [...(await IconTier.read(tier, testHost().files)).outlines];
 }
 
 /** Measure each icon of a tier at 16px and list those outside the tier's band. */
 async function outsideBand(
-    tier: Tier,
-): Promise<readonly (readonly [tier: Tier, name: string, ink: number])[]> {
+    tier: IconTierName,
+): Promise<readonly (readonly [tier: IconTierName, name: string, ink: number])[]> {
     // draw every icon at 16px on a square sheet, under the renderer's 32767px side
-    const icons = await modules(tier);
+    const icons = await outlines(tier);
     const columns = Math.ceil(Math.sqrt(icons.length));
     const rows = Math.ceil(icons.length / columns);
     const cells = icons.map(
@@ -114,12 +101,12 @@ async function outsideBand(
         .map(([name, ink]) => [tier, name, ink] as const);
 }
 
-test("generate a module for each source and each rule", async () => {
+test("draw an icon for each source and each rule", async () => {
     for (const tier of TIERS) {
-        // generate exactly the sources and the rules, no icon having both
+        // draw exactly the sources and the rules, no icon having both
         const drawn = await sources(tier);
         const rules = tier === "core" ? [...RULES.keys()] : [];
-        const generated = await modules(tier);
+        const generated = await outlines(tier);
         expect(drawn.map(([name]) => name).filter((name) => rules.includes(name))).toEqual([]);
         expect(generated.map(([name]) => name)).toEqual(
             [...drawn.map(([name]) => name), ...rules].toSorted(),
@@ -131,28 +118,45 @@ test("generate a module for each source and each rule", async () => {
     }
 });
 
-test("locate each icon's symbol file by its name", async () => {
-    // list a symbol file at its URL for each generated module, core and app alike
-    const symbols = await Promise.all(
-        (["nut", { app: "tasks" }] as const).map(async (each) => {
-            const url = IconDrawing.url(each);
+test("write each sheet as its tier draws it", async () => {
+    // draw both tiers and read the committed sheets
+    const { files } = testHost();
+    const core = await IconTier.read("core", files);
+    const app = await IconTier.read("app", files);
+    const sheets = { core: core.outlines, fill: core.fills, app: app.outlines };
+    const read = async (sheet: string) => files.readTextFile(join(SOURCE, "sheet", `${sheet}.svg`));
+
+    // find each sheet as the generator writes it
+    for (const [sheet, drawings] of Object.entries(sheets)) {
+        expect(await read(sheet)).toEqual(IconTier.sheet(drawings));
+    }
+});
+
+test("locate each icon's symbol in its sheet by its name", async () => {
+    // read the sheet and the symbol id of a core, a filled and an app icon
+    const located = await Promise.all(
+        (["nut", "fill/nut", "app/tasks"] as const).map(async (each) => {
+            const url = IconName.url(each);
+            const sheet = await testHost().files.readTextFile(fileURLToPath(url));
 
             return [
-                url.pathname.split("/").slice(-3).join("/"),
-                await testHost().files.exists(fileURLToPath(url)),
+                url.pathname.split("/").slice(-2).join("/"),
+                url.hash,
+                sheet.includes(`<symbol id="${url.hash.slice(1)}" `),
             ];
         }),
     );
 
-    expect(symbols).toEqual([
-        ["core/symbol/nut.svg", true],
-        ["app/symbol/tasks.svg", true],
+    expect(located).toEqual([
+        ["sheet/core.svg", "#nut", true],
+        ["sheet/fill.svg", "#nut", true],
+        ["sheet/app.svg", "#tasks", true],
     ]);
 });
 
 test("keep each icon inside the padding", async () => {
     // list the icons whose shapes reach into the padding, with how far
-    const outside = (await Promise.all(TIERS.map(async (tier) => modules(tier))))
+    const outside = (await Promise.all(TIERS.map(async (tier) => outlines(tier))))
         .flat()
         .map(([name, drawing]) => {
             const bounds = Figure.read(drawing.body).shapes.map((shape) => shape.path.bounds());

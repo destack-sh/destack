@@ -1,8 +1,0 @@
-import type { IconDrawing } from "../../icon/icon.ts";
-
-/** The SVG body of the brand-ifttt core icon. */
-const icon = {
-    body: '<g transform="matrix(0.708 0 0 0.708 3.5 3.5)"><path vector-effect="non-scaling-stroke" d="M0 8.82L2.02 8.82L2.02 15.18L0 15.18L0 8.82ZM11.57 8.82L8.1 8.82L8.1 10.84L9.54 10.84L9.54 15.18L11.57 15.18L11.57 10.84L13.01 10.84L13.01 8.82L11.57 8.82ZM17.06 8.82L13.59 8.82L13.59 10.84L15.04 10.84L15.04 15.18L17.06 15.18L17.06 10.84L18.51 10.84L18.51 8.82L17.06 8.82ZM22.55 8.82L19.08 8.82L19.08 10.84L20.53 10.84L20.53 15.18L22.55 15.18L22.55 10.84L24 10.84L24 8.82L22.55 8.82ZM7.52 10.84L7.52 8.82L2.89 8.82L2.89 15.18L4.92 15.18L4.92 13.45L6.65 13.45L6.65 11.42L4.92 11.42L4.92 10.84L7.52 10.84Z"/></g>',
-} satisfies IconDrawing;
-
-export default icon;
