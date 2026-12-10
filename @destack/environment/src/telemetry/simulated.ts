@@ -31,6 +31,15 @@ import { type HostTime, SpanTable } from "./table.ts";
 /** The span attribute counting the statements run inside a span, as the database totals them. */
 const STATEMENTS = "db.client.operation.count";
 
+/** The span attribute counting the statements that change rows inside a span. */
+const WRITES = "db.client.operation.write.count";
+
+/** The histogram of the statements' time, by database, operation and table. */
+const DURATION = "db.client.operation.duration";
+
+/** The operation of a transaction, whose time spans its statements'. */
+const TRANSACTION = "TRANSACTION";
+
 /** The milliseconds in a second, as OpenTelemetry records durations in seconds. */
 const MILLISECONDS_PER_SECOND = 1000;
 
@@ -51,6 +60,14 @@ interface SpanTotals {
     statements: number;
     /** The paths below, by span name. */
     readonly children: Map<string, SpanTotals>;
+}
+
+/** How many statements ran under a name, such as their shape or the span running them. */
+export interface StatementCount {
+    /** The shape, such as `INSERT destack__log`, or the span path, such as `apply>run`. */
+    readonly name: string;
+    /** The statements. */
+    readonly count: number;
 }
 
 /** A metric reader the world collects from on demand, beside no timer. */
@@ -464,6 +481,73 @@ export class SimulatedTelemetry implements Telemetry {
         }
 
         return Number.isFinite(start) ? busy + end - start : 0;
+    }
+
+    /** Count the statements by shape, their operation and table, the most first. */
+    async shapes(): Promise<StatementCount[]> {
+        // add each database's points under their operation and table, apart from transactions
+        const counts = new Map<string, number>();
+        for (const { metrics } of (await this.metrics()).flatMap((each) => each.scopeMetrics)) {
+            for (const metric of metrics) {
+                if (
+                    metric.descriptor.name === DURATION &&
+                    metric.dataPointType === DataPointType.HISTOGRAM
+                ) {
+                    for (const { attributes, value } of metric.dataPoints) {
+                        // name the shape by its operation and table, a query without either by its kind
+                        const named = attributes["db.operation.name"];
+                        const operation = typeof named === "string" ? named : "QUERY";
+                        const table = attributes["db.collection.name"];
+                        const shape =
+                            typeof table === "string" ? `${operation} ${table}` : operation;
+                        if (operation !== TRANSACTION) {
+                            counts.set(shape, (counts.get(shape) ?? 0) + value.count);
+                        }
+                    }
+                }
+            }
+        }
+
+        return SimulatedTelemetry.#ranked(counts);
+    }
+
+    /** Count the writes each span ran itself, by its parent's name and its own, the most first. */
+    writers(): StatementCount[] {
+        // subtract the writes of each span's children from its own total
+        const { spans } = this;
+        const writes = spans.map((span) => Number(span.attributes[WRITES] ?? 0));
+        const own = [...writes];
+        const parents = spans.map((span) => {
+            const parent = span.parentSpanContext?.spanId;
+
+            return parent === undefined ? undefined : this.#spans.indexOf(parent);
+        });
+        for (const [index, parent] of parents.entries()) {
+            if (parent !== undefined) {
+                own[parent] = (own[parent] ?? 0) - (writes[index] ?? 0);
+            }
+        }
+
+        // add them up by the span's parent and its own name, as a transaction writes for its caller
+        const counts = new Map<string, number>();
+        for (const [index, span] of spans.entries()) {
+            const parent = parents[index];
+            const caller = parent === undefined ? undefined : spans[parent]?.name;
+            const name = caller === undefined ? span.name : `${caller}>${span.name}`;
+            const count = own[index] ?? 0;
+            if (count > 0) {
+                counts.set(name, (counts.get(name) ?? 0) + count);
+            }
+        }
+
+        return SimulatedTelemetry.#ranked(counts);
+    }
+
+    /** List counts by name, the most first. */
+    static #ranked(counts: ReadonlyMap<string, number>): StatementCount[] {
+        return [...counts]
+            .map(([name, count]) => ({ name, count }))
+            .toSorted((left, right) => right.count - left.count);
     }
 
     /** Count each sum, and each histogram's records and sum, in all and by target. */
