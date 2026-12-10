@@ -837,8 +837,22 @@ function treePlugin(project: Project, program: Program): Plugin {
             }
 
             // link a module the compiler shares, except the package's own, whose sources the bundle holds
-            const isOwn = DependencyName.of(specifier) === project.packageJson.package.name;
-            if (program.shares(specifier) && !isOwn) {
+            const name = DependencyName.of(specifier);
+            const { packageJson } = project;
+            if (program.shares(specifier) && name !== packageJson.package.name) {
+                // refuse the package's own import of an npm module unless declared a peer, as the compiler's instance replaces its own
+                const isAuthored = importer?.startsWith(`${project.directory}/`) === true;
+                const isPeer =
+                    project.engine.has(name) ||
+                    PackageJson.peers(packageJson).includes(name) ||
+                    (packageJson.definition.shares ?? []).includes(name);
+                if (isAuthored && !isPeer) {
+                    throw BuildError.of(
+                        "DEPENDENCY_INVALID",
+                        `dependency '${name}' of '${packageJson.package.name}' is invalid: the compiler shares it, so declare it as a peer`,
+                    );
+                }
+
                 return { id: specifier, external: true };
             }
 

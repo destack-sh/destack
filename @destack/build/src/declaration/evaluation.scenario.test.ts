@@ -1,13 +1,15 @@
 import type { Environment, OperatingSystem } from "@destack/environment";
 import { testHost } from "@destack/test/host";
 import { testSimulation } from "../test/world.ts";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Workspace, CompilerPool } from "../index.ts";
 import type { BuildReader } from "@destack/package/manifest";
 import { LocalBuildStore } from "../store/local.ts";
 import { writeThing } from "../../tests/fixture/fixture.ts";
 import { Toolchain } from "@destack/check/toolchain";
+import { schema } from "@destack/schema";
 
 /** One Bun module output of the app. */
 const OUTPUTS = { bun: { kind: "module", runtime: "bun" } } as const;
@@ -209,6 +211,36 @@ test("refuse unexported kinds", async () => {
         "BAD_REQUEST",
         "INSPECTION_INVALID",
         "declaration evaluation of '@example/owner' is invalid: failed with '@example/owner/inspect#missing is not an exported function'",
+    ]);
+});
+
+test("refuse a shared module outside the peers", async () => {
+    // declare a thing named by the compiler's own vite, a plain dependency of the app
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const directory = await thingPackage(
+        'import { defineThing } from "@example/owner";\nimport { version } from "vite";\n\nexport const greeting = defineThing({ name: version });\n',
+        environment,
+    );
+    const manifest = join(directory, "package.json");
+    const declared = schema
+        .looseObject({ dependencies: schema.record(schema.string(), schema.string()).default({}) })
+        .parse(JSON.parse(await files.readTextFile(manifest)));
+    const dependencies = { ...declared.dependencies, vite: "8.4.1" };
+    await files.writeTextFile(manifest, JSON.stringify({ ...declared, dependencies }));
+    const vite = dirname(fileURLToPath(import.meta.resolve("vite/package.json")));
+    await files.symlink(vite, join(directory, "node_modules/vite"));
+
+    // refuse the build while it evaluates the declaration, as the compiler's vite replaces the app's
+    await using store = await LocalBuildStore.temporary(environment);
+    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const workspacePackage = await (await Workspace.open(directory, compilers)).package();
+
+    expect(await refusal(workspacePackage.build({ outputs: OUTPUTS }))).toEqual([
+        "BAD_REQUEST",
+        "INSPECTION_INVALID",
+        "declaration evaluation of '@example/app' is invalid: failed with 'dependency 'vite' of '@example/app' is invalid: the compiler shares it, so declare it as a peer'",
     ]);
 });
 
