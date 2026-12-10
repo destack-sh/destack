@@ -2,7 +2,7 @@ import { expect, refusal, test, afterAll, beforeAll, onTestFinished } from "@des
 import { present, schema, Version } from "@destack/schema";
 import { fileURLToPath } from "node:url";
 import { BuildEngine, Linker, Workspace, CompilerPool, type LocalBuildStore } from "@destack/build";
-import { testStore, testSimulation, PackageCopy } from "@destack/build/test";
+import { copySource, testStore, testSimulation, PackageCopy } from "@destack/build/test";
 import { ACTION_KIND } from "@destack/object";
 import { VIEW_KIND } from "../declare/view.ts";
 import { PackageVersion, type DeclarationDescription } from "@destack/package";
@@ -12,6 +12,7 @@ import { ICON_KIND } from "@destack/icon/declare";
 import { viewExtension } from "./build.ts";
 import { viewPlugins } from "./plugin.ts";
 import { Toolchain } from "@destack/check/toolchain";
+import { linkPackages } from "@destack/check";
 import { join, dirname, normalize } from "node:path";
 import { testHost } from "@destack/test/host";
 import type { Simulation } from "@destack/environment/simulation";
@@ -826,4 +827,82 @@ test("prerender browser-only pages", async () => {
         prerender: false,
         isClaiming: true,
     });
+});
+
+test("build a static view package as a workspace dependency", async () => {
+    // copy the site into a new workspace, as a package on the engine
+    const { files, process } = store.environment;
+    const root = await files.realPath(await files.makeTemporaryDirectory("destack-view-site-"));
+    onTestFinished(() => files.remove(root, { recursive: true }));
+    const site = join(root, "site");
+    const reader = join(root, "reader");
+    await copySource(fileURLToPath(SITE), site, files);
+    const engines = { destack: ">=2026.12.0" };
+    await files.writeTextFile(
+        join(site, "package.json"),
+        JSON.stringify({
+            name: "@example/site",
+            type: "module",
+            exports: { ".": "./src/view.ts" },
+            engines,
+        }),
+    );
+
+    // write a reader importing the site
+    await files.mkdir(join(reader, "src"), { recursive: true });
+    await files.writeTextFile(
+        join(reader, "package.json"),
+        JSON.stringify({
+            name: "@example/reader",
+            type: "module",
+            exports: { ".": "./src/index.ts" },
+            dependencies: { "@example/site": "workspace:*" },
+            engines,
+        }),
+    );
+    await files.writeTextFile(
+        join(reader, "destack.json"),
+        JSON.stringify({
+            $schema: "https://destack.app/schemas/destack.json",
+            id: "package-01a10a00-0000-7000-8000-000000000041",
+            role: "library",
+            language: "typescript",
+            runtimes: ["bun"],
+        }),
+    );
+    await files.writeTextFile(
+        join(reader, "src", "index.ts"),
+        'export { site } from "@example/site";\n',
+    );
+
+    // make the workspace a checkout listing both members
+    const workspaces = { site: { name: "@example/site" }, reader: { name: "@example/reader" } };
+    await files.writeTextFile(
+        join(root, "bun.lock"),
+        JSON.stringify({ lockfileVersion: 2, workspaces, packages: {} }),
+    );
+    await files.writeTextFile(join(root, ".gitignore"), "node_modules/\n");
+    expect((await process.spawn(["git", "init", "--quiet", root]).output()).code).toBe(0);
+
+    // link both to the engine, and the reader to the site
+    const resolver = await Toolchain.workspace().engine(files);
+    await linkPackages(site, resolver);
+    await linkPackages(reader, resolver);
+    await files.mkdir(join(reader, "node_modules", "@example"), { recursive: true });
+    await files.symlink(site, join(reader, "node_modules", "@example", "site"));
+
+    // build the site as the reader's dependency, with every output its pages read
+    const workspacePackage = await (
+        await Workspace.open(reader, compilers, { resolver })
+    ).package(reader, "release");
+    const dependencies = await workspacePackage.storeDependencies({});
+    const built = present(dependencies["@example/site"], "the site's build");
+    const manifest = built.kind === "destack" ? await store.get(built.manifest) : undefined;
+
+    // build it as a Destack package with both outputs, the browser's describing the site's view
+    expect({
+        kind: built.kind,
+        outputs: Object.keys(manifest?.outputs ?? {}).toSorted(),
+        views: Object.keys(manifest?.outputs["browser"]?.views ?? {}),
+    }).toEqual({ kind: "destack", outputs: ["browser", "bun"], views: ["site"] });
 });
