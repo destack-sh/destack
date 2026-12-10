@@ -18,6 +18,26 @@ const OPTIONS = {
 /** A runtime without host processes, as a page is. */
 const PAGE = { host: undefined, which: () => undefined };
 
+test("read a child's streams past their buffers", async () => {
+    // print 4 MiB on standard output, past any pipe's buffer, and nothing on standard error
+    await using simulation = testSimulation();
+    const { process } = simulation.environment("test");
+    const size = 4 * 1024 * 1024;
+    const child = process.spawn(["sh", "-c", `head -c ${size} /dev/zero`], {
+        stdout: "pipe",
+        stderr: "pipe",
+    });
+
+    // read both streams at once, as a caller reads output and diagnostics
+    const [output, diagnostics, code] = await Promise.all([
+        new Response(child.stdout).arrayBuffer(),
+        new Response(child.stderr).text(),
+        child.exited,
+    ]);
+
+    expect([output.byteLength, diagnostics, code]).toEqual([size, "", 0]);
+});
+
 test("report terminal size and raw mode", async () => {
     // run one process on a terminal and one on a pipe
     await using simulation = testSimulation();
