@@ -55,7 +55,7 @@ export class RelayHost {
     readonly principal: Subject;
     /** The universe's publisher of the rows the relay follows. */
     readonly publisher: (scope: string) => Publisher;
-    /** Call managed machines at their published endpoints. */
+    /** Call managed machines at their published endpoints, keeping bodies encoded. */
     readonly fetch: Fetch;
     /** Call the relay's root and its machines' tunnels below the tunnels mount. */
     readonly tunnels: { readonly url: string; readonly fetch: Fetch };
@@ -72,7 +72,7 @@ export class RelayHost {
         this.universe = options.universe;
         this.principal = options.principal;
         this.publisher = options.publisher;
-        this.fetch = (request) => options.environment.network.fetch(request);
+        this.fetch = (request) => options.environment.network.fetch(request, { decompress: false });
         this.tunnels = { url: TUNNELS_URL, fetch: options.tunnels };
         this.partition = partition;
         this.#options = options;

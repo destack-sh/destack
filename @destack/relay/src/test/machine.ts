@@ -1,7 +1,7 @@
 import type { UniverseDefinition } from "@destack/universe";
 import { testSimulation } from "@destack/test/world";
 import { Failure } from "@destack/error";
-import { type ClientSocket, type Environment, MemoryWebSocket } from "@destack/environment";
+import { type ClientSocket, type Environment, MemoryWebSocket, Pipe } from "@destack/environment";
 import { MachineOrigin } from "@destack/account/address";
 import { endpoint, type Endpoint, type RegionCode, Region } from "@destack/account/object";
 import { PackageMount } from "@destack/object";
@@ -326,12 +326,26 @@ export class TestTunnelMachine implements AsyncDisposable {
 
     /** Serve a region's managed machine at its declared origin, answering with a label. */
     managed(code: RegionCode, label: string): void {
-        // listen at the origin, answering the label and the Forwarded header
+        // listen at the origin, answering the label and the Forwarded header, gzip-encoded at /gzip
         const origin = new URL(this.universe.machineOrigin(code));
-        const listener = this.simulation.network.server(`cloud-${label}`).http({
+        const node = `cloud-${label}`;
+        const { compression } = this.simulation.environment(node);
+        const listener = this.simulation.network.server(node).http({
             hostname: origin.hostname,
             port: Number(origin.port || "443"),
-            fetch: (request) => new Response(`${label} ${request.headers.get("forwarded")}`),
+            fetch: (request) => {
+                // answer as text, else gzip-encoded
+                const text = `${label} ${request.headers.get("forwarded")}`;
+                if (new URL(request.url).pathname !== "/gzip") {
+                    return new Response(text);
+                }
+                const encoded = Pipe.through(
+                    new Blob([text]).stream(),
+                    compression.compress("gzip"),
+                );
+
+                return new Response(encoded, { headers: { "content-encoding": "gzip" } });
+            },
         });
         this.#started.defer(() => listener.stop(true));
     }
