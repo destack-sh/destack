@@ -68,7 +68,7 @@ import { InstallationError } from "../error/index.ts";
 import { InstallationRevision, installationRevision, Resolution } from "./revision.ts";
 import { Database } from "./database.ts";
 import { MAIN_DATABASE } from "../declare/definition.ts";
-import { argument, type Message, plural, t } from "@destack/locale";
+import { argument, Message, plural, t } from "@destack/locale";
 import { IconName } from "@destack/icon/name";
 import { Hue } from "@destack/style";
 
@@ -99,6 +99,8 @@ const installationView = schema.object({
     view: DeclarationName,
     /** The installed package's name, such as @example/notes. */
     package: schema.string().min(1),
+    /** The installed package's title, as launchers show it, absent for a package without one. */
+    title: Message.exactOptional(),
     /** The view as the build's output mounts it. */
     description: ViewDescription,
     /** The location within the view. */
@@ -154,6 +156,7 @@ export const InstallationView = Object.assign(installationView, {
             delegate: principal.installation.reference(scope, found.id),
             installation: view.installation,
             package: opened.package,
+            ...(opened.title === undefined ? {} : { title: opened.title }),
             space: view.space,
             permissions: opened.permissions,
         };
