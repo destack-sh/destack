@@ -1270,6 +1270,11 @@ export class ActionRegistry {
         return this.#actions.get(key) ?? this.#offers.get(key);
     }
 
+    /** Read an action by its reference, failing for one the view lacks. */
+    require(reference: DeclarationReference): Action {
+        return present(this.find(reference), `the action '${DeclarationReference.key(reference)}'`);
+    }
+
     /** Give a place to the actions in an element, else the whole page, until it stops. */
     place(at: PlaceAt, element?: Element): () => void {
         // add it, until it stops

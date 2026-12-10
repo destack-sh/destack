@@ -17,7 +17,7 @@ import {
     onCleanup,
     untrack,
 } from "../solid/reactive.ts";
-import { StatusContext, type StatusItem } from "../status/status.ts";
+import { type StatusItem, useStatuses } from "../status/status.ts";
 import { Keybinding } from "@destack/object";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import type {
@@ -98,16 +98,9 @@ export class Shell {
                     .then((follow) => follow(location))
                     .catch((error: unknown) => globalThis.reportError(error));
             },
-            "action.run": ({ action }) => {
-                // refuse an action the app does not handle
-                const found = actions.find(action);
-                if (found === undefined) {
-                    const key = DeclarationReference.key(action);
-                    throw new TypeError(`action '${key}' is missing`);
-                }
-
-                // start it where the person last was, the app telling them where it fails
-                actions.start(found, actions.last());
+            "action.run": ({ action, input }) => {
+                // start it with its input where the person last was, the app telling them where it fails
+                actions.start(actions.require(action), actions.last(), input);
 
                 return null;
             },
@@ -293,7 +286,7 @@ export function ShellRoot(properties: {
 /** Tell a shell the app's statuses, sync, actions, focus and height until the signal aborts. */
 function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
     // read the app's statuses, actions, localization and sync
-    const statuses = present(useContext(StatusContext), "the statuses of a mounted view");
+    const statuses = useStatuses();
     const actions = useActions();
     const localization = useLocale();
     const sync = useSync();

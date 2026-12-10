@@ -70,7 +70,7 @@ test("notify and request across a frame's channel", async () => {
     const ran: DeclarationReference[] = [];
     const { shell, frame, synced, dismissed } = openPair((action) => void ran.push(action));
     frame.notify("sync.set", { connection: "offline", waiting: 2, refusals: [] });
-    const answer = await shell.request("action.run", { action: GO_TO_LINE });
+    const answer = await shell.request("action.run", { action: GO_TO_LINE, input: {} });
     const dismissal = await shell.request("sync.dismiss", { id: REFUSED });
 
     expect({ answer, ran, synced, dismissal, dismissed }).toEqual({
@@ -87,8 +87,10 @@ test("fail a request as its handler fails, and as the channel closes", async () 
     const { shell, closing } = openPair(() => {
         throw new TypeError("action 'goToLine' is missing");
     });
-    const failed = await shell.request("action.run", { action: GO_TO_LINE }).catch(String);
-    const pending = shell.request("action.run", { action: GO_TO_LINE }).catch(String);
+    const failed = await shell
+        .request("action.run", { action: GO_TO_LINE, input: {} })
+        .catch(String);
+    const pending = shell.request("action.run", { action: GO_TO_LINE, input: {} }).catch(String);
     closing.abort();
 
     expect({ failed, closed: await pending }).toEqual({
@@ -104,7 +106,7 @@ test("refuse a notification sent as a request, and a request sent as a notificat
     expect(() =>
         frame.request("sync.set", { connection: "online", waiting: 0, refusals: [] }),
     ).toThrow(new TypeError("method 'sync.set' is invalid: it does not answer, so notify it"));
-    expect(() => shell.notify("action.run", { action: GO_TO_LINE })).toThrow(
+    expect(() => shell.notify("action.run", { action: GO_TO_LINE, input: {} })).toThrow(
         new TypeError("method 'action.run' is invalid: it answers, so request it"),
     );
 });

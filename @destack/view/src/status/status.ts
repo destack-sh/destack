@@ -6,7 +6,7 @@ import {
     type DeclarationKey,
     DeclarationReference,
 } from "@destack/package/declare";
-import { schema } from "@destack/schema";
+import { type JsonObject, present, schema } from "@destack/schema";
 import { useLocale } from "../page/locale.ts";
 import { createContext, useContext } from "../solid/context.ts";
 import { type Accessor, createEffect, createSignal, onCleanup } from "../solid/reactive.ts";
@@ -40,6 +40,8 @@ export const StatusRow = schema.object({
     tone: StatusTone.exactOptional(),
     /** The action a click on it runs, none for a row that only tells. */
     action: DeclarationReference.exactOptional(),
+    /** The input values its action runs with, none for an action that asks for none. */
+    input: schema.jsonObject().exactOptional(),
 });
 /** One row of a status's panel. */
 export type StatusRow = schema.Infer<typeof StatusRow>;
@@ -122,8 +124,13 @@ export function defineStatus(definition: StatusDefinition, module?: ModuleMetada
     return new Status(ModuleMetadata.require(module, "defineStatus").package, definition);
 }
 
+/** Run a status's action with its input values. */
+export type StatusRun = (action: DeclarationReference, input: JsonObject) => void;
+
 /** The statuses a view shows, by declaration, in the order they first showed. */
 export class StatusRegistry {
+    /** Run an item's action with its input values in the view that shows it. */
+    readonly run: StatusRun;
     /** The items, by their status's key. */
     readonly #items = new Map<DeclarationKey, StatusItem>();
     /** The items as components follow them, published on each change. */
@@ -131,9 +138,10 @@ export class StatusRegistry {
     /** Publish the items. */
     readonly #publish: () => void;
 
-    /** Create a registry without items. */
-    constructor() {
-        // publish a copy of the items on each change
+    /** Create a registry without items, running their actions in their view. */
+    constructor(run: StatusRun) {
+        // run the items' actions in their view, and publish a copy of the items on each change
+        this.run = run;
         const [shown, setShown] = createSignal<readonly StatusItem[]>([], { ownedWrite: true });
         this.#shown = shown;
         this.#publish = () => void setShown([...this.#items.values()]);
@@ -166,13 +174,15 @@ export class StatusRegistry {
 /** The statuses of the nearest mounted view, null outside one. */
 export const StatusContext = createContext<StatusRegistry | null>(null);
 
+/** Read the statuses of the nearest mounted view. */
+export function useStatuses(): StatusRegistry {
+    return present(useContext(StatusContext), "the statuses of a mounted view");
+}
+
 /** Show a status in the status bar while the component lives and it has content. */
 export function useStatus(status: Status, content: Accessor<StatusContent | undefined>): void {
-    // refuse a component outside a mounted view, which has no bar to show it in
-    const registry = useContext(StatusContext);
-    if (registry === null) {
-        throw new TypeError("a status needs a mounted view around it");
-    }
+    // read the view's statuses
+    const registry = useStatuses();
 
     // write each change in the person's language
     const locale = useLocale();

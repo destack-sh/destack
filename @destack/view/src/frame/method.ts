@@ -175,7 +175,10 @@ export const FRAME_METHODS = {
     /** Start an action of the app where the person is, as a click does. */
     "action.run": FrameMethod.define({
         from: "shell",
-        parameters: schema.object({ action: DeclarationReference }),
+        parameters: schema.object({
+            action: DeclarationReference,
+            input: schema.jsonObject(),
+        }),
         result: schema.null(),
     }),
     /** Move focus into the app, to its first or last element. */

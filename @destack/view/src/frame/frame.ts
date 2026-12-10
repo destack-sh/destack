@@ -33,8 +33,10 @@ export class Frame {
     readonly document: Accessor<FrameDocument | null>;
     /** The actions the app runs where the person is. */
     readonly actions: Accessor<readonly FrameAction[]>;
-    /** The app's statuses, in the order they first showed. */
-    readonly statuses = new StatusRegistry();
+    /** The app's statuses, in the order they first showed, each action running in the app. */
+    readonly statuses = new StatusRegistry((action, input) => {
+        this.run(action, input).catch((error: unknown) => globalThis.reportError(error));
+    });
     /** The app's sync, connecting until it sets its own. */
     readonly sync: Accessor<FrameSync>;
     /** The height of the app's content, null until it says. */
@@ -173,10 +175,10 @@ export class Frame {
         await channel.request("sync.dismiss", { id });
     }
 
-    /** Start an action of the app where the person is, as a click does. */
-    async run(action: DeclarationReference): Promise<void> {
+    /** Start an action of the app with input values where the person is, as a click does. */
+    async run(action: DeclarationReference, input: JsonObject): Promise<void> {
         const channel = await this.#channel.promise;
-        await channel.request("action.run", { action });
+        await channel.request("action.run", { action, input });
     }
 
     /** Move focus into the app, to its first or last element, else onto its frame. */

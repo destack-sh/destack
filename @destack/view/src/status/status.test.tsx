@@ -31,7 +31,7 @@ function Count(): null {
 
 test("show statuses while their components live, in the order they first showed", () => {
     // show a cursor that moves and a word count that goes away
-    const registry = new StatusRegistry();
+    const registry = new StatusRegistry(() => {});
     const [line, setLine] = createSignal(1);
     const [isCounting, setCounting] = createSignal(true);
     const Cursor = () => {
@@ -72,7 +72,7 @@ test("show statuses while their components live, in the order they first showed"
 
 test("hide a status while it has no content, and show it again once it has", () => {
     // count words only while there are any
-    const registry = new StatusRegistry();
+    const registry = new StatusRegistry(() => {});
     const [count, setCount] = createSignal(0);
     const Words = () => {
         useStatus(words, () => (count() === 0 ? undefined : { text: `${count()} words` }));

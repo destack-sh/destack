@@ -9,9 +9,10 @@ import type { Accessor } from "solid-js";
 import { ComponentDefaultsContext } from "../declare/component.ts";
 import { IconLibraryContext } from "../declare/icon.ts";
 import type { IconLibrary } from "@destack/icon";
-import type { ActionRegistry } from "./action.ts";
+import { type ActionRegistry, useActions } from "./action.ts";
 import { LocaleContext } from "./locale.ts";
 import { PageRoot } from "./root.ts";
+import { FrameContext, FrameRegistry } from "../frame/frame.ts";
 import { ShellRoot } from "../frame/shell.tsx";
 import { ObjectLookup } from "../scope/lookup.ts";
 import { StatusContext, StatusRegistry } from "../status/status.ts";
@@ -107,6 +108,12 @@ export function MountRoot(properties: {
     /** The view's components. */
     readonly children: JSX.Element;
 }): JSX.Element {
+    // run the view's statuses' actions where the person last was, as its own actions run
+    const actions = useActions();
+    const statuses = new StatusRegistry((action, input) =>
+        actions.start(actions.require(action), actions.last(), input),
+    );
+
     // connect the view to the shell hosting it, if any
     const { mount } = properties;
     const { host } = mount;
