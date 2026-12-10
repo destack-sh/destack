@@ -38,13 +38,13 @@ import {
 import { BunDistribution } from "@destack/package/bun";
 import { BuildLayer } from "@destack/package/manifest";
 import { type Identifier, present, schema, Version } from "@destack/schema";
-import type { BundleMode } from "@destack/package/build";
 import type { UniverseDefinition } from "@destack/universe";
 import { BunUniverse } from "@destack/universe/bun";
 import { Profile, Release } from "@destack/update/release";
 import {
     CHECKOUT,
     PlatformBuild,
+    type PlatformBuildOptions,
     printStatus,
     readCommit,
     releaseVersion,
@@ -380,10 +380,11 @@ export class LocalUniverse {
         // write this checkout's distribution unless a publish wrote one
         const manifest = join(this.distribution, DISTRIBUTION_MANIFEST);
         if (!(await environment.files.exists(manifest))) {
-            await using build = await PlatformBuild.build(CHECKOUT, environment, {
-                version: releaseVersion(environment),
-                mode: this.#mode,
-            });
+            await using build = await PlatformBuild.build(
+                CHECKOUT,
+                environment,
+                this.#options(releaseVersion(environment)),
+            );
             await this.#linkDistribution(build);
         }
 
@@ -579,9 +580,18 @@ export class LocalUniverse {
         return undefined;
     }
 
-    /** Build the served distribution for release in a release universe, else in development. */
-    get #mode(): BundleMode {
-        return Version.isRelease(releaseVersion(this.environment)) ? "release" : "development";
+    /** Build for release in a release universe, else in development for its machines. */
+    #options(version: string): PlatformBuildOptions {
+        // build a release universe for release
+        if (Version.isRelease(releaseVersion(this.environment))) {
+            return { version, mode: "release" };
+        }
+
+        // build in development for the platform its managed machines run on
+        const platform =
+            this.runtime === "workerd" ? "workerd" : DistributionPlatform.of(this.environment.host);
+
+        return { version, mode: "development", platform };
     }
 
     /** Read the version of the distribution's releases, which all share it. */
@@ -853,10 +863,11 @@ export class LocalUniverse {
     ): Promise<AsyncDisposableStack> {
         // build the checkout at the distribution's version, which the Workers bundle and ship
         const { deployment, environment } = this;
-        await using build = await PlatformBuild.build(CHECKOUT, environment, {
-            version: await this.#version(),
-            mode: this.#mode,
-        });
+        await using build = await PlatformBuild.build(
+            CHECKOUT,
+            environment,
+            this.#options(await this.#version()),
+        );
 
         // serve the universe's files from a local bucket over S3
         await using stack = new AsyncDisposableStack();
