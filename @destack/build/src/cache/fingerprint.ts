@@ -11,7 +11,7 @@ import { BuildError } from "../error/index.ts";
 const COMPILER_ENTRY = new URL("../main.ts", import.meta.url);
 
 /** The key of the compiler's output: a raise makes every compiled build and local store stale. */
-export const COMPILER_CACHE_KEY = 38;
+export const COMPILER_CACHE_KEY = 39;
 
 /** The key of the npm conversion's output: a raise makes every converted release stale. */
 export const CONVERSION_CACHE_KEY = 13;
