@@ -4,6 +4,7 @@ import {
     type SimulatedTelemetry,
     Simulation,
     type StatementCount,
+    type StatementTime,
     type SimulationImage,
     SimulationOptions,
 } from "@destack/environment/simulation";
@@ -22,6 +23,9 @@ export const SEED = 1;
 
 /** The moment a test's own world starts at unless it names another: 2026-10-01T00:00:00Z. */
 export const TEST_START = Date.UTC(2026, 9, 1);
+
+/** The milliseconds in a second. */
+const MILLISECONDS_PER_SECOND = 1000;
 
 /** The statement shapes and the spans running them a slow test reports: a line's worth each. */
 const TOP_COUNTS = 5;
@@ -55,8 +59,10 @@ export interface WorldSummary {
     readonly busy: number;
     /** The statements the world's databases ran. */
     readonly statements: number;
-    /** The most frequent statement shapes, the most first. */
-    readonly shapes: readonly StatementCount[];
+    /** The host milliseconds the statements took in their turns. */
+    readonly statementTime: number;
+    /** The statement shapes that took the most host time, the most first. */
+    readonly shapes: readonly StatementTime[];
     /** The spans that ran the most statements themselves, by shape, the most first. */
     readonly spans: readonly StatementCount[];
     /** The world's trace, null unless failed or traced. */
@@ -220,11 +226,14 @@ export async function summarize(
 
     // read the world's busy time, statements, their top shapes and writing spans
     const counts = await telemetry.counts();
+    const shapes = await telemetry.shapes();
+    const seconds = shapes.reduce((sum, shape) => sum + shape.seconds, 0);
     const summary: WorldSummary = {
         duration: elapsed,
         busy: telemetry.busy,
         statements: counts["db.client.operation.duration.count"] ?? 0,
-        shapes: (await telemetry.shapes()).slice(0, TOP_COUNTS),
+        statementTime: seconds * MILLISECONDS_PER_SECOND,
+        shapes: shapes.toSorted((left, right) => right.seconds - left.seconds).slice(0, TOP_COUNTS),
         spans: (await telemetry.statements()).slice(0, TOP_COUNTS),
         trace,
     };
