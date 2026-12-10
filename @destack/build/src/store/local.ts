@@ -764,9 +764,15 @@ export class LocalBuildStore
         await files.writeFile(join(directory, MANIFEST_PATH), manifest, { createNew: true });
     }
 
-    /** Lay out the tree an image runs on a runtime, once per image and runtime. */
+    /** Lay out the tree an image runs on a runtime over the layer's builtins, once each. */
     tree(image: BuildImage, runtime: Runtime): Promise<BuildTree> {
-        return this.scope.span("destack.build.tree", {}, () => this.#tree(image, runtime));
+        return this.scope.span("destack.build.tree", {}, async () => {
+            // link the builtins the image leaves to its host, from the layer the store ships
+            const layer = this.layer ?? BuildLayer.empty();
+            const hosted = await layer.host(image, (digest) => this.get(digest));
+
+            return await this.#tree(hosted, runtime);
+        });
     }
 
     /** Open the tree realized for an image's inputs, else realize it and record it. */

@@ -69,22 +69,16 @@ export const BuildObject = {
     /** The shape of an object a store is asked about: its kind and digest. */
     reference: schema.object({ kind: schema.enum(["file", "manifest", "image"]), digest: Digest }),
 
-    /** List the own objects of images and builds: files, manifests, then images. */
+    /** List every object of images and builds from their indexes: files, manifests, then images. */
     async of(
         store: Pick<BuildStore, "head" | "image" | "references">,
         roots: readonly Pick<BuildObject, "kind" | "digest">[],
     ): Promise<BuildObject[]> {
-        // take every root's own builds once, leaving those of the images below to their stores
+        // take every root's builds once
         const builds = new Set<Digest>();
         for (const root of roots) {
             const image = root.kind === "image" ? await store.image(root.digest) : undefined;
-            const below =
-                image === undefined
-                    ? []
-                    : await Promise.all(image.below.map((each) => store.image(each.image)));
-            for (const build of image === undefined
-                ? [root.digest]
-                : BuildImage.own(image, below)) {
+            for (const build of image === undefined ? [root.digest] : BuildImage.builds(image)) {
                 builds.add(build);
             }
         }

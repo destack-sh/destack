@@ -762,12 +762,9 @@ export class BuildStore<
             }
         }
 
-        // list the objects the runtimes need, the buffered manifests and image among them, and the images below as stored
+        // list the objects the runtimes need, the buffered manifests and image among them
         const view = {
-            image: async (digest: Digest) =>
-                digest === root.digest
-                    ? present(image, `the image ${root.digest}`)
-                    : await this.image(digest),
+            image: async () => present(image, `the image ${root.digest}`),
             contents: async (build: Digest) => found(readers, build),
             references: async (build: Digest) =>
                 (await found(readers, build).references()).map((file): BuildObject => ({

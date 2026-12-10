@@ -952,50 +952,6 @@ test("pull in one read per round", async () => {
     });
 });
 
-test("pull an image over the images below it", async () => {
-    // store a platform build in its own image, and an app image over it
-    await using simulation = testSimulation();
-    const environment = simulation.environment("test");
-    const directory = await temporary(environment.files);
-    await using served = await openStore(join(directory, "served"), environment);
-    await using copied = await openStore(join(directory, "copied"), environment);
-    const source = served.store;
-    const target = copied.store;
-    const platform = await source.put(await written(SOURCES, environment.crypto));
-    const app = await source.put(
-        await written({ "src/app.ts": "export const app = 1;\n" }, environment.crypto),
-    );
-    const below = await source.putImage(BuildImage.of(platform));
-    const image = await source.putImage(
-        BuildImage.of(app, { [app]: { answer: platform }, [platform]: {} }, [
-            { package: BuildManifest.package(await source.get(platform)).id, image: below },
-        ]),
-    );
-
-    // pull the image below first, then the app's image from a source refusing the platform's build
-    await target.pull(source, { kind: "image", digest: below }, "all");
-    const asked: Digest[] = [];
-    const own = {
-        read: (objects: readonly Pick<BuildObject, "kind" | "digest">[]) => {
-            asked.push(...objects.map((object) => object.digest));
-            if (objects.some((object) => object.digest === platform)) {
-                throw new TypeError("the platform's build is below the app");
-            }
-
-            return source.read(objects);
-        },
-        attachments: (subject: Digest) => source.attachments(subject),
-    };
-    await target.pull(own, { kind: "image", digest: image }, "all");
-
-    // hold the app's image and root whole, read from its own source alone
-    expect({
-        image: await target.contains(image),
-        root: await target.contains(app),
-        isPlatformAsked: asked.includes(platform),
-    }).toEqual({ image: true, root: true, isPlatformAsked: false });
-});
-
 test("push only missing objects", async () => {
     // store a build, and serve another store that accepts uploads
     await using simulation = testSimulation();
@@ -1600,39 +1556,6 @@ test("list objects from rows", async () => {
     }).toEqual({
         files: Object.fromEntries(distributed.map((file) => [file.digest, file.size])),
         manifests: [digest],
-    });
-});
-
-test("list an image's objects without those below it", async () => {
-    // store a platform build in an image of its own, and an app linking it over that image
-    await using simulation = testSimulation();
-    const environment = simulation.environment("test");
-    await using opened = await openStore(await temporary(environment.files), environment);
-    const { store } = opened;
-    const platform = await store.put(await written(SOURCES, environment.crypto));
-    const app = await store.put(
-        await written({ "src/app.ts": "export const app = 1;\n" }, environment.crypto),
-    );
-    const below = await store.putImage(BuildImage.of(platform));
-    const image = await store.putImage(
-        BuildImage.of(app, { [app]: { answer: platform }, [platform]: {} }, [
-            { package: BuildManifest.package(await store.get(platform)).id, image: below },
-        ]),
-    );
-
-    // list the image's objects, leaving the platform's to its own store
-    const listed = await BuildObject.of(store, [{ kind: "image", digest: image }]);
-    const shipped = await (await store.contents(app)).references();
-
-    expect({
-        files: listed
-            .filter((object) => object.kind === "file")
-            .map((object) => object.digest)
-            .toSorted(),
-        records: listed.filter((object) => object.kind !== "file").map((object) => object.digest),
-    }).toEqual({
-        files: [...new Set(shipped.map((file) => file.digest))].toSorted(),
-        records: [app, image],
     });
 });
 

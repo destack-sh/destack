@@ -12,12 +12,7 @@ import {
     PackageName,
     type graph,
 } from "@destack/package";
-import {
-    type BuildReader,
-    BuildImage,
-    BuildManifest,
-    type PackageImage,
-} from "@destack/package/manifest";
+import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { Resolver } from "@destack/package/resolver";
 import { BuildEngine } from "../build/engine.ts";
 import { BuildMode } from "@destack/package/build";
@@ -1157,11 +1152,22 @@ export class WorkspacePackage {
         }
         const released = await this.#releaseLinks();
 
+        // leave the builtins to the host that runs the image, unless the image is a builtin's own
+        const role = async (digest: Digest) => (await this.workspace.manifest(digest)).role;
+        const isBuiltin = (await role(root)) === "builtin";
+        const builtins = await Promise.all(
+            [...destack].map(async ([name, digest]) =>
+                (await role(digest)) === "builtin" ? [name] : [],
+            ),
+        );
+        const hosted = new Set(isBuiltin ? [] : builtins.flat());
+
         // link each build from the root to its requirements' builds, npm packages in the root's mode
         const index = {
             destack,
             members,
             released,
+            hosted,
             mode: BuildMode.of((await this.workspace.manifest(root)).package.version),
             installed: new Map<Digest, NpmCopy>(),
         };
@@ -1186,35 +1192,7 @@ export class WorkspacePackage {
             builds.set(digest, await this.#peers(digest, builds, linking.get(digest) ?? []));
         }
 
-        // offer the images of the resolved releases and of the member builds it runs with, by root build
-        const { crypto } = this.#store.environment;
-        const resolved = [...(await this.#resolvedReleases()).values()];
-        const offered: (readonly [Digest, () => Promise<Digest>])[] = [
-            ...resolved.map(
-                ({ image }) => [image.root, () => BuildImage.digest(image, crypto)] as const,
-            ),
-            ...this.#closureOf(member).map((each) => {
-                const closure = this.#closureOf(each).map((closed) => closed.name);
-                const start = () =>
-                    this.#image(each, found(stored, each.name).manifest, stored, shared);
-
-                return [
-                    found(built, each.name).manifest,
-                    () => this.workspace.image(each, shared, closure, start),
-                ] as const;
-            }),
-        ];
-
-        // place below it the images of the builtins it links, each with its package
-        const below: PackageImage[] = [];
-        for (const [linked, image] of offered) {
-            const manifest = builds.has(linked) ? await this.workspace.manifest(linked) : undefined;
-            if (manifest?.role === "builtin") {
-                below.push({ package: BuildManifest.package(manifest).id, image: await image() });
-            }
-        }
-
-        return await this.#store.putImage(BuildImage.of(root, Object.fromEntries(builds), below));
+        return await this.#store.putImage(BuildImage.of(root, Object.fromEntries(builds)));
     }
 
     /** Resolve a build's requirements, from its image for a release, else from its installs. */
@@ -1224,6 +1202,7 @@ export class WorkspacePackage {
             readonly destack: ReadonlyMap<string, Digest>;
             readonly members: ReadonlyMap<Digest, WorkspaceMember>;
             readonly released: Readonly<Record<Digest, Readonly<Record<string, Digest>>>>;
+            readonly hosted: ReadonlySet<string>;
             readonly mode: BuildMode;
             readonly installed: Map<Digest, NpmCopy>;
         },
@@ -1243,7 +1222,8 @@ export class WorkspacePackage {
             const peers = Object.values(manifest.outputs).flatMap((output) =>
                 Object.keys(output.peers),
             );
-            for (const name of new Set([...Object.keys(manifest.requires), ...peers])) {
+            const names = new Set([...Object.keys(manifest.requires), ...peers]);
+            for (const name of [...names].filter((each) => !index.hosted.has(each))) {
                 const destack = index.destack.get(name);
                 const dependency = npmPackage.dependencies.get(name);
                 // link a Destack package to the member's build of it
@@ -1260,7 +1240,7 @@ export class WorkspacePackage {
         else {
             const member = present(index.members.get(digest), `the workspace member of ${digest}`);
             const required = Object.keys((await this.workspace.manifest(digest)).requires);
-            for (const name of required) {
+            for (const name of required.filter((each) => !index.hosted.has(each))) {
                 const destack = index.destack.get(name);
                 const directory = member.npm.get(name);
                 // link a Destack package to the member's build of it

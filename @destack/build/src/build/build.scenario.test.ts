@@ -15,7 +15,7 @@ import {
     property,
 } from "../../tests/fixture/fixture.ts";
 import * as library from "../../tests/fixture/library/request.ts";
-import { BuildReader, BuildListCache, BuildImage, BuildManifest } from "@destack/package/manifest";
+import { BuildReader, BuildListCache, BuildImage } from "@destack/package/manifest";
 import { Catalog } from "@destack/locale";
 import { PackageDefinition } from "@destack/package";
 import type { Environment, FileSystem } from "@destack/environment";
@@ -217,8 +217,8 @@ test("pin the compiler version", async () => {
 
     // pair the version with its image: changed output takes a new COMPILER_CACHE_KEY and this digest
     expect({ version: COMPILER_CACHE_KEY, image }).toEqual({
-        version: 37,
-        image: "850060ad07b420d593071bcfa3d941a9f1e34ddc1da37a63a52041f093caca27",
+        version: 38,
+        image: "40ebc2a28e15cc96472db57d4433ab0b7f75565088a4fbd6877656e0657b1dd7",
     });
 });
 
@@ -309,11 +309,11 @@ test("build members once", async () => {
     });
 });
 
-test("place the images of linked builtins below", async () => {
+test("leave builtins out of an app's image", async () => {
     // lay out a workspace whose application links its library member, made a builtin
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
-    const { files, crypto } = environment;
+    const { files } = environment;
     const { library: libraryDirectory, application } = await layOut(environment);
     const declaration = join(libraryDirectory, "destack.json");
     await files.writeTextFile(
@@ -323,26 +323,13 @@ test("place the images of linked builtins below", async () => {
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
 
-    // make an image of each member
+    // make an image of the application
     const opened = await (await Workspace.open(application, compilers)).package();
-    const built = await opened.images({});
-    const imaged = async (name: string) =>
-        store.image(present(built.get(name), `the image of ${name}`).image);
-    const [libraryImage, applicationImage] = [await imaged(LIBRARY), await imaged(APPLICATION)];
+    const built = await opened.build({ outputs: OUTPUTS });
+    const image = await store.image(await opened.image(await built.digest()));
 
-    // place the library's image below the application's, and nothing below the library's
-    expect({
-        library: libraryImage.below,
-        application: applicationImage.below,
-    }).toEqual({
-        library: [],
-        application: [
-            {
-                package: BuildManifest.package(await store.get(libraryImage.root)).id,
-                image: await BuildImage.digest(libraryImage, crypto),
-            },
-        ],
-    });
+    // hold the application's build alone, leaving the builtin to the host
+    expect(image.builds).toEqual({ [image.root]: {} });
 });
 
 test("require only the packages the outputs import", async () => {

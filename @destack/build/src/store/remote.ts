@@ -34,7 +34,7 @@ export class RemoteBuildStore {
             `${base}/${BuildObject.path({ kind: "image", digest: image })}/`,
             fetch,
         );
-        const read = await imageAt.image(image, crypto);
+        const read = await imageAt.#image(image, crypto);
         const location = { manifest: read.root, url: `${base}/${read.root}/` };
 
         return await BuildReader.open(
@@ -82,7 +82,7 @@ export class RemoteBuildStore {
     }
 
     /** Read an image the URL is below by its digest, refusing bytes that do not match it. */
-    async image(digest: Digest, crypto: DigestCrypto): Promise<BuildImage> {
+    async #image(digest: Digest, crypto: DigestCrypto): Promise<BuildImage> {
         // read the image's one entry
         let bytes: Uint8Array<ArrayBuffer> | undefined;
         for await (const entry of this.read([{ kind: "image", digest }])) {
