@@ -679,15 +679,20 @@ export class HibernationHost {
             return undefined;
         }
 
-        // set the call's caller as the voucher answers, else its refusal
+        // set the call's caller as the voucher answers
         const call = CallFrame.request(message, vouching.url);
         if (call === undefined) {
             return message;
         }
         try {
             return CallFrame.forward(message, await vouching.voucher(call));
-        } catch (error) {
-            return CallFrame.refuse(message, CallError.report(error, this.#telemetry));
+        }
+        // close a socket whose session no longer vouches, which its client opens again as it is now
+        catch (error) {
+            CallError.report(error, this.#telemetry);
+            socket.close(WebSocketClosure.policy, "the session no longer vouches: open anew");
+
+            return undefined;
         }
     }
 

@@ -135,3 +135,50 @@ test("drop sends after close", async () => {
         [],
     ]);
 });
+
+test("close a socket its voucher refuses", async () => {
+    // hibernate a socket the host vouches for through a voucher whose session ended
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
+    const delivered: string[] = [];
+    const host = new HibernationHost(async (_instanceId, path, request) => {
+        delivered.push(`${request.method} ${path}`);
+
+        return new Response(null, { status: 204 });
+    }, simulation.environment("host").telemetry);
+    const accepted = new Response(null, {
+        headers: {
+            [SOCKET_HEADER]: JSON.stringify({ id: "socket-1", attachment: null }),
+            [SOCKET_INSTANCE_HEADER]: INSTANCE,
+        },
+    });
+    const ended = new CallError("UNAUTHORIZED", {
+        reason: "GRANT_INVALID",
+        domain: "@destack/access",
+        message: "authentication required: grant 'grant-1' is revoked",
+    });
+    host.vouch(accepted, "http://host.test/", async () => {
+        throw ended;
+    });
+    simulation.network.server("host").http({
+        hostname: "host.test",
+        port: 80,
+        fetch: () => host.accept(accepted),
+        websocket: host.websocket,
+    });
+
+    // send a call, and read how the socket closes
+    const socket = simulation.network.of("client").websocket("ws://host.test/");
+    const closed = new Promise<[number, string]>((resolve) => {
+        socket.addEventListener("close", (event) => resolve([event.code, event.reason]));
+    });
+    await simulation.waitUntil(() => socket.readyState === WebSocket.OPEN);
+    socket.send(JSON.stringify({ ["i"]: "1", ["p"]: { ["h"]: {} } }));
+
+    // close with policy before delivering the call, so its client opens anew
+    const code = await closed;
+    await simulation.waitUntil(() => delivered.length === 2);
+    expect([code, delivered]).toEqual([
+        [1008, "the session no longer vouches: open anew"],
+        ["PUT /.destack/workload/socket/socket-1", "DELETE /.destack/workload/socket/socket-1"],
+    ]);
+});
