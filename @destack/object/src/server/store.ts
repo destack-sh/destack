@@ -318,8 +318,6 @@ type MutationRun = {
     readonly fingerprint: string;
     /** Each call's input as its record stores it. */
     readonly redacted: readonly JsonObject[];
-    /** The signal stopping the run's waits, such as a controller pass's. */
-    readonly signal?: AbortSignal;
 };
 
 /** How an authorization binds its caller beyond its scope. */
@@ -332,7 +330,7 @@ export interface AuthorizeOptions {
     readonly within?: readonly ObjectReference[];
     /** The time of the work the access is decided for, the store's clock when absent. */
     readonly now?: number;
-    /** The signal stopping the wait for live access replicas. */
+    /** The signal stopping a reading transaction's wait for live access replicas. */
     readonly signal?: AbortSignal;
 }
 
@@ -2669,6 +2667,9 @@ export class ObjectStore {
             );
         }
 
+        // wait for the scope's live access replicas before the transaction, which only checks them
+        await this.#waitAccess(scope, caller.subject, options.signal);
+
         // expand calls into the calls they run after, and identify prepared creations
         const calls = (await this.#expand(originals, scope, caller, options.signal)).map((call) =>
             ObjectStore.#identified(call, this.environment),
@@ -2899,7 +2900,6 @@ export class ObjectStore {
             redacted: calls.map((call) =>
                 call.object.redaction(call.name).redactFields(call.input),
             ),
-            ...(options.signal === undefined ? {} : { signal: options.signal }),
         };
     }
 
@@ -2956,7 +2956,6 @@ export class ObjectStore {
             request: planned.id,
             links: chain,
             calls: planned.calls,
-            ...(planned.signal === undefined ? {} : { signal: planned.signal }),
         });
 
         // refuse an installation's writes to a space whose storage is capped, the submitted calls deciding
@@ -3813,10 +3812,14 @@ export class ObjectStore {
             ...(request === undefined ? {} : { request }),
         };
 
+        // wait for the scope's live access replicas in a reading transaction, as one that commits only checks them
+        if (transaction.isReading) {
+            await this.#waitAccess(scope, caller.subject, options.signal, links);
+        }
+
         // resolve its access, reading the scopes its principal's row places it inside unless given
         const access = await this.authorizer.resolve(transaction.view(), scope, placed, {
             ...(links === undefined ? {} : { links }),
-            ...(options.signal === undefined ? {} : { signal: options.signal }),
             ...(options.within === undefined
                 ? { within: (view) => this.source.within(caller.subject, view) }
                 : {}),
@@ -3828,6 +3831,18 @@ export class ObjectStore {
         return new Authorization(this.authorizer, transaction, bind, this.environment, {
             resolved: access,
         });
+    }
+
+    /** Wait a lag for a scope chain's stale access replicas until stopped, then refuse them. */
+    async #waitAccess(
+        scope: string,
+        subject: Subject,
+        signal?: AbortSignal,
+        known?: readonly ScopeLink[],
+    ): Promise<void> {
+        const links = known ?? (await Scope.chain(this.database.snapshot(), scope));
+        const chain = [scope, ...links.map((link) => link.object.id)];
+        await this.authorizer.waitLive(this.database, chain, subject, signal);
     }
 
     /** Authorize a caller for work this store serves: an unmoved scope, in its partition. */
