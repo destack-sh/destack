@@ -421,16 +421,14 @@ export class Lookup {
         const below = sql.identifier("access_candidate_below");
         const reached = sql`SELECT ${TableMapping.scopeColumn(step, mapping)} AS scope, ${TableMapping.column(step, mapping.id)} AS id FROM ${from(step)}`;
 
-        // match the row among the rows the walk reached
-        return sql`EXISTS (
+        // match the row among the rows the walk reached, one walk for all rows
+        return sql`(${TableMapping.scopeColumn(row, mapping)}, ${TableMapping.column(row, mapping.id)}) IN (
             WITH RECURSIVE ${below}(scope, id) AS (
                 ${reached} WHERE ${listed(TableMapping.column(step, column), values)}
                 UNION ${reached} INNER JOIN ${below} ON ${TableMapping.column(step, column)} = ${below}.id
                     AND ${TableMapping.scopeColumn(step, mapping)} = ${below}.scope
             )
-            SELECT 1 FROM ${below}
-            WHERE ${below}.scope = ${TableMapping.scopeColumn(row, mapping)}
-                AND ${below}.id = ${TableMapping.column(row, mapping.id)}
+            SELECT ${below}.scope, ${below}.id FROM ${below}
         )`;
     }
 
