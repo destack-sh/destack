@@ -1,10 +1,11 @@
 import { testSimulation, TEST_START } from "@destack/test/world";
 import { expect, refusal, test, onTestFinished } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
+import { TelemetryScope } from "@destack/telemetry";
 import { TestDatabase } from "@destack/db/test";
 import type { FamilyError } from "@destack/error";
 import { defineTable, eq, Table, text, integer, defineDatabase, asc, type Row } from "@destack/db";
-import { type DatabaseConnection, Transaction } from "@destack/db/database";
+import { type DatabaseConnection, type Snapshot, Transaction } from "@destack/db/database";
 import { nth, Identifier, present, schema } from "@destack/schema";
 import { type ObjectReference, Scope, type Subject } from "@destack/sync";
 import {
@@ -28,6 +29,7 @@ import {
     LinkSecret,
     Invitation,
     Relationship,
+    Manager,
     resource,
     TableMapping,
     Authorization,
@@ -939,6 +941,59 @@ databaseTest(
         expect(many).toEqual(few);
     },
 );
+
+databaseTest("count cache hits and misses of each resolution", async ({ fixture }) => {
+    const { database, authorizer, bob, simulation } = fixture;
+    const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
+    const insert = async (transaction: Transaction, id: string, subject: Subject) =>
+        await transaction.write({
+            table: accessRelationship,
+            before: null,
+            after: Table.complete(accessRelationship, {
+                ...Relationship.encode({
+                    id: Identifier.create("relationship", fixture.environment),
+                    object: node.reference("personal", id),
+                    relation: "editor",
+                    subject,
+                    createdAt: bob.now,
+                    expiresAt: null,
+                }),
+                ...Manager.values(null),
+            }),
+        });
+    const resolve = async (snapshot: Snapshot) =>
+        await scope.span("test.resolve", {}, async () => {
+            await authorizer.resolve(snapshot, "personal", bob);
+        });
+
+    // resolve twice, then after a commit, then after writing another subject's relationship and bob's
+    const stranger = userSubject("stranger");
+    await resolve(database.snapshot());
+    await resolve(database.snapshot());
+    await database.commit(async (transaction) => await insert(transaction, "a", stranger));
+    await resolve(database.snapshot());
+    await database.commit(async (transaction) => {
+        await insert(transaction, "b", stranger);
+        await resolve(transaction.view());
+        await insert(transaction, "c", bob.subject);
+        await resolve(transaction.view());
+    });
+
+    // miss the first, hit it again, miss after the commit, hit past the stranger's row, and miss after bob's
+    const counted = simulation.telemetry.spans
+        .filter((span) => span.name === "test.resolve")
+        .map((span) => [
+            span.attributes["destack.access.cache.hits"] ?? 0,
+            span.attributes["destack.access.cache.misses"] ?? 0,
+        ]);
+    expect(counted).toEqual([
+        [0, 1],
+        [1, 0],
+        [0, 1],
+        [1, 0],
+        [0, 1],
+    ]);
+});
 
 test("resolve policies by prefix", async () => {
     // read the cell and entity policies by identifiers of theirs

@@ -1,4 +1,4 @@
-import { Scope } from "@destack/sync";
+import { type ObjectReference, Scope } from "@destack/sync";
 import {
     alias,
     from,
@@ -24,6 +24,7 @@ import {
 import { AccessContext } from "../context/context.ts";
 import { accessRelationship } from "../relationship/table.ts";
 import type { Access } from "./access.ts";
+import type { Authority } from "./authority.ts";
 import type { Authorizer } from "./authorizer.ts";
 import { TableMapping } from "./mapping.ts";
 
@@ -32,16 +33,6 @@ const MAX_HOP_IDS = 10_000;
 
 /** The rows of a table a lookup reaches: every row, or the rows a condition matches. */
 type Reach = "all" | SQL;
-
-/** An object a role binding sits on. */
-interface BoundObject {
-    /** The object's package. */
-    readonly packageId: PackageId;
-    /** The object's type. */
-    readonly type: string;
-    /** The object's identifier. */
-    readonly id: string;
-}
 
 /** An expression following a relation to a related object's permission. */
 type ThroughExpression = Extract<AccessExpression, { kind: "through" }>;
@@ -55,7 +46,7 @@ export class Lookup {
     /** The resolved caller. */
     readonly #access: Access;
     /** The objects a role binding to the caller's authority sits on, read once per lookup. */
-    #bindings: Promise<"all" | readonly BoundObject[]> | undefined;
+    #bindings: Promise<"all" | readonly ObjectReference[]> | undefined;
     /** The identifiers each hop reached, by type and permission, read once per lookup. */
     readonly #hops = new Map<string, Promise<"all" | readonly string[]>>();
 
@@ -440,7 +431,8 @@ export class Lookup {
         seen: ReadonlySet<string>,
     ): Promise<Reach> {
         // reach every row once the caller's bindings pass the bound, else the rows with one on them or their tree ancestors
-        const bindings = await this.#bound();
+        this.#bindings ??= this.#readBindings();
+        const bindings = await this.#bindings;
         if (bindings === "all") {
             return "all";
         }
@@ -522,39 +514,48 @@ export class Lookup {
               : listed(owner, sql`${JSON.stringify(ids)}`);
     }
 
-    /** List the objects a role binding to the caller's authority sits on, all past the bound. */
-    #bound(): Promise<"all" | readonly BoundObject[]> {
-        this.#bindings ??= this.#readBound();
+    /** Read the objects the caller's bindings sit on: resolved ones, and this database's. */
+    async #readBindings(): Promise<"all" | readonly ObjectReference[]> {
+        // take the bindings the caller's resolution read
+        const resolved = this.#access.bindings.map((binding) => binding.object);
 
-        return this.#bindings;
+        // add this database's, which the authorizer caches per authority
+        const stored = await this.#authorizer
+            .cache(this.#snapshot.database)
+            .bindings(this.#snapshot, this.#access.authority);
+
+        return stored === "all" ? "all" : [...resolved, ...stored];
     }
 
-    /** Read the objects the caller's bindings sit on: resolved ones, and this database's. */
-    async #readBound(): Promise<"all" | readonly BoundObject[]> {
-        // take the bindings the caller's resolution read
-        const resolved = this.#access.bindings.map((binding) => ({
-            packageId: binding.object.packageId,
-            type: binding.object.type,
-            id: binding.object.id,
-        }));
-
-        // read this database's bindings to the authority, its wildcards, anyone and link secrets among them
-        this.#record(accessRelationship);
+    /** Read the objects this database's bindings to an authority sit on, all past the bound. */
+    static async bindings(
+        snapshot: Snapshot,
+        authority: Authority,
+    ): Promise<"all" | readonly ObjectReference[]> {
+        // read the bindings to the authority, its wildcards, anyone and link secrets among them
+        snapshot.reads?.rows(accessRelationship, {});
         const relationship = alias(accessRelationship, "access_candidate_binding");
-        const rows = await this.#snapshot.database.execute(
-            sql`SELECT ${relationship.objectPackageId} AS package_id, ${relationship.objectType} AS type, ${relationship.objectId} AS id
+        const rows = await snapshot.database.execute(
+            sql`SELECT ${relationship.objectPackageId} AS package_id, ${relationship.objectType} AS type, ${relationship.objectScope} AS scope, ${relationship.objectId} AS id
                 FROM ${from(relationship)}
-                WHERE ${relationship.roleId} IS NOT NULL AND ${this.#access.authority.member(relationship)}
+                WHERE ${relationship.roleId} IS NOT NULL AND ${authority.member(relationship)}
                 LIMIT ${MAX_HOP_IDS + 1}`,
-            schema.object({ package_id: PackageId, type: schema.string(), id: schema.string() }),
+            schema.object({
+                package_id: PackageId,
+                type: schema.string(),
+                scope: schema.string(),
+                id: schema.string(),
+            }),
         );
-        const stored = rows.map((each) => ({
-            packageId: each.package_id,
-            type: each.type,
-            id: each.id,
-        }));
 
-        return rows.length > MAX_HOP_IDS ? "all" : [...resolved, ...stored];
+        return rows.length > MAX_HOP_IDS
+            ? "all"
+            : rows.map((each) => ({
+                  packageId: each.package_id,
+                  type: each.type,
+                  scope: each.scope,
+                  id: each.id,
+              }));
     }
 
     /** Read the identifiers one hop reaches, once per type and permission, all past the bound. */

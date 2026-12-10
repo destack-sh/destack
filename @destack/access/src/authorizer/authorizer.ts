@@ -1,4 +1,7 @@
 import {
+    replicaKey,
+    type ReplicaRecord,
+    replicaRecordTables,
     ReplicaSet,
     Scope,
     type ScopeLink,
@@ -34,30 +37,23 @@ import { TupleCondition } from "./condition.ts";
 import type { Decision, Explanation } from "./decision.ts";
 import { Reader, Tree, type Tuple } from "./tuple.ts";
 import { Lookup } from "./lookup.ts";
+import { AuthorizerCache } from "./cache.ts";
 import { TableMapping } from "./mapping.ts";
-import type { Environment } from "@destack/environment";
+import { type Environment, SpanPath } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import type { RowAccess } from "./schema.ts";
 import { ScopeChain } from "./chain.ts";
 import { CHAIN_PUBLICATION } from "../replica/replica.ts";
 import { AccessSchema } from "./schema.ts";
 
-/** The resolved accesses kept per database: a few per active caller and scope, about 1 KB each. */
-const KEPT_ACCESSES = 4096;
+/** The SQL names of the replica tables a live check reads, which a cached access reads too. */
+const REPLICA_TABLES = [...replicaRecordTables, replicaKey].map((table) => table[TABLE].sqlName);
 
-/** A resolved access kept for later calls, current while its tables stay at their versions. */
-interface KeptAccess {
-    /** The access, bound again to each later call. */
-    readonly access: Access;
-    /** The SQL names of the tables its resolution read. */
-    readonly tables: readonly string[];
-    /** The commit version of each table when it resolved. */
-    readonly versions: readonly number[];
-    /** The rows and scans its resolution read, added to each later call's reads. */
-    readonly reads: ReadSet;
-    /** The time a subject set, role or elevation it read changes, absent for never. */
-    readonly until: number | undefined;
-}
+/** The span total counting resolutions the cache answered. */
+const CACHE_HITS = "destack.access.cache.hits";
+
+/** The span total counting resolutions the cache did not answer. */
+const CACHE_MISSES = "destack.access.cache.misses";
 
 /** How an access resolves beyond its scope and caller. */
 export interface ResolveOptions {
@@ -105,17 +101,41 @@ export class Authorizer {
         this.server = options.server;
     }
 
-    /** Refuse a chain whose access replica stays stale for a lag, except to its server. */
+    /** Refuse a chain whose access replica stays stale for a lag, returning its replicas. */
     async requireLive(
         database: DatabaseConnection,
         chain: readonly string[],
         subject: Subject,
         signal?: AbortSignal,
+    ): Promise<readonly ReplicaRecord[]> {
+        // pass the server at once, reading none
+        if (this.#isServer(subject)) {
+            return [];
+        }
+
+        // read the chain's access replicas, then require them live
+        const including = await new ReplicaSet(database).including(chain);
+        const replicas = including.filter(
+            (replica) => replica.subscription?.publication === CHAIN_PUBLICATION,
+        );
+        await this.#requireLive(database, chain, subject, replicas, signal);
+
+        return replicas;
+    }
+
+    /** Refuse a chain whose replicas, read before, stay stale for a lag, except to its server. */
+    async #requireLive(
+        database: DatabaseConnection,
+        chain: readonly string[],
+        subject: Subject,
+        replicas: readonly ReplicaRecord[],
+        signal: AbortSignal | undefined,
     ): Promise<void> {
         // pass the server and a live chain at once
         const { lag } = this.schema;
-        const isServer = this.server !== undefined && Subject.same(this.server, subject);
-        if (isServer || (await Access.stale(database, chain, lag)) === undefined) {
+        const set = new ReplicaSet(database);
+        const isLive = replicas.every((each) => set.isLive(each.name, each.scope, lag));
+        if (this.#isServer(subject) || isLive) {
             return;
         }
 
@@ -131,16 +151,36 @@ export class Authorizer {
         if (stale !== undefined) {
             throw AccessError.of(
                 "REPLICA_UNAVAILABLE",
-                `access replica of '${stale}' is unavailable: no page within ${lag} ms`,
+                `access replica '${stale.name}' of '${stale.scope}' is unavailable: its last page is older than ${lag} ms`,
             );
         }
+    }
+
+    /** Read the first access replica of a chain whose last page is older than the lag. */
+    async staleReplica(
+        database: DatabaseConnection,
+        chain: readonly string[],
+    ): Promise<ReplicaRecord | undefined> {
+        const set = new ReplicaSet(database);
+        const replicas = await set.including(chain);
+
+        return replicas.find(
+            (each) =>
+                each.subscription?.publication === CHAIN_PUBLICATION &&
+                !set.isLive(each.name, each.scope, this.schema.lag),
+        );
+    }
+
+    /** Report whether a subject is the server, whose calls skip the live check. */
+    #isServer(subject: Subject): boolean {
+        return this.server !== undefined && Subject.same(this.server, subject);
     }
 
     /** The canonical form of each caller list a key wrote, by list. */
     readonly #lists = new WeakMap<readonly unknown[], string>();
 
-    /** The resolved accesses kept per database connection, by caller, scope and links. */
-    readonly #accesses = new WeakMap<DatabaseConnection["state"], Map<string, KeptAccess>>();
+    /** The cache of each database connection's resolved accesses and bindings. */
+    readonly #caches = new WeakMap<DatabaseConnection["state"], AuthorizerCache>();
 
     /** The telemetry scope of each environment the authorizer decides in, by its telemetry. */
     readonly #scopes = new WeakMap<Environment["telemetry"], TelemetryScope>();
@@ -323,37 +363,32 @@ export class Authorizer {
         context: AccessContext,
         options: ResolveOptions = {},
     ): Promise<Access> {
-        // start the commit watch, which kept accesses need
+        // start the commit watch, which cached accesses need
         const { links, assumed = 0, signal } = options;
         const { database } = snapshot;
         const { commits } = database.state;
         commits.listen();
 
         // resolve at a position, or while the watch misses commits, every time
+        const counted = database.state.environment.telemetry.context.active();
         if (snapshot.position !== undefined || !commits.isComplete) {
+            SpanPath.add(counted, { [CACHE_MISSES]: 1 });
+
             return Access.resolve(snapshot, scope, context, this, options);
         }
 
-        // bind a kept access no commit or write changed since, before its expiry, adding its reads
-        const kept = this.#kept(database.state);
+        // bind a cached access, requiring the chain's access replicas live on the clock
+        const cache = this.cache(database);
         const key = this.#keyOf(scope, context, links, assumed);
-        const known = kept.get(key);
-        const isCurrent =
-            known !== undefined &&
-            Number.isFinite(context.now) &&
-            (known.until === undefined || context.now < known.until) &&
-            zip(commits.versions(known.tables), known.versions).every(
-                ([version, read]) => version === read,
-            ) &&
-            (await snapshot.touched(known.reads)) === undefined;
-        if (known !== undefined && isCurrent) {
-            // require the chain's access replicas live on the clock, then add the reads
-            const chain = known.access.scopes.map((link) => link.id);
-            await this.requireLive(database, chain, context.subject, signal);
-            snapshot.reads?.add(known.reads);
+        const cached = await cache.get(key, snapshot, context.now);
+        if (cached !== undefined) {
+            SpanPath.add(counted, { [CACHE_HITS]: 1 });
+            const chain = cached.scopes.map((link) => link.id);
+            await this.#requireLive(database, chain, context.subject, cached.replicas, signal);
 
-            return known.access.at(context);
+            return cached.at(context);
         }
+        SpanPath.add(counted, { [CACHE_MISSES]: 1 });
 
         // resolve recording its tables and reads, adding the reads to the snapshot's
         const tables = new Set<string>();
@@ -368,27 +403,14 @@ export class Authorizer {
         );
         snapshot.reads?.add(reads);
 
-        // keep it once no commit came meanwhile and the snapshot wrote none of the rows it read
-        const read = [...tables];
+        // cache it once no commit came meanwhile and the snapshot wrote none of the rows it read
+        const read = [...tables, ...REPLICA_TABLES];
         if (
             generation === commits.generation &&
             read.every((table) => commits.isVersioned(table)) &&
             (await snapshot.touched(reads)) === undefined
         ) {
-            kept.delete(key);
-            kept.set(key, {
-                access,
-                tables: read,
-                versions: commits.versions(read),
-                reads,
-                until: access.until,
-            });
-            for (const oldest of kept.keys()) {
-                if (kept.size <= KEPT_ACCESSES) {
-                    break;
-                }
-                kept.delete(oldest);
-            }
+            cache.put(key, access, read, reads, snapshot);
         }
 
         return access;
@@ -433,10 +455,10 @@ export class Authorizer {
         return written;
     }
 
-    /** Read the accesses kept for a database's connection, made on first use. */
-    #kept(state: DatabaseConnection["state"]): Map<string, KeptAccess> {
-        const known = this.#accesses.get(state) ?? new Map<string, KeptAccess>();
-        this.#accesses.set(state, known);
+    /** Read the cache of a database connection, made on first use. */
+    cache(database: Pick<DatabaseConnection, "state">): AuthorizerCache {
+        const known = this.#caches.get(database.state) ?? new AuthorizerCache();
+        this.#caches.set(database.state, known);
 
         return known;
     }

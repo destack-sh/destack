@@ -1,7 +1,7 @@
 import type { AccessSchema } from "./schema.ts";
-import { ReplicaSet, type ScopeLink, Scope, ObjectReference, Subject } from "@destack/sync";
+import { type ReplicaRecord, type ScopeLink, Scope, ObjectReference, Subject } from "@destack/sync";
 import type { Row, Select, SelectRecord } from "@destack/db";
-import type { DatabaseConnection, Snapshot } from "@destack/db/database";
+import type { Snapshot } from "@destack/db/database";
 import { found } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { PermissionReference } from "../declare/policy.ts";
@@ -19,7 +19,6 @@ import type { RoleBinding, accessRelationship } from "../relationship/table.ts";
 import { accessRole, accessRolePermission } from "../role/table.ts";
 import { Role } from "../role/role.ts";
 import { RoleGrant } from "../role/grant.ts";
-import { CHAIN_PUBLICATION } from "../replica/replica.ts";
 import { Authority } from "./authority.ts";
 import { TupleCondition, type ConditionContext } from "./condition.ts";
 import type { Gate } from "./decision.ts";
@@ -60,6 +59,8 @@ export class Access {
     readonly grantedRoles: string;
     /** The role bindings of the caller's authority, in any scope. */
     readonly bindings: readonly RoleBinding[];
+    /** The replicas including its scopes that its live check read, none for a skipped check. */
+    readonly replicas: readonly ReplicaRecord[];
     /** The chain's and the caller's roles granting each permission, by permission key. */
     readonly #roles: ReadonlyMap<string, readonly string[]>;
     /** The chain's and the caller's roles granting every unreserved permission, as owners' do. */
@@ -93,6 +94,7 @@ export class Access {
             readonly assumed: number;
             readonly approvers: readonly Access[];
             readonly bindings: readonly RoleBinding[];
+            readonly replicas: readonly ReplicaRecord[];
             readonly until: number | undefined;
         },
     ) {
@@ -107,6 +109,7 @@ export class Access {
         this.scopes = resolved.links.map((link) => link.object);
         this.grants = resolved.grants;
         this.bindings = resolved.bindings;
+        this.replicas = resolved.replicas;
         this.isSuspended = resolved.links.some((link) => link.isSuspended);
         this.isCapped = resolved.links.some((link) => link.isCapped);
         const fenced = Scope.fenced(resolved.links);
@@ -207,10 +210,10 @@ export class Access {
         const permissions = Grant.permissions(context);
 
         // read the subject sets of the caller with their containing scopes, beside the chain's roles
-        const [, represented, chained] = await Promise.all([
+        const [replicas, represented, chained] = await Promise.all([
             snapshot.position === undefined
                 ? authorizer.requireLive(snapshot.database, chain, context.subject, signal)
-                : undefined,
+                : [],
             Access.#represented(snapshot, context, scopes, authorizer).then((sets) =>
                 Access.expand(snapshot, sets, context, authorizer.schema, scopes),
             ),
@@ -255,6 +258,7 @@ export class Access {
             assumed,
             approvers,
             bindings,
+            replicas,
             until,
         });
     }
@@ -300,7 +304,7 @@ export class Access {
 
         // refuse stale replicas of the scopes' access, and find the scopes defining roles
         const ids = [...new Set([...below.values()].flat().map((link) => link.object.id))];
-        const [defining] = await Promise.all([
+        const [defining, replicas] = await Promise.all([
             snapshot.select(
                 accessRole,
                 ["scope"],
@@ -308,14 +312,14 @@ export class Access {
             ),
             snapshot.position === undefined
                 ? this.#authorizer.requireLive(snapshot.database, ids, this.context.subject)
-                : undefined,
+                : [],
         ]);
         const defined = new Set(defining.map((row) => row.scope));
 
         // resolve each scope below this one
         const resolved = new Map<string, Access>();
         for (const [scope, links] of below) {
-            resolved.set(scope, await this.#below(snapshot, scope, links, defined));
+            resolved.set(scope, await this.#below(snapshot, scope, links, defined, replicas));
         }
 
         return resolved;
@@ -377,6 +381,7 @@ export class Access {
         scope: string,
         links: readonly ScopeLink[],
         defined: ReadonlySet<string>,
+        replicas: readonly ReplicaRecord[],
     ): Promise<Access> {
         // expand the authority again when the chain's scopes take sets from enclosing scopes
         const chain = [...links, ...this.#links];
@@ -414,7 +419,8 @@ export class Access {
         // resolve the change's approvers in the scope too
         const approvers = await Promise.all(
             this.#approvers.map(
-                async (approver) => await approver.#below(snapshot, scope, links, defined),
+                async (approver) =>
+                    await approver.#below(snapshot, scope, links, defined, replicas),
             ),
         );
 
@@ -429,6 +435,7 @@ export class Access {
             assumed: this.#assumed,
             approvers,
             bindings,
+            replicas: [...this.replicas, ...replicas],
             until: earliest([this.until, roles.until, expanded?.until]),
         });
     }
@@ -756,6 +763,7 @@ export class Access {
             assumed: this.#assumed,
             approvers: this.#approvers,
             bindings: this.bindings,
+            replicas: this.replicas,
             until: this.until,
         });
     }
@@ -835,15 +843,6 @@ export class Access {
             this.moved ?? null,
             this.partition ?? null,
         ]);
-    }
-
-    /** Find the first scope of a chain whose access replica is not live within a lag. */
-    static async stale(
-        database: DatabaseConnection,
-        chain: readonly string[],
-        lag: number,
-    ): Promise<string | undefined> {
-        return await new ReplicaSet(database).stale(CHAIN_PUBLICATION, chain, lag);
     }
 
     /** List the approvers of a call's change other than its subject and its actors, each once. */

@@ -166,7 +166,7 @@ test("relay account access to apps", async () => {
     expect(await resolving).toEqual([
         "SERVICE_UNAVAILABLE",
         "REPLICA_UNAVAILABLE",
-        "access replica of 'personal' is unavailable: no page within 30000 ms",
+        "access replica 'chain:personal' of 'personal' is unavailable: its last page is older than 30000 ms",
     ]);
 
     // stop a wait for the stale replica at once, before any time passes

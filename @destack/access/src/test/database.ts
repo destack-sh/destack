@@ -117,7 +117,7 @@ export async function homePositions(
 ): Promise<Record<string, LogPosition | undefined>> {
     const positions = await Promise.all(
         scopes.map(async (scope) => {
-            const [replica] = await new ReplicaSet(database).including(scope);
+            const [replica] = await new ReplicaSet(database).including([scope]);
             const origin =
                 replica === undefined
                     ? undefined
