@@ -116,3 +116,21 @@ test("read a main view's path with and without its name", () => {
         shown(side, second.board, "/side/tasks/today"),
     ]).toEqual(["/tasks/today /board", "/tasks/today /board", "/tasks/today /side/board"]);
 });
+
+test("keep the host's parameters in the addresses a page moves to", () => {
+    // declare a main view with a board
+    const first = screens();
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main", "navigation"],
+        screens: first.all,
+        component: async () => ({ default: () => <p /> }),
+    });
+
+    // address the board from a page a shell opened as navigation, with a parameter of another owner
+    const host = "host=https%3A%2F%2Fhome.example.test&category=navigation";
+    expect(shown(main, first.board, `/main/tasks?${host}&token=launch`)).toEqual(
+        `/tasks /board?${host}`,
+    );
+});

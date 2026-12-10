@@ -1,11 +1,11 @@
 import { isServer } from "@solidjs/web";
 import { present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { type Accessor, createMemo, createSignal, onCleanup } from "solid-js";
+import { type Accessor, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { ViewScreen } from "@destack/package/manifest";
 import type { Screen, ScreenArguments, ScreenParameters, View } from "../declare/view.ts";
 import { ViewError } from "../error/error.ts";
-import { useEnvironment, useMount } from "../page/context.ts";
+import { useEnvironment, useMount, ViewHost } from "../page/context.ts";
 
 /** What a history entry keeps of its location: the objects its address opens, by parameter. */
 const EntryState = schema.object({
@@ -130,6 +130,15 @@ export function useLocation<State extends schema.Object>(
     }
     const location = createMemo(() => read(entry().url, entry().state));
 
+    // write the address of a path below the view with its state,
+    //  keeping the parameters the host gave, which a reload reads again
+    const write = (path: string, state: [string, string][]) => {
+        const hosted = ViewHost.parameters(new URL(untrack(entry).url));
+        const query = new URLSearchParams([...hosted, ...state]).toString();
+
+        return query === "" ? `${root()}${path}` : `${root()}${path}?${query}`;
+    };
+
     // write a destination's address and the objects its entry keeps
     const locate = <Declared extends ScreenParameters>(
         destination: ViewDestination<State, Declared>,
@@ -151,11 +160,9 @@ export function useLocation<State extends schema.Object>(
         // take its state over the current state on the same screen, else over the defaults
         const base = isSameScreen ? current.state : view.state.parse({});
         const state = view.writeState({ ...base, ...destination.state });
-        const query = new URLSearchParams(state).toString();
-        const path = `${root()}${ViewScreen.write(screen, texts)}`;
 
         return {
-            href: query === "" ? path : `${path}?${query}`,
+            href: write(ViewScreen.write(screen, texts), Object.entries(state)),
             objects,
             isSameParameters: isSameScreen && JSON.stringify(texts) === JSON.stringify(kept),
         };
@@ -183,7 +190,7 @@ export function useLocation<State extends schema.Object>(
         if (isServer) {
             throw ViewError.of("LOCATION_BROKEN", "a page moves in the browser only");
         }
-        navigation.navigate(`${root()}${path}`, {
+        navigation.navigate(write(path, []), {
             history: options.history ?? "push",
             state: { objects },
         });

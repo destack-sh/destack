@@ -100,6 +100,15 @@ export const ViewHost = {
 
         return { kind: "frame", origin: host.origin, category };
     },
+
+    /** Read the parameters a host gives a page's address, which the page keeps as it moves. */
+    parameters(address: URL): [string, string][] {
+        return [HOST_PARAMETER, CATEGORY_PARAMETER].flatMap((name) => {
+            const value = address.searchParams.get(name);
+
+            return value === null ? [] : [[name, value]];
+        });
+    },
 };
 
 /** Mount a client view's page module in an element until the signal aborts. */
