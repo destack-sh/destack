@@ -15,7 +15,7 @@ import {
     property,
 } from "../../tests/fixture/fixture.ts";
 import * as library from "../../tests/fixture/library/request.ts";
-import { BuildReader, BuildListCache, BuildImage } from "@destack/package/manifest";
+import { BuildReader, BuildListCache, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { Catalog } from "@destack/locale";
 import { PackageDefinition } from "@destack/package";
 import type { Environment, FileSystem } from "@destack/environment";
@@ -306,6 +306,42 @@ test("build members once", async () => {
         ],
         imports: [LIBRARY],
         requires: { [LIBRARY]: "workspace:*" },
+    });
+});
+
+test("place the images of linked builtins below", async () => {
+    // lay out a workspace whose application links its library member, made a builtin
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const { library: libraryDirectory, application } = await layOut(environment);
+    const declaration = join(libraryDirectory, "destack.json");
+    await files.writeTextFile(
+        declaration,
+        (await files.readTextFile(declaration)).replace('"library"', '"builtin"'),
+    );
+    await using store = await LocalBuildStore.temporary(environment);
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+
+    // make an image of each member
+    const opened = await (await Workspace.open(application, compilers)).package();
+    const built = await opened.images({});
+    const imaged = async (name: string) =>
+        store.image(present(built.get(name), `the image of ${name}`).image);
+    const [libraryImage, applicationImage] = [await imaged(LIBRARY), await imaged(APPLICATION)];
+
+    // place the library's image below the application's, and nothing below the library's
+    expect({
+        library: libraryImage.below,
+        application: applicationImage.below,
+    }).toEqual({
+        library: [],
+        application: [
+            {
+                package: BuildManifest.package(await store.get(libraryImage.root)).id,
+                image: await BuildImage.digest(libraryImage, crypto),
+            },
+        ],
     });
 });
 
