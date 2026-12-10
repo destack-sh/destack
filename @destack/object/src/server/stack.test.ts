@@ -191,7 +191,7 @@ test("declare records in reference order", async () => {
     let applied: StackOptions["applied"] = {};
     const apply = async (document: StackOptions["document"]) => {
         // apply the document against the one applied last
-        const plan = await new Stack({
+        const planned = await new Stack({
             database,
             objects: types,
             policies: [crate.policy],
@@ -202,10 +202,11 @@ test("declare records in reference order", async () => {
             document,
             applied,
             store,
-        }).apply(world.clock.now());
-        applied = document;
+        }).plan(world.clock.now());
+        await planned.apply();
+        applied = planned.applied;
 
-        return plan;
+        return planned.plan;
     };
 
     // declare a sticker, then a stamp, markers and badges of each subject form on it
@@ -441,7 +442,7 @@ test("apply in dependency order", async () => {
     let applied: JsonObject = {};
     const apply = async (document: JsonObject) => {
         // apply the document against the one applied last
-        const plan = await new Stack({
+        const planned = await new Stack({
             database,
             objects,
             manager: manager,
@@ -451,10 +452,11 @@ test("apply in dependency order", async () => {
             document,
             applied,
             store,
-        }).apply(world.clock.now());
-        applied = document;
+        }).plan(world.clock.now());
+        await planned.apply();
+        applied = planned.applied;
 
-        return plan;
+        return planned.plan;
     };
     const titles = async () =>
         (await database.select().from(note.table).orderBy(note.table.managerName)).map((row) => [
@@ -1359,7 +1361,7 @@ test("retire a controlled object first", async () => {
     const objects = [note, wall.implement({ declaration: { after: [note] } })];
     let applied: JsonObject = {};
     const apply = async (document: JsonObject) => {
-        const plan = await new Stack({
+        const planned = await new Stack({
             database,
             objects,
             manager: manager,
@@ -1369,15 +1371,17 @@ test("retire a controlled object first", async () => {
             document,
             applied,
             store,
-        }).apply(world.clock.now());
-        applied = document;
+        }).plan(world.clock.now());
+        await planned.apply();
+        applied = planned.applied;
 
-        return plan;
+        return planned.plan;
     };
     await apply({ notes: { one: { title: "first" } }, walls: { main: { title: "Main" } } });
 
     // drop both: delete the wall, and plan the note's deletion until the wall's controller finishes
     const dropped = await apply({});
+    const deleting = applied;
     const notes = await database.select({ name: note.table.managerName }).from(note.table);
 
     // finish the wall's deletion as its controller does, then drop again, deleting the note
@@ -1393,6 +1397,12 @@ test("retire a controlled object first", async () => {
         ],
     });
     const finished = await apply({});
+
+    // keep the deleting wall and the planned note applied until both are gone
+    expect([deleting, applied]).toEqual([
+        { notes: { one: { title: "first" } }, walls: { main: { title: "Main" } } },
+        {},
+    ]);
     expect([dropped, notes, finished]).toEqual([
         {
             steps: [

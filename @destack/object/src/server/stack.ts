@@ -42,6 +42,9 @@ const PARENT_ID = schema.object({ id: schema.string() });
 /** One section of a stack document: declarations by name. */
 const DECLARED = schema.record(schema.string(), schema.unknown());
 
+/** One section of an applied document: the declarations applied last by name, empty for unknown. */
+const APPLIED = schema.record(schema.string(), schema.jsonObject());
+
 /** A document's records a manager takes over: existing identifiers by `<plural>/<name>`. */
 const ADOPTED = schema.record(schema.string(), schema.string().min(1));
 
@@ -98,7 +101,7 @@ export interface StackOptions {
     readonly scope: string;
     /** The stack's document, keyed by collection. */
     readonly document: JsonObject;
-    /** The document the stack applied last, empty before its first apply. */
+    /** The document the stack applied last, as its last plan's applied, empty before its first. */
     readonly applied: JsonObject;
     /** Further policies of declared objects. */
     readonly policies?: readonly Policy[];
@@ -142,6 +145,8 @@ export class Stack {
     readonly options: StackOptions;
     /** The declared object types in dependency order. */
     readonly ordered: readonly TypeDeclaration[];
+    /** The types a plan writes and retires: those the document names or the stack applied last. */
+    readonly managed: readonly TypeDeclaration[];
 
     /** Create a stack, ordering its declarations and refusing undeclarable collections. */
     constructor(options: StackOptions) {
@@ -155,6 +160,18 @@ export class Stack {
 
         // order the declarations under the declared object types' policies
         this.ordered = Stack.#declare(options);
+
+        // manage the types the document names or the stack applied last, as only those have records
+        const addresses = [
+            ...Object.keys(ADOPTED.parse(options.document["adopted"] ?? {})),
+            ...RELEASED.parse(options.document["released"] ?? []),
+        ];
+        this.managed = this.ordered.filter(
+            ({ object: { collection } }) =>
+                Object.hasOwn(options.document, collection) ||
+                Object.hasOwn(options.applied, collection) ||
+                addresses.some((address) => address.startsWith(`${collection}/`)),
+        );
         this.authorizer = new Authorizer([
             ...options.objects.map((object) => object.policy),
             ...(options.policies ?? []),
@@ -399,6 +416,8 @@ export class StackPlan {
     #plan: Plan = { steps: [] };
     /** The row a deferred plan waits for, written once on open. */
     #waiting: PlanWait | undefined;
+    /** The document the plan applies, written once on open. */
+    #applied: JsonObject = {};
     /** The scope enclosing the stack's scope, read on first use. */
     #enclosing: Promise<string> | undefined;
     /** The declarations this plan deferred, by type, which a reference to them waits on. */
@@ -441,6 +460,11 @@ export class StackPlan {
     /** The row a deferred plan waits for, absent for a plan deferring nothing. */
     get waiting(): PlanWait | undefined {
         return this.#waiting;
+    }
+
+    /** The document the plan applies: its written declarations and the manager's kept records. */
+    get applied(): JsonObject {
+        return this.#applied;
     }
 
     /** Read the scope enclosing the stack's scope, such as a space's account, once per apply. */
@@ -746,7 +770,7 @@ export class StackPlan {
         const steps: Step[] = [];
         const resolved = new Map<TypeDeclaration, ReadonlyMap<string, unknown>>();
         let waiting: DependencyWait | undefined;
-        for (const declaration of this.stack.ordered) {
+        for (const declaration of this.stack.managed) {
             try {
                 // resolve each declaration, deferring the ones that wait
                 const desired = new Map<string, unknown>();
@@ -770,9 +794,9 @@ export class StackPlan {
                 }
 
                 // write them
-                resolved.set(declaration, desired);
                 await this.#manage(declaration);
                 steps.push(...(await this.#write(declaration, desired)));
+                resolved.set(declaration, desired);
             } catch (error) {
                 // defer a type that waits itself, planning the types after it that do not need it
                 if (error instanceof DependencyWait) {
@@ -783,7 +807,9 @@ export class StackPlan {
             }
         }
         if (waiting !== undefined) {
+            // record the declarations written beside everything applied last, as nothing retired
             this.#waiting = waiting.wait;
+            this.#applied = this.#record(resolved, undefined);
 
             return { steps, deferred: waiting.message };
         }
@@ -791,14 +817,16 @@ export class StackPlan {
         // retire in reverse order, planning the types a controlled type follows until its deletions finished
         let blocking: string | undefined;
         let deferred: string | undefined;
-        for (const declaration of this.stack.ordered.toReversed()) {
+        const kept = new Map<TypeDeclaration, ReadonlySet<string>>();
+        for (const declaration of this.stack.managed.toReversed()) {
             const desired = found(resolved, declaration);
             const mode = blocking === undefined ? "apply" : "plan";
             const retired = await this.#retire(declaration, desired, mode);
-            steps.push(...retired);
+            steps.push(...retired.steps);
+            kept.set(declaration, retired.kept);
 
             // defer a retirement behind deletions in flight, or find the deletions this type waits on
-            if (blocking !== undefined && retired.length > 0) {
+            if (blocking !== undefined && retired.steps.length > 0) {
                 deferred = blocking;
             } else if (blocking === undefined) {
                 const deleting = await this.#deleting(declaration);
@@ -815,7 +843,41 @@ export class StackPlan {
             this.#waiting = undefined;
         }
 
+        // record the declarations written beside each record the manager kept
+        this.#applied = this.#record(resolved, kept);
+
         return deferred === undefined ? { steps } : { steps, deferred };
+    }
+
+    /** Record the document a plan applies: written declarations, else kept names' last ones. */
+    #record(
+        written: ReadonlyMap<TypeDeclaration, ReadonlyMap<string, unknown>>,
+        kept: ReadonlyMap<TypeDeclaration, ReadonlySet<string>> | undefined,
+    ): JsonObject {
+        const applied: Record<string, JsonObject> = {};
+        for (const declaration of this.stack.managed) {
+            // list the names written now and the ones kept, all applied last while none retired
+            const { collection } = declaration.object;
+            const last = APPLIED.parse(this.stack.applied[collection] ?? {});
+            const declared = APPLIED.parse(this.stack.document[collection] ?? {});
+            const writes = written.get(declaration) ?? new Map<string, unknown>();
+            const names = new Set([
+                ...(kept === undefined ? Object.keys(last) : found(kept, declaration)),
+                ...writes.keys(),
+            ]);
+
+            // record each name's written declaration, else its last one, leaving out an empty type
+            if (names.size > 0) {
+                applied[collection] = Object.fromEntries(
+                    [...names].map((name) => [
+                        name,
+                        writes.has(name) ? present(declared[name], name) : (last[name] ?? {}),
+                    ]),
+                );
+            }
+        }
+
+        return applied;
     }
 
     /** List a controlled type's records whose deletion its controller has yet to finish. */
@@ -1252,21 +1314,31 @@ export class StackPlan {
         );
     }
 
-    /** Retire the attached records the manager no longer declares, as the type retires them. */
+    /** Retire the attached records the manager no longer declares, listing the names it keeps. */
     async #retire(
         declaration: TypeDeclaration,
         desired: ReadonlyMap<string, unknown>,
         mode: "apply" | "plan",
-    ): Promise<Step[]> {
+    ): Promise<{ readonly steps: Step[]; readonly kept: ReadonlySet<string> }> {
         // retire each undeclared record, or plan its retirement alone
+        const records = await this.#records(declaration);
+        const isDeletable = "deletedAt" in declaration.object.table[TABLE].columns;
         const steps: Step[] = [];
-        for (const [name, row] of await this.#records(declaration)) {
+        const kept = new Set(records.keys());
+        for (const [name, row] of records) {
             if (Manager.isManaged(row) && !desired.has(name)) {
-                steps.push(...(await this.#retireRecord(declaration, name, row, mode)));
+                const retired = await this.#retireRecord(declaration, name, row, mode);
+                steps.push(...retired);
+
+                // drop a record its deletion removed, as a type without deletions keeps none
+                const isRemoved = retired.some((step) => step.action === "delete");
+                if (mode === "apply" && isRemoved && !isDeletable) {
+                    kept.delete(name);
+                }
             }
         }
 
-        return steps;
+        return { steps, kept };
     }
 
     /** Retire one record as its type retires records, or plan it alone. */
