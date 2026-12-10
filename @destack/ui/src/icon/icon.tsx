@@ -1,15 +1,7 @@
 import * as style from "@destack/style";
-import {
-    createMemo,
-    createUniqueId,
-    isServer,
-    type JSX,
-    Match,
-    Switch,
-    useContext,
-} from "@destack/view";
-import { IconDrawing, type IconName } from "@destack/icon";
-import { IconLibraryContext } from "@destack/view/declare";
+import { createMemo, createUniqueId, type JSX, Match, Switch, useContext } from "@destack/view";
+import type { IconDrawing, IconName } from "@destack/icon";
+import { IconSpriteContext } from "@destack/view/declare";
 import {
     type ComponentProperties,
     defineComponent,
@@ -44,15 +36,15 @@ export const Icon = defineComponent({
     name: "icon",
     properties: {},
     render(properties: RenderProperties<IconAttributes, {}>): JSX.Element {
-        // read a declared icon from the page's library
-        const library = useContext(IconLibraryContext);
+        // read a declared icon from the page's library, and a named one's symbol from its sprite
+        const sprite = useContext(IconSpriteContext);
         const drawing = createMemo(() => {
             const { icon } = properties;
 
             return typeof icon === "string"
                 ? undefined
                 : "package" in icon
-                  ? library.get(icon)
+                  ? sprite.library.get(icon)
                   : icon;
         });
 
@@ -75,11 +67,11 @@ export const Icon = defineComponent({
             ...style.attrs(styles.icon, styles.stroked, sized(), properties.xstyle),
         });
 
-        // draw a named icon's symbol from its sheet, else its body
+        // draw a named icon's symbol in the page's sprite, else its body
         const symbol = () => {
             const { icon } = properties;
 
-            return typeof icon === "string" ? IconDrawing.url(icon) : undefined;
+            return typeof icon === "string" ? `#${sprite.use(icon)}` : undefined;
         };
         const id = createUniqueId();
         const body = () => {
@@ -91,9 +83,9 @@ export const Icon = defineComponent({
         return (
             <Switch>
                 <Match when={symbol()}>
-                    {(url) => (
+                    {(href) => (
                         <svg {...attributes()}>
-                            <use href={isServer ? undefined : url().href} />
+                            <use href={href()} />
                         </svg>
                     )}
                 </Match>

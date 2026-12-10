@@ -89,9 +89,10 @@ test("give each filled icon its own mask", async () => {
     expect(new Set(pairs.map(([id]) => id)).size).toBe(2);
 });
 
-test("draw a named icon's symbol from its sheet", () => {
+test("draw a named icon's symbol from the page's sprite", () => {
     // draw a core, a filled and an app icon, each from its sheet
     const names = ["nut", "fill/nut", "app/tasks"] as const;
+    const ids = ["icon-nut", "icon-fill-nut", "icon-app-tasks"];
     const [name, setName] = createSignal<(typeof names)[number]>("nut");
     const { container } = render(() => <Icon icon={name()} />);
     const drawn = names.map((each) => {
@@ -102,11 +103,8 @@ test("draw a named icon's symbol from its sheet", () => {
     });
 
     expect(drawn).toEqual(
-        names.map((each) =>
-            svg(
-                'width="1em" height="1em" aria-hidden="true"',
-                `<use href="${IconDrawing.url(each).href}"></use>`,
-            ),
+        ids.map((id) =>
+            svg('width="1em" height="1em" aria-hidden="true"', `<use href="#${id}"></use>`),
         ),
     );
 });

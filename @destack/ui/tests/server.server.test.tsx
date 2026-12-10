@@ -1,3 +1,4 @@
+import { IconLibrary, IconSprite } from "@destack/icon";
 import { principal } from "@destack/access";
 import typescript from "@destack/code/grammar/typescript";
 import { testSimulation } from "@destack/test/world";
@@ -112,7 +113,11 @@ test("render long code to strings", async () => {
     );
     const after = lines.map((line) => line.replace("const", "let"));
     const html = renderToString(() => (
-        <PageRoot environment={server} actions={new ActionRegistry()}>
+        <PageRoot
+            environment={server}
+            actions={new ActionRegistry()}
+            sprite={new IconSprite(new IconLibrary([]))}
+        >
             <CodeBlockContent code={lines.join("")} grammar={typescript} />
             <Diff
                 aria-label="Values"
@@ -140,7 +145,11 @@ test("render sidebar and toaster", async () => {
         "https://example.test/",
     );
     const html = renderToString(() => (
-        <PageRoot environment={server} actions={new ActionRegistry()}>
+        <PageRoot
+            environment={server}
+            actions={new ActionRegistry()}
+            sprite={new IconSprite(new IconLibrary([]))}
+        >
             <SidebarProvider>
                 <Sidebar>
                     <SidebarContent>Notebooks</SidebarContent>
@@ -153,17 +162,17 @@ test("render sidebar and toaster", async () => {
 
     // the server renders the defaults with their hydration keys: an expanded sidebar on a wide screen and an empty stack
     expect(html.replaceAll(CLASS_ATTRIBUTE, "").replaceAll(ICON_BODY, "$1$2")).toBe(
-        '<div _hk=005040 data-slot="sidebar-wrapper">' +
-            '<div _hk=00504240 data-slot="sidebar" id="000" data-open data-variant="sidebar" data-side="left"><div _hk=00504241>' +
-            '<div _hk=0050424240 data-slot="sidebar-content">Notebooks</div></div></div>' +
-            '<button _hk=00504c50 data-variant="ghost" data-size="default" type="button" aria-label="Toggle sidebar" aria-controls="000" aria-expanded="true" data-slot="sidebar-trigger">' +
-            '<svg _hk=00504c570 viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>' +
-            '<section _hk=00504n1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
+        '<div _hk=0005040 data-slot="sidebar-wrapper">' +
+            '<div _hk=000504240 data-slot="sidebar" id="0000" data-open data-variant="sidebar" data-side="left"><div _hk=000504241>' +
+            '<div _hk=00050424240 data-slot="sidebar-content">Notebooks</div></div></div>' +
+            '<button _hk=000504c50 data-variant="ghost" data-size="default" type="button" aria-label="Toggle sidebar" aria-controls="0000" aria-expanded="true" data-slot="sidebar-trigger">' +
+            '<svg _hk=000504c570 viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>' +
+            '<section _hk=000504n1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
             '<ol popover="manual" data-slot="toaster-stack" style="--x-height:0px"></ol></section></div>',
     );
 });
 
-test("render named icons without a URL", async () => {
+test("render named icons from the page's sprite", async () => {
     // serve a page of named icons
     const view = defineView(
         {
@@ -186,10 +195,17 @@ test("render named icons without a URL", async () => {
         null,
     );
 
-    // draw each symbol without a URL
+    // draw each icon from its symbol, which the page holds once
     const html = await response.text();
     const icons = [...html.matchAll(/<svg[^>]*data-slot="icon"[^>]*>(.*?)<\/svg>/gu)];
-    expect(icons.map(([, body]) => body)).toEqual(APP_ICONS.map(() => "<use></use>"));
+    const symbols = [...html.matchAll(/<symbol id="([^"]+)"/gu)];
+    expect({
+        icons: icons.map(([, body]) => body),
+        symbols: symbols.map(([, id]) => id),
+    }).toEqual({
+        icons: APP_ICONS.map((name) => `<use href="#icon-${name}"></use>`),
+        symbols: APP_ICONS.map((name) => `icon-${name}`),
+    });
 });
 
 test.each(RENDERED)("render %s to a string", async (_exported, scenario) => {
@@ -212,7 +228,11 @@ test.each(RENDERED)("render %s to a string", async (_exported, scenario) => {
     );
     const warned = warn.mock.calls.length;
     const html = renderToString(() => (
-        <PageRoot environment={server} actions={actions}>
+        <PageRoot
+            environment={server}
+            actions={actions}
+            sprite={new IconSprite(new IconLibrary([]))}
+        >
             {scenario.render?.(Scenario.properties(scenario))}
         </PageRoot>
     ));
