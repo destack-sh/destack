@@ -37,7 +37,8 @@ import {
 } from "@destack/package";
 import { BunDistribution } from "@destack/package/bun";
 import { BuildLayer } from "@destack/package/manifest";
-import { type Identifier, present, schema } from "@destack/schema";
+import { type Identifier, present, schema, Version } from "@destack/schema";
+import type { BundleMode } from "@destack/package/build";
 import type { UniverseDefinition } from "@destack/universe";
 import { BunUniverse } from "@destack/universe/bun";
 import { Profile, Release } from "@destack/update/release";
@@ -381,7 +382,7 @@ export class LocalUniverse {
         if (!(await environment.files.exists(manifest))) {
             await using build = await PlatformBuild.build(CHECKOUT, environment, {
                 version: releaseVersion(environment),
-                mode: "development",
+                mode: this.#mode,
             });
             await this.#writeDistribution(build);
         }
@@ -578,6 +579,11 @@ export class LocalUniverse {
         return undefined;
     }
 
+    /** Build the served distribution for release in a release universe, else in development. */
+    get #mode(): BundleMode {
+        return Version.isRelease(releaseVersion(this.environment)) ? "release" : "development";
+    }
+
     /** Read the version of the distribution's releases, which all share it. */
     async #version(): Promise<string> {
         const { releases } = await BunDistribution.read(this.distribution, this.environment.files);
@@ -610,7 +616,7 @@ export class LocalUniverse {
             { universe: deployment.universe.origin, send, bookmark: new Bookmark(), environment },
         );
 
-        // build the checkout's releases at the version the forge releases next, as a deploy's prepare reads it
+        // build the checkout's releases for release at the version the forge releases next, as a deploy's prepare reads it
         const released = await PlatformBuild.releases(CHECKOUT, environment);
         const version = await PlatformBuild.next(
             session,
@@ -620,7 +626,7 @@ export class LocalUniverse {
         );
         await using build = await PlatformBuild.build(CHECKOUT, environment, {
             version,
-            mode: "development",
+            mode: "release",
         });
 
         // publish the changed ones at the checkout's commit, then ship them to the serving universe
@@ -849,7 +855,7 @@ export class LocalUniverse {
         const { deployment, environment } = this;
         await using build = await PlatformBuild.build(CHECKOUT, environment, {
             version: await this.#version(),
-            mode: "development",
+            mode: this.#mode,
         });
 
         // serve the universe's files from a local bucket over S3
