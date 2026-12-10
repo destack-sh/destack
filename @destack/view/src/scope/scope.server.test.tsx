@@ -61,6 +61,7 @@ test("end a server render reading a setting", async () => {
         environment,
     });
     const caller = principal.user.reference(Scope.universe.id, ADA);
+    await DeviceReplica.migrate(database, ADA, objects);
     const client = await DeviceReplica.open({
         environment,
         database,

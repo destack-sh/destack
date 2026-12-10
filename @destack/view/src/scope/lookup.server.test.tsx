@@ -69,6 +69,7 @@ test("show a mention in a server render", async () => {
         Scope.universe.id,
         Identifier.create("device", environment),
     );
+    await DeviceReplica.migrate(database, caller.id, { card });
     const client = await DeviceReplica.open({
         environment,
         database,

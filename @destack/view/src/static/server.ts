@@ -496,6 +496,7 @@ export class ViewServer {
             refuse("open database"),
         );
         replica.defer(() => database.close());
+        await DeviceReplica.migrate(database, scope, named);
         const starting = DeviceReplica.start(
             {
                 database,

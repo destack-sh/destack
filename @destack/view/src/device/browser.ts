@@ -65,7 +65,7 @@ export function serveDevice(
 
             // open the device in a span, each of its steps in its own
             const opening = instruments.span("destack.device.open", {}, async () => {
-                // open the device's database file with the tables of the object types it stores
+                // open the device's database file in the person's scope
                 const { name } = request;
                 const stored = DeviceRole.objects(objects, DeviceRole.played(request.device));
                 const database = await instruments.span("destack.device.database", {}, async () =>
@@ -78,6 +78,7 @@ export function serveDevice(
                         },
                     ),
                 );
+                await DeviceReplica.migrate(database, request.caller.id, stored);
 
                 // follow and write every scope over one connection to the package's origin, connecting to enclosing homes below its home path
                 const connection = ObjectConnection.open({

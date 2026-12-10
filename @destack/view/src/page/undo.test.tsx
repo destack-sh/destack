@@ -56,6 +56,7 @@ const USER = principal.user.reference(
 async function openClient(environment: Environment) {
     // keep the cards in a local database whose server never answers
     const storage = await TestDatabase.create(DeviceReplica.tables({ card }), { environment });
+    await DeviceReplica.migrate(storage.database, BOARD_ID, { card });
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,
