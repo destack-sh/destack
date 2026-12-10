@@ -13,5 +13,5 @@ export default async function setup(): Promise<void> {
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const resolver = await Toolchain.workspace().engine(store.environment.files);
     const workspace = await Workspace.open(NOTEBOOK, compilers, { resolver });
-    await (await workspace.package()).storeDependencies({});
+    await (await workspace.package()).storeDependencies({ mode: "development" });
 }

@@ -1,9 +1,4 @@
-import type { Clock } from "@destack/environment";
-import type {
-    SimulatedTelemetry,
-    Simulation,
-    SimulationStep,
-} from "@destack/environment/simulation";
+import type { Simulation, SimulationStep } from "@destack/environment/simulation";
 import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import { OriginPath } from "@destack/package";
 import { JsonValue, present, schema } from "@destack/schema";
@@ -103,12 +98,10 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         "screenshot.png": { screenshot: {} },
     };
 
-    /** The clock of the run's world. */
-    readonly clock: Clock;
     /** Where the page plays. */
     readonly #kind: ScenarioHost["kind"];
-    /** The run's world. */
-    readonly #simulation: Simulation;
+    /** The simulation the run's world runs on. */
+    readonly simulation: Simulation;
     /** The screen of the page. */
     readonly #screen: BrowserScreen;
     /** The tab the page plays in, given back once the scenario ends. */
@@ -142,9 +135,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         // set the scenario, its page's screen and profiler, the run's world and the space of the steps
         this.#scenario = scenario;
         this.#profiler = profiler;
-        this.clock = simulation.clock;
         this.#kind = kind;
-        this.#simulation = simulation;
+        this.simulation = simulation;
         this.#screen = screen;
         this.#tab = tab;
         this.#reloaded = () => screen.fail("it loaded again while the scenario played");
@@ -296,7 +288,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     async #ingest(): Promise<void> {
         if (this.#screen.time === "real" && this.#kind === "memory") {
             const taken = await this.#screen.call("spans", "take");
-            this.#simulation.telemetry.ingest(new OtlpExport("traces", taken).spans());
+            this.simulation.telemetry.ingest(new OtlpExport("traces", taken).spans());
         }
     }
 
@@ -314,12 +306,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
     /** Read the fingerprint of the run's world. */
     fingerprint(): number {
-        return this.#simulation.fingerprint;
-    }
-
-    /** The telemetry of the run's world. */
-    get telemetry(): SimulatedTelemetry {
-        return this.#simulation.telemetry;
+        return this.simulation.fingerprint;
     }
 }
 

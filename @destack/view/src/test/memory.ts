@@ -291,12 +291,14 @@ class ScenarioServer {
             const workspace = await opened.package();
             const reader = await workspace.build({
                 outputs: outputsOf(workspace.root.packageJson),
-                isUnreleased: true,
+                mode: "development",
             });
-            const stored = await store.image(await workspace.image(await reader.digest()));
+            const stored = await store.image(
+                await workspace.image(await reader.digest(), { mode: "development" }),
+            );
 
             // link the builtins the image leaves to its host, as a machine does from its layer
-            const host = await workspace.host();
+            const host = await workspace.host({ mode: "development" });
             const image = await host.link(stored, (digest) => store.get(digest));
             const imageDigest = await store.putImage(image);
             const built = clock.now();

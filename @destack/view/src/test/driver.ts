@@ -1,10 +1,5 @@
-import {
-    type SimulatedTelemetry,
-    type Simulation,
-    SimulationStep,
-} from "@destack/environment/simulation";
+import { type Simulation, SimulationStep } from "@destack/environment/simulation";
 import type { Driver } from "@destack/test/scenario";
-import type { Clock } from "@destack/environment";
 import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import type { Globals } from "../scenario/interaction.ts";
 import type { JsonValue } from "@destack/schema";
@@ -34,10 +29,8 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
 
     /** The element holding the rendered declaration. */
     readonly container: HTMLElement;
-    /** The clock of the driver's tab. */
-    readonly clock: Clock;
-    /** The world the tab runs in. */
-    readonly #simulation: Simulation;
+    /** The simulation the tab's world runs on. */
+    readonly simulation: Simulation;
     /** The synthetic screen the scenario plays on. */
     readonly #synthetic: SyntheticScreen;
     /** The unmounting of the declaration and the container, last mounted first. */
@@ -48,15 +41,13 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
     /** Create a driver over a declaration rendered into a container. */
     private constructor(
         container: HTMLElement,
-        clock: Clock,
         simulation: Simulation,
         synthetic: SyntheticScreen,
         mounted: DisposableStack,
     ) {
         // set the driver's fields
         this.container = container;
-        this.clock = clock;
-        this.#simulation = simulation;
+        this.simulation = simulation;
         this.#synthetic = synthetic;
         this.#mounted = mounted;
     }
@@ -79,7 +70,7 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
         const wait = async <Value>(result: Promise<Value>) => simulation.wait(result);
         const synthetic = SyntheticScreen.render(container, scenario, properties, tab, wait);
         mounted.defer(() => synthetic.dispose());
-        const driver = new ViewDriver(container, tab.clock, simulation, synthetic, mounted);
+        const driver = new ViewDriver(container, simulation, synthetic, mounted);
 
         // take the start's steps that are no properties
         for (const step of Scenario.start(scenario)) {
@@ -100,22 +91,17 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
     async act(step: SetStep | Step | SimulationStep): Promise<void> {
         // take a world's fault in the simulation, else the step on the page, failing with the world
         if (SimulationStep.is(step) && !("wait" in step)) {
-            await this.#simulation.take(step);
+            await this.simulation.take(step);
         } else {
             const input = Step.safeParse(step);
             const bound = input.success ? Step.parse(this.#bind(input.data)) : step;
-            await Promise.race([this.#synthetic.act(bound), this.#simulation.scheduler.failed]);
+            await Promise.race([this.#synthetic.act(bound), this.simulation.scheduler.failed]);
         }
     }
 
     /** Read the fingerprint of everything the world did so far. */
     fingerprint(): number {
-        return this.#simulation.fingerprint;
-    }
-
-    /** The telemetry the world records. */
-    get telemetry(): SimulatedTelemetry {
-        return this.#simulation.telemetry;
+        return this.simulation.fingerprint;
     }
 
     /** Read one observation. */

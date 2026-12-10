@@ -81,7 +81,7 @@ test("split views into chunks", async () => {
     const workspacePackage = await (
         await Workspace.open(NOTEBOOK, compilers, { resolver })
     ).package();
-    const dependencies = await workspacePackage.storeDependencies({});
+    const dependencies = await workspacePackage.storeDependencies({ mode: "release" });
     const { build } = await compilers.use(NOTEBOOK, (compiler) =>
         compiler.build({
             directory: NOTEBOOK,
@@ -89,6 +89,7 @@ test("split views into chunks", async () => {
             links: {},
             engine: BuildEngine.of(resolver),
             outputs: { browser: { kind: "module", runtime: "browser" } },
+            mode: "development",
             versions: { "@example/notebook": import.meta.destack.package.version },
         }),
     );
@@ -119,7 +120,7 @@ test("derive the view workload", async () => {
     const version = Version.first(simulation.environment("test").clock.now());
     const resolver = await Toolchain.workspace().engine(store.environment.files);
     const workspace = await Workspace.open(NOTES, compilers, { version, resolver });
-    const images = await (await workspace.package()).images({});
+    const images = await (await workspace.package()).images({ mode: "release" });
     const { image } = present(images.get("@example/notes"), "the app's image");
     const root = await store.root(image);
     const outputs = await Promise.all(
@@ -151,7 +152,7 @@ test("bundle an app's image", async () => {
     const version = Version.first(simulation.environment("test").clock.now());
     const resolver = await Toolchain.workspace().engine(store.environment.files);
     const workspace = await Workspace.open(NOTES, compilers, { version, resolver });
-    const images = await (await workspace.package()).images({});
+    const images = await (await workspace.package()).images({ mode: "release" });
     const { image } = present(images.get("@example/notes"), "the app's image");
     const builtins = [...images.values()].flatMap((each) =>
         each.image === image ? [] : [each.image],
@@ -504,7 +505,7 @@ test("serve views live", async () => {
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const resolver = await Toolchain.workspace().engine(store.environment.files);
     const workspace = await Workspace.open(NOTES, compilers, { resolver });
-    await using server = await (await workspace.package()).serve({ isUnreleased: true });
+    await using server = await (await workspace.package()).serve({ mode: "development" });
     const { network, files } = testHost();
     const fetch = (path: string) =>
         network.fetch(new Request(`http://localhost${DEVELOPMENT}${path}`), {
@@ -645,7 +646,7 @@ function headings(document: string): string[] {
 
 test("prerender static pages", async () => {
     // build the package with no output requested, the view requesting its own
-    const build = await source.build({ outputs: OUTPUTS });
+    const build = await source.build({ outputs: OUTPUTS, mode: "release" });
     const distributed = new Set((await build.references()).map((file) => file.path));
     const read = async (path: string) =>
         new TextDecoder().decode(await build.load(`output/browser/view/site/${path}`));
@@ -741,7 +742,7 @@ test("refuse a page and a public file on one path", async () => {
     await files.mkdir(join(copy.source, "public", "about"), { recursive: true });
     await files.writeTextFile(join(copy.source, "public", "about", "index.html"), "<p/>\n");
 
-    expect(await refusal(async () => copy.build({ outputs: OUTPUTS }))).toEqual([
+    expect(await refusal(async () => copy.build({ outputs: OUTPUTS, mode: "release" }))).toEqual([
         "BAD_REQUEST",
         "PAGE_INVALID",
         "path '/about/index.html' is invalid: published by a page and a public file",
@@ -782,6 +783,7 @@ test("prerender browser-only pages", async () => {
     await using islands = await PackageCopy.open(ISLANDS, compilers);
     const build = await islands.build({
         outputs: { browser: { ...OUTPUTS.browser, minify: false } },
+        mode: "release",
     });
     const read = async (path: string) => new TextDecoder().decode(await build.load(path));
 
