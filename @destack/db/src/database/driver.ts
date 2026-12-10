@@ -4,7 +4,7 @@ import { classifyError, DatabaseError } from "../error/error.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import type { DriverStatement } from "../sql/index.ts";
 import type { Session } from "./session.ts";
-import { SpanPath } from "@destack/environment";
+import { SpanPath, StatementShape } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { type Context, createContextKey } from "@destack/telemetry";
 import { LOG_TABLES } from "../log/schema.ts";
@@ -189,11 +189,7 @@ export class DatabaseDriver {
 
                         // count a statement on its own span by its operation and table
                         if (!isTransaction) {
-                            const key =
-                                table === undefined
-                                    ? statement.operation
-                                    : `${statement.operation} ${table}`;
-                            SpanPath.count(entered, TABLES, key);
+                            SpanPath.count(entered, TABLES, StatementShape.of(attributes));
                         }
 
                         // span a slow statement over its time

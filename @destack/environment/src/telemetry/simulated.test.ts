@@ -72,25 +72,32 @@ test("count statements by shape across databases", async () => {
     ]);
 });
 
-test("count the writes each span ran itself, by its caller", () => {
-    // write twice in a transaction below an apply, once in the apply itself, and once in a root span
+test("count the statements each span ran itself, by its caller, the rest outside spans", async () => {
+    // run two selects in a transaction below an apply, an insert in the apply, and a select in no span
     const telemetry = new SimulatedTelemetry({
         clock: SimulatedClock.owned(0).clock,
         random: new SimulatedRandom(1),
     });
+    const statements = telemetry.meters
+        .getMeter("test")
+        .createHistogram("db.client.operation.duration", { unit: "s" });
+    const select = { "db.operation.name": "SELECT", "db.collection.name": "note" };
+    const insert = { "db.operation.name": "INSERT", "db.collection.name": "task" };
+    for (const attributes of [select, select, insert, select]) {
+        statements.record(1, attributes);
+    }
     const tracer = telemetry.tracers.getTracer("test");
-    const writes = "db.client.operation.write.count";
-    const apply = tracer.startSpan("apply", { attributes: { [writes]: 3 } });
+    const tables = "db.client.operation.tables";
+    const apply = tracer.startSpan("apply", { attributes: { [tables]: "1 INSERT task" } });
     const below = trace.setSpan(ROOT_CONTEXT, apply);
-    tracer.startSpan("run", { attributes: { [writes]: 2 } }, below).end();
+    tracer.startSpan("run", { attributes: { [tables]: "2 SELECT note" } }, below).end();
     apply.end();
-    tracer.startSpan("start", { attributes: { [writes]: 1 } }).end();
 
-    // attribute each span's own writes to its caller and its name
-    expect(telemetry.writers()).toEqual([
-        { name: "apply>run", count: 2 },
-        { name: "apply", count: 1 },
-        { name: "start", count: 1 },
+    // attribute each span's own statements to its caller and its name, and the select in no span apart
+    expect(await telemetry.statements()).toEqual([
+        { name: "apply>run: SELECT note", count: 2 },
+        { name: "apply: INSERT task", count: 1 },
+        { name: "outside spans: SELECT note", count: 1 },
     ]);
 });
 

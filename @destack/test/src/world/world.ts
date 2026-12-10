@@ -23,7 +23,7 @@ export const SEED = 1;
 /** The moment a test's own world starts at unless it names another: 2026-10-01T00:00:00Z. */
 export const TEST_START = Date.UTC(2026, 9, 1);
 
-/** The statement shapes and writing spans a slow test reports: a line's worth each. */
+/** The statement shapes and the spans running them a slow test reports: a line's worth each. */
 const TOP_COUNTS = 5;
 
 /** The label a restored world splits its image's seed by. */
@@ -57,8 +57,8 @@ export interface WorldSummary {
     readonly statements: number;
     /** The most frequent statement shapes, the most first. */
     readonly shapes: readonly StatementCount[];
-    /** The spans that ran the most writes themselves, the most first. */
-    readonly writers: readonly StatementCount[];
+    /** The spans that ran the most statements themselves, by shape, the most first. */
+    readonly spans: readonly StatementCount[];
     /** The world's trace, null unless failed or traced. */
     readonly trace: WorldTrace | null;
 }
@@ -225,7 +225,7 @@ export async function summarize(
         busy: telemetry.busy,
         statements: counts["db.client.operation.duration.count"] ?? 0,
         shapes: (await telemetry.shapes()).slice(0, TOP_COUNTS),
-        writers: telemetry.writers().slice(0, TOP_COUNTS),
+        spans: (await telemetry.statements()).slice(0, TOP_COUNTS),
         trace,
     };
     meta.worlds = [...(meta.worlds ?? []), summary];

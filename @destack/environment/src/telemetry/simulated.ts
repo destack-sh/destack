@@ -28,6 +28,7 @@ import type { Random } from "../random/random.ts";
 import { TraceIdGenerator } from "./generator.ts";
 import { type Telemetry, W3C_PROPAGATOR } from "./telemetry.ts";
 import { SpanPath } from "./span.ts";
+import { StatementShape } from "./statement.ts";
 import { EXCEPTION_EVENT, exceptionCauses } from "./exception.ts";
 import { STATE_ATTRIBUTE } from "./state.ts";
 import { recordSpanDuration } from "./runner.ts";
@@ -36,8 +37,11 @@ import { type HostTime, SpanTable } from "./table.ts";
 /** The span attribute counting the statements run inside a span, as the database totals them. */
 const STATEMENTS = "db.client.operation.count";
 
-/** The span attribute counting the statements that change rows inside a span. */
-const WRITES = "db.client.operation.write.count";
+/** The span attribute listing the statements a span ran itself by shape: `3 SELECT note`. */
+const TABLES = "db.client.operation.tables";
+
+/** The name of the statements no ended span ran itself, in spans still running or in none. */
+const OUTSIDE = "outside spans";
 
 /** The histogram of the statements' time, by database, operation and table. */
 const DURATION = "db.client.operation.duration";
@@ -507,12 +511,8 @@ export class SimulatedTelemetry implements Telemetry {
                 ) {
                     for (const { attributes, value } of metric.dataPoints) {
                         // name the shape by its operation and table, a query without either by its kind
-                        const named = attributes["db.operation.name"];
-                        const operation = typeof named === "string" ? named : "QUERY";
-                        const table = attributes["db.collection.name"];
-                        const shape =
-                            typeof table === "string" ? `${operation} ${table}` : operation;
-                        if (operation !== TRANSACTION) {
+                        const shape = StatementShape.of(attributes);
+                        if (attributes["db.operation.name"] !== TRANSACTION) {
                             counts.set(shape, (counts.get(shape) ?? 0) + value.count);
                         }
                     }
@@ -523,32 +523,42 @@ export class SimulatedTelemetry implements Telemetry {
         return SimulatedTelemetry.#ranked(counts);
     }
 
-    /** Count the writes each span ran itself, by its parent's name and its own, the most first. */
-    writers(): StatementCount[] {
-        // subtract the writes of each span's children from its own total
+    /** Count each ended span's own statements by caller, name and shape, the rest apart. */
+    async statements(): Promise<StatementCount[]> {
+        // count each ended span's own statements under its caller's label, its own and their shape
         const { spans } = this;
-        const writes = spans.map((span) => Number(span.attributes[WRITES] ?? 0));
-        const own = [...writes];
-        const parents = spans.map((span) => {
-            const parent = span.parentSpanContext?.spanId;
+        const counts = new Map<string, number>();
+        const spanned = new Map<string, number>();
+        for (const span of spans) {
+            const listed = span.attributes[TABLES];
+            if (typeof listed === "string" && listed !== "") {
+                // label the span below its caller, as a transaction runs for its caller
+                const parent = span.parentSpanContext?.spanId;
+                const at = parent === undefined ? undefined : this.#spans.indexOf(parent);
+                const caller = at === undefined ? undefined : spans[at];
+                const label = SpanPath.label(span.name, span.attributes);
+                const name =
+                    caller === undefined
+                        ? label
+                        : `${SpanPath.label(caller.name, caller.attributes)}>${label}`;
 
-            return parent === undefined ? undefined : this.#spans.indexOf(parent);
-        });
-        for (const [index, parent] of parents.entries()) {
-            if (parent !== undefined) {
-                own[parent] = (own[parent] ?? 0) - (writes[index] ?? 0);
+                // add each shape's count, listed as its count, a space and its shape
+                for (const entry of listed.split(", ")) {
+                    const space = entry.indexOf(" ");
+                    const count = Number(entry.slice(0, space));
+                    const shape = entry.slice(space + 1);
+                    const key = `${name}: ${shape}`;
+                    counts.set(key, (counts.get(key) ?? 0) + count);
+                    spanned.set(shape, (spanned.get(shape) ?? 0) + count);
+                }
             }
         }
 
-        // add them up by the span's parent and its own name, as a transaction writes for its caller
-        const counts = new Map<string, number>();
-        for (const [index, span] of spans.entries()) {
-            const parent = parents[index];
-            const caller = parent === undefined ? undefined : spans[parent]?.name;
-            const name = caller === undefined ? span.name : `${caller}>${span.name}`;
-            const count = own[index] ?? 0;
-            if (count > 0) {
-                counts.set(name, (counts.get(name) ?? 0) + count);
+        // count the rest of each shape outside the ended spans
+        for (const { name, count } of await this.shapes()) {
+            const outside = count - (spanned.get(name) ?? 0);
+            if (outside > 0) {
+                counts.set(`${OUTSIDE}: ${name}`, outside);
             }
         }
 
