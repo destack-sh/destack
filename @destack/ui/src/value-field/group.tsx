@@ -1,8 +1,3 @@
-import gripVerticalIcon from "@destack/icon/core/grip-vertical";
-import eyeIcon from "@destack/icon/core/eye";
-import plusIcon from "@destack/icon/core/plus";
-import eyeOffIcon from "@destack/icon/core/eye-off";
-import minusIcon from "@destack/icon/core/minus";
 import { type Message, t } from "@destack/locale";
 import type { IconName } from "@destack/icon/name";
 import type { FieldChoice } from "@destack/object";
@@ -183,7 +178,7 @@ export function ValueNone(properties: {
                     disabled={properties.disabled}
                     onClick={() => properties.onAdd()}
                 >
-                    <Icon icon={plusIcon} />
+                    <Icon icon="plus" />
                 </Button>
             </ValueSetActions>
         </ValueSet>
@@ -244,7 +239,7 @@ export function ValueStack<Item>(properties: ValueStackProperties<Item>): JSX.El
                                 {...style.attrs(valueStyles.item)}
                             >
                                 <SortableHandle>
-                                    <Icon icon={gripVerticalIcon} />
+                                    <Icon icon="grip-vertical" />
                                 </SortableHandle>
                                 <div {...style.attrs(valueStyles.fields)}>
                                     {properties.children(item, index)}
@@ -273,9 +268,7 @@ export function ValueStack<Item>(properties: ValueStackProperties<Item>): JSX.El
                                                 }
                                             >
                                                 <Icon
-                                                    icon={
-                                                        isVisible()(item()) ? eyeIcon : eyeOffIcon
-                                                    }
+                                                    icon={isVisible()(item()) ? "eye" : "eye-off"}
                                                 />
                                             </Button>
                                         )}
@@ -294,7 +287,7 @@ export function ValueStack<Item>(properties: ValueStackProperties<Item>): JSX.El
                                             )
                                         }
                                     >
-                                        <Icon icon={minusIcon} />
+                                        <Icon icon="minus" />
                                     </Button>
                                 </span>
                             </div>

@@ -1,8 +1,6 @@
 import { t } from "@destack/locale";
 import type { Choice } from "@destack/object";
 import { Button } from "../button/index.ts";
-import plusIcon from "@destack/icon/core/plus";
-import cornerLeftUpIcon from "@destack/icon/core/corner-left-up";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For, Show, useEnvironment } from "@destack/view";
 import { Dropzone, DropzoneOverlay, DropzoneTrigger } from "../dropzone/index.ts";
@@ -112,7 +110,7 @@ export const composerReply = defineScenario({
                             <Show when={isQuoted()}>
                                 <Quote>
                                     <QuoteIcon>
-                                        <Icon icon={cornerLeftUpIcon} />
+                                        <Icon icon="corner-left-up" />
                                     </QuoteIcon>
                                     <QuoteContent>
                                         <strong>Grace Hopper</strong>
@@ -154,7 +152,7 @@ export const composerReply = defineScenario({
                                         {...attributes}
                                         aria-label="Add files"
                                     >
-                                        <Icon icon={plusIcon} />
+                                        <Icon icon="plus" />
                                     </Button>
                                 )}
                             />
@@ -232,7 +230,7 @@ export const composerAddonFiles = defineScenario({
             <ComposerFrame>
                 <ComposerAddon {...properties}>
                     <Button isIconOnly variant="ghost" shape="round" aria-label="Add files">
-                        <Icon icon={plusIcon} />
+                        <Icon icon="plus" />
                     </Button>
                 </ComposerAddon>
                 <ComposerInput placeholder="Ask anything" />

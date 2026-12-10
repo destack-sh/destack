@@ -1,4 +1,3 @@
-import arrowUpNarrowWideIcon from "@destack/icon/core/arrow-up-narrow-wide";
 import * as style from "@destack/style";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
@@ -87,7 +86,7 @@ function SpaceBar(properties: { readonly isNarrow: boolean }): JSX.Element {
                 <StatusBarGroup align="end">
                     <StatusBarItem priority={20}>3 of 12 selected</StatusBarItem>
                     <StatusBarButton priority={10}>
-                        <Icon icon={arrowUpNarrowWideIcon} size={MARK_SIZE} /> Priority
+                        <Icon icon="arrow-up-narrow-wide" size={MARK_SIZE} /> Priority
                     </StatusBarButton>
                     <StatusBarMenu />
                 </StatusBarGroup>

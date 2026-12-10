@@ -2,12 +2,6 @@ import { field } from "@destack/object";
 import { state } from "@destack/theme/state";
 import { type Axis, ORIENTATION } from "../position/index.ts";
 import { Icon } from "@destack/ui/icon";
-import arrowDown from "@destack/icon/core/arrow-down";
-import arrowLeft from "@destack/icon/core/arrow-left";
-import arrowRight from "@destack/icon/core/arrow-right";
-import arrowUp from "@destack/icon/core/arrow-up";
-import pause from "@destack/icon/core/pause";
-import play from "@destack/icon/core/play";
 import { t, type Direction } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -469,7 +463,9 @@ export function CarouselPrevious(
             onClick={() => control.go(control.index() - 1)}
             xstyle={[styles.previous, previouses[control.orientation()], properties.xstyle]}
         >
-            <Icon icon={isVertical() ? arrowUp : isRightToLeft() ? arrowRight : arrowLeft} />
+            <Icon
+                icon={isVertical() ? "arrow-up" : isRightToLeft() ? "arrow-right" : "arrow-left"}
+            />
         </Button>
     );
 }
@@ -497,7 +493,9 @@ export function CarouselNext(
             onClick={() => control.go(control.index() + 1)}
             xstyle={[styles.next, nexts[control.orientation()], properties.xstyle]}
         >
-            <Icon icon={isVertical() ? arrowDown : isRightToLeft() ? arrowLeft : arrowRight} />
+            <Icon
+                icon={isVertical() ? "arrow-down" : isRightToLeft() ? "arrow-left" : "arrow-right"}
+            />
         </Button>
     );
 }
@@ -523,7 +521,7 @@ export function CarouselPlay(
             {...properties}
             onClick={() => control.play(!control.isPlaying())}
         >
-            <Icon icon={control.isPlaying() ? pause : play} />
+            <Icon icon={control.isPlaying() ? "pause" : "play"} />
         </Button>
     );
 }

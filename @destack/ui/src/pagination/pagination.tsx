@@ -1,8 +1,5 @@
-import ellipsisIcon from "@destack/icon/core/ellipsis";
 import { field } from "@destack/object";
 import { Icon } from "@destack/ui/icon";
-import caretLeft from "@destack/icon/core/chevron-left";
-import caretRight from "@destack/icon/core/chevron-right";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -155,7 +152,7 @@ export function PaginationPrevious(
             {...rest}
             xstyle={[styles.step, properties.xstyle]}
         >
-            <Icon icon={locale.direction === "rtl" ? caretRight : caretLeft} />
+            <Icon icon={locale.direction === "rtl" ? "chevron-right" : "chevron-left"} />
             <span {...style.attrs(styles.label)}>
                 {locale.render(t.context("action")`Previous`)}
             </span>
@@ -179,7 +176,7 @@ export function PaginationNext(
             xstyle={[styles.step, properties.xstyle]}
         >
             <span {...style.attrs(styles.label)}>{locale.render(t.context("action")`Next`)}</span>
-            <Icon icon={locale.direction === "rtl" ? caretLeft : caretRight} />
+            <Icon icon={locale.direction === "rtl" ? "chevron-left" : "chevron-right"} />
         </PaginationLink>
     );
 }
@@ -194,7 +191,7 @@ export function PaginationEllipsis(
         get children() {
             return (
                 <>
-                    <Icon icon={ellipsisIcon} />
+                    <Icon icon="ellipsis" />
                     <span {...style.attrs(visuallyHiddenStyle())}>
                         {locale.render(t.context("title")`More pages`)}
                     </span>

@@ -1,9 +1,5 @@
-import checkIcon from "@destack/icon/core/check";
-import circleFilledIcon from "@destack/icon/fill/circle";
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
-import caretLeft from "@destack/icon/core/chevron-left";
-import caretRight from "@destack/icon/core/chevron-right";
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
 import { media } from "@destack/style/media.stylex";
@@ -61,7 +57,7 @@ import {
 import { Calendar } from "../calendar/index.ts";
 import { Input } from "../input/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
-import type { IconDrawing } from "@destack/icon";
+import type { IconName } from "@destack/icon";
 import { ListState, tabbablesIn } from "../focus/index.ts";
 import {
     type Anchor,
@@ -1047,7 +1043,7 @@ export const MenuCheckboxItem = defineComponent({
                                         {...style.attrs(styles.indicator)}
                                     >
                                         <Show when={properties.checked}>
-                                            <Icon icon={checkIcon} />
+                                            <Icon icon="check" />
                                         </Show>
                                     </span>
                                 </>
@@ -1154,7 +1150,7 @@ export const MenuRadioItem = defineComponent({
                                         {...style.attrs(styles.indicator)}
                                     >
                                         <Show when={isChecked()}>
-                                            <Icon icon={circleFilledIcon} size="0.5em" />
+                                            <Icon icon="fill/circle" size="0.5em" />
                                         </Show>
                                     </span>
                                 </>
@@ -1324,7 +1320,9 @@ export function MenuSubTrigger(
                     <>
                         {properties.children}
                         <span {...style.attrs(styles.chevron)}>
-                            <Icon icon={locale.direction === "rtl" ? caretLeft : caretRight} />
+                            <Icon
+                                icon={locale.direction === "rtl" ? "chevron-left" : "chevron-right"}
+                            />
                         </span>
                     </>
                 );
@@ -1419,7 +1417,7 @@ export interface MenuActionProperties<Inputs extends ActionInputs = ActionInputs
     /** The values the item gives, the rest from where it runs. */
     readonly given?: Partial<ValuesOf<Inputs>> | undefined;
     /** The icon before the title. */
-    readonly icon?: IconDrawing;
+    readonly icon?: IconName;
     /** The title, the action's by default. */
     readonly children?: JSX.Element;
 }

@@ -1,6 +1,4 @@
 import { t } from "@destack/locale";
-import fileIcon from "@destack/icon/core/file";
-import plusIcon from "@destack/icon/core/plus";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -214,7 +212,7 @@ function Custom(): JSX.Element {
                                 {(item) => (
                                     <PaneTab item={item()}>
                                         <TabsTrigger>
-                                            <Icon icon={fileIcon} />
+                                            <Icon icon="file" />
                                             <TabsTitle>{item().value}</TabsTitle>
                                         </TabsTrigger>
                                         <TabsClose />
@@ -228,7 +226,7 @@ function Custom(): JSX.Element {
                                 aria-label="New"
                                 onClick={() => open(pane().id)}
                             >
-                                <Icon icon={plusIcon} />
+                                <Icon icon="plus" />
                             </Button>
                         </PaneHeader>
                     </Tabs>

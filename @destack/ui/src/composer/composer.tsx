@@ -1,6 +1,4 @@
 import { field } from "@destack/object";
-import arrowUpIcon from "@destack/icon/core/arrow-up";
-import squareIcon from "@destack/icon/core/square";
 import { type Direction, type Keyboard, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -511,7 +509,7 @@ export function ComposerSubmit(properties: ButtonProperties): JSX.Element {
             xstyle={[styles.submit, properties.xstyle]}
         >
             {contentOr(properties, () => (
-                <Icon icon={composer.isBusy() ? squareIcon : arrowUpIcon} />
+                <Icon icon={composer.isBusy() ? "square" : "arrow-up"} />
             ))}
         </Button>
     );

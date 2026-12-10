@@ -1,6 +1,3 @@
-import calendarBlank from "@destack/icon/core/calendar";
-import starIcon from "@destack/icon/core/star";
-import trash from "@destack/icon/core/trash";
 import { argument, plural, t } from "@destack/locale";
 import { defineAction, field, ObjectError, ActionInput } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
@@ -180,12 +177,12 @@ function TaskActions(): JSX.Element {
             <Cluster>
                 <ActionButton action={assign} variant="outline" />
                 <ActionButton action={changeStatus} variant="outline" />
-                <ActionButton action={plan} variant="outline" icon={calendarBlank} />
+                <ActionButton action={plan} variant="outline" icon="calendar" />
                 <ActionButton action={assign} given={{ person: "Ada Lovelace" }} variant="outline">
                     Assign to Ada
                 </ActionButton>
                 <ActionButton action={publish} variant="outline" />
-                <ActionButton action={star} icon={starIcon} isIconOnly variant="ghost" />
+                <ActionButton action={star} icon="star" isIconOnly variant="ghost" />
                 <DropdownMenu>
                     <DropdownMenuTrigger
                         render={(attributes) => <Button {...attributes} variant="outline" />}
@@ -200,7 +197,7 @@ function TaskActions(): JSX.Element {
                         <MenuAction action={remove} />
                     </DropdownMenuContent>
                 </DropdownMenu>
-                <ActionButton action={remove} icon={trash} isIconOnly variant="ghost" />
+                <ActionButton action={remove} icon="trash" isIconOnly variant="ghost" />
             </Cluster>
             <output>{done()}</output>
             <ActionDialog />

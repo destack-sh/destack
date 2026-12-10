@@ -1,15 +1,4 @@
-import type { IconDrawing } from "@destack/icon";
-import calendarIcon from "@destack/icon/core/calendar";
-import chartBarIcon from "@destack/icon/core/chart-bar";
-import kanbanIcon from "@destack/icon/core/kanban";
-import newspaperIcon from "@destack/icon/core/newspaper";
-import rows3Icon from "@destack/icon/core/rows-3";
-import slidersHorizontalIcon from "@destack/icon/core/sliders-horizontal";
-import arrowUpNarrowWideIcon from "@destack/icon/core/arrow-up-narrow-wide";
-import arrowDownWideNarrowIcon from "@destack/icon/core/arrow-down-wide-narrow";
-import layoutGridIcon from "@destack/icon/core/layout-grid";
-import tableIcon from "@destack/icon/core/table";
-import networkIcon from "@destack/icon/core/network";
+import type { IconName } from "@destack/icon";
 import { type Message, t } from "@destack/locale";
 import {
     ObjectCompleted,
@@ -34,15 +23,15 @@ import { Switch } from "../switch/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 
 /** The icon beside each layout in the options. */
-const ICONS: Readonly<Record<ObjectLayout["kind"], IconDrawing>> = {
-    table: tableIcon,
-    list: rows3Icon,
-    tree: networkIcon,
-    board: kanbanIcon,
-    calendar: calendarIcon,
-    timeline: chartBarIcon,
-    gallery: layoutGridIcon,
-    feed: newspaperIcon,
+const ICONS: Readonly<Record<ObjectLayout["kind"], IconName>> = {
+    table: "table",
+    list: "rows-3",
+    tree: "network",
+    board: "kanban",
+    calendar: "calendar",
+    timeline: "chart-bar",
+    gallery: "layout-grid",
+    feed: "newspaper",
 };
 
 /** How each choice of finished objects reads. */
@@ -212,7 +201,7 @@ export function ObjectDisplayTrigger(): JSX.Element {
         <PopoverTrigger
             render={(attributes) => <Button {...attributes} variant="ghost" size="sm" />}
         >
-            <Icon icon={slidersHorizontalIcon} /> {locale.render(t.context("action")`Display`)}
+            <Icon icon="sliders-horizontal" /> {locale.render(t.context("action")`Display`)}
         </PopoverTrigger>
     );
 }
@@ -428,7 +417,9 @@ export function ObjectDisplayOrdering(): JSX.Element {
                 >
                     <Icon
                         icon={
-                            direction() === "asc" ? arrowUpNarrowWideIcon : arrowDownWideNarrowIcon
+                            direction() === "asc"
+                                ? "arrow-up-narrow-wide"
+                                : "arrow-down-wide-narrow"
                         }
                     />
                 </Button>

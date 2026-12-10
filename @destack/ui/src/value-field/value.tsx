@@ -1,4 +1,3 @@
-import checkIcon from "@destack/icon/core/check";
 import { type Field, type ObjectType, ObjectValue } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import * as style from "@destack/style";
@@ -100,7 +99,7 @@ function draw(value: ObjectValue, locale: Localization): JSX.Element {
     }
     // check a true boolean
     else if (value.kind === "boolean" && value.value) {
-        return <Icon icon={checkIcon} />;
+        return <Icon icon="check" />;
     }
     // show a choice or a state by its icon and title
     else if (value.kind === "choice" || value.kind === "state") {

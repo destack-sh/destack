@@ -1,7 +1,3 @@
-import checkSquare from "@destack/icon/core/square-check";
-import gear from "@destack/icon/core/settings";
-import house from "@destack/icon/core/house";
-import notebook from "@destack/icon/core/notebook";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Avatar, AvatarFallback } from "../avatar/index.ts";
@@ -36,13 +32,13 @@ export const railApps = defineScenario({
             </RailHeader>
             <RailContent>
                 <RailItem aria-label="Home">
-                    <Icon icon={house} />
+                    <Icon icon="house" />
                 </RailItem>
                 <RailItem aria-label="Tasks" active>
-                    <Icon icon={checkSquare} />
+                    <Icon icon="square-check" />
                 </RailItem>
                 <RailItem aria-label="Pages">
-                    <Icon icon={notebook} />
+                    <Icon icon="notebook" />
                 </RailItem>
             </RailContent>
         </Rail>
@@ -58,15 +54,15 @@ export const railCounted = defineScenario({
         <Rail aria-label="Apps">
             <RailContent>
                 <RailItem aria-label="Home" count={3}>
-                    <Icon icon={house} />
+                    <Icon icon="house" />
                 </RailItem>
                 <RailItem aria-label="Tasks" active>
-                    <Icon icon={checkSquare} />
+                    <Icon icon="square-check" />
                 </RailItem>
             </RailContent>
             <RailFooter>
                 <RailItem aria-label="Settings">
-                    <Icon icon={gear} />
+                    <Icon icon="settings" />
                 </RailItem>
             </RailFooter>
         </Rail>
@@ -85,13 +81,13 @@ export const railBesideSidebar = defineScenario({
             <Rail aria-label="Apps">
                 <RailContent>
                     <RailItem aria-label="Home">
-                        <Icon icon={house} />
+                        <Icon icon="house" />
                     </RailItem>
                     <RailItem aria-label="Tasks" active>
-                        <Icon icon={checkSquare} />
+                        <Icon icon="square-check" />
                     </RailItem>
                     <RailItem aria-label="Pages">
-                        <Icon icon={notebook} />
+                        <Icon icon="notebook" />
                     </RailItem>
                 </RailContent>
             </Rail>

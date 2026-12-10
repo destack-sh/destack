@@ -1,5 +1,4 @@
 import { Icon } from "../icon/index.ts";
-import rotateCcwIcon from "@destack/icon/core/rotate-ccw";
 import type { IconName } from "@destack/icon/name";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -115,7 +114,7 @@ export function ValueReset(properties: {
             disabled={properties.disabled}
             onClick={() => properties.onReset()}
         >
-            <Icon icon={rotateCcwIcon} />
+            <Icon icon="rotate-ccw" />
         </Button>
     );
 }

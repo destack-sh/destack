@@ -1,4 +1,3 @@
-import blendIcon from "@destack/icon/core/blend";
 import { Opacity } from "@destack/style";
 import type { JSX } from "@destack/view";
 import { FieldGroup } from "../field/field.tsx";
@@ -48,7 +47,7 @@ export function OpacityInput(properties: InputProperties<Opacity>): JSX.Element 
                     onValueChange={(next) => properties.onValueChange(next)}
                 >
                     <NumberFieldPrefix>
-                        <Icon icon={blendIcon} />
+                        <Icon icon="blend" />
                     </NumberFieldPrefix>
                     <NumberFieldInput />
                 </NumberInput>

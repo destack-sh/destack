@@ -1,13 +1,7 @@
-import archive from "@destack/icon/core/archive";
-import checkSquare from "@destack/icon/core/square-check";
-import gear from "@destack/icon/core/settings";
-import kanban from "@destack/icon/core/kanban";
-import link from "@destack/icon/core/link";
-import userPlus from "@destack/icon/core/user-plus";
 import * as style from "@destack/style";
 import type { PaletteUse } from "@destack/view/setting";
 import { t } from "@destack/locale";
-import type { IconDrawing } from "@destack/icon";
+import type { IconName } from "@destack/icon";
 import { defineScenario } from "@destack/scenario";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import { createSignal } from "@destack/view";
@@ -64,11 +58,11 @@ const PEOPLE = ["Ada Lovelace", "Jonas Weber", "Mia Sørensen"] as const;
 const VIEWS: readonly {
     readonly id: string;
     readonly title: string;
-    readonly icon: IconDrawing;
+    readonly icon: IconName;
 }[] = [
-    { id: "board", title: "Launch board", icon: kanban },
-    { id: "my-tasks", title: "My tasks", icon: checkSquare },
-    { id: "settings", title: "Settings", icon: gear },
+    { id: "board", title: "Launch board", icon: "kanban" },
+    { id: "my-tasks", title: "My tasks", icon: "square-check" },
+    { id: "settings", title: "Settings", icon: "settings" },
 ];
 
 /** Build the palette's root page, reporting what each action does. */
@@ -78,7 +72,7 @@ function rootOf(report: (summary: string) => void): PalettePage {
         id: task.key,
         title: task.title,
         subtitle: task.key,
-        icon: checkSquare,
+        icon: "square-check",
         accessories: [
             { text: task.status, color: task.status === "Doing" ? "yellow" : "blue" },
             { text: task.assignee },
@@ -89,14 +83,14 @@ function rootOf(report: (summary: string) => void): PalettePage {
             {
                 id: "copy",
                 title: "Copy link",
-                icon: link,
+                icon: "link",
                 shortcut: "mod+shift+c",
                 run: () => report(`Copied ${task.key}`),
             },
             {
                 id: "archive",
                 title: "Archive",
-                icon: archive,
+                icon: "archive",
                 shortcut: "mod+backspace",
                 isDestructive: true,
                 run: () => report(`Archived ${task.title}`),
@@ -120,7 +114,7 @@ function rootOf(report: (summary: string) => void): PalettePage {
     const assign: PaletteItem = {
         id: "assign",
         title: "Assign to…",
-        icon: userPlus,
+        icon: "user-plus",
         actions: [],
         page: () => ({
             id: "assign",

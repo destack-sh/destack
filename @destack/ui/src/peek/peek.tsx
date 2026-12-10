@@ -1,4 +1,3 @@
-import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
@@ -208,7 +207,7 @@ export function PeekHeader(
                     aria-label={locale.render(t.context("action")`Close`)}
                     onClick={(event) => control.close(new OpenChange("close-press", event))}
                 >
-                    <Icon icon={xIcon} />
+                    <Icon icon="x" />
                 </Button>
             </>
         ),

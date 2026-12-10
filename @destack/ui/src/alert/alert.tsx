@@ -2,7 +2,6 @@ import { field } from "@destack/object";
 import * as style from "@destack/style";
 import { color, radius, space, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import x from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import { type JSX, omit, useLocale } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
@@ -225,7 +224,7 @@ export function AlertClose(properties: Omit<ButtonProperties, "variant" | "size"
             xstyle={[styles.close, properties.xstyle]}
         >
             {contentOr(properties, () => (
-                <Icon icon={x} />
+                <Icon icon="x" />
             ))}
         </Button>
     );

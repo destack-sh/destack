@@ -1,7 +1,5 @@
 import { Button } from "../button/index.ts";
 import { Choice } from "@destack/object";
-import listIcon from "@destack/icon/core/list";
-import slidersHorizontalIcon from "@destack/icon/core/sliders-horizontal";
 import { t } from "@destack/locale";
 import {
     TEXT_ALIGNS,
@@ -81,7 +79,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                                 aria-label={locale.render(t.context("label")`Text settings`)}
                                 disabled={properties.disabled}
                             >
-                                <Icon icon={slidersHorizontalIcon} />
+                                <Icon icon="sliders-horizontal" />
                             </Button>
                         )}
                     />
@@ -154,7 +152,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                                                 }
                                             >
                                                 <NumberFieldPrefix>
-                                                    <Icon icon={listIcon} />
+                                                    <Icon icon="list" />
                                                 </NumberFieldPrefix>
                                                 <NumberFieldInput />
                                             </NumberInput>

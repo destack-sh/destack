@@ -1,4 +1,3 @@
-import chevronDownIcon from "@destack/icon/core/chevron-down";
 import { t } from "@destack/locale";
 import { field } from "@destack/object";
 import { media } from "@destack/style/media.stylex";
@@ -521,7 +520,7 @@ export function NavigationMenuTrigger(
                     <>
                         {properties.children}
                         <span {...style.attrs(styles.chevron, isOpen() && styles.turned)}>
-                            <Icon icon={chevronDownIcon} />
+                            <Icon icon="chevron-down" />
                         </span>
                     </>
                 );

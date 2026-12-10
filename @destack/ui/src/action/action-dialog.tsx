@@ -1,4 +1,3 @@
-import check from "@destack/icon/core/check";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
@@ -507,7 +506,7 @@ function ActionChoiceMarks(properties: {
     return (
         <>
             <Show when={properties.chosen.includes(JSON.stringify(properties.choice.value))}>
-                <Icon icon={check} label={locale.render(t.context("option")`Chosen`)} />
+                <Icon icon="check" label={locale.render(t.context("option")`Chosen`)} />
             </Show>
             <Show when={properties.digit}>
                 {(digit) => <CommandShortcut keys={String(digit())} xstyle={styles.digit} />}

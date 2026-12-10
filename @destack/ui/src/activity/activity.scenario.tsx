@@ -1,7 +1,4 @@
 import { t } from "@destack/locale";
-import circleCheckIcon from "@destack/icon/core/circle-check";
-import tagIcon from "@destack/icon/core/tag";
-import userPlusIcon from "@destack/icon/core/user-plus";
 import { defineScenario } from "@destack/scenario";
 import { useEnvironment } from "@destack/view";
 import { Avatar, AvatarFallback, AvatarImage } from "../avatar/index.ts";
@@ -28,7 +25,7 @@ export const activityTask = defineScenario({
             <Activity aria-label="Activity">
                 <ActivityItem condensed>
                     <ActivityBadge>
-                        <Icon icon={userPlusIcon} />
+                        <Icon icon="user-plus" />
                     </ActivityBadge>
                     <ActivityBody>
                         <span>
@@ -39,7 +36,7 @@ export const activityTask = defineScenario({
                 </ActivityItem>
                 <ActivityItem condensed>
                     <ActivityBadge>
-                        <Icon icon={tagIcon} />
+                        <Icon icon="tag" />
                     </ActivityBadge>
                     <ActivityBody>
                         <span>
@@ -69,7 +66,7 @@ export const activityTask = defineScenario({
                 </ActivityItem>
                 <ActivityItem>
                     <ActivityBadge color="green">
-                        <Icon icon={circleCheckIcon} />
+                        <Icon icon="circle-check" />
                     </ActivityBadge>
                     <ActivityBody>
                         <span>
@@ -95,7 +92,7 @@ export const activityItemHandover = defineScenario({
             <Activity aria-label="Activity">
                 <ActivityItem {...properties}>
                     <ActivityBadge>
-                        <Icon icon={userPlusIcon} />
+                        <Icon icon="user-plus" />
                     </ActivityBadge>
                     <ActivityBody>
                         <span>

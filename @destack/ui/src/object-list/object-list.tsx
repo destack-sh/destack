@@ -1,5 +1,3 @@
-import caretDown from "@destack/icon/core/chevron-down";
-import plusIcon from "@destack/icon/core/plus";
 import { argument, t } from "@destack/locale";
 import {
     type Action,
@@ -673,7 +671,7 @@ export function ObjectListGroupFold(): JSX.Element {
             aria-expanded={isCollapsed() ? "false" : "true"}
             onClick={() => heading.control.toggle(heading.group.key)}
         >
-            <Icon icon={caretDown} xstyle={[styles.caret, isCollapsed() && styles.folded]} />
+            <Icon icon="chevron-down" xstyle={[styles.caret, isCollapsed() && styles.folded]} />
         </Button>
     );
 }
@@ -763,7 +761,7 @@ export function ObjectListGroupCreate(properties: {
         >
             <ActionButton
                 action={properties.action}
-                icon={plusIcon}
+                icon="plus"
                 isIconOnly
                 size="sm"
                 variant="ghost"

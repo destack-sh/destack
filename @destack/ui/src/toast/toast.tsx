@@ -1,10 +1,5 @@
-import xIcon from "@destack/icon/core/x";
 import { Icon } from "@destack/ui/icon";
-import type { IconDrawing } from "@destack/icon";
-import circleCheck from "@destack/icon/core/circle-check";
-import info from "@destack/icon/core/info";
-import triangleAlert from "@destack/icon/core/triangle-alert";
-import circleX from "@destack/icon/core/circle-x";
+import type { IconName } from "@destack/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -105,11 +100,11 @@ const SLIDES: Readonly<Record<Side, string>> = {
 };
 
 /** The icon of each kind of toast that shows one. */
-const ICONS: Readonly<Record<"success" | "error" | "warning" | "info", IconDrawing>> = {
-    success: circleCheck,
-    error: circleX,
-    warning: triangleAlert,
-    info,
+const ICONS: Readonly<Record<"success" | "error" | "warning" | "info", IconName>> = {
+    success: "circle-check",
+    error: "circle-x",
+    warning: "triangle-alert",
+    info: "info",
 };
 
 /** The toasts of the nearest toaster, null outside one. */
@@ -840,7 +835,7 @@ function ToastButtons(properties: {
                     data-slot="toast-close"
                     onClick={() => properties.onDismiss()}
                 >
-                    <Icon icon={xIcon} />
+                    <Icon icon="x" />
                 </Button>
             </Show>
         </div>

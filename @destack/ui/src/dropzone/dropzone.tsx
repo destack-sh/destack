@@ -1,6 +1,4 @@
 import { field } from "@destack/object";
-import prohibit from "@destack/icon/core/ban";
-import uploadSimple from "@destack/icon/core/upload";
 import { type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -490,7 +488,7 @@ export function DropzoneMedia(properties: DropzoneElementProperties): JSX.Elemen
     return renderElement("div", "dropzone-media", properties, styles.frame, {
         get children() {
             return contentOr(properties, () => (
-                <Icon icon={zone.drag === "reject" ? prohibit : uploadSimple} />
+                <Icon icon={zone.drag === "reject" ? "ban" : "upload"} />
             ));
         },
     });
@@ -597,7 +595,7 @@ export function DropzoneOverlay(properties: DropzoneOverlayProperties): JSX.Elem
                     get children() {
                         return contentOr(properties, () => (
                             <>
-                                <Icon icon={isRejecting() ? prohibit : uploadSimple} />
+                                <Icon icon={isRejecting() ? "ban" : "upload"} />
                                 {locale.render(
                                     isRejecting() ? t`These files do not fit` : t`Drop to add`,
                                 )}

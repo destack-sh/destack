@@ -1,6 +1,3 @@
-import moveHorizontalIcon from "@destack/icon/core/move-horizontal";
-import moveVerticalIcon from "@destack/icon/core/move-vertical";
-import caseSensitiveIcon from "@destack/icon/core/case-sensitive";
 import { t } from "@destack/locale";
 import { present } from "@destack/schema";
 import {
@@ -112,7 +109,7 @@ export function TypographyInput(properties: InputProperties<Bindable<Typography>
                                         onValueChange={(fontSize) => change({ fontSize })}
                                     >
                                         <NumberFieldPrefix>
-                                            <Icon icon={caseSensitiveIcon} />
+                                            <Icon icon="case-sensitive" />
                                         </NumberFieldPrefix>
                                         <NumberFieldInput />
                                     </DimensionInput>
@@ -130,7 +127,7 @@ export function TypographyInput(properties: InputProperties<Bindable<Typography>
                                         onValueChange={(lineHeight) => change({ lineHeight })}
                                     >
                                         <NumberFieldPrefix>
-                                            <Icon icon={moveVerticalIcon} />
+                                            <Icon icon="move-vertical" />
                                         </NumberFieldPrefix>
                                         <NumberFieldInput />
                                     </NumberInput>
@@ -145,7 +142,7 @@ export function TypographyInput(properties: InputProperties<Bindable<Typography>
                                         onValueChange={(letterSpacing) => change({ letterSpacing })}
                                     >
                                         <NumberFieldPrefix>
-                                            <Icon icon={moveHorizontalIcon} />
+                                            <Icon icon="move-horizontal" />
                                         </NumberFieldPrefix>
                                         <NumberFieldInput />
                                     </DimensionInput>

@@ -1,5 +1,3 @@
-import timerIcon from "@destack/icon/core/timer";
-import hourglassIcon from "@destack/icon/core/hourglass";
 import { t } from "@destack/locale";
 import { present } from "@destack/schema";
 import { EASINGS, type Transition } from "@destack/style";
@@ -45,14 +43,14 @@ export function TransitionInput(properties: InputProperties<Transition>): JSX.El
                     <FieldGroup columns={2}>
                         <TimeInput
                             aria-label={locale.render(t.context("label")`Duration`)}
-                            icon={timerIcon}
+                            icon="timer"
                             disabled={properties.disabled}
                             value={current().duration}
                             onValueChange={(duration) => change({ duration })}
                         />
                         <TimeInput
                             aria-label={locale.render(t.context("label")`Delay`)}
-                            icon={hourglassIcon}
+                            icon="hourglass"
                             disabled={properties.disabled}
                             value={current().delay}
                             onValueChange={(delay) => change({ delay })}

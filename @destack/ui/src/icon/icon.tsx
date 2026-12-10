@@ -8,7 +8,7 @@ import {
     Switch,
     useContext,
 } from "@destack/view";
-import { IconDrawing, type IconName } from "@destack/icon";
+import { type IconDrawing, IconName } from "@destack/icon";
 import { IconLibraryContext } from "@destack/view/declare";
 import {
     type ComponentProperties,
@@ -49,7 +49,7 @@ export const Icon = defineComponent({
         const drawing = createMemo(() => {
             const { icon } = properties;
 
-            return typeof icon === "string" || "app" in icon
+            return typeof icon === "string"
                 ? undefined
                 : "package" in icon
                   ? library.get(icon)
@@ -75,11 +75,11 @@ export const Icon = defineComponent({
             ...style.attrs(styles.icon, styles.stroked, sized(), properties.xstyle),
         });
 
-        // draw a core or app icon's symbol, else its body
+        // draw a named icon's symbol from its sheet, else its body
         const symbol = () => {
             const { icon } = properties;
 
-            return typeof icon === "string" || "app" in icon ? IconDrawing.url(icon) : undefined;
+            return typeof icon === "string" ? IconName.url(icon) : undefined;
         };
         const id = createUniqueId();
         const body = () => {
@@ -93,7 +93,7 @@ export const Icon = defineComponent({
                 <Match when={symbol()}>
                     {(url) => (
                         <svg {...attributes()}>
-                            <use href={isServer ? undefined : `${url().href}#icon`} />
+                            <use href={isServer ? undefined : url().href} />
                         </svg>
                     )}
                 </Match>

@@ -1,4 +1,3 @@
-import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import { field } from "@destack/object";
 import * as style from "@destack/style";
@@ -917,7 +916,7 @@ export function PopoverClose(properties: PopoverTriggerProperties): JSX.Element 
         "aria-label": isOwn ? locale.render(t.context("action")`Close`) : undefined,
         onClick: (event: MouseEvent) => popover.close(new OpenChange("close-press", event)),
         get children() {
-            return contentOr(properties, () => <Icon icon={xIcon} />);
+            return contentOr(properties, () => <Icon icon="x" />);
         },
     });
 }

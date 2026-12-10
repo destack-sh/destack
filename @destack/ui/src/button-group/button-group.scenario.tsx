@@ -1,4 +1,3 @@
-import chevronDownIcon from "@destack/icon/core/chevron-down";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
@@ -15,7 +14,7 @@ export const buttonGroupSplitSave = defineScenario({
             <Button>Save</Button>
             <ButtonGroupSeparator />
             <Button isIconOnly aria-label="More ways to save">
-                <Icon icon={chevronDownIcon} />
+                <Icon icon="chevron-down" />
             </Button>
         </ButtonGroup>
     ),
@@ -38,7 +37,7 @@ export const buttonGroupSplitSaveVertical = defineScenario({
             <Button>Save</Button>
             <ButtonGroupSeparator />
             <Button isIconOnly aria-label="More ways to save">
-                <Icon icon={chevronDownIcon} />
+                <Icon icon="chevron-down" />
             </Button>
         </ButtonGroup>
     ),

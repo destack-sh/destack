@@ -1,5 +1,3 @@
-import checkIcon from "@destack/icon/core/check";
-import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import { type TextAnchor, type TextMark, TextType } from "@destack/object";
 import type { Hue } from "@destack/style";
@@ -265,14 +263,14 @@ export function TextEditorSuggestions(properties: {
                                 aria-label={locale.render(t.context("action")`Accept suggestion`)}
                                 onClick={run((at) => properties.onAccept(at))}
                             >
-                                <Icon icon={checkIcon} />
+                                <Icon icon="check" />
                             </ToolbarButton>
                             <ToolbarButton
                                 size="sm"
                                 aria-label={locale.render(t.context("action")`Reject suggestion`)}
                                 onClick={run((at) => properties.onReject(at))}
                             >
-                                <Icon icon={xIcon} />
+                                <Icon icon="x" />
                             </ToolbarButton>
                         </Toolbar>
                     </div>

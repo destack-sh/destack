@@ -1,6 +1,5 @@
 import { field } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
-import x from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
@@ -851,12 +850,12 @@ export function TabsClose(
                             {properties.children}
                         </span>
                         <span {...style.attributes([styles.closeFace, styles.over])}>
-                            <Icon icon={x} size="0.75em" />
+                            <Icon icon="x" size="0.75em" />
                         </span>
                     </span>
                 ) : (
                     <span {...style.attributes([styles.closeFace, styles.cross])}>
-                        <Icon icon={x} size="0.75em" />
+                        <Icon icon="x" size="0.75em" />
                     </span>
                 );
             },

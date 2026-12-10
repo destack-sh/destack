@@ -1,4 +1,3 @@
-import minusIcon from "@destack/icon/core/minus";
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
 import * as style from "@destack/style";
@@ -354,7 +353,7 @@ export function OtpFieldSeparator(properties: OtpFieldElementProperties): JSX.El
     return renderElement("div", "otp-field-separator", properties, styles.separator, {
         role: "separator",
         get children() {
-            return <Icon icon={minusIcon} />;
+            return <Icon icon="minus" />;
         },
     });
 }

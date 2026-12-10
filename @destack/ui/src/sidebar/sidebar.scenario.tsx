@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import notebookIcon from "@destack/icon/core/notebook";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { text } from "@destack/theme/text";
@@ -67,7 +66,7 @@ export const sidebarNotebooks = defineScenario({
                         <SidebarMenu>
                             <SidebarMenuItem>
                                 <SidebarMenuButton href="/trips" active>
-                                    <Icon icon={notebookIcon} />
+                                    <Icon icon="notebook" />
                                     Trips
                                 </SidebarMenuButton>
                                 <SidebarMenuBadge>12</SidebarMenuBadge>
@@ -115,7 +114,7 @@ export const sidebarNotebooksCollapsed = defineScenario({
                         <SidebarMenu>
                             <SidebarMenuItem>
                                 <SidebarMenuButton href="/trips" active>
-                                    <Icon icon={notebookIcon} />
+                                    <Icon icon="notebook" />
                                     Trips
                                 </SidebarMenuButton>
                                 <SidebarMenuBadge>12</SidebarMenuBadge>
@@ -160,7 +159,7 @@ export const sidebarMenuButtonDefault = defineScenario({
                     <SidebarMenu>
                         <SidebarMenuItem>
                             <SidebarMenuButton href="/trips" {...properties}>
-                                <Icon icon={notebookIcon} />
+                                <Icon icon="notebook" />
                                 Trips
                             </SidebarMenuButton>
                         </SidebarMenuItem>

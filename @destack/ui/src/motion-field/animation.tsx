@@ -1,10 +1,5 @@
 import { Toggle } from "../toggle/index.ts";
 import { Choice } from "@destack/object";
-import hourglassIcon from "@destack/icon/core/hourglass";
-import infinityIcon from "@destack/icon/core/infinity";
-import percentIcon from "@destack/icon/core/percent";
-import repeatIcon from "@destack/icon/core/repeat";
-import timerIcon from "@destack/icon/core/timer";
 import { type Message, t } from "@destack/locale";
 import { Duration, schema } from "@destack/schema";
 import {
@@ -156,7 +151,7 @@ export function AnimationField(properties: {
                 <FieldLabel>{locale.render(t.context("label")`Duration`)}</FieldLabel>
                 <TimeInput
                     aria-label={locale.render(t.context("label")`Duration`)}
-                    icon={timerIcon}
+                    icon="timer"
                     disabled={properties.disabled}
                     value={properties.value.duration}
                     onValueChange={(duration) => change({ duration })}
@@ -166,7 +161,7 @@ export function AnimationField(properties: {
                 <FieldLabel>{locale.render(t.context("label")`Delay`)}</FieldLabel>
                 <TimeInput
                     aria-label={locale.render(t.context("label")`Delay`)}
-                    icon={hourglassIcon}
+                    icon="hourglass"
                     disabled={properties.disabled}
                     value={properties.value.delay}
                     onValueChange={(delay) => change({ delay })}
@@ -187,7 +182,7 @@ export function AnimationField(properties: {
                         onValueChange={(count) => change({ iterations: count })}
                     >
                         <NumberFieldPrefix>
-                            <Icon icon={repeatIcon} />
+                            <Icon icon="repeat" />
                         </NumberFieldPrefix>
                         <NumberFieldInput />
                     </NumberInput>
@@ -201,7 +196,7 @@ export function AnimationField(properties: {
                             change({ iterations: isForever ? "infinite" : 1 })
                         }
                     >
-                        <Icon icon={infinityIcon} />
+                        <Icon icon="infinity" />
                     </Toggle>
                 </div>
             </Field>
@@ -402,7 +397,7 @@ function RangeOffsetInput(properties: {
                     }
                 >
                     <NumberFieldPrefix>
-                        <Icon icon={percentIcon} />
+                        <Icon icon="percent" />
                     </NumberFieldPrefix>
                     <NumberFieldInput />
                 </NumberInput>

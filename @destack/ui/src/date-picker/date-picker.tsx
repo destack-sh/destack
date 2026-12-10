@@ -1,4 +1,3 @@
-import calendarIcon from "@destack/icon/core/calendar";
 import { Icon } from "@destack/ui/icon";
 import { type Localization, plural, t } from "@destack/locale";
 import { PlainDate } from "@destack/schema";
@@ -290,7 +289,7 @@ function DatePickerFields(properties: {
                 aria-label={locale.render(t`Pick a date`)}
                 data-slot="date-picker-trigger"
             >
-                <Icon icon={calendarIcon} />
+                <Icon icon="calendar" />
             </PopoverTrigger>
         </div>
     );
@@ -325,7 +324,7 @@ function DatePickerTrigger(properties: {
             data-slot="date-picker-trigger"
         >
             {/* Name and chosen days */}
-            <Icon icon={calendarIcon} />
+            <Icon icon="calendar" />
             <Show when={picker["aria-label"]}>
                 {(label) => (
                     <span id={labelId} hidden>

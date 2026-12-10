@@ -1,5 +1,3 @@
-import minusIcon from "@destack/icon/core/minus";
-import plusIcon from "@destack/icon/core/plus";
 import { type Message, t } from "@destack/locale";
 import { DURATION_UNITS, Duration, type DurationUnit } from "@destack/schema";
 import * as style from "@destack/style";
@@ -112,7 +110,7 @@ export function DurationInput(properties: InputProperties<Duration>): JSX.Elemen
                                 give(rest);
                             }}
                         >
-                            <Icon icon={minusIcon} />
+                            <Icon icon="minus" />
                         </Button>
                     </div>
                 )}
@@ -131,7 +129,7 @@ export function DurationInput(properties: InputProperties<Duration>): JSX.Elemen
                     }
                 }}
             >
-                <Icon icon={plusIcon} />
+                <Icon icon="plus" />
                 {locale.render(t.context("action")`Add unit`)}
             </Button>
         </ValueSet>

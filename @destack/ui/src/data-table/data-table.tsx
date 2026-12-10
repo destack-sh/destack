@@ -1,13 +1,5 @@
 import { Icon } from "@destack/ui/icon";
-import type { IconDrawing } from "@destack/icon";
-import caretDoubleLeft from "@destack/icon/core/chevrons-left";
-import caretDoubleRight from "@destack/icon/core/chevrons-right";
-import caretDown from "@destack/icon/core/chevron-down";
-import caretLeft from "@destack/icon/core/chevron-left";
-import caretRight from "@destack/icon/core/chevron-right";
-import caretUp from "@destack/icon/core/chevron-up";
-import caretUpDown from "@destack/icon/core/chevrons-up-down";
-import slidersHorizontal from "@destack/icon/core/sliders-horizontal";
+import type { IconName } from "@destack/icon";
 import { type Direction, plural, t } from "@destack/locale";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
@@ -1358,7 +1350,7 @@ export function DataTableColumnHeader<Features extends TableFeatures, Row extend
                         data-slot="data-table-column-menu"
                         isOpenedByArrows={false}
                     >
-                        <Icon icon={caretDown} />
+                        <Icon icon="chevron-down" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start">
                         <For each={COLUMN_ACTIONS}>
@@ -1555,25 +1547,25 @@ export function DataTablePagination<Features extends TableFeatures, Row extends 
             <div {...style.attrs(styles.steps)}>
                 <PageStep
                     label={locale.render(t`Go to the first page`)}
-                    icon={caretDoubleLeft}
+                    icon="chevrons-left"
                     disabled={!canPrevious()}
                     go={() => table.firstPage()}
                 />
                 <PageStep
                     label={locale.render(t`Go to the previous page`)}
-                    icon={caretLeft}
+                    icon="chevron-left"
                     disabled={!canPrevious()}
                     go={() => table.previousPage()}
                 />
                 <PageStep
                     label={locale.render(t`Go to the next page`)}
-                    icon={caretRight}
+                    icon="chevron-right"
                     disabled={!canNext()}
                     go={() => table.nextPage()}
                 />
                 <PageStep
                     label={locale.render(t`Go to the last page`)}
-                    icon={caretDoubleRight}
+                    icon="chevrons-right"
                     disabled={!canNext()}
                     go={() => table.lastPage()}
                 />
@@ -1587,7 +1579,7 @@ function PageStep(properties: {
     /** The button's accessible name. */
     readonly label: string;
     /** The arrow it shows. */
-    readonly icon: IconDrawing;
+    readonly icon: IconName;
     /** Whether no page lies that way. */
     readonly disabled: boolean;
     /** Go to the page. */
@@ -1678,7 +1670,7 @@ export function DataTableViewOptions<Features extends TableFeatures, Row extends
                 render={(attributes) => <Button {...attributes} variant="outline" />}
                 data-slot="data-table-view-options"
             >
-                <Icon icon={slidersHorizontal} />
+                <Icon icon="sliders-horizontal" />
                 {locale.render(t.context("action")`View`)}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -2105,8 +2097,12 @@ function sortOf<Features extends TableFeatures, Row extends RowData>(
 }
 
 /** Pick the arrow that shows a sort direction. */
-function sortIconOf(direction: false | "asc" | "desc"): IconDrawing {
-    return direction === "asc" ? caretUp : direction === "desc" ? caretDown : caretUpDown;
+function sortIconOf(direction: false | "asc" | "desc"): IconName {
+    return direction === "asc"
+        ? "chevron-up"
+        : direction === "desc"
+          ? "chevron-down"
+          : "chevrons-up-down";
 }
 
 /** Report whether a header's column moves: a data column with an accessor, and not pinned. */

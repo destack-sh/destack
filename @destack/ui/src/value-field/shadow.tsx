@@ -1,8 +1,6 @@
 import { Icon } from "../icon/index.ts";
 import { Choice } from "@destack/object";
 import { Button } from "../button/index.ts";
-import plusIcon from "@destack/icon/core/plus";
-import slidersHorizontalIcon from "@destack/icon/core/sliders-horizontal";
 import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { type Bindable, Dimension, Shadow } from "@destack/style";
@@ -155,7 +153,7 @@ function ShadowList(
                         disabled={properties.disabled}
                         onClick={() => write([START_SHADOW, ...shadows()])}
                     >
-                        <Icon icon={plusIcon} />
+                        <Icon icon="plus" />
                     </Button>
                     {properties.bind}
                 </>
@@ -186,7 +184,7 @@ function ShadowList(
                                             aria-label={label()}
                                             disabled={properties.disabled}
                                         >
-                                            <Icon icon={slidersHorizontalIcon} />
+                                            <Icon icon="sliders-horizontal" />
                                         </Button>
                                     )}
                                 />

@@ -1,7 +1,6 @@
 import { t } from "@destack/locale";
 import type { Upload } from "@destack/object/client";
 import type { IconName } from "@destack/icon";
-import shapesIcon from "@destack/icon/core/shapes";
 import * as style from "@destack/style";
 import { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -239,7 +238,7 @@ export function GlyphPickerTrigger(
             aria-label={locale.render(t.context("action")`Change icon`)}
             xstyle={[styles.trigger, triggerSizes[drawn()], picker.tile(), properties.xstyle]}
         >
-            <Show when={picker.glyph} fallback={<Icon icon={shapesIcon} />}>
+            <Show when={picker.glyph} fallback={<Icon icon="shapes" />}>
                 {(glyph) => (
                     <Glyph glyph={glyph()} size={TRIGGER_GLYPHS[drawn()]} xstyle={picker.tint()} />
                 )}

@@ -1,8 +1,3 @@
-import caretDown from "@destack/icon/core/chevron-down";
-import caretRight from "@destack/icon/core/chevron-right";
-import eye from "@destack/icon/core/eye";
-import dotsThree from "@destack/icon/core/ellipsis";
-import plus from "@destack/icon/core/plus";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -1769,7 +1764,7 @@ export function BoardHiddenList(
                                                     styles.end,
                                                 )}
                                             >
-                                                <Icon icon={eye} />
+                                                <Icon icon="eye" />
                                             </button>
                                         </div>
                                     );
@@ -1912,7 +1907,7 @@ export function BoardColumnMenu(properties: BoardColumnMenuProperties): JSX.Elem
                 aria-label={locale.render(t`${column.label()} options`)}
                 data-slot="board-column-menu"
             >
-                <Icon icon={dotsThree} />
+                <Icon icon="ellipsis" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
                 <MenuAction action={hideColumn} />
@@ -1949,7 +1944,7 @@ export function BoardColumnAdd(
                                 return locale.render(t`New card in ${column.label()}`);
                             },
                             get children() {
-                                return contentOr(properties, () => <Icon icon={plus} />);
+                                return contentOr(properties, () => <Icon icon="plus" />);
                             },
                         },
                         {
@@ -2072,7 +2067,7 @@ export function BoardLaneCollapse(
                 },
                 get children() {
                     return contentOr(properties, () => (
-                        <Icon icon={isCollapsed() ? caretRight : caretDown} />
+                        <Icon icon={isCollapsed() ? "chevron-right" : "chevron-down"} />
                     ));
                 },
             },
@@ -2305,7 +2300,7 @@ export function BoardComposer(properties: BoardComposerProperties): JSX.Element 
                                 get children() {
                                     return contentOr(properties, () => (
                                         <>
-                                            <Icon icon={plus} />
+                                            <Icon icon="plus" />
                                             {locale.render(t.context("action")`New`)}
                                         </>
                                     ));

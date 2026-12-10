@@ -1,4 +1,3 @@
-import notebookIcon from "@destack/icon/core/notebook";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
@@ -31,7 +30,7 @@ export const itemRecentNotes = defineScenario({
         <ItemGroup aria-label="Recent notes">
             <Item {...properties}>
                 <ItemMedia variant="icon">
-                    <Icon icon={notebookIcon} />
+                    <Icon icon="notebook" />
                 </ItemMedia>
                 <ItemContent>
                     <ItemTitle>Groceries</ItemTitle>
@@ -62,7 +61,7 @@ export const itemRecentNotesOutlined = defineScenario({
         <ItemGroup aria-label="Recent notes" xstyle={styles.apart}>
             <Item {...properties}>
                 <ItemMedia variant="icon">
-                    <Icon icon={notebookIcon} />
+                    <Icon icon="notebook" />
                 </ItemMedia>
                 <ItemContent>
                     <ItemTitle>Groceries</ItemTitle>
@@ -101,7 +100,7 @@ export const itemMediaDefault = defineScenario({
     render: (properties) => (
         <Item variant="outline">
             <ItemMedia {...properties}>
-                <Icon icon={notebookIcon} />
+                <Icon icon="notebook" />
             </ItemMedia>
             <ItemContent>
                 <ItemTitle>Trip to Lisbon</ItemTitle>
@@ -121,7 +120,7 @@ export const itemButtonNotes = defineScenario({
         <ItemGroup aria-label="Notes">
             <Item size="sm">
                 <ItemMedia variant="icon">
-                    <Icon icon={notebookIcon} />
+                    <Icon icon="notebook" />
                 </ItemMedia>
                 <ItemContent>
                     <ItemTitle>

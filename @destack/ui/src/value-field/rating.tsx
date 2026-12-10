@@ -1,5 +1,3 @@
-import starIcon from "@destack/icon/core/star";
-import starFilledIcon from "@destack/icon/fill/star";
 import { plural, t } from "@destack/locale";
 import { Rating } from "@destack/schema";
 import { For, type JSX, useLocale } from "@destack/view";
@@ -41,7 +39,7 @@ export function RatingInput(
                             )`${plural(star, { one: "# star", other: "# stars" })}`,
                         )}
                     >
-                        <Icon icon={star <= rating() ? starFilledIcon : starIcon} />
+                        <Icon icon={star <= rating() ? "fill/star" : "star"} />
                     </ToggleGroupItem>
                 )}
             </For>

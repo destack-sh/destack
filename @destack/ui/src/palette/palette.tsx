@@ -1,6 +1,5 @@
 import type { PaletteUse } from "@destack/view/setting";
 import { Search } from "@destack/db";
-import caretRight from "@destack/icon/core/chevron-right";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, radius, shadow, space, stroke, swatch, width } from "@destack/theme/tokens.stylex";
@@ -327,7 +326,7 @@ function PaletteEntry(properties: {
                     {(keys) => <CommandShortcut keys={keys()} />}
                 </Show>
                 <Show when={properties.item.page !== undefined}>
-                    <Icon icon={caretRight} xstyle={styles.drill} />
+                    <Icon icon="chevron-right" xstyle={styles.drill} />
                 </Show>
             </CommandItemMeta>
         </CommandItem>

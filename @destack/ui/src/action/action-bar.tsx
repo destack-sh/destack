@@ -1,4 +1,3 @@
-import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
@@ -197,7 +196,7 @@ export function ActionBarClear(properties: ButtonProperties): JSX.Element {
                     {...properties}
                 >
                     {contentOr(properties, () => (
-                        <Icon icon={xIcon} />
+                        <Icon icon="x" />
                     ))}
                 </Button>
             )}

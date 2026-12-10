@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import fileIcon from "@destack/icon/core/file";
 import { t } from "@destack/locale";
 import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { width } from "@destack/theme/tokens.stylex";
@@ -168,7 +167,7 @@ function Files(properties: TabsProperties): JSX.Element {
                                     render={(part) => <TabsItem value={file} {...part} />}
                                 >
                                     <TabsTrigger>
-                                        <Icon icon={fileIcon} />
+                                        <Icon icon="file" />
                                         <TabsTitle>{file}</TabsTitle>
                                     </TabsTrigger>
                                     {file === "plan.md" ? undefined : <TabsClose />}

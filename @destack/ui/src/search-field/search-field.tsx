@@ -1,5 +1,3 @@
-import searchIcon from "@destack/icon/core/search";
-import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { createControllableSignal, type JSX, omit, Show, untrack, useLocale } from "@destack/view";
@@ -111,7 +109,7 @@ export const SearchField = defineComponent({
         return (
             <InputGroup data-slot="search-field" xstyle={properties.xstyle}>
                 <InputGroupAddon>
-                    <Icon icon={searchIcon} />
+                    <Icon icon="search" />
                 </InputGroupAddon>
                 <InputGroupInput
                     enterkeyhint="search"
@@ -144,7 +142,7 @@ export const SearchField = defineComponent({
                             aria-label={locale.render(t.context("action")`Clear`)}
                             onClick={clear}
                         >
-                            <Icon icon={xIcon} />
+                            <Icon icon="x" />
                         </InputGroupButton>
                     </InputGroupAddon>
                 </Show>

@@ -1,7 +1,4 @@
 import { Button } from "../button/index.ts";
-import moveHorizontalIcon from "@destack/icon/core/move-horizontal";
-import minusIcon from "@destack/icon/core/minus";
-import plusIcon from "@destack/icon/core/plus";
 import { t } from "@destack/locale";
 import { present } from "@destack/schema";
 import { MOTION_PROPERTIES, MotionTrack, type TrackPlace, MotionValue } from "@destack/style";
@@ -223,7 +220,7 @@ export function TrackField(properties: {
                         disabled={properties.disabled}
                         onClick={() => place(MotionTrack.split(properties.value, selected()))}
                     >
-                        <Icon icon={plusIcon} />
+                        <Icon icon="plus" />
                     </Button>
                     <Button
                         variant="ghost"
@@ -233,7 +230,7 @@ export function TrackField(properties: {
                         disabled={properties.disabled}
                         onClick={() => properties.onRemove()}
                     >
-                        <Icon icon={minusIcon} />
+                        <Icon icon="minus" />
                     </Button>
                 </>
             </ValueSetActions>
@@ -274,7 +271,7 @@ export function TrackField(properties: {
                                     }
                                 >
                                     <NumberFieldPrefix>
-                                        <Icon icon={moveHorizontalIcon} />
+                                        <Icon icon="move-horizontal" />
                                     </NumberFieldPrefix>
                                     <NumberFieldInput />
                                 </NumberInput>
@@ -289,7 +286,7 @@ export function TrackField(properties: {
                                     }
                                     onClick={() => remove(selected())}
                                 >
-                                    <Icon icon={minusIcon} />
+                                    <Icon icon="minus" />
                                 </Button>
                             </div>
                         </Field>

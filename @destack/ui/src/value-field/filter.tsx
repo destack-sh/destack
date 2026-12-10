@@ -1,8 +1,5 @@
 import { Button } from "../button/index.ts";
 import { Choice } from "@destack/object";
-import plusIcon from "@destack/icon/core/plus";
-import rotateCwIcon from "@destack/icon/core/rotate-cw";
-import percentIcon from "@destack/icon/core/percent";
 import { t } from "@destack/locale";
 import { Filter, FILTER_KINDS, FilterKind } from "@destack/style";
 import { type JSX, Show, useLocale } from "@destack/view";
@@ -75,7 +72,7 @@ export function FilterInput(properties: InputProperties<Filter>): JSX.Element {
                         onValueChange={(next) => give({ kind: "hue-rotate", angle: next })}
                     >
                         <NumberFieldPrefix>
-                            <Icon icon={rotateCwIcon} />
+                            <Icon icon="rotate-cw" />
                         </NumberFieldPrefix>
                         <NumberFieldInput />
                     </NumberInput>
@@ -93,7 +90,7 @@ export function FilterInput(properties: InputProperties<Filter>): JSX.Element {
                         onValueChange={(next) => give({ kind: scaled().kind, amount: next })}
                     >
                         <NumberFieldPrefix>
-                            <Icon icon={percentIcon} />
+                            <Icon icon="percent" />
                         </NumberFieldPrefix>
                         <NumberFieldInput />
                     </NumberInput>
@@ -121,7 +118,7 @@ export function FilterStackInput(properties: InputProperties<Filter[]>): JSX.Ele
                     disabled={properties.disabled}
                     onClick={() => write([...filters(), Filter.of("blur")])}
                 >
-                    <Icon icon={plusIcon} />
+                    <Icon icon="plus" />
                 </Button>
             </ValueSetActions>
             {/* Filters in order */}

@@ -1,5 +1,3 @@
-import checkIcon from "@destack/icon/core/check";
-import minusIcon from "@destack/icon/core/minus";
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
 import * as style from "@destack/style";
@@ -301,9 +299,9 @@ export function CheckboxIndicator(properties: CheckboxIndicatorProperties): JSX.
                 get children() {
                     return contentOr(properties, () =>
                         control.state() === "indeterminate" ? (
-                            <Icon icon={minusIcon} />
+                            <Icon icon="minus" />
                         ) : (
-                            <Icon icon={checkIcon} />
+                            <Icon icon="check" />
                         ),
                     );
                 },

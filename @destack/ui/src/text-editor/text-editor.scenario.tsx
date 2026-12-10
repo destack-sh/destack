@@ -1,6 +1,5 @@
 import typescript from "@destack/code/grammar/typescript";
 import * as style from "@destack/style";
-import fileTextIcon from "@destack/icon/core/file-text";
 import { t } from "@destack/locale";
 import {
     RICH_TEXT,
@@ -264,7 +263,7 @@ function PlanPage(properties: TextBlockProperties): JSX.Element {
         <TextVoid block={properties.block}>
             <Item variant="outline" size="sm" data-object={properties.block.key}>
                 <ItemMedia variant="icon">
-                    <Icon icon={fileTextIcon} />
+                    <Icon icon="file-text" />
                 </ItemMedia>
                 <ItemContent>
                     <ItemTitle>Launch brief</ItemTitle>

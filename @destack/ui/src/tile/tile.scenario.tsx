@@ -1,5 +1,3 @@
-import fileText from "@destack/icon/core/file-text";
-import listChecks from "@destack/icon/core/list-checks";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Cluster } from "../cluster/index.ts";
@@ -15,13 +13,13 @@ export const tileApps = defineScenario({
         <Cluster space="2" align="start">
             <Tile href="#tasks">
                 <TileMedia>
-                    <Icon icon={listChecks} />
+                    <Icon icon="list-checks" />
                 </TileMedia>
                 <TileTitle>Tasks</TileTitle>
             </Tile>
             <Tile href="#notes">
                 <TileMedia>
-                    <Icon icon={fileText} />
+                    <Icon icon="file-text" />
                 </TileMedia>
                 <TileTitle>Meeting notes and minutes</TileTitle>
             </Tile>

@@ -40,7 +40,6 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
-import minusIcon from "@destack/icon/core/minus";
 import { Button } from "../button/index.ts";
 import {
     ColorArea,
@@ -582,7 +581,7 @@ function GradientParts(properties: {
                             disabled={properties.disabled || gradient().stops.length <= 2}
                             onClick={() => remove(selected())}
                         >
-                            <Icon icon={minusIcon} />
+                            <Icon icon="minus" />
                         </Button>
                     </div>
                 )}

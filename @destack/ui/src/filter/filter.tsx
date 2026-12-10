@@ -1,9 +1,4 @@
 import { ORIENTATION } from "../position/index.ts";
-import listPlusIcon from "@destack/icon/core/list-plus";
-import plusIcon from "@destack/icon/core/plus";
-import funnelIcon from "@destack/icon/core/funnel";
-import checkIcon from "@destack/icon/core/check";
-import xIcon from "@destack/icon/core/x";
 import { type Localization, plural, t } from "@destack/locale";
 import {
     type ActionValue,
@@ -709,7 +704,7 @@ export function FilterEditor(properties: {
                                     onSelect={() => toggle(choice.value)}
                                 >
                                     <Icon
-                                        icon={checkIcon}
+                                        icon="check"
                                         xstyle={styles.check(
                                             properties.rule.values.includes(choice.value),
                                         )}
@@ -761,7 +756,7 @@ export function FilterRemove(properties: ButtonProperties): JSX.Element {
             {...mergeProperties({ onClick: remove }, properties)}
         >
             {contentOr(properties, () => (
-                <Icon icon={xIcon} />
+                <Icon icon="x" />
             ))}
         </Button>
     );
@@ -817,7 +812,7 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
             >
                 {contentOr(properties, () => (
                     <>
-                        <Icon icon={set === null ? funnelIcon : plusIcon} />
+                        <Icon icon={set === null ? "funnel" : "plus"} />
                         {label()}
                     </>
                 ))}
@@ -893,7 +888,7 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
                                     keywords={[locale.render(t.context("title")`Filter group`)]}
                                     onSelect={() => add((id) => control.addSet(id), true)}
                                 >
-                                    <Icon icon={listPlusIcon} />
+                                    <Icon icon="list-plus" />
                                     {locale.render(t.context("title")`Filter group`)}
                                 </CommandItem>
                             </CommandGroup>
@@ -928,7 +923,7 @@ export function FilterMenu(properties: ButtonProperties): JSX.Element {
             >
                 {contentOr(properties, () => (
                     <>
-                        <Icon icon={funnelIcon} />
+                        <Icon icon="funnel" />
                         {count() === 0
                             ? locale.render(t.context("action")`Filter`)
                             : countWords(count(), locale)}
@@ -972,7 +967,7 @@ export function FilterSummary(properties: FilterElementProperties): JSX.Element 
                     )}
                     data-rule={item().id}
                 >
-                    <Icon icon={listPlusIcon} />
+                    <Icon icon="list-plus" />
                     {countWords(count(), locale)}
                 </PopoverTrigger>
                 <PopoverContent align="start" xstyle={styles.panel}>

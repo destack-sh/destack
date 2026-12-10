@@ -1,4 +1,3 @@
-import arrowRightIcon from "@destack/icon/core/arrow-right";
 import { argument, t } from "@destack/locale";
 import type { DeclarationReference } from "@destack/package/declare";
 import type { JsonObject } from "@destack/schema";
@@ -259,7 +258,7 @@ export function StatusBarPanel(properties: StatusBarPanelProperties): JSX.Elemen
                             onClick={() => properties.onRun(action(), {})}
                             xstyle={styles.open}
                         >
-                            <Icon icon={arrowRightIcon} />
+                            <Icon icon="arrow-right" />
                         </Button>
                     )}
                 </Show>

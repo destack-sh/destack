@@ -1,14 +1,4 @@
 import { t } from "@destack/locale";
-import squareArrowOutUpRightIcon from "@destack/icon/core/square-arrow-out-up-right";
-import brainIcon from "@destack/icon/core/brain";
-import circleCheckIcon from "@destack/icon/core/circle-check";
-import circleDashedIcon from "@destack/icon/core/circle-dashed";
-import fileTextIcon from "@destack/icon/core/file-text";
-import globeIcon from "@destack/icon/core/globe";
-import searchIcon from "@destack/icon/core/search";
-import botIcon from "@destack/icon/core/bot";
-import squareTerminalIcon from "@destack/icon/core/square-terminal";
-import circleAlertIcon from "@destack/icon/core/circle-alert";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { motion, space } from "@destack/theme/tokens.stylex";
@@ -113,13 +103,13 @@ export const markerSteps = defineScenario({
         <Stack space="3">
             <Marker {...properties}>
                 <MarkerIcon>
-                    <Icon icon={searchIcon} />
+                    <Icon icon="search" />
                 </MarkerIcon>
                 <MarkerContent>Searched the notes of March</MarkerContent>
             </Marker>
             <Marker render={(attributes) => <a {...attributes} href="#budget" />}>
                 <MarkerIcon>
-                    <Icon icon={fileTextIcon} />
+                    <Icon icon="file-text" />
                 </MarkerIcon>
                 <MarkerContent>Read Budget for the spring trip</MarkerContent>
             </Marker>
@@ -141,13 +131,13 @@ export const markerAgent = defineScenario({
     layout: "padded",
     render: (properties) => (
         <Stack space="2">
-            <Step icon={<Icon icon={brainIcon} />} title="Thought" description="5s">
+            <Step icon={<Icon icon="brain" />} title="Thought" description="5s">
                 <Marker {...properties}>
                     The quotes arrive in three currencies, so they need one rate.
                 </Marker>
             </Step>
             <Step
-                icon={<Icon icon={squareTerminalIcon} />}
+                icon={<Icon icon="square-terminal" />}
                 title="Ran bun test"
                 description="1.2s"
                 isOpen
@@ -157,7 +147,7 @@ export const markerAgent = defineScenario({
                 </CodeBlock>
             </Step>
             <Step
-                icon={<Icon icon={circleAlertIcon} />}
+                icon={<Icon icon="circle-alert" />}
                 title="Failed to fetch the exchange rates"
                 status="error"
             >
@@ -165,7 +155,7 @@ export const markerAgent = defineScenario({
                     <CodeBlockContent code="503 Service Unavailable" label="error" />
                 </CodeBlock>
             </Step>
-            <Step icon={<Icon icon={globeIcon} />} title="Used 2 sources">
+            <Step icon={<Icon icon="globe" />} title="Used 2 sources">
                 <Stack space="2">
                     <For each={SOURCES}>
                         {([title, address]) => (
@@ -181,7 +171,7 @@ export const markerAgent = defineScenario({
                             >
                                 <MarkerContent>{title}</MarkerContent>
                                 <MarkerIcon>
-                                    <Icon icon={squareArrowOutUpRightIcon} />
+                                    <Icon icon="square-arrow-out-up-right" />
                                 </MarkerIcon>
                             </Marker>
                         )}
@@ -189,15 +179,15 @@ export const markerAgent = defineScenario({
                 </Stack>
             </Step>
             <Step
-                icon={<Icon icon={botIcon} />}
+                icon={<Icon icon="bot" />}
                 title="Comparing the quotes in a second agent"
                 description="12s"
                 status="running"
                 isOpen
             >
                 <Stack space="2">
-                    <Step icon={<Icon icon={fileTextIcon} />} title="Read quotes.pdf" isOpen>
-                        <Step icon={<Icon icon={searchIcon} />} title="Found 3 prices" isOpen>
+                    <Step icon={<Icon icon="file-text" />} title="Read quotes.pdf" isOpen>
+                        <Step icon={<Icon icon="search" />} title="Found 3 prices" isOpen>
                             <Marker>€4,200, £3,900 and CHF 4,050, each without tax.</Marker>
                         </Step>
                     </Step>
@@ -220,7 +210,7 @@ export const markerPlan = defineScenario({
     description: t`The steps an agent plans, and how far it has come.`,
     layout: "padded",
     render: (properties) => (
-        <Step icon={<Icon icon={searchIcon} />} title="Plan" description="1 of 3" isOpen>
+        <Step icon={<Icon icon="search" />} title="Plan" description="1 of 3" isOpen>
             <Stack space="2">
                 <For each={PLAN}>
                     {([title, state]) => (
@@ -233,7 +223,7 @@ export const markerPlan = defineScenario({
                                     <Spinner />
                                 ) : (
                                     <Icon
-                                        icon={state === "done" ? circleCheckIcon : circleDashedIcon}
+                                        icon={state === "done" ? "circle-check" : "circle-dashed"}
                                     />
                                 )}
                             </MarkerIcon>
@@ -286,7 +276,7 @@ export const markerLive = defineScenario({
                 <Marker {...properties} status={status(row.index)} xstyle={styles.arriving}>
                     <MarkerIcon>
                         <Show when={done() > row.index} fallback={<Spinner />}>
-                            <Icon icon={circleCheckIcon} />
+                            <Icon icon="circle-check" />
                         </Show>
                     </MarkerIcon>
                     <MarkerContent>{LIVE[row.index]}</MarkerContent>
@@ -302,7 +292,7 @@ export const markerLive = defineScenario({
                         render={(attributes) => <CollapsibleTrigger {...attributes} />}
                     >
                         <MarkerIcon>
-                            <Show when={isWorking()} fallback={<Icon icon={brainIcon} />}>
+                            <Show when={isWorking()} fallback={<Icon icon="brain" />}>
                                 <Spinner />
                             </Show>
                         </MarkerIcon>
@@ -325,7 +315,7 @@ export const markerLive = defineScenario({
                                         )}
                                     >
                                         <MarkerIcon>
-                                            <Icon icon={botIcon} />
+                                            <Icon icon="bot" />
                                         </MarkerIcon>
                                         <MarkerContent>Asked a second agent</MarkerContent>
                                         <CollapsibleIndicator />

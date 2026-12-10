@@ -2,9 +2,15 @@ import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { createSignal, flush } from "@destack/view";
 import { Icon } from "@destack/ui/icon";
-import nut from "@destack/icon/core/nut";
-import trash from "@destack/icon/core/trash";
-import { type CoreIconName, IconDrawing } from "@destack/icon";
+import { type IconDrawing, IconName } from "@destack/icon";
+
+/** A bin's body, as a package declares its own icon. */
+const trash: IconDrawing = { body: '<path d="M5 7h14M7 7l1 13h8l1-13"/>' };
+
+/** A nut's body, as a package declares its own icon. */
+const nut: IconDrawing = {
+    body: '<path d="M8 4h8l4 8-4 8H8l-4-8Z"/><circle cx="12" cy="12" r="3"/>',
+};
 
 /** Wrap an icon body in the SVG element an icon renders, with its style's classes. */
 function svg(attributes: string, body: string): string {
@@ -83,30 +89,24 @@ test("give each filled icon its own mask", async () => {
     expect(new Set(pairs.map(([id]) => id)).size).toBe(2);
 });
 
-test("draw a named icon's symbol", () => {
-    // draw each name's symbol from its file
-    const [name, setName] = createSignal<CoreIconName>("nut");
+test("draw a named icon's symbol from its sheet", () => {
+    // draw a core, a filled and an app icon, each from its sheet
+    const names = ["nut", "fill/nut", "app/tasks"] as const;
+    const [name, setName] = createSignal<(typeof names)[number]>("nut");
     const { container } = render(() => <Icon icon={name()} />);
-    const first = container.innerHTML;
-    setName("alien");
-    flush();
+    const drawn = names.map((each) => {
+        setName(each);
+        flush();
 
-    expect([first, container.innerHTML]).toEqual(
-        (["nut", "alien"] as const).map((each) =>
+        return container.innerHTML;
+    });
+
+    expect(drawn).toEqual(
+        names.map((each) =>
             svg(
                 'width="1em" height="1em" aria-hidden="true"',
-                `<use href="${IconDrawing.url(each).href}#icon"></use>`,
+                `<use href="${IconName.url(each).href}"></use>`,
             ),
         ),
-    );
-});
-
-test("draw an app icon's symbol", () => {
-    // draw the app icon from its symbol file
-    const { container } = render(() => <Icon icon={{ app: "tasks" }} />);
-    const url = IconDrawing.url({ app: "tasks" });
-
-    expect(container.innerHTML).toBe(
-        svg('width="1em" height="1em" aria-hidden="true"', `<use href="${url.href}#icon"></use>`),
     );
 });

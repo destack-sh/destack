@@ -1,7 +1,5 @@
 import { field } from "@destack/object";
 import { swatches } from "@destack/theme/swatch";
-import caretLeft from "@destack/icon/core/chevron-left";
-import caretRight from "@destack/icon/core/chevron-right";
 import type { Hue } from "@destack/style";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -696,11 +694,11 @@ function OutsideLabel(properties: {
     return (
         <>
             <Show when={properties.side === "start"}>
-                <Icon icon={isRightToLeft() ? caretRight : caretLeft} />
+                <Icon icon={isRightToLeft() ? "chevron-right" : "chevron-left"} />
             </Show>
             <span {...style.attrs(styles.outsideLabel)}>{properties.label}</span>
             <Show when={properties.side === "end"}>
-                <Icon icon={isRightToLeft() ? caretLeft : caretRight} />
+                <Icon icon={isRightToLeft() ? "chevron-left" : "chevron-right"} />
             </Show>
         </>
     );

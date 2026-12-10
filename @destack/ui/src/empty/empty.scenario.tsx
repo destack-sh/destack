@@ -1,5 +1,3 @@
-import searchIcon from "@destack/icon/core/search";
-import notebookIcon from "@destack/icon/core/notebook";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
@@ -22,7 +20,7 @@ export const emptyNoNotebooks = defineScenario({
         <Empty>
             <EmptyHeader>
                 <EmptyMedia {...properties}>
-                    <Icon icon={notebookIcon} />
+                    <Icon icon="notebook" />
                 </EmptyMedia>
                 <EmptyTitle>No notebooks yet</EmptyTitle>
                 <EmptyDescription>Notebooks keep related notes together.</EmptyDescription>
@@ -44,7 +42,7 @@ export const emptySearchNoResults = defineScenario({
         <Empty>
             <EmptyHeader>
                 <EmptyMedia variant="icon">
-                    <Icon icon={searchIcon} />
+                    <Icon icon="search" />
                 </EmptyMedia>
                 <EmptyTitle>No notes match</EmptyTitle>
                 <EmptyDescription>Try another word, or clear the search.</EmptyDescription>

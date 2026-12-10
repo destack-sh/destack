@@ -1,4 +1,3 @@
-import gripVerticalIcon from "@destack/icon/core/grip-vertical";
 import { state } from "@destack/theme/state";
 import { type Axis, ORIENTATION } from "../position/index.ts";
 import { Icon } from "@destack/ui/icon";
@@ -1235,7 +1234,7 @@ export function SortableHandle(properties: SortableHandleProperties): JSX.Elemen
             )}
         >
             {contentOr(properties, () => (
-                <Icon icon={gripVerticalIcon} />
+                <Icon icon="grip-vertical" />
             ))}
         </button>
     );

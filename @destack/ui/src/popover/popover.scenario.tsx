@@ -1,7 +1,4 @@
 import { t } from "@destack/locale";
-import linkIcon from "@destack/icon/core/link";
-import boldIcon from "@destack/icon/core/bold";
-import italicIcon from "@destack/icon/core/italic";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For } from "@destack/view";
 import { Button } from "../button/index.ts";
@@ -209,13 +206,13 @@ export const popoverSelection = defineScenario({
                     <PopoverContent anchor={box()} side="top" width="fit">
                         <Toolbar aria-label="Format">
                             <ToolbarButton isIconOnly size="sm" variant="ghost" aria-label="Bold">
-                                <Icon icon={boldIcon} />
+                                <Icon icon="bold" />
                             </ToolbarButton>
                             <ToolbarButton isIconOnly size="sm" variant="ghost" aria-label="Italic">
-                                <Icon icon={italicIcon} />
+                                <Icon icon="italic" />
                             </ToolbarButton>
                             <ToolbarButton isIconOnly size="sm" variant="ghost" aria-label="Link">
-                                <Icon icon={linkIcon} />
+                                <Icon icon="link" />
                             </ToolbarButton>
                         </Toolbar>
                     </PopoverContent>

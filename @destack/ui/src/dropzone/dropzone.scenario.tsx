@@ -1,5 +1,4 @@
 import { t } from "@destack/locale";
-import paperclip from "@destack/icon/core/paperclip";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For } from "@destack/view";
 import { Button } from "../button/index.ts";
@@ -79,7 +78,7 @@ export const dropzoneMessage = defineScenario({
                                         size="sm"
                                         aria-label="Add files"
                                     >
-                                        <Icon icon={paperclip} />
+                                        <Icon icon="paperclip" />
                                     </InputGroupButton>
                                 )}
                             />

@@ -1,4 +1,3 @@
-import rotateCwIcon from "@destack/icon/core/rotate-cw";
 import { t } from "@destack/locale";
 import { Transform } from "@destack/style";
 import { type JSX, useLocale } from "@destack/view";
@@ -49,7 +48,7 @@ export function TransformInput(properties: InputProperties<Transform>): JSX.Elem
                     onValueChange={(rotate) => change({ rotate })}
                 >
                     <NumberFieldPrefix>
-                        <Icon icon={rotateCwIcon} />
+                        <Icon icon="rotate-cw" />
                     </NumberFieldPrefix>
                     <NumberFieldInput />
                 </NumberInput>

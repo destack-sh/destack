@@ -1,7 +1,3 @@
-import caretLeft from "@destack/icon/core/chevron-left";
-import caretRight from "@destack/icon/core/chevron-right";
-import minusIcon from "@destack/icon/core/minus";
-import plusIcon from "@destack/icon/core/plus";
 import { t } from "@destack/locale";
 import { type Bindable, type Reference } from "@destack/style";
 import * as style from "@destack/style";
@@ -289,8 +285,8 @@ export function PaletteInput(
                                                     <Icon
                                                         icon={
                                                             locale.direction === "rtl"
-                                                                ? caretRight
-                                                                : caretLeft
+                                                                ? "chevron-right"
+                                                                : "chevron-left"
                                                         }
                                                     />
                                                 </Button>
@@ -306,8 +302,8 @@ export function PaletteInput(
                                                     <Icon
                                                         icon={
                                                             locale.direction === "rtl"
-                                                                ? caretLeft
-                                                                : caretRight
+                                                                ? "chevron-left"
+                                                                : "chevron-right"
                                                         }
                                                     />
                                                 </Button>
@@ -318,7 +314,7 @@ export function PaletteInput(
                                                         write(colors().toSpliced(index(), 1))
                                                     }
                                                 >
-                                                    <Icon icon={minusIcon} />
+                                                    <Icon icon="minus" />
                                                     {locale.render(
                                                         t.context("action")`Remove color`,
                                                     )}
@@ -338,7 +334,7 @@ export function PaletteInput(
                     aria-label={locale.render(t.context("action")`Add color`)}
                     onClick={() => write([...colors(), colors().at(-1) ?? FIRST_COLOR])}
                 >
-                    <Icon icon={plusIcon} />
+                    <Icon icon="plus" />
                 </Button>
             </div>
 

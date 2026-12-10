@@ -4,13 +4,7 @@ import type { Hue } from "@destack/style";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import type { IconDrawing } from "@destack/icon";
-import arrowSquareOut from "@destack/icon/core/square-arrow-out-up-right";
-import calendarBlank from "@destack/icon/core/calendar";
-import clock from "@destack/icon/core/clock";
-import copy from "@destack/icon/core/copy";
-import trash from "@destack/icon/core/trash";
-import user from "@destack/icon/core/user";
+import type { IconName } from "@destack/icon";
 import { Icon } from "@destack/ui/icon";
 import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
@@ -50,10 +44,10 @@ const SLIM_QUERY = "@container (max-width: 6rem)";
 
 /** The actions an event's preview offers, each by its icon. */
 const PREVIEW_ACTIONS = [
-    { action: openItem, icon: arrowSquareOut },
-    { action: duplicateItems, icon: copy },
-    { action: removeItems, icon: trash },
-];
+    { action: openItem, icon: "square-arrow-out-up-right" },
+    { action: duplicateItems, icon: "copy" },
+    { action: removeItems, icon: "trash" },
+] as const;
 
 /** The styles of an event. */
 const styles = style.create({
@@ -533,17 +527,15 @@ export function EventCalendarPreview(properties: {
 
             {/* When, in which calendar and for whom */}
             <div {...style.attrs(text.sm, styles.details)}>
-                <EventCalendarDetail icon={clock}>{times()}</EventCalendarDetail>
+                <EventCalendarDetail icon="clock">{times()}</EventCalendarDetail>
                 <Show when={source()}>
                     {(current) => (
-                        <EventCalendarDetail icon={calendarBlank}>
-                            {current().label}
-                        </EventCalendarDetail>
+                        <EventCalendarDetail icon="calendar">{current().label}</EventCalendarDetail>
                     )}
                 </Show>
                 <Show when={resource()}>
                     {(current) => (
-                        <EventCalendarDetail icon={user}>{current().label}</EventCalendarDetail>
+                        <EventCalendarDetail icon="user">{current().label}</EventCalendarDetail>
                     )}
                 </Show>
             </div>
@@ -554,7 +546,7 @@ export function EventCalendarPreview(properties: {
 /** Render a line of an event's preview behind its icon. */
 function EventCalendarDetail(properties: {
     /** The icon. */
-    readonly icon: IconDrawing;
+    readonly icon: IconName;
     /** The line. */
     readonly children: JSX.Element;
 }): JSX.Element {

@@ -1,8 +1,4 @@
 import { field } from "@destack/object";
-import rotateCwIcon from "@destack/icon/core/rotate-cw";
-import rotateCcwIcon from "@destack/icon/core/rotate-ccw";
-import flipHorizontalIcon from "@destack/icon/core/flip-horizontal";
-import flipVerticalIcon from "@destack/icon/core/flip-vertical";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -554,7 +550,7 @@ export function CropperRotate(
             {...mergeProperties({ onClick: () => control.rotate(properties.direction) }, rest)}
         >
             {contentOr(properties, () => (
-                <Icon icon={properties.direction === -1 ? rotateCcwIcon : rotateCwIcon} />
+                <Icon icon={properties.direction === -1 ? "rotate-ccw" : "rotate-cw"} />
             ))}
         </Button>
     );
@@ -588,7 +584,7 @@ export function CropperFlip(
             {...mergeProperties({ onClick: () => control.flip(properties.axis) }, rest)}
         >
             {contentOr(properties, () => (
-                <Icon icon={isVertical() ? flipVerticalIcon : flipHorizontalIcon} />
+                <Icon icon={isVertical() ? "flip-vertical" : "flip-horizontal"} />
             ))}
         </Button>
     );

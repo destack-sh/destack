@@ -2,8 +2,6 @@ import { Icon } from "../icon/index.ts";
 import { Choice } from "@destack/object";
 import { Toggle } from "../toggle/index.ts";
 import { Button } from "../button/index.ts";
-import chevronDownIcon from "@destack/icon/core/chevron-down";
-import lockIcon from "@destack/icon/core/lock";
 import { t } from "@destack/locale";
 import {
     type Bindable,
@@ -122,7 +120,7 @@ export function SizeInput(properties: InputProperties<Size>): JSX.Element {
                     pressed={isLocked()}
                     onPressedChange={setLocked}
                 >
-                    <Icon icon={lockIcon} />
+                    <Icon icon="lock" />
                 </Toggle>
             </ValueSetActions>
             {/* Width and height */}
@@ -338,7 +336,7 @@ function SizingMenu(properties: {
                         )}
                         disabled={properties.disabled}
                     >
-                        <Icon icon={chevronDownIcon} />
+                        <Icon icon="chevron-down" />
                     </Button>
                 )}
             />

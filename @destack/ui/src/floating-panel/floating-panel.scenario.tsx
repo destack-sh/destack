@@ -1,5 +1,4 @@
 import { t } from "@destack/locale";
-import xIcon from "@destack/icon/core/x";
 import { defineScenario } from "@destack/scenario";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -30,7 +29,7 @@ export const floatingPanelNotes = defineScenario({
                         aria-label="Close notes"
                         render={(part) => (
                             <Button isIconOnly {...part} variant="ghost" size="sm">
-                                <Icon icon={xIcon} />
+                                <Icon icon="x" />
                             </Button>
                         )}
                     />

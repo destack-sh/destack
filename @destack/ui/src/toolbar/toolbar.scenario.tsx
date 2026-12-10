@@ -1,8 +1,4 @@
 import { t } from "@destack/locale";
-import boldIcon from "@destack/icon/core/bold";
-import italicIcon from "@destack/icon/core/italic";
-import rotateCcwIcon from "@destack/icon/core/rotate-ccw";
-import rotateCwIcon from "@destack/icon/core/rotate-cw";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "../icon/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
@@ -19,19 +15,19 @@ export const toolbarText = defineScenario({
         <Toolbar aria-label="Text" {...properties}>
             <ToolbarGroup aria-label="History">
                 <ToolbarButton aria-label="Undo">
-                    <Icon icon={rotateCcwIcon} />
+                    <Icon icon="rotate-ccw" />
                 </ToolbarButton>
                 <ToolbarButton aria-label="Redo" disabled>
-                    <Icon icon={rotateCwIcon} />
+                    <Icon icon="rotate-cw" />
                 </ToolbarButton>
             </ToolbarGroup>
             <ToolbarSeparator />
             <ToggleGroup multiple defaultValue={["bold"]} aria-label="Style">
                 <ToggleGroupItem value="bold" aria-label="Bold">
-                    <Icon icon={boldIcon} />
+                    <Icon icon="bold" />
                 </ToggleGroupItem>
                 <ToggleGroupItem value="italic" aria-label="Italic">
-                    <Icon icon={italicIcon} />
+                    <Icon icon="italic" />
                 </ToggleGroupItem>
             </ToggleGroup>
             <ToolbarSeparator />

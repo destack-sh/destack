@@ -1,5 +1,4 @@
 import { nth } from "@destack/schema";
-import chevronRightIcon from "@destack/icon/core/chevron-right";
 import { type TextBlock, TextValue } from "@destack/object";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -95,7 +94,7 @@ function Toggle(properties: {
                     {...style.attrs(styles.toggleButton)}
                 >
                     <span {...style.attrs(indicator.base, isShown() && indicator.open)}>
-                        <Icon icon={chevronRightIcon} />
+                        <Icon icon="chevron-right" />
                     </span>
                 </button>
                 <TextLine

@@ -1,6 +1,6 @@
 import type { Search } from "@destack/db";
 import type { Hue } from "@destack/style";
-import type { IconDrawing } from "@destack/icon";
+import type { IconName } from "@destack/icon";
 import {
     type Accessor,
     createMemo,
@@ -34,7 +34,7 @@ const FRECENCY_WEIGHT = 0.5;
 type Uses = readonly PaletteUse[];
 
 /** An icon, or a function that draws any other. */
-export type PaletteIcon = IconDrawing | (() => JSX.Element);
+export type PaletteIcon = IconName | (() => JSX.Element);
 
 /** Something an entry does: the first opens it, the rest in a panel. */
 export interface PaletteAction {

@@ -1,4 +1,3 @@
-import dotsThree from "@destack/icon/core/ellipsis";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
@@ -228,7 +227,7 @@ export function OverflowMenuTrigger(properties: ButtonProperties): JSX.Element {
                     xstyle={[styles.trigger, properties.xstyle]}
                 >
                     {contentOr(properties, () => (
-                        <Icon icon={dotsThree} />
+                        <Icon icon="ellipsis" />
                     ))}
                 </Button>
             )}

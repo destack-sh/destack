@@ -1,4 +1,3 @@
-import searchIcon from "@destack/icon/core/search";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -155,7 +154,7 @@ export function FilterInput(properties: FilterInputProperties): JSX.Element {
                     ]}
                 >
                     {/* Icon */}
-                    <Icon icon={searchIcon} />
+                    <Icon icon="search" />
 
                     {/* Words over the field */}
                     <div {...style.attrs(styles.box)}>

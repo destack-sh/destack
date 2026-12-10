@@ -1,5 +1,4 @@
 import { t } from "@destack/locale";
-import cornerLeftUpIcon from "@destack/icon/core/corner-left-up";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, Show } from "@destack/view";
 import { Bubble, BubbleContent } from "../bubble/index.ts";
@@ -75,7 +74,7 @@ export const quoteComposer = defineScenario({
                         <Show when={isQuoted()}>
                             <Quote>
                                 <QuoteIcon>
-                                    <Icon icon={cornerLeftUpIcon} />
+                                    <Icon icon="corner-left-up" />
                                 </QuoteIcon>
                                 <QuoteContent>By noon, please.</QuoteContent>
                                 <QuoteDismiss onClick={() => setQuoted(false)} />

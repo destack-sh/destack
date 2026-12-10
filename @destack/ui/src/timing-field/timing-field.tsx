@@ -1,6 +1,3 @@
-import audioWaveformIcon from "@destack/icon/core/audio-waveform";
-import timerIcon from "@destack/icon/core/timer";
-import chartNoAxesColumnIncreasingIcon from "@destack/icon/core/chart-no-axes-column-increasing";
 import { type Message, t } from "@destack/locale";
 import { Choice, field } from "@destack/object";
 import { schema } from "@destack/schema";
@@ -235,7 +232,7 @@ function TimingFieldBody(
                             }
                         >
                             <NumberFieldPrefix>
-                                <Icon icon={chartNoAxesColumnIncreasingIcon} />
+                                <Icon icon="chart-no-axes-column-increasing" />
                             </NumberFieldPrefix>
                             <NumberFieldInput />
                         </NumberInput>
@@ -262,7 +259,7 @@ function TimingFieldBody(
                     <FieldGroup columns={2}>
                         <TimeInput
                             aria-label={locale.render(t.context("label")`Duration`)}
-                            icon={timerIcon}
+                            icon="timer"
                             disabled={properties.disabled}
                             value={current().duration}
                             onValueChange={(duration) => {
@@ -284,7 +281,7 @@ function TimingFieldBody(
                             }
                         >
                             <NumberFieldPrefix>
-                                <Icon icon={audioWaveformIcon} />
+                                <Icon icon="audio-waveform" />
                             </NumberFieldPrefix>
                             <NumberFieldInput />
                         </NumberInput>

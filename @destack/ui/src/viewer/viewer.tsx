@@ -1,9 +1,3 @@
-import arrowLeft from "@destack/icon/core/chevron-left";
-import arrowRight from "@destack/icon/core/chevron-right";
-import downloadIcon from "@destack/icon/core/download";
-import zoomInIcon from "@destack/icon/core/zoom-in";
-import zoomOutIcon from "@destack/icon/core/zoom-out";
-import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -485,7 +479,7 @@ export function ViewerClose(properties: ButtonProperties): JSX.Element {
             xstyle={[styles.action, properties.xstyle]}
         >
             {contentOr(properties, () => (
-                <Icon icon={xIcon} />
+                <Icon icon="x" />
             ))}
         </Button>
     );
@@ -505,7 +499,7 @@ export function ViewerZoomToggle(properties: ViewerButtonProperties): JSX.Elemen
                 variant="ghost"
                 isIconOnly
                 size="lg"
-                icon={viewer.scale.isCloser() ? zoomOutIcon : zoomInIcon}
+                icon={viewer.scale.isCloser() ? "zoom-out" : "zoom-in"}
                 {...omit(properties, "xstyle")}
                 action={toggleZoom}
                 xstyle={[styles.action, properties.xstyle]}
@@ -552,7 +546,7 @@ export function ViewerDownload(properties: ViewerDownloadProperties): JSX.Elemen
             variant="ghost"
             isIconOnly
             size="lg"
-            icon={downloadIcon}
+            icon="download"
             {...rest}
             xstyle={[styles.action, properties.xstyle]}
             href={properties.href}
@@ -583,7 +577,8 @@ function ViewerStep(
     const viewer = useViewer();
     const locale = useLocale();
     const isNext = (): boolean => properties.step === 1;
-    const icon = () => (isNext() === (locale.direction === "ltr") ? arrowRight : arrowLeft);
+    const icon = () =>
+        isNext() === (locale.direction === "ltr") ? "chevron-right" : "chevron-left";
 
     return (
         <Show when={viewer.has(properties.step)}>

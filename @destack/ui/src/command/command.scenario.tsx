@@ -2,13 +2,7 @@ import * as style from "@destack/style";
 import { Keyboard, t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { color, space, stroke, weight } from "@destack/theme/tokens.stylex";
-import type { IconDrawing } from "@destack/icon";
-import calendarBlank from "@destack/icon/core/calendar";
-import checkSquare from "@destack/icon/core/square-check";
-import gear from "@destack/icon/core/settings";
-import kanban from "@destack/icon/core/kanban";
-import note from "@destack/icon/core/sticky-note";
-import plus from "@destack/icon/core/plus";
+import type { IconName } from "@destack/icon";
 import { Icon } from "../icon/index.ts";
 import { createSignal, For, type JSX, Show } from "@destack/view";
 import {
@@ -328,7 +322,7 @@ interface SearchRow {
     /** The value the palette highlights it by. */
     readonly value: string;
     /** The icon. */
-    readonly icon: IconDrawing;
+    readonly icon: IconName;
     /** The title. */
     readonly title: string;
     /** The line after the title. */
@@ -346,14 +340,14 @@ const SEARCH: readonly { readonly heading: string; readonly rows: readonly Searc
         rows: [
             {
                 value: "lisbon",
-                icon: note,
+                icon: "sticky-note",
                 title: "Trip to Lisbon",
                 description: "Note",
                 space: "Home",
             },
             {
                 value: "launch",
-                icon: kanban,
+                icon: "kanban",
                 title: "Launch",
                 description: "Project",
                 space: "Harbour Studio",
@@ -365,7 +359,7 @@ const SEARCH: readonly { readonly heading: string; readonly rows: readonly Searc
         rows: [
             {
                 value: "new-task",
-                icon: plus,
+                icon: "plus",
                 title: "New task",
                 description: "Tasks",
                 space: "Harbour Studio",
@@ -373,7 +367,7 @@ const SEARCH: readonly { readonly heading: string; readonly rows: readonly Searc
             },
             {
                 value: "new-event",
-                icon: calendarBlank,
+                icon: "calendar",
                 title: "New event",
                 description: "Calendar",
                 space: "Home",
@@ -386,14 +380,14 @@ const SEARCH: readonly { readonly heading: string; readonly rows: readonly Searc
         rows: [
             {
                 value: "my-tasks",
-                icon: checkSquare,
+                icon: "square-check",
                 title: "My tasks",
                 description: "Tasks",
                 space: "Harbour Studio",
             },
             {
                 value: "settings",
-                icon: gear,
+                icon: "settings",
                 title: "Settings",
                 description: "Space",
                 space: "Home",

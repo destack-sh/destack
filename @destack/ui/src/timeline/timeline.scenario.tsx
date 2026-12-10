@@ -1,5 +1,3 @@
-import circleAlertIcon from "@destack/icon/core/circle-alert";
-import circleAlertFilledIcon from "@destack/icon/fill/circle-alert";
 import * as style from "@destack/style";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
@@ -136,8 +134,8 @@ export const timelineTrace = defineScenario({
                                                 <Icon
                                                     icon={
                                                         shown().error === undefined
-                                                            ? circleAlertIcon
-                                                            : circleAlertFilledIcon
+                                                            ? "circle-alert"
+                                                            : "fill/circle-alert"
                                                     }
                                                     label={shown().error ?? "A step below failed"}
                                                 />

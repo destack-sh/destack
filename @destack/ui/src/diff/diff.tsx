@@ -1,13 +1,5 @@
 import { field } from "@destack/object";
 import { CodeBlockContent } from "../code-block/index.ts";
-import arrowDown from "@destack/icon/core/arrow-down-to-line";
-import arrowUp from "@destack/icon/core/arrow-up-to-line";
-import arrowsOut from "@destack/icon/core/unfold-vertical";
-import caretDown from "@destack/icon/core/chevron-down";
-import caretRight from "@destack/icon/core/chevron-right";
-import check from "@destack/icon/core/check";
-import plus from "@destack/icon/core/plus";
-import xIcon from "@destack/icon/core/x";
 import type { Change } from "@destack/code";
 import { argument, plural, t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -633,7 +625,7 @@ function DiffHeader(properties: {
                 )}
                 onClick={() => control.setCollapsed((is) => !is)}
             >
-                <Icon icon={control.isCollapsed() ? caretRight : caretDown} />
+                <Icon icon={control.isCollapsed() ? "chevron-right" : "chevron-down"} />
             </Button>
             <span title={properties.path} {...style.attrs(text.xs, styles.path)}>
                 <bdi>
@@ -1073,7 +1065,7 @@ function DiffTools(): JSX.Element {
                             left: startOf(place()),
                         })}
                     >
-                        <Icon icon={plus} size="0.8em" />
+                        <Icon icon="plus" size="0.8em" />
                     </button>
                 )}
             </Show>
@@ -1096,7 +1088,7 @@ function DiffTools(): JSX.Element {
                                 variant="ghost"
                                 isIconOnly
                                 size="sm"
-                                icon={xIcon}
+                                icon="x"
                             />
                         </Show>
                         <Show when={diff.onAccept}>
@@ -1106,7 +1098,7 @@ function DiffTools(): JSX.Element {
                                 variant="ghost"
                                 isIconOnly
                                 size="sm"
-                                icon={check}
+                                icon="check"
                             />
                         </Show>
                     </div>
@@ -1179,7 +1171,7 @@ function DiffFoldRow(properties: {
                                 aria-label={locale.render(t`Show 20 lines below the change above`)}
                                 onClick={() => control.reveal(fold, "above")}
                             >
-                                <Icon icon={arrowDown} />
+                                <Icon icon="arrow-down-to-line" />
                             </Button>
                         </Show>
                         <Show when={isLong && fold.position !== "last"}>
@@ -1190,7 +1182,7 @@ function DiffFoldRow(properties: {
                                 aria-label={locale.render(t`Show 20 lines above the next change`)}
                                 onClick={() => control.reveal(fold, "below")}
                             >
-                                <Icon icon={arrowUp} />
+                                <Icon icon="arrow-up-to-line" />
                             </Button>
                         </Show>
                         <Button
@@ -1200,7 +1192,7 @@ function DiffFoldRow(properties: {
                             aria-label={locale.render(t`Show every line`)}
                             onClick={() => control.reveal(fold, "all")}
                         >
-                            <Icon icon={arrowsOut} />
+                            <Icon icon="unfold-vertical" />
                         </Button>
                     </Show>
                     <span {...style.attrs(styles.count)}>

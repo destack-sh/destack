@@ -1,7 +1,5 @@
 import { Button } from "../button/index.ts";
 import { Choice } from "@destack/object";
-import foldHorizontalIcon from "@destack/icon/core/fold-horizontal";
-import slidersHorizontalIcon from "@destack/icon/core/sliders-horizontal";
 import { t } from "@destack/locale";
 import { BoxSides, Dimension, Layout, LAYOUT_DIRECTIONS, LayoutDirection } from "@destack/style";
 import { present } from "@destack/schema";
@@ -78,7 +76,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
                                         )}
                                         disabled={properties.disabled}
                                     >
-                                        <Icon icon={slidersHorizontalIcon} />
+                                        <Icon icon="sliders-horizontal" />
                                     </Button>
                                 )}
                             />
@@ -128,7 +126,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
                                 onValueChange={(gap) => change({ gap })}
                             >
                                 <NumberFieldPrefix>
-                                    <Icon icon={foldHorizontalIcon} />
+                                    <Icon icon="fold-horizontal" />
                                 </NumberFieldPrefix>
                                 <NumberFieldInput />
                             </DimensionInput>

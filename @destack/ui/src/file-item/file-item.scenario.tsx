@@ -1,7 +1,4 @@
 import { t } from "@destack/locale";
-import downloadSimple from "@destack/icon/core/download";
-import play from "@destack/icon/core/play";
-import waveform from "@destack/icon/core/audio-lines";
 import type { Upload } from "@destack/object/client";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For } from "@destack/view";
@@ -99,7 +96,7 @@ export const fileItemRows = defineScenario({
                         </FileItemContent>
                         <FileItemActions>
                             <FileItemAction aria-label="Download">
-                                <Icon icon={downloadSimple} />
+                                <Icon icon="download" />
                             </FileItemAction>
                         </FileItemActions>
                     </FileItem>
@@ -188,7 +185,7 @@ export const fileItemParts = defineScenario({
             <FileItem {...properties} file={FILES[3]} onOpen={() => {}} onRemove={() => {}}>
                 <FileItemOpen aria-label="Play fado.mp3" />
                 <FileItemMedia>
-                    <Icon icon={waveform} />
+                    <Icon icon="audio-lines" />
                 </FileItemMedia>
                 <FileItemContent>
                     <FileItemTitle>Fado at Tasca do Chico</FileItemTitle>
@@ -196,7 +193,7 @@ export const fileItemParts = defineScenario({
                 </FileItemContent>
                 <FileItemActions>
                     <FileItemAction aria-label="Play">
-                        <Icon icon={play} />
+                        <Icon icon="play" />
                     </FileItemAction>
                     <FileItemRemove />
                 </FileItemActions>

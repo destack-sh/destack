@@ -1,4 +1,3 @@
-import plusIcon from "@destack/icon/core/plus";
 import { type ObjectRow, type ObjectType, Property, TextList } from "@destack/object";
 import { present, SchemaReference } from "@destack/schema";
 import * as style from "@destack/style";
@@ -274,7 +273,7 @@ export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.
         <ActionButton
             ref={adding}
             action={addProperty}
-            icon={plusIcon}
+            icon="plus"
             variant="ghost"
             size="sm"
             xstyle={styles.add}

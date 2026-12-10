@@ -1,11 +1,3 @@
-import textB from "@destack/icon/core/bold";
-import textItalic from "@destack/icon/core/italic";
-import textUnderline from "@destack/icon/core/underline";
-import listBullets from "@destack/icon/core/list";
-import listNumbers from "@destack/icon/core/list-ordered";
-import link from "@destack/icon/core/link";
-import image from "@destack/icon/core/image";
-import code from "@destack/icon/core/code";
 import { t } from "@destack/locale";
 import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { For, type JSX } from "@destack/view";
@@ -126,18 +118,18 @@ export const overflowBreadcrumb = defineScenario({
 /** What a toolbar's buttons do, the last groups hiding first. */
 const COMMANDS = [
     [
-        ["Bold", textB],
-        ["Italic", textItalic],
-        ["Underline", textUnderline],
+        ["Bold", "bold"],
+        ["Italic", "italic"],
+        ["Underline", "underline"],
     ],
     [
-        ["Bullets", listBullets],
-        ["Numbers", listNumbers],
+        ["Bullets", "list"],
+        ["Numbers", "list-ordered"],
     ],
     [
-        ["Link", link],
-        ["Image", image],
-        ["Code", code],
+        ["Link", "link"],
+        ["Image", "image"],
+        ["Code", "code"],
     ],
 ] as const;
 

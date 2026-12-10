@@ -1,6 +1,4 @@
 import { Icon } from "@destack/ui/icon";
-import caretLeft from "@destack/icon/core/chevron-left";
-import caretRight from "@destack/icon/core/chevron-right";
 import { t } from "@destack/locale";
 import { nth } from "@destack/schema";
 import * as style from "@destack/style";
@@ -237,7 +235,7 @@ export function EventCalendarPrevious(properties: Omit<ButtonProperties, "onClic
             {...properties}
             onClick={() => control.step(-1)}
         >
-            <Icon icon={locale.direction === "rtl" ? caretRight : caretLeft} />
+            <Icon icon={locale.direction === "rtl" ? "chevron-right" : "chevron-left"} />
         </Button>
     );
 }
@@ -275,7 +273,7 @@ export function EventCalendarNext(properties: Omit<ButtonProperties, "onClick">)
             {...properties}
             onClick={() => control.step(1)}
         >
-            <Icon icon={locale.direction === "rtl" ? caretLeft : caretRight} />
+            <Icon icon={locale.direction === "rtl" ? "chevron-left" : "chevron-right"} />
         </Button>
     );
 }

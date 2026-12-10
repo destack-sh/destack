@@ -1,8 +1,5 @@
 import type { Hue } from "@destack/style";
-import type { IconDrawing } from "@destack/icon";
-import botIcon from "@destack/icon/core/bot";
-import sparkleIcon from "@destack/icon/core/sparkle";
-import wrenchIcon from "@destack/icon/core/wrench";
+import type { IconName } from "@destack/icon";
 import type { TimelineItem } from "../timeline/index.ts";
 
 /** What a step of the examples' run is. */
@@ -46,11 +43,11 @@ const START = Date.UTC(2026, 10, 19, 9, 0, 0);
 
 /** The icon and color of each kind of step. */
 export const KINDS: Readonly<
-    Record<StepKind, { readonly icon: IconDrawing; readonly label: string; readonly color: Hue }>
+    Record<StepKind, { readonly icon: IconName; readonly label: string; readonly color: Hue }>
 > = {
-    agent: { icon: botIcon, label: "Agent", color: "gray" },
-    model: { icon: sparkleIcon, label: "Model", color: "purple" },
-    tool: { icon: wrenchIcon, label: "Tool", color: "cyan" },
+    agent: { icon: "bot", label: "Agent", color: "gray" },
+    model: { icon: "sparkle", label: "Model", color: "purple" },
+    tool: { icon: "wrench", label: "Tool", color: "cyan" },
 };
 
 /** An agent's run: what it asked, the tools it used, and an agent it asked in turn. */

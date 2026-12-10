@@ -1,8 +1,5 @@
-import ellipsisIcon from "@destack/icon/core/ellipsis";
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
-import caretLeft from "@destack/icon/core/chevron-left";
-import caretRight from "@destack/icon/core/chevron-right";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -146,7 +143,7 @@ export function BreadcrumbSeparator(
         ref: [rest.ref, (created: HTMLElement) => (element = created)],
         get children() {
             return contentOr(properties, () => (
-                <Icon icon={locale.direction === "rtl" ? caretLeft : caretRight} />
+                <Icon icon={locale.direction === "rtl" ? "chevron-left" : "chevron-right"} />
             ));
         },
     });
@@ -162,7 +159,7 @@ export function BreadcrumbEllipsis(
         get children() {
             return (
                 <>
-                    <Icon icon={ellipsisIcon} />
+                    <Icon icon="ellipsis" />
                     <span {...style.attrs(visuallyHiddenStyle())}>
                         {locale.render(t.context("title")`More`)}
                     </span>

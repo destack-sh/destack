@@ -1,17 +1,6 @@
+import type { IconName } from "@destack/icon";
 import { field } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
-import arrowClockwise from "@destack/icon/core/rotate-cw";
-import fileIcon from "@destack/icon/core/file";
-import fileArchive from "@destack/icon/core/file-archive";
-import fileAudio from "@destack/icon/core/file-audio";
-import fileCode from "@destack/icon/core/file-code";
-import fileImage from "@destack/icon/core/file-image";
-import filePdf from "@destack/icon/core/file-text";
-import fileText from "@destack/icon/core/file-text";
-import fileVideo from "@destack/icon/core/file-video";
-import fileXls from "@destack/icon/core/file-spreadsheet";
-import warning from "@destack/icon/core/triangle-alert";
-import xIcon from "@destack/icon/core/x";
 import { type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -58,16 +47,16 @@ import {
 
 /** The icon of each kind of file. */
 const ICONS = {
-    archive: fileArchive,
-    audio: fileAudio,
-    code: fileCode,
-    image: fileImage,
-    other: fileIcon,
-    pdf: filePdf,
-    sheet: fileXls,
-    text: fileText,
-    video: fileVideo,
-} satisfies Record<FileKind, typeof fileIcon>;
+    archive: "file-archive",
+    audio: "file-audio",
+    code: "file-code",
+    image: "file-image",
+    other: "file",
+    pdf: "file-text",
+    sheet: "file-spreadsheet",
+    text: "file-text",
+    video: "file-video",
+} satisfies Record<FileKind, IconName>;
 
 /** The longest extension that names a file's format, as `.webmanifest` would not. */
 const EXTENSION_LENGTH = 5;
@@ -518,7 +507,7 @@ export function FileItemIcon(
         <Show when={!item.isWaiting}>
             <Icon
                 {...properties}
-                icon={properties.icon ?? (item.isFailed ? warning : ICONS[item.kind])}
+                icon={properties.icon ?? (item.isFailed ? "triangle-alert" : ICONS[item.kind])}
             />
         </Show>
     );
@@ -651,7 +640,7 @@ export function FileItemRetry(properties: ButtonProperties): JSX.Element {
                 {...mergeProperties({ onClick: () => item.retry() }, omit(properties, "children"))}
             >
                 {contentOr(properties, () => (
-                    <Icon icon={arrowClockwise} />
+                    <Icon icon="rotate-cw" />
                 ))}
             </FileItemAction>
         </Show>
@@ -690,7 +679,7 @@ export function FileItemRemove(properties: ButtonProperties): JSX.Element {
                 {...mergeProperties({ onClick: remove }, omit(properties, "children"))}
             >
                 {contentOr(properties, () => (
-                    <Icon icon={xIcon} />
+                    <Icon icon="x" />
                 ))}
             </FileItemAction>
         </Show>

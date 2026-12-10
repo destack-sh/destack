@@ -1,5 +1,4 @@
 import { t } from "@destack/locale";
-import warningCircle from "@destack/icon/core/circle-alert";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { createSignal, Show } from "@destack/view";
@@ -13,7 +12,7 @@ export const alertFailedSync = defineScenario({
     description: t`A failed sync with what to do about it.`,
     render: (properties) => (
         <Alert {...properties}>
-            <Icon icon={warningCircle} />
+            <Icon icon="circle-alert" />
             <AlertTitle>Sync paused</AlertTitle>
             <AlertDescription>
                 Your notebooks are over the storage limit. Free up space or upgrade to keep syncing.
@@ -36,7 +35,7 @@ export const alertSyncNotice = defineScenario({
     description: t`The same notice at its default look.`,
     render: (properties) => (
         <Alert {...properties}>
-            <Icon icon={warningCircle} />
+            <Icon icon="circle-alert" />
             <AlertTitle>Sync paused</AlertTitle>
             <AlertDescription>
                 Your notebooks are over the storage limit. Free up space or upgrade to keep syncing.
@@ -63,7 +62,7 @@ export const alertRetry = defineScenario({
         return (
             <Show when={isShown()}>
                 <Alert {...properties}>
-                    <Icon icon={warningCircle} />
+                    <Icon icon="circle-alert" />
                     <AlertTitle>Couldn't save the note</AlertTitle>
                     <AlertDescription>
                         The server refused the change. Your text is safe.

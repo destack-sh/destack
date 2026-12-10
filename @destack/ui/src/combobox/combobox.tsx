@@ -1,8 +1,5 @@
-import checkIcon from "@destack/icon/core/check";
-import xIcon from "@destack/icon/core/x";
 import { contentOr, renderElement, type Render } from "../render/index.ts";
 import { Icon } from "@destack/ui/icon";
-import caretDown from "@destack/icon/core/chevron-down";
 import { type Direction, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
@@ -436,7 +433,7 @@ function ComboboxTrigger(properties: { readonly disabled: boolean }): JSX.Elemen
             }}
             {...style.attrs(state.touch, styles.trigger)}
         >
-            <Icon icon={caretDown} />
+            <Icon icon="chevron-down" />
         </button>
     );
 }
@@ -535,7 +532,7 @@ export function ComboboxItemIndicator(properties: ComboboxItemIndicatorPropertie
                     return isChosen() ? "" : undefined;
                 },
                 get children() {
-                    return contentOr(properties, () => <Icon icon={checkIcon} />);
+                    return contentOr(properties, () => <Icon icon="check" />);
                 },
             })}
         </Show>
@@ -678,7 +675,7 @@ export function ComboboxChipRemove(
         },
         onClick: () => control.selection.toggle(value),
         get children() {
-            return contentOr(properties, () => <Icon icon={xIcon} size="0.75em" />);
+            return contentOr(properties, () => <Icon icon="x" size="0.75em" />);
         },
     });
 }

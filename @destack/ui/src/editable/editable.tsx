@@ -1,8 +1,5 @@
 import { Input } from "../input/index.ts";
 import { field } from "@destack/object";
-import checkIcon from "@destack/icon/core/check";
-import pencilIcon from "@destack/icon/core/pencil";
-import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
@@ -554,7 +551,7 @@ export function EditableTrigger(properties: ButtonProperties): JSX.Element {
                 {...mergeProperties({ onClick: () => control.begin() }, properties)}
             >
                 {contentOr(properties, () => (
-                    <Icon icon={pencilIcon} />
+                    <Icon icon="pencil" />
                 ))}
             </Button>
         </Show>
@@ -584,7 +581,7 @@ export function EditableSubmit(properties: ButtonProperties): JSX.Element {
                 )}
             >
                 {contentOr(properties, () => (
-                    <Icon icon={checkIcon} />
+                    <Icon icon="check" />
                 ))}
             </Button>
         </Show>
@@ -615,7 +612,7 @@ export function EditableCancel(properties: ButtonProperties): JSX.Element {
                 )}
             >
                 {contentOr(properties, () => (
-                    <Icon icon={xIcon} />
+                    <Icon icon="x" />
                 ))}
             </Button>
         </Show>

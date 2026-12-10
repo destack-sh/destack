@@ -1,5 +1,3 @@
-import hexagonIcon from "@destack/icon/core/hexagon";
-import unlinkIcon from "@destack/icon/core/unlink";
 import { t } from "@destack/locale";
 import { present } from "@destack/schema";
 import { type Bindable, Reference, type TokenType } from "@destack/style";
@@ -189,7 +187,7 @@ export function TokenBinding<Value>(properties: TokenBindingProperties<Value>): 
                             disabled={properties.disabled}
                             onClick={() => detach(bound())}
                         >
-                            <Icon icon={unlinkIcon} />
+                            <Icon icon="unlink" />
                         </Button>
                     );
 
@@ -255,7 +253,7 @@ function TokenMenu(properties: {
                                 disabled={properties.disabled}
                                 xstyle={styles.bind}
                             >
-                                <Icon icon={hexagonIcon} />
+                                <Icon icon="hexagon" />
                             </Button>
                         }
                     >
@@ -416,7 +414,7 @@ function TokenSwatch(properties: {
     readonly value: Reference;
 }): JSX.Element {
     return (
-        <Show when={properties.type === "color"} fallback={<Icon icon={hexagonIcon} />}>
+        <Show when={properties.type === "color"} fallback={<Icon icon="hexagon" />}>
             <span
                 aria-hidden="true"
                 {...style.attrs(styles.swatch(Reference.css(properties.value)))}

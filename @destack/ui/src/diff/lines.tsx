@@ -4,7 +4,6 @@ import { media } from "@destack/style/media.stylex";
 import { radius, space, swatch } from "@destack/theme/tokens.stylex";
 import { createMemo, type JSX, Show, useLocale } from "@destack/view";
 import { Icon } from "@destack/ui/icon";
-import warning from "@destack/icon/core/ban";
 import { t } from "@destack/locale";
 import { CodeTokens } from "../code/index.ts";
 import type { DiffControl } from "./control.ts";
@@ -78,7 +77,7 @@ export function DiffCode(properties: {
                     title={locale.render(t`No line break at the end`)}
                     {...style.attrs(styles.open)}
                 >
-                    <Icon icon={warning} size="0.9em" />
+                    <Icon icon="ban" size="0.9em" />
                 </span>
             </Show>
         </>

@@ -1,5 +1,3 @@
-import minusIcon from "@destack/icon/core/minus";
-import plusIcon from "@destack/icon/core/plus";
 import { t } from "@destack/locale";
 import type { schema } from "@destack/schema";
 import * as style from "@destack/style";
@@ -70,7 +68,7 @@ export function TagsInput(
                             aria-label={locale.render(t.context("action")`Remove ${entry()[0]}`)}
                             onClick={() => write(entries().toSpliced(index, 1))}
                         >
-                            <Icon icon={minusIcon} />
+                            <Icon icon="minus" />
                         </Button>
                     </div>
                 )}
@@ -92,7 +90,7 @@ export function TagsInput(
                         setAdded("");
                     }}
                 >
-                    <Icon icon={plusIcon} />
+                    <Icon icon="plus" />
                     {locale.render(t.context("action")`Add`)}
                 </Button>
             </div>

@@ -1,6 +1,3 @@
-import check from "@destack/icon/core/check";
-import copyIcon from "@destack/icon/core/copy";
-import warning from "@destack/icon/core/triangle-alert";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { swatch } from "@destack/theme/tokens.stylex";
@@ -75,9 +72,9 @@ export function CopyButton(properties: CopyButtonProperties): JSX.Element {
             isIconOnly={isAlone}
             onClick={copy}
         >
-            <Show when={outcome() !== "none"} fallback={<Icon icon={copyIcon} />}>
+            <Show when={outcome() !== "none"} fallback={<Icon icon="copy" />}>
                 <Icon
-                    icon={outcome() === "copied" ? check : warning}
+                    icon={outcome() === "copied" ? "check" : "triangle-alert"}
                     xstyle={outcome() === "copied" ? styles.copied : styles.refused}
                 />
             </Show>

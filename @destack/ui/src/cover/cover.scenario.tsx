@@ -1,10 +1,4 @@
 import { t } from "@destack/locale";
-import arrowClockwise from "@destack/icon/core/rotate-cw";
-import compass from "@destack/icon/core/compass";
-import house from "@destack/icon/core/house";
-import lockSimple from "@destack/icon/core/lock";
-import warningCircle from "@destack/icon/core/circle-alert";
-import wifiSlash from "@destack/icon/core/wifi-off";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -89,7 +83,7 @@ export const coverNotFound = defineScenario({
                 <Empty>
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
-                            <Icon icon={compass} />
+                            <Icon icon="compass" />
                         </EmptyMedia>
                         <EmptyTitle>Page not found</EmptyTitle>
                         <EmptyDescription>
@@ -98,7 +92,7 @@ export const coverNotFound = defineScenario({
                     </EmptyHeader>
                     <EmptyContent>
                         <Button variant="outline">
-                            <Icon icon={house} />
+                            <Icon icon="house" />
                             Go home
                         </Button>
                     </EmptyContent>
@@ -127,7 +121,7 @@ export const coverForbidden = defineScenario({
                 <Empty>
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
-                            <Icon icon={lockSimple} />
+                            <Icon icon="lock" />
                         </EmptyMedia>
                         <EmptyTitle>You can't view this</EmptyTitle>
                         <EmptyDescription>
@@ -165,7 +159,7 @@ export const coverError = defineScenario({
                 <Empty>
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
-                            <Icon icon={warningCircle} />
+                            <Icon icon="circle-alert" />
                         </EmptyMedia>
                         <EmptyTitle>Something went wrong</EmptyTitle>
                         <EmptyDescription>
@@ -185,7 +179,7 @@ export const coverError = defineScenario({
                     <EmptyContent>
                         <Cluster justify="center">
                             <Button>
-                                <Icon icon={arrowClockwise} />
+                                <Icon icon="rotate-cw" />
                                 Try again
                             </Button>
                             <Button variant="outline">Go home</Button>
@@ -216,7 +210,7 @@ export const coverOffline = defineScenario({
                 <Empty>
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
-                            <Icon icon={wifiSlash} />
+                            <Icon icon="wifi-off" />
                         </EmptyMedia>
                         <EmptyTitle>You're offline</EmptyTitle>
                         <EmptyDescription>
@@ -225,7 +219,7 @@ export const coverOffline = defineScenario({
                     </EmptyHeader>
                     <EmptyContent>
                         <Button variant="outline">
-                            <Icon icon={arrowClockwise} />
+                            <Icon icon="rotate-cw" />
                             Try now
                         </Button>
                     </EmptyContent>

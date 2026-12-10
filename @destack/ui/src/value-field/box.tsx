@@ -1,21 +1,9 @@
 import { Toggle } from "../toggle/index.ts";
-import arrowDownLeftIcon from "@destack/icon/core/arrow-down-left";
-import arrowDownRightIcon from "@destack/icon/core/arrow-down-right";
-import arrowDownToLineIcon from "@destack/icon/core/arrow-down-to-line";
-import arrowLeftToLineIcon from "@destack/icon/core/arrow-left-to-line";
-import arrowRightToLineIcon from "@destack/icon/core/arrow-right-to-line";
-import arrowUpToLineIcon from "@destack/icon/core/arrow-up-to-line";
-import arrowUpLeftIcon from "@destack/icon/core/arrow-up-left";
-import arrowUpRightIcon from "@destack/icon/core/arrow-up-right";
-import squareDashedIcon from "@destack/icon/core/square-dashed";
-import maximizeIcon from "@destack/icon/core/maximize";
-import scanIcon from "@destack/icon/core/scan";
-import squareIcon from "@destack/icon/core/square";
 import { type Message, t } from "@destack/locale";
 import { present } from "@destack/schema";
 import { type Bindable, BoxSides, Corners, Dimension } from "@destack/style";
 import { createSignal, For, type JSX, Show, untrack, useLocale } from "@destack/view";
-import type { IconDrawing } from "@destack/icon";
+import type { IconName } from "@destack/icon";
 import { FieldGroup } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
 import { ValueSet, ValueSetActions } from "./group.tsx";
@@ -42,13 +30,13 @@ export function CornersInput(properties: InputProperties<Corners>): JSX.Element 
             labels={labels}
             each={t.context("action")`Each corner`}
             every={t.context("label")`All corners`}
-            everyIcon={maximizeIcon}
-            eachIcon={scanIcon}
+            everyIcon={"maximize"}
+            eachIcon={"scan"}
             icons={{
-                topLeft: arrowUpLeftIcon,
-                topRight: arrowUpRightIcon,
-                bottomRight: arrowDownRightIcon,
-                bottomLeft: arrowDownLeftIcon,
+                topLeft: "arrow-up-left",
+                topRight: "arrow-up-right",
+                bottomRight: "arrow-down-right",
+                bottomLeft: "arrow-down-left",
             }}
             value={corners()}
             disabled={properties.disabled === true}
@@ -77,13 +65,13 @@ export function BoxSidesInput(properties: InputProperties<BoxSides>): JSX.Elemen
             labels={labels}
             each={t.context("action")`Each side`}
             every={t.context("label")`All sides`}
-            everyIcon={squareIcon}
-            eachIcon={squareDashedIcon}
+            everyIcon={"square"}
+            eachIcon={"square-dashed"}
             icons={{
-                top: arrowUpToLineIcon,
-                right: arrowRightToLineIcon,
-                bottom: arrowDownToLineIcon,
-                left: arrowLeftToLineIcon,
+                top: "arrow-up-to-line",
+                right: "arrow-right-to-line",
+                bottom: "arrow-down-to-line",
+                left: "arrow-left-to-line",
             }}
             value={sides()}
             disabled={properties.disabled === true}
@@ -108,11 +96,11 @@ function SidesInput<Key extends string>(properties: {
     /** What the one length of all four is called. */
     readonly every: Message;
     /** The icon of the one length of all four. */
-    readonly everyIcon: IconDrawing;
+    readonly everyIcon: IconName;
     /** The icon of the toggle to set each one apart. */
-    readonly eachIcon: IconDrawing;
+    readonly eachIcon: IconName;
     /** The icon of each of the four. */
-    readonly icons: Readonly<Record<Key, IconDrawing>>;
+    readonly icons: Readonly<Record<Key, IconName>>;
     /** The four lengths. */
     readonly value: Readonly<Record<Key, Bindable<Dimension>>>;
     /** Whether it takes no input. */

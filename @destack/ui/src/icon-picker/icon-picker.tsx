@@ -1,18 +1,8 @@
 import { field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { Search } from "@destack/db";
-import type { CoreIconName, IconDrawing } from "@destack/icon";
+import type { CoreIconName, IconName } from "@destack/icon";
 import type { IconEntry } from "@destack/icon/icons";
-import planeIcon from "@destack/icon/core/plane";
-import moveIcon from "@destack/icon/core/move";
-import messageCircleIcon from "@destack/icon/core/message-circle";
-import codeIcon from "@destack/icon/core/code";
-import badgeIcon from "@destack/icon/core/badge";
-import boxIcon from "@destack/icon/core/box";
-import gamepadIcon from "@destack/icon/core/gamepad";
-import heartPulseIcon from "@destack/icon/core/heart-pulse";
-import leafIcon from "@destack/icon/core/leaf";
-import personStandingIcon from "@destack/icon/core/person-standing";
 import { Icon } from "@destack/ui/icon";
 import { type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -64,43 +54,43 @@ const CATEGORIES = [
     {
         key: "people",
         label: t.context("title")`People`,
-        icon: personStandingIcon,
+        icon: "person-standing",
         of: ["people", "emoji", "social"],
     },
     {
         key: "nature",
         label: t`Nature and weather`,
-        icon: leafIcon,
+        icon: "leaf",
         of: ["animals", "nature", "weather", "sustainability"],
     },
     {
         key: "objects",
         label: t`Objects and work`,
-        icon: boxIcon,
+        icon: "box",
         of: ["home", "food-beverage", "shopping", "finance", "tools", "buildings"],
     },
     {
         key: "health",
         label: t`Health, science and sports`,
-        icon: heartPulseIcon,
+        icon: "heart-pulse",
         of: ["medical", "science", "sports"],
     },
     {
         key: "travel",
         label: t`Maps and travel`,
-        icon: planeIcon,
+        icon: "plane",
         of: ["travel", "transportation", "navigation"],
     },
     {
         key: "activities",
         label: t`Games and media`,
-        icon: gamepadIcon,
+        icon: "gamepad",
         of: ["gaming", "multimedia", "photography"],
     },
     {
         key: "communication",
         label: t`Communication and design`,
-        icon: messageCircleIcon,
+        icon: "message-circle",
         of: [
             "communication",
             "mail",
@@ -116,19 +106,19 @@ const CATEGORIES = [
     {
         key: "technology",
         label: t`Technology and development`,
-        icon: codeIcon,
+        icon: "code",
         of: ["development", "devices", "connectivity", "security", "time", "math"],
     },
     {
         key: "symbols",
         label: t`Arrows and interface`,
-        icon: moveIcon,
+        icon: "move",
         of: ["interface", "arrows", "cursors"],
     },
     {
         key: "brands",
         label: t.context("title")`Brands`,
-        icon: badgeIcon,
+        icon: "badge",
         of: ["brands"],
     },
 ] as const;
@@ -396,7 +386,7 @@ function ActiveIcon(properties: {
 }
 
 /** Find the icon of a category by its key. */
-function iconOf(key: string): IconDrawing {
+function iconOf(key: string): IconName {
     const category = CATEGORIES.find((each) => each.key === key);
     if (category === undefined) {
         throw new TypeError(`icon picker category '${key}' is unknown`);

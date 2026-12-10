@@ -1,4 +1,3 @@
-import splineIcon from "@destack/icon/core/spline";
 import { Choice } from "@destack/object";
 import { t } from "@destack/locale";
 import { present } from "@destack/schema";
@@ -77,7 +76,7 @@ export function StrokeInput(properties: InputProperties<Stroke>): JSX.Element {
                             onValueChange={(width) => change({ width })}
                         >
                             <NumberFieldPrefix>
-                                <Icon icon={splineIcon} />
+                                <Icon icon="spline" />
                             </NumberFieldPrefix>
                             <NumberFieldInput />
                         </DimensionInput>

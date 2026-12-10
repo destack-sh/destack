@@ -2,7 +2,6 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { Match, Show, Switch } from "@destack/view";
-import fileArchiveIcon from "@destack/icon/core/file-archive";
 import { FILM, sound } from "../example/media.ts";
 import { landscape } from "../example/picture.ts";
 import { FileItem } from "../file-item/index.ts";
@@ -155,7 +154,7 @@ export const viewerTrip = defineScenario({
                                 {(each) => (
                                     <Show
                                         when={each().type.startsWith("image/")}
-                                        fallback={<Icon icon={fileArchiveIcon} />}
+                                        fallback={<Icon icon="file-archive" />}
                                     >
                                         <img
                                             alt=""

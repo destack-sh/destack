@@ -1,4 +1,3 @@
-import trashIcon from "@destack/icon/core/trash";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
@@ -13,7 +12,7 @@ export const visuallyHiddenIconButton = defineScenario({
     description: t`An icon button named by text only assistive technology reads.`,
     render: () => (
         <Button isIconOnly variant="outline">
-            <Icon icon={trashIcon} />
+            <Icon icon="trash" />
             <VisuallyHidden>Delete note</VisuallyHidden>
         </Button>
     ),

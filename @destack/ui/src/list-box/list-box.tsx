@@ -1,5 +1,4 @@
 import { field } from "@destack/object";
-import check from "@destack/icon/core/check";
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
 import { type Direction, t } from "@destack/locale";
@@ -604,7 +603,7 @@ export const ListBoxItem = defineComponent({
                         <ListBoxItemContext value={(id) => void descriptions.add(id)}>
                             {properties.children}
                             <Show when={isChosen() && !isFilled}>
-                                <Icon icon={check} xstyle={styles.check} />
+                                <Icon icon="check" xstyle={styles.check} />
                             </Show>
                         </ListBoxItemContext>
                     );

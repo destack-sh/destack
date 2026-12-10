@@ -1,5 +1,4 @@
 import { field } from "@destack/object";
-import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -752,7 +751,7 @@ export function TagFieldRemove(
                     control.focus(control.values().length);
                 },
                 get children() {
-                    return contentOr(properties, () => <Icon icon={xIcon} size="0.75em" />);
+                    return contentOr(properties, () => <Icon icon="x" size="0.75em" />);
                 },
             })}
         </Show>
@@ -871,7 +870,7 @@ export function TagFieldClear(properties: ButtonProperties): JSX.Element {
                 )}
             >
                 {contentOr(properties, () => (
-                    <Icon icon={xIcon} />
+                    <Icon icon="x" />
                 ))}
             </Button>
         </Show>

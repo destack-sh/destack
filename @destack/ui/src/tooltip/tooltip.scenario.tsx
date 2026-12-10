@@ -1,4 +1,3 @@
-import archiveIcon from "@destack/icon/core/archive";
 import { t } from "@destack/locale";
 import { Button } from "../button/index.ts";
 import { defineScenario } from "@destack/scenario";
@@ -17,7 +16,7 @@ export const tooltipArchiveButton = defineScenario({
                 render={(attributes) => <Button isIconOnly {...attributes} variant="ghost" />}
                 aria-label="Archive"
             >
-                <Icon icon={archiveIcon} />
+                <Icon icon="archive" />
             </TooltipTrigger>
             <TooltipContent>Archive note</TooltipContent>
         </Tooltip>
@@ -35,7 +34,7 @@ export const tooltipContentDefault = defineScenario({
                 render={(attributes) => <Button isIconOnly {...attributes} variant="ghost" />}
                 aria-label="Archive"
             >
-                <Icon icon={archiveIcon} />
+                <Icon icon="archive" />
             </TooltipTrigger>
             <TooltipContent {...properties}>Archive note</TooltipContent>
         </Tooltip>

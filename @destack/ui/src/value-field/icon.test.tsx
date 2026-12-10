@@ -1,4 +1,3 @@
-import rulerIcon from "@destack/icon/core/ruler";
 import { JsonValue, toJsonSchema } from "@destack/schema";
 import { Dimension, Paint } from "@destack/style";
 import { expect, test } from "@destack/test";
@@ -44,7 +43,7 @@ test("show a schema's icon", () => {
 });
 
 test("draw a given icon", () => {
-    expect(drawn(() => <ValueIcon type={{ kind: "number" }} icon={rulerIcon} />)).toBe(
-        drawn(() => <Icon icon={rulerIcon} />),
+    expect(drawn(() => <ValueIcon type={{ kind: "number" }} icon="ruler" />)).toBe(
+        drawn(() => <Icon icon="ruler" />),
     );
 });

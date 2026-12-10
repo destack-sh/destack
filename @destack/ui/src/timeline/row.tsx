@@ -1,6 +1,5 @@
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
-import dotsSixVertical from "@destack/icon/core/grip-vertical";
 import { nth } from "@destack/schema";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -314,7 +313,7 @@ export function TimelineRowGrip(properties: TimelineElementProperties): JSX.Elem
                     return locale.render(t`Move ${node().item.label}`);
                 },
                 get children() {
-                    return <Icon icon={dotsSixVertical} />;
+                    return <Icon icon="grip-vertical" />;
                 },
             },
         ),

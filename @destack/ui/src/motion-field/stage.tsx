@@ -1,5 +1,4 @@
 import { Icon } from "../icon/index.ts";
-import playIcon from "@destack/icon/core/play";
 import { t } from "@destack/locale";
 import { Motion, MOTION_STATES } from "@destack/style";
 import * as style from "@destack/style";
@@ -67,7 +66,7 @@ export function MotionStage(properties: {
                     aria-label={locale.render(t.context("action")`Play again`)}
                     onClick={() => setPlay((count) => count + 1)}
                 >
-                    <Icon icon={playIcon} />
+                    <Icon icon="play" />
                 </Button>
                 <Toggle size="sm" pressed={isOpen()} onPressedChange={setOpen}>
                     {locale.render(MOTION_STATES.open.title)}

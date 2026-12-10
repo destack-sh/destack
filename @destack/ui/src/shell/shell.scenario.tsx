@@ -1,6 +1,3 @@
-import checkSquare from "@destack/icon/core/square-check";
-import house from "@destack/icon/core/house";
-import notebook from "@destack/icon/core/notebook";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Avatar, AvatarFallback } from "../avatar/index.ts";
@@ -29,13 +26,13 @@ export const shellSpace = defineScenario({
                 </RailHeader>
                 <RailContent>
                     <RailItem aria-label="Home">
-                        <Icon icon={house} />
+                        <Icon icon="house" />
                     </RailItem>
                     <RailItem aria-label="Tasks" active>
-                        <Icon icon={checkSquare} />
+                        <Icon icon="square-check" />
                     </RailItem>
                     <RailItem aria-label="Pages">
-                        <Icon icon={notebook} />
+                        <Icon icon="notebook" />
                     </RailItem>
                 </RailContent>
                 <RailFooter>

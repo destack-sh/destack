@@ -1,4 +1,3 @@
-import timerIcon from "@destack/icon/core/timer";
 import { type Duration, type JsonValue, present } from "@destack/schema";
 import type { Bindable } from "@destack/style";
 import { expect, test } from "@destack/test";
@@ -88,7 +87,7 @@ test("offer binding again", () => {
         draw("{color.border}", ColorInput),
         draw("{font.text}", FontFamilyInput),
         draw<Bindable<Duration>>("{motion.duration.short}", (properties) => (
-            <TimeInput {...properties} icon={timerIcon} />
+            <TimeInput {...properties} icon="timer" />
         )),
     ];
     const after = cases.map(({ container, click }) => {

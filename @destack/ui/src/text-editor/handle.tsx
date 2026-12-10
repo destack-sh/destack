@@ -1,5 +1,3 @@
-import gripIcon from "@destack/icon/core/grip";
-import gripVerticalIcon from "@destack/icon/core/grip-vertical";
 import { t } from "@destack/locale";
 import { nth, present } from "@destack/schema";
 import { TextTable } from "@destack/object";
@@ -529,7 +527,7 @@ function TextEditorGrip(properties: {
                 }}
                 xstyle={[styles.button, target !== "line" && styles.cell]}
             >
-                <Icon icon={target === "column" ? gripIcon : gripVerticalIcon} />
+                <Icon icon={target === "column" ? "grip" : "grip-vertical"} />
             </Button>
         </div>
     );

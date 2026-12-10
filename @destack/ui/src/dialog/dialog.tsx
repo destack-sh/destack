@@ -1,4 +1,3 @@
-import xIcon from "@destack/icon/core/x";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -397,7 +396,7 @@ export const DialogContent = defineComponent({
                                             }
                                             xstyle={styles.close}
                                         >
-                                            <Icon icon={xIcon} />
+                                            <Icon icon="x" />
                                         </Button>
                                     </Show>
                                 </Show>

@@ -1,10 +1,4 @@
 import { ORIENTATION } from "../position/index.ts";
-import arrowUpIcon from "@destack/icon/core/arrow-up";
-import arrowDownIcon from "@destack/icon/core/arrow-down";
-import plusIcon from "@destack/icon/core/plus";
-import arrowDownUpIcon from "@destack/icon/core/arrow-down-up";
-import gripVerticalIcon from "@destack/icon/core/grip-vertical";
-import xIcon from "@destack/icon/core/x";
 import { plural, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
@@ -240,7 +234,7 @@ export function SortHandle(properties: SortableHandleProperties): JSX.Element {
                 xstyle={[styles.handle, join(), properties.xstyle]}
             >
                 {contentOr(properties, () => (
-                    <Icon icon={gripVerticalIcon} />
+                    <Icon icon="grip-vertical" />
                 ))}
             </SortableHandle>
         </Show>
@@ -326,7 +320,7 @@ export function SortDirection(properties: ButtonProperties): JSX.Element {
         >
             {contentOr(properties, () => (
                 <>
-                    <Icon icon={direction() === "asc" ? arrowUpIcon : arrowDownIcon} />
+                    <Icon icon={direction() === "asc" ? "arrow-up" : "arrow-down"} />
                     {control.words(name, direction(), locale)}
                 </>
             ))}
@@ -368,7 +362,7 @@ export function SortRemove(properties: ButtonProperties): JSX.Element {
             {...mergeProperties({ onClick: remove }, properties)}
         >
             {contentOr(properties, () => (
-                <Icon icon={xIcon} />
+                <Icon icon="x" />
             ))}
         </Button>
     );
@@ -406,7 +400,7 @@ export function SortAdd(properties: ButtonProperties): JSX.Element {
                 >
                     {contentOr(properties, () => (
                         <>
-                            <Icon icon={plusIcon} />
+                            <Icon icon="plus" />
                             {locale.render(t.context("action")`Sort`)}
                         </>
                     ))}
@@ -499,7 +493,7 @@ export function SortMenu(properties: ButtonProperties): JSX.Element {
                         when={only()}
                         fallback={
                             <>
-                                <Icon icon={arrowDownUpIcon} />
+                                <Icon icon="arrow-down-up" />
                                 {control.keys().length === 0
                                     ? locale.render(t.context("action")`Sort`)
                                     : locale.render(
@@ -511,7 +505,7 @@ export function SortMenu(properties: ButtonProperties): JSX.Element {
                         {(key) => (
                             <>
                                 <Icon
-                                    icon={key().direction === "asc" ? arrowUpIcon : arrowDownIcon}
+                                    icon={key().direction === "asc" ? "arrow-up" : "arrow-down"}
                                 />
                                 {control.title(key().field, locale)}
                             </>

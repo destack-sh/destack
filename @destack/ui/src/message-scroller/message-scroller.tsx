@@ -1,6 +1,4 @@
 import { field } from "@destack/object";
-import arrowDownIcon from "@destack/icon/core/arrow-down";
-import arrowUpIcon from "@destack/icon/core/arrow-up";
 import { plural, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -350,7 +348,7 @@ export const MessageScrollerButton = defineComponent({
             >
                 {properties.children?.(unseen()) ?? (
                     <>
-                        <Icon icon={isStart() ? arrowUpIcon : arrowDownIcon} />
+                        <Icon icon={isStart() ? "arrow-up" : "arrow-down"} />
                         <Show when={unseen() > 0}>{label()}</Show>
                     </>
                 )}

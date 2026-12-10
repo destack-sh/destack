@@ -2,8 +2,6 @@ import { field } from "@destack/object";
 import { renderElement } from "../render/index.ts";
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
-import caretLeft from "@destack/icon/core/chevron-left";
-import caretRight from "@destack/icon/core/chevron-right";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, size, space, weight } from "@destack/theme/tokens.stylex";
@@ -761,7 +759,7 @@ function CalendarHeader(properties: {
                 onClick={() => properties.onMove(-1)}
                 xstyle={styles.navigation}
             >
-                <Icon icon={isRightToLeft() ? caretRight : caretLeft} />
+                <Icon icon={isRightToLeft() ? "chevron-right" : "chevron-left"} />
             </Button>
             <Button
                 variant="ghost"
@@ -772,7 +770,7 @@ function CalendarHeader(properties: {
                 onClick={() => properties.onMove(1)}
                 xstyle={styles.navigation}
             >
-                <Icon icon={isRightToLeft() ? caretLeft : caretRight} />
+                <Icon icon={isRightToLeft() ? "chevron-left" : "chevron-right"} />
             </Button>
         </div>
     );

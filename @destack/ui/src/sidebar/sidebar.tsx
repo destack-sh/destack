@@ -1,4 +1,3 @@
-import panelLeftIcon from "@destack/icon/core/panel-left";
 import { field } from "@destack/object";
 import { state } from "@destack/theme/state";
 import type { Environment } from "@destack/environment";
@@ -822,7 +821,7 @@ export function SidebarTrigger(properties: Omit<ButtonProperties, "onClick">): J
                 properties,
             )}
         >
-            <Icon icon={panelLeftIcon} />
+            <Icon icon="panel-left" />
         </Button>
     );
 }

@@ -1,16 +1,7 @@
 import { field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { Search } from "@destack/db";
-import type { IconDrawing } from "@destack/icon";
-import planeIcon from "@destack/icon/core/plane";
-import carrotIcon from "@destack/icon/core/carrot";
-import circleCheckIcon from "@destack/icon/core/circle-check";
-import flagIcon from "@destack/icon/core/flag";
-import handIcon from "@destack/icon/core/hand";
-import leafIcon from "@destack/icon/core/leaf";
-import lightbulbIcon from "@destack/icon/core/lightbulb";
-import smileIcon from "@destack/icon/core/smile";
-import soccerBallIcon from "@destack/icon/core/soccer-ball";
+import type { IconName } from "@destack/icon";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { Locale, type LocaleTag, type Localization, t } from "@destack/locale";
@@ -101,15 +92,15 @@ const TONE_NAMES = {
 
 /** The groups of the emoji data people pick from, in order, with their labels and icons. */
 const CATEGORIES = [
-    { group: 0, label: t`Smileys and emotion`, icon: smileIcon },
-    { group: 1, label: t`People and body`, icon: handIcon },
-    { group: 3, label: t`Animals and nature`, icon: leafIcon },
-    { group: 4, label: t`Food and drink`, icon: carrotIcon },
-    { group: 5, label: t`Travel and places`, icon: planeIcon },
-    { group: 6, label: t.context("title")`Activities`, icon: soccerBallIcon },
-    { group: 7, label: t.context("title")`Objects`, icon: lightbulbIcon },
-    { group: 8, label: t.context("title")`Symbols`, icon: circleCheckIcon },
-    { group: 9, label: t.context("title")`Flags`, icon: flagIcon },
+    { group: 0, label: t`Smileys and emotion`, icon: "smile" },
+    { group: 1, label: t`People and body`, icon: "hand" },
+    { group: 3, label: t`Animals and nature`, icon: "leaf" },
+    { group: 4, label: t`Food and drink`, icon: "carrot" },
+    { group: 5, label: t`Travel and places`, icon: "plane" },
+    { group: 6, label: t.context("title")`Activities`, icon: "soccer-ball" },
+    { group: 7, label: t.context("title")`Objects`, icon: "lightbulb" },
+    { group: 8, label: t.context("title")`Symbols`, icon: "circle-check" },
+    { group: 9, label: t.context("title")`Flags`, icon: "flag" },
 ] as const;
 
 /** The emoji data file of each locale, by language tag. */
@@ -588,7 +579,7 @@ function skinToneOf(value: string): SkinTone {
 }
 
 /** Find the icon of a category by its key, the group's number. */
-function iconOf(key: string): IconDrawing {
+function iconOf(key: string): IconName {
     const category = CATEGORIES.find((each) => String(each.group) === key);
     if (category === undefined) {
         throw new TypeError(`emoji picker category '${key}' is unknown`);

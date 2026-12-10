@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { type Action, type ActionInputs, type ValuesOf } from "@destack/object";
 import { Icon } from "@destack/ui/icon";
-import type { IconDrawing } from "@destack/icon";
+import type { IconName } from "@destack/icon";
 import {
     createSignal,
     type JSX,
@@ -37,7 +37,7 @@ export interface ActionButtonProperties<Inputs extends ActionInputs = ActionInpu
     /** Where it runs, where the button stands or the person last was by default. */
     readonly element?: Element | null;
     /** The icon, beside the title, or alone where it shows only its icon. */
-    readonly icon?: IconDrawing;
+    readonly icon?: IconName;
     /** Whether it shows only its icon, square, its title in its tooltip. */
     readonly isIconOnly?: boolean;
     /** The address a press follows as a link, doing what the action does. */

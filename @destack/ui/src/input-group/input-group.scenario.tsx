@@ -1,5 +1,3 @@
-import searchIcon from "@destack/icon/core/search";
-import xIcon from "@destack/icon/core/x";
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
@@ -22,13 +20,13 @@ export const inputGroupNoteSearch = defineScenario({
             <InputGroupInput type="search" placeholder="Search notes" aria-label="Search notes" />
             <InputGroupAddon>
                 <InputGroupText>
-                    <Icon icon={searchIcon} />
+                    <Icon icon="search" />
                 </InputGroupText>
             </InputGroupAddon>
             <InputGroupAddon align="inline-end">
                 <Kbd>⌘K</Kbd>
                 <InputGroupButton isIconOnly size="sm" aria-label="Clear search">
-                    <Icon icon={xIcon} />
+                    <Icon icon="x" />
                 </InputGroupButton>
             </InputGroupAddon>
         </InputGroup>
@@ -50,7 +48,7 @@ export const inputGroupNoteSearchInvalid = defineScenario({
             />
             <InputGroupAddon>
                 <InputGroupText>
-                    <Icon icon={searchIcon} />
+                    <Icon icon="search" />
                 </InputGroupText>
             </InputGroupAddon>
         </InputGroup>

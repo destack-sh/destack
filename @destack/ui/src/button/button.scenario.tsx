@@ -1,4 +1,3 @@
-import trashIcon from "@destack/icon/core/trash";
 import { t } from "@destack/locale";
 import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
@@ -31,7 +30,7 @@ function renderSave(properties: PropertiesOf<typeof Button>): JSX.Element {
 function renderDelete(properties: PropertiesOf<typeof Button>): JSX.Element {
     return (
         <Button {...properties}>
-            <Icon icon={trashIcon} />
+            <Icon icon="trash" />
             Delete
         </Button>
     );
@@ -44,7 +43,7 @@ export const buttonIconOnly = defineScenario({
     description: t`A note's delete button showing only its icon, named for assistive technology.`,
     render: (properties) => (
         <Button aria-label="Delete note" {...properties}>
-            <Icon icon={trashIcon} />
+            <Icon icon="trash" />
         </Button>
     ),
     when: [{ set: { isIconOnly: true } }],

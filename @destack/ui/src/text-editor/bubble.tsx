@@ -1,5 +1,3 @@
-import linkIcon from "@destack/icon/core/link";
-import unlinkIcon from "@destack/icon/core/unlink";
 import { t } from "@destack/locale";
 import { TextType } from "@destack/object";
 import { schema } from "@destack/schema";
@@ -260,7 +258,7 @@ function TextEditorBubbleAddress(): JSX.Element {
                     aria-label={locale.render(t.context("action")`Remove link`)}
                     onClick={() => bubble.apply(null)}
                 >
-                    <Icon icon={unlinkIcon} />
+                    <Icon icon="unlink" />
                 </ToolbarButton>
             </Show>
         </Toolbar>
@@ -339,13 +337,7 @@ export function TextEditorBubbleActions(): JSX.Element {
                 <TextEditorBubbleColor aria-label={locale.render(t.context("action")`Color`)} />
             </Show>
             <Show when={marks.has(TextType.link.name)}>
-                <ActionButton
-                    action={linkText}
-                    icon={linkIcon}
-                    isIconOnly
-                    size="sm"
-                    variant="ghost"
-                />
+                <ActionButton action={linkText} icon="link" isIconOnly size="sm" variant="ghost" />
             </Show>
         </>
     );
