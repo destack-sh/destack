@@ -16,6 +16,9 @@ const RESERVE_WAIT_MILLISECONDS = 30_000;
 /** The search path of every connection: none, so a statement naming no schema fails. */
 const NO_SCHEMA = '""';
 
+/** The JIT compilation of every connection: off, as compiling a costly plan takes up to seconds. */
+const JIT = "off";
+
 /** The collation of every database Destack stores in: C, comparing text by its UTF-8 bytes. */
 const COLLATION = "C";
 
@@ -80,7 +83,7 @@ export class PostgresPool {
                 max: 1,
                 // prepare named statements, as Hyperdrive's transaction pooling requires of postgres.js
                 prepare: true,
-                connection: { ...options.settings, search_path: NO_SCHEMA },
+                connection: { ...options.settings, search_path: NO_SCHEMA, jit: JIT },
                 onnotice: reportNotices(environment.telemetry),
                 onclose: () => {
                     closed?.();

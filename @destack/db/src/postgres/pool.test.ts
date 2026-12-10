@@ -3,6 +3,7 @@ import { expect, onTestFinished, refusal, testOn } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TestDatabase } from "../test/database.ts";
 import { environmentOn } from "../test/environment.ts";
+import { PostgresSession } from "../database/session.ts";
 import { PostgresPool } from "./pool.ts";
 import { Uuid } from "@destack/schema";
 
@@ -127,6 +128,15 @@ onPostgresql(
         }
     },
 );
+
+onPostgresql("run every session's statements without JIT compilation", async () => {
+    // read the setting through a session on the pool
+    const pool = openPool();
+    const environment = environmentOn(new SimulatedClock(START));
+    const session = new PostgresSession({ pool }, "public", environment);
+
+    expect(await session.values("SHOW jit", [])).toEqual([["off"]]);
+});
 
 /** Read who finishes each work in flight. */
 function kinds(pending: readonly string[]): string[] {
