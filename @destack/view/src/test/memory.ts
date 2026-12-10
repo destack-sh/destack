@@ -288,17 +288,14 @@ class ScenarioServer {
                 import.meta.destack.package.version,
             );
             const opened = await Workspace.open(this.#root, this.#compilers, { resolver });
-            const workspace = await opened.package();
+            const workspace = await opened.package(this.#root, "development");
             const reader = await workspace.build({
                 outputs: outputsOf(workspace.root.packageJson),
-                mode: "development",
             });
-            const stored = await store.image(
-                await workspace.image(await reader.digest(), { mode: "development" }),
-            );
+            const stored = await store.image(await workspace.image(await reader.digest(), {}));
 
             // link the builtins the image leaves to its host, as a machine does from its layer
-            const host = await workspace.host({ mode: "development" });
+            const host = await workspace.host({});
             const image = await host.link(stored, (digest) => store.get(digest));
             const imageDigest = await store.putImage(image);
             const built = clock.now();

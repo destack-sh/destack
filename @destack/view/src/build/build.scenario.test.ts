@@ -80,8 +80,8 @@ test("split views into chunks", async () => {
     const resolver = await Toolchain.workspace().engine(store.environment.files);
     const workspacePackage = await (
         await Workspace.open(NOTEBOOK, compilers, { resolver })
-    ).package();
-    const dependencies = await workspacePackage.storeDependencies({ mode: "release" });
+    ).package(NOTEBOOK, "release");
+    const dependencies = await workspacePackage.storeDependencies({});
     const { build } = await compilers.use(NOTEBOOK, (compiler) =>
         compiler.build({
             directory: NOTEBOOK,
@@ -120,7 +120,7 @@ test("derive the view workload", async () => {
     const version = Version.first(simulation.environment("test").clock.now());
     const resolver = await Toolchain.workspace().engine(store.environment.files);
     const workspace = await Workspace.open(NOTES, compilers, { version, resolver });
-    const images = await (await workspace.package()).images({ mode: "release" });
+    const images = await (await workspace.package(workspace.directory, "release")).images({});
     const { image } = present(images.get("@example/notes"), "the app's image");
     const root = await store.root(image);
     const outputs = await Promise.all(
@@ -152,7 +152,7 @@ test("bundle an app's image", async () => {
     const version = Version.first(simulation.environment("test").clock.now());
     const resolver = await Toolchain.workspace().engine(store.environment.files);
     const workspace = await Workspace.open(NOTES, compilers, { version, resolver });
-    const images = await (await workspace.package()).images({ mode: "release" });
+    const images = await (await workspace.package(workspace.directory, "release")).images({});
     const { image } = present(images.get("@example/notes"), "the app's image");
     const builtins = [...images.values()].flatMap((each) =>
         each.image === image ? [] : [each.image],
@@ -308,6 +308,7 @@ test("generate a view's mount", async () => {
         exports: {},
         requires: new Set(),
         packages: new Map([[social.id, "@example/social"]]),
+        apps: new Map(),
         runtime: "browser",
         mode: "release",
         sandbox: { network: { connect: ["api.github.com"] }, camera: {} },
@@ -505,7 +506,9 @@ test("serve views live", async () => {
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const resolver = await Toolchain.workspace().engine(store.environment.files);
     const workspace = await Workspace.open(NOTES, compilers, { resolver });
-    await using server = await (await workspace.package()).serve({ mode: "development" });
+    await using server = await (
+        await workspace.package(workspace.directory, "development")
+    ).serve();
     const { network, files } = testHost();
     const fetch = (path: string) =>
         network.fetch(new Request(`http://localhost${DEVELOPMENT}${path}`), {
