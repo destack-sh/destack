@@ -482,7 +482,7 @@ export class ModuleOutput implements Compilation {
                 rest,
                 output,
                 this.directory,
-                files,
+                this.project.environment,
                 recorder,
                 undefined,
             );
@@ -522,7 +522,7 @@ export class ModuleOutput implements Compilation {
             options,
             output,
             this.directory,
-            files,
+            this.project.environment,
             recorder,
             first,
         );

@@ -1,4 +1,5 @@
-import type { FileSystem } from "@destack/environment";
+import type { Environment, FileSystem } from "@destack/environment";
+import { TelemetryScope } from "@destack/telemetry";
 import type {
     InputOptions,
     OutputAsset,
@@ -41,6 +42,8 @@ export class BuildWatch implements AsyncDisposable {
     readonly #engine: DevEngine;
     /** The files the bundle's modules come from. */
     readonly #files: FileSystem;
+    /** The telemetry each wait for an output logs to. */
+    readonly #scope: TelemetryScope;
     /** The bytes of each package file when the bundle last loaded it, by path. */
     readonly #read: ReadonlyMap<string, Uint8Array>;
     /** The recorder of a Vite bundle's stylesheets, absent for a bundle without Vite. */
@@ -55,18 +58,23 @@ export class BuildWatch implements AsyncDisposable {
     #output: EngineOutput | undefined;
     /** The wait for the next output. */
     #next = Promise.withResolvers<void>();
+    /** The engine call running now, which a close waits for, as a close during one aborts. */
+    #calling: Promise<unknown> = Promise.resolve();
+    /** The failure of every wait once the bundle closed, absent while open. */
+    #closed: Error | undefined;
 
     /** Wrap a started engine, the bytes it read, a Vite bundle's recorder and its first output. */
     private constructor(
         engine: DevEngine,
-        files: FileSystem,
+        environment: Environment<"files">,
         read: ReadonlyMap<string, Uint8Array>,
         recorder: BundleRecorder | undefined,
         first: BuildWatchOutput | undefined,
     ) {
         // wrap the engine, its files, the bytes it read, the recorder and the first output
         this.#engine = engine;
-        this.#files = files;
+        this.#files = environment.files;
+        this.#scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
         this.#read = read;
         this.#recorder = recorder;
         this.#first = first;
@@ -77,17 +85,21 @@ export class BuildWatch implements AsyncDisposable {
         input: InputOptions,
         output: OutputOptions,
         directory: string,
-        files: FileSystem,
+        environment: Environment<"files">,
         recorder: BundleRecorder | undefined,
         first: BuildWatchOutput | undefined,
     ): Promise<BuildWatch> {
+        // resolve the directory as rolldown resolves its module ids, so each path reads in one form
+        const { files } = environment;
+        const root = await files.realPath(directory);
+
         // read and watch each package file the bundle loads, leaving the load to the other plugins
         const read = new Map<string, Uint8Array>();
         const reading: Plugin = {
             name: "@destack/build/read",
             load: {
                 filter: {
-                    id: new RegExp(`^${RegExp.escape(directory)}/(?!.*/node_modules/)[^?]*$`, "u"),
+                    id: new RegExp(`^${RegExp.escape(root)}/(?!.*/node_modules/)[^?]*$`, "u"),
                 },
                 async handler(id) {
                     this.addWatchFile(id);
@@ -111,7 +123,7 @@ export class BuildWatch implements AsyncDisposable {
                 watch: { skipWrite: true },
             },
         );
-        const watch = new BuildWatch(engine, files, read, recorder, first);
+        const watch = new BuildWatch(engine, environment, read, recorder, first);
         received.take = (result) => watch.#take(result);
         await engine.run();
 
@@ -155,8 +167,16 @@ export class BuildWatch implements AsyncDisposable {
         return (await this.#recorder?.isStale()) === true;
     }
 
-    /** Stop the engine and its watcher. */
+    /** Stop the engine and its watcher, failing the waits for an output it no longer makes. */
     async [Symbol.asyncDispose](): Promise<void> {
+        // refuse later engine calls, and fail the waits for the next output, marked handled as none may wait
+        const closed = BuildError.of("BUILD_CANCELLED", "build was cancelled: its bundle closed");
+        this.#closed = closed;
+        this.#next.reject(closed);
+        this.#next.promise.catch(() => undefined);
+
+        // stop the engine once its running call settled
+        await this.#calling;
         await this.#engine.close();
     }
 
@@ -165,42 +185,71 @@ export class BuildWatch implements AsyncDisposable {
         // wait for the build running now
         await this.#engineCall(() => this.#engine.ensureCurrentBuildFinish());
 
-        // build a failed output again in full, as its graph lacks the files that broke it
-        if (this.#output !== undefined && this.#output.result instanceof Error) {
-            const next = this.#next.promise;
-            await this.#engineCall(() => this.#engine.triggerFullBuild());
-            await next;
-
-            // break a bundle that still fails on a file it read before that file changed
-            const missed = await this.#missed();
-            if (this.#output.result instanceof Error && missed !== undefined) {
-                const broken = BuildError.of(
-                    "BUNDLE_BROKEN",
-                    `bundle is broken: it missed a change to '${missed}'`,
-                    { cause: this.#output.result },
-                );
-                this.#output = { ...this.#output, result: broken, imports: undefined };
+        // wait until the newest output reflects the files on disk, or a full build failed on them
+        for (;;) {
+            const output = this.#output;
+            // build a failed output again in full, as its graph lacks the files that broke it
+            if (output !== undefined && output.result instanceof Error) {
+                await this.#rebuild();
 
                 return;
             }
-        }
-
-        // wait until the newest output reflects the files on disk
-        while (this.#output === undefined || !(await this.#isCurrent(this.#output.modules))) {
-            // wait for the next output, starting a full build when the watcher saw no change
-            const next = this.#next.promise;
-            const state = await this.#engineCall(() => this.#engine.getBundleState());
-            if (this.#output !== undefined && !state.hasStaleOutput) {
-                await this.#engineCall(() => this.#engine.triggerFullBuild());
+            // take a current output
+            else if (output !== undefined && (await this.#isCurrent(output.modules))) {
+                return;
             }
-            await next;
+            // build in full, as the output answers the files on disk and the watcher only warms it
+            else {
+                this.#scope.log.debug("destack.bundle.waited", {
+                    "destack.bundle.builds": this.#builds,
+                });
+                await this.#build();
+            }
         }
     }
 
-    /** Call the engine, refusing the bundle once the engine itself fails apart from a build. */
+    /** Build the bundle again in full, breaking it when it still fails on a file it missed. */
+    async #rebuild(): Promise<void> {
+        // build in full
+        this.#scope.log.debug("destack.bundle.rebuilt", { "destack.bundle.builds": this.#builds });
+        await this.#build();
+
+        // break a bundle that still fails on a file it read before that file changed
+        const output = present(this.#output, "the output");
+        const missed = await this.#missed();
+        if (output.result instanceof Error && missed !== undefined) {
+            const broken = BuildError.of(
+                "BUNDLE_BROKEN",
+                `bundle is broken: it missed a change to '${missed}'`,
+                { cause: output.result },
+            );
+            this.#output = { ...output, result: broken, imports: undefined };
+        }
+    }
+
+    /** Build in full, and wait for the next output. */
+    async #build(): Promise<void> {
+        // trigger the full build and wait for its output
+        const next = this.#next.promise;
+        await this.#engineCall(() => this.#engine.triggerFullBuild());
+        await next;
+    }
+
+    /** Call the engine unless closed, breaking the bundle once the engine fails outside a build. */
     async #engineCall<Value>(call: () => Value | Promise<Value>): Promise<Value> {
+        // refuse a call once closed
+        if (this.#closed !== undefined) {
+            throw this.#closed;
+        }
+
+        // run it, noting it for a close to wait for
+        const running = Promise.try(call);
+        this.#calling = running.then(
+            () => undefined,
+            () => undefined,
+        );
         try {
-            return await call();
+            return await running;
         } catch (cause) {
             throw BuildError.of(
                 "BUNDLE_BROKEN",

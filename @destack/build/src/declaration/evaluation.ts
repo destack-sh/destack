@@ -571,12 +571,11 @@ async function bundleWarm(
     let watch = watches.get(source);
     if (watch === undefined) {
         const input = await entryOptions(source, project, transformer);
-        const { files } = project.environment;
         watch = await BuildWatch.start(
             input,
             ENTRY_OUTPUT,
             project.directory,
-            files,
+            project.environment,
             undefined,
             undefined,
         );
