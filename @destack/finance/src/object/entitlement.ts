@@ -3,7 +3,7 @@ import { type ObjectQueryInput, type RowShape, Shape } from "@destack/object";
 import { space, Space, type Tenancy } from "@destack/account/object";
 import type { DatabaseConnection, Snapshot, Watch } from "@destack/db/database";
 import { type Identifier, schema } from "@destack/schema";
-import { Scope } from "@destack/sync";
+import { Scope, replica } from "@destack/sync";
 import type { Allowance, EntitlementResource } from "../feature/allowance.ts";
 import { FeatureLimit } from "../feature/feature.ts";
 import { Allotment, type Resolution } from "./allotment.ts";
@@ -92,13 +92,14 @@ export class Entitlement {
     /** Follow the plan of the account of each space a database serves, from the universe. */
     static perSpace(): RowShape {
         return Shape.per(space, {
-            parameters: async () => undefined,
-            shape: async (row, _parameters, view) => {
-                // follow the plan of a space this database serves
-                const isServing = await Space.isServing(view, row.id);
+            reads: [Scope.table, replica],
+            parameters: async (view) => await Space.listServed(view),
+            where: (served) => ({ id: { in: served } }),
+            shape: async (row) => {
+                // follow the plan of the space's account
                 const account = schema.identifier("account").parse(row.scope);
 
-                return isServing ? Entitlement.shape(account, Scope.universe.id) : undefined;
+                return Entitlement.shape(account, Scope.universe.id);
             },
         });
     }
