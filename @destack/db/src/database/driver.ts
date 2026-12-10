@@ -4,7 +4,7 @@ import { classifyError, DatabaseError } from "../error/error.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import type { DriverStatement } from "../sql/index.ts";
 import type { Session } from "./session.ts";
-import { SpanPath } from "@destack/environment";
+import { SpanPath, STATEMENT_SHAPES_ATTRIBUTE, StatementShape } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { type Context, createContextKey } from "@destack/telemetry";
 import { LOG_TABLES } from "../log/schema.ts";
@@ -14,9 +14,6 @@ const MILLISECONDS_PER_SECOND = 1000;
 
 /** The operations that change rows. */
 const WRITE_OPERATIONS: ReadonlySet<string> = new Set(["INSERT", "UPDATE", "DELETE"]);
-
-/** The span count of its own statements by operation and table, most counted first. */
-const TABLES = "db.client.operation.tables";
 
 /** The span total counting the statements that change rows. */
 const WRITES = "db.client.operation.write.count";
@@ -37,6 +34,9 @@ const SLOW_STATEMENT_SECONDS = 0.001;
 
 /** The context key of a transaction's statement time, apart from concurrent work on its span. */
 const STATEMENT_TIME = createContextKey("destack.transaction.statement_time");
+
+/** The context key of a statement's work in its engine, apart from the driver around it. */
+const STATEMENT_WORK = createContextKey("destack.statement.work");
 
 /** The statement verbs, as OpenTelemetry's `db.operation.name`. */
 const OPERATIONS: ReadonlySet<string> = new Set([
@@ -152,7 +152,10 @@ export class DatabaseDriver {
             // count a transaction's statements in its own context, a statement in its transaction's
             const entered = context.active();
             const counted = new StatementTime();
-            const running = isTransaction ? entered.setValue(STATEMENT_TIME, counted) : entered;
+            const work = new StatementWork();
+            const running = isTransaction
+                ? entered.setValue(STATEMENT_TIME, counted)
+                : entered.setValue(STATEMENT_WORK, work);
 
             return context.with(running, () =>
                 state.scope.measure(
@@ -187,13 +190,27 @@ export class DatabaseDriver {
                         });
                         state.rows.add(rows, attributes);
 
+                        // record the engine work of a statement its engine reports: its execution, and each prepare
+                        if (!isTransaction && work.isExecuted) {
+                            state.executions.record(
+                                work.execution / MILLISECONDS_PER_SECOND,
+                                attributes,
+                            );
+                            for (const prepare of work.prepares) {
+                                state.prepares.record(
+                                    prepare / MILLISECONDS_PER_SECOND,
+                                    attributes,
+                                );
+                            }
+                        }
+
                         // count a statement on its own span by its operation and table
                         if (!isTransaction) {
-                            const key =
-                                table === undefined
-                                    ? statement.operation
-                                    : `${statement.operation} ${table}`;
-                            SpanPath.count(entered, TABLES, key);
+                            SpanPath.count(
+                                entered,
+                                STATEMENT_SHAPES_ATTRIBUTE,
+                                StatementShape.key(attributes),
+                            );
                         }
 
                         // span a slow statement over its time
@@ -413,6 +430,34 @@ class StatementTime {
     /** Add a statement's seconds. */
     add(seconds: number): void {
         this.seconds += seconds;
+    }
+}
+
+/** The host milliseconds one statement spent in its engine: its prepares and its execution. */
+export class StatementWork {
+    /** The milliseconds preparing it, at most once per connection and text. */
+    prepares: number[] = [];
+    /** Whether the engine reported executing it, which only SQLite engines do. */
+    isExecuted = false;
+    /** The milliseconds executing it. */
+    execution = 0;
+
+    /** Read the work a context's statement counts, absent outside a measured statement. */
+    static of(context: Context): StatementWork | undefined {
+        const value = context.getValue(STATEMENT_WORK);
+
+        return value instanceof StatementWork ? value : undefined;
+    }
+
+    /** Add a prepare's milliseconds. */
+    prepare(milliseconds: number): void {
+        this.prepares.push(milliseconds);
+    }
+
+    /** Add an execution's milliseconds. */
+    execute(milliseconds: number): void {
+        this.isExecuted = true;
+        this.execution += milliseconds;
     }
 }
 

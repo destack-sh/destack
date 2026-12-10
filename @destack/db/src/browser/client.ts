@@ -94,22 +94,23 @@ export class WasmQuery implements SqliteQueryClient {
         parameters: readonly DriverValue[],
         read: (statement: PreparedStatement) => Row,
     ): Row[] {
-        // bind the values, step through the rows, and reset the statement for its next run
-        const statement = this.statements.take(sql);
-        const bind = bindings(parameters);
-        try {
-            if (bind !== undefined) {
-                statement.bind(bind);
-            }
-            const rows: Row[] = [];
-            while (statement.step()) {
-                rows.push(read(statement));
-            }
+        return this.statements.run(sql, (statement) => {
+            // bind the values, step through the rows, and reset the statement for its next run
+            const bind = bindings(parameters);
+            try {
+                if (bind !== undefined) {
+                    statement.bind(bind);
+                }
+                const rows: Row[] = [];
+                while (statement.step()) {
+                    rows.push(read(statement));
+                }
 
-            return rows;
-        } finally {
-            statement.reset(true);
-        }
+                return rows;
+            } finally {
+                statement.reset(true);
+            }
+        });
     }
 
     /** Run work behind the queue, or at once within a transaction. */

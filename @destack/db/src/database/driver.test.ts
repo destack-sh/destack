@@ -48,6 +48,14 @@ test("count statements and waits", async () => {
             ? {
                   "db.client.connection.wait_time.count": 3,
                   [`db.client.connection.wait_time.count.${name}`]: 3,
+                  "destack.db.client.execution.duration.count": 3,
+                  [`destack.db.client.execution.duration.count.${name}:INSERT:destack__db__telemetry_note`]: 1,
+                  [`destack.db.client.execution.duration.count.${name}:SELECT:__destack_log`]: 1,
+                  [`destack.db.client.execution.duration.count.${name}:SELECT:destack__db__telemetry_note`]: 1,
+                  "destack.db.client.prepare.duration.count": 3,
+                  [`destack.db.client.prepare.duration.count.${name}:INSERT:destack__db__telemetry_note`]: 1,
+                  [`destack.db.client.prepare.duration.count.${name}:SELECT:__destack_log`]: 1,
+                  [`destack.db.client.prepare.duration.count.${name}:SELECT:destack__db__telemetry_note`]: 1,
               }
             : {};
     const statements = {
@@ -65,7 +73,7 @@ test("count statements and waits", async () => {
         [`destack.transaction.run.duration.count.${name}:database`]: 2,
     };
 
-    // expect the commit's one wake, the read's cache miss and text number, each statement's rendering, SQLite's three statements prepared, and its queue timing each turn
+    // expect the commit's one wake, the read's cache miss and text number, each statement's rendering, SQLite's three statements prepared and executed once each, and its queue timing each turn
     expect(grown).toEqual(statements);
 });
 
@@ -102,7 +110,7 @@ test("span a slow statement with its text, and count the rest on the enclosing s
     expect({
         texts,
         statements: read?.attributes["db.client.operation.count"],
-        tables: read?.attributes["db.client.operation.tables"],
+        tables: read?.attributes["destack.db.statement.shapes"],
     }).toEqual({
         texts: [["WITH", slow]],
         statements: 3,
@@ -231,6 +239,34 @@ test("split a transaction's time into statements and idle time", async () => {
     }).toEqual({ statements: 0, idle: 0.005 });
 });
 
+testOn("sqlite")(
+    "time a statement's prepare once per text and its execution each run",
+    async () => {
+        // open a database on a host clock that moves a millisecond per reading
+        await using simulation = testSimulation();
+        const world = simulation.environment("test");
+        let now = 0;
+        const monotonic = { now: () => (now += 1) };
+        const environment = { ...world, telemetry: { ...world.telemetry, monotonic } };
+        const storage = await TestDatabase.create([note], { environment, isMigrated: true });
+        onTestFinished(() => storage.close());
+
+        // read the notes twice by the same text
+        await storage.database.select().from(note);
+        await storage.database.select().from(note);
+
+        // expect one prepare of a millisecond, and a millisecond of execution per read
+        const shapes = await simulation.telemetry.shapes();
+        const read = shapes.find((shape) => shape.name === "SELECT destack__db__telemetry_note");
+        expect({
+            count: read?.count,
+            execution: read?.execution,
+            prepares: read?.prepares,
+            preparation: read?.preparation,
+        }).toEqual({ count: 2, execution: 0.002, prepares: 1, preparation: 0.001 });
+    },
+);
+
 testOn("sqlite")("add a wait for the connection to the spans waiting", async () => {
     // open a database on a clock that moves only when the test moves it
     await using simulation = testSimulation();
@@ -269,7 +305,7 @@ testOn("sqlite")("add a wait for the connection to the spans waiting", async () 
         "db.client.connection.wait_time": 0.005,
         "db.client.operation.count": 1,
         "db.client.operation.duration": 0,
-        "db.client.operation.tables": "1 SELECT destack__db__telemetry_note",
+        "destack.db.statement.shapes": "1 SELECT destack__db__telemetry_note",
         "db.client.operation.write.count": 0,
         "db.response.returned_rows": 1,
         "destack.span.elapsed": 0.005,

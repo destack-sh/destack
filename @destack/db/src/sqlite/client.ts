@@ -2,6 +2,7 @@ import type { DatabaseEnvironment } from "../database/connection.ts";
 import { type Environment, type Scheduler, SpanPath } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import { Cache } from "../cache/cache.ts";
+import { StatementWork } from "../database/driver.ts";
 import { DatabaseError } from "../error/error.ts";
 import type { DriverValue } from "../table/column.ts";
 import type { SqlLimits } from "../database/session.ts";
@@ -75,6 +76,8 @@ export class SqliteStatementCache<Statement> {
     readonly #finalize: (statement: Statement) => void;
     /** The statements by text, finalized once dropped past the bound. */
     readonly #statements: Cache<Statement>;
+    /** The telemetry whose active statement counts the prepares and execution time. */
+    readonly #telemetry: DatabaseEnvironment["telemetry"];
 
     /** Create the cache, counting its takes and evictions as the statement cache. */
     constructor(
@@ -82,8 +85,10 @@ export class SqliteStatementCache<Statement> {
         prepare: (sql: string) => Statement,
         finalize: (statement: Statement) => void,
     ) {
+        // keep the prepare, the finalize and the telemetry, and count takes and evictions
         this.#prepare = prepare;
         this.#finalize = finalize;
+        this.#telemetry = environment.telemetry;
         this.#statements = new Cache({
             name: "statement",
             capacity: PREPARED_TEXTS,
@@ -92,9 +97,27 @@ export class SqliteStatementCache<Statement> {
         });
     }
 
-    /** Take a text's statement, preparing it the first time. */
-    take(sql: string): Statement {
-        return this.#statements.take(sql, () => this.#prepare(sql));
+    /** Run a text's statement, preparing it the first time, adding both to the statement's work. */
+    run<Value>(sql: string, execute: (statement: Statement) => Value): Value {
+        // take the statement, timing a prepare
+        const { monotonic, context } = this.#telemetry;
+        const work = StatementWork.of(context.active());
+        const statement = this.#statements.take(sql, () => {
+            // prepare it on a miss, adding the time to the statement's work
+            const started = monotonic.now();
+            const created = this.#prepare(sql);
+            work?.prepare(monotonic.now() - started);
+
+            return created;
+        });
+
+        // execute it, timing the engine's work
+        const executed = monotonic.now();
+        try {
+            return execute(statement);
+        } finally {
+            work?.execute(monotonic.now() - executed);
+        }
     }
 
     /** Finalize every statement. */

@@ -52,27 +52,25 @@ export class BunQuery implements SqliteQueryClient {
     /** Read every row as an array of values, integers exact. */
     values(sql: string, parameters: readonly DriverValue[]): Promise<unknown[][]> {
         return this.#schedule(async () =>
-            this.statements
-                .take(sql)
-                .safeIntegers(true)
-                .values(...parameters),
+            this.statements.run(sql, (statement) =>
+                statement.safeIntegers(true).values(...parameters),
+            ),
         );
     }
 
     /** Read every row by column name. */
     all(sql: string, parameters: readonly DriverValue[]): Promise<unknown[]> {
         return this.#schedule(async () =>
-            this.statements
-                .take(sql)
-                .safeIntegers(false)
-                .all(...parameters),
+            this.statements.run(sql, (statement) =>
+                statement.safeIntegers(false).all(...parameters),
+            ),
         );
     }
 
     /** Run a statement for its effect, answering how many rows it changed. */
     async run(sql: string, parameters: readonly DriverValue[]): Promise<number> {
-        return await this.#schedule(
-            async () => this.statements.take(sql).run(...parameters).changes,
+        return await this.#schedule(async () =>
+            this.statements.run(sql, (statement) => statement.run(...parameters).changes),
         );
     }
 
