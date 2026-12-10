@@ -10,6 +10,7 @@ import { type JsonObject, present, schema } from "@destack/schema";
 import { useLocale } from "../page/locale.ts";
 import { createContext, useContext } from "../solid/context.ts";
 import { type Accessor, createEffect, createSignal, onCleanup } from "../solid/reactive.ts";
+import type { JSX } from "@solidjs/web";
 
 /** How far a status's work has come: a share from 0 to 1, or indeterminate as a spinner shows. */
 export const StatusProgress = schema.union([
@@ -65,7 +66,7 @@ export const StatusContent = schema.object({
 export type StatusContent = schema.Infer<typeof StatusContent>;
 
 /** A status as a status bar shows it: its declaration, title and priority, and its content. */
-export const StatusItem = schema.object({
+export const StatusEntry = schema.object({
     /** The status's declaration. */
     status: DeclarationReference,
     /** The status's title in the person's language, as the bar's menu lists it. */
@@ -76,7 +77,7 @@ export const StatusItem = schema.object({
     content: StatusContent,
 });
 /** A status as a status bar shows it. */
-export type StatusItem = schema.Infer<typeof StatusItem>;
+export type StatusEntry = schema.Infer<typeof StatusEntry>;
 
 /** What a package declares of a status: its name, its title and its priority. */
 export interface StatusDefinition {
@@ -108,9 +109,9 @@ export class Status implements Declaration {
         this.priority = definition.priority;
     }
 
-    /** Build the status's item with its content, its title rendered in the person's language. */
-    item(content: StatusContent, render: (message: Message) => string): StatusItem {
-        return StatusItem.parse({
+    /** Build the status's entry with its content, its title rendered in the person's language. */
+    entry(content: StatusContent, render: (message: Message) => string): StatusEntry {
+        return StatusEntry.parse({
             status: DeclarationReference.of(this),
             title: render(this.title),
             priority: this.priority,
@@ -129,44 +130,44 @@ export type StatusRun = (action: DeclarationReference, input: JsonObject) => voi
 
 /** The statuses a view shows, by declaration, in the order they first showed. */
 export class StatusRegistry {
-    /** Run an item's action with its input values in the view that shows it. */
+    /** Run an entry's action with its input values in the view that shows it. */
     readonly run: StatusRun;
-    /** The items, by their status's key. */
-    readonly #items = new Map<DeclarationKey, StatusItem>();
-    /** The items as components follow them, published on each change. */
-    readonly #shown: Accessor<readonly StatusItem[]>;
-    /** Publish the items. */
+    /** The entries, by their status's key. */
+    readonly #entries = new Map<DeclarationKey, StatusEntry>();
+    /** The entries as components follow them, published on each change. */
+    readonly #shown: Accessor<readonly StatusEntry[]>;
+    /** Publish the entries. */
     readonly #publish: () => void;
 
-    /** Create a registry without items, running their actions in their view. */
+    /** Create a registry without entries, running their actions in their view. */
     constructor(run: StatusRun) {
-        // run the items' actions in their view, and publish a copy of the items on each change
+        // run the entries' actions in their view, and publish a copy of the entries on each change
         this.run = run;
-        const [shown, setShown] = createSignal<readonly StatusItem[]>([], { ownedWrite: true });
+        const [shown, setShown] = createSignal<readonly StatusEntry[]>([], { ownedWrite: true });
         this.#shown = shown;
-        this.#publish = () => void setShown([...this.#items.values()]);
+        this.#publish = () => void setShown([...this.#entries.values()]);
     }
 
-    /** Follow the items. */
-    items(): readonly StatusItem[] {
+    /** Follow the entries. */
+    entries(): readonly StatusEntry[] {
         return this.#shown();
     }
 
-    /** Show an item, in the place of its status's last one. */
-    show(item: StatusItem): void {
-        this.#items.set(DeclarationReference.key(item.status), item);
+    /** Show an entry, in the place of its status's last one. */
+    show(entry: StatusEntry): void {
+        this.#entries.set(DeclarationReference.key(entry.status), entry);
         this.#publish();
     }
 
     /** Stop showing a status. */
     hide(status: DeclarationReference): void {
-        this.#items.delete(DeclarationReference.key(status));
+        this.#entries.delete(DeclarationReference.key(status));
         this.#publish();
     }
 
     /** Stop showing every status. */
     clear(): void {
-        this.#items.clear();
+        this.#entries.clear();
         this.#publish();
     }
 }
@@ -179,31 +180,24 @@ export function useStatuses(): StatusRegistry {
     return present(useContext(StatusContext), "the statuses of a mounted view");
 }
 
-/** Show a status in the status bar while the component lives and it has content. */
-export function useStatus(status: Status, content: Accessor<StatusContent | undefined>): void {
-    // read the view's statuses
+/** The properties of a status item: its status and what it shows now. */
+export interface StatusItemProperties {
+    /** The status. */
+    readonly status: Status;
+    /** What it shows now. */
+    readonly content: StatusContent;
+}
+
+/** Show a status in the view's status bar while mounted, rendering nothing in place. */
+export function StatusItem(properties: StatusItemProperties): JSX.Element {
+    // show each change in the person's language, and hide it on cleanup
     const registry = useStatuses();
-
-    // write each change in the person's language
     const locale = useLocale();
-    const item = () => {
-        const next = content();
+    createEffect(
+        () => properties.status.entry(properties.content, (message) => locale.render(message)),
+        (entry) => registry.show(entry),
+    );
+    onCleanup(() => registry.hide(DeclarationReference.of(properties.status)));
 
-        return next === undefined
-            ? undefined
-            : status.item(next, (message) => locale.render(message));
-    };
-
-    // show the item, hide it while it has no content and on cleanup
-    createEffect(item, (next) => {
-        // show the item
-        if (next !== undefined) {
-            registry.show(next);
-        }
-        // hide it without content
-        else {
-            registry.hide(DeclarationReference.of(status));
-        }
-    });
-    onCleanup(() => registry.hide(DeclarationReference.of(status)));
+    return null;
 }

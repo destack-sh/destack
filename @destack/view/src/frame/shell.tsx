@@ -17,7 +17,7 @@ import {
     onCleanup,
     untrack,
 } from "../solid/reactive.ts";
-import { type StatusItem, useStatuses } from "../status/status.ts";
+import { type StatusEntry, useStatuses } from "../status/status.ts";
 import { Keybinding } from "@destack/object";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import type {
@@ -196,8 +196,8 @@ export class Shell {
     }
 
     /** Show a status of the app in the shell's status bar. */
-    show(item: StatusItem): void {
-        this.#channel.notify("status.show", item);
+    show(entry: StatusEntry): void {
+        this.#channel.notify("status.show", entry);
     }
 
     /** Stop showing a status of the app. */
@@ -292,24 +292,24 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
     const sync = useSync();
 
     // show each changed status and hide each gone one
-    let shown = new Map<DeclarationKey, StatusItem>();
+    let shown = new Map<DeclarationKey, StatusEntry>();
     createEffect(
-        () => statuses.items(),
-        (items) => {
+        () => statuses.entries(),
+        (entries) => {
             // show the new and changed ones
             const next = new Map(
-                items.map((item) => [DeclarationReference.key(item.status), item]),
+                entries.map((entry) => [DeclarationReference.key(entry.status), entry]),
             );
-            for (const [key, item] of next) {
-                if (shown.get(key) !== item) {
-                    shell.show(item);
+            for (const [key, entry] of next) {
+                if (shown.get(key) !== entry) {
+                    shell.show(entry);
                 }
             }
 
             // hide the gone ones
-            for (const [key, item] of shown) {
+            for (const [key, entry] of shown) {
                 if (!next.has(key)) {
-                    shell.hide(item.status);
+                    shell.hide(entry.status);
                 }
             }
             shown = next;

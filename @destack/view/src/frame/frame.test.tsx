@@ -167,7 +167,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 location: frame.location(),
                 document: frame.document(),
                 actions: frame.actions(),
-                items: frame.statuses.items(),
+                items: frame.statuses.entries(),
                 sync: frame.sync(),
                 size: frame.size(),
                 shell,

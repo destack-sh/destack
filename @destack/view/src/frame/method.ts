@@ -5,7 +5,7 @@ import { ObjectReference, Refusal } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
 import { Format, schema } from "@destack/schema";
 import type { ViewLocation } from "../location/location.ts";
-import { StatusItem } from "../status/status.ts";
+import { StatusEntry } from "../status/status.ts";
 
 /** The format of the protocol both sides of a frame speak. */
 export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 7, oldest: 7 });
@@ -236,8 +236,8 @@ export const FRAME_METHODS = {
         from: "frame",
         parameters: schema.object({ height: schema.number().min(0) }),
     }),
-    /** Show a status of the app in the shell's status bar, in the place of its last item. */
-    "status.show": FrameMethod.define({ from: "frame", parameters: StatusItem }),
+    /** Show a status of the app in the shell's status bar, in the place of its last entry. */
+    "status.show": FrameMethod.define({ from: "frame", parameters: StatusEntry }),
     /** Stop showing a status of the app. */
     "status.hide": FrameMethod.define({
         from: "frame",

@@ -4,7 +4,7 @@ import { type JsonObject, present } from "@destack/schema";
 import { createContext, useContext } from "../solid/context.ts";
 import { type Accessor, createEffect, createSignal } from "../solid/reactive.ts";
 import type { ActionRegistry } from "../page/action.ts";
-import { StatusRegistry, type StatusItem } from "../status/status.ts";
+import { StatusRegistry, type StatusEntry } from "../status/status.ts";
 import type { Keybinding } from "@destack/object";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import type {
@@ -130,7 +130,7 @@ export class Frame {
             "focus.leave": ({ direction }: { readonly direction: FrameDirection }) =>
                 this.#shell.blur(direction),
             "size.set": ({ height }: { readonly height: number }) => this.#set.size(height),
-            "status.show": (item: StatusItem) => this.statuses.show(item),
+            "status.show": (entry: StatusEntry) => this.statuses.show(entry),
             "status.hide": ({ status }: { readonly status: DeclarationReference }) =>
                 this.statuses.hide(status),
             "sync.set": (sync: FrameSync) => this.#set.sync(sync),
