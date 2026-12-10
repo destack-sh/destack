@@ -15,13 +15,14 @@ export async function run(
     // open the site's workspace on the person's development store
     await using store = await LocalBuildStore.user(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    const workspacePackage = await (await Workspace.open(directory, compilers)).package();
+    const workspacePackage = await (
+        await Workspace.open(directory, compilers)
+    ).package(directory, "release");
 
     // build the site and write its build, which a machine serves, into the output directory
     if (command === "build") {
         const build = await workspacePackage.build({
             outputs: outputsOf(workspacePackage.root.packageJson),
-            mode: "release",
         });
         const output = join(directory, ".output");
         await environment.files.remove(output, { recursive: true }).catch(FileSystemError.absent);
