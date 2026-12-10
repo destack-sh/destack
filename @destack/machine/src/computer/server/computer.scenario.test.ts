@@ -1,4 +1,4 @@
-import { TEST_UNIVERSE } from "@destack/universe/test";
+import { TEST_UNIVERSE, UNIVERSE_NODE } from "@destack/universe/test";
 import { log, LogData } from "@destack/observability/object";
 import { ObjectReference, Scope, RequestId, Subject } from "@destack/sync";
 import { fileURLToPath } from "node:url";
@@ -857,4 +857,39 @@ test("follow the distribution on restart", async () => {
         ),
     );
     expect(await release()).toBe("2099.1.0");
+});
+
+test("stop a restart's apply pass waiting for a stale access replica", async () => {
+    // find an installation of the home that follows the distribution, and the lag its access replicas may trail
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const spaceId = home.world.owner.home;
+    await home.ready(spaceId);
+    const space = await home.machine.space(spaceId);
+    const rows = await space.database
+        .snapshot()
+        .read(installation.table)
+        .findMany({ where: { scope: spaceId, deletedAt: { isNull: true } } });
+    const following = present(
+        rows.find((row) => row.source.kind === "distribution"),
+        "an installation following the distribution",
+    );
+    const { lag } = (await space.store()).authorizer.schema;
+
+    // restart on a newer release, cut off from the universe once the access replicas went stale
+    const bundle = await world.distribution.with(following.packageId, "2099.1.0");
+    const { simulation } = world;
+    simulation.network.isolate(UNIVERSE_NODE);
+    await simulation.jump(simulation.clock.now() + lag);
+    const restarted = await home.restart({ bundle });
+
+    // wait until the follow waits for the stale replicas, then close the computer before a lag passes
+    await simulation.waitUntil(() =>
+        simulation.telemetry
+            .running()
+            .some(({ span }) => span.name === "destack.access.replica.wait"),
+    );
+    const before = simulation.clock.now();
+    await simulation.wait(restarted.close());
+    expect(simulation.clock.now() - before).toBeLessThan(lag);
 });
