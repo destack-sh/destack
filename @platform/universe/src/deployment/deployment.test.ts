@@ -14,10 +14,7 @@ import { testSimulation } from "@destack/test/world";
 
 /** List a universe's domains, and the hostnames the platform home's routes serve on. */
 function names(domain: string, space: string, machine: string, site: string) {
-    return [
-        [space, machine, domain, site],
-        [domain, site],
-    ];
+    return [[space, machine, domain, site], [domain]];
 }
 
 test("declare each universe", async () => {
