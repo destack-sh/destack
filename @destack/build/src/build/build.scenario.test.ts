@@ -218,7 +218,7 @@ test("pin the compiler version", async () => {
     // pair the version with its image: changed output takes a new COMPILER_CACHE_KEY and this digest
     expect({ version: COMPILER_CACHE_KEY, image }).toEqual({
         version: 38,
-        image: "40ebc2a28e15cc96472db57d4433ab0b7f75565088a4fbd6877656e0657b1dd7",
+        image: "cd9ddd32195f0885dda055c29a4bfb49ae57cfc20ebc44176a3d777dc22d9f21",
     });
 });
 
@@ -310,16 +310,23 @@ test("build members once", async () => {
 });
 
 test("leave builtins out of an app's image", async () => {
-    // lay out a workspace whose application links its library member, made a builtin
+    // lay out a workspace whose application, made an app, links its library member, made a builtin
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const { library: libraryDirectory, application } = await layOut(environment);
-    const declaration = join(libraryDirectory, "destack.json");
-    await files.writeTextFile(
-        declaration,
-        (await files.readTextFile(declaration)).replace('"library"', '"builtin"'),
-    );
+    const roles = [
+        [libraryDirectory, '"builtin"'],
+        [application, '"app"'],
+    ] as const;
+    for (const [directory, role] of roles) {
+        const declaration = join(directory, "destack.json");
+        const text = await files.readTextFile(declaration);
+        await files.writeTextFile(declaration, text.replace('"library"', role));
+    }
+    const manifest = join(application, "package.json");
+    const text = await files.readTextFile(manifest);
+    await files.writeTextFile(manifest, text.replace('".": ', '"./package": '));
     await using store = await LocalBuildStore.temporary(environment);
     await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
 
@@ -328,8 +335,11 @@ test("leave builtins out of an app's image", async () => {
     const built = await opened.build({ outputs: OUTPUTS });
     const image = await store.image(await opened.image(await built.digest()));
 
-    // hold the application's build alone, leaving the builtin to the host
-    expect(image.builds).toEqual({ [image.root]: {} });
+    // hold the application's build alone, listing the builtin for the host
+    expect({ builds: image.builds, builtins: image.builtins }).toEqual({
+        builds: { [image.root]: {} },
+        builtins: [LIBRARY],
+    });
 });
 
 test("require only the packages the outputs import", async () => {

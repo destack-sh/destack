@@ -1152,22 +1152,22 @@ export class WorkspacePackage {
         }
         const released = await this.#releaseLinks();
 
-        // leave the builtins to the host that runs the image, unless the image is a builtin's own
+        // leave an app's builtins to the host that installs it, which links its layer's
         const role = async (digest: Digest) => (await this.workspace.manifest(digest)).role;
-        const isBuiltin = (await role(root)) === "builtin";
-        const builtins = await Promise.all(
+        const isApp = (await role(root)) === "app";
+        const named = await Promise.all(
             [...destack].map(async ([name, digest]) =>
                 (await role(digest)) === "builtin" ? [name] : [],
             ),
         );
-        const hosted = new Set(isBuiltin ? [] : builtins.flat());
+        const builtins = new Set(isApp ? named.flat() : []);
 
         // link each build from the root to its requirements' builds, npm packages in the root's mode
         const index = {
             destack,
             members,
             released,
-            hosted,
+            builtins,
             mode: BuildMode.of((await this.workspace.manifest(root)).package.version),
             installed: new Map<Digest, NpmCopy>(),
         };
@@ -1192,7 +1192,10 @@ export class WorkspacePackage {
             builds.set(digest, await this.#peers(digest, builds, linking.get(digest) ?? []));
         }
 
-        return await this.#store.putImage(BuildImage.of(root, Object.fromEntries(builds)));
+        // store the image with the builtins it leaves to its host
+        const image = BuildImage.of(root, Object.fromEntries(builds), [...builtins]);
+
+        return await this.#store.putImage(image);
     }
 
     /** Resolve a build's requirements, from its image for a release, else from its installs. */
@@ -1202,7 +1205,7 @@ export class WorkspacePackage {
             readonly destack: ReadonlyMap<string, Digest>;
             readonly members: ReadonlyMap<Digest, WorkspaceMember>;
             readonly released: Readonly<Record<Digest, Readonly<Record<string, Digest>>>>;
-            readonly hosted: ReadonlySet<string>;
+            readonly builtins: ReadonlySet<string>;
             readonly mode: BuildMode;
             readonly installed: Map<Digest, NpmCopy>;
         },
@@ -1223,7 +1226,7 @@ export class WorkspacePackage {
                 Object.keys(output.peers),
             );
             const names = new Set([...Object.keys(manifest.requires), ...peers]);
-            for (const name of [...names].filter((each) => !index.hosted.has(each))) {
+            for (const name of [...names].filter((each) => !index.builtins.has(each))) {
                 const destack = index.destack.get(name);
                 const dependency = npmPackage.dependencies.get(name);
                 // link a Destack package to the member's build of it
@@ -1240,7 +1243,7 @@ export class WorkspacePackage {
         else {
             const member = present(index.members.get(digest), `the workspace member of ${digest}`);
             const required = Object.keys((await this.workspace.manifest(digest)).requires);
-            for (const name of required.filter((each) => !index.hosted.has(each))) {
+            for (const name of required.filter((each) => !index.builtins.has(each))) {
                 const destack = index.destack.get(name);
                 const directory = member.npm.get(name);
                 // link a Destack package to the member's build of it
