@@ -2,7 +2,8 @@ import { expect, test } from "@destack/test";
 import { ICON_NAMES } from "../core/catalog/name.ts";
 import { IconDrawing } from "../icon/icon.ts";
 import { PackageVersion } from "@destack/package";
-import { CoreIconName, IconName } from "./name.ts";
+import { toJsonSchema } from "@destack/schema";
+import { IconName } from "./name.ts";
 
 /** A package declaring its own icons. */
 const TASKS = PackageVersion.parse({
@@ -13,7 +14,7 @@ const TASKS = PackageVersion.parse({
 
 test("validate names and locate their symbols", () => {
     // validate names of each kind, and locate the bell and its filled version
-    const url = IconDrawing.url(CoreIconName.parse("bell"));
+    const url = IconDrawing.url("bell");
     const filled = IconDrawing.url("fill/bell");
 
     expect({
@@ -21,7 +22,7 @@ test("validate names and locate their symbols", () => {
             (name) => IconName.safeParse(name).success,
         ),
         declared: IconName.safeParse({ package: TASKS, name: "priority-high" }).success,
-        refused: ["book-closed-shut", "fill/book-closed-shut", "tasks"].map(
+        refused: ["Bell", "fill/", "brand/bell", "bell--ring"].map(
             (name) => IconName.safeParse(name).success,
         ),
         first: ICON_NAMES[0],
@@ -31,8 +32,58 @@ test("validate names and locate their symbols", () => {
     }).toEqual({
         accepted: [true, true, true],
         declared: true,
-        refused: [false, false, false],
+        refused: [false, false, false, false],
         first: "a-arrow-down",
         located: ["sheet/core.svg#bell", "sheet/fill.svg#bell"],
+    });
+});
+
+test("describe names by their shape, apart from the catalog", () => {
+    // describe a name as a well-formed string or a package's own, the same however many icons exist
+    expect(toJsonSchema(IconName)).toEqual({
+        $schema: "https://json-schema.org/draft/2020-12/schema",
+        $ref: "#/$defs/icon.name",
+        $defs: {
+            "icon.name": {
+                anyOf: [
+                    { type: "string", pattern: "^(?:(?:fill|app)\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$" },
+                    {
+                        type: "object",
+                        properties: {
+                            package: {
+                                type: "object",
+                                properties: {
+                                    id: {
+                                        type: "string",
+                                        pattern:
+                                            "^package-[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                    },
+                                    name: {
+                                        type: "string",
+                                        maxLength: 214,
+                                        pattern: "^@[a-z0-9][a-z0-9._-]*\\/[a-z0-9][a-z0-9._-]*$",
+                                    },
+                                    version: {
+                                        type: "string",
+                                        pattern:
+                                            "^(\\d{4})\\.([1-9]|1[0-2])\\.(0|[1-9]\\d*)(-dev)?$",
+                                    },
+                                },
+                                required: ["id", "name", "version"],
+                                additionalProperties: false,
+                            },
+                            name: {
+                                type: "string",
+                                pattern:
+                                    "^(?:[a-z][a-z0-9]*(?:-[a-z0-9]+)*|[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)*)$",
+                            },
+                        },
+                        required: ["name", "package"],
+                        additionalProperties: false,
+                    },
+                ],
+                title: "Icon",
+            },
+        },
     });
 });

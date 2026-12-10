@@ -24,7 +24,7 @@ export const icon = (isOn: boolean): IconName => (isOn ? "fill/bell" : "bell");
 
 ### Names
 
-`IconName` accepts the name of a core, filled or app icon, or a reference to a declared icon.
+`IconName` types the name of a core, filled or app icon, or a reference to a declared icon, and checks only a name's shape at runtime so stored schemas stay small.
 A name's prefix picks its sheet, one SVG file of symbols, so a page loads each sheet once.
 
 | Name          | What it draws    | Sheet            |
@@ -40,8 +40,8 @@ A name's prefix picks its sheet, one SVG file of symbols, so a page loads each s
 import { IconName } from "@destack/icon";
 import { ICONS } from "@destack/icon/icons";
 
-// refuse a name with no icon
-export const result = IconName.safeParse("book-closed-shut");
+// refuse a malformed name
+export const result = IconName.safeParse("Bell");
 
 // find the icons for money
 export const money = ICONS.filter((icon) => icon.categories.includes("finance"));
