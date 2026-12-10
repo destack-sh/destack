@@ -9,7 +9,7 @@ import {
     Role,
 } from "@destack/access";
 import { Account, user } from "@destack/account/object";
-import { present, Identifier, schema, found } from "@destack/schema";
+import { present, Identifier, schema } from "@destack/schema";
 import {
     Scope,
     RequestId,
@@ -27,7 +27,6 @@ import {
     OWNER_EMAIL,
     TestComputer,
     TestDistribution,
-    PUBLISHER,
     type TestComputerOptions,
     type TestWorld,
 } from "@destack/machine/computer/test";
@@ -56,10 +55,6 @@ const REPLICATED = schema
         ),
     })
     .loose();
-
-// build the home worlds the tests copy before they run
-TestComputer.prepare();
-TestComputer.prepare({ organizations: [PUBLISHER] });
 
 test("follow a space's rows", async () => {
     // serve a space its universe placed on the machine
@@ -470,13 +465,12 @@ interface Served {
 
 test("project mentions across computers", async () => {
     // serve the owner's home on the cloud computer, its inbox installed with Home
-    const { home, organizations } = await TestComputer.home({ organizations: [PUBLISHER] });
+    const { home, publisher } = await TestComputer.home();
     const { world } = home;
 
     // serve the board's space on another computer behind the relay, shared with another person
     const relay = home.relay();
-    const account = found(organizations, PUBLISHER.handle);
-    const source = await openBoard(home, account, { relay: { kind: "url", url: relay.url } });
+    const source = await openBoard(home, publisher, { relay: { kind: "url", url: relay.url } });
     const stranger = await grantStranger(world, source);
 
     // let that person mention the owner on a card the owner may read

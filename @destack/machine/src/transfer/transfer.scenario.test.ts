@@ -31,7 +31,6 @@ import { expect, refusal, test } from "@destack/test";
 import machinePackage from "../package.ts";
 import {
     OWNER_EMAIL,
-    PUBLISHER,
     TestComputer,
     type TestRegionRelay,
     type TestWorld,
@@ -329,7 +328,7 @@ async function steppedUp(computer: TestComputer, space: Identifier<"space">) {
 /** Serve a source space and a caller space on two of the owner's computers through a relay. */
 async function openComputers() {
     // serve the owner's home and example organization on the region's cloud computer
-    const { home } = await TestComputer.home({ organizations: [PUBLISHER] });
+    const { home } = await TestComputer.home();
     const { world } = home;
 
     // serve both spaces through the relay the home's managed computer hosts
@@ -499,9 +498,6 @@ test.skip("move a space between computers", async () => {
     await caller.computer.close();
     expect(caller.computer.captured()).toEqual([]);
 });
-
-// build the home world the tests copy before they run
-TestComputer.prepare({ organizations: [PUBLISHER] });
 
 test("authorize a move by step-up", async () => {
     // serve two spaces and enroll a peer computer through the relay

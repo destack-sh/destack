@@ -38,6 +38,9 @@ import {
     Version,
 } from "@destack/schema";
 import { inject, onTestFinished, type TestProject } from "@destack/test";
+import { Driver, testImageStore } from "@destack/test/scenario";
+import type { Scenario } from "@destack/scenario";
+import { MachineDriver } from "../../test/driver.ts";
 import { testHost } from "@destack/test/host";
 import type { Machine } from "../../machine/index.ts";
 import { MachineError } from "../../error/index.ts";
@@ -61,8 +64,6 @@ declare module "vitest" {
         scenarios?: Readonly<Record<string, string>>;
         /** Where computers' state directories move after their tests, absent without a setup. */
         trash?: string;
-        /** The dependency trees the run's computers share, absent without a setup. */
-        trees?: string;
     }
 }
 
@@ -124,8 +125,8 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     readonly platform: DistributionPlatform;
     /** The builds with what they run, as a machine ships them in place. */
     readonly layer: BuildLayer;
-    /** The dependency trees the run's computers share, absent while the setup builds its worlds. */
-    readonly trees: string | undefined;
+    /** The dependency trees the run's computers and worlds share. */
+    readonly trees: string;
     /** The run's build store the server builds read from, open until the distribution closes. */
     readonly #store: LocalBuildStore;
 
@@ -139,7 +140,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         manifest: DistributionManifest,
         platform: DistributionPlatform,
         layer: BuildLayer,
-        trees: string | undefined,
+        trees: string,
         store: LocalBuildStore,
     ) {
         // set the Home, the builds, the bundled releases, their layer and their store
@@ -160,9 +161,11 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             readonly fixtures?: Readonly<Record<string, string>>;
             /** Build an image the tests restore, outside any test's timeout. */
             readonly images?: readonly ((run: TestRun) => Promise<unknown>)[];
+            /** The machine scenarios whose images the tests start from, built before they run. */
+            readonly scenarios?: readonly Scenario[];
         } = {},
     ): (project: TestProject) => Promise<() => Promise<void>> {
-        const { fixtures = {}, images = [] } = options;
+        const { fixtures = {}, images = [], scenarios = [] } = options;
 
         return async (project) => {
             // build the images and the layer
@@ -195,17 +198,19 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             const release = await TestDistribution.#phase("run", () =>
                 TestRun.setup(module, { variables, images })(project),
             );
-            const stored = present(project.getProvidedContext().images, "the run's images");
 
             // move the computers' state directories into one trash, removed with the run
             const { files } = host;
             const trash = await files.makeTemporaryDirectory("destack-machine-trash-");
             project.provide("trash", trash);
 
-            // place the computers' dependency trees beside the images
-            const trees = join(stored.directory, TREES_DIRECTORY);
-            await files.mkdir(trees, { recursive: true });
-            project.provide("trees", await files.realPath(trees));
+            // build the scenarios' images outside the tests' timeouts, except for an override's files
+            const restored = (await TestRun.isOverride(project)) ? [] : scenarios;
+            await TestDistribution.#phase("scenarios", async () => {
+                for (const each of restored) {
+                    await Driver.image(each, MachineDriver);
+                }
+            });
 
             return async () => {
                 await release();
@@ -266,7 +271,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                     { releases, isLayered: true },
                     target,
                     layer,
-                    TestDistribution.trees(variables),
+                    await TestDistribution.trees(),
                     store,
                 );
             },
@@ -486,9 +491,14 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return await BuildLayer.open(directory, environment);
     }
 
-    /** Read the dependency trees the run's computers share, none while the setup builds worlds. */
-    static trees(variables: Readonly<Record<string, string>> = {}): string | undefined {
-        return variables[BUILDS_VARIABLE] === undefined ? inject("trees") : undefined;
+    /** Read the dependency trees the run's computers and worlds share, beside the run's images. */
+    static async trees(): Promise<string> {
+        // make them once, at their real path, as builds link into them
+        const { files } = testHost();
+        const trees = join((await testImageStore()).directory, TREES_DIRECTORY);
+        await files.mkdir(trees, { recursive: true });
+
+        return await files.realPath(trees);
     }
 
     /** Read the images of the packages only scenarios install, which no distribution ships. */

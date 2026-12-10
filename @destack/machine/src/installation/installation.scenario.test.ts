@@ -50,6 +50,7 @@ import { ObjectCollection } from "@destack/object/client";
 import settingPackage from "@destack/setting/package";
 import * as settingObject from "@destack/setting/object";
 import { TestComputer, TestDistribution } from "../computer/test/index.ts";
+import { journalHome } from "../scenario/index.ts";
 
 /** The board package, linked into the machine, whose cards other linked packages refer to. */
 const BOARD = PackageVersion.parse({
@@ -142,9 +143,6 @@ async function readRolled(fixture: TestSpace, id: Identifier<"installation">) {
         presented: [rolled.title, rolled.icon, rolled.color, rolled.view],
     };
 }
-
-// build the home world the tests copy before they run
-TestComputer.prepare();
 
 test("install as the owner", async () => {
     const fixture = await TestSpace.open();
@@ -730,15 +728,14 @@ test("serve around failing installations", async () => {
 });
 
 test("restart with a channel's release installed", async () => {
-    // open a home computer, and a space of the owner's on another computer
-    const { home } = await TestComputer.home();
+    // open a home computer with the journal published, and a space of the owner's on another computer
+    const { home } = await TestComputer.home({ from: journalHome });
     const { world } = home;
     const served = await TestComputer.serve(world, world.owner.account, "journal");
     const { computer, login, space: spaceId } = served;
 
-    // publish the journal fixture, then install it in the space following its latest channel
+    // install the journal in the space following its latest channel
     const build = await TestDistribution.fixture("journal");
-    await home.publish(TestDistribution.imageOf("journal"));
     const installer = ObjectCollection.http(
         installationPackage,
         (await computer.device.session(login.id)).endpoint(

@@ -54,7 +54,7 @@ export const update = defineScenario({
         { publish: "apps" },
         { install: "apps" },
         { publish: "apps-next" },
-        { update: "apps", release: "apps-next", operation: "app.update", times: 1 },
+        { update: "apps", to: "apps-next", operation: "app.update", times: 1 },
     ],
     then: [{ count: "team", is: 0 }],
 });

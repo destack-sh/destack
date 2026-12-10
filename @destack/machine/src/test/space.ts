@@ -124,8 +124,9 @@ import { BuildObject, RemoteBuildStore, BuildStore } from "@destack/build/store"
 import { fixtureGraph, TestBuildStore, testStore } from "@destack/build/test";
 import { TestDistribution } from "../computer/test/distribution.ts";
 import { InstallationTarget } from "../installation/target.ts";
-import { reportObjects, testSimulation, testSimulationOptions } from "@destack/test/world";
+import { reportObjects, testSimulation, testSimulationOptions, Trace } from "@destack/test/world";
 import { testImageStore } from "@destack/test/scenario";
+import { testHost } from "@destack/test/host";
 
 /** The Destack version the fixture machine runs: this checkout's. */
 const DESTACK_VERSION = import.meta.destack.package.version;
@@ -150,13 +151,14 @@ const WORLD_OPTIONS = [
 
 /** How each option shapes a fixture world, as its image's name tells worlds apart. */
 const FIXTURE_DESCRIPTIONS: {
-    readonly [Key in keyof Required<TestSpaceOptions>]: (options: TestSpaceOptions) => JsonValue;
+    readonly [Key in keyof Required<SpaceFixtureOptions>]: (
+        options: SpaceFixtureOptions,
+    ) => JsonValue;
 } = {
     isRunner: ({ isRunner }) => isRunner ?? null,
     isEnforcingEntitlements: ({ isEnforcingEntitlements }) => isEnforcingEntitlements ?? null,
     isServingHostnames: ({ isServingHostnames }) => isServingHostnames ?? null,
     isPublishingFixtures: ({ isPublishingFixtures }) => isPublishingFixtures ?? null,
-    runtimes: ({ runtimes }) => (runtimes === undefined ? null : runtimes.toString()),
     resources: ({ resources }) => (resources === undefined ? null : resources.toString()),
     packages: ({ packages }) =>
         packages === undefined
@@ -293,7 +295,7 @@ export interface SpaceFixture<World extends JsonValue> {
     /** Its name in its run, by its start, its world and its tables. */
     readonly name: string;
     /** The options shaping its spaces. */
-    readonly options: TestSpaceOptions;
+    readonly options: SpaceFixtureOptions;
     /** The world written on its spaces. */
     readonly world: SpaceWorldWrite<World>;
 }
@@ -632,20 +634,23 @@ export class TestSpace implements AsyncDisposable, TestScope {
         options: TestSpaceOptions,
         world: SpaceWorldWrite<World>,
     ): SpaceFixture<World> {
+        // leave out the runtimes, which start its machine and leave its world as it is
+        const { runtimes, ...shaping } = options;
+
         // read the spaces' tables and its world's start
-        const database = TestSpace.database(options);
+        const database = TestSpace.database(shaping);
         const names = database.tables.map((table) => table[TABLE].sqlName).toSorted();
-        const { start = WORLD_START } = options;
+        const { start = WORLD_START } = shaping;
 
         // name it by its start, its world, and a hash of its tables and the options shaping it
         const described = Object.fromEntries(
-            Object.entries(FIXTURE_DESCRIPTIONS).map(([key, describe]) => [key, describe(options)]),
+            Object.entries(FIXTURE_DESCRIPTIONS).map(([key, describe]) => [key, describe(shaping)]),
         );
         const shape = hashName(canonicalize({ tables: names, options: described }));
 
         return {
             name: `stack.world ${new Date(start).toISOString()} ${world.name} ${shape}`,
-            options,
+            options: shaping,
             world,
         };
     }
@@ -656,51 +661,61 @@ export class TestSpace implements AsyncDisposable, TestScope {
         run: TestRun,
     ): Promise<SimulationImage> {
         return await run.store.image(`world/${fixture.name}`, async (directory) => {
-            // open the universe's and the machine's databases in a fresh world, mounted in its images
+            // start a fresh world, traced once its build fails
             const { options, world } = fixture;
             await using simulation = new Simulation({
                 ...testSimulationOptions(),
                 seed: WORLD_SEED,
                 start: options.start ?? WORLD_START,
             });
-            const opened = {
+            const host = testHost();
+            const trace = new Trace(host.process.workingDirectory, `image ${fixture.name}`);
+
+            return await trace.build(
                 simulation,
-                environment: simulation.environment(UNIVERSE_NODE),
-                ...(run.dialect === undefined ? {} : { dialect: run.dialect }),
-            };
-            const databases = {
-                universe: await TestDatabase.open(Universe.database, {
-                    ...opened,
-                    mount: MOUNTS.universe,
-                }),
-                machine: await TestDatabase.open(TestMachine.database, {
-                    ...opened,
-                    mount: MOUNTS.machine,
-                }),
-            };
+                async () => {
+                    // open the universe's and the machine's databases, mounted in the world's images
+                    const opened = {
+                        simulation,
+                        environment: simulation.environment(UNIVERSE_NODE),
+                        ...(run.dialect === undefined ? {} : { dialect: run.dialect }),
+                    };
+                    const databases = {
+                        universe: await TestDatabase.open(Universe.database, {
+                            ...opened,
+                            mount: MOUNTS.universe,
+                        }),
+                        machine: await TestDatabase.open(TestMachine.database, {
+                            ...opened,
+                            mount: MOUNTS.machine,
+                        }),
+                    };
 
-            // write the world, its machine creating each space's database as a volume
-            const volumes: string[] = [];
-            const files = join(directory, "files");
-            await opened.environment.files.mkdir(files, { recursive: true });
-            const value = await TestSpace.#write(options, world, simulation, {
-                databases,
-                directory: files,
-                open: async (space) => {
-                    volumes.push(space);
+                    // write the world, its machine creating each space's database as a volume
+                    const volumes: string[] = [];
+                    const files = join(directory, "files");
+                    await opened.environment.files.mkdir(files, { recursive: true });
+                    const value = await TestSpace.#write(options, world, simulation, {
+                        databases,
+                        directory: files,
+                        open: async (space) => {
+                            volumes.push(space);
 
-                    return await TestDatabase.open(TestSpace.#base(options), {
-                        ...opened,
-                        mount: `volume/${space}`,
+                            return await TestDatabase.open(TestSpace.#base(options), {
+                                ...opened,
+                                mount: `volume/${space}`,
+                            });
+                        },
                     });
+
+                    // image the world once its work settled, with its value and volumes
+                    simulation.mount(MOUNTS.record, async () => ({ value, volumes }));
+                    await simulation.idle();
+
+                    return await simulation.image(directory);
                 },
-            });
-
-            // image the world once its work settled, with its value and volumes
-            simulation.mount(MOUNTS.record, async () => ({ value, volumes }));
-            await simulation.idle();
-
-            return await simulation.image(directory);
+                host.files,
+            );
         });
     }
 
@@ -1475,7 +1490,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             );
             if (verified !== undefined && partition !== undefined) {
                 const space = await machine.space(schema.identifier("space").parse(partition));
-                await space.requirePartition(verified);
+                space.requirePartition(verified);
             }
 
             return verified;
@@ -2641,6 +2656,9 @@ export type TestSpaceWorld = Pick<
     | "stops"
     | "images"
 >;
+
+/** The options shaping a fixture's world: all but the runtimes, which only start its machine. */
+export type SpaceFixtureOptions = Omit<TestSpaceOptions, "runtimes">;
 
 /** How a test opens a space and the machine hosting it. */
 export interface TestSpaceOptions {

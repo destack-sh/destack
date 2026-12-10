@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { role } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { machineInteraction } from "./interaction.ts";
-import { home } from "./home.ts";
+import { computers } from "./home.ts";
 
 /** Create roles in a settled home followed by three computers. */
 export const create = defineScenario({
@@ -11,12 +11,9 @@ export const create = defineScenario({
     name: "create",
     description: t`Create roles in a settled home followed by three computers.`,
 
-    from: home,
+    from: computers,
     parameters: { roles: 3, settle: 60_000 },
     when: [
-        { open: "laptop" },
-        { open: "desktop" },
-        { open: "tablet" },
         { wait: "{settle}" },
         {
             call: "role.create",

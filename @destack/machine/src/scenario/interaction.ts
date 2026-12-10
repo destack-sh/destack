@@ -25,7 +25,7 @@ const InstallationName = schema.string().min(1);
 export const MachineAction = schema.union([
     // computers
     schema.object({
-        /** Start a personal computer, sign the owner in and enroll it in the owner's account. */
+        /** Start a computer with the owner signed in: the home's, else one enrolled through it. */
         open: ComputerName,
     }),
     schema.object({
@@ -60,14 +60,16 @@ export const MachineAction = schema.union([
         publish: FixtureName,
     }),
     schema.object({
-        /** Install a published fixture package in the owner's home, until the home applies it. */
+        /** Install a fixture package in the owner's home, until the home applies it. */
         install: FixtureName,
+        /** The installation's name, the fixture's by default. */
+        name: InstallationName.exactOptional(),
     }),
     schema.object({
         /** Update an installation in the owner's home to a published release, until it applies. */
         update: InstallationName,
-        /** The release, by the run's image of a fixture such as `apps-next`. */
-        release: FixtureName,
+        /** The fixture package whose build it updates to, such as `apps-next`. */
+        to: FixtureName,
     }),
     schema.object({
         /** Launch an installation's view in the owner's home as the owner until it loads. */

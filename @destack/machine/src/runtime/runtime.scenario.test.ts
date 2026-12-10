@@ -1,12 +1,11 @@
 import { installation } from "@destack/installation/object";
 import { log, LogData } from "@destack/observability/object";
 import { eq } from "@destack/db";
-import { found, Identifier, present } from "@destack/schema";
+import { Identifier, present } from "@destack/schema";
 import * as stackObject from "@destack/installation/object";
 import { expect, test } from "@destack/test";
 import boardPackage from "../../tests/fixture/board/src/package.ts";
 import {
-    PUBLISHER,
     TestComputer,
     type TestComputerOptions,
     TestDistribution,
@@ -58,13 +57,10 @@ async function openBoard(
     return served;
 }
 
-// build the home world the tests copy before they run
-TestComputer.prepare({ organizations: [PUBLISHER] });
-
 test("stamp instance telemetry", async () => {
     // run the board sandboxed
-    const { home, organizations } = await TestComputer.home({ organizations: [PUBLISHER] });
-    const source = await openBoard(home, found(organizations, PUBLISHER.handle));
+    const { home, publisher } = await TestComputer.home();
+    const source = await openBoard(home, publisher);
     const { computer, space } = source;
     const sourced = (await computer.machine.space(space)).database;
     const [boards] = await sourced
