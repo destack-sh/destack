@@ -213,7 +213,7 @@ export class PostgresPool {
     }
 
     /** Require the pool's database to collate text by byte, as SQLite and memory do, once. */
-    requireLocale(environment: Pick<DatabaseEnvironment, "clock" | "scheduler">): Promise<void> {
+    requireDatabase(environment: Pick<DatabaseEnvironment, "clock" | "scheduler">): Promise<void> {
         this.#locale ??= this.run(environment, async (sql) => {
             // read the database's collation provider and collation
             const [found] = await sql<{ readonly provider: string; readonly collation: string }[]>`
