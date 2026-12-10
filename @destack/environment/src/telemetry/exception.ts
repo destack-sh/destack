@@ -46,7 +46,7 @@ export function exceptionAttributes(error: unknown, isEscaped: boolean): Attribu
         ...(failure === undefined ? {} : { [REASON_ATTRIBUTE]: failure.toCallError().reason }),
         ...(issues === undefined ? {} : { [ISSUES_ATTRIBUTE]: issues }),
         "exception.type": exception.name,
-        "exception.message": exception.message,
+        "exception.message": Failure.message(exception),
         "exception.stacktrace": sections.join("\n"),
         "exception.escaped": isEscaped,
     };
