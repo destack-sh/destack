@@ -20,13 +20,13 @@ const UNITS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
     SECOND,
 ];
 
-/** The units a duration is written in, from the largest, with their length in milliseconds. */
+/** The SI symbols a duration is written in, from the largest, with their length in milliseconds. */
 const DURATION_UNITS: readonly (readonly [string, number])[] = [
-    ["hour", 60 * 60 * 1000],
-    ["minute", 60 * 1000],
-    ["second", 1000],
-    ["millisecond", 1],
-    ["microsecond", 1 / 1000],
+    ["h", 60 * 60 * 1000],
+    ["min", 60 * 1000],
+    ["s", 1000],
+    ["ms", 1],
+    ["μs", 1 / 1000],
 ];
 
 /** The largest value written with a fraction, such as 8.5ms but 85ms. */
@@ -307,18 +307,18 @@ function duration(
     numbers: (options?: Intl.NumberFormatOptions) => Intl.NumberFormat,
 ): string {
     // take the largest unit the length covers once, microseconds below that
-    const [unit, length] = DURATION_UNITS.find(([, each]) => milliseconds >= each) ?? [
-        "microsecond",
+    const [symbol, length] = DURATION_UNITS.find(([, each]) => milliseconds >= each) ?? [
+        "μs",
         1 / 1000,
     ];
     const value = milliseconds / length;
 
-    return numbers({
-        style: "unit",
-        unit,
-        unitDisplay: "narrow",
-        maximumFractionDigits: value < FRACTION_BELOW ? 1 : 0,
-    }).format(value);
+    // write the number in the locale, and the unit as its SI symbol, which every locale shares
+    const written = numbers({ maximumFractionDigits: value < FRACTION_BELOW ? 1 : 0 }).format(
+        value,
+    );
+
+    return `${written}${symbol}`;
 }
 
 /** Write an instant relative to now in its largest whole unit, now below the smallest. */
