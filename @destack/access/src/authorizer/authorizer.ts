@@ -1,4 +1,6 @@
 import {
+    type ReplicaInclusion,
+    replicaInclusionTables,
     ReplicaSet,
     Scope,
     type ScopeLink,
@@ -44,6 +46,9 @@ import { AccessSchema } from "./schema.ts";
 
 /** The resolved accesses kept per database: a few per active caller and scope, about 1 KB each. */
 const KEPT_ACCESSES = 4096;
+
+/** The SQL names of the tables of the replicas a live check reads, which a kept access read too. */
+const INCLUSION_TABLES = replicaInclusionTables.map((table) => table[TABLE].sqlName);
 
 /** The span attribute counting resolutions by outcome: kept, missed or unkept, with the reason. */
 const RESOLUTIONS = "destack.access.resolutions";
@@ -108,17 +113,38 @@ export class Authorizer {
         this.server = options.server;
     }
 
-    /** Refuse a chain whose access replica stays stale for a lag, except to its server. */
+    /** Refuse a chain whose access replica stays stale for a lag, returning the replicas read. */
     async requireLive(
         database: DatabaseConnection,
         chain: readonly string[],
         subject: Subject,
         signal?: AbortSignal,
+    ): Promise<readonly ReplicaInclusion[]> {
+        // pass the server at once, reading none
+        if (this.#isServer(subject)) {
+            return [];
+        }
+
+        // read the replicas including the chain, then require them live
+        const inclusions = await new ReplicaSet(database).inclusions(chain);
+        await this.#requireLive(database, chain, subject, inclusions, signal);
+
+        return inclusions;
+    }
+
+    /** Refuse a chain whose replicas, read before, stay stale for a lag, except to its server. */
+    async #requireLive(
+        database: DatabaseConnection,
+        chain: readonly string[],
+        subject: Subject,
+        inclusions: readonly ReplicaInclusion[],
+        signal: AbortSignal | undefined,
     ): Promise<void> {
         // pass the server and a live chain at once
         const { lag } = this.schema;
-        const isServer = this.server !== undefined && Subject.same(this.server, subject);
-        if (isServer || (await Access.stale(database, chain, lag)) === undefined) {
+        const isLive =
+            new ReplicaSet(database).stale(CHAIN_PUBLICATION, inclusions, lag) === undefined;
+        if (this.#isServer(subject) || isLive) {
             return;
         }
 
@@ -137,6 +163,11 @@ export class Authorizer {
                 `access replica of '${stale}' is unavailable: no page within ${lag} ms`,
             );
         }
+    }
+
+    /** Report whether a subject is the server, whose calls skip the live check. */
+    #isServer(subject: Subject): boolean {
+        return this.server !== undefined && Subject.same(this.server, subject);
     }
 
     /** The canonical form of each caller list a key wrote, by list. */
@@ -351,7 +382,13 @@ export class Authorizer {
             // require the chain's access replicas live on the clock, then add the reads
             SpanPath.count(counted, RESOLUTIONS, "kept");
             const chain = known.access.scopes.map((link) => link.id);
-            await this.requireLive(database, chain, context.subject, signal);
+            await this.#requireLive(
+                database,
+                chain,
+                context.subject,
+                known.access.replicas,
+                signal,
+            );
             snapshot.reads?.add(known.reads);
 
             return known.access.at(context);
@@ -372,7 +409,7 @@ export class Authorizer {
         snapshot.reads?.add(reads);
 
         // keep it once no commit came meanwhile and the snapshot wrote none of the rows it read
-        const read = [...tables];
+        const read = [...tables, ...INCLUSION_TABLES];
         const unkept = await Authorizer.#unkept(snapshot, read, reads, generation);
         if (unkept === undefined) {
             kept.delete(key);
