@@ -539,6 +539,54 @@ test("pull graphs once", async () => {
     });
 });
 
+test("open builds at once, here and through a source", async () => {
+    // store one build in a source and another in a store over it
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    await using kept = await openStore(await temporary(environment.files), environment);
+    await using empty = await openStore(await temporary(environment.files), environment);
+    const source = kept.store;
+    const sourced = await source.put(await written(SOURCES, environment.crypto));
+    const store = new BuildStore({ blobs: empty.store.blobs, environment, sources: [source] });
+    const changed = { ...SOURCES, "src/answer.ts": "export const answer = 43;\n" };
+    const local = await store.put(await written(changed, environment.crypto));
+
+    // open both at once, the local one twice, then read a file of each
+    const readers = await store.readers([local, sourced, local]);
+    const answer = async (digest: Digest) => {
+        const reader = found(readers, digest);
+        const file = await reader.file("src/answer.ts");
+
+        return {
+            manifest: reader.manifest,
+            answer: new TextDecoder().decode(await store.file(file)),
+        };
+    };
+    const missing = await refusal(store.readers([await Digest.of("missing", environment.crypto)]));
+
+    // expect each opened as alone, and a missing build refused
+    expect({
+        keys: [...readers.keys()],
+        local: await answer(local),
+        sourced: await answer(sourced),
+        missing: missing === "done" ? missing : missing.slice(1),
+    }).toEqual({
+        keys: [local, sourced],
+        local: {
+            manifest: (await store.contents(local)).manifest,
+            answer: changed["src/answer.ts"],
+        },
+        sourced: {
+            manifest: (await source.contents(sourced)).manifest,
+            answer: SOURCES["src/answer.ts"],
+        },
+        missing: [
+            "MANIFEST_NOT_FOUND",
+            `package manifest '${await Digest.of("missing", environment.crypto)}' not found`,
+        ],
+    });
+});
+
 test("open and refuse collected builds", async () => {
     // store a build and open it twice, each time with a reader of its own
     await using simulation = testSimulation();

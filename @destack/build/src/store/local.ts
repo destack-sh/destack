@@ -333,6 +333,13 @@ export class LocalBuildStore
         return super.contents(digest);
     }
 
+    /** Open stored builds at once, leasing them a week past this use. */
+    override async readers(digests: readonly Digest[]): Promise<Map<Digest, BuildReader>> {
+        await this.use(digests);
+
+        return super.readers(digests);
+    }
+
     /** Lease stored builds a week on once a day they are used, retaining them and their files. */
     async use(digests: readonly Digest[]): Promise<void> {
         // record the uses for the maintaining store to renew once this view closes
