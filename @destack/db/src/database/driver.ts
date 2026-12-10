@@ -4,7 +4,7 @@ import { classifyError, DatabaseError } from "../error/error.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import type { DriverStatement } from "../sql/index.ts";
 import type { Session } from "./session.ts";
-import { SpanPath, StatementShape } from "@destack/environment";
+import { SpanPath, STATEMENT_TABLES_ATTRIBUTE, StatementShape } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { type Context, createContextKey } from "@destack/telemetry";
 import { LOG_TABLES } from "../log/schema.ts";
@@ -14,9 +14,6 @@ const MILLISECONDS_PER_SECOND = 1000;
 
 /** The operations that change rows. */
 const WRITE_OPERATIONS: ReadonlySet<string> = new Set(["INSERT", "UPDATE", "DELETE"]);
-
-/** The span count of its own statements by operation and table, most counted first. */
-const TABLES = "db.client.operation.tables";
 
 /** The span total counting the statements that change rows. */
 const WRITES = "db.client.operation.write.count";
@@ -209,7 +206,11 @@ export class DatabaseDriver {
 
                         // count a statement on its own span by its operation and table
                         if (!isTransaction) {
-                            SpanPath.count(entered, TABLES, StatementShape.of(attributes));
+                            SpanPath.count(
+                                entered,
+                                STATEMENT_TABLES_ATTRIBUTE,
+                                StatementShape.of(attributes),
+                            );
                         }
 
                         // span a slow statement over its time
