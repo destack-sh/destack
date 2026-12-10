@@ -345,7 +345,7 @@ export class Authorizer {
             zip(commits.versions(known.tables), known.versions).every(
                 ([version, read]) => version === read,
             ) &&
-            !(await snapshot.isWritten(new Set(known.tables)));
+            (await snapshot.touched(known.reads)) === undefined;
         if (known !== undefined && isCurrent) {
             // require the chain's access replicas live on the clock, then add the reads
             const chain = known.access.scopes.map((link) => link.id);
@@ -368,12 +368,12 @@ export class Authorizer {
         );
         snapshot.reads?.add(reads);
 
-        // keep it once no commit came meanwhile and the snapshot wrote none of its tables
+        // keep it once no commit came meanwhile and the snapshot wrote none of the rows it read
         const read = [...tables];
         if (
             generation === commits.generation &&
             read.every((table) => commits.isVersioned(table)) &&
-            !(await snapshot.isWritten(tables))
+            (await snapshot.touched(reads)) === undefined
         ) {
             kept.delete(key);
             kept.set(key, {
