@@ -144,17 +144,18 @@ async function stored(
     );
 }
 
-/** Store a platform of the view library and answer its image. */
+/** Store a platform of the view library at a version and answer its image. */
 async function platform(
     store: BuildStore,
     view: Readonly<Record<string, string>>,
     crypto: Crypto,
+    version = "2026.12.0",
 ): Promise<Digest> {
     const reactive = await stored(
         store,
         {
             name: "@example/reactive",
-            version: "2026.12.0",
+            version,
             modules: REACTIVE,
             exports: { ".": "browser/index.js" },
             imports: [],
@@ -167,7 +168,7 @@ async function platform(
         store,
         {
             name: "@example/view",
-            version: "2026.12.0",
+            version,
             modules: view,
             exports: {
                 ".": "browser/index.js",
@@ -527,6 +528,38 @@ test("link again only when browser code changes", async () => {
         images: [serverImage],
         again: reused.digest,
         extra: false,
+    });
+});
+
+test("link again only when code changes, not when the version does", async () => {
+    // link a platform and an app over it at one version, then at the next
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const code = 'import { ViewModule } from "@example/view";\nexport const app = ViewModule;\n';
+    const linked = [];
+    for (const version of ["2026.12.0", "2026.12.1"]) {
+        const platformImage = await platform(store, VIEW, crypto, version);
+        const base = await new Linker(store).link("browser", [platformImage], []);
+        const appImage = await app(store, code, platformImage, crypto);
+        linked.push({ base, top: await new Linker(store).link("browser", [appImage], [base]) });
+    }
+    const outcomes = simulation.telemetry.spans
+        .filter((span) => span.name === "destack.build.link")
+        .map((span) => span.attributes["destack.build.link.cache"]);
+
+    // reuse both bundles at the next version, the app bound to the platform bundle of its version
+    const [first, next] = [nth(linked, 0), nth(linked, 1)];
+    expect({
+        outcomes,
+        chunks: [next.base, next.top].map((each) => [...each.chunks.keys()].toSorted()),
+        below: next.top.below.map((each) => each.digest),
+        isRebound: next.base.digest !== first.base.digest,
+    }).toEqual({
+        outcomes: ["linked", "linked", "cached", "cached"],
+        chunks: [first.base, first.top].map((each) => [...each.chunks.keys()].toSorted()),
+        below: [next.base.digest],
+        isRebound: true,
     });
 });
 
@@ -928,6 +961,29 @@ test("link the modules a page's URLs load", async () => {
         "self.onmessage=()=>{};",
         "const e=1;export{e as serve};",
     ]);
+});
+
+test("link the files Vite preloads before a dynamic import", async () => {
+    // link an app whose module preloads a stylesheet, as Vite writes it
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const platformImage = await platform(store, VIEW, crypto);
+    const base = await new Linker(store).link("browser", [platformImage], []);
+    const code =
+        'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./asset/style-B1.css"])))=>i.map(i=>d[i]);\nexport const deps = () => __vite__mapDeps([0]).map((dep) => new URL(dep, import.meta.url).href);\n';
+    const image = await app(store, code, platformImage, crypto, {
+        "browser/asset/style-B1.css": ".style { color: red; }\n",
+    });
+    const linked = await new Linker(store).link("browser", [image], [base]);
+
+    // expect the preloaded path to load the stylesheet from the bundle
+    const entry = found(linked.exports, "@example/app").chunk;
+    const urls = (await linked.code(entry)).matchAll(/new URL\(`(?<path>[^`]+)`/gu);
+    const loaded = await Promise.all(
+        [...urls].map((url) => text(linked.file(url.groups?.["path"] ?? ""))),
+    );
+    expect(loaded).toEqual([".style { color: red; }\n"]);
 });
 
 test("leave a stylesheet off a page importing an empty module", async () => {

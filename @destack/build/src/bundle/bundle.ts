@@ -359,10 +359,10 @@ export class BuildBundle {
         return shipped === undefined ? undefined : await BuildBundle.read(shipped.digest, store);
     }
 
-    /** Read the bundle a link key caches, bound to some images, absent on a miss. */
+    /** Read the bundle a link key caches, bound to images and bundles below, absent on a miss. */
     static async cached(
         key: Digest,
-        images: readonly Digest[],
+        fields: Pick<BuildBundle, "images" | "below">,
         store: BuildStore,
     ): Promise<BuildBundle | undefined> {
         // read the cached form
@@ -376,12 +376,17 @@ export class BuildBundle {
             );
         }
 
-        // bind its form to the images, over the same blobs
+        // bind its form to the images and the bundles below, over the same blobs
         const cached = await BuildBundle.read(stored.form, store);
-        const form = { ...BuildBundle.#form(cached), images: [...images] };
+        const { images, below } = fields;
+        const form = {
+            ...BuildBundle.#form(cached),
+            images: [...images],
+            below: below.map((each) => each.digest),
+        };
         const digest = await Digest.json(form, store.environment.crypto);
 
-        return new BuildBundle(digest, form, cached.#blobs, cached.below);
+        return new BuildBundle(digest, form, cached.#blobs, below);
     }
 
     /** List an image's bundles. */

@@ -15,7 +15,7 @@ import {
     type BuildReader,
 } from "@destack/package/manifest";
 import { children } from "@destack/package/vite";
-import { canonicalize, Digest, present } from "@destack/schema";
+import { canonicalize, Digest, Ordinal, present } from "@destack/schema";
 import { BuildError } from "../error/index.ts";
 import type { BuildStore } from "../store/store.ts";
 import {
@@ -37,6 +37,9 @@ const ASSET_DIRECTORY = "asset";
 
 /** The path of a compiled directory. */
 const URL_DIRECTORY = /^(?<directory>.*\/asset\/[0-9a-f]{64}\/)/u;
+
+/** The variable holding the files Vite preloads before a dynamic import, relative to the module. */
+const PRELOADS = "__vite__mapDeps";
 
 /** The bundler id suffix for `.cjs` modules, which npm builds ship as ES modules. */
 const MODULE_SUFFIX = ".mjs";
@@ -77,13 +80,13 @@ export class Linker {
                 return attached;
             }
 
-            // reuse a bundle of the same code, bound to these images
+            // reuse a bundle of the same code, bound to these images and the bundles below
             const link = await store.scope.span("destack.build.link.open", {}, () =>
                 Link.open(runtime, images, below, store),
             );
             const key = await link.key();
             span.setAttributes({ "destack.build.link.key": key });
-            const cached = await BuildBundle.cached(key, images, store);
+            const cached = await BuildBundle.cached(key, { images, below }, store);
             if (cached !== undefined) {
                 await cached.attach(store);
                 span.setAttributes({ "destack.build.link.cache": "cached" });
@@ -201,11 +204,23 @@ class Link {
         below: readonly BuildBundle[],
         store: BuildStore,
     ): Promise<Link> {
-        // read the roots, and take the images whose roots export modules or pages
+        // read the roots in package order, which a release's version leaves as it is, unlike the images' digests
         const read = (digest: Digest) => store.contents(digest);
-        const values = await Promise.all(images.map((image) => store.image(image)));
-        const readers = await Promise.all(values.map((value) => read(value.root)));
+        const opened = await Promise.all(
+            images.map(async (image) => {
+                const value = await store.image(image);
+
+                return { value, reader: await read(value.root) };
+            }),
+        );
+        const ordered = opened.toSorted((left, right) =>
+            Ordinal.compare(left.reader.manifest.package.name, right.reader.manifest.package.name),
+        );
+        const values = ordered.map(({ value }) => value);
+        const readers = ordered.map(({ reader }) => reader);
         const roots = readers.map((reader) => reader.manifest);
+
+        // take the images whose roots export modules or pages
         const outputs = await Promise.all(readers.map((reader) => reader.outputs(runtime)));
         const members = values.filter((_, index) =>
             found(outputs, index).some(
@@ -285,7 +300,7 @@ class Link {
         return await Digest.json(code, store.environment.crypto);
     }
 
-    /** Digest what a link reads: the roots and import map, each build by its id. */
+    /** Digest what a link reads: roots, import map, and what lies below, each build by its id. */
     async key(): Promise<Digest> {
         // rename each build URL to its id before the digest sorts them
         const renamed = (url: string) =>
@@ -307,8 +322,13 @@ class Link {
             ),
         };
 
-        // digest it over the bundles below
-        const below = this.below.map((bundle) => bundle.digest);
+        // digest it over what it reads of the bundles below, which their images leave as it is
+        const below = {
+            exports: Object.fromEntries(BuildBundle.exported(this.below)),
+            assets: this.below
+                .flatMap((bundle) => [...bundle.assets.keys()])
+                .toSorted((left, right) => Ordinal.compare(left, right)),
+        };
 
         return await Digest.json(
             { format: BUNDLE_FORMAT.tag, runtime: this.runtime, below, read },
@@ -995,9 +1015,14 @@ async function relocated(
         return null;
     }
 
-    // find each `new URL("…", import.meta.url)`
+    // find each `new URL("…", import.meta.url)` and each file Vite preloads before a dynamic import
     const parsed = parseSync(url, code, { lang: "js", sourceType: "module" });
-    const named: { readonly start: number; readonly end: number; readonly target: string }[] = [];
+    const named: {
+        readonly start: number;
+        readonly end: number;
+        readonly target: string;
+        readonly isPreload: boolean;
+    }[] = [];
     const pending: ESTree.Node[] = [parsed.program];
     for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
         // read the URL literal
@@ -1029,11 +1054,26 @@ async function relocated(
             base.property.type === "Identifier" &&
             base.property.name === "url";
 
+        // read the files of Vite's preload list, relative to the module
+        const isPreloads =
+            node.type === "VariableDeclarator" &&
+            node.id.type === "Identifier" &&
+            node.id.name === PRELOADS;
+
         // collect the files
         if (isNamed && typeof literal === "string") {
             const target = new URL(literal, `file://${url}`).pathname;
-            named.push({ start: node.start, end: node.end, target });
-        } else {
+            named.push({ start: node.start, end: node.end, target, isPreload: false });
+        }
+        // collect the preloaded files
+        else if (isPreloads) {
+            for (const file of strings(node)) {
+                const target = new URL(file.value, `file://${url}`).pathname;
+                named.push({ start: file.start, end: file.end, target, isPreload: true });
+            }
+        }
+        // look below
+        else {
             pending.push(...children(node));
         }
     }
@@ -1048,10 +1088,11 @@ async function relocated(
     for (const each of named) {
         const reference = await emit(each.target);
         if (reference !== undefined) {
+            const located = `import.meta.ROLLUP_FILE_URL_${reference}`;
             edited.overwrite(
                 each.start,
                 each.end,
-                `new URL(import.meta.ROLLUP_FILE_URL_${reference})`,
+                each.isPreload ? located : `new URL(${located})`,
             );
         }
     }
@@ -1067,4 +1108,20 @@ function isBareSpecifier(specifier: string): boolean {
 /** Read the name an import or export clause gives. */
 function exportName(name: ESTree.ModuleExportName): string {
     return name.type === "Identifier" ? name.name : name.value;
+}
+
+/** List the string literals below a node. */
+function strings(node: ESTree.Node): ESTree.StringLiteral[] {
+    // walk the node's tree, taking each string literal
+    const literals: ESTree.StringLiteral[] = [];
+    const pending = [node];
+    for (let each = pending.pop(); each !== undefined; each = pending.pop()) {
+        if (each.type === "Literal" && typeof each.value === "string") {
+            literals.push(each);
+        } else {
+            pending.push(...children(each));
+        }
+    }
+
+    return literals;
 }
