@@ -1,4 +1,5 @@
 import type { Clock } from "./clock.ts";
+import type { Network } from "../network/network.ts";
 
 /** How a failed operation retries. */
 export interface RetryPolicy {
@@ -76,6 +77,9 @@ export class Backoff {
     /** The clock the waits run on. */
     readonly #clock: Clock;
 
+    /** The network whose return ends a wait early. */
+    readonly #network: Pick<Network, "online">;
+
     /** Draw the jitter fraction of a wait from its failure count. */
     readonly #draw: (failures: number) => number;
 
@@ -83,9 +87,16 @@ export class Backoff {
     #failures = 0;
 
     /** Start without failures. */
-    constructor(policy: RetryPolicy, clock: Clock, draw: (failures: number) => number) {
+    constructor(
+        policy: RetryPolicy,
+        clock: Clock,
+        network: Pick<Network, "online">,
+        draw: (failures: number) => number,
+    ) {
+        // keep the policy, the clock and network the waits run on, and the jitter's draw
         this.#policy = policy;
         this.#clock = clock;
+        this.#network = network;
         this.#draw = draw;
     }
 
@@ -101,11 +112,25 @@ export class Backoff {
         return RetryPolicy.isRetried(this.#policy, this.#failures);
     }
 
-    /** Wait before the next attempt. */
+    /** Wait before the next attempt, ending early once the network comes back. */
     async wait(signal: AbortSignal): Promise<void> {
+        // end the wait at whichever comes first: the interval or the network's return
         const failures = this.#failures;
         const interval = RetryPolicy.interval(this.#policy, failures, () => this.#draw(failures));
-        await this.#clock.sleep(interval, signal);
+        const ended = new AbortController();
+        const waiting = AbortSignal.any([signal, ended.signal]);
+        const returned = this.#network.online(waiting).then(() => ended.abort());
+        try {
+            await this.#clock.sleep(interval, waiting);
+        } catch (error) {
+            // rethrow anything but the network's return
+            if (signal.aborted || !ended.signal.aborted) {
+                throw error;
+            }
+        } finally {
+            ended.abort();
+            await returned;
+        }
     }
 
     /** Forget the failures after a success. */

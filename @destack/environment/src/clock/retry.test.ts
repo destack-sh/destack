@@ -1,6 +1,10 @@
 import { expect, test } from "@destack/test";
 import { Backoff, RetryPolicy } from "./retry.ts";
+import { waitAborted } from "./wait.ts";
 import { SimulatedClock } from "../simulation/index.ts";
+
+/** A network that never comes back, whose waits end with their interval. */
+const AWAY = { online: (signal: AbortSignal) => waitAborted(signal) };
 
 test("grow waits with full jitter", () => {
     // double up to four seconds and jitter
@@ -26,7 +30,7 @@ test("retry until stopped or maxed", () => {
 test("back off until the policy stops", async () => {
     // fail twice under a policy of two attempts, waiting a second after the first
     const clock = new SimulatedClock(0);
-    const backoff = new Backoff(RetryPolicy.of({ maximumAttempts: 2 }), clock, () => 0.5);
+    const backoff = new Backoff(RetryPolicy.of({ maximumAttempts: 2 }), clock, AWAY, () => 0.5);
     const isRetried = [backoff.fail()];
     const waiting = backoff.wait(new AbortController().signal);
     clock.advance(1000);
@@ -42,6 +46,21 @@ test("back off until the policy stops", async () => {
         failure: new Error("stopped"),
         failures: 0,
     });
+});
+
+test("end a wait once the network comes back", async () => {
+    // wait out a failure while offline, the network coming back before the interval ends
+    const clock = new SimulatedClock(0);
+    const back = Promise.withResolvers<void>();
+    const network = { online: async () => await back.promise };
+    const backoff = new Backoff(RetryPolicy.of({}), clock, network, () => 0.5);
+    backoff.fail();
+    const waiting = backoff.wait(new AbortController().signal);
+    back.resolve();
+    await waiting;
+
+    // expect the wait ended without the clock moving
+    expect(clock.now()).toBe(0);
 });
 
 test("round waits up", () => {
