@@ -47,6 +47,18 @@ export const COMPONENTS: readonly (readonly [string, Component])[] = (
     )
 ).flat();
 
+/** Report whether a scenario continues another and renders exactly what that one renders. */
+export function isRepeat(scenario: Scenario): boolean {
+    // compare the render and the properties its set steps leave, its start's first
+    const { from } = scenario;
+
+    return (
+        from !== undefined &&
+        scenario.render === from.render &&
+        JSON.stringify(Scenario.properties(scenario)) === JSON.stringify(Scenario.properties(from))
+    );
+}
+
 /** Report whether an export is a scenario. */
 function isRendering(
     value: unknown,
