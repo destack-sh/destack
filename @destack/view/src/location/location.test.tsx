@@ -45,8 +45,7 @@ function shown(view: View, board: ReturnType<typeof defineScreen>, path: string)
             actions: new ActionRegistry(),
             components: () => [],
             icons: new IconLibrary([]),
-            mount: {
-                describe: ViewMount.refuse,
+            mount: ViewMount.detached({
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000003",
                     space: "space-01996ab0-0000-7000-8000-000000000005",
@@ -62,15 +61,10 @@ function shown(view: View, board: ReturnType<typeof defineScreen>, path: string)
                     catalogs: [],
                     user: USER,
                 },
-                signal: new AbortController().signal,
                 clients: () => new Map(),
-                packages: new Map(),
+                signal: new AbortController().signal,
                 open: refuse,
-                origin: refuse,
-                connect: refuse,
-                host: null,
-                attach: null,
-            },
+            }),
             localization: Localization.of(SOURCE_LOCALE, []),
             environment: tab,
         }),
@@ -114,4 +108,22 @@ test("read a main view's path with and without its name", () => {
         shown(main, first.board, "/main/tasks/today"),
         shown(side, second.board, "/side/tasks/today"),
     ]).toEqual(["/tasks/today /board", "/tasks/today /board", "/tasks/today /side/board"]);
+});
+
+test("keep the host's parameters in the addresses a page moves to", () => {
+    // declare a main view with a board
+    const first = screens();
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main", "navigation"],
+        screens: first.all,
+        component: async () => ({ default: () => <p /> }),
+    });
+
+    // address the board from a page a shell opened as navigation, with a parameter of another owner
+    const host = "host=https%3A%2F%2Fhome.example.test&category=navigation";
+    expect(shown(main, first.board, `/main/tasks?${host}&token=launch`)).toEqual(
+        `/tasks /board?${host}`,
+    );
 });

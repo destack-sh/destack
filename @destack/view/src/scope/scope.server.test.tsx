@@ -88,18 +88,13 @@ test("end a server render reading a setting", async () => {
     const response = await server.respond(
         new Request("https://tasks--home--ada.space.example/tasks"),
         { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },
-        (lifetime) => ({
-            describe: ViewMount.refuse,
-            context: CONTEXT,
-            signal: lifetime,
-            clients: () => new Map([[ADA, client]]),
-            open: unreachable,
-            packages: new Map(),
-            origin: unreachable,
-            connect: unreachable,
-            host: null,
-            attach: null,
-        }),
+        (lifetime) =>
+            ViewMount.detached({
+                context: CONTEXT,
+                clients: () => new Map([[ADA, client]]),
+                signal: lifetime,
+                open: unreachable,
+            }),
     );
     const html = await response.text();
 
@@ -124,18 +119,13 @@ test("end a visitor's server render with a user setting's default", async () => 
     const response = await server.respond(
         new Request("https://tasks--home--ada.space.example/tasks"),
         { script: "/view.js", stylesheets: [], preloads: [], context: visitor },
-        (lifetime) => ({
-            describe: ViewMount.refuse,
-            context: visitor,
-            signal: lifetime,
-            clients: () => new Map(),
-            open: unreachable,
-            packages: new Map(),
-            origin: unreachable,
-            connect: unreachable,
-            host: null,
-            attach: null,
-        }),
+        (lifetime) =>
+            ViewMount.detached({
+                context: visitor,
+                clients: () => new Map(),
+                signal: lifetime,
+                open: unreachable,
+            }),
     );
     const html = await response.text();
 

@@ -29,6 +29,7 @@ export const ViewError = defineErrorFamily({
         VIEW_NOT_FOUND: {},
 
         // required
+        BROWSER_REQUIRED: {},
         FEED_REQUIRED: {},
         FONT_FILE_REQUIRED: {},
         PAGE_HEAD_REQUIRED: {},

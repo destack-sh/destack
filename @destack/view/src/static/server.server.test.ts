@@ -603,18 +603,12 @@ async function renderTasks(
     const mount = (lifetime: AbortSignal, opened: AsyncDisposableStack) => {
         opened.defer(closed);
 
-        return {
-            describe: ViewMount.refuse,
+        return ViewMount.detached({
             context: CONTEXT,
-            signal: lifetime,
             clients: () => clients,
+            signal: lifetime,
             open,
-            packages: new Map(),
-            origin: unreachable,
-            connect: unreachable,
-            host: null,
-            attach: null,
-        };
+        });
     };
 
     return await server.respond(

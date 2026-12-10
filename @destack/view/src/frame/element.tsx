@@ -8,7 +8,7 @@ import { ComponentDefaultsContext } from "../declare/component.ts";
 import type { ViewCategory } from "@destack/package";
 import { CATEGORY_PARAMETER, ViewContext } from "../declare/context.ts";
 import { useActions } from "../page/action.ts";
-import { useEnvironment, useMount, type ViewMount } from "../page/context.ts";
+import { CONSENT_EVENT, useEnvironment, useMount, type ViewMount } from "../page/context.ts";
 import { ErrorFallback } from "../page/fallback.tsx";
 import { useLocale } from "../page/locale.ts";
 import { useContext } from "../solid/context.ts";
@@ -58,16 +58,23 @@ export function FrameElement(properties: {
     const closing = new AbortController();
     onCleanup(() => closing.abort());
 
-    // open the address, keeping where its view is or how the page's origin refused it
+    // open the address, keeping where its view is or how the page's origin refused it,
+    //  each launch ending the one before it
     const mount = useMount();
     const [location, setLocation] = createSignal<string>();
     const [failure, setFailure] = createSignal<Failure>();
+    let launching = new AbortController();
     const load = () => {
-        setFailure(undefined);
+        // end the launch before, and launch under a signal of its own
+        launching.abort();
+        launching = new AbortController();
+        const signal = AbortSignal.any([closing.signal, launching.signal]);
+
+        // keep the launched view's location, else its refusal
         launch(
             mount().origin,
             untrack(() => properties.address),
-            closing.signal,
+            signal,
         ).then(
             (launched) => {
                 // name the category the view opens in
@@ -76,10 +83,11 @@ export function FrameElement(properties: {
                     CATEGORY_PARAMETER,
                     untrack(() => properties.category),
                 );
+                setFailure(undefined);
                 setLocation(at.href);
             },
             (error: unknown) => {
-                if (!closing.signal.aborted) {
+                if (!signal.aborted) {
                     setLocation(undefined);
                     setFailure(Failure.of(error));
                 }
@@ -90,6 +98,17 @@ export function FrameElement(properties: {
     // open it once, and again at each new revision the installation serves,
     //  the app moving itself and its shell moving it through the frame in between
     createEffect(() => properties.revision, load);
+
+    // open a view the page has not opened yet again at each consent its person gives
+    untrack(mount).consents.addEventListener(
+        CONSENT_EVENT,
+        () => {
+            if (untrack(location) === undefined) {
+                load();
+            }
+        },
+        { signal: closing.signal },
+    );
 
     return (
         <Show

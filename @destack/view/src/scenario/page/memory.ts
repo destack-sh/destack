@@ -34,7 +34,7 @@ import { type Component, type JSX, createComponent } from "../../solid/component
 import { Loading } from "../../solid/loading.ts";
 import { createMemo, onCleanup } from "../../solid/reactive.ts";
 import { useContext } from "solid-js";
-import { useEnvironment, ViewHost, type ViewMount } from "../../page/context.ts";
+import { useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
 import { useLocale } from "../../page/locale.ts";
 import { ViewRoot } from "../../page/mount.ts";
 import { ComponentDefaultsContext } from "../../declare/component.ts";
@@ -76,10 +76,7 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     const environment = { ...host, navigation: new MemoryNavigation(url.href) };
 
     // connect to Home where it frames the page, as a framed app does
-    const frame = ViewHost.read(
-        new URL(host.navigation.currentEntry.url),
-        window.parent !== window,
-    );
+    const frame = ViewHost.read(new URL(host.navigation.currentEntry.url));
 
     // open the memory space and load the view's component as the world's work, closing it on unmount
     const actions = useActions();
@@ -313,6 +310,7 @@ export class MemorySpace {
             component,
             mount: {
                 describe: async () => await memory.describe(context.space),
+                consents: new EventTarget(),
                 context: { ...context, objects },
                 clients: () => memory.clients,
                 signal,

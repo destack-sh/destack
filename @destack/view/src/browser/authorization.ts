@@ -1,4 +1,5 @@
 import { OriginPath } from "@destack/package";
+import { CONSENT_EVENT } from "../page/context.ts";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { Failure } from "@destack/error";
 import { schema } from "@destack/schema";
@@ -16,14 +17,18 @@ export class PageAuthorization {
     readonly root: string;
     /** The origin's bearer session, null for a cookie. */
     readonly session: string | null;
+    /** The consents the page's person gives, each a `consent` event. */
+    readonly consents: EventTarget;
     /** The browser the page reaches its person through. */
     readonly #environment: AuthorizeEnvironment;
 
     /** Authorize calls to a page's origin. */
     constructor(root: string, session: string | null, environment: AuthorizeEnvironment) {
+        // take the origin and the browser
         this.root = root;
         this.session = session;
         this.#environment = environment;
+        this.consents = new EventTarget();
     }
 
     /** Add a bearer session to a request, if any. */
@@ -77,6 +82,11 @@ export class PageAuthorization {
             return false;
         }
 
+        // leave a refusal outside the person's gesture to the page, as browsers block its window
+        if (!navigator.userActivation.isActive) {
+            return false;
+        }
+
         // request it in a window that closes itself after, else in the page itself
         const requesting = window.open(closing, AUTHORIZE_WINDOW, "popup");
         if (requesting === null) {
@@ -85,7 +95,13 @@ export class PageAuthorization {
             return false;
         }
 
-        return this.#settle(requesting);
+        // tell the page's views and sockets of a consent, which they open again under
+        const isLifted = await this.#settle(requesting);
+        if (isLifted) {
+            this.consents.dispatchEvent(new Event(CONSENT_EVENT));
+        }
+
+        return isLifted;
     }
 
     /** Wait until the request's window closes: by itself once done, or by its person. */

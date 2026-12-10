@@ -66,18 +66,12 @@ export const view = defineView(
 
 /** Mount the view on a lifetime, reaching no origin or store. */
 export function mount(signal: AbortSignal): ViewMount {
-    return {
-        describe: ViewMount.refuse,
+    return ViewMount.detached({
         context: CONTEXT,
-        signal,
         clients: () => new Map(),
+        signal,
         open: unreachable,
-        packages: new Map(),
-        origin: unreachable,
-        connect: unreachable,
-        host: null,
-        attach: null,
-    };
+    });
 }
 
 /** Serve the view's page past its render deadline. */

@@ -22,16 +22,6 @@ import { changed, frame } from "../test/dom.ts";
 import { type Environment, waitAborted, yieldToEventLoop } from "@destack/environment";
 import { ActionRegistry } from "../page/action.ts";
 
-/** A page origin that calls nothing, as a test page has none. */
-function noOrigin(path: string): never {
-    throw new TypeError(`a test page reaches no '${path}'`);
-}
-
-/** Refuse a connection the test's view makes to its page's origin. */
-function noConnect(path: string): never {
-    throw new TypeError(`the test view connects to no path, yet connected to '${path}'`);
-}
-
 /** Open no other space, as a test page's view opens only its context's scopes. */
 function noSpace(scope: string): never {
     throw new TypeError(`a test page opens no '${scope}'`);
@@ -177,18 +167,12 @@ test("show and rerender rows", async () => {
                 actions: new ActionRegistry(),
                 components: () => [],
                 icons: new IconLibrary([]),
-                mount: {
-                    describe: ViewMount.refuse,
+                mount: ViewMount.detached({
                     context: CONTEXT,
-                    signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
-                    packages: new Map(),
+                    signal: new AbortController().signal,
                     open: noSpace,
-                    origin: noOrigin,
-                    connect: noConnect,
-                    host: null,
-                    attach: null,
-                },
+                }),
                 localization: Localization.of(SOURCE_LOCALE, []),
                 environment: tab,
             },
@@ -245,18 +229,12 @@ test("tell of a refused change", async () => {
             actions,
             components: () => [],
             icons: new IconLibrary([]),
-            mount: {
-                describe: ViewMount.refuse,
+            mount: ViewMount.detached({
                 context: CONTEXT,
-                signal: new AbortController().signal,
                 clients: () => new Map([[BOARD_ID, client]]),
-                packages: new Map(),
+                signal: new AbortController().signal,
                 open: noSpace,
-                origin: noOrigin,
-                connect: noConnect,
-                host: null,
-                attach: null,
-            },
+            }),
             localization: Localization.of(SOURCE_LOCALE, []),
             environment: tab,
         }),
@@ -298,18 +276,12 @@ test("show the connection and waiting changes", async () => {
                 actions: new ActionRegistry(),
                 components: () => [],
                 icons: new IconLibrary([]),
-                mount: {
-                    describe: ViewMount.refuse,
+                mount: ViewMount.detached({
                     context: CONTEXT,
-                    signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
-                    packages: new Map(),
+                    signal: new AbortController().signal,
                     open: noSpace,
-                    origin: noOrigin,
-                    connect: noConnect,
-                    host: null,
-                    attach: null,
-                },
+                }),
                 localization: Localization.of(SOURCE_LOCALE, []),
                 environment: tab,
             },
@@ -355,18 +327,12 @@ test("follow a changing filter", async () => {
                 actions: new ActionRegistry(),
                 components: () => [],
                 icons: new IconLibrary([]),
-                mount: {
-                    describe: ViewMount.refuse,
+                mount: ViewMount.detached({
                     context: CONTEXT,
-                    signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
-                    packages: new Map(),
+                    signal: new AbortController().signal,
                     open: noSpace,
-                    origin: noOrigin,
-                    connect: noConnect,
-                    host: null,
-                    attach: null,
-                },
+                }),
                 localization: Localization.of(SOURCE_LOCALE, []),
                 environment: tab,
             },
@@ -445,21 +411,15 @@ test("end a query quietly once its scope stops opening", async () => {
             actions: new ActionRegistry(),
             components: () => [],
             icons: new IconLibrary([]),
-            mount: {
-                describe: ViewMount.refuse,
+            mount: ViewMount.detached({
                 context: CONTEXT,
-                signal: new AbortController().signal,
                 clients: () => new Map(),
-                packages: new Map(),
+                signal: new AbortController().signal,
                 open: async (_scope, signal) => {
                     await waitAborted(signal);
                     throw new DOMException("signal is aborted without reason", "AbortError");
                 },
-                origin: noOrigin,
-                connect: noConnect,
-                host: null,
-                attach: null,
-            },
+            }),
             localization: Localization.of(SOURCE_LOCALE, []),
             environment: tab,
         },
@@ -494,18 +454,12 @@ test("follow objects by reference", async () => {
                 actions: new ActionRegistry(),
                 components: () => [],
                 icons: new IconLibrary([]),
-                mount: {
-                    describe: ViewMount.refuse,
+                mount: ViewMount.detached({
                     context: CONTEXT,
-                    signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
-                    packages: new Map(),
+                    signal: new AbortController().signal,
                     open: noSpace,
-                    origin: noOrigin,
-                    connect: noConnect,
-                    host: null,
-                    attach: null,
-                },
+                }),
                 localization: Localization.of(SOURCE_LOCALE, []),
                 environment: tab,
             },
@@ -574,18 +528,12 @@ test("open and close a space", async () => {
             actions: new ActionRegistry(),
             components: () => [],
             icons: new IconLibrary([]),
-            mount: {
-                describe: ViewMount.refuse,
+            mount: ViewMount.detached({
                 context: CONTEXT,
-                signal: new AbortController().signal,
                 clients: () => new Map(),
+                signal: new AbortController().signal,
                 open,
-                packages: new Map(),
-                origin: noOrigin,
-                connect: noConnect,
-                host: null,
-                attach: null,
-            },
+            }),
             localization: Localization.of(SOURCE_LOCALE, []),
             environment: tab,
         },
@@ -633,18 +581,12 @@ test("keep an opened space as the page's tabs arrive", async () => {
                 actions: new ActionRegistry(),
                 components: () => [],
                 icons: new IconLibrary([]),
-                mount: {
-                    describe: ViewMount.refuse,
+                mount: ViewMount.detached({
                     context: CONTEXT,
-                    signal: new AbortController().signal,
                     clients,
+                    signal: new AbortController().signal,
                     open,
-                    packages: new Map(),
-                    origin: noOrigin,
-                    connect: noConnect,
-                    host: null,
-                    attach: null,
-                },
+                }),
                 localization: Localization.of(SOURCE_LOCALE, []),
                 environment: tab,
             },
@@ -690,18 +632,12 @@ test("fail types the home does not describe", async () => {
                 actions: new ActionRegistry(),
                 components: () => [],
                 icons: new IconLibrary([]),
-                mount: {
-                    describe: ViewMount.refuse,
+                mount: ViewMount.detached({
                     context: CONTEXT,
-                    signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
-                    packages: new Map(),
+                    signal: new AbortController().signal,
                     open: noSpace,
-                    origin: noOrigin,
-                    connect: noConnect,
-                    host: null,
-                    attach: null,
-                },
+                }),
                 localization: Localization.of(SOURCE_LOCALE, []),
                 environment: tab,
             },
@@ -759,23 +695,17 @@ test("show a setting's value", async () => {
             actions: new ActionRegistry(),
             components: () => [],
             icons: new IconLibrary([]),
-            mount: {
-                describe: ViewMount.refuse,
+            mount: ViewMount.detached({
                 context: {
                     ...CONTEXT,
                     space: "space-01996ab0-0000-7000-8000-000000000005",
                     installation: "installation-01996ab0-0000-7000-8000-000000000006",
                     device: DEVICE_ID,
                 },
-                signal: new AbortController().signal,
                 clients: () => new Map([[CONTEXT.user.id, client]]),
-                packages: new Map(),
+                signal: new AbortController().signal,
                 open: noSpace,
-                origin: noOrigin,
-                connect: noConnect,
-                host: null,
-                attach: null,
-            },
+            }),
             localization: Localization.of(SOURCE_LOCALE, []),
             environment: tab,
         }),
@@ -823,18 +753,12 @@ test("refuse a device setting", async () => {
                 actions: new ActionRegistry(),
                 components: () => [],
                 icons: new IconLibrary([]),
-                mount: {
-                    describe: ViewMount.refuse,
+                mount: ViewMount.detached({
                     context: CONTEXT,
-                    signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
-                    packages: new Map(),
+                    signal: new AbortController().signal,
                     open: noSpace,
-                    origin: noOrigin,
-                    connect: noConnect,
-                    host: null,
-                    attach: null,
-                },
+                }),
                 localization: Localization.of(SOURCE_LOCALE, []),
                 environment: tab,
             },

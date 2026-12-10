@@ -18,6 +18,10 @@ import type { ObjectLookup } from "../scope/lookup.ts";
 import type { ActionRegistry } from "./action.ts";
 import type { Action } from "@destack/object";
 import type { PageDeclarations } from "./view.ts";
+import { ViewError } from "../error/error.ts";
+
+/** The event a page's consents fire each time its person gives one. */
+export const CONSENT_EVENT = "consent";
 
 /** A mounted view. */
 export interface ViewMount {
@@ -33,6 +37,8 @@ export interface ViewMount {
     readonly packages: ReadonlyMap<string, ClientOptions>;
     /** Address a path below the page's origin with the page's credential. */
     readonly origin: (path: string) => Endpoint;
+    /** The consents the page's person gives, each a `consent` event. */
+    readonly consents: EventTarget;
     /** Connect to a scope at the store below a path of the page's origin, as the page. */
     readonly connect: (path: string, scope: string) => ObjectConnection;
     /** The mount's lifetime, ending as the view unmounts or its render passes its deadline. */
@@ -45,11 +51,35 @@ export interface ViewMount {
 
 /** The verbs of mounted views. */
 export const ViewMount = {
-    /** Refuse to describe the store, for a mount rendering apart from one. */
-    refuse: async (): Promise<never> => {
-        throw new TypeError(
-            "store description is unavailable: the mount renders apart from a store",
-        );
+    /** Mount a view with no browser behind it, which reaches only the given scopes. */
+    detached(options: {
+        /** What the host gives the view. */
+        readonly context: ViewContext;
+        /** The clients of the scopes the view opens, by scope. */
+        readonly clients: Accessor<ReadonlyMap<string, ObjectReplica>>;
+        /** The mount's lifetime. */
+        readonly signal: AbortSignal;
+        /** Open another space, refused by default. */
+        readonly open?: ViewMount["open"];
+        /** How the view calls the packages it declares, none by default. */
+        readonly packages?: ViewMount["packages"];
+        /** The page hosting the view, none by default. */
+        readonly host?: ViewHost | null;
+    }): ViewMount {
+        // refuse what only a browser reaches: its store, origin, connections and other spaces
+        return {
+            context: options.context,
+            clients: options.clients,
+            signal: options.signal,
+            open: options.open ?? requireBrowser("open"),
+            packages: options.packages ?? new Map(),
+            host: options.host ?? null,
+            describe: requireBrowser("describe"),
+            origin: requireBrowser("origin"),
+            connect: requireBrowser("connect"),
+            consents: new EventTarget(),
+            attach: null,
+        };
     },
 };
 
@@ -76,11 +106,11 @@ export type ViewHost =
 
 /** The page hosting a view. */
 export const ViewHost = {
-    /** Read the page's host from its address, null on a page without a frame. */
-    read(address: URL, isFramed: boolean): ViewHost | null {
-        // take the host from the address, only where a page frames this one
+    /** Read the page's host from its address, as its server renders it, null for none. */
+    read(address: URL): ViewHost | null {
+        // take the host from the address, the same on the server and in the browser
         const given = address.searchParams.get(HOST_PARAMETER);
-        if (given === null || !isFramed) {
+        if (given === null) {
             return null;
         }
 
@@ -94,6 +124,15 @@ export const ViewHost = {
         const category = ViewCategory.parse(address.searchParams.get(CATEGORY_PARAMETER) ?? "main");
 
         return { kind: "frame", origin: host.origin, category };
+    },
+
+    /** Read the parameters a host gives a page's address, which the page keeps as it moves. */
+    parameters(address: URL): [string, string][] {
+        return [HOST_PARAMETER, CATEGORY_PARAMETER].flatMap((name) => {
+            const value = address.searchParams.get(name);
+
+            return value === null ? [] : [[name, value]];
+        });
     },
 };
 
@@ -218,4 +257,14 @@ export function useView(): Accessor<ViewContext> {
     const mount = useMount();
 
     return () => mount().context;
+}
+
+/** Refuse a call of a detached mount's part that only a browser has. */
+function requireBrowser(part: string): () => never {
+    return () => {
+        throw ViewError.of(
+            "BROWSER_REQUIRED",
+            `browser is required: the view calls its mount's '${part}'`,
+        );
+    };
 }

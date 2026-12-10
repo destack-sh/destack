@@ -33,7 +33,13 @@ import { setting, SettingValue } from "@destack/setting/object";
 import { themeOf } from "@destack/theme/declare";
 import { Presentation, type Page, PRESENTED_SETTINGS } from "./presentation.ts";
 import type { View } from "../declare/view.ts";
-import { type ViewAttach, ViewHost, ViewModule, type ViewMount } from "../page/context.ts";
+import {
+    CONSENT_EVENT,
+    type ViewAttach,
+    ViewHost,
+    ViewModule,
+    type ViewMount,
+} from "../page/context.ts";
 import { HYDRATED_MARK } from "../static/mark.ts";
 import { ViewPage } from "../static/page.ts";
 import { appendFaces } from "../document/font.tsx";
@@ -105,18 +111,7 @@ class BrowserMount {
                     name,
                     election,
                     request: requested.resolve,
-                    consent: async (refused) => {
-                        // ask the person, then open the sockets anew under the session they gave
-                        const isLifted = await authorization.request(Failure.of(refused));
-                        if (isLifted) {
-                            await (await tabs).reconnect();
-                            for (const connection of connections.values()) {
-                                await connection.reconnect();
-                            }
-                        }
-
-                        return isLifted;
-                    },
+                    consent: (refused) => authorization.request(Failure.of(refused)),
                 },
                 environment,
             ),
@@ -155,6 +150,21 @@ class BrowserMount {
             return connection;
         };
 
+        // open the sockets again under each consent the person gives, through any path
+        const reconnect = async () => {
+            await (await tabs).reconnect();
+            for (const connection of connections.values()) {
+                await connection.reconnect();
+            }
+        };
+        authorization.consents.addEventListener(
+            CONSENT_EVENT,
+            () => {
+                reconnect().catch(reportError);
+            },
+            { signal },
+        );
+
         // take or open the scope's tab
         const mounted: ViewMount = {
             context,
@@ -167,6 +177,7 @@ class BrowserMount {
             describe: async () => await (await tabs).describe(),
             packages: mountPackages(view.packages, context.space, call),
             origin: call,
+            consents: authorization.consents,
             connect,
             signal,
             host,
@@ -348,7 +359,7 @@ export async function mount(
                 context,
                 new PageAuthorization(root, null, environment),
                 devicing,
-                ViewHost.read(new URL(navigation.currentEntry.url), window.parent !== window),
+                ViewHost.read(new URL(navigation.currentEntry.url)),
                 stopping.signal,
                 rendered,
             );

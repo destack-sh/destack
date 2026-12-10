@@ -142,8 +142,7 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
             actions,
             components: () => [],
             icons: new IconLibrary([]),
-            mount: {
-                describe: ViewMount.refuse,
+            mount: ViewMount.detached({
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000006",
                     space: "space-01996ab0-0000-7000-8000-000000000005",
@@ -159,19 +158,14 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
                     catalogs: [],
                     user: USER,
                 },
-                signal: new AbortController().signal,
                 clients: () =>
                     new Map([
                         [SCOPE, client],
                         [OTHER, client],
                     ]),
-                packages: new Map(),
+                signal: new AbortController().signal,
                 open: refuse,
-                origin: refuse,
-                connect: refuse,
-                host: null,
-                attach: null,
-            },
+            }),
             localization: Localization.of(SOURCE_LOCALE, []),
             environment: tab,
         }),

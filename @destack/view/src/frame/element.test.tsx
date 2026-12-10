@@ -1,3 +1,4 @@
+import { CONSENT_EVENT } from "../page/context.ts";
 import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
 import { SpaceAddress } from "@destack/account/address";
@@ -46,7 +47,10 @@ function unreached(what: string): never {
 }
 
 /** Frame the board on a page whose origin answers its launches in order. */
-function frameBoard(answers: readonly Response[]) {
+function frameBoard(
+    answers: readonly (Response | Promise<Response>)[],
+    consents = new EventTarget(),
+) {
     // answer each call of the page's origin with the next answer
     const calls: string[] = [];
     const mount: ViewMount = {
@@ -55,15 +59,16 @@ function frameBoard(answers: readonly Response[]) {
         clients: () => new Map(),
         packages: new Map(),
         open: unreached,
-        describe: ViewMount.refuse,
+        describe: () => unreached("describe"),
         origin: (path) => ({
             url: `${ORIGIN}${path}`,
             fetch: async (request) => {
                 calls.push(request.url);
 
-                return answers[calls.length - 1] ?? unreached(request.url);
+                return await (answers[calls.length - 1] ?? unreached(request.url));
             },
         }),
+        consents,
         connect: unreached,
         host: null,
         attach: null,
@@ -106,4 +111,101 @@ test("draw a refused launch", async () => {
         null,
         "You don't have accessAsk whoever runs this space to share it with you.",
     ]);
+});
+
+test("ask for a refused launch's grant on continue", async () => {
+    // refuse the launch until its person grants the view, then launch it
+    const refusal = Failure.parse({
+        code: "FORBIDDEN",
+        reason: "VIEW_GRANT_DENIED",
+        domain: "@destack/machine",
+        message: "view grant is denied",
+        data: { installation: "tasks" },
+    });
+    const location = "http://tasks--home--example.localhost/board?token=launch";
+    const { container, calls } = frameBoard([
+        Response.json(refusal, { status: 403 }),
+        Response.json({ location }),
+    ]);
+    await changed(container, () => container.textContent !== "", RENDER_MILLISECONDS);
+    const asked = container.textContent;
+
+    // continue, which launches again
+    container.querySelector("button")?.click();
+    await changed(container, () => container.querySelector("iframe") !== null, RENDER_MILLISECONDS);
+
+    // show the ungranted state first, then frame the view
+    expect({
+        asked,
+        calls: calls.length,
+        source: container.querySelector("iframe")?.getAttribute("src"),
+    }).toEqual({
+        asked: "Allow to continueThis needs your approval.Continue",
+        calls: 2,
+        source: `${location}&category=main`,
+    });
+});
+
+test("launch refused views again at a consent", async () => {
+    // frame a refused board and a launched one on one page
+    const refusal = Failure.parse({
+        code: "FORBIDDEN",
+        reason: "VIEW_GRANT_DENIED",
+        domain: "@destack/machine",
+        message: "view grant is denied",
+        data: { installation: "tasks" },
+    });
+    const location = "http://tasks--home--example.localhost/board?token=launch";
+    const consents = new EventTarget();
+    const refused = frameBoard(
+        [Response.json(refusal, { status: 403 }), Response.json({ location })],
+        consents,
+    );
+    const framed = frameBoard([Response.json({ location })], consents);
+    await changed(
+        refused.container,
+        () => refused.container.textContent !== "",
+        RENDER_MILLISECONDS,
+    );
+    await changed(
+        framed.container,
+        () => framed.container.querySelector("iframe") !== null,
+        RENDER_MILLISECONDS,
+    );
+
+    // give a consent in another view
+    consents.dispatchEvent(new Event(CONSENT_EVENT));
+    await changed(
+        refused.container,
+        () => refused.container.querySelector("iframe") !== null,
+        RENDER_MILLISECONDS,
+    );
+
+    // launch the refused board again, leaving the framed one as it is
+    expect([refused.calls.length, framed.calls.length]).toEqual([2, 1]);
+});
+
+test("launch again at a consent during a launch", async () => {
+    // hold the first launch's refusal until a consent started another launch
+    const refusal = Failure.parse({
+        code: "FORBIDDEN",
+        reason: "VIEW_GRANT_DENIED",
+        domain: "@destack/machine",
+        message: "view grant is denied",
+        data: { installation: "tasks" },
+    });
+    const location = "http://tasks--home--example.localhost/board?token=launch";
+    const consents = new EventTarget();
+    const held = Promise.withResolvers<Response>();
+    const board = frameBoard([held.promise, Response.json({ location })], consents);
+    consents.dispatchEvent(new Event(CONSENT_EVENT));
+    held.resolve(Response.json(refusal, { status: 403 }));
+
+    // expect the second launch's view, the first launch's late refusal ignored
+    await changed(
+        board.container,
+        () => board.container.querySelector("iframe") !== null,
+        RENDER_MILLISECONDS,
+    );
+    expect([board.calls.length, board.container.textContent]).toEqual([2, ""]);
 });

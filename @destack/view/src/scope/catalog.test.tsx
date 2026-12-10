@@ -122,8 +122,7 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
             actions: new ActionRegistry(),
             components: () => [],
             icons: new IconLibrary([]),
-            mount: {
-                describe: ViewMount.refuse,
+            mount: ViewMount.detached({
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000013",
                     space: SPACE_ID,
@@ -139,25 +138,16 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
                     catalogs: [],
                     user: USER,
                 },
-                signal: new AbortController().signal,
                 clients: () =>
                     new Map<string, ObjectReplica>([
                         [SPACE_ID, space],
                         [USER.id, person],
                     ]),
-                packages: new Map(),
+                signal: new AbortController().signal,
                 open: (scope) => {
                     throw new TypeError(`a test page opens no '${scope}'`);
                 },
-                origin: (path) => {
-                    throw new TypeError(`a test page reaches no '${path}'`);
-                },
-                connect: (path) => {
-                    throw new TypeError(`the test view connects to no '${path}'`);
-                },
-                host: null,
-                attach: null,
-            },
+            }),
             localization: Localization.of(SOURCE_LOCALE, []),
             environment: tab,
         }),

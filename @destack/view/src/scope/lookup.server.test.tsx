@@ -104,18 +104,13 @@ test("show a mention in a server render", async () => {
     const response = await server.respond(
         new Request("https://tasks--home--ada.space.example/tasks"),
         { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },
-        (lifetime) => ({
-            describe: ViewMount.refuse,
-            context: CONTEXT,
-            signal: lifetime,
-            clients: () => new Map([[caller.id, client]]),
-            open: unreachable,
-            packages: new Map(),
-            origin: unreachable,
-            connect: unreachable,
-            host: null,
-            attach: null,
-        }),
+        (lifetime) =>
+            ViewMount.detached({
+                context: CONTEXT,
+                clients: () => new Map([[caller.id, client]]),
+                signal: lifetime,
+                open: unreachable,
+            }),
     );
     const html = await response.text();
 

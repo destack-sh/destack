@@ -72,7 +72,7 @@ export class Frame {
         const [document, setDocument] = createSignal<FrameDocument | null>(null, owned);
         const [actions, setActions] = createSignal<readonly FrameAction[]>([], owned);
         const [sync, setSync] = createSignal<FrameSync>(
-            { connection: "connecting", waiting: 0 },
+            { connection: "connecting", waiting: 0, refusals: [] },
             owned,
         );
         const [size, setSize] = createSignal<number | null>(null, owned);
@@ -165,6 +165,12 @@ export class Frame {
     async follow(location: FrameLocation): Promise<void> {
         const channel = await this.#channel.promise;
         channel.notify("location.follow", location);
+    }
+
+    /** Remove a refused change of the app once its person dismisses it. */
+    async dismiss(id: string): Promise<void> {
+        const channel = await this.#channel.promise;
+        await channel.request("sync.dismiss", { id });
     }
 
     /** Start an action of the app where the person is, as a click does. */

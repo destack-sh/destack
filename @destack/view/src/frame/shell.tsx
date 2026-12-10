@@ -2,15 +2,21 @@ import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { present } from "@destack/schema";
-import type { ViewCategory } from "@destack/package";
 import type { ObjectReference } from "@destack/sync";
 import { type ActionRegistry, useActions } from "../page/action.ts";
-import type { ViewHost } from "../page/context.ts";
+import { useMount, type ViewHost } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
-import { useSync } from "../scope/sync.ts";
-import { createComponent, type JSX } from "../solid/component.ts";
+import { useSync, type ViewSync } from "../scope/sync.ts";
+import { createComponent, isServer, type JSX } from "../solid/component.ts";
 import { createContext, useContext } from "../solid/context.ts";
-import { type Accessor, createEffect, createSignal, onCleanup } from "../solid/reactive.ts";
+import {
+    type Accessor,
+    createEffect,
+    createSignal,
+    onBrowser,
+    onCleanup,
+    untrack,
+} from "../solid/reactive.ts";
 import { StatusContext, type StatusItem } from "../status/status.ts";
 import { Keybinding } from "@destack/object";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
@@ -21,8 +27,8 @@ import type {
     FrameDocument,
     FrameLifecycle,
     FrameLocation,
-    FrameSync,
     FramePlacement,
+    FrameSync,
 } from "./method.ts";
 
 /** The elements a person tabs to, as the browser's sequential focus navigation takes them. */
@@ -49,8 +55,6 @@ export class Shell {
     readonly origin: string;
     /** The element holding the app. */
     readonly root: HTMLElement;
-    /** The category the shell opens the app's view in. */
-    readonly category: ViewCategory;
     /** The shell's key combinations, whose presses the app passes on. */
     readonly keybindings: Accessor<readonly Keybinding[]>;
     /** How present the shell shows the app. */
@@ -61,13 +65,14 @@ export class Shell {
     #navigate = Promise.withResolvers<(object: ObjectReference) => void>();
     /** Move the app where the shell asks, which the app's location follower gives. */
     #follow = Promise.withResolvers<(location: FrameLocation) => void>();
+    /** Remove a refused change the shell dismisses, which the app's sync gives. */
+    readonly #dismiss = Promise.withResolvers<(id: string) => Promise<void>>();
 
     /** Open the channel to the shell until the signal aborts. */
     constructor(host: ViewHost, actions: ActionRegistry, signal: AbortSignal) {
         // follow the shell's keybindings and lifecycle
         this.origin = host.origin;
         this.root = host.kind === "frame" ? document.body : host.element;
-        this.category = host.category;
         const [keybindings, setKeybindings] = createSignal<readonly Keybinding[]>([], {
             ownedWrite: true,
         });
@@ -108,6 +113,13 @@ export class Shell {
             },
             "focus.enter": ({ edge }) => this.#enter(edge),
             "lifecycle.set": ({ state }) => void setLifecycle(state),
+            "sync.dismiss": async ({ id }) => {
+                // dismiss through the app's sync, once it follows
+                const dismiss = await this.#dismiss.promise;
+                await dismiss(id);
+
+                return null;
+            },
         };
 
         // open the channel
@@ -200,9 +212,20 @@ export class Shell {
         this.#channel.notify("status.hide", { status });
     }
 
-    /** Tell the shell the app's sync. */
-    sync(sync: FrameSync): void {
-        this.#channel.notify("sync.set", sync);
+    /** Tell the shell each sync of the app, and dismiss the refusals the shell dismisses. */
+    sync(sync: ViewSync): void {
+        // tell each change
+        createEffect(
+            (): FrameSync => ({
+                connection: sync.connection(),
+                waiting: sync.waiting(),
+                refusals: [...sync.refusals()],
+            }),
+            (state) => this.#channel.notify("sync.set", state),
+        );
+
+        // dismiss through it from now
+        this.#dismiss.resolve(sync.dismiss);
     }
 
     /** List the app's visible elements a person tabs to, in order. */
@@ -233,6 +256,11 @@ export function useShell(): Shell | null {
     return useContext(ShellContext);
 }
 
+/** Read the page hosting the view, the same on the server and in the browser, null for none. */
+export function useHost(): ViewHost | null {
+    return untrack(useMount()).host;
+}
+
 /** Connect an app to its shell, telling it the app's statuses, sync, actions and size. */
 export function ShellRoot(properties: {
     /** The page hosting the app. */
@@ -240,18 +268,35 @@ export function ShellRoot(properties: {
     /** The app's components. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    // read the app's statuses, sync, actions and localization
-    const statuses = present(useContext(StatusContext), "the statuses of a mounted view");
-    const sync = useSync();
-    const actions = useActions();
-    const localization = useLocale();
-
-    // open the channel until the app goes
+    // open the channel in the browser until the app goes, none on the server
     const closing = new AbortController();
     onCleanup(() => closing.abort());
     const { signal } = closing;
     const { host } = properties;
-    const shell = new Shell(host, actions, signal);
+    const shell = isServer ? null : new Shell(host, useActions(), signal);
+
+    // connect the app to its shell in the browser alone
+    onBrowser(() => {
+        if (shell !== null) {
+            connect(shell, host, signal);
+        }
+    });
+
+    return createComponent(ShellContext, {
+        value: shell,
+        get children() {
+            return properties.children;
+        },
+    });
+}
+
+/** Tell a shell the app's statuses, sync, actions, focus and height until the signal aborts. */
+function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
+    // read the app's statuses, actions, localization and sync
+    const statuses = present(useContext(StatusContext), "the statuses of a mounted view");
+    const actions = useActions();
+    const localization = useLocale();
+    const sync = useSync();
 
     // show each changed status and hide each gone one
     let shown = new Map<DeclarationKey, StatusItem>();
@@ -278,11 +323,8 @@ export function ShellRoot(properties: {
         },
     );
 
-    // tell each change of the sync
-    createEffect(
-        () => ({ connection: sync.connection(), waiting: sync.waiting() }),
-        (state) => shell.sync(state),
-    );
+    // tell each change of the sync, and dismiss what the shell dismisses
+    shell.sync(sync);
 
     // tell the actions where the person is, as the palette lists them
     createEffect(
@@ -319,11 +361,4 @@ export function ShellRoot(properties: {
         observer.observe(document.documentElement);
         signal.addEventListener("abort", () => observer.disconnect(), { once: true });
     }
-
-    return createComponent(ShellContext, {
-        value: shell,
-        get children() {
-            return properties.children;
-        },
-    });
 }

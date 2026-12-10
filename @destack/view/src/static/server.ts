@@ -13,7 +13,7 @@ import { CONTEXT_ELEMENT } from "../declare/context.ts";
 import { type PageHead, RENDER_DEADLINE, RenderRequest } from "../declare/render.ts";
 import { type RouteTable, Site } from "../declare/site.ts";
 import { ViewError } from "../error/error.ts";
-import { ViewMount } from "../page/context.ts";
+import { ViewHost, ViewMount } from "../page/context.ts";
 import { ActionHost } from "../page/action.ts";
 import { createRequestEvent, createSSRResponse, renderToStream } from "@solidjs/web";
 import { TELEMETRY_META, ViewPage } from "./page.ts";
@@ -431,18 +431,14 @@ export class ViewServer {
             ]),
         );
 
-        return {
-            describe: ViewMount.refuse,
+        return ViewMount.detached({
             context: asked.context,
             clients: () => new Map(),
+            signal,
             open,
             packages,
-            origin: refuse("origin"),
-            connect: refuse("connect"),
-            signal,
-            host: null,
-            attach: null,
-        };
+            host: ViewHost.read(new URL(asked.url)),
+        });
     }
 
     /** Start a render's lifetime, which aborts once RENDER_DEADLINE passes. */

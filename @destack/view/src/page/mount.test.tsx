@@ -24,16 +24,6 @@ import type { Catalog } from "@destack/locale";
 import { changed } from "../test/dom.ts";
 import { ActionRegistry } from "../page/action.ts";
 
-/** A page origin that calls nothing, as a test page has none. */
-function noOrigin(path: string): never {
-    throw new TypeError(`a test page reaches no '${path}'`);
-}
-
-/** Refuse a connection the test's view makes to its page's origin. */
-function noConnect(path: string): never {
-    throw new TypeError(`the test view connects to no path, yet connected to '${path}'`);
-}
-
 /** Open no other space, as a test page's view opens only its context's scopes. */
 function noSpace(scope: string): never {
     throw new TypeError(`a test page opens no '${scope}'`);
@@ -86,18 +76,12 @@ function readText(locale: LocaleTag, environment: BrowserEnvironment): string {
         actions: new ActionRegistry(),
         components: () => [],
         icons: new IconLibrary([]),
-        mount: {
-            describe: ViewMount.refuse,
+        mount: ViewMount.detached({
             context: CONTEXT,
-            signal: new AbortController().signal,
             clients: () => new Map(),
-            packages: new Map(),
+            signal: new AbortController().signal,
             open: noSpace,
-            origin: noOrigin,
-            connect: noConnect,
-            host: null,
-            attach: null,
-        },
+        }),
         localization: Localization.of(locale, CATALOGS),
         environment: environment,
     });
@@ -193,18 +177,13 @@ test("call declared packages only", async () => {
         actions: new ActionRegistry(),
         components: () => [],
         icons: new IconLibrary([]),
-        mount: {
-            describe: ViewMount.refuse,
+        mount: ViewMount.detached({
             context: CONTEXT,
-            signal: new AbortController().signal,
             clients: () => new Map(),
-            packages,
+            signal: new AbortController().signal,
             open: noSpace,
-            origin: noOrigin,
-            connect: noConnect,
-            host: null,
-            attach: null,
-        },
+            packages,
+        }),
         localization: Localization.of(SOURCE_LOCALE, []),
         environment: new BrowserSimulation(simulation).environment("view"),
     });
@@ -232,18 +211,12 @@ test("call declared packages only", async () => {
             actions: new ActionRegistry(),
             components: () => [],
             icons: new IconLibrary([]),
-            mount: {
-                describe: ViewMount.refuse,
+            mount: ViewMount.detached({
                 context: CONTEXT,
-                signal: new AbortController().signal,
                 clients: () => new Map(),
-                packages: new Map(),
+                signal: new AbortController().signal,
                 open: noSpace,
-                origin: noOrigin,
-                connect: noConnect,
-                host: null,
-                attach: null,
-            },
+            }),
             localization: Localization.of(SOURCE_LOCALE, []),
             environment: new BrowserSimulation(simulation).environment("view"),
         },
@@ -272,18 +245,12 @@ test("tick the view's clock", async () => {
         actions: new ActionRegistry(),
         components: () => [],
         icons: new IconLibrary([]),
-        mount: {
-            describe: ViewMount.refuse,
+        mount: ViewMount.detached({
             context: CONTEXT,
-            signal: new AbortController().signal,
             clients: () => new Map(),
-            packages: new Map(),
+            signal: new AbortController().signal,
             open: noSpace,
-            origin: noOrigin,
-            connect: noConnect,
-            host: null,
-            attach: null,
-        },
+        }),
         localization: Localization.of(SOURCE_LOCALE, []),
         environment: new BrowserSimulation(simulation).environment("view"),
     });

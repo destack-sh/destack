@@ -39,17 +39,15 @@ function never(): never {
 
 test("address an object's file in the store keeping it", () => {
     // look objects up below the test origin
-    const lookup = new ObjectLookup({
-        describe: ViewMount.refuse,
+    const detached = ViewMount.detached({
         context: CONTEXT,
-        signal: new AbortController().signal,
         clients: () => new Map(),
-        packages: new Map(),
+        signal: new AbortController().signal,
         open: never,
+    });
+    const lookup = new ObjectLookup({
+        ...detached,
         origin: (path) => ({ url: new URL(path, ORIGIN).href, fetch: never }),
-        connect: never,
-        host: null,
-        attach: null,
     });
 
     // address it below its scope and package, as the store serves it

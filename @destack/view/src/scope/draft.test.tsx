@@ -70,8 +70,7 @@ test("keep a draft after a pause", async () => {
             actions: new ActionRegistry(),
             components: () => [],
             icons: new IconLibrary([]),
-            mount: {
-                describe: ViewMount.refuse,
+            mount: ViewMount.detached({
                 context: {
                     installation: INSTALLATION,
                     space: "space-01996ab0-0000-7000-8000-000000000005",
@@ -87,15 +86,10 @@ test("keep a draft after a pause", async () => {
                     catalogs: [],
                     user: USER,
                 },
-                signal: new AbortController().signal,
                 clients: () => new Map([[USER.id, client]]),
-                packages: new Map(),
+                signal: new AbortController().signal,
                 open: refuse,
-                origin: refuse,
-                connect: refuse,
-                host: null,
-                attach: null,
-            },
+            }),
             localization: Localization.of(SOURCE_LOCALE, []),
             environment: tab,
         }),
