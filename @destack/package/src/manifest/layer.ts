@@ -30,9 +30,6 @@ const LAYER_MACHINES = ["computer", "cloud"] as const;
 /** The machine a layer ships builds to. */
 export type BuildLayerMachine = (typeof LAYER_MACHINES)[number];
 
-/** The runtimes a computer runs builds on, Bun for its instances and browsers for its views. */
-export const COMPUTER_RUNTIMES = ["bun", "browser"] as const satisfies readonly Runtime[];
-
 /** The runtimes whose outputs each machine's layer ships. */
 const MACHINE_RUNTIMES: Readonly<Record<BuildLayerMachine, readonly Runtime[]>> = {
     computer: Runtime.options,

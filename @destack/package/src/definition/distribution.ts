@@ -1,6 +1,7 @@
 import type { Host } from "@destack/environment";
 import { Digest, nth, present, schema } from "@destack/schema";
 import { PackageError } from "../error/index.ts";
+import { CLOUD_RUNTIMES, COMPUTER_RUNTIMES, type Runtime } from "../runtime/index.ts";
 import { PackageRole } from "./definition.ts";
 import { type PackageId, type PackageRelease, PackageVersion } from "./package.ts";
 
@@ -32,6 +33,11 @@ export const DistributionPlatform = Object.assign(platformSchema, {
     /** Read the platform of a Bun host. */
     of(host: Pick<Host, "os" | "architecture">): DistributionPlatform {
         return `${host.os}-${host.architecture}`;
+    },
+
+    /** Read the runtimes a platform's machines run builds on. */
+    targets(platform: DistributionPlatform): readonly Runtime[] {
+        return platform === "workerd" ? CLOUD_RUNTIMES : COMPUTER_RUNTIMES;
     },
 });
 /** The platform a distribution's image runs on. */

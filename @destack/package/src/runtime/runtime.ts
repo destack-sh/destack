@@ -19,6 +19,12 @@ export const ServerRuntime = schema.enum(SERVER_RUNTIMES);
 /** A runtime that hosts execute workloads in. */
 export type ServerRuntime = schema.Infer<typeof ServerRuntime>;
 
+/** The runtimes a computer runs builds on, Bun for its instances and browsers for its views. */
+export const COMPUTER_RUNTIMES = ["bun", "browser"] as const satisfies readonly Runtime[];
+
+/** The runtimes a Cloudflare machine serves: its instances' workerd and its views' browser. */
+export const CLOUD_RUNTIMES = ["workerd", "browser"] as const satisfies readonly Runtime[];
+
 /** The runtime the toolchain runs on: Bun, which evaluates declarations and loads npm units. */
 export const HOST_RUNTIME = "bun" satisfies Runtime;
 
