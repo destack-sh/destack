@@ -64,7 +64,6 @@ function tierOptions(tier: TestTier) {
     return {
         testTimeout: hang,
         hookTimeout: hang,
-        setupFiles: [ABORT_SETUP],
         slowTestThreshold: slow,
         expect: { poll: { interval: POLL_INTERVAL, timeout: hang } },
         // measure one file at a time, so no benchmark shares the machine with another
@@ -457,6 +456,10 @@ export function defineConfiguration(
                       ...root,
                       ...setup,
                       ...tiered,
+                      // run the configuration's own setup first, so the worker's setup imports over its globals
+                      ...(tier === undefined
+                          ? {}
+                          : { setupFiles: [root.setupFiles ?? [], ABORT_SETUP].flat() }),
                       ...(tier === undefined ? {} : { provide: { ...root.provide, tier } }),
                       // run nothing in a tier the run leaves out
                       ...(isExcluded ? { exclude: ["**"], passWithNoTests: true } : {}),
