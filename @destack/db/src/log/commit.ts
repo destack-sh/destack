@@ -141,19 +141,35 @@ export class ReadSet {
         return [...this.#tables.values()];
     }
 
-    /** Report whether a committed change touches a read row, or a row a scan would select. */
-    touches(change: Change): boolean {
+    /** Report whether a committed or written change touches a read row, or a row a scan selects. */
+    touches(change: Change | RowChange): boolean {
         // pass a change of a table the set never read
-        const name = change.table[TABLE].sqlName;
+        const { table } = change;
+        const name = table[TABLE].sqlName;
         const keys = this.#keys.get(name);
         const matches = this.#matches.get(name);
         if (keys === undefined && matches === undefined) {
             return false;
         }
 
+        // take the images under and after the change, and the changed row's key
+        const isLogged = "operation" in change;
+        const before = !isLogged
+            ? change.before
+            : change.operation === "insert"
+              ? null
+              : change.before;
+        const after = !isLogged
+            ? change.after
+            : change.operation === "delete"
+              ? null
+              : change.after;
+        const keyName = isLogged
+            ? Key.name(table, change.key)
+            : Key.name(table, present(after ?? before, `the row ${name} changes`));
+
         // let an update of only unlogged columns pass reads of logged images, comparing them once when asked
-        const encoded = (image: Row | null) =>
-            canonicalize(image === null ? null : change.table[TABLE].encode(image));
+        const encoded = (image: Row) => canonicalize(table[TABLE].encode(image));
         let isUnseen: boolean | undefined;
         const isSeen = (kind: ReadKind) => {
             // see every change of a row read whole
@@ -162,23 +178,18 @@ export class ReadSet {
             }
 
             // see an image read unless only unlogged columns changed
-            isUnseen ??=
-                change.operation === "update" && encoded(change.before) === encoded(change.after);
+            isUnseen ??= before !== null && after !== null && encoded(before) === encoded(after);
 
             return !isUnseen;
         };
 
         // compare the change's key and both of its images
-        const read = keys?.get(Key.name(change.table, change.key));
+        const read = keys?.get(keyName);
         const isKeyRead = read !== undefined && isSeen(read);
-        const images = [
-            change.operation === "insert" ? null : change.before,
-            change.operation === "delete" ? null : change.after,
-        ];
         const isScanned = [...(matches?.values() ?? [])].some(
             ({ match, kind }) =>
                 isSeen(kind) &&
-                images.some((image) => image !== null && Predicate.matches(match, image)),
+                [before, after].some((image) => image !== null && Predicate.matches(match, image)),
         );
 
         return isKeyRead || isScanned;
@@ -245,20 +256,35 @@ export class ChangeSet {
 
     /** Read the written rows as an overlay of the database's, by table and key, at each read. */
     overlay(): Overlay {
-        return async (table) => {
-            // index the table's latest images by key name
-            const name = table[TABLE].sqlName;
-            const keyed = new Map<string, Row | null>();
-            for (const change of this.#rows.values()) {
-                const image = change.after ?? change.before;
-                if (change.table[TABLE].sqlName === name && image !== null) {
-                    const after = change.after === null ? null : table[TABLE].image(change.after);
-                    keyed.set(Key.name(change.table, image), after);
+        return {
+            rows: async (table) => {
+                // index the table's latest images by key name
+                const name = table[TABLE].sqlName;
+                const keyed = new Map<string, Row | null>();
+                for (const change of this.#rows.values()) {
+                    const image = change.after ?? change.before;
+                    if (change.table[TABLE].sqlName === name && image !== null) {
+                        const after =
+                            change.after === null ? null : table[TABLE].image(change.after);
+                        keyed.set(Key.name(change.table, image), after);
+                    }
                 }
-            }
 
-            return keyed;
+                return keyed;
+            },
+            changes: async (table) => this.#changed(table),
         };
+    }
+
+    /** List a table's changed rows as images, before the set's first write and after its last. */
+    #changed(table: Table): RowChange[] {
+        // take the table's rows that differ from their first image, each image as the table reads it
+        const name = table[TABLE].sqlName;
+        const image = (row: Row | null) => (row === null ? null : table[TABLE].image(row));
+
+        return [...this.#rows.values()]
+            .filter((change) => change.table[TABLE].sqlName === name && isChanged(change))
+            .map((change) => ({ table, before: image(change.before), after: image(change.after) }));
     }
 
     /** Copy the set as it stands, to restore after a failed step. */
