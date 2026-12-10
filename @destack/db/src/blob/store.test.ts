@@ -189,6 +189,26 @@ test("read empty blobs without packs", async () => {
     });
 });
 
+test("write a stored JSON value without a pack write", async () => {
+    // write one value twice, counting the storage's writes
+    const { environment, database } = await openBlobs();
+    const storage = new MemoryBlobStorage(environment.crypto);
+    const writes: number[] = [];
+    const write = storage.write.bind(storage);
+    storage.write = (bodies, lockedUntil) => {
+        writes.push(bodies.length);
+
+        return write(bodies, lockedUntil);
+    };
+    const store = new BlobStore({ storage, database, environment });
+    const value = { tables: ["note"], replicated: true };
+    const digests = [await store.writeJson(value), await store.writeJson(value)];
+
+    // write its pack once, leasing the stored blob the second time
+    const upload = await BlobUpload.json(value, environment.crypto);
+    expect({ digests, writes }).toEqual({ digests: [upload.digest, upload.digest], writes: [1] });
+});
+
 test("retain referenced or leased blobs", async () => {
     // put a referenced blob and an unreferenced one
     const { simulation, environment, store, database } = await openBlobs();
