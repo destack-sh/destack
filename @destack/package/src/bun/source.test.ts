@@ -1,14 +1,18 @@
 import { join } from "node:path";
+import { SimulatedClock } from "@destack/environment/simulation";
 import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { SourceVersion } from "./source.ts";
+
+/** The time the versions are derived at, in the month after the tag's. */
+const NOW = Date.UTC(2026, 10, 20);
 
 /** The identity of the test repositories' commits. */
 const IDENTITY = ["-c", "user.name=Ada", "-c", "user.email=ada@example.test"] as const;
 
 test("read source's version", async () => {
-    // lay out an installed package, a repository with a release tag and one without
-    const host = testHost();
+    // lay out an installed package, a repository with a release tag and one without, at a fixed time
+    const host = { ...testHost(), clock: new SimulatedClock(NOW) };
     const directory = await host.files.makeTemporaryDirectory("source-");
     const installed = join(directory, "node_modules", "@destack", "package");
     await host.files.mkdir(installed, { recursive: true });
