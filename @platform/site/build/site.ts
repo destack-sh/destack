@@ -21,6 +21,7 @@ export async function run(
     if (command === "build") {
         const build = await workspacePackage.build({
             outputs: outputsOf(workspacePackage.root.packageJson),
+            mode: "release",
         });
         const output = join(directory, ".output");
         await environment.files.remove(output, { recursive: true }).catch(FileSystemError.absent);
