@@ -88,6 +88,7 @@ function readText(locale: LocaleTag, environment: BrowserEnvironment): string {
         icons: new IconLibrary([]),
         mount: {
             describe: ViewMount.refuse,
+            lifts: ViewMount.unlifted,
             context: CONTEXT,
             signal: new AbortController().signal,
             clients: () => new Map(),
@@ -195,6 +196,7 @@ test("call declared packages only", async () => {
         icons: new IconLibrary([]),
         mount: {
             describe: ViewMount.refuse,
+            lifts: ViewMount.unlifted,
             context: CONTEXT,
             signal: new AbortController().signal,
             clients: () => new Map(),
@@ -234,6 +236,7 @@ test("call declared packages only", async () => {
             icons: new IconLibrary([]),
             mount: {
                 describe: ViewMount.refuse,
+                lifts: ViewMount.unlifted,
                 context: CONTEXT,
                 signal: new AbortController().signal,
                 clients: () => new Map(),
@@ -274,6 +277,7 @@ test("tick the view's clock", async () => {
         icons: new IconLibrary([]),
         mount: {
             describe: ViewMount.refuse,
+            lifts: ViewMount.unlifted,
             context: CONTEXT,
             signal: new AbortController().signal,
             clients: () => new Map(),

@@ -33,6 +33,8 @@ export interface ViewMount {
     readonly packages: ReadonlyMap<string, ClientOptions>;
     /** Address a path below the page's origin with the page's credential. */
     readonly origin: (path: string) => Endpoint;
+    /** The number of refusals the page's person lifted, after which refused views open again. */
+    readonly lifts: Accessor<number>;
     /** Connect to a scope at the store below a path of the page's origin, as the page. */
     readonly connect: (path: string, scope: string) => ObjectConnection;
     /** The mount's lifetime, ending as the view unmounts or its render passes its deadline. */
@@ -51,6 +53,9 @@ export const ViewMount = {
             "store description is unavailable: the mount renders apart from a store",
         );
     },
+
+    /** Count no lifted refusals, for a mount whose page has no person to lift one. */
+    unlifted: (): number => 0,
 };
 
 /** The page hosting a view. */

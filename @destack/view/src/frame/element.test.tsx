@@ -3,6 +3,7 @@ import { Failure } from "@destack/error";
 import { SpaceAddress } from "@destack/account/address";
 import { Digest } from "@destack/schema";
 import { Scope } from "@destack/sync";
+import { createSignal } from "solid-js";
 import { expect, test } from "@destack/test";
 import { OpenPath, ViewAddress } from "../declare/address.ts";
 import type { ViewContext } from "../declare/context.ts";
@@ -46,7 +47,7 @@ function unreached(what: string): never {
 }
 
 /** Frame the board on a page whose origin answers its launches in order. */
-function frameBoard(answers: readonly Response[]) {
+function frameBoard(answers: readonly Response[], lifts: () => number = () => 0) {
     // answer each call of the page's origin with the next answer
     const calls: string[] = [];
     const mount: ViewMount = {
@@ -64,6 +65,7 @@ function frameBoard(answers: readonly Response[]) {
                 return answers[calls.length - 1] ?? unreached(request.url);
             },
         }),
+        lifts,
         connect: unreached,
         host: null,
         attach: null,
@@ -139,4 +141,43 @@ test("ask for a refused launch's grant on continue", async () => {
         calls: 2,
         source: `${location}&category=main`,
     });
+});
+
+test("launch refused views again once a refusal is lifted elsewhere", async () => {
+    // frame a refused board and a launched one on one page
+    const refusal = Failure.parse({
+        code: "FORBIDDEN",
+        reason: "VIEW_GRANT_DENIED",
+        domain: "@destack/machine",
+        message: "view grant is denied",
+        data: { installation: "tasks" },
+    });
+    const location = "http://tasks--home--example.localhost/board?token=launch";
+    const [lifts, setLifts] = createSignal(0);
+    const refused = frameBoard(
+        [Response.json(refusal, { status: 403 }), Response.json({ location })],
+        lifts,
+    );
+    const framed = frameBoard([Response.json({ location })], lifts);
+    await changed(
+        refused.container,
+        () => refused.container.textContent !== "",
+        RENDER_MILLISECONDS,
+    );
+    await changed(
+        framed.container,
+        () => framed.container.querySelector("iframe") !== null,
+        RENDER_MILLISECONDS,
+    );
+
+    // lift the refusal in another view
+    setLifts(1);
+    await changed(
+        refused.container,
+        () => refused.container.querySelector("iframe") !== null,
+        RENDER_MILLISECONDS,
+    );
+
+    // launch the refused board again, leaving the framed one as it is
+    expect([refused.calls.length, framed.calls.length]).toEqual([2, 1]);
 });

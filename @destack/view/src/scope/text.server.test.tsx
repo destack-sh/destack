@@ -89,6 +89,7 @@ test("leave a text field to the browser in a server render", async () => {
         { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },
         (lifetime) => ({
             describe: ViewMount.refuse,
+            lifts: ViewMount.unlifted,
             context: CONTEXT,
             signal: lifetime,
             clients: () => new Map(),

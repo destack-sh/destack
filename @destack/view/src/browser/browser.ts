@@ -167,6 +167,7 @@ class BrowserMount {
             describe: async () => await (await tabs).describe(),
             packages: mountPackages(view.packages, context.space, call),
             origin: call,
+            lifts: authorization.lifts,
             connect,
             signal,
             host,

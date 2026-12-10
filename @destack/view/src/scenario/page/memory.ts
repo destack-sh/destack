@@ -34,7 +34,7 @@ import { type Component, type JSX, createComponent } from "../../solid/component
 import { Loading } from "../../solid/loading.ts";
 import { createMemo, onCleanup } from "../../solid/reactive.ts";
 import { useContext } from "solid-js";
-import { useEnvironment, ViewHost, type ViewMount } from "../../page/context.ts";
+import { useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
 import { useLocale } from "../../page/locale.ts";
 import { ViewRoot } from "../../page/mount.ts";
 import { ComponentDefaultsContext } from "../../declare/component.ts";
@@ -313,6 +313,7 @@ export class MemorySpace {
             component,
             mount: {
                 describe: async () => await memory.describe(context.space),
+                lifts: ViewMount.unlifted,
                 context: { ...context, objects },
                 clients: () => memory.clients,
                 signal,

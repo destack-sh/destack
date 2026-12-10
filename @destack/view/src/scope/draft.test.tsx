@@ -72,6 +72,7 @@ test("keep a draft after a pause", async () => {
             icons: new IconLibrary([]),
             mount: {
                 describe: ViewMount.refuse,
+                lifts: ViewMount.unlifted,
                 context: {
                     installation: INSTALLATION,
                     space: "space-01996ab0-0000-7000-8000-000000000005",

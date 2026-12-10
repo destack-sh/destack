@@ -605,6 +605,7 @@ async function renderTasks(
 
         return {
             describe: ViewMount.refuse,
+            lifts: ViewMount.unlifted,
             context: CONTEXT,
             signal: lifetime,
             clients: () => clients,

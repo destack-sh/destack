@@ -1,3 +1,4 @@
+import { type Accessor, createSignal, type Setter } from "solid-js";
 import { OriginPath } from "@destack/package";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { Failure } from "@destack/error";
@@ -16,14 +17,20 @@ export class PageAuthorization {
     readonly root: string;
     /** The origin's bearer session, null for a cookie. */
     readonly session: string | null;
+    /** The number of refusals the page's person lifted. */
+    readonly lifts: Accessor<number>;
+    /** Write the number of lifted refusals. */
+    readonly #setLifts: Setter<number>;
     /** The browser the page reaches its person through. */
     readonly #environment: AuthorizeEnvironment;
 
     /** Authorize calls to a page's origin. */
     constructor(root: string, session: string | null, environment: AuthorizeEnvironment) {
+        // keep the origin and the browser, with no refusal lifted yet
         this.root = root;
         this.session = session;
         this.#environment = environment;
+        [this.lifts, this.#setLifts] = createSignal(0);
     }
 
     /** Add a bearer session to a request, if any. */
@@ -90,7 +97,13 @@ export class PageAuthorization {
             return false;
         }
 
-        return this.#settle(requesting);
+        // count a lifted refusal, which opens the page's other refused views again
+        const isLifted = await this.#settle(requesting);
+        if (isLifted) {
+            this.#setLifts((lifts) => lifts + 1);
+        }
+
+        return isLifted;
     }
 
     /** Wait until the request's window closes: by itself once done, or by its person. */

@@ -88,11 +88,12 @@ test("send a refused call again once authorized", async () => {
     const authorization = new PageAuthorization(ROOT, "session", { ...tab, network });
     const response = await authorization.fetch(new Request(`${ROOT}/call`));
 
-    // open the request in a window that closes itself after
-    expect({ status: response.status, sent, opened }).toEqual({
+    // open the request in a window that closes itself after, counting the lifted refusal
+    expect({ status: response.status, sent, opened, lifts: authorization.lifts() }).toEqual({
         status: 200,
         sent: ["Bearer session", "Bearer session"],
         opened: [`${ROOT}/.destack/request?return=%2F.destack%2Frequest%2Fclose&assurance=2`],
+        lifts: 1,
     });
 });
 
@@ -125,9 +126,11 @@ test("leave a refusal outside a gesture to the page", async () => {
         status: response.status,
         reason: (await Failure.read(response)).reason,
         opened,
+        lifts: authorization.lifts(),
     }).toEqual({
         status: 403,
         reason: "VIEW_GRANT_DENIED",
         opened: [],
+        lifts: 0,
     });
 });

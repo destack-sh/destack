@@ -63,34 +63,51 @@ export function FrameElement(properties: {
     const mount = useMount();
     const [location, setLocation] = createSignal<string>();
     const [failure, setFailure] = createSignal<Failure>();
+    let isLaunching = false;
     const load = () => {
+        isLaunching = true;
         launch(
             mount().origin,
             untrack(() => properties.address),
             closing.signal,
-        ).then(
-            (launched) => {
-                // name the category the view opens in
-                const at = new URL(launched);
-                at.searchParams.set(
-                    CATEGORY_PARAMETER,
-                    untrack(() => properties.category),
-                );
-                setFailure(undefined);
-                setLocation(at.href);
-            },
-            (error: unknown) => {
-                if (!closing.signal.aborted) {
-                    setLocation(undefined);
-                    setFailure(Failure.of(error));
-                }
-            },
-        );
+        )
+            .then(
+                (launched) => {
+                    // name the category the view opens in
+                    const at = new URL(launched);
+                    at.searchParams.set(
+                        CATEGORY_PARAMETER,
+                        untrack(() => properties.category),
+                    );
+                    setFailure(undefined);
+                    setLocation(at.href);
+                },
+                (error: unknown) => {
+                    if (!closing.signal.aborted) {
+                        setLocation(undefined);
+                        setFailure(Failure.of(error));
+                    }
+                },
+            )
+            .finally(() => {
+                isLaunching = false;
+            });
     };
 
     // open it once, and again at each new revision the installation serves,
     //  the app moving itself and its shell moving it through the frame in between
     createEffect(() => properties.revision, load);
+
+    // open a refused view again once the page's person lifts a refusal in another view,
+    //  the view lifting it launching again by itself
+    createEffect(
+        () => mount().lifts(),
+        () => {
+            if (!isLaunching && untrack(failure) !== undefined) {
+                load();
+            }
+        },
+    );
 
     return (
         <Show

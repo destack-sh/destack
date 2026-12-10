@@ -41,6 +41,7 @@ test("address an object's file in the store keeping it", () => {
     // look objects up below the test origin
     const lookup = new ObjectLookup({
         describe: ViewMount.refuse,
+        lifts: ViewMount.unlifted,
         context: CONTEXT,
         signal: new AbortController().signal,
         clients: () => new Map(),

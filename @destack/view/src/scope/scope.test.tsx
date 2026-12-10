@@ -179,6 +179,7 @@ test("show and rerender rows", async () => {
                 icons: new IconLibrary([]),
                 mount: {
                     describe: ViewMount.refuse,
+                    lifts: ViewMount.unlifted,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -247,6 +248,7 @@ test("tell of a refused change", async () => {
             icons: new IconLibrary([]),
             mount: {
                 describe: ViewMount.refuse,
+                lifts: ViewMount.unlifted,
                 context: CONTEXT,
                 signal: new AbortController().signal,
                 clients: () => new Map([[BOARD_ID, client]]),
@@ -300,6 +302,7 @@ test("show the connection and waiting changes", async () => {
                 icons: new IconLibrary([]),
                 mount: {
                     describe: ViewMount.refuse,
+                    lifts: ViewMount.unlifted,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -357,6 +360,7 @@ test("follow a changing filter", async () => {
                 icons: new IconLibrary([]),
                 mount: {
                     describe: ViewMount.refuse,
+                    lifts: ViewMount.unlifted,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -447,6 +451,7 @@ test("end a query quietly once its scope stops opening", async () => {
             icons: new IconLibrary([]),
             mount: {
                 describe: ViewMount.refuse,
+                lifts: ViewMount.unlifted,
                 context: CONTEXT,
                 signal: new AbortController().signal,
                 clients: () => new Map(),
@@ -496,6 +501,7 @@ test("follow objects by reference", async () => {
                 icons: new IconLibrary([]),
                 mount: {
                     describe: ViewMount.refuse,
+                    lifts: ViewMount.unlifted,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -576,6 +582,7 @@ test("open and close a space", async () => {
             icons: new IconLibrary([]),
             mount: {
                 describe: ViewMount.refuse,
+                lifts: ViewMount.unlifted,
                 context: CONTEXT,
                 signal: new AbortController().signal,
                 clients: () => new Map(),
@@ -635,6 +642,7 @@ test("keep an opened space as the page's tabs arrive", async () => {
                 icons: new IconLibrary([]),
                 mount: {
                     describe: ViewMount.refuse,
+                    lifts: ViewMount.unlifted,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients,
@@ -692,6 +700,7 @@ test("fail types the home does not describe", async () => {
                 icons: new IconLibrary([]),
                 mount: {
                     describe: ViewMount.refuse,
+                    lifts: ViewMount.unlifted,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -761,6 +770,7 @@ test("show a setting's value", async () => {
             icons: new IconLibrary([]),
             mount: {
                 describe: ViewMount.refuse,
+                lifts: ViewMount.unlifted,
                 context: {
                     ...CONTEXT,
                     space: "space-01996ab0-0000-7000-8000-000000000005",
@@ -825,6 +835,7 @@ test("refuse a device setting", async () => {
                 icons: new IconLibrary([]),
                 mount: {
                     describe: ViewMount.refuse,
+                    lifts: ViewMount.unlifted,
                     context: CONTEXT,
                     signal: new AbortController().signal,
                     clients: () => new Map([[BOARD_ID, client]]),
