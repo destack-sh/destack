@@ -3,6 +3,7 @@ import { type ClientSocket, type FetchOptions, Network, SystemSocket } from "./n
 import type { ConnectOptions, Socket, SocketAddress } from "./socket/socket.ts";
 import { copyRequest } from "./request.ts";
 import { WebSocketUpgrade } from "./websocket.ts";
+import { waitAborted } from "../clock/wait.ts";
 import { connectSocket, resolveHostname } from "./socket/bun.ts";
 
 /** Bun's network: the web's, with client certificates, Unix sockets, TCP and proxied WebSockets. */
@@ -81,6 +82,11 @@ export class BunNetwork implements Network {
     /** Resolve a hostname to its addresses. */
     resolve(hostname: string): Promise<readonly string[]> {
         return resolveHostname(hostname);
+    }
+
+    /** Wait until aborted, as a host stays online. */
+    online(signal: AbortSignal): Promise<void> {
+        return waitAborted(signal);
     }
 
     /** Open a WebSocket through the proxy the variables give its URL, as Bun's fetch does. */

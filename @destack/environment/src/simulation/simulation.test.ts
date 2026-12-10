@@ -850,6 +850,24 @@ test("break sockets on partition", async () => {
     ]);
 });
 
+test("tell a node its network came back", async () => {
+    // wait for an isolated node's network, and for one whose signal already aborted
+    await using simulation = new Simulation({ ...testSimulationOptions(), seed: 1, start: START });
+    const { network } = simulation.environment("app");
+    simulation.network.isolate("app");
+    let isBack = false;
+    const back = network.online(new AbortController().signal).then(() => {
+        isBack = true;
+    });
+    await network.online(AbortSignal.abort());
+    const isBackBefore = isBack;
+
+    // join the node again
+    simulation.network.rejoin("app");
+    await back;
+    expect({ isBackBefore, isBack }).toEqual({ isBackBefore: false, isBack: true });
+});
+
 test("connect over Unix sockets", async () => {
     // listen at a Unix socket on one node, then isolate both nodes and drop every network delivery
     await using simulation = new Simulation({

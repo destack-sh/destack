@@ -1,3 +1,4 @@
+import { waitAborted } from "../clock/wait.ts";
 import { NetworkError } from "./error.ts";
 import {
     type ConnectOptions,
@@ -74,6 +75,8 @@ export interface Network {
     readonly forward: (upgrade: Request, url: string) => ClientSocket;
     /** Read the addresses a host name resolves to, an address literal as itself. */
     readonly resolve: (hostname: string) => Promise<readonly string[]>;
+    /** Settle once the link comes back, as the web's `online` event fires, or once aborted. */
+    readonly online: (signal: AbortSignal) => Promise<void>;
 }
 
 /** The platform's WebSocket as a client socket. */
@@ -216,6 +219,7 @@ export const Network: {
                 "resolving a host name outside a host network is not supported",
             );
         },
+        online: (signal) => waitAborted(signal),
     },
 
     /** The web's network in a browser, holding a request's signal until its body ends. */
@@ -267,6 +271,17 @@ export const Network: {
         websocket: (url, protocols) => Network.system.websocket(url, protocols),
         forward: (upgrade, url) => Network.system.forward(upgrade, url),
         resolve: (hostname) => Network.system.resolve(hostname),
+        online: (signal) =>
+            signal.aborted
+                ? Promise.resolve()
+                : new Promise((resolve) => {
+                      // settle at the global scope's next online event, or once aborted
+                      globalThis.addEventListener("online", () => resolve(), {
+                          once: true,
+                          signal,
+                      });
+                      signal.addEventListener("abort", () => resolve(), { once: true });
+                  }),
     },
 
     /** The web's network on workerd, whose fetch reads a response as stored when asked. */
@@ -289,6 +304,7 @@ export const Network: {
         websocket: (url, protocols) => Network.system.websocket(url, protocols),
         forward: (upgrade, url) => Network.system.forward(upgrade, url),
         resolve: (hostname) => Network.system.resolve(hostname),
+        online: (signal) => Network.system.online(signal),
     },
 };
 

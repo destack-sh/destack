@@ -155,4 +155,7 @@ export class HttpTransport implements Network {
         this.#span("dns.lookup", { "dns.question.name": hostname }, () =>
             this.source.resolve(hostname),
         );
+
+    /** Settle once the network below comes back. */
+    readonly online = (signal: AbortSignal): Promise<void> => this.source.online(signal);
 }
