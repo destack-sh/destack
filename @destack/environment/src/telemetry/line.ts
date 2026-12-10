@@ -52,10 +52,12 @@ export interface LineExporterOptions {
 /** A format a process prints its records in. */
 export type LogFormat = (typeof LOG_FORMATS)[number];
 
+export { SeverityNumber };
+
 /** Exports log records as lines to a runtime's own log, such as standard error or a console. */
 export class LineExporter {
-    /** Write one line at its record's severity. */
-    readonly #write: (line: string, severity: SeverityNumber) => void;
+    /** Write one line at its severity, of a span's end or a log record. */
+    readonly #write: (line: string, severity: SeverityNumber, signal: "traces" | "logs") => void;
     /** The processor writing each log record as it is emitted. */
     readonly processor: LogRecordProcessor;
 
@@ -71,7 +73,7 @@ export class LineExporter {
 
     /** Export through a writer of the runtime's own log, printing as the options ask. */
     constructor(
-        write: (line: string, severity: SeverityNumber) => void,
+        write: (line: string, severity: SeverityNumber, signal: "traces" | "logs") => void,
         options: LineExporterOptions = LineExporter.options({}),
     ) {
         // keep the writer, the threshold and the format, and process records and spans as they end
@@ -154,17 +156,17 @@ export class LineExporter {
             ...(parent === undefined ? {} : { parent_span_id: parent }),
             ...(links.length === 0 ? {} : { links: links.join(",") }),
         });
-        this.#print(`${line}\n`, severity);
+        this.#print(`${line}\n`, severity, "traces");
     }
 
     /** Write a line until a write fails, raising that failure once, as a broken pipe does. */
-    #print(line: string, severity: SeverityNumber): void {
+    #print(line: string, severity: SeverityNumber, signal: "traces" | "logs"): void {
         // drop lines once the output failed, so its failure never writes through it again
         if (this.#isClosed) {
             return;
         }
         try {
-            this.#write(line, severity);
+            this.#write(line, severity, signal);
         } catch (error) {
             this.#isClosed = true;
             throw error;
@@ -178,7 +180,7 @@ export class LineExporter {
                 // write each record from the threshold on
                 const severity = record.severityNumber ?? SeverityNumber.UNSPECIFIED;
                 if (severity >= this.#threshold) {
-                    this.#print(`${this.#record(record)}\n`, severity);
+                    this.#print(`${this.#record(record)}\n`, severity, "logs");
                 }
             }
             done({ code: ExportResultCode.SUCCESS });
