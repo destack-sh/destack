@@ -15,6 +15,7 @@ import { TEST_TIERS } from "../config/tier.ts";
 import { Trace } from "../config/trace.ts";
 import { TRACE_VARIABLE } from "../config/variable.ts";
 import { testHost } from "../host/index.ts";
+import { traceFailure } from "../trace/failure.ts";
 
 /** The seed of a test's own simulated world. */
 export const SEED = 1;
@@ -138,29 +139,13 @@ export function testSimulation(options: TestSimulationOptions = {}): Simulation 
     else if (current.concurrent !== true) {
         onTestFinished(dispose);
 
-        // trace the world's work once: its unfinished work logged first, then every record written
-        let traced: Promise<unknown> | undefined;
-        const trace = (): Promise<unknown> => {
-            if (traced === undefined) {
-                const { files, process } = testHost();
-                const written = new Trace(process.workingDirectory, current.name);
-                const index = current.meta.worlds?.length ?? 0;
-                traced = written.write(index, exportWorld(simulation), files);
-            }
-
-            return traced;
-        };
-
-        // trace a test as it times out, before the cleanups that end its work or hang on it
-        current.context.signal.addEventListener("abort", () => void trace().catch(reportError), {
-            once: true,
-        });
-
-        // trace any other failed test before the disposal
-        onTestFinished(async ({ task }) => {
-            if (task.result?.state === "fail") {
-                await trace();
-            }
+        // trace the world's work once a test fails: its unfinished work logged first, then every record written
+        traceFailure(current, async () => {
+            // write the world's exports beside the test's other worlds
+            const { files, process } = testHost();
+            const written = new Trace(process.workingDirectory, current.name);
+            const index = current.meta.worlds?.length ?? 0;
+            await written.write(index, exportWorld(simulation), files);
         });
     }
 

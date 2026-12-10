@@ -22,15 +22,19 @@ export class Trace {
         this.test = test;
     }
 
-    /** Read the path of the file of a kind for a world or store by its place, "*" for each. */
-    path(index: number | "*", kind: TraceKind): string {
+    /** Read the path of a file of a kind for a world or store by its place, or the host's. */
+    path(index: number | "host" | "*", kind: TraceKind): string {
         const test = this.test.toLowerCase().replaceAll(/[^a-z0-9.]+/gu, "-");
 
         return join(this.directory, TRACE_DIRECTORY, `${test}-${String(index)}.${kind}`);
     }
 
-    /** Write a world's exports as OTLP/JSON lines, answering the file. */
-    async write(index: number, exports: readonly OtlpExport[], files: FileSystem): Promise<string> {
+    /** Write a world's or the host's exports as OTLP/JSON lines, answering the file. */
+    async write(
+        index: number | "host",
+        exports: readonly OtlpExport[],
+        files: FileSystem,
+    ): Promise<string> {
         const text = exports.map((each) => `${JSON.stringify(each.body)}\n`).join("");
 
         return await this.#write(this.path(index, "otlp.jsonl"), text, files);
