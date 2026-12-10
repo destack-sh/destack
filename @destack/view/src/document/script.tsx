@@ -1,4 +1,4 @@
-import type { JSX } from "@solidjs/web";
+import * as web from "@solidjs/web";
 import { isServer } from "../solid/component.ts";
 import { onMount } from "../primitives/utils.ts";
 import * as head from "./head.ts";
@@ -24,7 +24,7 @@ export interface ScriptProperties {
 }
 
 /** Load a third-party script once, in the head or after the page hydrates. */
-export function Script(properties: ScriptProperties): JSX.Element {
+export function Script(properties: ScriptProperties): web.JSX.Element {
     // write a script that loads before hydration into the head
     const strategy = properties.strategy ?? "afterInteractive";
     if (strategy === "beforeInteractive") {
@@ -46,6 +46,22 @@ export function Script(properties: ScriptProperties): JSX.Element {
     }
 
     return null;
+}
+
+/** Render the page's hydration bootstrap, deferring form submits until their forms hydrate. */
+export function HydrationScript(): web.JSX.Element {
+    // read a form as live once Solid completed its nearest hydration key, or hydrated the page
+    const live = `const live=(form)=>{let keyed=form;while(keyed instanceof Element&&!keyed.hasAttribute("_hk"))keyed=keyed.parentNode;const hydration=globalThis._$HY;return hydration===undefined||hydration.completed===null||!(keyed instanceof Element)||hydration.completed.has(keyed)};`;
+
+    // stop the native submit of a form that is not live, then submit it once live, once per form
+    const defer = `const deferred=new WeakSet();document.addEventListener("submit",(event)=>{const form=event.target;if(!(form instanceof HTMLFormElement)||live(form))return;event.preventDefault();if(deferred.has(form))return;deferred.add(form);const retry=()=>{if(live(form)){deferred.delete(form);form.requestSubmit(event.submitter)}else requestAnimationFrame(retry)};requestAnimationFrame(retry)},true);`;
+
+    return (
+        <>
+            <web.HydrationScript />
+            <script innerHTML={`{${live}${defer}}`} />
+        </>
+    );
 }
 
 /** The addresses of the scripts that finished loading. */
