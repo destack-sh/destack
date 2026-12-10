@@ -122,8 +122,6 @@ export class Feed implements Cache {
     readonly row: Memo<Promise<Row | null>>;
     /** The shared encodings by sequence and key. */
     readonly encodings: Memo<Encoding>;
-    /** The shared images by sequence and range. */
-    readonly #images: Memo<Promise<ReadonlyMap<string, Row | null>>>;
     /** The watermarks each transaction follows, read once while the feed stores its changes. */
     readonly #watermarks = new Map<string, Promise<readonly Watermark[]>>();
 
@@ -157,7 +155,6 @@ export class Feed implements Cache {
         this.windows = new Memo<Promise<Window>>(MEMO_SEQUENCES);
         this.row = new Memo<Promise<Row | null>>(MEMO_SEQUENCES);
         this.encodings = new Memo<Encoding>(MEMO_SEQUENCES);
-        this.#images = new Memo<Promise<ReadonlyMap<string, Row | null>>>(MEMO_SEQUENCES);
 
         // store the logged tables and the limits
         this.database = database;
@@ -706,33 +703,31 @@ export class Feed implements Cache {
     }
 
     /** Read a table's row images before their first change between two sequences, by key. */
-    images(
+    async images(
         table: Table,
         after: number,
         upto: number,
         reader: DatabaseConnection,
     ): Promise<ReadonlyMap<string, Row | null>> {
-        // share the images per range
-        return this.#images.share(after, `images:${table[TABLE].sqlName}:${upto}`, async () => {
-            // read from the log unless memory has the range
-            if (upto <= after || after < this.#start || this.#sequence < upto) {
-                return reader.log.images(table, after, upto);
-            }
-            const images = new Map<string, Row | null>();
-            for (let index = this.#after(after); index < this.#changes.length; index += 1) {
-                // take each row's first change in the range
-                const change = nth(this.#changes, index);
-                if (change.sequence > upto) {
-                    break;
-                }
-                const key = change.table === table ? Key.name(table, change.key) : undefined;
-                if (key !== undefined && !images.has(key)) {
-                    images.set(key, Change.before(change));
-                }
-            }
+        // read from the log unless memory has the range
+        if (upto <= after || after < this.#start || this.#sequence < upto) {
+            return await reader.log.images(table, after, upto);
+        }
 
-            return images;
-        });
+        // take each row's first change in the range
+        const images = new Map<string, Row | null>();
+        for (let index = this.#after(after); index < this.#changes.length; index += 1) {
+            const change = nth(this.#changes, index);
+            if (change.sequence > upto) {
+                break;
+            }
+            const key = change.table === table ? Key.name(table, change.key) : undefined;
+            if (key !== undefined && !images.has(key)) {
+                images.set(key, Change.before(change));
+            }
+        }
+
+        return images;
     }
 
     /** Share the evaluation of streams deciding alike at a position, returning the one to use. */
@@ -1010,7 +1005,6 @@ export class Feed implements Cache {
             this.windows.clear();
             this.row.clear();
             this.encodings.clear();
-            this.#images.clear();
             this.#watermarks.clear();
             this.#evaluations.clear();
         }
