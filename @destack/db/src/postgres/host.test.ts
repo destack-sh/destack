@@ -67,7 +67,7 @@ function recordOf(id: ResourceId) {
 }
 
 onPostgresql(
-    "provision a PostgreSQL schema twice with the same log, plan and apply it, connect a workload to it once applied, count its bytes, and destroy it",
+    "provision a PostgreSQL schema twice, plan and apply it, keep its log on a later provision, connect a workload to it once applied, count its bytes, and destroy it",
     async () => {
         // run on the real host, whose identifiers stay unique across runs
         const system = testHost();
@@ -95,16 +95,17 @@ onPostgresql(
             return (await connection.log.position()).epoch;
         };
         const { reference } = await provider.provision.provision(record);
-        const epochs = [await epoch(reference)];
         const again = await provider.provision.provision(record);
-        epochs.push(await epoch(again.reference));
         const provisioned = { ...record, reference };
         const early = await outcome(host.connector.connect(bound(reference), notes, system));
 
-        // apply the plan, then refuse it a second time
+        // apply the plan, keeping its log through a later provision, then refuse the plan a second time
         const desired = [notes.state()];
         const plan = await provider.reconcile.plan(provisioned, desired);
         await provider.reconcile.apply(provisioned, desired, plan);
+        const epochs = [await epoch(reference)];
+        await provider.provision.provision(record);
+        epochs.push(await epoch(reference));
         const applied = await outcome(host.connector.connect(bound(reference), notes, system));
         const stale = await refusal(provider.reconcile.apply(provisioned, desired, plan));
 

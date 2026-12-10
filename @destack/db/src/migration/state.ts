@@ -489,6 +489,16 @@ export async function requireFormat(
     }
 }
 
+/** Refuse migrating a database as an owner other than the one its log keeps. */
+export function requireScope(scope: string, logged: string): void {
+    if (logged !== scope) {
+        throw DatabaseError.of(
+            "SCOPE_CONFLICT",
+            `cannot migrate database of '${logged}': '${scope}' is another owner`,
+        );
+    }
+}
+
 /** Read each applied table's manager and replica flag without its state, given the table names. */
 export async function readApplied(
     database: DatabaseConnection,
@@ -558,10 +568,11 @@ export async function readListing(database: DatabaseConnection): Promise<Listing
     return { tables: rows.map((row) => row.name), outdated: outdated.map((row) => row.name) };
 }
 
-/** Give a database's own tables from an older format their current shape. */
+/** Give a database's own tables from an older format their current shape, as their owner. */
 export async function upgradeOutdated(
     database: DatabaseConnection,
     listing: Listing,
+    owner: string,
 ): Promise<void> {
     // record the database as the manager of every table its one declaration applied
     const { namespace } = database.state;
@@ -580,14 +591,14 @@ export async function upgradeOutdated(
         await database.executeScript(`DROP TABLE IF EXISTS ${quote(stamp)}`, new Set());
     }
 
-    // give the checkpoints their jobs' wakes, none saved yet, and stamp the epoch's format current
+    // give the checkpoints their jobs' wakes, none saved yet, and stamp the epoch current in its owner's scope, keeping a logged one
     const checkpoint = relation(LOG_CHECKPOINT, namespace);
     if (listing.outdated.includes(checkpoint)) {
         const epoch = relation(LOG_EPOCH, namespace);
         await database.executeScript(
             [
                 `ALTER TABLE ${quote(checkpoint)} ADD COLUMN ${guard}${WAKES_COLUMN} TEXT NOT NULL DEFAULT '{}'`,
-                `UPDATE ${quote(epoch)} SET format = ${literal(DATABASE_FORMAT.tag)}`,
+                `UPDATE ${quote(epoch)} SET format = ${literal(DATABASE_FORMAT.tag)}, scope = COALESCE(scope, ${literal(owner)})`,
             ].join(";\n"),
             new Set(),
         );
@@ -637,7 +648,7 @@ export interface AppliedState {
 
 /** The stamp of a database's last declaration: its digest, none before stamps, or none yet. */
 export type Stamp =
-    | { readonly kind: "stamped"; readonly digest: string }
+    | { readonly kind: "stamped"; readonly digest: string; readonly scope: string }
     | { readonly kind: "unstamped" }
     | { readonly kind: "new" };
 
@@ -654,13 +665,16 @@ export async function readStamp(
             : { kind: "new" };
     }
 
-    // read every manager's stamp
+    // read the manager's stamp beside the log's scope
     const [row] = await database.execute(
-        sql`SELECT digest FROM ${sql.relation(STAMP)} WHERE manager = ${manager}`,
-        schema.object({ digest: schema.string() }),
+        sql`SELECT digest, (SELECT scope FROM ${sql.relation(LOG_EPOCH)} WHERE slot = 1) AS scope
+            FROM ${sql.relation(STAMP)} WHERE manager = ${manager}`,
+        schema.object({ digest: schema.string(), scope: schema.string().nullable() }),
     );
 
-    return row === undefined ? { kind: "new" } : { kind: "stamped", digest: row.digest };
+    return row === undefined
+        ? { kind: "new" }
+        : { kind: "stamped", digest: row.digest, scope: present(row.scope, "the log's scope") };
 }
 
 /** Record the stamp of a manager's applied declaration, creating a missing stamp table first. */

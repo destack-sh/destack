@@ -148,13 +148,12 @@ export function createEpoch(namespace?: string): readonly string[] {
     ];
 }
 
-/** Start the log once at a first epoch. */
-export function insertEpoch(epoch: string, namespace?: string, scope?: string): string {
+/** Start the log once at a first epoch, in its owner's scope. */
+export function insertEpoch(epoch: string, scope: string, namespace?: string): string {
     const table = quote(relation(LOG_EPOCH, namespace));
-    const scoped = scope === undefined ? "NULL" : literal(scope);
 
     return `INSERT INTO ${table} (slot, log, epoch, format, scope)
-        VALUES (1, ${literal(epoch)}, ${literal(epoch)}, ${literal(DATABASE_FORMAT.tag)}, ${scoped})
+        VALUES (1, ${literal(epoch)}, ${literal(epoch)}, ${literal(DATABASE_FORMAT.tag)}, ${literal(scope)})
         ON CONFLICT (slot) DO NOTHING`;
 }
 

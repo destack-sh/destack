@@ -16,9 +16,7 @@ import {
     LOG_START,
     LOG_REPLICA,
     LOG,
-    insertEpoch,
 } from "./schema.ts";
-import { createLog } from "./trigger.ts";
 import { describeLog } from "./schema.ts";
 import type { StagedChange } from "./transaction.ts";
 import { LogEntry, type SequencedEntry } from "./entry.ts";
@@ -118,18 +116,6 @@ export class Log {
     /** Create the log of a database. */
     constructor(database: DatabaseConnection) {
         this.database = database;
-    }
-
-    /** Create the log once, with the row scope of tables without a scope column. */
-    async create(scope?: string): Promise<void> {
-        // create the log and its epoch, then mark the connection logged
-        const { dialect, state } = this.database;
-        const epoch = insertEpoch(Uuid.v7(state.environment), state.namespace, scope);
-        await this.database.executeScript(
-            [...createLog(dialect, state.namespace), epoch].join(";\n"),
-            new Set(),
-        );
-        state.logging = "logged";
     }
 
     /** Digest the layout of a table's changes: its logged columns with their kinds and values. */
@@ -446,12 +432,22 @@ export class Log {
         }
     }
 
+    /** Read the scope of the log's rows: its owner's identity. */
+    async scope(): Promise<string> {
+        const [row] = await this.database.execute(
+            sql`SELECT scope FROM ${sql.relation(LOG_EPOCH)} WHERE slot = 1`,
+            schema.object({ scope: schema.string().nullable() }),
+        );
+
+        return present(present(row, "the log's epoch").scope, "the log's scope");
+    }
+
     /** Give the log a new identity at its first epoch, as for a copied template. */
-    async restart(): Promise<string> {
-        // write a new identity at its first epoch
+    async restart(scope: string): Promise<string> {
+        // write a new identity at its first epoch, in its owner's scope
         const epoch = Uuid.v7(this.database.state.environment);
         await this.database.run(
-            sql`UPDATE ${sql.relation(LOG_EPOCH)} SET log = ${epoch}, epoch = ${epoch} WHERE slot = 1`,
+            sql`UPDATE ${sql.relation(LOG_EPOCH)} SET log = ${epoch}, epoch = ${epoch}, scope = ${scope} WHERE slot = 1`,
         );
 
         // forget the process's tail, cached reads and known head, which read the old log

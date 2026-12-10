@@ -46,6 +46,9 @@ const TEMPLATE_SEED = 0;
 // remove the databases of ended test processes, once per process before its first
 BunFileSystem.prune("destack-test-");
 
+/** The scope of every test database's rows, as no fixture plays an owner. */
+export const TEST_SCOPE = "test";
+
 /** The cipher of every test database, a fixed key so schemas reused across test processes open. */
 export const TEST_CIPHER = new AesColumnCipher(new Uint8Array(32).fill(7), HOST.random);
 
@@ -391,7 +394,7 @@ export class TestDatabase<
 
         // start a copied template's log as a new database's
         if (logged !== undefined && log === "restart") {
-            await database.log.restart();
+            await database.log.restart(TEST_SCOPE);
         }
         // start a new epoch of a reopened file's log, keeping a world's copy's as it was
         else if (logged !== undefined && log === "renew") {
@@ -545,6 +548,7 @@ class TestSchema {
         await database.apply(
             await database.plan({ declared: state }, DATABASE_MANAGER),
             DATABASE_MANAGER,
+            TEST_SCOPE,
         );
         await database.close();
         const schema = new TestSchema(server, name, await readShape(session, name));
@@ -965,7 +969,7 @@ async function sqliteTemplate(
     const database = await sqlite.connectBunSqlite(written, tables, {
         environment: templateEnvironment(),
     });
-    await database.migrate(tables, options);
+    await database.migrate(tables, { ...options, scope: TEST_SCOPE });
     await database.executeScript("PRAGMA journal_mode = DELETE", new Set());
     await database.close();
 

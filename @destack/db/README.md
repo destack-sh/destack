@@ -31,13 +31,13 @@ export const note = defineTable(
 );
 export const notes = defineDatabase({ name: "notes", tables: [note] });
 
-// connect to a SQLite file and migrate it to the table
+// connect to a SQLite file and migrate it to the table in its space's scope
 const environment = BunEnvironment.system;
+const scope = Identifier.create("space", environment);
 const database = await connectBunSqlite("notes.db", notes, { environment });
-await database.migrate([note]);
+await database.migrate([note], { scope });
 
 // limit the space's writes, then insert a note
-const scope = Identifier.create("space", environment);
 const now = environment.clock.now();
 const rate = { count: 10, every: 60_000 };
 const taken = await Bucket.take(database, { name: "write", key: scope, rate, burst: 10, now });

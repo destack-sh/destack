@@ -35,8 +35,7 @@ onSqlite(
             openChannel: (name) => socketChannel(`${path}#${name}`, HOST),
         });
         onTestFinished(() => reader.close());
-        await reader.log.create("space-a");
-        await reader.migrate([setting]);
+        await reader.migrate([setting], { scope: "space-a" });
 
         // wait here while another process writes the file and announces its commit
         const waiting = reader.log.waitUntil(
@@ -78,8 +77,7 @@ onSqlite(
         const path = join(directory, "database.db");
         const writer = await connectBunSqlite(path, changeTables, { environment: HOST });
         onTestFinished(() => writer.close());
-        await writer.log.create("inbox");
-        await writer.migrate(changeTables);
+        await writer.migrate(changeTables, { scope: "inbox" });
         const client = new BunClient(new Database(path), HOST);
         const reader = new SqliteDatabase(client, changeTables, "embedded", "reader", {
             environment: HOST,
@@ -108,8 +106,7 @@ onSqlite(
             openChannel: hub,
         });
         onTestFinished(() => reader.close());
-        await reader.log.create("inbox");
-        await reader.migrate(changeTables);
+        await reader.migrate(changeTables, { scope: "inbox" });
         const writer = await connectBunSqlite(path, changeTables, { environment: HOST });
         onTestFinished(() => writer.close());
         const revise = (number: number) =>
@@ -153,8 +150,7 @@ onSqlite(
             openChannel: hub,
         });
         onTestFinished(() => reader.close());
-        await reader.log.create("inbox");
-        await reader.migrate(changeTables);
+        await reader.migrate(changeTables, { scope: "inbox" });
         const writer = await connectBunSqlite(path, changeTables, { environment: HOST });
         onTestFinished(() => writer.close());
 

@@ -70,11 +70,12 @@ export const DatabaseHandle = {
             .map((state) => Table.describe(state));
     },
 
-    /** Open the tables of the desired states on a connection its host keeps open. */
+    /** Open the tables of the desired states on a connection its host keeps open, in its scope. */
     open(
         database: DatabaseConnection,
         desired: readonly (readonly TableState[])[],
         id: string,
+        scope: string,
     ): DatabaseHandle {
         // declare the desired tables on the host's connection
         const described = DatabaseHandle.tables(desired);
@@ -88,7 +89,7 @@ export const DatabaseHandle = {
             },
             migrate: async (beside) => {
                 // migrate the resource's tables beside the desired ones, which the migration declares
-                await database.migrate(beside, { states: desired, manager: id });
+                await database.migrate(beside, { states: desired, manager: id, scope });
                 tables = [...described, ...beside];
             },
         };

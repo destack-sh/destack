@@ -12,6 +12,7 @@ import { LOG } from "./schema.ts";
 import type { Watermark } from "./position.ts";
 import { STATE } from "../migration/state.ts";
 import { testSimulation } from "@destack/test/world";
+import { TEST_SCOPE } from "../test/database.ts";
 
 /** The writers and readers the stress test interleaves: 500 each, about 75 ms on SQLite. */
 const STRESS_TRANSACTIONS = 500;
@@ -1585,7 +1586,7 @@ test("reread migrated predefined rows", async () => {
     const storage = await TestDatabase.create([before], { environment });
     onTestFinished(() => storage.close());
     const { database } = storage;
-    await database.migrate([before]);
+    await database.migrate([before], { scope: TEST_SCOPE });
     const names = async () =>
         (await Transaction.reading(database).view().read(before).findMany({})).map(
             (row) => row.name,
@@ -1598,10 +1599,10 @@ test("reread migrated predefined rows", async () => {
             Number(row["applied_at"]),
         );
     const versions = [await applied()];
-    await database.migrate([unitTable("Meter")]);
+    await database.migrate([unitTable("Meter")], { scope: TEST_SCOPE });
     const renamed = await names();
     versions.push(await applied());
-    await database.migrate([unitTable("Metre")]);
+    await database.migrate([unitTable("Metre")], { scope: TEST_SCOPE });
     versions.push(await applied());
 
     // see each rename past the cached read, as every apply moves the table's version
@@ -1684,7 +1685,7 @@ test("reread after a failed read", async () => {
     );
 
     // read through the same transaction once migrated
-    await database.migrate([member]);
+    await database.migrate([member], { scope: TEST_SCOPE });
     await database.transaction(
         async (writing) =>
             await writing.insert(member).values({ id: "ada", scope: "s", role: "owner" }),
@@ -1946,7 +1947,9 @@ test("refuse queries and references of log-only tables", async () => {
     // refuse both
     expect({
         query: await refusal(storage.database.select().from(visit)),
-        reference: await refusal(storage.database.migrate([visit, referencing])),
+        reference: await refusal(
+            storage.database.migrate([visit, referencing], { scope: TEST_SCOPE }),
+        ),
     }).toEqual({
         query: [
             "BAD_REQUEST",

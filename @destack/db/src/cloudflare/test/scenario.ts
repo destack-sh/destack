@@ -249,7 +249,7 @@ export class NoteStore {
     async readerWait(): Promise<Response> {
         // store the notes, and wait for note w through a reader of them
         const database = this.databases.connect([note]);
-        await database.migrate([note]);
+        await database.migrate([note], { scope: "space-1" });
         const reader = DurableObjectReader.connect(
             { fetch: (sent) => this.fetch(sent) },
             [note],
@@ -283,7 +283,7 @@ export class NoteStore {
     async rebuild(): Promise<Response> {
         // store a folder with a document and its page
         const database = this.databases.connect([folderOne, document, page]);
-        await database.migrate([folderOne, document, page]);
+        await database.migrate([folderOne, document, page], { scope: "space-1" });
         await database.transaction(async (transaction) => {
             await transaction.insert(folderOne).values({ id: "f", extra: "x" });
             await transaction.insert(document).values({ id: "d", folderId: "f" });
@@ -291,7 +291,7 @@ export class NoteStore {
         });
 
         // drop the folder's column, which rebuilds the table the document references
-        await database.migrate([folderTwo, document, page]);
+        await database.migrate([folderTwo, document, page], { scope: "space-1" });
         const [folders, documents, pages] = await Promise.all([
             database.select().from(folderTwo),
             database.select().from(document),
@@ -331,7 +331,7 @@ export class NoteStore {
         ]);
         const rows = await Promise.all(
             opened.map(async (database, index) => {
-                await database.migrate(tables);
+                await database.migrate(tables, { scope: "space-1" });
                 await database.transaction(async (transaction) => {
                     await transaction.insert(folderTwo).values({ id: `folder-${index}` });
                 });
@@ -354,7 +354,7 @@ export class NoteStore {
         // migrate the tables
         const tables = [folderTwo, document, page, memo];
         const database = this.databases.connect(tables, { namespace: "dropped" });
-        await database.migrate(tables);
+        await database.migrate(tables, { scope: "space-1" });
 
         // write one row of each
         await database.transaction(async (transaction) => {
@@ -378,8 +378,7 @@ export class NoteStore {
     async limits(): Promise<Response> {
         // migrate 120 tables, a note and the wide logged table, writing one row of the first table
         const database = this.databases.connect([note, WIDE, ...MANY]);
-        await database.log.create("space-1");
-        await database.migrate([note, WIDE, ...MANY]);
+        await database.migrate([note, WIDE, ...MANY], { scope: "space-1" });
         const [first] = MANY;
         await database.transaction(async (transaction) => {
             await transaction.insert(present(first, "the first table")).values({ id: "a" });
@@ -428,7 +427,7 @@ export class NoteStore {
     async leaked(): Promise<Response> {
         // return the client of a committed transaction
         const database = this.databases.connect([note]);
-        await database.migrate([note]);
+        await database.migrate([note], { scope: "space-1" });
         const kept = await database.transaction(async (transaction) => {
             await transaction.insert(note).values({ id: "a", title: "Kept" });
 
@@ -456,7 +455,7 @@ export class NoteStore {
     async parameters(): Promise<Response> {
         // write 80 notes with a quote and a marker in their titles in one insert of 160 values, split to bind within the limit
         const database = this.databases.connect([note, file]);
-        await database.migrate([note, file]);
+        await database.migrate([note, file], { scope: "space-1" });
         const notes = Array.from({ length: 80 }, (_, index) => ({
             id: `n${index.toString().padStart(2, "0")}`,
             title: `it's ${index}?`,
@@ -575,7 +574,7 @@ export class NoteStore {
     async rows(): Promise<Response> {
         // migrate the notes, leaving the migration's rows to a first measure
         const database = this.databases.connect([note]);
-        await database.migrate([note]);
+        await database.migrate([note], { scope: "space-1" });
         this.databases.measure();
 
         // write three notes, read them back, then measure nothing more
@@ -598,7 +597,7 @@ export class NoteStore {
     async reader(): Promise<Response> {
         // write two notes and a file
         const database = this.databases.connect([note, file]);
-        await database.migrate([note, file]);
+        await database.migrate([note, file], { scope: "space-1" });
         await database.transaction(
             async (transaction) =>
                 await transaction
@@ -632,7 +631,7 @@ export class NoteStore {
 
         // write a note in a namespace of the object, and read it through a reader of that namespace
         const spaced = this.databases.connect([note], { namespace: "space-2" });
-        await spaced.migrate([note]);
+        await spaced.migrate([note], { scope: "space-1" });
         await spaced.transaction((transaction) =>
             transaction.insert(note).values({ id: "n", title: "Spaced" }).execute(),
         );
@@ -685,8 +684,7 @@ export class NoteStore {
             this.databases.connect([entry, playlist], { namespace: "second" }),
         ];
         for (const [index, database] of databases.entries()) {
-            await database.log.create(`space-${index + 1}`);
-            await database.migrate([entry, playlist]);
+            await database.migrate([entry, playlist], { scope: `space-${index + 1}` });
             await database.transaction(async (transaction) => {
                 await transaction.insert(entry).values({ id: "a", title: `Entry ${index + 1}` });
                 await transaction
@@ -719,8 +717,7 @@ export class NoteStore {
         const found: unknown[] = [];
         for (const namespace of ["first", "second"]) {
             const plain = this.databases.connect([plainCard], { namespace });
-            await plain.log.create(`space-${namespace}`);
-            await plain.migrate([plainCard]);
+            await plain.migrate([plainCard], { scope: `space-${namespace}` });
             const ids = Array.from({ length: CARDS }, (_, index) => `C-${String(index)}`);
             await plain.transaction((transaction) =>
                 transaction
@@ -731,7 +728,7 @@ export class NoteStore {
 
             // search them, then change them all and search them again
             const database = this.databases.connect([card], { namespace });
-            await database.migrate([card]);
+            await database.migrate([card], { scope: `space-${namespace}` });
             const search = async (typed: string) => {
                 const relevance = Expression.relevance(["title"], typed);
                 const rows = await database
@@ -758,7 +755,7 @@ export class NoteStore {
     async notes(): Promise<Response> {
         // migrate the table and write a note
         const database = this.databases.connect([note]);
-        await database.migrate([note]);
+        await database.migrate([note], { scope: "space-1" });
         await database.transaction((transaction) =>
             transaction.insert(note).values({ id: "a", title: "Kept" }).execute(),
         );

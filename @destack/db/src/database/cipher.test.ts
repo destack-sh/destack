@@ -7,6 +7,7 @@ import { boolean, json, text } from "../table/column.ts";
 import { defineTable, TABLE } from "../table/table.ts";
 import { TEST_CIPHER, TestDatabase } from "../test/database.ts";
 import { testSimulation } from "@destack/test/world";
+import { TEST_SCOPE } from "../test/database.ts";
 
 /** Credentials with a randomized encrypted secret and a deterministic encrypted token. */
 const credential = defineTable(
@@ -203,7 +204,7 @@ test("refuse writes without the key", async () => {
         environment: world,
     });
     onTestFinished(() => database.close());
-    await database.migrate([credential]);
+    await database.migrate([credential], { scope: TEST_SCOPE });
 
     await expect(
         database.insert(credential).values({ id: "a", scope: "s", secret: "x", token: "y" }),

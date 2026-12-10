@@ -34,6 +34,7 @@ export const DatabaseError = defineErrorFamily({
         EPOCH_CONFLICT: {},
         TRANSACTION_CONFLICT: {},
         PLAN_CONFLICT: {},
+        SCOPE_CONFLICT: {},
         UPDATE_CONFLICT: {},
 
         // invalid

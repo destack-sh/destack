@@ -33,6 +33,7 @@ import { Expression } from "../expression/expression.ts";
 import { ResourceError } from "@destack/resource/error";
 import { testSimulation } from "@destack/test/world";
 import type { DatabaseConnection } from "../database/connection.ts";
+import { TEST_SCOPE } from "../test/database.ts";
 
 /** This package's current release, which the tables migrating to the next release start from. */
 const CURRENT_RELEASE = { package: { ...import.meta.destack.package, version: "2026.10.0" } };
@@ -400,8 +401,8 @@ function triggered(statements: readonly string[], tables: readonly Table[]): str
 test("reinstall changed triggers", async () => {
     // create the tasks, then add the notes beside them
     const database = await open([taskOne, note]);
-    await database.migrate([taskOne]);
-    const added = await database.migrate([taskOne, note]);
+    await database.migrate([taskOne], { scope: TEST_SCOPE });
+    const added = await database.migrate([taskOne, note], { scope: TEST_SCOPE });
 
     // install the notes' triggers and leave the tasks' in place
     expect({
@@ -410,7 +411,7 @@ test("reinstall changed triggers", async () => {
     }).toEqual({ dropped: [], created: [table(note)] });
 
     // drop and install the tasks' triggers once their table changes, leaving the notes' in place
-    const changed = await database.migrate([taskTwo, note]);
+    const changed = await database.migrate([taskTwo, note], { scope: TEST_SCOPE });
     expect({
         dropped: triggered(changed.before, [taskOne, note]),
         created: triggered(changed.after, [taskOne, note]),
@@ -420,7 +421,7 @@ test("reinstall changed triggers", async () => {
 test("drop the triggers of retired aggregates", async () => {
     // record an aggregate an earlier release kept on the notes, with its trigger
     const database = await open([note]);
-    await database.migrate([note]);
+    await database.migrate([note], { scope: TEST_SCOPE });
     const name = table(note);
     const prefix = `${name}__${name}_body`;
     const [row] = await database.execute(
@@ -443,8 +444,8 @@ test("drop the triggers of retired aggregates", async () => {
     await installTrigger(database, prefix, name);
 
     // stop keeping it and drop its trigger once a release leaves it out, then plan nothing more
-    const retired = await database.migrate([note]);
-    const again = await database.migrate([note]);
+    const retired = await database.migrate([note], { scope: TEST_SCOPE });
+    const again = await database.migrate([note], { scope: TEST_SCOPE });
     expect({
         steps: review(retired),
         triggers: await installed(database, prefix),
@@ -584,7 +585,7 @@ test("create tables once", async () => {
     const database = await open([taskOne]);
 
     // create the table, then find the database current
-    const plan = await database.migrate([taskOne]);
+    const plan = await database.migrate([taskOne], { scope: TEST_SCOPE });
     expect(review(plan)).toEqual([`safe create table/${table(taskOne)}: create table`]);
     expect(
         review(
@@ -600,7 +601,7 @@ test("write predefined rows once", async () => {
     const database = await open([unit]);
 
     // create the table and upsert its predefined rows
-    const plan = await database.migrate([unit]);
+    const plan = await database.migrate([unit], { scope: TEST_SCOPE });
     expect(review(plan)).toEqual([
         `safe create table/${table(unit)}: create table`,
         `safe update table/${table(unit)}/predefined: keep 2 predefined rows`,
@@ -637,11 +638,11 @@ test("write predefined rows once", async () => {
 
 test("keep tables a manager leaves", async () => {
     const database = await open([]);
-    await database.migrate([labelPlain]);
-    await database.migrate([taskOne], { manager: "tasks" });
+    await database.migrate([labelPlain], { scope: TEST_SCOPE });
+    await database.migrate([taskOne], { scope: TEST_SCOPE, manager: "tasks" });
 
     // change the labels, leaving the tasks of their manager
-    const kept = await database.migrate([labelUnique]);
+    const kept = await database.migrate([labelUnique], { scope: TEST_SCOPE });
     expect(review(kept)).toEqual([
         TestDatabase.target() === "sqlite"
             ? `fallible replace table/${table(labelUnique)}: rebuild table: constraints`
@@ -650,18 +651,19 @@ test("keep tables a manager leaves", async () => {
     expect(await database.unapplied([taskOne, labelUnique])).toEqual([]);
 
     // keep the tasks once their manager leaves every table of their package out, as an uninstall keeps data
-    const left = await database.migrate([], { manager: "tasks" });
+    const left = await database.migrate([], { scope: TEST_SCOPE, manager: "tasks" });
     expect({ steps: review(left), unapplied: await database.unapplied([taskOne]) }).toEqual({
         steps: [],
         unapplied: [],
     });
 
     // find them again when the manager declares them once more, as a reinstall does
-    const again = await database.migrate([taskOne], { manager: "tasks" });
+    const again = await database.migrate([taskOne], { scope: TEST_SCOPE, manager: "tasks" });
     expect(review(again)).toEqual([]);
 
     // drop them once a data deletion purges their package
     const purged = await database.migrate([], {
+        scope: TEST_SCOPE,
         manager: "tasks",
         purged: [taskOne[TABLE].package.id],
     });
@@ -672,7 +674,7 @@ test("forget the tables a plan drops", async () => {
     // apply the posts with their dependent remarks and the searched notes of one manager
     const database = await open([]);
     const tables = [remark, post, searchedNote];
-    await database.migrate(tables, { manager: "files" });
+    await database.migrate(tables, { scope: TEST_SCOPE, manager: "files" });
     const names = new Set(tables.map((each) => each[TABLE].sqlName));
     const declared = () => {
         const { state } = database;
@@ -690,7 +692,7 @@ test("forget the tables a plan drops", async () => {
 
     // purge their packages, which drops the tables and their declarations
     const purged = [...new Set(tables.map((each) => each[TABLE].package.id))];
-    await database.migrate([], { manager: "files", purged });
+    await database.migrate([], { scope: TEST_SCOPE, manager: "files", purged });
     expect({ before, after: declared() }).toEqual({
         before: {
             tables: [table(remark), table(post), table(searchedNote)],
@@ -706,8 +708,8 @@ test("forget the tables a plan drops", async () => {
 test("drop referencing tables first", async () => {
     // apply the folders and the pages referencing them, then leave both out of a release keeping the labels
     const database = await open([]);
-    await database.migrate([folderTwo, page, labelPlain], { manager: "files" });
-    const dropped = await database.migrate([labelPlain], { manager: "files" });
+    await database.migrate([folderTwo, page, labelPlain], { scope: TEST_SCOPE, manager: "files" });
+    const dropped = await database.migrate([labelPlain], { scope: TEST_SCOPE, manager: "files" });
 
     // drop the pages first, as their foreign key blocks dropping the folders
     expect(review(dropped)).toEqual([
@@ -719,8 +721,8 @@ test("drop referencing tables first", async () => {
 test("drop mutually referencing tables", async () => {
     // apply the albums and the photos referencing each other, then leave both out of a release keeping the labels
     const database = await open([]);
-    await database.migrate([album, photo, labelPlain], { manager: "photos" });
-    const dropped = await database.migrate([labelPlain], { manager: "photos" });
+    await database.migrate([album, photo, labelPlain], { scope: TEST_SCOPE, manager: "photos" });
+    const dropped = await database.migrate([labelPlain], { scope: TEST_SCOPE, manager: "photos" });
 
     // drop both, the keys between them first where each drop is checked
     const cover = `${table(album)}_cover_id_${table(photo)}_id_fk`;
@@ -741,8 +743,10 @@ test("drop mutually referencing tables", async () => {
 test("refuse foreign managers' tables", async () => {
     // apply the tasks as one manager, then declare them as another
     const database = await open([]);
-    await database.migrate([taskOne], { manager: "tasks" });
-    const taking = await refusal(database.migrate([taskOne], { manager: "labels" }));
+    await database.migrate([taskOne], { scope: TEST_SCOPE, manager: "tasks" });
+    const taking = await refusal(
+        database.migrate([taskOne], { scope: TEST_SCOPE, manager: "labels" }),
+    );
 
     // refuse the plan naming the tasks' manager, and keep them applied
     expect({ taking, unapplied: await database.unapplied([taskOne]) }).toEqual({
@@ -790,11 +794,11 @@ test("drop indexed columns safely", async () => {
         CURRENT_RELEASE,
     );
     const database = await open([]);
-    await database.migrate([revoked]);
+    await database.migrate([revoked], { scope: TEST_SCOPE });
     await database.run(sql`INSERT INTO ${revoked} (id, name) VALUES ('a', 'laptop')`);
 
     // migrate, keeping the row and the index under its name on the new column
-    await database.migrate([deleted]);
+    await database.migrate([deleted], { scope: TEST_SCOPE });
     expect({
         unapplied: await database.unapplied([deleted]),
         rows: await database.select({ id: deleted.id, name: deleted.name }).from(deleted),
@@ -803,7 +807,7 @@ test("drop indexed columns safely", async () => {
 
 test("rename drop add and index columns", async () => {
     const database = await open([taskTwo]);
-    await database.migrate([taskOne]);
+    await database.migrate([taskOne], { scope: TEST_SCOPE });
     await database.transaction(
         async (transaction) =>
             await transaction.run(
@@ -831,7 +835,7 @@ test("rename drop add and index columns", async () => {
     );
 
     // move the row's value to the renamed column
-    await applyPlan(database, plan, DATABASE_MANAGER);
+    await applyPlan(database, plan, DATABASE_MANAGER, TEST_SCOPE);
     expect(await database.select().from(taskTwo)).toEqual([
         { id: "a", scope: "inbox", title: "Plan", urgent: 1, dueAt: null },
     ]);
@@ -847,7 +851,7 @@ test("rename drop add and index columns", async () => {
 
 test("convert and log rows", async () => {
     const database = await open([taskThree]);
-    await database.migrate([taskTwo]);
+    await database.migrate([taskTwo], { scope: TEST_SCOPE });
     await database.transaction(
         async (transaction) =>
             await transaction.run(
@@ -857,7 +861,7 @@ test("convert and log rows", async () => {
     const before = (await database.log.position()).sequence;
 
     // convert every row by the next release's conversion
-    const plan = await database.migrate([taskThree]);
+    const plan = await database.migrate([taskThree], { scope: TEST_SCOPE });
     expect(review(plan)).toEqual([
         `safe create table/${table(taskThree)}/column/priority: add column priority`,
         `fallible convert table/${table(taskThree)}: convert rows to edition 2`,
@@ -882,7 +886,7 @@ test("convert and log rows", async () => {
 test("convert JSON columns", async () => {
     // store a workload of the earlier release
     const database = await open([workloadTwo]);
-    await database.migrate([workloadOne]);
+    await database.migrate([workloadOne], { scope: TEST_SCOPE });
     await database.transaction(
         async (transaction) =>
             await transaction.run(
@@ -892,7 +896,7 @@ test("convert JSON columns", async () => {
     const before = (await database.log.position()).sequence;
 
     // convert its description, then read the row and its logged change
-    await database.migrate([workloadTwo]);
+    await database.migrate([workloadTwo], { scope: TEST_SCOPE });
     const rows = await database.select().from(workloadTwo);
     const changes = await database.log.read({ tables: [workloadTwo], after: before });
 
@@ -910,7 +914,7 @@ test("convert JSON columns", async () => {
 test("fill nullable conversions with null", async () => {
     // store a task of the earlier release
     const database = await open([taskListed]);
-    await database.migrate([taskTwo]);
+    await database.migrate([taskTwo], { scope: TEST_SCOPE });
     await database.transaction(
         async (transaction) =>
             await transaction.run(
@@ -919,8 +923,8 @@ test("fill nullable conversions with null", async () => {
     );
 
     // refuse filling a required text column with nulls, then fill a nullable one
-    const refused = await refusal(database.migrate([taskRequiredList]));
-    await database.migrate([taskListed]);
+    const refused = await refusal(database.migrate([taskRequiredList], { scope: TEST_SCOPE }));
+    await database.migrate([taskListed], { scope: TEST_SCOPE });
 
     expect({
         refused,
@@ -937,7 +941,7 @@ test("fill nullable conversions with null", async () => {
 
 test("drop columns without updates", async () => {
     const database = await open([taskDropped]);
-    await database.migrate([taskTwo]);
+    await database.migrate([taskTwo], { scope: TEST_SCOPE });
     await database.transaction(
         async (transaction) =>
             await transaction.run(
@@ -946,7 +950,7 @@ test("drop columns without updates", async () => {
     );
 
     // drop the flag with no row conversion, keeping the rows
-    const plan = await database.migrate([taskDropped]);
+    const plan = await database.migrate([taskDropped], { scope: TEST_SCOPE });
     expect({
         review: review(plan),
         rows: await database.select().from(taskDropped),
@@ -962,7 +966,7 @@ test("drop columns without updates", async () => {
 
 test("name declaration fixes", async () => {
     const database = await open([taskOne]);
-    await database.migrate([taskOne]);
+    await database.migrate([taskOne], { scope: TEST_SCOPE });
     await database.transaction(
         async (transaction) =>
             await transaction.run(
@@ -1041,7 +1045,7 @@ const preferenceConverted = defineTable(
 
 test("widen freely and narrow by conversion", async () => {
     const database = await open([preferenceConverted]);
-    await database.migrate([preferenceOne]);
+    await database.migrate([preferenceOne], { scope: TEST_SCOPE });
     await database.run(
         sql`INSERT INTO ${sql.relation(table(preferenceOne))} (id, mode) VALUES ('a', '"emacs"'), ('b', '"vim"')`,
     );
@@ -1068,7 +1072,7 @@ test("widen freely and narrow by conversion", async () => {
         "PLAN_BLOCKED",
         `cannot reach the desired state: table/destack__db__preference/column/mode: declare a conversion for ${NEXT_VERSION}`,
     ]);
-    const converted = await database.migrate([preferenceConverted]);
+    const converted = await database.migrate([preferenceConverted], { scope: TEST_SCOPE });
     expect(review(converted)).toEqual([
         `fallible convert table/${table(preferenceConverted)}: convert rows to edition 2`,
     ]);
@@ -1091,8 +1095,8 @@ const preferenceRewritten = defineTable(
 test("refuse changed applied conversions", async () => {
     // apply the conversion to edition 2, then plan a release rewriting it
     const database = await open([preferenceConverted]);
-    await database.migrate([preferenceOne]);
-    await database.migrate([preferenceConverted]);
+    await database.migrate([preferenceOne], { scope: TEST_SCOPE });
+    await database.migrate([preferenceConverted], { scope: TEST_SCOPE });
     expect(
         await refusal(
             database.plan(
@@ -1134,7 +1138,7 @@ const layoutSized = defineTable(
 
 test("refuse unconverted required keys", async () => {
     const database = await open([layoutSized]);
-    await database.migrate([layoutOne]);
+    await database.migrate([layoutOne], { scope: TEST_SCOPE });
     await database.run(
         sql`INSERT INTO ${sql.relation(table(layoutOne))} (id, settings) VALUES ('a', '{"theme":"dark"}')`,
     );
@@ -1177,13 +1181,15 @@ const preferenceMisconverted = defineTable(
 
 test("refuse invalid conversions", async () => {
     const database = await open([preferenceMisconverted]);
-    await database.migrate([preferenceOne]);
+    await database.migrate([preferenceOne], { scope: TEST_SCOPE });
     await database.run(
         sql`INSERT INTO ${sql.relation(table(preferenceOne))} (id, mode) VALUES ('a', '"emacs"')`,
     );
 
     // refuse the conversion loudly and roll it back
-    expect(await refusal(database.migrate([preferenceMisconverted]))).toEqual([
+    expect(
+        await refusal(database.migrate([preferenceMisconverted], { scope: TEST_SCOPE })),
+    ).toEqual([
         "INTERNAL_SERVER_ERROR",
         "MIGRATION_BROKEN",
         `conversion writes a value that '${table(preferenceMisconverted)}.mode' rejects: '✖ Invalid option: expected one of "standard"|"vim"'`,
@@ -1216,13 +1222,13 @@ const preferenceReplaced = defineTable(
 
 test("refuse invalid dropped conversions", async () => {
     const database = await open([preferenceReplaced]);
-    await database.migrate([preferenceOne]);
+    await database.migrate([preferenceOne], { scope: TEST_SCOPE });
     await database.run(
         sql`INSERT INTO ${sql.relation(table(preferenceOne))} (id, mode) VALUES ('a', '"emacs"')`,
     );
 
     // refuse the conversion loudly, as the rebuild or the update writes it, and keep the dropped column
-    expect(await refusal(database.migrate([preferenceReplaced]))).toEqual([
+    expect(await refusal(database.migrate([preferenceReplaced], { scope: TEST_SCOPE }))).toEqual([
         "INTERNAL_SERVER_ERROR",
         "MIGRATION_BROKEN",
         `conversion writes a value that '${table(preferenceReplaced)}.editor' rejects: '✖ Invalid option: expected one of "standard"|"vim"'`,
@@ -1255,14 +1261,14 @@ const preferenceRebuilt = defineTable(
 
 test("apply added conversions once", async () => {
     const database = await open([preferenceRebuilt]);
-    await database.migrate([preferenceOne]);
+    await database.migrate([preferenceOne], { scope: TEST_SCOPE });
     await database.run(
         sql`INSERT INTO ${sql.relation(table(preferenceOne))} (id, mode) VALUES ('a', '"emacs"'), ('b', '"vim"')`,
     );
 
     // convert the rows the earlier build wrote, then find the database current
-    const converted = await database.migrate([preferenceRebuilt]);
-    const again = await database.migrate([preferenceRebuilt]);
+    const converted = await database.migrate([preferenceRebuilt], { scope: TEST_SCOPE });
+    const again = await database.migrate([preferenceRebuilt], { scope: TEST_SCOPE });
     expect({ converted: review(converted), again: review(again) }).toEqual({
         converted: [
             `fallible convert table/${table(preferenceRebuilt)}: convert rows to edition 2`,
@@ -1290,16 +1296,16 @@ const preferenceStrict = defineTable(
 test("narrow empty tables only", async () => {
     // change an empty table freely
     const empty = await open([preferenceStrict]);
-    await empty.migrate([preferenceOne]);
-    const changed = await empty.migrate([preferenceStrict]);
+    await empty.migrate([preferenceOne], { scope: TEST_SCOPE });
+    const changed = await empty.migrate([preferenceStrict], { scope: TEST_SCOPE });
 
     // refuse the same change over a row
     const filled = await open([preferenceStrict]);
-    await filled.migrate([preferenceOne]);
+    await filled.migrate([preferenceOne], { scope: TEST_SCOPE });
     await filled.run(
         sql`INSERT INTO ${sql.relation(table(preferenceOne))} (id, mode) VALUES ('a', '"emacs"')`,
     );
-    const refused = await filled.migrate([preferenceStrict]).then(
+    const refused = await filled.migrate([preferenceStrict], { scope: TEST_SCOPE }).then(
         () => [],
         (error: unknown) => (ResourceError.is(error, "PLAN_BLOCKED") ? error.data.problems : error),
     );
@@ -1376,7 +1382,7 @@ test("convert between editions", async () => {
     // store a warning and an error at the first edition
     const first = TestDatabase.edition(issueLevels, 1);
     const database = await open([first]);
-    await database.migrate([first]);
+    await database.migrate([first], { scope: TEST_SCOPE });
     await database.transaction(
         async (transaction) =>
             await transaction.run(
@@ -1385,7 +1391,7 @@ test("convert between editions", async () => {
     );
 
     // convert the warning on migrating to the second edition, leaving the error
-    const plan = await database.migrate([issueLevels]);
+    const plan = await database.migrate([issueLevels], { scope: TEST_SCOPE });
     expect({
         steps: review(plan),
         rows: await database.select().from(issueLevels).orderBy(issueLevels.id),
@@ -1401,14 +1407,14 @@ test("convert between editions", async () => {
 test("fill required columns by conversion", async () => {
     // migrate tasks with rows to a release requiring a priority its conversion derives
     const database = await open([taskRequired]);
-    await database.migrate([taskTwo]);
+    await database.migrate([taskTwo], { scope: TEST_SCOPE });
     await database.transaction(
         async (transaction) =>
             await transaction.run(
                 sql`INSERT INTO ${sql.relation(table(taskTwo))} (id, scope, title, urgent, due_at) VALUES ('a', 'inbox', 'Plan', 1, NULL), ('b', 'inbox', 'Ship', 0, 5)`,
             ),
     );
-    const plan = await database.migrate([taskRequired]);
+    const plan = await database.migrate([taskRequired], { scope: TEST_SCOPE });
 
     // fill each row, then refuse a row without a priority
     const refused = await database
@@ -1476,14 +1482,14 @@ const taskReplaced = defineTable(
 test("replace a column by conversion", async () => {
     // migrate tasks with rows to a release replacing urgent by the priority it converts to
     const database = await open([taskReplaced]);
-    await database.migrate([taskTwo]);
+    await database.migrate([taskTwo], { scope: TEST_SCOPE });
     await database.transaction(
         async (transaction) =>
             await transaction.run(
                 sql`INSERT INTO ${sql.relation(table(taskTwo))} (id, scope, title, urgent, due_at) VALUES ('a', 'inbox', 'Plan', 1, NULL), ('b', 'inbox', 'Ship', 0, 5)`,
             ),
     );
-    await database.migrate([taskReplaced]);
+    await database.migrate([taskReplaced], { scope: TEST_SCOPE });
 
     // expect each row's priority from its urgent, and urgent gone
     expect(await database.select().from(taskReplaced).orderBy(taskReplaced.id)).toEqual([
@@ -1529,14 +1535,14 @@ const taskLabeled = defineTable(
 test("convert across two editions", async () => {
     // migrate tasks with rows two editions on, dropping urgent on the way
     const database = await open([taskLabeled]);
-    await database.migrate([taskTwo]);
+    await database.migrate([taskTwo], { scope: TEST_SCOPE });
     await database.transaction(
         async (transaction) =>
             await transaction.run(
                 sql`INSERT INTO ${sql.relation(table(taskTwo))} (id, scope, title, urgent, due_at) VALUES ('a', 'inbox', 'Plan', 1, NULL), ('b', 'inbox', 'Ship', 0, 5)`,
             ),
     );
-    await database.migrate([taskLabeled]);
+    await database.migrate([taskLabeled], { scope: TEST_SCOPE });
 
     // expect the priority from urgent, and the label from that priority
     expect(await database.select().from(taskLabeled).orderBy(taskLabeled.id)).toEqual([
@@ -1571,11 +1577,11 @@ const leaseOwned = defineTable(
 test("fill required keys by conversion", async () => {
     // key existing leases by a new owner their conversion fills
     const database = await open([leaseOwned]);
-    await database.migrate([leaseOne]);
+    await database.migrate([leaseOne], { scope: TEST_SCOPE });
     await database.run(
         sql`INSERT INTO ${sql.relation(table(leaseOne))} (holder, until) VALUES ('a', 1), ('b', 2)`,
     );
-    await database.migrate([leaseOwned]);
+    await database.migrate([leaseOwned], { scope: TEST_SCOPE });
 
     // keep each lease under the store, and take a second owner of one holder
     await database.run(
@@ -1616,21 +1622,21 @@ const preferenceThemed = defineTable(
 test("roll back without contracting", async () => {
     // apply the next release adding a theme column and a theme table, then roll back to the first
     const database = await open([preferenceOne]);
-    await database.migrate([preferenceThemed, themeTable]);
-    const rolledBack = await database.migrate([preferenceOne]);
+    await database.migrate([preferenceThemed, themeTable], { scope: TEST_SCOPE });
+    const rolledBack = await database.migrate([preferenceOne], { scope: TEST_SCOPE });
 
     // refuse rolling back across a renamed table, which would create it again empty
     const moved = await open([folderOne]);
-    await moved.migrate([directoryTable]);
-    const renamed = await moved.migrate([folderOne]).then(
+    await moved.migrate([directoryTable], { scope: TEST_SCOPE });
+    const renamed = await moved.migrate([folderOne], { scope: TEST_SCOPE }).then(
         () => [],
         (error: unknown) => (ResourceError.is(error, "PLAN_BLOCKED") ? error.data.problems : error),
     );
 
     // refuse rolling back across widened mode values the first release cannot read
     const widened = await open([preferenceOne]);
-    await widened.migrate([preferenceWide]);
-    const refused = await widened.migrate([preferenceOne]).then(
+    await widened.migrate([preferenceWide], { scope: TEST_SCOPE });
+    const refused = await widened.migrate([preferenceOne], { scope: TEST_SCOPE }).then(
         () => [],
         (error: unknown) => (ResourceError.is(error, "PLAN_BLOCKED") ? error.data.problems : error),
     );
@@ -1656,17 +1662,17 @@ test("roll back without contracting", async () => {
 test("rename tables with state", async () => {
     // rename folders to directories, then add themes, which plans again
     const renamed = await open([folderOne]);
-    await renamed.migrate([directoryTable]);
-    const added = await renamed.migrate([directoryTable, themeTable]);
+    await renamed.migrate([directoryTable], { scope: TEST_SCOPE });
+    const added = await renamed.migrate([directoryTable, themeTable], { scope: TEST_SCOPE });
 
     // leave the folders' state behind after the rename, as earlier releases did, then add themes
     const left = await open([folderOne]);
-    await left.migrate([folderOne]);
+    await left.migrate([folderOne], { scope: TEST_SCOPE });
     const [folder] = await left.execute(
         sql`SELECT state FROM ${sql.relation(STATE)}`,
         schema.object({ state: schema.string() }),
     );
-    await left.migrate([directoryTable]);
+    await left.migrate([directoryTable], { scope: TEST_SCOPE });
     await left.transaction(
         async (transaction) =>
             await transaction.run(
@@ -1674,7 +1680,7 @@ test("rename tables with state", async () => {
                     VALUES (${table(folderOne)}, ${DATABASE_MANAGER}, ${folderOne[TABLE].package.id}, 0, 0, ${present(folder, "the folders' state").state})`,
             ),
     );
-    const healed = await left.migrate([directoryTable, themeTable]);
+    const healed = await left.migrate([directoryTable, themeTable], { scope: TEST_SCOPE });
 
     // create the themes alone after a rename, and forget the leftover state without dropping a table
     expect({
@@ -1697,7 +1703,7 @@ test("rename tables with state", async () => {
 test("build global indexes", async () => {
     // store two members before their table declares a global index
     const database = await open([memberOne, outbox]);
-    await database.migrate([memberOne, outbox]);
+    await database.migrate([memberOne, outbox], { scope: TEST_SCOPE });
     await database.transaction((transaction) =>
         transaction
             .insert(memberOne)
@@ -1710,7 +1716,7 @@ test("build global indexes", async () => {
 
     // queue both rows once the index is declared, and again once its declaration changes or it goes
     const queued = async (members: Table) => {
-        const plan = await database.migrate([members, outbox]);
+        const plan = await database.migrate([members, outbox], { scope: TEST_SCOPE });
         const rows = await database.select().from(outbox).orderBy(outbox.objectId);
         await database.transaction((transaction) => transaction.delete(outbox).execute());
 
@@ -1762,7 +1768,7 @@ function indexName(declaration: Table, name: string): string {
 
 test("rebuild referenced tables", async () => {
     const database = await open([folderOne, document]);
-    await database.migrate([folderOne, document]);
+    await database.migrate([folderOne, document], { scope: TEST_SCOPE });
     await database.run(
         sql`INSERT INTO ${sql.relation(table(folderOne))} (id, extra) VALUES ('f', 'x')`,
     );
@@ -1810,7 +1816,7 @@ test("rebuild referenced tables", async () => {
     );
 
     // drop the referenced column and leave the reference valid
-    await database.migrate([document, folderTwo]);
+    await database.migrate([document, folderTwo], { scope: TEST_SCOPE });
     expect(
         await database.all(sql`SELECT id, folder_id FROM ${sql.relation(table(document))}`),
     ).toEqual([{ id: "d", folder_id: "f" }]);
@@ -1822,7 +1828,7 @@ test("rebuild referenced tables", async () => {
 test("rebuild two tables", async () => {
     // store a folder and a task as first released
     const database = await open([folderOne, taskOne]);
-    await database.migrate([folderOne, taskOne]);
+    await database.migrate([folderOne, taskOne], { scope: TEST_SCOPE });
     const [folders, tasks] = [table(folderOne), table(taskOne)];
     await database.run(sql`INSERT INTO ${sql.relation(folders)} (id, extra) VALUES ('f', 'x')`);
     await database.transaction(
@@ -1833,7 +1839,7 @@ test("rebuild two tables", async () => {
     );
 
     // drop the folders' column and rename the tasks' name, keeping each one's rows
-    await database.migrate([folderTwo, taskTwo]);
+    await database.migrate([folderTwo, taskTwo], { scope: TEST_SCOPE });
     expect({
         folders: await database.all(sql`SELECT id FROM ${sql.relation(folders)}`),
         tasks: await database.all(sql`SELECT id, title, due_at FROM ${sql.relation(tasks)}`),
@@ -1847,8 +1853,16 @@ test("rebuild foreign tables", async () => {
     // apply the folders and documents as one manager, and the documents' attachments as another
     const first = [folderOne, document, attachment];
     const database = await open(first);
-    const documented = { manager: "documents", packages: [document[TABLE].package.id] };
-    const attached = { manager: "attachments", packages: [attachment[TABLE].package.id] };
+    const documented = {
+        manager: "documents",
+        packages: [document[TABLE].package.id],
+        scope: TEST_SCOPE,
+    };
+    const attached = {
+        manager: "attachments",
+        packages: [attachment[TABLE].package.id],
+        scope: TEST_SCOPE,
+    };
     await database.migrate(first, documented);
     await database.migrate(first, attached);
     const [folders, documents, attachments] = [
@@ -1889,7 +1903,7 @@ test("rebuild foreign tables", async () => {
 
 test("report failing statements", async () => {
     const database = await open([labelPlain]);
-    await database.migrate([labelPlain]);
+    await database.migrate([labelPlain], { scope: TEST_SCOPE });
     const name = sql.relation(table(labelPlain));
     await database.run(sql`INSERT INTO ${name} (id, code) VALUES ('a', 'x'), ('b', 'x')`);
 
@@ -1899,7 +1913,7 @@ test("report failing statements", async () => {
         TestDatabase.target() === "sqlite"
             ? `INSERT INTO "${labels}__rebuild" ("id", "code") SELECT "id", "code" FROM "${labels}"`
             : `ALTER TABLE "${labels}" ADD CONSTRAINT "${labels}_code_unique" UNIQUE ("code")`;
-    expect(await refusal(database.migrate([labelUnique]))).toEqual([
+    expect(await refusal(database.migrate([labelUnique], { scope: TEST_SCOPE }))).toEqual([
         "INTERNAL_SERVER_ERROR",
         "MIGRATION_BROKEN",
         `migration of 'database' failed at '${statement}': a record with the same unique key already exists`,
@@ -1912,7 +1926,7 @@ test("report failing statements", async () => {
 
 test("enforce new unique columns", async () => {
     const database = await open([labelPlain]);
-    await database.migrate([labelPlain]);
+    await database.migrate([labelPlain], { scope: TEST_SCOPE });
 
     // add the unique constraint
     const plan = await database.plan(
@@ -1928,7 +1942,7 @@ test("enforce new unique columns", async () => {
                   `fallible create table/${table(labelUnique)}/constraint/${table(labelUnique)}_code_unique: add constraint ${table(labelUnique)}_code_unique`,
               ],
     );
-    await applyPlan(database, plan, DATABASE_MANAGER);
+    await applyPlan(database, plan, DATABASE_MANAGER, TEST_SCOPE);
 
     // plan nothing more
     expect(
@@ -1955,7 +1969,7 @@ test("plan shared declarations", async () => {
         DATABASE_MANAGER,
     );
     expect(review(plan)).toEqual([`safe create table/${table(taskOne)}: create table`]);
-    await applyPlan(database, plan, DATABASE_MANAGER);
+    await applyPlan(database, plan, DATABASE_MANAGER, TEST_SCOPE);
 
     // refuse conflicting column types
     expect(
@@ -1971,7 +1985,7 @@ test("plan shared declarations", async () => {
 
 test("expand bridge and contract", async () => {
     const database = await open([taskOne]);
-    await database.migrate([taskOne]);
+    await database.migrate([taskOne], { scope: TEST_SCOPE });
     await database.transaction(
         async (transaction) =>
             await transaction.run(
@@ -2006,7 +2020,7 @@ test("expand bridge and contract", async () => {
             ),
         ),
     ).toEqual(review(expand));
-    await applyPlan(database, expand, DATABASE_MANAGER);
+    await applyPlan(database, expand, DATABASE_MANAGER, TEST_SCOPE);
 
     // connect both releases
     expect(await release([taskOne]).check(database)).toEqual([]);
@@ -2049,7 +2063,7 @@ test("expand bridge and contract", async () => {
                   `destructive delete table/${table(taskTwo)}/column/note: drop column note`,
               ],
     );
-    await applyPlan(database, contract, DATABASE_MANAGER);
+    await applyPlan(database, contract, DATABASE_MANAGER, TEST_SCOPE);
     expect(await release([taskOne]).check(database)).toEqual([table(taskOne)]);
     expect(await release([taskTwo]).check(database)).toEqual([]);
     expect(await database.all(sql`SELECT id, title FROM ${name} ORDER BY id`)).toEqual([
@@ -2068,7 +2082,7 @@ test("list unapplied tables", async () => {
 
     // report the missing table until applied
     expect(await declared.check(database)).toEqual([table(taskOne)]);
-    await database.migrate([taskOne]);
+    await database.migrate([taskOne], { scope: TEST_SCOPE });
     expect(await declared.check(database)).toEqual([]);
 });
 
@@ -2186,7 +2200,7 @@ test("key replicated tables by home", () => {
 test("refuse unreadable applied states", async () => {
     // apply the tasks, then store their state with columns no release reads
     const database = await open([taskOne]);
-    await database.migrate([taskOne]);
+    await database.migrate([taskOne], { scope: TEST_SCOPE });
     const [stored] = await database.execute(
         sql`SELECT state FROM ${sql.relation(STATE)}`,
         schema.object({ state: schema.string() }),
@@ -2513,7 +2527,7 @@ test("key home rows uniquely", async () => {
 
 test("refuse a database in an older format", async () => {
     const database = await open([folderOne]);
-    await database.migrate([folderOne]);
+    await database.migrate([folderOne], { scope: TEST_SCOPE });
     const epoch = placed(LOG_EPOCH, database.state);
     const stamped = `UPDATE ${placed(STAMP, database.state)} SET digest = '${"0".repeat(64)}'`;
 
@@ -2524,7 +2538,7 @@ test("refuse a database in an older format", async () => {
     );
 
     // refuse it with the range this code reads
-    expect(await refusal(database.migrate([folderOne]))).toEqual([
+    expect(await refusal(database.migrate([folderOne], { scope: TEST_SCOPE }))).toEqual([
         "INTERNAL_SERVER_ERROR",
         "MIGRATION_BROKEN",
         "database is not supported: format 'destack.db.database/5' is not supported: this reads 'destack.db.database/7' to 'destack.db.database/8': create the database again",

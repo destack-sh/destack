@@ -39,13 +39,12 @@ export class BunSqliteDatabaseHost implements DatabaseCluster {
     /** Resolve a database's reference below the root to its file's URL. */
     readonly resolve = (reference: string): string => new URL(reference, this.root).href;
 
-    /** Create a scope's database as a file below the root, and start the scope's log in it. */
+    /** Create a scope's database as a file below the root, its first plan starting its log. */
     async provision(record: ResourceRecord<typeof DatabaseKind>): Promise<{ reference: string }> {
-        // create the file in the scope's folder, then start its log
+        // create the file in the scope's folder, then bring an existing one up to date as its owner
         const reference = this.reference(record.scope, record.id);
         await this.create(reference);
-        const connection = await this.#connection(reference);
-        await connection.log.create(record.scope);
+        await (await this.#connection(reference)).upgrade(record.scope);
 
         return { reference };
     }
@@ -160,7 +159,7 @@ export class BunSqliteDatabaseHost implements DatabaseCluster {
         plan: DatabasePlan,
     ): Promise<void> {
         const database = await this.#connection(ResourceRecord.reference(record));
-        await database.apply(plan, record.id);
+        await database.apply(plan, record.id, record.scope);
     }
 
     /** Open the tables of the desired states on the database's connection. */
@@ -170,7 +169,12 @@ export class BunSqliteDatabaseHost implements DatabaseCluster {
     ): Promise<DatabaseHandle> {
         const database = await this.#connection(ResourceRecord.reference(record));
 
-        return DatabaseHandle.open(database, BunSqliteDatabaseHost.#states(desired), record.id);
+        return DatabaseHandle.open(
+            database,
+            BunSqliteDatabaseHost.#states(desired),
+            record.id,
+            record.scope,
+        );
     }
 
     /** Read a database's one connection, opening it on first use, again after a failed open. */

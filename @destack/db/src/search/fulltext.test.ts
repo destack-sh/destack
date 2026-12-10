@@ -17,6 +17,7 @@ import { TestDatabase } from "../test/database.ts";
 import { Search } from "./search.ts";
 import { schema } from "@destack/schema";
 import { testSimulation } from "@destack/test/world";
+import { TEST_SCOPE } from "../test/database.ts";
 
 /** Notes before their text is searched. */
 const plainNote = defineTable(
@@ -101,7 +102,7 @@ test("search by word prefixes", async () => {
     onTestFinished(() => storage.close());
 
     // store notes before their text is searched, then search it over a connection with search
-    await storage.database.migrate([plainNote]);
+    await storage.database.migrate([plainNote], { scope: TEST_SCOPE });
     await storage.database.transaction((transaction) =>
         transaction
             .insert(plainNote)
@@ -113,7 +114,7 @@ test("search by word prefixes", async () => {
     );
     const database = await storage.connect([note]);
     onTestFinished(() => database.close());
-    await database.migrate([note]);
+    await database.migrate([note], { scope: TEST_SCOPE });
 
     // add, change and remove notes once their text is searched
     await database.transaction((transaction) =>

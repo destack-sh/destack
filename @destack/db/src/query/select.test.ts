@@ -17,6 +17,7 @@ import { defineTable } from "../table/table.ts";
 import { asc, count, eq, sql } from "../index.ts";
 import { testSimulation } from "@destack/test/world";
 import { changeTables, first, note } from "../log/test/fixture.ts";
+import { TEST_SCOPE } from "../test/database.ts";
 
 /** One column of every kind. */
 const sample = defineTable("sample", {
@@ -158,7 +159,7 @@ test("read rows with the head", async () => {
     });
     onTestFinished(() => storage.close());
     const { database } = storage;
-    await database.migrate(changeTables);
+    await database.migrate(changeTables, { scope: TEST_SCOPE });
     await database.transaction((transaction) =>
         transaction
             .insert(note)

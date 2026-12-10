@@ -3,6 +3,7 @@ import { testSimulation } from "@destack/test/world";
 import { schema } from "@destack/schema";
 import { defineTable, eq, index, json, TABLE, text } from "../index.ts";
 import { TestDatabase } from "../test/database.ts";
+import { TEST_SCOPE } from "../test/database.ts";
 
 /** A playlist's items: tracks with a title and a length, and sections with a value. */
 const ITEMS = schema.array(schema.json());
@@ -104,7 +105,7 @@ test("fill a new index", async () => {
     await database
         .insert(plain)
         .values([{ id: "a", owner: "ada", items: [{ title: "intro", seconds: 30 }] }]);
-    await database.migrate([playlist]);
+    await database.migrate([playlist], { scope: TEST_SCOPE });
     expect(await database.select().from(tracks)).toEqual([
         { row: "a", position: 0, owner: "ada", title: "intro", seconds: 30 },
     ]);

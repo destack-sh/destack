@@ -1,6 +1,7 @@
 import { Simulation } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
 import { sql } from "../sql/index.ts";
+import { LOG_EPOCH } from "./schema.ts";
 import { expect, onTestFinished, refusal, test, testOn } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "../test/database.ts";
@@ -11,6 +12,7 @@ import { LogPosition } from "./position.ts";
 import { changeTables, first, lease, note, reading, revision } from "./test/fixture.ts";
 import { setting } from "../bun/test/setting.ts";
 import { testSimulation } from "@destack/test/world";
+import { TEST_SCOPE } from "../test/database.ts";
 
 /** Test against SQLite alone, as its files have data versions. */
 const onSqlite = testOn("sqlite");
@@ -56,14 +58,14 @@ async function open(kind?: "memory" | "file", simulation: Simulation = testSimul
         kind === undefined ? { environment } : { storage: kind, environment },
     );
     onTestFinished(() => storage.close());
-    await storage.database.migrate(changeTables);
+    await storage.database.migrate(changeTables, { scope: TEST_SCOPE });
 
     return { storage, database: storage.database, clock: environment.clock, simulation };
 }
 
 test("log the nulls of a table wider than one JSON call takes", async () => {
     const { database } = await open();
-    await database.migrate([...changeTables, wide]);
+    await database.migrate([...changeTables, wide], { scope: TEST_SCOPE });
 
     // insert a row with every column past the first 63 null but the last
     const row = Object.fromEntries(
@@ -704,7 +706,7 @@ test("stamp changes by clock", async () => {
     const storage = await TestDatabase.create(changeTables, { environment });
     onTestFinished(() => storage.close());
     const { database } = storage;
-    await database.migrate(changeTables);
+    await database.migrate(changeTables, { scope: TEST_SCOPE });
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
     await simulation.jump(Date.UTC(2026, 0, 2));
     await database.transaction(async (transaction) => {
@@ -726,7 +728,7 @@ test("keep stamps through savepoints", async () => {
     const storage = await TestDatabase.create(changeTables, { environment });
     onTestFinished(() => storage.close());
     const { database } = storage;
-    await database.migrate(changeTables);
+    await database.migrate(changeTables, { scope: TEST_SCOPE });
     await database.transaction(async (transaction) => {
         await transaction.insert(note).values(first);
         await simulation.jump(Date.UTC(2026, 0, 2));
@@ -975,10 +977,13 @@ test("log unscoped tables by database", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
-    // refuse writing the rows while the database has no scope
+    // refuse writing the rows while the log has no scope, as one from before scopes
     const unscoped = await TestDatabase.create([setting], { environment: world });
     onTestFinished(() => unscoped.close());
-    await unscoped.database.migrate([setting]);
+    await unscoped.database.migrate([setting], { scope: TEST_SCOPE });
+    await unscoped.database.run(
+        sql`UPDATE ${sql.relation(LOG_EPOCH)} SET scope = NULL WHERE slot = 1`,
+    );
     const unscopedWrite = await unscoped.database
         .transaction((transaction) =>
             transaction.insert(setting).values({ name: "theme", value: "dark" }).execute(),
@@ -996,8 +1001,7 @@ test("log unscoped tables by database", async () => {
     // file every change under the scope the database was created with
     const scoped = await TestDatabase.create([setting], { environment: world });
     onTestFinished(() => scoped.close());
-    await scoped.database.log.create("space-a");
-    await scoped.database.migrate([setting]);
+    await scoped.database.migrate([setting], { scope: "space-a" });
     await scoped.database.transaction((transaction) =>
         transaction.insert(setting).values({ name: "theme", value: "dark" }).execute(),
     );
@@ -1029,14 +1033,13 @@ test("migrate after a rolled back log", async () => {
     const { database } = storage;
     const rolledBack = await database
         .transaction(async (transaction) => {
-            await transaction.log.create("space-a");
-            await transaction.migrate([setting]);
+            await transaction.migrate([setting], { scope: "space-a" });
             throw new Error("roll back");
         })
         .catch((error: unknown) => (error instanceof Error ? error.message : "unknown"));
 
     // migrate the table again without a log
-    await database.migrate([setting]);
+    await database.migrate([setting], { scope: TEST_SCOPE });
     expect({ rolledBack, tables: await database.unapplied([setting]) }).toEqual({
         rolledBack: "roll back",
         tables: [],
@@ -1052,8 +1055,7 @@ test("log after late log creation", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     await database.transaction(async (transaction) => {
-        await transaction.log.create("space-a");
-        await transaction.migrate([setting]);
+        await transaction.migrate([setting], { scope: "space-a" });
         await transaction.insert(setting).values({ name: "theme", value: "dark" });
     });
 
@@ -1357,7 +1359,7 @@ async function openMigrated() {
         environment: simulation.environment("test"),
     });
     onTestFinished(() => storage.close());
-    await storage.database.migrate(changeTables);
+    await storage.database.migrate(changeTables, { scope: TEST_SCOPE });
 
     return { storage, database: storage.database };
 }
