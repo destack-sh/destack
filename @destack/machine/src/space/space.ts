@@ -1608,8 +1608,11 @@ export class Space {
         }
     }
 
-    /** Serve an installed set in this start, recording what it serves of each installation. */
-    async #serveInstalled(installed: readonly InstallationBuild[]): Promise<void> {
+    /** Serve an installed set in this start, recording what it serves, answering the rows left. */
+    async #serveInstalled(
+        installed: readonly InstallationBuild[],
+        rows: readonly Installation[],
+    ): Promise<readonly Installation[]> {
         // load the set's servers, reusing this start's, and hand them to the store once the served set changes
         const start = this.#current();
         const store = await start.store.promise;
@@ -1628,10 +1631,11 @@ export class Space {
         }
 
         // follow the distribution's image of each installation following the distribution, rolling out a changed one
-        await scope.span("destack.space.serve.follow", {}, () =>
+        const followed = await scope.span("destack.space.serve.follow", {}, () =>
             Installation.follow(
                 store,
                 this.id,
+                rows,
                 (packageId) => this.machine.distribution.release(packageId)?.image,
             ),
         );
@@ -1645,8 +1649,9 @@ export class Space {
         for (const each of left) {
             outcomes.set(each.installation, { reason: each.reason, message: each.error.message });
         }
-        const refusals = await scope.span("destack.space.serve.record", {}, () =>
-            Installation.serve(store, this.id, outcomes),
+        const refusals = Installation.refusals(followed, outcomes);
+        const recorded = await scope.span("destack.space.serve.record", {}, () =>
+            Installation.serve(store, this.id, followed, outcomes),
         );
 
         // report each refusal of the store it recorded, a failed load or start being reported where it failed
@@ -1663,6 +1668,8 @@ export class Space {
 
         // read the mounts the set declares
         start.mounts = Space.#mounts(installed);
+
+        return recorded;
     }
 
     /** List the keys of the installations this start serves. */
@@ -1674,22 +1681,23 @@ export class Space {
         );
     }
 
-    /** Read the build each installation of the space runs, at its revision in effect. */
+    /** Read the space's installations, and the build each runs at its revision in effect. */
     async installations(
         open: (packageId: PackageId, image: Digest) => Promise<BuildReader | undefined>,
-    ): Promise<InstallationBuild[]> {
+    ): Promise<{
+        readonly rows: readonly Installation[];
+        readonly installed: InstallationBuild[];
+    }> {
         // read no installations of a space before its instantiation gives it main
         const snapshot = this.database.snapshot();
         const spaceId = this.id;
         const main = await Database.mainMaybe(snapshot, spaceId);
         if (main === undefined) {
-            return [];
+            return { rows: [], installed: [] };
         }
 
         // read the installations, and their revisions with their bindings and builds
-        const installations = await snapshot
-            .read(installation.table)
-            .findMany({ where: { scope: spaceId } });
+        const installations = await Installation.read(snapshot, spaceId);
         const revisionIds = installations.flatMap((entry) =>
             [entry.desired, entry.current].flatMap((each) => (each === null ? [] : [each.id])),
         );
@@ -1752,7 +1760,7 @@ export class Space {
         );
 
         // select each one whose revision binds its own resources, since servers open them at start and read secrets on use
-        return served.flat().flatMap(({ installation: entry, revisionId }) => {
+        const installed = served.flat().flatMap(({ installation: entry, revisionId }) => {
             // read the served revision's build and declarations, leaving out one whose build is absent
             const opened = declared.get(revisionId);
             if (opened === undefined) {
@@ -1775,6 +1783,8 @@ export class Space {
 
             return hasBindings ? [{ installation: entry, revisionId, image, declarations }] : [];
         });
+
+        return { rows: installations, installed };
     }
 
     /** Key an installation's server by its installation, revision, image and capabilities. */
@@ -2948,27 +2958,35 @@ export class Space {
 
     /** Apply a primary's installed set in place, then report whether it serves each revision. */
     async #reconcile(): Promise<void> {
-        // apply a primary's installed set in this start, recording its served revisions
+        // read the start's role, and the status and builds its serving leaves
         const serving = present(this.#start, `the serving of ${this.id}`);
         let unavailable: readonly Digest[] = [];
-        if (serving.role === "primary") {
+        let status: "starting" | "up";
+        let reason: string;
+
+        // report a leaving space up
+        if (serving.role === "leaving") {
+            [status, reason] = ["up", "it is leaving this machine"];
+        }
+        // report a standby up
+        else if (serving.role === "standby") {
+            [status, reason] = ["up", "it follows its primary as standby"];
+        }
+        // apply a primary's installed set, then read whether it serves each revision from the rows left
+        else {
             const { scope } = this.machine;
-            const { installed, unavailable: waiting } = await scope.span(
-                "destack.space.serve.installed",
-                {},
-                () => this.installed("forges"),
+            const installed = await scope.span("destack.space.serve.installed", {}, () =>
+                this.installed("forges"),
             );
-            unavailable = waiting;
-            await scope.span("destack.space.serve.root", {}, () => this.#root(installed, waiting));
-            await this.#serveInstalled(installed);
+            unavailable = installed.unavailable;
+            await scope.span("destack.space.serve.root", {}, () =>
+                this.#root(installed.installed, installed.unavailable),
+            );
+            const rows = await this.#serveInstalled(installed.installed, installed.rows);
+            [status, reason] = Space.#readiness(rows);
         }
 
-        // report whether every installation serves its revision, and tell the universe once a primary's are up
-        const [status, reason] = await this.machine.scope.span(
-            "destack.space.serve.readiness",
-            {},
-            () => this.#readiness(serving.role),
-        );
+        // tell the universe once a primary's installations are up
         this.health.set(status, reason);
         if (serving.role === "primary" && status === "up") {
             await this.machine.scope.span("destack.space.serve.report", {}, () =>
@@ -2987,6 +3005,7 @@ export class Space {
 
     /** Read a primary's installed set from the machine's builds or forges, without absent ones. */
     async installed(source: "machine" | "forges"): Promise<{
+        readonly rows: readonly Installation[];
         readonly installed: readonly InstallationBuild[];
         readonly unavailable: readonly Digest[];
     }> {
@@ -3028,9 +3047,9 @@ export class Space {
                 });
             }
         };
-        const installed = await this.installations(open);
+        const { rows, installed } = await this.installations(open);
 
-        return { installed, unavailable };
+        return { rows, installed, unavailable };
     }
 
     /** Report to the universe that this machine serves the space, unless its placement says so. */
@@ -3079,20 +3098,9 @@ export class Space {
         return own;
     }
 
-    /** Read whether the space serves each installation at its revision, else the lagging one. */
-    async #readiness(role: SpaceRole): Promise<["starting" | "up", string]> {
-        // report a leaving space or a standby
-        if (role === "leaving") {
-            return ["up", "it is leaving this machine"];
-        } else if (role === "standby") {
-            return ["up", "it follows its primary as standby"];
-        }
-
-        // read the installations with their status
-        const snapshot = this.database.snapshot();
-        const rows = await snapshot
-            .read(installation.table)
-            .findMany({ where: { scope: this.id } });
+    /** Decide whether a space serves each installation at its revision, else the lagging one. */
+    static #readiness(rows: readonly Installation[]): ["starting" | "up", string] {
+        // find an installation not served yet
         const lagging = rows.find(
             (row) => !Installation.isRefused(row) && !Installation.isServed(row),
         );
