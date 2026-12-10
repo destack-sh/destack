@@ -79,6 +79,16 @@ export interface StatementCount {
     readonly count: number;
 }
 
+/** How many statements of a shape ran, and the host seconds they took in their turns. */
+export interface StatementTime {
+    /** The shape, such as `INSERT destack__log`. */
+    readonly name: string;
+    /** The statements. */
+    readonly count: number;
+    /** The host seconds from each statement's turn starting to its result. */
+    readonly seconds: number;
+}
+
 /** A metric reader the world collects from on demand, beside no timer. */
 class CollectedMetrics extends MetricReader {
     /** Flush nothing, as collections happen on demand. */
@@ -499,10 +509,10 @@ export class SimulatedTelemetry implements Telemetry {
         return Number.isFinite(start) ? busy + end - start : 0;
     }
 
-    /** Count the statements by shape, their operation and table, the most first. */
-    async shapes(): Promise<StatementCount[]> {
+    /** Count and time the statements by shape, their operation and table, the most first. */
+    async shapes(): Promise<StatementTime[]> {
         // add each database's points under their operation and table, apart from transactions
-        const counts = new Map<string, number>();
+        const counts = new Map<string, { count: number; seconds: number }>();
         for (const { metrics } of (await this.metrics()).flatMap((each) => each.scopeMetrics)) {
             for (const metric of metrics) {
                 if (
@@ -513,14 +523,20 @@ export class SimulatedTelemetry implements Telemetry {
                         // name the shape by its operation and table, a query without either by its kind
                         const shape = StatementShape.of(attributes);
                         if (attributes["db.operation.name"] !== TRANSACTION) {
-                            counts.set(shape, (counts.get(shape) ?? 0) + value.count);
+                            const known = counts.get(shape) ?? { count: 0, seconds: 0 };
+                            counts.set(shape, {
+                                count: known.count + value.count,
+                                seconds: known.seconds + (value.sum ?? 0),
+                            });
                         }
                     }
                 }
             }
         }
 
-        return SimulatedTelemetry.#ranked(counts);
+        return [...counts]
+            .map(([name, { count, seconds }]) => ({ name, count, seconds }))
+            .toSorted((left, right) => right.count - left.count);
     }
 
     /** Count each ended span's own statements by caller, name and shape, the rest apart. */

@@ -47,7 +47,7 @@ test("count histogram records", async () => {
     });
 });
 
-test("count statements by shape across databases", async () => {
+test("count and time statements by shape across databases", async () => {
     // record selects of one table on two databases, an insert, a transaction and a statement of neither
     const telemetry = new SimulatedTelemetry({
         clock: SimulatedClock.owned(0).clock,
@@ -64,11 +64,11 @@ test("count statements by shape across databases", async () => {
     statements.record(1, { "db.operation.name": "TRANSACTION" });
     statements.record(1, { "db.operation.name": "PRAGMA" });
 
-    // count the shapes, the most first, without transactions
+    // count and time the shapes, the most first, without transactions
     expect(await telemetry.shapes()).toEqual([
-        { name: "SELECT note", count: 3 },
-        { name: "INSERT task", count: 1 },
-        { name: "PRAGMA", count: 1 },
+        { name: "SELECT note", count: 3, seconds: 3 },
+        { name: "INSERT task", count: 1, seconds: 1 },
+        { name: "PRAGMA", count: 1, seconds: 1 },
     ]);
 });
 
