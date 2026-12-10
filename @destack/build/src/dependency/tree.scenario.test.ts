@@ -1,15 +1,11 @@
 import { testEngine } from "../test/engine.ts";
-import type { FileSystem } from "@destack/environment";
-import { Program } from "@destack/package/bun";
+import type { Environment, FileSystem } from "@destack/environment";
 import { testSimulation } from "../test/world.ts";
 import { join } from "node:path";
-import { createServer } from "vite";
-import { BuildImage, DependencyRelease } from "@destack/package";
+import { BuildImage } from "@destack/package";
 import { expect, refusal, test } from "@destack/test";
 import { present } from "@destack/schema";
 import { Compiler, Workspace, CompilerPool } from "../index.ts";
-import { dependencyPlugin } from "../compile/dependency.ts";
-import { Project } from "../source/index.ts";
 import { LocalBuildStore } from "../store/local.ts";
 import { Toolchain } from "@destack/check/toolchain";
 import { linkEngine } from "@destack/check";
@@ -38,7 +34,7 @@ async function writePackage(
     await files.writeTextFile(join(directory, "src", "index.ts"), module);
 }
 
-/** Write an application importing three linked dependencies, one undeclared, returning its root. */
+/** Write an application importing linked dependencies, one undeclared, returning its root. */
 async function writeApplication(files: FileSystem): Promise<string> {
     // write a dependency for the server only, one the host images to another release, and one undeclared
     const root = await files.realPath(
@@ -48,7 +44,10 @@ async function writeApplication(files: FileSystem): Promise<string> {
     for (const [index, name] of names.entries()) {
         await writePackage(
             join(root, name),
-            { name: `@fixture/${name}`, exports: { ".": "./src/index.ts" } },
+            {
+                name: `@fixture/${name}`,
+                exports: { ".": "./src/index.ts", "./test": "./src/index.ts" },
+            },
             {
                 id: `package-01a10a00-0000-7000-8000-00000000000${index + 1}`,
                 runtimes: name === "server" ? ["bun"] : ["browser", "bun"],
@@ -83,69 +82,82 @@ async function writeApplication(files: FileSystem): Promise<string> {
             `export { ${name} } from "@fixture/${name}";\n`,
         );
     }
+    await files.writeTextFile(
+        join(root, "application", "src", "kit.ts"),
+        'export { pinned as kit } from "@fixture/pinned/test";\n',
+    );
 
     return root;
 }
 
+/** Make the application and its dependencies the members of one git checkout. */
+async function checkOut(
+    root: string,
+    environment: Environment<"files" | "process">,
+): Promise<void> {
+    // list the members in a lockfile, and initialise the repository
+    const members = ["server", "pinned", "undeclared", "application"];
+    const workspaces = Object.fromEntries(
+        members.map((name) => [name, { name: `@fixture/${name}` }]),
+    );
+    await environment.files.writeTextFile(
+        join(root, "bun.lock"),
+        JSON.stringify({ lockfileVersion: 2, workspaces, packages: {} }),
+    );
+    await environment.files.writeTextFile(join(root, ".gitignore"), "node_modules/\n");
+    const initialised = await environment.process.spawn(["git", "init", "--quiet", root]).output();
+    expect(initialised.code).toBe(0);
+}
+
 test("refuse invalid dependencies", async () => {
-    // serve the application with the host selecting another release of one dependency
+    // let the dependencies beside the application be the members of one checkout
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files } = environment;
     const root = await writeApplication(files);
-    const pinned = DependencyRelease.parse({
-        kind: "destack",
-        package: {
-            id: "package-01a10a00-0000-7000-8000-000000000002",
-            name: "@fixture/pinned",
-            version: "2026.8.0",
-        },
-        manifest: "0".repeat(64),
-    });
-    const source = await Project.open(
-        {
-            directory: join(root, "application"),
-            runtime: "browser",
-            tree: {},
-            engine: await testEngine(),
-        },
-        environment,
-        Program.of({}, environment.process.loader),
-    );
-    const server = await createServer({
-        root: source.directory,
-        configFile: false,
-        logLevel: "silent",
-        plugins: [
-            dependencyPlugin(
-                source,
-                { "@fixture/pinned": pinned },
-                { packages: {}, inputs: {}, outputs: {} },
-                new Map(),
-                join(root, "output"),
-                "browser",
-            ),
-        ],
-        server: { middlewareMode: true, ws: false },
-    });
-    try {
-        // transform each module for the browser, reading each refusal
-        const refusals = await Promise.all(
-            ["undeclared", "pinned", "server"].map((name) =>
-                server.transformRequest(`/src/${name}.ts`).then(
-                    () => "transformed",
-                    (error: unknown) => (error instanceof Error ? error.message : "unknown"),
+    const directory = join(root, "application");
+    await using store = await LocalBuildStore.temporary(environment);
+    await checkOut(root, environment);
+    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const opened = await (await Workspace.open(directory, compilers)).package();
+    const dependencies = await opened.storeDependencies({});
+    const engine = await testEngine();
+
+    // build a module importing an undeclared dependency, then one importing a test kit outside tests
+    const refusals = [];
+    for (const name of ["undeclared", "kit"]) {
+        await files.writeTextFile(
+            join(directory, "src", "index.ts"),
+            `export * from "./${name}.ts";\n`,
+        );
+        refusals.push(
+            await refusal(
+                compilers.use(directory, (compiler) =>
+                    compiler.build({
+                        directory,
+                        dependencies,
+                        links: {},
+                        engine,
+                        outputs: { bun: { kind: "module", runtime: "bun" } },
+                    }),
                 ),
             ),
         );
-        expect(refusals).toEqual([
-            "runtime dependency '@fixture/undeclared' is invalid: undeclared",
-            `dependency resolution of '@fixture/pinned' from '${join(source.directory, "src", "pinned.ts")}' is invalid: resolved '@fixture/pinned@${import.meta.destack.package.version}', but the installation selected '@fixture/pinned@2026.8.0'`,
-            "dependency '@fixture/server' is invalid: not supported on 'browser'",
-        ]);
-    } finally {
-        await server.close();
     }
+
+    // refuse both at the module import
+    expect(refusals).toEqual([
+        [
+            "BAD_REQUEST",
+            "DEPENDENCY_INVALID",
+            `runtime dependency '@fixture/undeclared' of '${join(directory, "src", "undeclared.ts")}' is invalid: undeclared`,
+        ],
+        [
+            "BAD_REQUEST",
+            "DEPENDENCY_INVALID",
+            "'@fixture/application' is invalid: imports '@fixture/pinned/test' outside its tests",
+        ],
+    ]);
 });
 
 test("refuse unsupported dependencies", async () => {
@@ -154,18 +166,7 @@ test("refuse unsupported dependencies", async () => {
     const environment = simulation.environment("test");
     const { files } = environment;
     const root = await writeApplication(files);
-    const members = ["server", "pinned", "undeclared", "application"];
-    const workspaces = Object.fromEntries(
-        members.map((name) => [name, { name: `@fixture/${name}` }]),
-    );
-    await files.writeTextFile(
-        join(root, "bun.lock"),
-        JSON.stringify({ lockfileVersion: 2, workspaces, packages: {} }),
-    );
-    await files.writeTextFile(join(root, ".gitignore"), "node_modules/\n");
-    expect((await environment.process.spawn(["git", "init", "--quiet", root]).output()).code).toBe(
-        0,
-    );
+    await checkOut(root, environment);
 
     // build the module importing a dependency for the server only, for the server and for the browser
     const directory = join(root, "application");

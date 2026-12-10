@@ -37,7 +37,13 @@ import {
 } from "@destack/package/build";
 import { HostModuleResolver, isHostModule, isRuntimeModule } from "@destack/package/bun";
 import type { BuildDescription } from "@destack/package/manifest";
-import { PackageJson, type PackageId, type Sandbox, SideEffects } from "@destack/package";
+import {
+    PackageDefinition,
+    PackageJson,
+    type PackageId,
+    type Sandbox,
+    SideEffects,
+} from "@destack/package";
 import { PackagePath } from "@destack/package/file";
 import { type PackageOutput, type PackageChunk, PUBLIC_DIRECTORY } from "@destack/package/manifest";
 import { type SourceMapReference } from "@destack/package/source";
@@ -75,6 +81,9 @@ const STYLESHEET = /\.css(?:\?.*)?$/u;
 
 /** An import with a query, which a build plugin transforms and no runtime loads from a release. */
 const QUERY = /\?/u;
+
+/** A test module's path: a test file, or a module of a test directory or test kit. */
+const TEST_MODULE = /(?:\.test\.tsx?$|[\\/]tests?[\\/])/u;
 
 /** The Rolldown warning that plugins took a large share of a build, a timing report. */
 const PLUGIN_TIMINGS = "PLUGIN_TIMINGS";
@@ -1087,22 +1096,25 @@ export class ModuleOutput implements Compilation {
             return true;
         }
 
-        // compile the package's own modules into the output, and a dependency's stylesheets, assets and queried files, which no runtime loads by import
-        if (
-            this.#isBundled(specifier) ||
-            STYLESHEET.test(specifier) ||
-            ASSET.test(specifier) ||
-            QUERY.test(specifier)
-        ) {
+        // compile the package's own modules into the output
+        if (this.#isOwn(specifier)) {
             return false;
         }
 
-        // mark a declared dependency's release external
+        // check the import of a dependency once, for its modules and files alike
+        this.#requireImport(specifier, importer);
+
+        // bundle a dependency's stylesheets, assets and queried files, which no runtime loads by import
+        if (STYLESHEET.test(specifier) || ASSET.test(specifier) || QUERY.test(specifier)) {
+            return false;
+        }
+
+        // keep its modules external, linked from its release
         return this.#isExternalRelease(specifier, importer, dependencies, compiled);
     }
 
     /** Check whether a specifier refers to a module of the package itself. */
-    #isBundled(specifier: string): boolean {
+    #isOwn(specifier: string): boolean {
         const name = DependencyName.of(specifier);
 
         return (
@@ -1116,17 +1128,12 @@ export class ModuleOutput implements Compilation {
         );
     }
 
-    /** Require a declared dependency, and mark its Destack release as external. */
-    #isExternalRelease(
-        specifier: string,
-        importer: string | undefined,
-        dependencies: Readonly<Record<string, DependencyRelease>>,
-        compiled: Pick<OutputBuild, "destack" | "npm">,
-    ): boolean {
+    /** Refuse an import of a dependency the package does not declare, or may not import. */
+    #requireImport(specifier: string, importer: string | undefined): void {
         // require a declared dependency, or an engine package for a package on the engine,
         //  as the engine's extensions generate modules importing it
         const dependency = DependencyName.of(specifier);
-        const { packageJson, engine } = this.project;
+        const { packageJson, engine, tree } = this.project;
         const by = importer ?? packageJson.package.name;
         const isEngined = packageJson.engines["destack"] !== undefined && engine.has(dependency);
         if (!isEngined && !PackageJson.runtimeDependencies(packageJson).includes(dependency)) {
@@ -1136,12 +1143,38 @@ export class ModuleOutput implements Compilation {
             );
         }
 
-        // refuse the package's own import of an internal export, the build's generated entries aside
-        if (importer?.startsWith(`${this.project.directory}/`) === true) {
-            this.project.tree.refuseInternal(specifier);
+        // check only the package's own imports further, the build's generated entries aside
+        if (importer?.startsWith(`${this.project.directory}/`) !== true) {
+            return;
         }
+        tree.refuseInternal(specifier);
 
+        // refuse an import the layout forbids between two Destack packages, npm packages having no role
+        const role = tree.packages[dependency]?.build?.role;
+        if (role !== undefined) {
+            const entry = specifier === dependency ? "." : `.${specifier.slice(dependency.length)}`;
+            PackageDefinition.requireImport(
+                {
+                    name: packageJson.package.name,
+                    role: packageJson.definition.role,
+                    isTest: TEST_MODULE.test(modulePath(importer)),
+                },
+                { name: dependency, role },
+                entry,
+            );
+        }
+    }
+
+    /** Mark a dependency's Destack release external, or leave an npm package to the tree. */
+    #isExternalRelease(
+        specifier: string,
+        importer: string | undefined,
+        dependencies: Readonly<Record<string, DependencyRelease>>,
+        compiled: Pick<OutputBuild, "destack" | "npm">,
+    ): boolean {
         // keep a Destack dependency external
+        const dependency = DependencyName.of(specifier);
+        const by = importer ?? this.project.packageJson.package.name;
         const selected = dependencies[dependency];
         if (selected?.kind === "destack") {
             const modules = this.project.tree.export(specifier);

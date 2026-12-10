@@ -6,6 +6,7 @@ import {
     PackageDefinition,
     PackageJson,
     PackageId,
+    PackageRole,
     RuntimeRequirements,
     type DependencyPackage,
     DependencyRelease,
@@ -26,7 +27,7 @@ import { BuildError } from "../error/index.ts";
 import type { LocalBuildStore } from "../store/local.ts";
 
 /** The key of the tree layout: a raise makes every realized tree stale. */
-export const TREE_CACHE_KEY = 6;
+export const TREE_CACHE_KEY = 7;
 
 /** How a workspace installed npm packages: for its members, and where it put each one. */
 interface WorkspaceInstall {
@@ -74,11 +75,13 @@ const MaterializedPackage = schema.looseObject({
 export const BuildTreePackage = schema.object({
     /** The package's directory. */
     directory: schema.string().min(1),
-    /** The Destack build's id, runtime exports and internal subpaths, none for an npm package. */
+    /** The Destack build's id, role, exports and internal subpaths, none for an npm package. */
     build: schema
         .object({
             /** The package's id. */
             id: PackageId,
+            /** The package's role. */
+            role: PackageRole,
             /** The package's runtime exports. */
             exports: MaterializedExports,
             /** The subpaths only its workspace members import. */
@@ -753,7 +756,7 @@ export class BuildTree {
         return BuildTree.of(packages, members);
     }
 
-    /** Read a Destack package's id, runtime exports and internal subpaths from its directory. */
+    /** Read a Destack package's id, role, exports and internal subpaths from its directory. */
     static async #build(
         directory: string,
         definition: string,
@@ -768,6 +771,7 @@ export class BuildTree {
 
         return {
             id: read.id,
+            role: read.role,
             exports: packageJson.exports,
             internal: settings.flatMap(([subpath, each]) =>
                 each.internal === true ? [subpath] : [],

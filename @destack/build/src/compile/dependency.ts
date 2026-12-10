@@ -12,7 +12,6 @@ import {
     PackageVersion,
     PackageDefinition,
     type PackageId,
-    PackageJson,
 } from "@destack/package";
 import { type Runtime } from "@destack/package/runtime";
 import type { PackageLocation, Resolver } from "@destack/package/resolver";
@@ -26,9 +25,6 @@ import { compileCatalogs } from "../build/catalog.ts";
 
 /** The module identifiers a parsed module imports, statically and dynamically. */
 type ModuleImports = Pick<ModuleInfo, "importedIds" | "dynamicallyImportedIds">;
-
-/** A test module's path: a test file, or a module of a test directory or test kit. */
-const TEST_MODULE = /(?:\.test\.tsx?$|[\\/]tests?[\\/])/u;
 
 /** A bare import, which a package resolves from its tree: neither relative nor virtual. */
 const BARE_IMPORT = { id: { exclude: [/^(?:\.|\/|\0|#|virtual:|node:)/u] } };
@@ -468,66 +464,26 @@ export function dependencyPlugin(
         resolveId: {
             filter: BARE_IMPORT,
             async handler(specifier, importer) {
-                // resolve the import from the tree, then refuse what the release must not import
+                // resolve the import from the tree
                 const resolved = await resolveImport(this, project, specifier, importer);
-                if (
-                    importer === undefined ||
-                    resolved === null ||
-                    resolved.external === true ||
-                    !isAbsolute(resolved.id)
-                ) {
+                if (resolved === null || resolved.external === true || !isAbsolute(resolved.id)) {
                     return resolved;
                 }
+
+                // narrow the resolved module to the runtimes its Destack export runs on
                 const name = DependencyName.of(specifier);
-                const selected =
-                    runtime && (environmentName(this) === "client" ? "browser" : runtime);
                 const entry = specifier === name ? "." : `.${specifier.slice(name.length)}`;
-
-                // reject installed Destack releases that differ from the host's selected builds
-                const path = modulePath(resolved.id);
-                const owner = await modulePackage(dirname(path), recorder.resolver);
-                const declared = await recorder.resolver.definition(owner.directory);
-                requireSelected(
-                    project,
-                    resolutions,
-                    owner,
-                    declared !== undefined,
-                    path,
-                    importer,
+                const owner = await modulePackage(
+                    dirname(modulePath(resolved.id)),
+                    recorder.resolver,
                 );
-
-                // require authored imports in the manifest, a module the compiler shares among the peers
-                const isShared = project.program.shares(specifier) && declared?.role !== "builtin";
-                requireDeclared(project, importer, name, isShared);
-
-                // read the importing package, the package built for a generated module
-                const importerPath = modulePath(importer);
-                const importing = isAbsolute(importerPath)
-                    ? await modulePackage(dirname(importerPath), recorder.resolver)
-                    : { name: project.packageJson.package.name, directory: project.directory };
-                const importingDeclared = await recorder.resolver.definition(importing.directory);
-
-                // refuse an import the layout forbids between two Destack packages
-                if (declared !== undefined && importingDeclared !== undefined) {
-                    PackageDefinition.requireImport(
-                        {
-                            name: importing.name,
-                            role: importingDeclared.role,
-                            isTest: TEST_MODULE.test(importerPath),
-                        },
-                        { name: owner.name, role: declared.role },
-                        entry,
-                    );
-                }
-
-                // enforce compatibility for the exact imported Destack export
+                const declared = await recorder.resolver.definition(owner.directory);
                 const required = declared && PackageDefinition.runtimes(declared, entry);
                 if (required) {
                     const previous = runtimes.get(resolved.id);
                     const narrowed = previous?.filter((candidate) => required.includes(candidate));
                     runtimes.set(resolved.id, narrowed ?? required);
                 }
-                requireRuntime(declared, entry, selected, specifier);
 
                 return resolved;
             },
@@ -624,50 +580,6 @@ async function resolveImport(
     return await context.resolve(specifier, from, { skipSelf: true });
 }
 
-/** Require a Destack dependency's export to run on the runtime an output selects. */
-function requireRuntime(
-    declared: PackageDefinition | undefined,
-    entry: string,
-    selected: Runtime | undefined,
-    specifier: string,
-): void {
-    const required = declared && PackageDefinition.runtimes(declared, entry);
-    if (selected && required && !required.includes(selected)) {
-        throw BuildError.of(
-            "RUNTIME_MODULE_INVALID",
-            `dependency '${specifier}' is invalid: not supported on '${selected}'`,
-        );
-    }
-}
-
-/** Require an authored import to be the package itself or a declared dependency. */
-function requireDeclared(source: Project, importer: string, name: string, isShared: boolean): void {
-    // leave imports of dependency modules to the dependencies' manifests
-    const packageJson = source.packageJson;
-    if (!isAuthored(source, importer) || name === packageJson.package.name) {
-        return;
-    }
-
-    // refuse a dependency no requirement group lists
-    if (!PackageJson.runtimeDependencies(packageJson).includes(name)) {
-        throw BuildError.of(
-            "DEPENDENCY_INVALID",
-            `runtime dependency '${name}' is invalid: undeclared`,
-        );
-    }
-    // refuse a module the compiler shares outside the peers, unless the package shares it itself
-    else if (
-        isShared &&
-        !PackageJson.peers(packageJson).includes(name) &&
-        !(packageJson.definition.shares ?? []).includes(name)
-    ) {
-        throw BuildError.of(
-            "DEPENDENCY_INVALID",
-            `dependency '${name}' of '${packageJson.package.name}' is invalid: the compiler shares it, so declare it as a peer`,
-        );
-    }
-}
-
 /** Report whether the package itself authored a module, outside its dependencies. */
 function isAuthored(source: Project, importer: string): boolean {
     const local = relativePath(source.directory, importer);
@@ -678,40 +590,6 @@ function isAuthored(source: Project, importer: string): boolean {
         !isAbsolute(local) &&
         !local.split("/").includes("node_modules")
     );
-}
-
-/** Require an installed Destack dependency to be the build the host selected. */
-function requireSelected(
-    source: Project,
-    dependencies: Readonly<Record<string, DependencyRelease>>,
-    owner: PackageLocation,
-    isDestack: boolean,
-    path: string,
-    importer: string,
-): void {
-    // accept the package's modules
-    if (owner.directory === source.directory) {
-        return;
-    }
-
-    // refuse a different release than the selected one
-    const key = `${owner.name}@${owner.version}`;
-    const selected = dependencies[key] ?? dependencies[owner.name];
-    if (selected) {
-        if (selected.package.name !== owner.name || selected.package.version !== owner.version) {
-            throw BuildError.of(
-                "DEPENDENCY_INVALID",
-                `dependency resolution of '${owner.name}' from '${importer}' is invalid: resolved '${key}', but the installation selected '${selected.package.name}@${selected.package.version}'`,
-            );
-        }
-    }
-    // refuse an installed Destack release without a selection
-    else if (isDestack && path.split(sep).includes("node_modules")) {
-        throw BuildError.of(
-            "DEPENDENCY_INVALID",
-            `installed dependency '${key}' of '${importer}' is invalid: unresolved at '${path}'`,
-        );
-    }
 }
 
 /** Describe resolved module imports and generated file membership. */
@@ -879,15 +757,6 @@ export function unresolvedImports(ast: ESTree.Program): string[] {
     }).visit(ast);
 
     return imports;
-}
-
-/** Read the name of a hook's Vite environment, absent under Rolldown, which has none. */
-function environmentName(context: object): unknown {
-    const environment: unknown = Reflect.get(context, "environment");
-
-    return typeof environment === "object" && environment !== null
-        ? Reflect.get(environment, "name")
-        : undefined;
 }
 
 /** Read the language a module's extension writes, absent for JavaScript. */
