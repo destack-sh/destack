@@ -66,16 +66,13 @@ jobs:
             fail-fast: false
             matrix:
                 include: ${{ fromJSON(needs.repository.outputs.runners) }}
-        services:
-            postgres:
-                image: postgres:18
-                env:
-                    POSTGRES_HOST_AUTH_METHOD: trust
-                # a host port Docker picks, as a fixed one may already be taken on the runner
-                ports: ["5432"]
-                # poll readiness each second, up to a minute, as the server is ready 1 to 3 s after it starts
-                options: --health-cmd pg_isready --health-interval 1s --health-timeout 5s --health-retries 60
         steps:
+            - name: Start the test PostgreSQL without durability
+              if: matrix.isPostgres
+              # pull and start it in the background while the runner sets up, on a host port Docker picks
+              run: |
+                  docker run --detach --name postgres --publish 127.0.0.1::5432 --env POSTGRES_HOST_AUTH_METHOD=trust \
+                      postgres:18 -c fsync=off -c synchronous_commit=off -c full_page_writes=off > /dev/null 2>&1 &
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
@@ -120,13 +117,21 @@ jobs:
               with:
                   path: ~/.cache/ms-playwright
                   key: ${{ steps.chromium.outputs.cache-primary-key }}
-            - name: Run the test PostgreSQL without durability
-              env:
-                  POSTGRES: ${{ job.services.postgres.id }}
-                  PORT: ${{ job.services.postgres.ports['5432'] }}
+            - name: Wait for the test PostgreSQL
+              if: matrix.isPostgres
+              # poll its TCP port each second for at most a minute, as the image's setup server listens on a socket alone
               run: |
-                  docker exec "$POSTGRES" psql -U postgres -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
-                  echo "DESTACK_TEST_POSTGRES=postgres://postgres@127.0.0.1:$PORT/destack_test" >> "$GITHUB_ENV"
+                  for _ in $(seq 60); do
+                      if docker exec postgres pg_isready --host 127.0.0.1 --quiet 2> /dev/null; then
+                          port="$(docker port postgres 5432/tcp | cut -d: -f2)"
+                          echo "DESTACK_TEST_POSTGRES=postgres://postgres@127.0.0.1:$port/destack_test" >> "$GITHUB_ENV"
+                          exit 0
+                      fi
+                      sleep 1
+                  done
+                  docker logs postgres
+                  echo "the test PostgreSQL did not start within a minute" >&2
+                  exit 1
             - name: Name the cache after the packages this runner checks
               id: cache
               env:
