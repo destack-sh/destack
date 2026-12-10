@@ -100,3 +100,13 @@ test("draw a named icon's symbol", () => {
         ),
     );
 });
+
+test("draw an app icon's symbol", () => {
+    // draw the app icon from its symbol file
+    const { container } = render(() => <Icon icon={{ app: "tasks" }} />);
+    const url = IconDrawing.url({ app: "tasks" });
+
+    expect(container.innerHTML).toBe(
+        svg('width="1em" height="1em" aria-hidden="true"', `<use href="${url.href}#icon"></use>`),
+    );
+});

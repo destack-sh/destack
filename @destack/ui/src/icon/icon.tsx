@@ -49,7 +49,7 @@ export const Icon = defineComponent({
         const drawing = createMemo(() => {
             const { icon } = properties;
 
-            return typeof icon === "string"
+            return typeof icon === "string" || "app" in icon
                 ? undefined
                 : "package" in icon
                   ? library.get(icon)
@@ -75,8 +75,12 @@ export const Icon = defineComponent({
             ...style.attrs(styles.icon, styles.stroked, sized(), properties.xstyle),
         });
 
-        // draw a named icon's symbol, else its body
-        const name = () => (typeof properties.icon === "string" ? properties.icon : undefined);
+        // draw a core or app icon's symbol, else its body
+        const symbol = () => {
+            const { icon } = properties;
+
+            return typeof icon === "string" || "app" in icon ? IconDrawing.url(icon) : undefined;
+        };
         const id = createUniqueId();
         const body = () => {
             const shown = drawing();
@@ -86,12 +90,10 @@ export const Icon = defineComponent({
 
         return (
             <Switch>
-                <Match when={name()}>
-                    {(core) => (
+                <Match when={symbol()}>
+                    {(url) => (
                         <svg {...attributes()}>
-                            <use
-                                href={isServer ? undefined : `${IconDrawing.url(core()).href}#icon`}
-                            />
+                            <use href={isServer ? undefined : `${url().href}#icon`} />
                         </svg>
                     )}
                 </Match>
