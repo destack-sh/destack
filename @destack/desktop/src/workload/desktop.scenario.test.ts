@@ -29,9 +29,6 @@ function isAction(action: Command["action"]): (command: Command) => boolean {
     return (command) => command.action === action;
 }
 
-// build the home world the tests copy before they run
-TestComputer.prepare();
-
 test("follow sign-in and sign-out", async () => {
     // run the owner's home in the cloud, and their laptop with the desktop's objects through the relay
     const { home } = await TestComputer.home();
@@ -44,12 +41,12 @@ test("follow sign-in and sign-out", async () => {
     });
     const device = laptop.device;
 
-    // start the desktop, which opens the issuer's sign-in in a window while nobody is signed in
+    // start the desktop, which opens the issuer's sign-in in the browser while nobody is signed in
     const { shell, sent, next, emit, close, view } = openShell();
     const environment = { ...laptop.environment, process: testHost().process };
     const desktop = await Desktop.open(device, shell, Link.of(new Profile("local")), environment);
     const running = desktop.run(undefined);
-    await world.simulation.wait(next(isAction("window.open")));
+    await world.simulation.wait(next(isAction("browser.open")));
 
     // sign in by mail and enroll the laptop as the CLI does, and see the desktop show them, their start page and both spaces
     const offering = next(isOffered("Sign Out"));
@@ -154,8 +151,7 @@ test("follow sign-in and sign-out", async () => {
         actions: [
             "menu.title",
             "autostart.set",
-            "window.open",
-            "window.close",
+            "browser.open",
             "shortcut.register",
             "badge.set",
             "window.open",
