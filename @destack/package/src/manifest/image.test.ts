@@ -1,5 +1,5 @@
 import { testSimulation } from "@destack/test/world";
-import { expect, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import type { Crypto } from "@destack/environment";
 import { Digest, present, toJsonShape } from "@destack/schema";
 import { PackageId } from "../definition/index.ts";
@@ -38,6 +38,7 @@ test("digest an image in any order", async () => {
             [TOKENS_4]: {},
             [TOKENS_10]: {},
         },
+        below: [],
     };
     const backward: BuildImage = {
         ...forward,
@@ -59,6 +60,7 @@ test("refuse unlisted builds", () => {
         format: IMAGE_FORMAT.tag,
         root: APP,
         builds: { [APP]: { "js-tokens": TOKENS_4 } },
+        below: [],
     });
 
     expect(parsed.error?.issues.map((issue) => [issue.path, issue.message])).toEqual([
@@ -359,12 +361,24 @@ test("skip unloadable npm units", async () => {
     expect([...loaded].toSorted()).toEqual([root, unit].toSorted());
 });
 
+test("refuse images of another format", async () => {
+    // read an image of the format before, which lacks the images it runs over
+    const earlier = { format: "destack.package.image/4", root: APP, builds: { [APP]: {} } };
+    const bytes = new TextEncoder().encode(JSON.stringify(earlier));
+
+    expect(await refusal(() => BuildImage.deserialize(bytes))).toEqual([
+        "BAD_REQUEST",
+        "BUILD_INVALID",
+        "image is invalid: its format is 'destack.package.image/4', not 'destack.package.image/5'",
+    ]);
+});
+
 test("digest the image beside its format", async () => {
     // compare the digest beside the tag: a changed shape takes a raised number and a new digest
     const { crypto } = testSimulation().environment("test");
     expect(await IMAGE_FORMAT.describe(toJsonShape(BuildImage), crypto)).toEqual({
-        format: "destack.package.image/4",
-        oldest: 4,
-        digest: "4fa7a7c0b502f6ae85f94d43c6fe8c9500a8109a9630ec048d014e53cb1b5f1e",
+        format: "destack.package.image/5",
+        oldest: 5,
+        digest: "cd96598f8fbd070811a16ce24e5a095c0c1a08f47f0ec31a40b3bc4e0d05b217",
     });
 });

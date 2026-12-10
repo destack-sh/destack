@@ -1,14 +1,29 @@
 import type { Crypto } from "@destack/environment";
-import { canonicalize, Digest, present, schema, Version, Format } from "@destack/schema";
+import { canonicalize, Digest, Ordinal, present, schema, Version, Format } from "@destack/schema";
 import type { DependencyRelease } from "../definition/dependency.ts";
-import { DependencyName } from "../definition/package.ts";
+import { DependencyName, PackageId } from "../definition/package.ts";
 import { BuildManifest } from "./manifest.ts";
 import type { BuildReader } from "./reader.ts";
 import type { ImportMap } from "./output.ts";
 import type { Runtime } from "../runtime/index.ts";
+import { PackageError } from "../error/error.ts";
 
 /** The format of an image. */
-export const IMAGE_FORMAT = new Format("@destack/package", "image", { current: 4, oldest: 4 });
+export const IMAGE_FORMAT = new Format("@destack/package", "image", { current: 5, oldest: 5 });
+
+/** The format field of an image's stored form, read before the rest. */
+const ImageFormat = schema.looseObject({ format: schema.string() });
+
+/** A released image of a package, which pullers pull from that package's forge. */
+export const PackageImage = schema.object({
+    /** The package whose release the image is. */
+    package: PackageId,
+    /** The digest of the image. */
+    image: Digest,
+});
+
+/** A released image of a package, which pullers pull from that package's forge. */
+export type PackageImage = schema.Infer<typeof PackageImage>;
 
 /** A root build and every build it runs with, each with the build its requirements resolve to. */
 const image = schema
@@ -19,6 +34,8 @@ const image = schema
         root: Digest,
         /** Each build, the root's among them, with the build each requirement resolves to. */
         builds: schema.record(Digest, schema.record(DependencyName, Digest)),
+        /** The released images it runs over, whose builds a push leaves to their own stores. */
+        below: schema.array(PackageImage),
     })
     .superRefine((value, context) => {
         // require the root and every resolved build among the builds
@@ -39,19 +56,25 @@ const image = schema
 
 /** A root build and every build it runs with, each with the build its requirements resolve to. */
 export const BuildImage = Object.assign(image, {
-    /** Make an image of a root build and its builds, the root linking none by default. */
+    /** Make an image of a root build, its builds and the images below, the root linking none. */
     of(
         root: Digest,
         builds: Readonly<Record<Digest, Readonly<Record<string, Digest>>>> = {},
+        below: readonly PackageImage[] = [],
     ): BuildImage {
-        return { format: IMAGE_FORMAT.tag, root, builds: { [root]: {}, ...builds } };
+        const unique = new Map(below.map((each) => [each.image, each]));
+        const sorted = [...unique.values()].toSorted((left, right) =>
+            Ordinal.compare(left.image, right.image),
+        );
+
+        return { format: IMAGE_FORMAT.tag, root, builds: { [root]: {}, ...builds }, below: sorted };
     },
 
     /** Make an image of the same builds on another root build, linking what the root linked. */
     rooted(value: BuildImage, root: Digest): BuildImage {
         const { [value.root]: links = {}, ...others } = value.builds;
 
-        return BuildImage.of(root, { ...others, [root]: links });
+        return BuildImage.of(root, { ...others, [root]: links }, value.below);
     },
 
     /** Make an image of a root with one build per package, hoisted as npm does, linked by name. */
@@ -85,8 +108,18 @@ export const BuildImage = Object.assign(image, {
 
     /** Read an image's bytes from a store that verified their digest, as its writer wrote them. */
     deserialize(bytes: Uint8Array<ArrayBuffer>): BuildImage {
+        // refuse an image of another format, whose fields differ
+        const parsed: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+        const { format } = ImageFormat.parse(parsed);
+        if (format !== IMAGE_FORMAT.tag) {
+            throw PackageError.of(
+                "BUILD_INVALID",
+                `image is invalid: its format is '${format}', not '${IMAGE_FORMAT.tag}'`,
+            );
+        }
+
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the verified digest fixes the bytes a parsed image wrote
-        return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as BuildImage;
+        return parsed as BuildImage;
     },
 
     /** Take the digest of an image, its address in every store. */
@@ -129,6 +162,13 @@ export const BuildImage = Object.assign(image, {
         return entries;
     },
 
+    /** List the builds an image ships itself: those none of the images below it has. */
+    own(value: BuildImage, below: readonly BuildImage[]): Digest[] {
+        const provided = new Set(below.flatMap((each) => BuildImage.builds(each)));
+
+        return BuildImage.builds(value).filter((build) => !provided.has(build));
+    },
+
     /** List every build an image has: its root's, then the others in digest order. */
     builds(value: BuildImage): Digest[] {
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- an image keys its builds by digest
@@ -156,7 +196,7 @@ export const BuildImage = Object.assign(image, {
             }
         }
 
-        return BuildImage.of(root, builds);
+        return BuildImage.of(root, builds, value.below);
     },
 
     /** Layer an image's builds so each layer links only earlier layers. */
