@@ -8,6 +8,7 @@ import {
     BuildImage,
     BuildManifest,
     BuildListCache,
+    MANIFEST_PATH,
 } from "@destack/package/manifest";
 import { Digest, found, present } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
@@ -20,6 +21,7 @@ import { BuildObject } from "./object.ts";
 import { BuildLayer, LAYER_BLOBS } from "@destack/package/manifest";
 import { hoisted } from "../dependency/test/store.ts";
 import { BuildTree } from "../dependency/tree.ts";
+import { buildLocation } from "./table.ts";
 
 /** A day, in milliseconds. */
 const DAY_MILLISECONDS = 24 * 60 * 60_000;
@@ -97,6 +99,23 @@ async function written(
         crypto,
         new BuildListCache(),
     );
+}
+
+/** Write a build's files and manifest into a new directory of a store, as a compiler writes one. */
+async function writtenDirectory(store: LocalBuildStore, reader: BuildReader): Promise<string> {
+    const { files } = store.environment;
+    const directory = await store.makeTemporaryDirectory("built-");
+    for (const file of await reader.references()) {
+        const destination = join(directory, file.path);
+        await files.mkdir(dirname(destination), { recursive: true });
+        await files.writeFile(
+            destination,
+            await new Response(await reader.stream(file.path)).bytes(),
+        );
+    }
+    await files.writeFile(join(directory, MANIFEST_PATH), BuildManifest.serialize(reader.manifest));
+
+    return directory;
 }
 
 /** Store the image of a build running alone, returning its digest. */
@@ -1233,4 +1252,69 @@ test("refuse empty cache directories", async () => {
         "CACHE_DIRECTORY_INVALID",
         "DESTACK_CACHE_DIRECTORY is invalid: empty",
     ]);
+});
+
+test("pool a moved build once", async () => {
+    // move the same build from two written directories
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    await using store = await LocalBuildStore.temporary(environment);
+    const reader = await written("export const answer = 7;", environment.crypto);
+    const first = await writtenDirectory(store, reader);
+    const second = await writtenDirectory(store, reader);
+    const digest = await store.move(first);
+    const again = await store.move(second);
+
+    // pool the first tree, remove the second, and locate each file once in the pool
+    const references = await reader.references();
+    const rows = await store.database
+        .select({ build: buildLocation.build, path: buildLocation.path })
+        .from(buildLocation);
+    const module = await (await store.contents(digest)).file("src/answer.ts");
+    const destination = join(await store.makeTemporaryDirectory("placed-"), "answer.ts");
+    await store.place([{ file: module, destination }]);
+    expect({
+        again,
+        written: [await files.exists(first), await files.exists(second)],
+        pooled: (await files.readDirectory(store.pooled)).map((entry) => entry.name),
+        rows: rows.map((row) => `${row.build}/${row.path}`).toSorted(),
+        placed: await files.readTextFile(destination),
+    }).toEqual({
+        again: digest,
+        written: [false, false],
+        pooled: [digest],
+        rows: references.map((file) => `${digest}/${file.path}`).toSorted(),
+        placed: "export const answer = 7;",
+    });
+});
+
+test("drop a pooled build's files with its tree", async () => {
+    // move a build into the pool
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    await using store = await LocalBuildStore.temporary(environment);
+    const reader = await written("export const answer = 7;", environment.crypto);
+    const digest = await store.move(await writtenDirectory(store, reader));
+    const module = await (await store.contents(digest)).file("src/answer.ts");
+    const before = await store.has([module.digest]);
+
+    // evict everything, then refuse to place the dropped file
+    await store.cache.evict(0);
+    const destination = join(await store.makeTemporaryDirectory("placed-"), "answer.ts");
+    const refused = await refusal(store.place([{ file: module, destination }]));
+    expect({
+        before,
+        after: await store.has([module.digest]),
+        isPooled: await files.exists(join(store.pooled, digest)),
+        rows: await store.database.select().from(buildLocation),
+        refused,
+    }).toEqual({
+        before: [true],
+        after: [false],
+        isPooled: false,
+        rows: [],
+        refused: ["NOT_FOUND", "BLOB_NOT_FOUND", "package file 'src/answer.ts' not found"],
+    });
 });

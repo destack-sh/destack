@@ -1,4 +1,4 @@
-import { blobTable, DATABASE_FORMAT, inArray } from "@destack/db";
+import { BLOB_TABLES, blobTable, DATABASE_FORMAT, defineDatabase, eq, inArray } from "@destack/db";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { LocalBlobStorage } from "@destack/bucket/bun";
 import { BlobStore } from "@destack/db/database";
@@ -6,7 +6,8 @@ import { connectBunSqlite } from "@destack/db/bun";
 import { type Environment, type FileSystem, FileSystemError } from "@destack/environment";
 import { type PackageFile, PackagePath } from "@destack/package/file";
 import { BuildBundle } from "../bundle/bundle.ts";
-import { BATCH_ROWS, BuildStore } from "./store.ts";
+import { BATCH_ROWS, type BlobLocation, BuildStore } from "./store.ts";
+import { buildLocation, LOCAL_BUILD_STORE_TABLES } from "./table.ts";
 import { BuildObject } from "./object.ts";
 import { TarballEntry } from "@destack/package/archive";
 import { CACHE_MILLISECONDS, USE_MILLISECONDS } from "../cache/cache.ts";
@@ -29,7 +30,7 @@ import {
     type BuildLayerMachine,
 } from "@destack/package/manifest";
 import { BuildTree, BuildTreePackage, TREE_CACHE_KEY } from "../dependency/tree.ts";
-import { Digest, Identifier, JsonValue, present, schema, Uuid } from "@destack/schema";
+import { Digest, found, Identifier, JsonValue, schema, Uuid } from "@destack/schema";
 import { Runtime } from "@destack/package/runtime";
 
 /** The URL prefix a layer names its builds' modules below. */
@@ -168,6 +169,12 @@ export class LocalBuildStore
         this.#maintainer = maintainer;
     }
 
+    /** The database of a store on a machine's disk, which locates its pooled builds' files. */
+    static override readonly database = defineDatabase({
+        name: "builds",
+        tables: [...LOCAL_BUILD_STORE_TABLES, ...BLOB_TABLES],
+    });
+
     /** Take the trees a store places below its own directory and prunes itself. */
     static ownedTrees(directory: string): LocalBuildStoreOptions["trees"] {
         return { directory: join(directory, TREES_DIRECTORY), pruning: "owned" };
@@ -264,12 +271,12 @@ export class LocalBuildStore
         });
         const file = join(directory, DATABASE_FILE);
         const isNew = !(await environment.files.exists(file));
-        const database = await connectBunSqlite(file, BuildStore.database, { environment });
+        const database = await connectBunSqlite(file, LocalBuildStore.database, { environment });
         disposables.defer(() => database.close());
 
         // migrate it in the scope its log keeps, or a store id drawn for a new store under the open lock
         const scope = isNew ? Identifier.create("store", environment) : await database.log.scope();
-        await database.migrate(BuildStore.database.tables, { scope });
+        await database.migrate(LocalBuildStore.database.tables, { scope });
         const blobs = new BlobStore({ storage, database, environment });
 
         return await LocalBuildStore.#create(
@@ -369,37 +376,112 @@ export class LocalBuildStore
         return directory;
     }
 
-    /** Store a build written in a directory the store consumes, moving its files into the blobs. */
+    /** Store a build written in a directory the store consumes, pooling the directory whole. */
     move(directory: string, signal?: AbortSignal): Promise<Digest> {
         return this.scope.span("destack.build.move", {}, () => this.#move(directory, signal));
     }
 
-    /** Move a written build's missing files into the blobs, then remove what is left. */
+    /** Pool a written build's directory unless the store has it, then remove what is left. */
     async #move(directory: string, signal: AbortSignal | undefined): Promise<Digest> {
-        // store each missing file by moving it in, recorded under a lease
-        const { files, crypto, clock } = this.environment;
+        // open the build where it was written, trusting the digests its writer listed
+        const { files, crypto } = this.environment;
         const source = await BuildReader.openDirectory(directory, files, crypto, this.lists);
+        const build = await source.digest();
+        const references = await source.references();
         const digest = await this.store(
             source,
-            async (moved) => {
-                const placements = [];
-                for (const file of moved) {
-                    placements.push(
-                        await this.blobs.storage.move(join(directory, file.path), file.digest),
-                    );
-                }
-                await this.blobs.record(placements, {
-                    until: clock.now() + this.leaseMilliseconds,
-                    isLocked: false,
-                });
-            },
+            () => this.#pool(directory, build, references),
             signal,
         );
 
-        // remove what the directory has left
+        // remove the directory, which is left when the store had the build
         await files.remove(directory, { recursive: true, force: true });
 
         return digest;
+    }
+
+    /** Move a written build's directory into the pool, then locate each of its files there. */
+    async #pool(
+        directory: string,
+        build: Digest,
+        references: readonly PackageFile[],
+    ): Promise<void> {
+        // move the directory in, leaving the tree another writer moved in first
+        const { files } = this.environment;
+        const pooled = join(this.pooled, build);
+        await files.mkdir(this.pooled, { recursive: true });
+        await files.rename(directory, pooled).catch(async (error: unknown) => {
+            if (!(await files.exists(join(pooled, MANIFEST_PATH)))) {
+                throw error;
+            }
+        });
+
+        // locate each file in the tree in one transaction, a batch of rows at a time
+        await this.database.transaction(async (transaction) => {
+            for (let start = 0; start < references.length; start += BATCH_ROWS) {
+                const batch = references.slice(start, start + BATCH_ROWS);
+                await transaction
+                    .insert(buildLocation)
+                    .values(batch.map(({ path, digest, size }) => ({ build, path, digest, size })))
+                    .onConflictDoNothing();
+            }
+        });
+    }
+
+    /** Find where each blob lies: the layer, then the packs, then the pooled builds' trees. */
+    protected override async locate(
+        digests: readonly Digest[],
+    ): Promise<Map<Digest, BlobLocation>> {
+        // take the layered and packed blobs
+        const located = await super.locate(digests);
+        const loose = [...new Set(digests.filter((digest) => !located.has(digest)))];
+
+        // find the others in the pooled builds, the first location each
+        for (let start = 0; start < loose.length; start += BATCH_ROWS) {
+            const rows = await this.database
+                .select({
+                    digest: buildLocation.digest,
+                    build: buildLocation.build,
+                    path: buildLocation.path,
+                    size: buildLocation.size,
+                })
+                .from(buildLocation)
+                .where(inArray(buildLocation.digest, loose.slice(start, start + BATCH_ROWS)));
+            for (const { digest, build, path, size } of rows) {
+                if (!located.has(digest)) {
+                    located.set(digest, {
+                        kind: "pooled",
+                        path: join(this.pooled, build, path),
+                        size,
+                    });
+                }
+            }
+        }
+
+        return located;
+    }
+
+    /** Find which blobs lie in the store itself: in its packs or its pooled builds. */
+    protected override async here(digests: readonly Digest[]): Promise<Set<Digest>> {
+        // take the packed blobs, then find the others in the pooled builds
+        const here = await super.here(digests);
+        const loose = [...new Set(digests.filter((digest) => !here.has(digest)))];
+        for (let start = 0; start < loose.length; start += BATCH_ROWS) {
+            const rows = await this.database
+                .selectDistinct({ digest: buildLocation.digest })
+                .from(buildLocation)
+                .where(inArray(buildLocation.digest, loose.slice(start, start + BATCH_ROWS)));
+            for (const { digest } of rows) {
+                here.add(Digest.parse(digest));
+            }
+        }
+
+        return here;
+    }
+
+    /** Read a pooled file from its build's tree. */
+    protected override readPooled(path: string): Promise<Uint8Array<ArrayBuffer>> {
+        return this.environment.files.readFile(path);
     }
 
     /** The directory of the store's whole builds on disk by digest, for trees and import maps. */
@@ -866,19 +948,24 @@ export class LocalBuildStore
             await files.mkdir(directory, { recursive: true });
         }
 
-        // find where each file lies, then clone it a batch at a time
+        // find where each file lies, refusing one the store lacks
         const located = await this.locate(placements.map(({ file }) => file.digest));
+        const missing = placements.find(({ file }) => !located.has(file.digest));
+        if (missing !== undefined) {
+            throw BuildError.of("BLOB_NOT_FOUND", `package file '${missing.file.path}' not found`);
+        }
+
+        // clone each file a batch at a time
         for (let start = 0; start < placements.length; start += PLACE_BATCH) {
             await Promise.all(
                 placements.slice(start, start + PLACE_BATCH).map(({ file, destination }) => {
-                    const location = present(
-                        located.get(file.digest),
-                        `package file '${file.path}'`,
-                    );
+                    const location = found(located, file.digest);
 
                     return location.kind === "layered"
                         ? this.placeLayered(file, destination, files)
-                        : this.blobs.storage.copy(location, destination);
+                        : location.kind === "pooled"
+                          ? files.copyFile(location.path, destination)
+                          : this.blobs.storage.copy(location, destination);
                 }),
             );
         }
@@ -1010,7 +1097,7 @@ export class LocalBuildStore
             }
         }
 
-        // delete the pooled builds the store no longer has, and what interrupted writes left
+        // delete the pooled builds the store no longer has with their files' locations, and what interrupted writes left
         const pooled = (await LocalBuildStore.#entries(this.pooled, files)).map((name) => ({
             name,
             digest: Digest.safeParse(name).data,
@@ -1018,6 +1105,15 @@ export class LocalBuildStore
         const kept = await this.#stored(pooled.map((entry) => entry.digest));
         for (const entry of pooled) {
             if (entry.digest === undefined || !kept.has(entry.digest)) {
+                const { digest } = entry;
+                if (digest !== undefined) {
+                    await this.database.transaction((transaction) =>
+                        transaction
+                            .delete(buildLocation)
+                            .where(eq(buildLocation.build, digest))
+                            .execute(),
+                    );
+                }
                 await files.remove(join(this.pooled, entry.name), { recursive: true, force: true });
             }
         }
