@@ -38,7 +38,12 @@ const output = schema.object({
     /** The views this output mounts, keyed by their declared names. */
     views: schema.record(DeclarationName, ViewDescription),
     /** The scenario page of a browser development build, which its origin serves at its path. */
-    scenario: ViewDescription.pick({ entrypoint: true, stylesheets: true }).exactOptional(),
+    scenario: ViewDescription.pick({ entrypoint: true, stylesheets: true })
+        .extend({
+            /** The fixture apps its scenarios install, which a test server serves beside it. */
+            fixtures: schema.array(DependencyName),
+        })
+        .exactOptional(),
     /** The output directory within the build. */
     directory: PackagePath,
     /** Generated entrypoints keyed by their exported names, a list beside a stored manifest. */

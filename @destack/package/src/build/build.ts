@@ -95,6 +95,8 @@ export interface Compilation {
     readonly requires: ReadonlySet<string>;
     /** The names of the Destack packages the package's modules resolve, by id. */
     readonly packages: ReadonlyMap<PackageId, string>;
+    /** The names of the fixture apps the package develops against, its app devDependencies. */
+    readonly fixtures: ReadonlySet<string>;
     /** The runtime the output runs on. */
     readonly runtime: Runtime;
     /** How the output bundles: a release, or a development build. */
