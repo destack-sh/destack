@@ -17,7 +17,7 @@ test("derive targets per tier", () => {
             "src/note/note.ts",
         ],
         { databases: ["sqlite", "postgresql"] },
-        "src/test/setup.ts",
+        { all: "src/test/setup.ts" },
         "dom",
     );
 
@@ -56,7 +56,7 @@ test("run an overridden file against its own databases", () => {
             databases: ["sqlite"],
             overrides: [{ files: ["src/storage.test.ts"], databases: ["sqlite", "postgresql"] }],
         },
-        undefined,
+        {},
         "dom",
     );
 
@@ -79,12 +79,9 @@ test("play view scenarios in a browser only to screenshot or open them", () => {
 
     // place a view scenario in each
     const placed = views.map((view) =>
-        TestPlan.derive(
-            ["src/note/note.scenario.tsx"],
-            { databases: ["sqlite"] },
-            undefined,
-            view,
-        ).map((target) => target.name),
+        TestPlan.derive(["src/note/note.scenario.tsx"], { databases: ["sqlite"] }, {}, view).map(
+            (target) => target.name,
+        ),
     );
     expect(placed).toEqual([
         ["scenario:dom:sqlite", "bench:dom:sqlite"],
@@ -92,5 +89,22 @@ test("play view scenarios in a browser only to screenshot or open them", () => {
         ["scenario:browser:sqlite", "bench:browser:sqlite"],
         ["scenario:browser:sqlite", "bench:browser:sqlite"],
         ["scenario:browser:sqlite", "bench:browser:sqlite"],
+    ]);
+});
+
+test("attach scenario setup only to scenario and bench targets", () => {
+    // plan unit and scenario files with a scenario setup
+    const targets = TestPlan.derive(
+        ["src/note.test.ts", "src/note.scenario.ts"],
+        { databases: ["sqlite"] },
+        { scenario: "src/test/scenario.setup.ts" },
+        "dom",
+    );
+
+    // expect unit targets without the scenario setup, and scenario and bench targets with it
+    expect(targets.map((each) => [each.name, each.setups])).toEqual([
+        ["scenario:bun:sqlite", ["src/test/scenario.setup.ts"]],
+        ["bench:bun:sqlite", ["src/test/scenario.setup.ts"]],
+        ["unit:bun:sqlite", []],
     ]);
 });

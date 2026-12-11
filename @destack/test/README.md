@@ -159,8 +159,8 @@ interface TestTarget {
     database: TestDatabase;
     /** The test files. */
     files: string[];
-    /** The global setup, such as `src/test/setup.ts`. */
-    setup: string | undefined;
+    /** The global setups, such as `src/test/setup.ts` and `src/test/scenario.setup.ts`. */
+    setups: string[];
 }
 ```
 

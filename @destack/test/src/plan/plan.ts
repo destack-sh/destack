@@ -23,6 +23,9 @@ const IGNORED = new Set(["node_modules", "fixture", "fixtures"]);
 /** The global setup a package's tests run once, when the package has one. */
 const SETUP = "src/test/setup.ts";
 
+/** The global setup a package's scenario and bench tests run once, when the package has one. */
+const SCENARIO_SETUP = "src/test/scenario.setup.ts";
+
 /** A package's test kit, whose drivers play its scenario modules. */
 const TEST_KIT = "src/test/index.ts";
 
@@ -61,8 +64,8 @@ export interface TestTarget {
     readonly database: TestDatabase;
     /** The test files, relative to the package. */
     readonly files: readonly string[];
-    /** The global setup, relative to the package, absent for a package without one. */
-    readonly setup: string | undefined;
+    /** The global setups, relative to the package. */
+    readonly setups: readonly string[];
 }
 
 /** A test file's suffix: its tier and kind, and whether bench plays it too. */
@@ -151,21 +154,28 @@ export class TestPlan {
         const definition = PackageDefinition.read(await files.readTextFile(path), path);
         const settings = definition.test ?? { databases: DEFAULT_DATABASES };
 
-        // list the test files and the setup
+        // list the test files and the setups
         const listed = await TestPlan.#list(directory, files);
-        const setup = (await files.exists(join(directory, SETUP))) ? SETUP : undefined;
+        const all = (await files.exists(join(directory, SETUP))) ? SETUP : undefined;
+        const scenario = (await files.exists(join(directory, SCENARIO_SETUP)))
+            ? SCENARIO_SETUP
+            : undefined;
+        const setups = {
+            ...(all === undefined ? {} : { all }),
+            ...(scenario === undefined ? {} : { scenario }),
+        };
 
         // read whether the package runs in Bun alone, outside any browser
         const isBunOnly = definition.runtimes?.includes("browser") !== true;
 
-        return new TestPlan(directory, TestPlan.derive(listed, settings, setup, view), isBunOnly);
+        return new TestPlan(directory, TestPlan.derive(listed, settings, setups, view), isBunOnly);
     }
 
     /** Derive a package's targets: one per tier, kind and database that has files. */
     static derive(
         listed: readonly string[],
         settings: Readonly<TestSettings>,
-        setup: string | undefined,
+        setup: { readonly all?: string; readonly scenario?: string },
         view: TestView,
     ): TestTarget[] {
         // sort each file into its tier and environment, a scenario module into bench too
@@ -188,8 +198,12 @@ export class TestPlan {
             settings.databases;
 
         return [...groups.values()].flatMap((group): TestTarget[] => {
-            // take the group's tier and kind
+            // take the group's tier, kind and setups
             const { tier, kind } = present(group[0], "a group's first file");
+            const setups = [
+                ...(setup.all === undefined ? [] : [setup.all]),
+                ...(tier === "unit" || setup.scenario === undefined ? [] : [setup.scenario]),
+            ];
 
             // plan one target per database with files
             return TestDatabase.options.flatMap((database): TestTarget[] => {
@@ -199,7 +213,16 @@ export class TestPlan {
 
                 return files.length === 0
                     ? []
-                    : [{ tier, kind, files, setup, name: `${tier}:${kind}:${database}`, database }];
+                    : [
+                          {
+                              tier,
+                              kind,
+                              files,
+                              setups,
+                              name: `${tier}:${kind}:${database}`,
+                              database,
+                          },
+                      ];
             });
         });
     }
@@ -278,15 +301,15 @@ export class TestPlan {
         resolver: Resolver,
         isWatch: boolean,
     ): Promise<ProjectConfiguration> {
-        // name the target's tests, which its database names further, with the setup
-        const { tier, kind: runs, database, files, setup } = target;
+        // name the target's tests, which its database names further, with its setups
+        const { tier, kind: runs, database, files, setups } = target;
         const base = {
             tier,
             targets: { database: [database] as const },
         } as const;
         const test = {
             name: `${tier}:${runs}`,
-            ...(setup === undefined ? {} : { globalSetup: [setup] }),
+            ...(setups.length === 0 ? {} : { globalSetup: [...setups] }),
         };
 
         // run outside a DOM unless rendering, so no transform's plugin chooses an environment instead
