@@ -28,6 +28,9 @@ const WITH_ICON = ":is([data-slot=alert]:has(> svg) > *)";
 /** The selector of an alert's element when the alert has a title, which the description follows. */
 const TITLED = ":is([data-slot=alert]:has(> [data-slot=alert-title]) > *)";
 
+/** The selector of a child of an alert with a status variant. */
+const STATUS = ":is([data-slot=alert]:not([data-variant=default]) > *)";
+
 /** The styles of an alert and its elements. */
 const styles = style.create({
     alert: {
@@ -64,7 +67,7 @@ const styles = style.create({
         display: "grid",
         justifyItems: "start",
         gap: space[1],
-        color: color.mutedForeground,
+        color: { default: color.mutedForeground, [STATUS]: "inherit" },
     },
     action: {
         gridColumnStart: { default: 3, [NARROW_QUERY]: 2 },
