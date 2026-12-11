@@ -12,7 +12,7 @@ function draw(properties: NumberFieldProperties, tag = "en") {
     const changed: (number | undefined)[] = [];
     const committed: (number | undefined)[] = [];
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse(tag), [])}>
+        <LocaleContext value={Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
             <NumberField
                 name="count"
                 onValueChange={(value) => void changed.push(value)}

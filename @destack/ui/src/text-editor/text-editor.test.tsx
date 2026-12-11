@@ -241,9 +241,14 @@ test("select a row, a column and several blocks from the grips", () => {
 test("title a kind's keys outside an editor", () => {
     // write the sentence a key runs, where no editor lists the kinds
     const actions = new ActionRegistry();
-    const sentence = actions.sentence(turnBlock, null, Localization.of("en", []), {
-        kind: "heading2",
-    });
+    const sentence = actions.sentence(
+        turnBlock,
+        null,
+        Localization.of("en", [], { timeZone: "UTC" }),
+        {
+            kind: "heading2",
+        },
+    );
 
     // expect the kind's title, isolated for either direction
     expect(sentence).toEqual("Turn into \u2068Heading 2\u2069");

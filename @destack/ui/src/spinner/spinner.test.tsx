@@ -31,7 +31,7 @@ test("announce loading", () => {
 
 test("announce in German", () => {
     const { container } = render(() => (
-        <LocaleContext value={Localization.of("de-AT", [GERMAN])}>
+        <LocaleContext value={Localization.of("de-AT", [GERMAN], { timeZone: "UTC" })}>
             <Spinner />
         </LocaleContext>
     ));

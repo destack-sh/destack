@@ -172,7 +172,9 @@ test("take caller parts", () => {
 });
 
 test("localize requests and refusals", () => {
-    const german = Localization.of("de", [CatalogSource.compile(CatalogSource.parse(de))]);
+    const german = Localization.of("de", [CatalogSource.compile(CatalogSource.parse(de))], {
+        timeZone: "UTC",
+    });
     const { container } = render(() => (
         <LocaleContext value={german}>
             <Dropzone

@@ -317,7 +317,7 @@ function dragInRow(tag: string, indicator: "line" | "gap") {
     layOutElements({ client: 100, scroll: 100 });
     const moves: SortableMove[] = [];
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse(tag), [])}>
+        <LocaleContext value={Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
             <Sortable indicator={indicator} onMove={(move) => moves.push(move)}>
                 <SortableContainer id="row" orientation="horizontal">
                     <For each={["a", "b", "c"]}>

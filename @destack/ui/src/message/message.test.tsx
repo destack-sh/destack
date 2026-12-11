@@ -136,7 +136,7 @@ test.for([
     });
     let answers = 0;
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(tag, [])}>
+        <LocaleContext value={Localization.of(tag, [], { timeZone: "UTC" })}>
             <Message onSwipe={() => (answers += 1)}>Hello</Message>
         </LocaleContext>
     ));

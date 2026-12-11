@@ -26,7 +26,7 @@ function press(key: string): string | null | undefined {
 /** Draw a toolbar. */
 function draw(tag = "en", loop = true) {
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse(tag), [])}>
+        <LocaleContext value={Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
             <button type="button">before</button>
             <Toolbar aria-label="Text" loop={loop}>
                 <ToolbarButton>undo</ToolbarButton>

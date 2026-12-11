@@ -68,7 +68,7 @@ test("pick an emoji by skin tone", async () => {
 
 test("localize emoji search", async () => {
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse("de-AT"), [])}>
+        <LocaleContext value={Localization.of(Locale.parse("de-AT"), [], { timeZone: "UTC" })}>
             <EmojiPicker onEmojiSelect={() => undefined}>
                 <EmojiPickerSearch defaultValue="tschüss" />
                 <EmojiPickerContent />

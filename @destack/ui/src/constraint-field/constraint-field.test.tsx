@@ -31,7 +31,7 @@ test("pin and center sides", () => {
 test("name edges by text direction", () => {
     const given: Constraints[] = [];
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse("ar"), [])}>
+        <LocaleContext value={Localization.of(Locale.parse("ar"), [], { timeZone: "UTC" })}>
             <ConstraintField onValueChange={(next) => given.push(next)} />
         </LocaleContext>
     ));
