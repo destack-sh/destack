@@ -51,7 +51,6 @@ import {
     ENDPOINT_FORMAT,
     ENDPOINT_MODE,
 } from "../process/index.ts";
-import { BuildStore } from "@destack/build/store";
 import { TestDistribution, type TestPublisher } from "./distribution.ts";
 import { Toolchain } from "@destack/check/toolchain";
 import accountPackage from "@destack/account/package";
@@ -747,7 +746,7 @@ export class TestComputer implements AsyncDisposable {
     ): Promise<InstanceOf<typeof installation>> {
         // follow the distribution where this build is the distribution's, else pin its release
         const released = BuildManifest.package(build.manifest);
-        const root = await BuildStore.digest(build.manifest, this.environment.crypto);
+        const root = await build.digest();
         const release = this.machine.distribution.release(released.id);
         const isDistribution =
             release !== undefined && (await this.machine.builds.image(release.image)).root === root;

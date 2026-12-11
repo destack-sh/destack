@@ -390,7 +390,10 @@ export class WorkerdRuntime implements Runtime {
 
         // load the output's modules and run the workload's entry
         const body: DurableObjectInstanceStart = {
-            workload: { start, manifest: spec.build.manifest },
+            workload: {
+                start,
+                manifest: new TextDecoder("utf-8", { fatal: true }).decode(spec.build.bytes),
+            },
             space: this.#space,
             main: await this.#main(spec),
         };

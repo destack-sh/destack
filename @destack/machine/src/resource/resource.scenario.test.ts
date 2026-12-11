@@ -12,7 +12,6 @@ import { Provisioned } from "@destack/object";
 import * as object from "@destack/installation/object";
 import { fixtureGraph } from "@destack/build/test";
 import { buildManifest } from "@destack/build/table";
-import { BuildStore } from "@destack/build/store";
 import { build } from "@destack/installation/object";
 
 /** The resources and records of the scenarios, in addition to the fixture's space. */
@@ -223,7 +222,7 @@ test("collect expired builds", async () => {
             fixture.environment.crypto,
         );
         const { build: id } = await fixture.recordBuild(built, await fixtureGraph(built));
-        const manifest = await BuildStore.digest(built.manifest, fixture.environment.crypto);
+        const manifest = await built.digest();
         const image = await imageOf(built, fixture.environment.crypto);
         recorded.push({ id, manifest, image });
 

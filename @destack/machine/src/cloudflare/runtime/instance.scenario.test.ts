@@ -77,6 +77,7 @@ async function startEcho(
     worker: Miniflare,
     path: string,
     placed: { readonly installation: string; readonly secret: string; readonly partition?: string },
+    shape: "text" | "object" = "text",
 ): Promise<number> {
     // describe the start of the echo package's build
     const { crypto } = testSimulation().environment("machine");
@@ -105,8 +106,9 @@ async function startEcho(
         { role: "app", package: ECHO_PACKAGE },
         crypto,
     );
+    const manifest = shape === "text" ? new TextDecoder().decode(build.bytes) : build.manifest;
     const started: DurableObjectInstanceStart = {
-        workload: { start: workload, manifest: build.manifest },
+        workload: { start: workload, manifest },
         space: SPACE,
         main: MODULE,
     };
@@ -242,6 +244,20 @@ test("host installations in a space object", async () => {
                 domain: "@destack/machine",
             },
         ],
+    });
+});
+
+test("start a workload from the manifest object of the release before", async () => {
+    // start the echo workload from a start carrying its manifest as an object
+    const worker = await start();
+    const path = `${SPACE}/${INSTALLATION}`;
+    const placed = { installation: INSTALLATION, secret: `${SECRET}:${INSTALLATION}` };
+    const status = await startEcho(worker, path, placed, "object");
+    const conversed = await converse(worker, path, "socket-0", ["ping"]);
+
+    expect({ status, conversed }).toEqual({
+        status: 200,
+        conversed: { protocol: "echo", answers: ["pong"] },
     });
 });
 

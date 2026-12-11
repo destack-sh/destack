@@ -9,7 +9,7 @@ import { NOTES_RELEASE, fixtureSource, ids, insertInstallation, TestSpace } from
 import { fixtureGraph } from "@destack/build/test";
 import { testHost } from "@destack/test/host";
 import { principal } from "@destack/access";
-import { BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
+import { BuildReader, BuildImage } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/manifest";
 import installationPackage from "@destack/installation/package";
 import { InstallationError } from "@destack/installation/error";
@@ -258,7 +258,7 @@ test("run builds on the runner", async () => {
 
     // push the build's files, manifest, image and graph into the space's builds, then complete
     const reader = await writeBuild();
-    const root = await Digest.of(BuildManifest.serialize(reader.manifest), testHost().crypto);
+    const root = await reader.digest();
     const expected = BuildImage.of(root);
     const imageDigest = await BuildImage.digest(expected, testHost().crypto);
     const graphs = await Promise.all(

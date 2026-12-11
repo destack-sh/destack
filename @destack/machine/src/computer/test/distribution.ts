@@ -477,14 +477,11 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         // stamp the root build's manifest with the version, keeping its files
         const previous = await store.image(image);
         const root = await store.contents(previous.root);
-        const manifest = {
-            ...root.manifest,
-            package: { ...BuildManifest.package(root.manifest), version },
-        };
-        const reader = new BuildReader(
-            manifest,
-            root.stream,
-            store.environment.crypto,
+        const reader = root.rewrite(
+            (manifest) => ({
+                ...manifest,
+                package: { ...BuildManifest.package(manifest), version },
+            }),
             store.lists,
         );
         const released = await TestDistribution.#putIndexed(store, reader);
