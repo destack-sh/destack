@@ -372,12 +372,13 @@ export class Universe implements AsyncDisposable {
             }),
         );
         const store: ObjectStore = new ObjectStore({
-            // open the version a value names, else the release the universe runs: the distribution's
-            release: async (_view, _scope, packageId, version) => {
+            // open the release the universe runs: the distribution's
+            release: async (_view, _scope, packageId) => {
                 const runs = PackageRelease.newest(releases.distribution, packageId);
-                const named = version ?? runs?.package.version;
 
-                return named === undefined ? undefined : await releases.open(packageId, named);
+                return runs === undefined
+                    ? undefined
+                    : await releases.open(packageId, runs.package.version);
             },
             servers: builtins,
             // follow no chain at the universe, the root of every chain
