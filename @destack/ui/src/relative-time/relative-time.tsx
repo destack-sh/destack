@@ -2,7 +2,7 @@ import { field } from "@destack/object";
 import { t } from "@destack/locale";
 import { Duration } from "@destack/schema";
 import * as style from "@destack/style";
-import { type JSX, omit, untrack, useEnvironment, useLocale, useNow } from "@destack/view";
+import { type JSX, omit, untrack, useLocale, useNow } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
@@ -71,7 +71,7 @@ export type RelativeTimeAttributes = Omit<
         readonly threshold?: Duration;
         /** How the date is written past the threshold, its medium style by default. */
         readonly format?: Intl.DateTimeFormatOptions;
-        /** The time zone of the date, the environment's by default. */
+        /** The time zone of the date, the person's by default. */
         readonly timeZone?: string;
         /** Render the words, as they are by default. */
         readonly children?: (words: string) => JSX.Element;
@@ -86,10 +86,9 @@ export const RelativeTime = defineComponent({
     ): JSX.Element {
         // move on as often as the words may change
         const locale = useLocale();
-        const environment = useEnvironment();
         const isExact = untrack(() => properties.precision === "second");
         const now = useNow(isExact ? { seconds: 1 } : { minutes: 1 });
-        const zone = (): string => properties.timeZone ?? environment.timeZone;
+        const zone = (): string => properties.timeZone ?? locale.timeZone;
         const date = (format: Intl.DateTimeFormatOptions): string =>
             locale.date(properties.value, { ...format, timeZone: zone() });
         const words = (): string => {

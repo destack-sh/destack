@@ -144,3 +144,24 @@ test("type the locale's digits", () => {
         "24",
     ]);
 });
+
+test("show the instant in the person's time zone by default", () => {
+    // read the morning in Auckland, 13 hours past the environment's UTC
+    const { container } = render(() => (
+        <LocaleContext
+            value={Localization.of(Locale.parse("en"), [], { timeZone: "Pacific/Auckland" })}
+        >
+            <DateTimeField value={MORNING} />
+        </LocaleContext>
+    ));
+    const segments = [...container.querySelectorAll<HTMLElement>("[role=spinbutton]")];
+
+    expect(segments.map((segment) => segment.textContent)).toEqual([
+        "11",
+        "24",
+        "2026",
+        "10",
+        "30",
+        "PM",
+    ]);
+});

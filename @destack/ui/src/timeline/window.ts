@@ -1,13 +1,6 @@
 import { t } from "@destack/locale";
 import { Duration, type ScheduleEdge, TimeScale, WorkCalendar, WorkWeek } from "@destack/schema";
-import {
-    type Accessor,
-    createMemo,
-    createSignal,
-    untrack,
-    type useEnvironment,
-    type useLocale,
-} from "@destack/view";
+import { type Accessor, createMemo, createSignal, untrack, type useLocale } from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import type { TimelineOptions } from "./control.ts";
 import {
@@ -82,24 +75,20 @@ export class TimelineWindow {
     readonly #tree: TimelineTree;
     /** The locale the axis is marked in. */
     readonly #locale: ReturnType<typeof useLocale>;
-    /** The environment's time zone. */
-    readonly #environment: ReturnType<typeof useEnvironment>;
     /** The current time, ticking each minute once mounted. */
     readonly #ticking: Accessor<number | undefined>;
 
-    /** Show a timeline's items, or the span its owner controls, in a locale on an environment. */
+    /** Show a timeline's items, or the span its owner controls, in a locale. */
     constructor(
         options: TimelineOptions,
         tree: TimelineTree,
         locale: ReturnType<typeof useLocale>,
-        environment: ReturnType<typeof useEnvironment>,
         ticking: Accessor<number | undefined>,
     ) {
         // show a trace's items as they grow until the person zooms, a plan's as it opened
         this.#options = options;
         this.#tree = tree;
         this.#locale = locale;
-        this.#environment = environment;
         this.#ticking = ticking;
         const [chosen, choose] = createSignal<TimeScale | undefined>(
             untrack(
@@ -200,7 +189,7 @@ export class TimelineWindow {
 
     /** Read the time zone the axis marks local times in. */
     timeZone(): string {
-        return this.#options.timeZone ?? this.#environment.timeZone;
+        return this.#options.timeZone ?? this.#locale.timeZone;
     }
 
     /** Read the current time, unknown until the view is mounted. */

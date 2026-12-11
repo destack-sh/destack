@@ -1,5 +1,5 @@
 import { state } from "@destack/theme/state";
-import type { Environment } from "@destack/environment";
+import type { Clock, Environment } from "@destack/environment";
 import { type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -250,8 +250,8 @@ export class DateSegmentControl {
     readonly list: ListState;
     /** The digits typed into the focused segment so far, empty once it takes no more. */
     #typed = "";
-    /** The page's environment, whose clock and time zone an empty segment steps from. */
-    readonly #environment: Pick<Environment, "clock" | "timeZone">;
+    /** The page's clock, whose time an empty segment steps from in the person's zone. */
+    readonly #clock: Clock;
 
     /** Create the state of a segmented field from its group's properties. */
     constructor(
@@ -268,7 +268,7 @@ export class DateSegmentControl {
             isTypeahead: false,
         });
         this.#locale = locale;
-        this.#environment = useEnvironment();
+        this.#clock = useEnvironment().clock;
     }
 
     /** Report whether the segments take no input. */
@@ -349,7 +349,10 @@ export class DateSegmentControl {
         const value = this.properties.values[kind];
         const stepped =
             value === undefined
-                ? this.properties.format.now(kind, this.#environment)
+                ? this.properties.format.now(kind, {
+                      clock: this.#clock,
+                      timeZone: this.#locale.timeZone,
+                  })
                 : value + step;
         this.#typed = "";
         this.#change(kind, wrap(stepped, min, max));

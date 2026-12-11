@@ -20,7 +20,6 @@ import {
     type Setter,
     Show,
     untrack,
-    useEnvironment,
     useNow,
     useLocale,
 } from "@destack/view";
@@ -392,7 +391,7 @@ export const Calendar = defineComponent({
         properties: RenderProperties<CalendarAttributes, typeof CALENDAR_PROPERTIES>,
     ): JSX.Element {
         // read today once mounted, so the server and the browser render the same
-        const environment = useEnvironment();
+        const locale = useLocale();
         const now = useNow();
         const today = createMemo((): PlainDate | undefined => {
             // take the given day, else the clock's once the view knows the time
@@ -401,7 +400,7 @@ export const Calendar = defineComponent({
             }
             const time = now();
 
-            return time === undefined ? undefined : TimeZone.date(environment.timeZone, time);
+            return time === undefined ? undefined : TimeZone.date(locale.timeZone, time);
         });
 
         // take the first start: the given month, the selection's, or today's once known

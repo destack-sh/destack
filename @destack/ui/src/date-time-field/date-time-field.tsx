@@ -1,12 +1,4 @@
-import {
-    createMemo,
-    type JSX,
-    omit,
-    Show,
-    untrack,
-    useEnvironment,
-    useLocale,
-} from "@destack/view";
+import { createMemo, type JSX, omit, Show, untrack, useLocale } from "@destack/view";
 import {
     DateSegmentField,
     type DateSegmentFieldProperties,
@@ -35,17 +27,12 @@ export const DateTimeField = defineComponent({
     render(
         properties: RenderProperties<DateTimeFieldAttributes, typeof TIME_SEGMENT_FIELD_PROPERTIES>,
     ): JSX.Element {
-        // read and write the instant in its zone, laid out again in a new language
-        const environment = useEnvironment();
+        // read and write the instant in its zone, else the person's, laid out again in a new language
         const locale = useLocale();
         const hourCycle = untrack(() => properties.hourCycle);
         const format = createMemo(
             () =>
-                new DateTimeFormat(
-                    locale,
-                    () => properties.timeZone ?? environment.timeZone,
-                    hourCycle,
-                ),
+                new DateTimeFormat(locale, () => properties.timeZone ?? locale.timeZone, hourCycle),
         );
         const rest = omit(properties, "timeZone", "hourCycle");
 

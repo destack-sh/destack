@@ -196,7 +196,7 @@ export interface EventCalendarOptions extends CalendarAvailabilityOptions {
     readonly weekNumbers?: boolean;
     /** The zones the day views write hours in beside the calendar's zone. */
     readonly timeZones?: readonly CalendarTimeZone[];
-    /** The IANA time zone the days and hours run in, the environment's by default. */
+    /** The IANA time zone the days and hours run in, the person's by default. */
     readonly timeZone?: string;
     /** The events a day of the month view shows before a link to the rest, 3 by default. */
     readonly dayMaxEvents?: number;
@@ -365,7 +365,7 @@ export class EventCalendarControl {
         this.#id = createUniqueId();
         this.options = options;
         this.#locale = locale;
-        this.timeZone = () => options.timeZone ?? environment.timeZone;
+        this.timeZone = () => options.timeZone ?? locale.timeZone;
         this.now = () => options.now ?? ticking();
         this.today = createMemo(() => {
             const at = this.now();
