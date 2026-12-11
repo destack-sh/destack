@@ -145,10 +145,12 @@ A meter folds a month's events into one usage per space and attribute value.
 ### Exporting
 
 `startTelemetry` starts a program's OpenTelemetry SDK once, and `OtlpExporter.http` exports OTLP/JSON through a fetch.
-`RatioSampler` and `TailSampler` keep a ratio of traces, and the traces that fail or run slow.
+`RatioSampler` and `TailSampler` sample a ratio of traces and every failed or slow trace.
+A `local` line exporter prints every record to the runtime's log.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
+import { LineExporter } from "@destack/environment/line";
 import { OtlpExporter, OtlpMetricExporter } from "@destack/telemetry/otlp";
 import { startTelemetry } from "@destack/telemetry/bun";
 
@@ -156,10 +158,12 @@ import { startTelemetry } from "@destack/telemetry/bun";
 export async function startExporting(endpoint: string) {
     const environment = BunEnvironment.system;
     const target = { endpoint, fetch, environment };
-    const exporter = OtlpExporter.http(target, (error) => console.error(error));
+    const exporter = OtlpExporter.http(target, LineExporter.reportToConsole);
+    const local = new LineExporter((line) => environment.process.stderr.writeSync(line));
 
     return await startTelemetry(
         exporter.options(import.meta.destack.package, {
+            local,
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         }),
         environment,
