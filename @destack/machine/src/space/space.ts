@@ -190,7 +190,11 @@ import { Gateway } from "../gateway/index.ts";
 import { DRAIN_TIMEOUT_MILLISECONDS, type Machine } from "../machine/index.ts";
 import { foldUsage, type Measurement, MeterReader } from "../meter/index.ts";
 import { MachineError } from "../error/index.ts";
-import type { GrantRequest, PermissionPrompt } from "@destack/account/authentication";
+import {
+    GRANT_DETAIL,
+    type GrantDetail,
+    type PermissionPrompt,
+} from "@destack/account/authentication";
 import * as accountObject from "@destack/account/object";
 import { Account, AccountReference, HOME_INSTALLATION } from "@destack/account/object";
 import * as stackObject from "@destack/installation/object";
@@ -1371,7 +1375,7 @@ export class Space {
     }
 
     /** Act for a caller's person or delegate under a grant they consented to, refusing others. */
-    onBehalfOf(caller: Caller, requested: GrantRequest): Credential {
+    onBehalfOf(caller: Caller, requested: GrantDetail): Credential {
         const subject = this.#subject(caller);
         const space = principal.space.reference(Scope.universe.id, this.id);
 
@@ -1428,12 +1432,13 @@ export class Space {
     }
 
     /** Describe the grant the space asks a person for. */
-    async requested(permissions: readonly PermissionPrompt[]): Promise<GrantRequest> {
+    async requested(permissions: readonly PermissionPrompt[]): Promise<GrantDetail> {
         // ask as the space for itself, from the person's view of where it lives
         const placed = await accountObject.Space.read(this.database.snapshot(), this.id);
         const owner = await accountObject.Account.of(this.database.snapshot(), placed.scope);
 
         return {
+            type: GRANT_DETAIL,
             delegate: principal.space.reference(Scope.universe.id, this.id),
             package: installationPackage.name,
             packageId: installationPackage.id,
@@ -3368,7 +3373,7 @@ export class Space {
         channel: string,
         commit: string,
         caller: Caller,
-        requested: GrantRequest,
+        requested: GrantDetail,
     ): Promise<readonly PackageRelease[]> {
         // push the image and publish the account's packages in it, for the caller under the grant the space asks
         const home = Account.home(account.id);
@@ -3397,7 +3402,7 @@ export class Space {
     }
 
     /** Exchange the space's token for a caller's under a grant, refused without consent. */
-    async exchange(caller: Caller, requested: GrantRequest): Promise<string> {
+    async exchange(caller: Caller, requested: GrantDetail): Promise<string> {
         // exchange at the account's home, as the actor for the caller's subject (RFC 8693)
         const home = Account.home(await this.account());
         const subject = this.#subject(caller);

@@ -6,7 +6,7 @@ import { OriginPath, PackageId, PackageModule, PackageVersion, Sandbox } from "@
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
-import { ConsentRequest, type GrantRequest } from "@destack/account/authentication";
+import { ConsentRequest, type GrantDetail } from "@destack/account/authentication";
 import { Bearer, type ExchangeSubject, PersonCredential, TokenCache } from "@destack/access/token";
 import {
     InstallationMount,
@@ -93,9 +93,6 @@ export const SESSION_COOKIE = "destack-session";
 
 /** How long a browser caches a preflight: two hours, the most Chromium keeps. */
 const PREFLIGHT_SECONDS = 2 * 60 * 60;
-
-/** The authorization detail type of a grant an installation asks (RFC 9396 2). */
-const GRANT_DETAIL = "destack_grant";
 
 /** The server-sent event a reload stream ends with, as live reload servers send it. */
 const RELOAD_FRAME = `event: ${RELOAD_EVENT}\ndata:\n\n`;
@@ -533,7 +530,7 @@ export class InstallationOriginServer {
         page: Page,
         requesting: {
             /** The grant the view's launch needs, signed into the request. */
-            readonly grant?: GrantRequest;
+            readonly grant?: GrantDetail;
             /** The permissions the page's calls request beyond its view's. */
             readonly requested: readonly PermissionReference[];
             /** The fresh sign-in a call requests. */
@@ -555,10 +552,7 @@ export class InstallationOriginServer {
         const issuer = this.#issuer();
         const own = principal.installation.reference(this.#space.id, page.installation.id);
         const identity = this.#space.identityOf(grant?.delegate ?? own);
-        const details =
-            grant === undefined
-                ? {}
-                : { authorization_details: [{ type: GRANT_DETAIL, ...grant }] };
+        const details = grant === undefined ? {} : { authorization_details: [grant] };
         const authorization = await issuer.authorizeSigned(
             origin,
             `${origin}${OriginPath.open}`,
