@@ -148,10 +148,13 @@ export class Parameter {
 export class Placeholder<Name extends string = string> implements SQLWrapper {
     /** The value's name. */
     readonly placeholder: Name;
+    /** The positional parameter slot index for a kept rendering, absent for a named placeholder. */
+    readonly slot: number | undefined;
 
     /** Create the placeholder. */
-    constructor(name: Name) {
+    constructor(name: Name, slot?: number) {
         this.placeholder = name;
+        this.slot = slot;
     }
 
     /** Embed the placeholder in a statement. */

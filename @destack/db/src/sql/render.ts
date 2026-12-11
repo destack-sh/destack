@@ -93,15 +93,8 @@ export function render(
 
     // take the shape's rendering, its values collected in render order
     const values: Parameter[] = [];
-    const parts = [
-        dialect,
-        "\u0000",
-        place.namespace ?? "",
-        "\u0000",
-        place.schema ?? "",
-        "\u0000",
-    ];
-    shapeOf(fragment, dialect, values, new Set(), parts);
+    const parts = [`${dialect}\u0000${place.namespace ?? ""}\u0000${place.schema ?? ""}\u0000`];
+    shapeOf(fragment, dialect, values, undefined, parts);
     const key = parts.join("");
     const template = renderings.take(key, () => renderAnew(fragment, dialect, place, true));
     if (values.length === 0) {
@@ -109,10 +102,9 @@ export function render(
     }
 
     // bind each value, encoded through its column, to its slot
-    const encoded = values.map((value) => value.encode(dialect, place.cipher));
     const parameters = template.parameters.map((parameter) =>
-        parameter instanceof Placeholder && parameter.placeholder.startsWith(SLOT)
-            ? (encoded[Number(parameter.placeholder.slice(SLOT.length))] ?? null)
+        parameter instanceof Placeholder && parameter.slot !== undefined
+            ? (values[parameter.slot]?.encode(dialect, place.cipher) ?? null)
             : parameter,
     );
 
@@ -174,15 +166,15 @@ function shapeOf(
     chunk: Chunk,
     dialect: Dialect,
     values: Parameter[],
-    commons: Set<string>,
+    commons: Set<string> | undefined,
     parts: string[],
-): void {
+): Set<string> | undefined {
     // write text as it is, and each listed chunk
     if (typeof chunk === "string") {
         parts.push(chunk);
     } else if (isChunkList(chunk)) {
         for (const entry of chunk) {
-            shapeOf(entry, dialect, values, commons, parts);
+            commons = shapeOf(entry, dialect, values, commons, parts);
         }
     }
     // collect a value, and write a placeholder by its name
@@ -205,25 +197,30 @@ function shapeOf(
     }
     // write a common table's query at its first read, as the rendering defines it once
     else if (chunk instanceof CommonTable) {
-        const isFirst = !commons.has(chunk.name);
-        commons.add(chunk.name);
+        const seen = commons ?? new Set<string>();
+        const isFirst = !seen.has(chunk.name);
+        seen.add(chunk.name);
         parts.push("\u0007", chunk.name);
         if (isFirst) {
             parts.push("(");
-            shapeOf(chunk.query, dialect, values, commons, parts);
+            shapeOf(chunk.query, dialect, values, seen, parts);
             parts.push(")");
         }
+
+        return seen;
     }
     // write the dialect's fragment, a fragment's chunks, a named fragment and any other value
     else if (chunk instanceof DialectSQL) {
-        shapeOf(chunk.fragments[dialect], dialect, values, commons, parts);
+        return shapeOf(chunk.fragments[dialect], dialect, values, commons, parts);
     } else if (chunk instanceof SQL) {
-        shapeOf(chunk.chunks, dialect, values, commons, parts);
+        return shapeOf(chunk.chunks, dialect, values, commons, parts);
     } else if (chunk instanceof Alias) {
-        shapeOf(chunk.sql, dialect, values, commons, parts);
+        return shapeOf(chunk.sql, dialect, values, commons, parts);
     } else {
-        shapeOf(chunk.getSQL(), dialect, values, commons, parts);
+        return shapeOf(chunk.getSQL(), dialect, values, commons, parts);
     }
+
+    return commons;
 }
 
 /** Report whether a fragment binds no value, so it renders alike on every run. */
@@ -418,10 +415,11 @@ function renderChunk(chunk: Chunk, target: Target): string {
 function bind(chunk: Parameter | Placeholder, target: Target): string {
     // write a literal into a declaration, or bind a parameter, or its slot in a kept rendering
     const { dialect, slots } = target;
-    const slot =
-        slots !== undefined && chunk instanceof Parameter
-            ? new Placeholder(`${SLOT}${String(slots.next++)}`)
-            : undefined;
+    let slot: Placeholder | undefined = undefined;
+    if (slots !== undefined && chunk instanceof Parameter) {
+        const index = slots.next++;
+        slot = new Placeholder(`${SLOT}${String(index)}`, index);
+    }
     const value =
         slot ?? (chunk instanceof Placeholder ? chunk : chunk.encode(dialect, target.cipher));
     if (target.parameters === undefined) {
