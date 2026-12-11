@@ -1,4 +1,5 @@
 import { Failure } from "@destack/error";
+import { TelemetryScope } from "@destack/telemetry";
 import * as style from "@destack/style";
 import { present, schema } from "@destack/schema";
 import type { JSX } from "../solid/component.ts";
@@ -223,7 +224,16 @@ function Launcher(properties: {
     const [launched, setLaunched] = createSignal<Launch>();
     const [failure, setFailure] = createSignal<Failure>();
     let launching = new AbortController();
-    const load = () => {
+    const { telemetry } = useEnvironment();
+    const load = (trigger: "revision" | "consent" | "retry") => {
+        // log each launch with what started it
+        const revision = untrack(() => properties.revision);
+        TelemetryScope.of(import.meta.destack.package, telemetry).log.info("destack.view.launch", {
+            "destack.view.title": untrack(() => properties.title),
+            ...(revision === undefined ? {} : { "destack.view.revision": revision }),
+            "destack.launch.trigger": trigger,
+        });
+
         // end the launch before, and launch under a signal of its own
         launching.abort();
         launching = new AbortController();
@@ -258,14 +268,17 @@ function Launcher(properties: {
 
     // launch once, and again at each new revision the installation serves,
     //  the app moving itself and its shell moving it through the frame in between
-    createEffect(() => properties.revision, load);
+    createEffect(
+        () => properties.revision,
+        () => load("revision"),
+    );
 
     // launch a view the page has not launched yet again at each consent its person gives
     untrack(mount).consents.addEventListener(
         CONSENT_EVENT,
         () => {
             if (untrack(launched) === undefined) {
-                load();
+                load("consent");
             }
         },
         { signal: closing.signal },
@@ -283,7 +296,7 @@ function Launcher(properties: {
                 keyed
                 fallback={<Show when={launched()}>{properties.children}</Show>}
             >
-                {(refused) => <ErrorFallback failure={refused} retry={load} />}
+                {(refused) => <ErrorFallback failure={refused} retry={() => load("retry")} />}
             </Show>
         </div>
     );
