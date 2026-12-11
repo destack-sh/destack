@@ -121,7 +121,11 @@ export type MachineStatus =
     | { readonly kind: "running"; readonly computer: SelectRecord<typeof computer.table> };
 
 /** The format of a device's identity file. */
-export const DEVICE_FORMAT = new Format("@destack/machine", "device", { current: 1, oldest: 1 });
+export const DEVICE_FORMAT = new Format("@destack/machine", "device", {
+    current: 1,
+    oldest: 1,
+    steps: {},
+});
 
 /** A device's identity, as its identity file states it. */
 export const DeviceIdentity = schema.object({
