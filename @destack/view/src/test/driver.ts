@@ -79,7 +79,7 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
             }
         }
 
-        // refuse a declaration that renders nothing once idle, as a read waiting without a boundary leaves it
+        // refuse a declaration that renders nothing once idle
         await synthetic.screen.settle();
         const frame = present(
             container.querySelector("[data-slot=scenario]"),
@@ -87,7 +87,7 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
         );
         if (frame.childElementCount === 0 && frame.textContent.trim() === "") {
             throw new TypeError(
-                `scenario '${scenario.name}' is invalid: it renders nothing once idle, as a read waits without a loading boundary`,
+                `scenario '${scenario.name}' is invalid: it renders nothing once idle`,
             );
         }
 
