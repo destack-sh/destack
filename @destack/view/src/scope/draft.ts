@@ -1,7 +1,7 @@
 import { draft } from "@destack/object";
 import { schema } from "@destack/schema";
 import { useEnvironment, useView } from "../page/context.ts";
-import { type Accessor, createSignal, onCleanup } from "../solid/reactive.ts";
+import { type Accessor, createSignal, onCleanup, untrack } from "../solid/reactive.ts";
 import { makePageLeave } from "../location/leave.ts";
 import { useClient, useQuery } from "./query.ts";
 
@@ -42,11 +42,11 @@ export function useDraft(key: Accessor<string>): DraftState {
         clock.clearTimeout(handle);
         release?.();
         release = undefined;
-        const next = pending();
-        setPending(undefined);
+        const next = untrack(pending);
         if (next === undefined) {
             return;
         }
+        setPending(undefined);
 
         // keep edits under the key, or drop the draft without any
         const row = next.edits === undefined ? found()[0] : undefined;
