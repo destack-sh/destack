@@ -2529,7 +2529,7 @@ test("serve development scenario pages", async () => {
         ],
         loaded: [
             "data:,",
-            "/.destack/chunk/asset/d1cc8b8eb013262673fbaa02c71e2e6c9d7ddf9749e322599084331dbe3321bd/browser/scenario.css",
+            "/.destack/chunk/asset/7e84cf61bb764a6c17d00842bc2908117de865d7fdac707334b190e934a47ae9/browser/scenario.css",
             "/.destack/chunk/9452eb1c6d4e44aa2cc11d8c52b79c3311b4096897e2c20319404fd647e9daab.js",
         ],
         refused: answered(
