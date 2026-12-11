@@ -36,7 +36,7 @@ export default function Document(properties: ParentProps) {
                 <meta charset="utf-8" />
                 <Viewport colorScheme="light dark" />
                 <script innerHTML={LOOK_SCRIPT} />
-                <script innerHTML={Sky.zurich.script()} />
+                <script innerHTML={Sky.script()} />
                 {destackFonts.map((font) => (
                     <Font font={font} />
                 ))}

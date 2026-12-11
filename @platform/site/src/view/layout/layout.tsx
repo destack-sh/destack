@@ -1,6 +1,6 @@
 import { color, font } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
-import { type JSX, Loading, useLocation } from "@destack/view";
+import { createMemo, type JSX, Loading, useLocale, useLocation } from "@destack/view";
 import { defineMetadata, Metadata } from "@destack/view/document";
 
 import { brand } from "../brand";
@@ -34,14 +34,16 @@ const metadata = defineMetadata({
 
 /** Lay out every page in the site frame over the sky as it stands now, which fills the screen. */
 export function Layout(properties: { readonly children: JSX.Element }) {
-    // follow the path the page renders at
+    // follow the path the page renders at, and the sky over the viewer's time zone
     const [location] = useLocation(site);
+    const locale = useLocale();
+    const sky = createMemo(() => Sky.of(locale.timeZone));
 
     return (
         <Metadata {...metadata}>
             <div {...style.attrs(styles.root)}>
                 {/* paint the sky behind the whole page, the same sky the visitor's clock shows */}
-                <Canvas painter={Sky.zurich.plate} xstyle={[Sky.ground, styles.sky]} />
+                <Canvas painter={sky().plate} xstyle={[Sky.ground, styles.sky]} />
                 <Actions />
                 <TopBarIsland path={location().path} />
                 {/* lay the page's sections on the sky, then the footer's */}
