@@ -122,23 +122,25 @@ export class Project {
 
     /** Check formatting, types, the README and lints, then run the package's own check. */
     async check(options: { readonly since?: string } = {}): Promise<CheckResult> {
-        // check formatting, types and the README
+        // list changed modules when incremental, then run the independent read-only checks in parallel
         const started = this.environment.clock.now();
-        const formatted = Project.#formatDiagnostics(await formatPackage(this.#options(), false));
-        const typed = Project.#typescriptDiagnostics(await this.#typecheck(), this.directory);
-        const listed = Project.#typescriptDiagnostics(
-            await Readme.check(this.directory, this.toolchain, this.environment),
-            this.directory,
-        );
-        const named = await Readme.resolve(this.directory, this.environment);
-
-        // lint every module or the changed ones
         const files =
             options.since === undefined
                 ? undefined
                 : await listChangedModules(this.directory, options.since, this.environment);
-        const linted =
-            files?.length === 0 ? [] : (await checkPackage(this.#options(files))).diagnostics;
+        const [formatResult, typeResult, readmeResult, named, lintResult] = await Promise.all([
+            formatPackage(this.#options(), false),
+            this.#typecheck(),
+            Readme.check(this.directory, this.toolchain, this.environment),
+            Readme.resolve(this.directory, this.environment),
+            files?.length === 0
+                ? Promise.resolve({ diagnostics: [] })
+                : checkPackage(this.#options(files)),
+        ]);
+        const formatted = Project.#formatDiagnostics(formatResult);
+        const typed = Project.#typescriptDiagnostics(typeResult, this.directory);
+        const listed = Project.#typescriptDiagnostics(readmeResult, this.directory);
+        const linted = lintResult.diagnostics;
 
         // run the package's own check last
         const own = await this.#script("check");
