@@ -24,7 +24,7 @@ import type { BuildStore } from "../store/store.ts";
 /** The file name of a chunk or its source map. */
 const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js(?<map>\.map)?$/u;
 
-/** The format of a bundle, raised when linking or Rolldown changes. */
+/** The format of a bundle's stored form, raised when its shape changes. */
 export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", {
     current: 12,
     oldest: 11,
@@ -34,6 +34,9 @@ export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", {
         11: (value) => value,
     },
 });
+
+/** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
+export const LINK_CACHE_KEY = 12;
 
 /** The runtimes whose code links into bundles. */
 export const BUNDLE_RUNTIMES = ["browser", "workerd"] as const;
@@ -47,8 +50,8 @@ export const WHOLE_MODULE = "*";
 /** The directory of attached bundles. */
 const BUNDLES_DIRECTORY = "bundle/";
 
-/** The directory of this format's attached bundles. */
-const BUNDLE_DIRECTORY = `${BUNDLES_DIRECTORY}${String(BUNDLE_FORMAT.current)}/`;
+/** The directory of the bundles this code links. */
+const BUNDLE_DIRECTORY = `${BUNDLES_DIRECTORY}${String(LINK_CACHE_KEY)}/`;
 
 /** The form's file name in a bundle directory. */
 const FORM_FILE = "bundle.json";
@@ -299,7 +302,7 @@ export class BuildBundle {
         const { runtime, images } = fields;
         const below = fields.below.map((each) => each.digest);
         const digest = await Digest.json(
-            { format: BUNDLE_FORMAT.tag, runtime, images, below },
+            { cacheKey: LINK_CACHE_KEY, runtime, images, below },
             crypto,
         );
 

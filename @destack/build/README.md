@@ -130,13 +130,13 @@ export async function packagesOf(store: BuildStore, digest: Digest) {
 
 #### Formats
 
-A store keeps each bundle in the [format](../schema#format) of bundles, in a directory named after its number.
+A store keeps each bundle in the [format](../schema#format) of bundles, and reads the forms the release before wrote.
 
 | Format                 | Declared as     | What it covers              | What another number does               |
 | ---------------------- | --------------- | --------------------------- | -------------------------------------- |
-| `destack.build.bundle` | `BUNDLE_FORMAT` | the stored form of a bundle | the store finds no bundle of the image |
+| `destack.build.bundle` | `BUNDLE_FORMAT` | the stored form of a bundle | upgrades in the range, else is refused |
 
-Four cache keys mark the work a store derives, so raising one makes that work stale.
+Five cache keys mark the work a store derives, so raising one makes that work stale.
 
 | Cache key of       | What a raise does                                          |
 | ------------------ | ---------------------------------------------------------- |
@@ -144,6 +144,7 @@ Four cache keys mark the work a store derives, so raising one makes that work st
 | the npm conversion | converts every npm release again                           |
 | the realized trees | realizes every tree on disk again                          |
 | the layers         | writes every layer again                                   |
+| the links          | links every bundle again, in a directory named after it    |
 
 ### Remotes
 

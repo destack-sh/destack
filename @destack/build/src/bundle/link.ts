@@ -18,7 +18,7 @@ import { children } from "@destack/package/vite";
 import { canonicalize, Digest, found, nth, Ordinal, present } from "@destack/schema";
 import { BuildError } from "../error/index.ts";
 import type { BuildStore } from "../store/store.ts";
-import { BuildBundle, BUNDLE_FORMAT, type BuildBundleRuntime, WHOLE_MODULE } from "./bundle.ts";
+import { BuildBundle, type BuildBundleRuntime, LINK_CACHE_KEY, WHOLE_MODULE } from "./bundle.ts";
 
 /** The URL prefixes of builds and modules. */
 const PREFIXES = { builds: `${OriginPath.build}/`, modules: `${OriginPath.module}/` };
@@ -371,7 +371,7 @@ class Link {
         };
 
         return await Digest.json(
-            { format: BUNDLE_FORMAT.tag, runtime: this.runtime, below, read },
+            { cacheKey: LINK_CACHE_KEY, runtime: this.runtime, below, read },
             this.store.environment.crypto,
         );
     }
