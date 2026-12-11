@@ -119,7 +119,7 @@ export class DatabaseDriver {
         return opened === undefined || SpanPath.isWithin(active, opened) ? active : opened;
     }
 
-    /** Run a statement measured on its owner's span, a transaction outside any on its own. */
+    /** Run a statement measured on its owner's span, one outside any span on its own. */
     #measure<Value>(statement: DriverStatement, run: () => Promise<Value>): Promise<Value> {
         // name the operation and its first table
         const { state } = this;
@@ -226,15 +226,20 @@ export class DatabaseDriver {
             );
         };
 
-        // run a transaction outside any span in a client span of its own, and a statement on its span's totals
+        // run a transaction or a statement outside any span in a client span of its own, else on its span's totals
         const isRunning = SpanPath.of(context.active()) !== undefined;
 
-        return isTransaction && !isRunning
-            ? state.scope.span(operation ?? "QUERY", attributes, measured, {
-                  kind: "client",
-                  duration: false,
-              })
-            : measured();
+        return isRunning
+            ? measured()
+            : state.scope.span(
+                  operation ?? "QUERY",
+                  isTransaction ? attributes : spanned,
+                  measured,
+                  {
+                      kind: "client",
+                      duration: false,
+                  },
+              );
     }
 
     /** Submit a statement writing its tables. */
