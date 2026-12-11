@@ -130,7 +130,8 @@ export const price = defineObject(
         ],
     },
     (method) => ({
-        create: method.create("sell", {
+        create: method.create({
+            permission: "sell",
             fields: [
                 "currency",
                 "unitAmount",
@@ -142,7 +143,11 @@ export const price = defineObject(
             ],
         }),
         /** Record the provider's identifier of the price. */
-        record: method.update("provide", { visibility: "package", fields: ["providerId"] }),
+        record: method.update({
+            permission: "provide",
+            visibility: "package",
+            fields: ["providerId"],
+        }),
     }),
 );
 /** The provider's identifiers of the product and prices a sale mirrored first, by finance's own. */

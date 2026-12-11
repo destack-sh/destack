@@ -44,9 +44,9 @@ export const productFeature = defineObject(
         traits: [nested({ in: product, delete: "cascade", add: "sell" })],
     },
     (method) => ({
-        create: method.create("sell", { fields: ["packageId", "feature", "value"] }),
-        update: method.update("sell", { fields: ["value"] }),
-        delete: method.delete("sell"),
+        create: method.create({ permission: "sell", fields: ["packageId", "feature", "value"] }),
+        update: method.update({ permission: "sell", fields: ["value"] }),
+        delete: method.delete({ permission: "sell" }),
     }),
 );
 /** A persisted product feature. */

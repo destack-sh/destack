@@ -125,7 +125,8 @@ export const customer = defineObject(
         },
     },
     (method) => ({
-        create: method.create("bill", {
+        create: method.create({
+            permission: "bill",
             fields: ["account", "email", "name", "address", "taxIds"],
         }),
         /** Announce an account's usage alerts to its readers of billing, each once per period. */
@@ -143,10 +144,21 @@ export const customer = defineObject(
             output: schema.object({}),
         }),
         /** Open the customer of an entitled account under the account's name. */
-        open: method.create("provide", { visibility: "package", fields: ["account", "name"] }),
+        open: method.create({
+            permission: "provide",
+            visibility: "package",
+            fields: ["account", "name"],
+        }),
         /** Record the provider's identifier of the customer. */
-        record: method.update("provide", { visibility: "package", fields: ["providerId"] }),
-        update: method.update("bill", { fields: ["email", "name", "address", "taxIds"] }),
+        record: method.update({
+            permission: "provide",
+            visibility: "package",
+            fields: ["providerId"],
+        }),
+        update: method.update({
+            permission: "bill",
+            fields: ["email", "name", "address", "taxIds"],
+        }),
     }),
 );
 /** A persisted customer. */

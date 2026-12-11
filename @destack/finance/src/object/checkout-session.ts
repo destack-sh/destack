@@ -63,7 +63,8 @@ export const checkoutSession = defineObject(
         },
     },
     (method) => ({
-        create: method.create("bill", {
+        create: method.create({
+            permission: "bill",
             fields: ["account", "product", "currency"],
             input: schema.object({
                 /** The page Checkout returns the buyer to once they paid. */

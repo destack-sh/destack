@@ -78,7 +78,8 @@ export const seller = defineObject(
         },
     },
     (method) => ({
-        create: method.create("sell", {
+        create: method.create({
+            permission: "sell",
             fields: ["account", "provider", "creditPrices"],
         }),
         /** Open the provider's onboarding page for the seller's connected account. */
@@ -107,12 +108,13 @@ export const seller = defineObject(
             }),
         }),
         /** Record the connected account's identifier, country and capabilities. */
-        record: method.update("provide", {
+        record: method.update({
+            permission: "provide",
             visibility: "package",
             fields: ["providerId", "country", "chargesEnabled", "payoutsEnabled"],
         }),
         /** Replace the seller's price book: the price of a credit in each currency it bills. */
-        update: method.update("sell", { fields: ["creditPrices"] }),
+        update: method.update({ permission: "sell", fields: ["creditPrices"] }),
     }),
 );
 /** A persisted seller. */

@@ -122,7 +122,7 @@ export const charge = defineObject(
         },
     },
     (method) => ({
-        create: method.create("provide", { visibility: "package" }),
+        create: method.create({ permission: "provide", visibility: "package" }),
         rate: method.mutation({
             title: t.context("action")`Rate`,
             permission: "provide",
@@ -138,7 +138,8 @@ export const charge = defineObject(
             }),
             output: schema.object({}),
         }),
-        update: method.update("provide", {
+        update: method.update({
+            permission: "provide",
             visibility: "package",
             fields: [
                 "skuPriceId",

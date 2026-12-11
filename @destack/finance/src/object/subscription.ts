@@ -238,7 +238,7 @@ export const subscription = defineObject(
         },
     },
     (method) => ({
-        create: method.create("provide", { visibility: "package" }),
+        create: method.create({ permission: "provide", visibility: "package" }),
         /** Follow the subscription as the provider bills it: its period, state and items. */
         sync: method.mutation({
             title: t.context("action")`Sync`,
@@ -273,7 +273,10 @@ export const subscription = defineObject(
             }),
             prepared: PeriodClose,
         }),
-        update: method.update("bill", { fields: ["cancelAtPeriodEnd", "spendingLimit"] }),
+        update: method.update({
+            permission: "bill",
+            fields: ["cancelAtPeriodEnd", "spendingLimit"],
+        }),
     }),
 );
 /** A persisted subscription. */
@@ -310,12 +313,13 @@ export const subscriptionItem = defineObject(
         traits: [nested({ in: subscription, delete: "cascade", add: "provide" })],
     },
     (method) => ({
-        create: method.create("provide", { visibility: "package" }),
-        update: method.update("provide", {
+        create: method.create({ permission: "provide", visibility: "package" }),
+        update: method.update({
+            permission: "provide",
             visibility: "package",
             fields: ["quantity", "providerId"],
         }),
-        delete: method.delete("provide", { visibility: "package" }),
+        delete: method.delete({ permission: "provide", visibility: "package" }),
     }),
 );
 /** A persisted subscription item. */

@@ -49,7 +49,8 @@ export const quota = defineObject(
         },
     },
     (method) => ({
-        create: method.create("provide", {
+        create: method.create({
+            permission: "provide",
             visibility: "package",
             fields: [
                 "account",
@@ -62,11 +63,12 @@ export const quota = defineObject(
                 "periodStart",
             ],
         }),
-        update: method.update("provide", {
+        update: method.update({
+            permission: "provide",
             visibility: "package",
             fields: ["limit", "usage", "resetAt", "state", "periodStart"],
         }),
-        delete: method.delete("provide", { visibility: "package" }),
+        delete: method.delete({ permission: "provide", visibility: "package" }),
     }),
 );
 /** An account's usage of a metered feature against its limit. */

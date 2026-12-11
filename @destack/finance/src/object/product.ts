@@ -45,12 +45,18 @@ export const product = defineObject(
         traits: [archivable({ by: "sell" })],
     },
     (method) => ({
-        create: method.create("sell", {
+        create: method.create({
+            permission: "sell",
             fields: ["account", "name", "description", "isDefault", "includedUsage", "overage"],
         }),
         /** Record the provider's identifier of the product. */
-        record: method.update("provide", { visibility: "package", fields: ["providerId"] }),
-        update: method.update("sell", {
+        record: method.update({
+            permission: "provide",
+            visibility: "package",
+            fields: ["providerId"],
+        }),
+        update: method.update({
+            permission: "sell",
             fields: ["name", "description", "isDefault", "includedUsage", "overage"],
         }),
     }),

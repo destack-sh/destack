@@ -70,11 +70,16 @@ export const invoice = defineObject(
         },
     },
     (method) => ({
-        create: method.create("provide", {
+        create: method.create({
+            permission: "provide",
             visibility: "package",
             fields: ["account", ...INVOICE_FIELDS],
         }),
-        update: method.update("provide", { visibility: "package", fields: INVOICE_FIELDS }),
+        update: method.update({
+            permission: "provide",
+            visibility: "package",
+            fields: INVOICE_FIELDS,
+        }),
     }),
 );
 /** A persisted invoice. */
