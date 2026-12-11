@@ -13,7 +13,7 @@ const OPEN = String.fromCodePoint(0x2068);
 const CLOSE = String.fromCodePoint(0x2069);
 
 /** The language problems are written in. */
-const ENGLISH = Localization.of(Locale.parse("en"), []);
+const ENGLISH = Localization.of(Locale.parse("en"), [], { timeZone: "UTC" });
 
 /** A shopping list. */
 const Shopping = schema.object({

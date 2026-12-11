@@ -92,7 +92,7 @@ test("keep a draft after a pause", async () => {
                 signal: new AbortController().signal,
                 open: refuse,
             }),
-            localization: Localization.of(SOURCE_LOCALE, []),
+            localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
             environment: tab,
         }),
     );

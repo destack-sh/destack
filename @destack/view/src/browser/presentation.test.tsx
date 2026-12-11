@@ -3,7 +3,7 @@ import { testSimulation } from "@destack/test/world";
 import { TestDatabase } from "@destack/db/test";
 import { PackageVersion } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { Digest, type JsonValue, schema } from "@destack/schema";
+import { type JsonValue, schema } from "@destack/schema";
 import type { Setting } from "@destack/setting";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { DEFAULT_DISPLAY, Theme, TOKENS } from "@destack/theme";
@@ -44,16 +44,7 @@ const page: Page = {
             .identifier("installation")
             .parse("installation-01996ab0-0000-7000-8000-0000000000e3"),
         space: schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000e4"),
-        account: schema.identifier("account").parse("account-01996ab0-0000-7000-8000-0000000000e5"),
-        address: "@example",
-        view: "home",
-        objects: {},
-        build: Digest.parse("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
-        base: "",
-        universe: "https://destack.app",
-        catalogs: [],
         user: principal.user.reference("universe", PERSON),
-        home: schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000e6"),
     },
     packageId: notes.id,
     theme: destackTheme,
@@ -104,7 +95,7 @@ test("present in the person's settings", async () => {
     await place(keybindings, { [archive]: "mod+a" });
 
     // present the page, then again once the person turns off the notes package's commands
-    const person = { locale: "de-AT", chain: [PERSON] };
+    const person = { locale: "de-AT", timeZone: "UTC", chain: [PERSON] };
     const values = () => storage.database.snapshot().read(setting.table).findMany();
     const presented = Presentation.resolve(page, person, await values(), []);
     await place(sources, { [notes.id]: false });
@@ -140,6 +131,7 @@ test("present in the person's settings", async () => {
     }).toEqual({
         presented: {
             locale: "de-AT",
+            timeZone: "UTC",
             style: destackTheme.variables({ ...DEFAULT_DISPLAY, appearance: "dark" }),
             keybindings: { [archive]: "mod+a" },
             isOffered: true,
@@ -152,11 +144,13 @@ test("present in the person's settings", async () => {
 
 test("present to an anonymous visitor", () => {
     // present the notes page to a visitor, who keeps no settings anywhere
-    const { home: _home, ...context } = page.context;
-    const visited: Page = { ...page, context: { ...context, user: ANONYMOUS } };
+    const visited: Page = { ...page, context: { ...page.context, user: ANONYMOUS } };
 
-    expect(Presentation.resolve(visited, { locale: "fr-FR", chain: [] }, [], [])).toEqual({
+    expect(
+        Presentation.resolve(visited, { locale: "fr-FR", timeZone: "UTC", chain: [] }, [], []),
+    ).toEqual({
         locale: "fr-FR",
+        timeZone: "UTC",
         style: destackTheme.variables(DEFAULT_DISPLAY),
         keybindings: {},
         isOffered: true,
@@ -175,7 +169,7 @@ test("show the chosen theme", async () => {
     const values = await storage.database.snapshot().read(setting.table).findMany();
 
     // read the page's background for its person before and after they choose, and for a visitor
-    const person = { locale: "en", chain: [PERSON] } as const;
+    const person = { locale: "en", timeZone: "UTC", chain: [PERSON] } as const;
     const shown = { ...page, theme: own };
     const visiting = { ...shown, context: { ...page.context, user: ANONYMOUS } };
     const background = TOKENS.entry(["color", "background"]).variable;
@@ -195,7 +189,12 @@ test("show the chosen theme", async () => {
 test("remember the last presentation", () => {
     // keep a presentation for the person, then read it back, for another person and from an older shape
     const storage = new SimulatedStorage();
-    const presented = Presentation.resolve(page, { locale: "de-AT", chain: [] }, [], []);
+    const presented = Presentation.resolve(
+        page,
+        { locale: "de-AT", timeZone: "UTC", chain: [] },
+        [],
+        [],
+    );
     const missed = Presentation.cached(page, storage);
     Presentation.cache(page, presented, storage);
     const other = {

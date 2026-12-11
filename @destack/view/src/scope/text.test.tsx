@@ -168,7 +168,7 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
                 signal: new AbortController().signal,
                 open: refuse,
             }),
-            localization: Localization.of(SOURCE_LOCALE, []),
+            localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
             environment: tab,
         }),
     );

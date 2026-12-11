@@ -7,18 +7,13 @@ import type { Environment } from "@destack/environment";
 import type { BrowserCapability, BrowserEnvironment } from "@destack/environment/browser";
 import "../styles/styles.ts";
 import { Catalog, Locale, type LocaleTag, Localization, SOURCE_LOCALE } from "@destack/locale";
-import { type JsonObject, present, schema, Version } from "@destack/schema";
+import { type JsonObject, present, schema, type TimeZone, Version } from "@destack/schema";
 import { OriginPath, PackageId } from "@destack/package";
 import { ChannelReplica, DeviceElection } from "@destack/object/client/browser";
 import { BrowserClient } from "@destack/account/browser";
 import type { Subject } from "@destack/sync";
 import { principal } from "@destack/access";
-import {
-    type Endpoint,
-    ObjectConnection,
-    type ObjectReplica,
-    Subscription,
-} from "@destack/object/client";
+import { type Endpoint, ObjectConnection, type ObjectReplica } from "@destack/object/client";
 import { reportToDevtools, startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter, type OtlpSend } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
@@ -30,9 +25,9 @@ import {
     ViewContext,
 } from "../declare/context.ts";
 import { account, space, user } from "@destack/account/object";
-import { setting, SettingValue } from "@destack/setting/object";
+import { setting } from "@destack/setting/object";
 import { themeOf } from "@destack/theme/declare";
-import { Presentation, type Page, PRESENTED_SETTINGS } from "./presentation.ts";
+import { Presentation, type Page } from "./presentation.ts";
 import type { View } from "../declare/view.ts";
 import {
     CONSENT_EVENT,
@@ -255,9 +250,8 @@ async function attach(
 
     // render the view
     const loaded = await ViewPage.open(view, declared);
-    const [localization, setLocalization] = createSignal(Localization.of(SOURCE_LOCALE, []), {
-        ownedWrite: true,
-    });
+    const first = Localization.of(SOURCE_LOCALE, [], { timeZone: environment.timeZone });
+    const [localization, setLocalization] = createSignal(first, { ownedWrite: true });
     const dispose = render(
         () =>
             loaded.content(opened.mount, {
@@ -278,13 +272,17 @@ async function attach(
     const localizing = await PageLocalization.open(setLocalization, {
         owner: view.package.id,
         locale: untrack(page.locale),
+        timeZone: untrack(page.timeZone),
         signal,
         environment,
         origin: root,
         catalogs: new Set(context.catalogs),
     });
     const stop = createRoot((release) => {
-        createEffect(page.locale, (locale) => localizing.switch(locale));
+        createEffect(
+            () => [page.locale(), page.timeZone()] as const,
+            ([locale, timeZone]) => localizing.switch(locale, timeZone),
+        );
 
         return release;
     });
@@ -387,8 +385,7 @@ export async function mount(
             // present the page as this browser last showed it, else its defaults, under the package's theme
             const theme = themeOf(declared.theme);
             const presented = { context, packageId: view.package.id, theme };
-            const visiting =
-                device === undefined ? visitor(presented, environment.locale) : undefined;
+            const visiting = device === undefined ? visitor(presented, environment) : undefined;
             const first = await instruments.span("destack.page.presentation", {}, () =>
                 firstPresentation(presented, visiting, environment),
             );
@@ -445,6 +442,7 @@ export async function mount(
             const localizing = await PageLocalization.open(setLocalization, {
                 owner: view.package.id,
                 locale: first.locale,
+                timeZone: first.timeZone,
                 signal: stopping.signal,
                 environment,
                 origin: root,
@@ -483,10 +481,10 @@ export async function mount(
             const { tabs, ready } = await opened.follow(actions, stopping.signal);
             const following =
                 visiting ??
-                follow(
-                    present(tabs.get(context.user.id), "the person's own scope"),
+                Presentation.follow(
                     presented,
-                    present(device, "the person's device"),
+                    present(tabs.get(context.user.id), "the person's own scope"),
+                    present(device, "the person's device").id,
                     stopping.signal,
                 );
 
@@ -494,7 +492,7 @@ export async function mount(
             void (async () => {
                 for await (const next of following) {
                     restyle(next);
-                    localizing.switch(next.locale);
+                    localizing.switch(next.locale, next.timeZone);
                     shown = next;
                     setKeybindings(next.keybindings);
                     setComponents(next.components);
@@ -520,6 +518,8 @@ interface RenderingOptions {
     readonly owner: PackageId;
     /** The language it starts in. */
     readonly locale: LocaleTag;
+    /** The starting time zone. */
+    readonly timeZone: TimeZone;
     /** Abort its loads once the page goes. */
     readonly signal: AbortSignal;
     /** The page's network its catalogs load through. */
@@ -546,6 +546,8 @@ class PageLocalization {
     readonly #catalogs: Map<LocaleTag, Map<PackageId, Catalog[]>>;
     /** The language rendered. */
     #locale: LocaleTag;
+    /** The time zone instants are written in. */
+    #timeZone: TimeZone;
     /** The localization published, which the page's own overlays render their messages in. */
     #localization: Localization;
 
@@ -563,6 +565,7 @@ class PageLocalization {
         this.#packages = new Set([options.owner]);
         this.#catalogs = new Map([[options.locale, new Map([[options.owner, own]])]]);
         this.#locale = options.locale;
+        this.#timeZone = options.timeZone;
         this.#localization = this.#localize();
         publish(this.#localization);
     }
@@ -582,16 +585,24 @@ class PageLocalization {
         return this.#localization;
     }
 
-    /** Localize in a language once the catalogs of every package the page renders arrive. */
-    switch(locale: LocaleTag): void {
-        // keep the language when it stays
-        if (locale === this.#locale) {
+    /** Localize in a language and time zone. */
+    switch(locale: LocaleTag, timeZone: TimeZone): void {
+        // skip an unchanged language and time zone
+        if (locale === this.#locale && timeZone === this.#timeZone) {
             return;
         }
-
-        // draw the latest language once its catalogs arrive
-        this.#locale = locale;
-        this.#refresh(locale, [...this.#packages]);
+        // write instants in the new time zone
+        else if (locale === this.#locale) {
+            this.#timeZone = timeZone;
+            this.#localization = this.#localize();
+            this.#publish(this.#localization);
+        }
+        // draw in the latest language and time zone
+        else {
+            this.#locale = locale;
+            this.#timeZone = timeZone;
+            this.#refresh(locale, [...this.#packages]);
+        }
     }
 
     /** Load a package's catalogs once its first message renders, publishing again with them. */
@@ -639,55 +650,8 @@ class PageLocalization {
 
         return Localization.of(this.#locale, catalogs, {
             request: (packageId) => this.#request(packageId),
+            timeZone: this.#timeZone,
         });
-    }
-}
-
-/** Follow the person's own scope at the device, presenting the page again after each change. */
-async function* follow(
-    tab: ChannelReplica,
-    page: Page,
-    device: Subject,
-    signal: AbortSignal,
-): AsyncGenerator<Presentation, void> {
-    // follow the person's presented settings along their chain and on this device, and their profile's language
-    const person = schema.identifier("user").parse(page.context.user.id);
-    const at = { scope: person, device: schema.identifier("device").parse(device.id) };
-    const watched = SettingValue.values(tab, PRESENTED_SETTINGS, at).watch(signal);
-    const settings = watched[Symbol.asyncIterator]();
-    const profile = tab
-        .$collection(user)
-        .findFirst({ scopes: "every", where: { id: person } })
-        .subscribe();
-    const locales = Subscription.values(profile, signal)[Symbol.asyncIterator]();
-
-    // present the page from the latest of each, again after either changes
-    try {
-        let placed = await settings.next();
-        let read = await locales.next();
-        let nextPlaced = settings.next();
-        let nextRead = locales.next();
-        while (placed.done !== true && read.done !== true) {
-            // present the latest settings in the person's language
-            const { chain, values, device: own } = placed.value;
-            const row = present(read.value, "the person's profile");
-            yield Presentation.resolve(page, { locale: row.locale, chain }, values, own);
-
-            // take whichever changes next, asking that one for its following change
-            const settled = await Promise.race([
-                nextPlaced.then((step) => ({ kind: "settings" as const, step })),
-                nextRead.then((step) => ({ kind: "locale" as const, step })),
-            ]);
-            if (settled.kind === "settings") {
-                placed = settled.step;
-                nextPlaced = settings.next();
-            } else {
-                read = settled.step;
-                nextRead = locales.next();
-            }
-        }
-    } finally {
-        await profile.close();
     }
 }
 
@@ -724,8 +688,12 @@ async function reloadOnChange(
 }
 
 /** Present a page to an anonymous visitor once, in the browser's language and the defaults. */
-async function* visitor(page: Page, locale: LocaleTag): AsyncGenerator<Presentation, void> {
-    yield Presentation.resolve(page, { locale, chain: [] }, [], []);
+async function* visitor(
+    page: Page,
+    environment: Pick<BrowserEnvironment, "locale" | "timeZone">,
+): AsyncGenerator<Presentation, void> {
+    const { locale, timeZone } = environment;
+    yield Presentation.resolve(page, { locale, timeZone, chain: [] }, [], []);
 }
 
 /** Apply the theme's style and the language the page shows. */
@@ -931,7 +899,7 @@ async function syncOwn(tab: ChannelReplica, scope: string): Promise<void> {
 async function firstPresentation(
     page: Page,
     visiting: AsyncGenerator<Presentation, void> | undefined,
-    environment: Pick<BrowserEnvironment, "storage" | "locale">,
+    environment: Pick<BrowserEnvironment, "storage" | "locale" | "timeZone">,
 ): Promise<Presentation> {
     // show a person their last presentation in this browser, else the defaults until their device answers
     const remembered =
@@ -941,7 +909,9 @@ async function firstPresentation(
     }
     // show a person this browser has not shown the page the defaults
     else if (visiting === undefined) {
-        return Presentation.resolve(page, { locale: environment.locale, chain: [] }, [], []);
+        const { locale, timeZone } = environment;
+
+        return Presentation.resolve(page, { locale, timeZone, chain: [] }, [], []);
     }
 
     // show a visitor the page's own presentation

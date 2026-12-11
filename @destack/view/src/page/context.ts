@@ -10,6 +10,7 @@ import type {
     ObjectStoreDescription,
 } from "@destack/object/client";
 import type { LocaleTag } from "@destack/locale";
+import type { TimeZone } from "@destack/schema";
 import type { ComponentDefaults } from "@destack/theme";
 import { ViewCategory } from "@destack/package";
 import { CATEGORY_PARAMETER, HOST_PARAMETER, type ViewContext } from "../declare/context.ts";
@@ -152,6 +153,8 @@ export type ViewAttach = (
         readonly actions: ActionRegistry;
         /** The language the page shows. */
         readonly locale: Accessor<LocaleTag>;
+        /** The time zone the page writes instants in. */
+        readonly timeZone: Accessor<TimeZone>;
         /** The page's component defaults. */
         readonly components: Accessor<readonly ComponentDefaults[]>;
     },

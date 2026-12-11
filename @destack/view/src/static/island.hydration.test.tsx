@@ -47,7 +47,7 @@ test("hydrate an island alone", async () => {
             actions: new ActionRegistry(),
             components: () => [],
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            localization: Localization.of(SOURCE_LOCALE, []),
+            localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
         },
     );
     await wait(0);
@@ -101,7 +101,7 @@ test("hydrate around server children", async () => {
             actions: new ActionRegistry(),
             components: () => [],
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            localization: Localization.of(SOURCE_LOCALE, []),
+            localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
         },
     );
     await wait(0);

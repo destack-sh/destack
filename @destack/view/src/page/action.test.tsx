@@ -347,7 +347,7 @@ test("offer and find the choices and keys a handler accepts", async () => {
 
     // list the directions, then press both keys in the day
     const [input] = actions.asked(step, day);
-    const localization = Localization.of("en", []);
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
     const direction = present(input, "the direction");
     const listed = await actions.choices(step, direction, day, "", localization);
     const found = await actions.choices(step, direction, day, "do", localization);
@@ -413,7 +413,7 @@ test("read inputs from the handler", async () => {
         task,
     );
     const [input] = move.inputs;
-    const localization = Localization.of("en", []);
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
     const read = async (element: Element | null) =>
         input === undefined
             ? undefined
@@ -1034,7 +1034,13 @@ test("offer the next states", async () => {
         setter.inputs.find(({ name }) => name === "state"),
         "the state input",
     );
-    const listed = await actions.choices(setter, input, part, "", Localization.of("en", []));
+    const listed = await actions.choices(
+        setter,
+        input,
+        part,
+        "",
+        Localization.of("en", [], { timeZone: "UTC" }),
+    );
 
     // expect its own state and the one start enters, but not done, which no transition enters from it
     expect(listed.map(({ value }) => value)).toEqual(["todo", "started"]);
@@ -1222,7 +1228,7 @@ test("pick from search results", async () => {
         await first.card.create({ title: `Card ${String(index)}` }).predicted;
     }
     await first.card.create({ title: "Zebra crossing" }).predicted;
-    const localization = Localization.of("en", []);
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
     const input = present(
         follow.inputs.find(({ name }) => name === "after"),
         "the picked input",

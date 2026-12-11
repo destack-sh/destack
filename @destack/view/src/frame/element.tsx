@@ -207,6 +207,7 @@ export function MountElement(properties: {
                 },
                 actions,
                 locale: () => localization.tag,
+                timeZone: () => localization.timeZone,
                 components,
             },
             signal,

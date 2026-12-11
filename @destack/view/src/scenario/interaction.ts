@@ -7,9 +7,11 @@ import { Step } from "./step.ts";
 
 /** How a host shows UI scenarios: their theme, locale, direction, width and pointer. */
 const DisplayGlobals = schema.object({
-    /** The theme settings by name, such as `appearance: "dark"`. */
+    /**
+     * The theme settings by name, such as `appearance: "dark"`.
+     */
     theme: schema.record(schema.string().min(1), schema.json()).exactOptional(),
-    /** The language and region, such as `ar-EG`, the source language when absent. */
+    /** The language and region, such as `ar-EG`, over the person's own. */
     locale: schema.string().min(1).exactOptional(),
     /** The text direction, the locale's own when absent. */
     direction: schema.enum(["ltr", "rtl"]).exactOptional(),

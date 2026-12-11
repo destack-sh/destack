@@ -70,7 +70,7 @@ function palette(overrides: Readonly<Record<string, string | null>> = {}) {
                 state: null,
             },
         },
-        localization: () => Localization.of(SOURCE_LOCALE, []),
+        localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
         presentation: () => ({ keybindings: overrides, isOffered: true }),
     });
     const stopping = new AbortController();
@@ -260,7 +260,7 @@ test("route Edit menu undo", () => {
         navigation: {
             currentEntry: { url: "http://notes.localhost:7470/home", index: 0, state: null },
         },
-        localization: () => Localization.of(SOURCE_LOCALE, []),
+        localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
         presentation: () => ({ keybindings: {}, isOffered: true }),
     });
     const stopping = new AbortController();

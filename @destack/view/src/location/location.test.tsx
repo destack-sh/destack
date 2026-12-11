@@ -66,7 +66,7 @@ function shown(view: View, board: ReturnType<typeof defineScreen>, path: string)
                 signal: new AbortController().signal,
                 open: refuse,
             }),
-            localization: Localization.of(SOURCE_LOCALE, []),
+            localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
             environment: tab,
         }),
     );
