@@ -213,8 +213,11 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             // build the scenarios' images outside the tests' timeouts, except for an override's files
             const restored = (await TestRun.isOverride(project)) ? [] : scenarios;
             await TestDistribution.#phase("scenarios", async () => {
-                for (const each of restored) {
-                    await Driver.image(each, TestWorld);
+                // build the root scenario first so sibling scenarios restore from it in parallel
+                const [first, ...others] = restored;
+                if (first !== undefined) {
+                    await Driver.image(first, TestWorld);
+                    await Promise.all(others.map((each) => Driver.image(each, TestWorld)));
                 }
             });
 
@@ -727,11 +730,11 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             ),
         );
 
-        // pack each release's npm tarball
+        // pack each release's npm tarball in parallel
         await step("pack", async () => {
-            for (const image of releases) {
-                await NpmTarball.attach(store, image, store.environment);
-            }
+            await Promise.all(
+                releases.map((image) => NpmTarball.attach(store, image, store.environment)),
+            );
         });
 
         return await step("layer", () => store.cacheLayer(releases, bundles));
