@@ -347,17 +347,12 @@ export class SpaceTransfer {
     ): Promise<SpaceTransfer> {
         // move the tables the states have of their own, leaving the ones they only replicate
         const main = states ?? (await SpaceTransfer.main(space, placed.space))?.states ?? [];
-        const declared = main.map((state) => state.tables[space.database.dialect]);
         const moved = SpaceTransfer.owned(space.database, main);
-        const kept = new Set(DatabaseHandle.owned(declared).map((table) => table[TABLE].sqlName));
-        const replicated = DatabaseHandle.tables(declared)
-            .map((table) => table[TABLE].sqlName)
-            .filter((name) => !kept.has(name));
 
         return new SpaceTransfer({
             placement: placed,
             target,
-            space: await SpaceReplica.of(space.database, placed.space, moved, replicated),
+            space: await SpaceReplica.of(space.database, placed.space, moved),
         });
     }
 

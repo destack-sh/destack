@@ -1618,6 +1618,9 @@ export class Space {
         const start = this.#current();
         const store = await start.store.promise;
         const before = this.#runs?.start === start ? this.#serving() : undefined;
+
+        // wait for the store, as installations read settings along its chain
+        await store.ready(signal);
         const { scope } = this.machine;
         const { servers, isolates, serving } = await scope.span(
             "destack.space.serve.load",
@@ -2491,8 +2494,10 @@ export class Space {
             throw InstallationError.of("PLACEMENT_NOT_FOUND", `placement of '${space}' not found`);
         }
 
-        // add the account's chain from this space's records
-        const links = await Scope.chain(this.database.snapshot(), placement.scope);
+        // add the account's stored chain
+        // NOTE #Incomplete: skips a foreign account, as its container is unknown here
+        const chains = await Scope.chains(this.database.snapshot(), [placement.scope]);
+        const links = chains.get(placement.scope) ?? [];
         const inside = links.flatMap((link) =>
             link.object.id === Scope.universe.id ? [] : [{ ...link.object, relation: CONTAINED }],
         );

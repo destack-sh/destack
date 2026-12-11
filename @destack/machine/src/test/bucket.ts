@@ -232,7 +232,7 @@ export class TestBucket implements AsyncDisposable {
     member(): Authentication {
         return this.authenticate(principal.user.reference("universe", this.userId), [
             principal.user.reference("universe", this.userId),
-            { ...account.reference(this.userId, this.accountId), relation: "editor" },
+            { ...account.reference(Scope.universe.id, this.accountId), relation: "editor" },
         ]);
     }
 
@@ -466,6 +466,7 @@ export class TestBucket implements AsyncDisposable {
     async #provision(): Promise<void> {
         // record the space and its bucket
         const now = this.clock.now();
+        await this.#replicateAccount();
         await this.#record(this.spaceId, this.bucketId, "bucket-fixture", "home");
 
         // grant every bucket permission to the account's members through a role in the space
@@ -481,7 +482,7 @@ export class TestBucket implements AsyncDisposable {
                 }),
         );
         await this.bind({
-            ...account.reference(this.userId, this.accountId),
+            ...account.reference(Scope.universe.id, this.accountId),
             relation: "editor",
         });
         for (const name of Object.keys(bucket.policy.definition.permissions)) {
@@ -499,6 +500,26 @@ export class TestBucket implements AsyncDisposable {
         return { spaceId, id: bucketId };
     }
 
+    /** Record the account in the universe, as its replica from the universe does. */
+    async #replicateAccount(): Promise<void> {
+        await this.database.transaction(
+            async (transaction) =>
+                await transaction.insert(Scope.table).values({
+                    scope: this.accountId,
+                    parent: Scope.universe.id,
+                    partition: Scope.universe.id,
+                    packageId: account.policy.definition.packageId,
+                    type: account.name,
+                    ancestors: [Scope.universe.id],
+                }),
+        );
+    }
+
+    /** List the account's spaces' enclosing scopes, nearest first. */
+    #chain(): string[] {
+        return [this.accountId, Scope.universe.id];
+    }
+
     /** Receive a space at its home, as its placement does. */
     async #receive(spaceId: Identifier<"space">, now: number): Promise<void> {
         await this.database.commit(async (transaction) => {
@@ -508,7 +529,7 @@ export class TestBucket implements AsyncDisposable {
                 () => AccessContext.of(Caller.of(this.#store.principal), now),
                 this.environment,
             );
-            await authorization.receive(space.reference(this.accountId, spaceId), [this.accountId]);
+            await authorization.receive(space.reference(this.accountId, spaceId), this.#chain());
         });
     }
 
@@ -546,7 +567,7 @@ export class TestBucket implements AsyncDisposable {
                         partition: spaceId,
                         packageId: space.policy.definition.packageId,
                         type: space.name,
-                        ancestors: [this.accountId],
+                        ancestors: this.#chain(),
                     }),
             );
         }
