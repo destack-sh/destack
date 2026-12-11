@@ -16,7 +16,7 @@ import { BuildError } from "../error/index.ts";
 import {
     BuildReader,
     BuildImage,
-    ImportMap,
+    readModules,
     LOADED_RUNTIMES,
     MANIFEST_PATH,
     BuildManifest,
@@ -674,7 +674,7 @@ export class LocalBuildStore
             for (const runtime of runtimes.filter((each) => LOADED_RUNTIMES.has(each))) {
                 const map = await BuildImage.imports(image, runtime, LAYER_BASE, contents);
                 const root = await contents(image.root);
-                const modules = await ImportMap.modules(
+                const modules = await readModules(
                     map,
                     LAYER_BASE,
                     runtime,
