@@ -5,7 +5,7 @@ import type { ObjectType } from "@destack/object";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
-import { createComponent } from "solid-js";
+import { createComponent, createSignal } from "solid-js";
 import { type Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { ActionHost, ActionRegistry } from "../../page/action.ts";
 import { ViewRoot } from "../../page/mount.ts";
@@ -33,6 +33,7 @@ import { ViewError } from "../../error/error.ts";
 import type { PageDeclarations } from "../../page/view.ts";
 import { IconSpriteDocument } from "../../page/sprite.ts";
 import { IconLibrary, IconSprite } from "@destack/icon";
+import { Presentation } from "../../browser/presentation.ts";
 import { Reference } from "@destack/style";
 
 /** The paint of a point's frame, the theme's paint of a page's root in `theme.css`. */
@@ -113,6 +114,36 @@ export function frameStyle(globals: Globals, theme: Theme): Readonly<Record<stri
     return { ...theme.variables({ ...DEFAULT_DISPLAY, ...display }), ...FRAME_PAINT };
 }
 
+/** Read the style of a person's frame: theirs, the globals' appearance as the system's. */
+function presentedStyle(globals: Globals, presentation: Presentation): Record<string, string> {
+    // take the person's style under the frame's paint
+    const style: Record<string, string> = { ...presentation.style, ...FRAME_PAINT };
+
+    // follow the system's appearance the globals give, as a browser follows its system's
+    const { appearance } = GlobalsDisplay.parse(globals.theme ?? {});
+    if (appearance !== undefined && style["color-scheme"] === "light dark") {
+        style["color-scheme"] = appearance === "system" ? "light dark" : appearance;
+    }
+
+    return style;
+}
+
+/** Replace a frame's custom properties and color scheme with a style, keeping its layout. */
+function restyleFrame(container: HTMLElement, style: Readonly<Record<string, string>>): void {
+    // remove the custom properties the style drops
+    for (let index = container.style.length - 1; index >= 0; index--) {
+        const property = container.style.item(index);
+        if (property.startsWith("--") && !(property in style)) {
+            container.style.removeProperty(property);
+        }
+    }
+
+    // set each of the style's properties
+    for (const [property, value] of Object.entries(style)) {
+        container.style.setProperty(property, value);
+    }
+}
+
 /** Read the theme of a scenario's frame: the globals', else the package's, else Destack's. */
 export function frameTheme(globals: Globals, description: ThemeDescription | undefined): Theme {
     // take the moon theme the globals name, if any
@@ -133,7 +164,11 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
 
     // frame the declaration in the locale and the direction components read, styled with the theme's variables and the width
     const direction = given.direction === undefined ? {} : { direction: given.direction };
-    const localization = Localization.of(locale, frame.catalogs ?? [], direction);
+    const [localized, setLocalized] = createSignal(
+        Localization.of(locale, frame.catalogs ?? [], direction),
+        { ownedWrite: true },
+    );
+    const localization = Localization.follow(localized);
 
     // make the frame's element, styled in the locale, direction and theme
     const container = document.createElement("div");
@@ -144,6 +179,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     for (const [name, value] of Object.entries(frameStyle(given, theme))) {
         container.style.setProperty(name, value);
     }
+    const [components, setComponents] = createSignal(theme.components, { ownedWrite: true });
 
     // size the frame to the width given
     if (given.width !== undefined) {
@@ -199,7 +235,37 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     // take the memory space a view opens, for the steps that cut its link or call in it
     let memory: MemorySpace | undefined;
     const opened = (space: MemorySpace) => {
+        // keep the space
         memory = space;
+
+        // present the view as its person sees it, again as their settings and profile change
+        const page = {
+            context: {
+                user: space.person,
+                space: MemorySpace.space,
+                installation: MemorySpace.installation,
+            },
+            packageId: frame.scenario.package.id,
+            theme,
+        };
+        const own = present(space.clients.get(space.person.id), "the person's own scope");
+        const following = Presentation.follow(page, own, space.device.id, closing.signal);
+
+        // localize and restyle the frame with each presentation, the globals' language first
+        void (async () => {
+            for await (const next of following) {
+                const tag = given.locale === undefined ? next.locale : locale;
+                const options = { ...direction, timeZone: next.timeZone };
+                setLocalized(Localization.of(tag, frame.catalogs ?? [], options));
+                container.lang = tag;
+                restyleFrame(container, presentedStyle(given, next));
+                setComponents(next.components);
+            }
+        })().catch((error: unknown) => {
+            if (!closing.signal.aborted) {
+                globalThis.reportError(error);
+            }
+        });
     };
 
     // render the declaration under its package's root as every page does, removing the frame on unmount
@@ -210,7 +276,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
                 environment,
                 actions,
                 localization,
-                components: () => theme.components,
+                components,
                 sprite: new IconSprite(
                     new IconLibrary(frame.declared?.icons ?? []),
                     new IconSpriteDocument(document),

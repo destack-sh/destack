@@ -13,20 +13,15 @@ import { ChannelReplica, DeviceElection } from "@destack/object/client/browser";
 import { BrowserClient } from "@destack/account/browser";
 import type { Subject } from "@destack/sync";
 import { principal } from "@destack/access";
-import {
-    type Endpoint,
-    ObjectConnection,
-    type ObjectReplica,
-    Subscription,
-} from "@destack/object/client";
+import { type Endpoint, ObjectConnection, type ObjectReplica } from "@destack/object/client";
 import { reportToDevtools, startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter, type OtlpSend } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { CONTEXT_ELEMENT, CONTEXT_SCOPES, ScopePath, ViewContext } from "../declare/context.ts";
 import { account, space, user } from "@destack/account/object";
-import { setting, SettingValue } from "@destack/setting/object";
+import { setting } from "@destack/setting/object";
 import { themeOf } from "@destack/theme/declare";
-import { Presentation, type Page, PRESENTED_SETTINGS } from "./presentation.ts";
+import { Presentation, type Page } from "./presentation.ts";
 import type { View } from "../declare/view.ts";
 import {
     CONSENT_EVENT,
@@ -479,10 +474,10 @@ export async function mount(
             const { tabs, ready } = await opened.follow(actions, stopping.signal);
             const following =
                 visiting ??
-                follow(
-                    present(tabs.get(context.user.id), "the person's own scope"),
+                Presentation.follow(
                     presented,
-                    present(device, "the person's device"),
+                    present(tabs.get(context.user.id), "the person's own scope"),
+                    present(device, "the person's device").id,
                     stopping.signal,
                 );
 
@@ -650,55 +645,6 @@ class PageLocalization {
             request: (packageId) => this.#request(packageId),
             timeZone: this.#timeZone,
         });
-    }
-}
-
-/** Follow the person's own scope at the device, presenting the page again after each change. */
-async function* follow(
-    tab: ChannelReplica,
-    page: Page,
-    device: Subject,
-    signal: AbortSignal,
-): AsyncGenerator<Presentation, void> {
-    // follow the person's presented settings along their chain and on this device, and their profile's language
-    const person = schema.identifier("user").parse(page.context.user.id);
-    const at = { scope: person, device: schema.identifier("device").parse(device.id) };
-    const watched = SettingValue.values(tab, PRESENTED_SETTINGS, at).watch(signal);
-    const settings = watched[Symbol.asyncIterator]();
-    const profile = tab
-        .$collection(user)
-        .findFirst({ scopes: "every", where: { id: person } })
-        .subscribe();
-    const locales = Subscription.values(profile, signal)[Symbol.asyncIterator]();
-
-    // present the page from the latest of each, again after either changes
-    try {
-        let placed = await settings.next();
-        let read = await locales.next();
-        let nextPlaced = settings.next();
-        let nextRead = locales.next();
-        while (placed.done !== true && read.done !== true) {
-            // present the latest settings in the person's language
-            const { chain, values, device: own } = placed.value;
-            const row = present(read.value, "the person's profile");
-            const timeZone = present(row.timeZone, "the person's own time zone");
-            yield Presentation.resolve(page, { locale: row.locale, timeZone, chain }, values, own);
-
-            // take whichever changes next, asking that one for its following change
-            const settled = await Promise.race([
-                nextPlaced.then((step) => ({ kind: "settings" as const, step })),
-                nextRead.then((step) => ({ kind: "locale" as const, step })),
-            ]);
-            if (settled.kind === "settings") {
-                placed = settled.step;
-                nextPlaced = settings.next();
-            } else {
-                read = settled.step;
-                nextRead = locales.next();
-            }
-        }
-    } finally {
-        await profile.close();
     }
 }
 

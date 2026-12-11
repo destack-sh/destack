@@ -3,7 +3,7 @@ import { testSimulation } from "@destack/test/world";
 import { TestDatabase } from "@destack/db/test";
 import { PackageVersion } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { Digest, type JsonValue, schema } from "@destack/schema";
+import { type JsonValue, schema } from "@destack/schema";
 import type { Setting } from "@destack/setting";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { DEFAULT_DISPLAY, Theme, TOKENS } from "@destack/theme";
@@ -44,16 +44,7 @@ const page: Page = {
             .identifier("installation")
             .parse("installation-01996ab0-0000-7000-8000-0000000000e3"),
         space: schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000e4"),
-        account: schema.identifier("account").parse("account-01996ab0-0000-7000-8000-0000000000e5"),
-        address: "@example",
-        view: "home",
-        objects: {},
-        build: Digest.parse("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
-        base: "",
-        universe: "https://destack.app",
-        catalogs: [],
         user: principal.user.reference("universe", PERSON),
-        home: schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000e6"),
     },
     packageId: notes.id,
     theme: destackTheme,
@@ -155,8 +146,7 @@ test("present in the person's settings", async () => {
 
 test("present to an anonymous visitor", () => {
     // present the notes page to a visitor, who keeps no settings anywhere
-    const { home: _home, ...context } = page.context;
-    const visited: Page = { ...page, context: { ...context, user: ANONYMOUS } };
+    const visited: Page = { ...page, context: { ...page.context, user: ANONYMOUS } };
 
     expect(
         Presentation.resolve(visited, { locale: "fr-FR", timeZone: "UTC", chain: [] }, [], []),

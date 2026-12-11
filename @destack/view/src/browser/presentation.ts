@@ -2,8 +2,10 @@ import type { Storage } from "@destack/environment/browser";
 import { LocaleTag, Shortcut } from "@destack/locale";
 import type { PackageId } from "@destack/package";
 import { principal } from "@destack/access";
-import { schema, TimeZone } from "@destack/schema";
-import type { DeviceSettingValue, SettingValue } from "@destack/setting/object";
+import { present, schema, TimeZone } from "@destack/schema";
+import { type DeviceSettingValue, SettingValue } from "@destack/setting/object";
+import { type ObjectReplica, Subscription } from "@destack/object/client";
+import { user } from "@destack/account/object";
 import { ComponentDefaults, Theme } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
 import type { ViewContext } from "../declare/context.ts";
@@ -52,7 +54,7 @@ export const PRESENTED_SETTINGS = [...DISPLAY_SETTINGS, keybindings.reference, s
 /** A page as its person reads it: its context, package and theme. */
 export interface Page {
     /** Where and for whom the view runs. */
-    readonly context: ViewContext;
+    readonly context: Pick<ViewContext, "user" | "space" | "installation">;
     /** The package serving the view. */
     readonly packageId: PackageId;
     /** The theme the page shows visitors in. */
@@ -100,6 +102,56 @@ export const Presentation = {
             isOffered: offered[packageId] !== false,
             components: shown.components,
         };
+    },
+
+    /** Follow the person's own scope on their device, presenting the page after each change. */
+    async *follow(
+        page: Page,
+        replica: ObjectReplica,
+        device: string,
+        signal: AbortSignal,
+    ): AsyncGenerator<Presentation, void> {
+        // follow the person's presented settings along their chain and on this device, and their profile's language
+        const scope = schema.identifier("user").parse(page.context.user.id);
+        const at = { scope, device: schema.identifier("device").parse(device) };
+        const watched = SettingValue.values(replica, PRESENTED_SETTINGS, at).watch(signal);
+        const settings = watched[Symbol.asyncIterator]();
+        const profile = replica
+            .$collection(user)
+            .findFirst({ scopes: "every", where: { id: scope } })
+            .subscribe();
+        const locales = Subscription.values(profile, signal)[Symbol.asyncIterator]();
+
+        // present the page from the latest of each, again after either changes
+        try {
+            let placed = await settings.next();
+            let read = await locales.next();
+            let nextPlaced = settings.next();
+            let nextRead = locales.next();
+            while (placed.done !== true && read.done !== true) {
+                // present the latest settings in the person's language
+                const { chain, values, device: placedOnDevice } = placed.value;
+                const row = present(read.value, "the person's profile");
+                const timeZone = present(row.timeZone, "the person's own time zone");
+                const person = { locale: row.locale, timeZone, chain };
+                yield this.resolve(page, person, values, placedOnDevice);
+
+                // take whichever changes next, asking that one for its following change
+                const settled = await Promise.race([
+                    nextPlaced.then((step) => ({ kind: "settings" as const, step })),
+                    nextRead.then((step) => ({ kind: "locale" as const, step })),
+                ]);
+                if (settled.kind === "settings") {
+                    placed = settled.step;
+                    nextPlaced = settings.next();
+                } else {
+                    read = settled.step;
+                    nextRead = locales.next();
+                }
+            }
+        } finally {
+            await profile.close();
+        }
     },
 
     /** Read the page's last presentation for its person in the browser, absent before the first. */
