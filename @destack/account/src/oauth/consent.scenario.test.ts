@@ -225,7 +225,7 @@ test("bind exchanged tokens to the client", async () => {
     });
 });
 
-test("act within its own space without a grant", async () => {
+test("ask consent of every delegate without a grant", async () => {
     // start identities for the owner's home and a shared space, each with an installation
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -278,12 +278,8 @@ test("act within its own space without a grant", async () => {
             requested: requested(delegate, scope, within),
         });
 
-    // act within the shared space
-    const within = await asDelegate([inbox, shared.spaceId], shared.spaceId, "space").then(
-        () => "exchanged",
-    );
-
-    // ask consent outside it, and without a bound session
+    // ask consent within the shared space, outside it, and without a bound session
+    const within = await refusal(asDelegate([inbox, shared.spaceId], shared.spaceId, "space"));
     const outside = await refusal(asDelegate([inbox, shared.spaceId], owner.id, "account"));
     const unbound = await refusal(
         asDelegate([stranger, shared.spaceId], shared.spaceId, "space", false),
@@ -309,7 +305,7 @@ test("act within its own space without a grant", async () => {
         `the token endpoint refused the request: consent_required: consent is required: '${owner.id}' has not granted '${delegate.id}' what the call needs`,
     ];
     expect({ within, outside, unbound, homeDelegate, homePerson, grants }).toEqual({
-        within: "exchanged",
+        within: consent(inbox),
         outside: consent(inbox),
         unbound: consent(stranger),
         homeDelegate: consent(notes),

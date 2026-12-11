@@ -170,36 +170,22 @@ async function describe(
     const lapses = isAccessToken ? [] : [verified.credential.expiresAt];
     const subject = asked.subject === undefined ? undefined : Subject.read(asked.subject);
 
-    // let a delegate act for a person within its own space
-    const [requested] = asked.authorization_details ?? [];
-    const parties = partiesOf(verified.caller, subject, requested);
-    const isWithin =
-        parties !== undefined &&
-        requested !== undefined &&
-        Delegate.is(verified.caller.subject) &&
-        asked.grants === undefined &&
-        asked.credential !== undefined &&
-        Grant.spaceId(parties.delegate) === asked.partition &&
-        requested.permissions.every((prompt) => prompt.entry.scope === asked.partition);
-
     return options.database.transaction(async (transaction) => {
         // describe a person acting through a delegate under a grant, outside a space toward a universe package
         const isDelegate = Delegate.is(verified.caller.subject);
-        const granted = isWithin
-            ? []
-            : await readGrants(
-                  transaction,
-                  verified.caller,
-                  {
-                      ...(subject === undefined ? {} : { subject }),
-                      ...(asked.grants === undefined ? {} : { grants: asked.grants }),
-                      ...(asked.authorization_details?.[0] === undefined
-                          ? {}
-                          : { requested: asked.authorization_details[0] }),
-                  },
-                  isDelegate,
-                  now,
-              );
+        const granted = await readGrants(
+            transaction,
+            verified.caller,
+            {
+                ...(subject === undefined ? {} : { subject }),
+                ...(asked.grants === undefined ? {} : { grants: asked.grants }),
+                ...(asked.authorization_details?.[0] === undefined
+                    ? {}
+                    : { requested: asked.authorization_details[0] }),
+            },
+            isDelegate,
+            now,
+        );
         const expiries = granted.map((each) => each.expiresAt ?? Number.POSITIVE_INFINITY);
         const boundEnds =
             asked.credential === undefined
@@ -272,15 +258,6 @@ async function describe(
                 authentication: await verification.delegation(
                     verified,
                     granted,
-                    options.authorizer,
-                ),
-                ...lapsing,
-            };
-        } else if (isWithin) {
-            return {
-                authentication: await verification.within(
-                    verified,
-                    parties.delegator,
                     options.authorizer,
                 ),
                 ...lapsing,
@@ -532,21 +509,6 @@ class PartitionVerification {
         };
     }
 
-    /** Describe a delegate acting for a person within its own space. */
-    async within(
-        verified: Authentication,
-        person: Subject,
-        authorizer: Authorizer,
-    ): Promise<Authentication> {
-        // describe the person, with the delegate as actor
-        const represented = await this.authentication(verified, authorizer, person);
-
-        return {
-            caller: { ...represented.caller, actors: [verified.caller.subject], contacts: [] },
-            credential: represented.credential,
-        };
-    }
-
     /** Require an acting space, or an installation's space, to be a space of the account. */
     async #requireInAccount(acting: Subject, accountId: Account["id"]): Promise<void> {
         // leave every other principal to its credential
@@ -740,20 +702,20 @@ async function readGrants(
             );
         }
 
-        // ask the person's consent for the asked permissions no live grant gives
+        // ask the person's consent for a missing grant or for permissions it lacks
         const uncovered = (requested?.permissions ?? []).filter(
             (prompt) =>
                 only === undefined || !GrantPermission.includes(only.permissions, [prompt.entry]),
         );
-        const [first, ...rest] = uncovered;
-        if (requested !== undefined && others.length === 0 && first !== undefined) {
+        const isAsking = only === undefined || uncovered.length > 0;
+        if (requested !== undefined && others.length === 0 && isAsking) {
             throw OAuthError.of(
                 "CONSENT_REQUIRED",
                 `consent is required: '${parties.delegator.id}' has not granted '${parties.delegate.id}' what the call needs`,
                 {
                     data: {
                         authorization_details: [
-                            { ...requested, type: GRANT_DETAIL, permissions: [first, ...rest] },
+                            { ...requested, type: GRANT_DETAIL, permissions: uncovered },
                         ],
                     },
                 },
