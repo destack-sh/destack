@@ -1,11 +1,14 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BunEnvironment } from "@destack/environment/bun";
+import { BunEnvironment, BunProcess } from "@destack/environment/bun";
 import { DirectoryTransformCache } from "./cache.ts";
 import { ModuleTransformer } from "../transform/transform.ts";
 import { Resolver } from "../resolver/index.ts";
 import { modulePlugin } from "./plugin.ts";
 import { SourceVersion } from "./source.ts";
+
+// stop with the parent
+BunProcess.follow();
 
 /** The process's environment, whose files the stamps read and the cache stores. */
 const environment = BunEnvironment.system;
