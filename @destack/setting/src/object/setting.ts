@@ -72,12 +72,16 @@ export const setting = defineObject(
     },
     (method) => ({
         /** Place a setting's first value at its place, as a stack declares one. */
-        create: method.create("write", { isUndoable: false }),
+        create: method.create({ isUndoable: false }),
         /** Set a setting's value at its place, replacing the value placed there before. */
-        set: method.create("write", {
+        set: method.create({
             onConflict: { key: "placement", update: ["mode", "value", "edition"] },
             isUndoable: false,
         }),
+        /** Change a setting's value at its place. */
+        update: method.update(),
+        /** Delete a setting's value at its place. */
+        delete: method.delete(),
         /** Resolve a setting's value for a selection with its sources, as git config shows them. */
         resolve: method.query({
             title: t.context("action")`Resolve`,

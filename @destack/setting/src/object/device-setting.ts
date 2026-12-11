@@ -32,10 +32,14 @@ export const deviceSetting = defineObject(
     },
     (method) => ({
         /** Set the device's value of a setting, replacing the one it stored before. */
-        set: method.create("write", {
+        set: method.create({
             onConflict: { key: "name", update: ["value", "edition"] },
             isUndoable: false,
         }),
+        /** Change the device's value of a setting. */
+        update: method.update(),
+        /** Delete the device's value of a setting. */
+        delete: method.delete(),
     }),
 );
 
