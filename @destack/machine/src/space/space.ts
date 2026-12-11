@@ -624,28 +624,20 @@ export class Space {
         return this.#current().store.promise;
     }
 
-    /** Open a package's release the space runs, or a named version, absent for none. */
+    /** Open a package's release the space runs, absent for none. */
     async release(
         view: Snapshot,
         spaceId: Identifier<"space">,
         packageId: PackageId,
-        version?: string,
     ): Promise<BuildReader | undefined> {
         // read the installed release and the distribution's
         const { releases } = this.machine.distribution;
         const installed = await this.reader(view, spaceId, packageId, undefined);
         const distributed = releases.get(packageId);
-        const isInstalled =
-            installed !== undefined &&
-            (version === undefined || installed.manifest.package.version === version);
 
-        // open the installed release, unless a value names another version
-        if (isInstalled) {
+        // open the installed release
+        if (installed !== undefined) {
             return installed;
-        }
-        // pull a named version
-        else if (version !== undefined) {
-            return this.root(packageId, await this.machine.resolve(packageId, version));
         }
         // pull the distribution's release of a package the space does not install
         else if (distributed !== undefined) {

@@ -158,9 +158,9 @@ export function openStore(
             isEnforcingEntitlements: space.machine.isEnforcingEntitlements,
             isRunner: space.machine.isRunner,
         },
-        // open the release the space runs, or the version a value names
-        release: (view, scope, packageId, version) =>
-            space.release(view, schema.identifier("space").parse(scope), packageId, version),
+        // open the release the space runs
+        release: (view, scope, packageId) =>
+            space.release(view, schema.identifier("space").parse(scope), packageId),
         // root the chain above the space where its placement places it or moves it here
         chain: async (view) => {
             // read where the space is placed, and whether it moves here
