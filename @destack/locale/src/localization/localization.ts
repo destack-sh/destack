@@ -256,6 +256,11 @@ export const Localization = {
     },
 };
 
+/** The messages as written, without translations, with instants in UTC. */
+export const SOURCE_LOCALIZATION: Localization = Localization.of(SOURCE_LOCALE, [], {
+    timeZone: TimeZone.utc,
+});
+
 /** Render a message in the nearest translation of its package, with the locale that has it. */
 function render(
     message: Message,
