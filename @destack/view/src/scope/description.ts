@@ -6,5 +6,6 @@ import { type Accessor, createMemo } from "../solid/reactive.ts";
 export function useDescription(): Accessor<ObjectStoreDescription> {
     const mounted = useMount();
 
-    return createMemo(async () => await mounted().describe());
+    // describe the machine only in the browser, since a server render cannot send the live handle
+    return createMemo(async () => await mounted().describe(), { ssrSource: "client" });
 }
