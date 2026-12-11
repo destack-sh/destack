@@ -25,7 +25,13 @@ test("write, describe and select each number of a format's range", () => {
         const name = NAMES[Math.floor(random() * NAMES.length)] ?? "manifest";
         const oldest = Math.floor(random() * 40);
         const current = oldest + Math.floor(random() * 4);
-        const format = new Format(domain, name, { current, oldest });
+        const steps = Object.fromEntries(
+            Array.from({ length: current - oldest }, (_, index) => [
+                oldest + index,
+                (value: JsonObject) => value,
+            ]),
+        );
+        const format = new Format(domain, name, { current, oldest, steps });
         const { stem } = format;
         const numbers = Array.from({ length: current - oldest + 1 }, (_, index) => oldest + index);
         const read = numbers.map((number) => [
@@ -57,19 +63,19 @@ test("write, describe and select each number of a format's range", () => {
 
 test("upgrade a value step by step to the current number", () => {
     // declare a note format whose second number adds tags and whose third renames the text
-    const notes = new Format("@example/notes", "note", { current: 3, oldest: 1 });
     const steps = {
         1: (note: JsonObject) => ({ ...note, tags: [] }),
         2: ({ text, ...note }: JsonObject) => ({ ...note, body: text ?? null }),
     };
+    const notes = new Format("@example/notes", "note", { current: 3, oldest: 1, steps });
 
     // upgrade notes of each number, then one of another format and one out of the range
     expect([
-        notes.upgrade({ format: "example.notes.note/1", text: "milk" }, steps),
-        notes.upgrade({ format: "example.notes.note/2", text: "eggs", tags: ["shop"] }, steps),
-        notes.upgrade({ format: "example.notes.note/3", body: "tea", tags: [] }, steps),
-        notes.upgrade({ format: "example.tasks.task/1", text: "call" }, steps),
-        notes.upgrade({ format: "example.notes.note/4", body: "jam" }, steps),
+        notes.upgrade({ format: "example.notes.note/1", text: "milk" }),
+        notes.upgrade({ format: "example.notes.note/2", text: "eggs", tags: ["shop"] }),
+        notes.upgrade({ format: "example.notes.note/3", body: "tea", tags: [] }),
+        notes.upgrade({ format: "example.tasks.task/1", text: "call" }),
+        notes.upgrade({ format: "example.notes.note/4", body: "jam" }),
     ]).toEqual([
         { format: "example.notes.note/3", body: "milk", tags: [] },
         { format: "example.notes.note/3", body: "eggs", tags: ["shop"] },
@@ -78,17 +84,37 @@ test("upgrade a value step by step to the current number", () => {
         { format: "example.notes.note/4", body: "jam" },
     ]);
 
-    // refuse a number in the range without its step
-    expect(() =>
-        notes.upgrade({ format: "example.notes.note/2", text: "eggs" }, { 1: steps[1] }),
-    ).toThrow(
+    // refuse a range without a step from each older number, and a step outside it
+    expect([
+        ...refusal(
+            () =>
+                new Format("@example/notes", "note", {
+                    current: 3,
+                    oldest: 1,
+                    steps: { 1: steps[1] },
+                }),
+        ),
+        ...refusal(
+            () =>
+                new Format("@example/notes", "note", {
+                    current: 1,
+                    oldest: 1,
+                    steps: { 1: steps[1] },
+                }),
+        ),
+    ]).toEqual([
         "format 'example.notes.note/2' is invalid: no step reads it as 'example.notes.note/3'",
-    );
+        "format 'example.notes.note/1' is invalid: its step is outside the range '1' to '1'",
+    ]);
 });
 
 test("refuse a value of another format, out of range, malformed or missing", () => {
     // read tags and tokens as a manifest format reading 8 to 10
-    const format = new Format("@destack/package", "manifest", { current: 10, oldest: 8 });
+    const format = new Format("@destack/package", "manifest", {
+        current: 10,
+        oldest: 8,
+        steps: { 8: (value: JsonObject) => value, 9: (value: JsonObject) => value },
+    });
     const artifact = z.strictObject({ format: format.field() });
     const refused = (value: unknown) =>
         artifact.safeParse({ format: value }).error?.issues.map((issue) => issue.message);

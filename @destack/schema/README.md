@@ -143,13 +143,23 @@ A `Format` is the version of a stored file or a live protocol: the package that 
 ```ts
 import { Format, schema } from "@destack/schema";
 
-// declare a format, and a stored value that states it
-export const NOTE_FORMAT = new Format("@example/notes", "note", { current: 2, oldest: 1 });
-export const StoredNote = schema.object({ format: NOTE_FORMAT.field(), text: schema.string() });
+// declare a format whose second number adds tags, with the step from the first
+export const NOTE_FORMAT = new Format("@example/notes", "note", {
+    current: 2,
+    oldest: 1,
+    steps: { 1: (note) => ({ ...note, tags: [] }) },
+});
+export const StoredNote = schema.object({
+    format: NOTE_FORMAT.field(),
+    text: schema.string(),
+    tags: schema.array(schema.string()),
+});
 
-// write the current tag, and read a note an older release stored
-export const written = { format: NOTE_FORMAT.tag, text: "milk" }; // example.notes.note/2
-export const read = StoredNote.parse({ format: "example.notes.note/1", text: "eggs" });
+// write the current tag, and read a note an older release stored in the current shape
+export const written = { format: NOTE_FORMAT.tag, text: "milk", tags: [] }; // example.notes.note/2
+export const read = StoredNote.parse(
+    NOTE_FORMAT.upgrade({ format: "example.notes.note/1", text: "eggs" }),
+);
 ```
 
 A format is written in one of two forms, and each transport uses one.
@@ -159,7 +169,7 @@ A format is written in one of two forms, and each transport uses one.
 | tag   | `<scope>.<package>.<name>/<number>` | a field of a stored value or of a protocol's first message |
 | token | `<scope>.<package>.<name>.<number>` | an HTTP token, such as a WebSocket subprotocol             |
 
-Its verbs write the current number, or read a number in the range.
+Its verbs write the current number, or read a number in the range through a step from each older number, which a format refuses to construct without.
 
 | Verb                             | What it does                                                         |
 | -------------------------------- | -------------------------------------------------------------------- |
@@ -167,12 +177,9 @@ Its verbs write the current number, or read a number in the range.
 | `format.field()`                 | gives the schema of a field whose tag is in the range                |
 | `format.select(offered)`         | selects the newest offered token in the range                        |
 | `format.describe(shape, crypto)` | digests a shape beside the tag and the oldest number, for its test   |
-| `format.upgrade(value, steps)`   | converts a value of an older number to the current one, step by step |
+| `format.upgrade(value)`          | converts a value of an older number to the current one, step by step |
 
 A field and a selection refuse every other value with one message, which states the range.
-
-A raised number keeps the oldest number its stored values have, and declares a step from each older shape to the next.
-A step writes the next shape exactly, such as an empty list a newer field needs, so a reader reads every value in the range in the current shape.
 
 | What it is given                      | Refusal                                                                                                       |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -364,7 +371,11 @@ import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 
 // note.ts: the format beside its shape
-export const NOTE_FORMAT = new Format("@example/notes", "note", { current: 1, oldest: 1 });
+export const NOTE_FORMAT = new Format("@example/notes", "note", {
+    current: 1,
+    oldest: 1,
+    steps: {},
+});
 export const StoredNote = schema.object({ format: NOTE_FORMAT.field(), text: schema.string() });
 
 // note.test.ts: the digest of the shape beside the format

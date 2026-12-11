@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { Digest, type DigestCrypto } from "../digest/digest.ts";
 import type { JsonObject } from "../json/json.ts";
+import { present } from "../presence/presence.ts";
 
 /** A package name, such as `@destack/build`: its scope, then its name. */
 const PACKAGE = /^@([a-z0-9][a-z0-9-]*)\/([a-z0-9][a-z0-9-]*)$/u;
@@ -27,8 +28,11 @@ export interface FormatDescription {
     readonly digest: Digest;
 }
 
-/** A stored format or a live protocol of a package: its name, its current and oldest numbers. */
-export class Format {
+/** A step from a value of one number of a format to the next number's shape. */
+export type FormatStep = (value: JsonObject) => JsonObject;
+
+/** A stored format or a live protocol of a package: its name, its numbers and the steps between. */
+export class Format<Step = FormatStep> {
     /** The package that declares the format, such as `@destack/build`. */
     readonly domain: string;
     /** The name within the package, such as `bundle`. */
@@ -37,14 +41,20 @@ export class Format {
     readonly current: number;
     /** The oldest number this code reads. */
     readonly oldest: number;
+    /** The step from each older number in the range to the next, by the number it reads. */
+    readonly steps: Readonly<Record<number, Step>>;
     /** The tag and the token before their number, such as `destack.build.bundle`. */
     readonly stem: `${string}.${string}.${string}`;
 
-    /** Declare a package's format with its current number and the oldest it reads. */
+    /** Declare a format: its current number, the oldest it reads and the steps between. */
     constructor(
         domain: string,
         name: string,
-        numbers: { readonly current: number; readonly oldest: number },
+        numbers: {
+            readonly current: number;
+            readonly oldest: number;
+            readonly steps: Readonly<Record<number, Step>>;
+        },
     ) {
         // refuse a package or a name a tag cannot carry
         const [, scope, unscoped] = PACKAGE.exec(domain) ?? [];
@@ -59,7 +69,24 @@ export class Format {
         this.name = name;
         this.current = numbers.current;
         this.oldest = numbers.oldest;
+        this.steps = numbers.steps;
         this.stem = `${scope}.${unscoped}.${name}`;
+
+        // refuse a range without a step from each older number, or a step outside it
+        const read = Object.keys(numbers.steps).map(Number);
+        for (let number = this.oldest; number < this.current; number++) {
+            if (!read.includes(number)) {
+                throw new TypeError(
+                    `format '${this.#tag(number)}' is invalid: no step reads it as '${this.#tag(number + 1)}'`,
+                );
+            }
+        }
+        const outside = read.find((number) => number < this.oldest || number >= this.current);
+        if (outside !== undefined) {
+            throw new TypeError(
+                `format '${this.#tag(outside)}' is invalid: its step is outside the range '${this.oldest}' to '${this.current}'`,
+            );
+        }
     }
 
     /** The tag this code writes, such as `destack.build.bundle/7`. */
@@ -88,10 +115,7 @@ export class Format {
     }
 
     /** Convert a value an older number in the range wrote to the current one, step by step. */
-    upgrade(
-        value: JsonObject,
-        steps: Readonly<Record<number, (value: JsonObject) => JsonObject>>,
-    ): JsonObject {
+    upgrade(this: Format, value: JsonObject): JsonObject {
         // leave a value outside the range as written, which its field then refuses
         const tag = value["format"];
         let number = typeof tag === "string" ? this.#number("/", tag) : undefined;
@@ -99,15 +123,10 @@ export class Format {
             return value;
         }
 
-        // take each step from the number written up to the current one, refusing a missing step
+        // take each step from the number written up to the current one, which the range declares
         let upgraded = value;
         while (number < this.current) {
-            const step = steps[number];
-            if (step === undefined) {
-                throw new TypeError(
-                    `format '${this.#tag(number)}' is invalid: no step reads it as '${this.#tag(number + 1)}'`,
-                );
-            }
+            const step = present(this.steps[number], `the step from '${this.#tag(number)}'`);
             number += 1;
             upgraded = { ...step(upgraded), format: this.#tag(number) };
         }
