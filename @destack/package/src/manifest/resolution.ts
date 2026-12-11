@@ -13,12 +13,6 @@ const RESOLUTION_LENGTH = 16;
 /** The media type of a module. */
 export const MODULE_TYPE = "text/javascript";
 
-/** A module script element: its attributes and its inline code. */
-export const MODULE_SCRIPT = /<script\b([^>]*\btype=["']module["'][^>]*)>([\s\S]*?)<\/script>/gu;
-
-/** The source attribute of a script element. */
-export const SOURCE_ATTRIBUTE = /\bsrc=["']([^"']+)["']/u;
-
 /** The URL prefixes of an image's builds and modules. */
 export interface ModulePrefixes {
     /** The prefix of the builds' files, such as `/.destack/build/`. */
@@ -61,6 +55,8 @@ export class ModuleResolution {
     readonly prefixes: ModulePrefixes;
     /** The root build. */
     readonly root: Digest;
+    /** The bare specifiers lower bundles export, which modules import as they are. */
+    readonly externals: ReadonlySet<string>;
     /** Each build by its digest. */
     readonly #builds: ReadonlyMap<Digest, ResolvedBuild>;
     /** Each build by its segment, `<digest>.<resolution>`. */
@@ -72,11 +68,13 @@ export class ModuleResolution {
     private constructor(
         prefixes: ModulePrefixes,
         root: Digest,
+        externals: ReadonlySet<string>,
         builds: ReadonlyMap<Digest, ResolvedBuild>,
     ) {
         // index the builds
         this.prefixes = prefixes;
         this.root = root;
+        this.externals = externals;
         this.#builds = builds;
         this.#segments = new Map(
             [...builds.values()].map((build) => [
@@ -86,10 +84,11 @@ export class ModuleResolution {
         );
     }
 
-    /** Resolve an image's map into module URLs. */
+    /** Resolve an image's map into module URLs, over the bare specifiers lower bundles provide. */
     static async of(
         map: ImportMap,
         root: Digest,
+        externals: ReadonlySet<string>,
         prefixes: ModulePrefixes,
         read: (build: Digest) => Promise<BuildReader>,
         id: (build: Digest) => Promise<string>,
@@ -100,12 +99,12 @@ export class ModuleResolution {
         for (const [prefix, scope] of Object.entries(map.scopes)) {
             const digest = Digest.parse(prefix.slice(prefixes.builds.length, -1));
             const named = new Set(await (await read(digest)).dependencies("browser"));
-            const provided = Object.entries(map.imports).filter(([specifier]) =>
+            const hoisted = Object.entries(map.imports).filter(([specifier]) =>
                 named.has(DependencyName.of(specifier)),
             );
             scopes.set(digest, {
                 ...scopes.get(digest),
-                ...Object.fromEntries(provided),
+                ...Object.fromEntries(hoisted),
                 ...scope,
             });
         }
@@ -180,7 +179,7 @@ export class ModuleResolution {
             });
         }
 
-        return new ModuleResolution(prefixes, root, builds);
+        return new ModuleResolution(prefixes, root, externals, builds);
     }
 
     /** Read the module URL of a build's file. */
@@ -217,44 +216,30 @@ export class ModuleResolution {
         );
     }
 
-    /** Rewrite a module's bare imports to module URLs. */
+    /** Rewrite a module's bare imports to module URLs, refusing one nothing provides. */
     async rewrite(code: string, url: string): Promise<string> {
         // locate the module's build, and parse what the module imports
         const located = present(this.locate(url), `module '${url}' of the image`);
         const build = present(this.#builds.get(located.build), "the module's build");
+        const map = { imports: build.imports, scopes: {} };
         const [imports] = await parseImports(code);
 
-        return ImportMap.apply({ imports: build.imports, scopes: {} }, code, imports, url);
-    }
-
-    /** Rewrite a page's module scripts to module URLs. */
-    async document(html: string, base: string): Promise<string> {
-        // read each module script once, in order
-        const parts: string[] = [];
-        let last = 0;
-        for (const match of html.matchAll(MODULE_SCRIPT)) {
-            const [whole, attributes = "", code = ""] = match;
-            const source = SOURCE_ATTRIBUTE.exec(attributes)?.[1];
-            const isRootPath =
-                source?.startsWith(`${base}/`) === true &&
-                !source.startsWith("//") &&
-                !source.startsWith(this.prefixes.modules);
-            const rootPath = isRootPath ? source.slice(base.length + 1) : undefined;
-
-            // rewrite the script's source or code
-            let script = whole;
-            if (source !== undefined && rootPath !== undefined) {
-                script = whole.replace(source, this.url(this.root, rootPath));
-            } else if (source === undefined && code.trim() !== "") {
-                const rewritten = await this.rewrite(code, this.url(this.root, ""));
-                script = whole.replace(code, rewritten);
+        // refuse a bare import neither the image nor a lower bundle provides
+        for (const { specifier } of imports) {
+            const isMissing =
+                typeof specifier === "string" &&
+                ImportMap.isBare(specifier) &&
+                !this.externals.has(specifier) &&
+                ImportMap.resolve(map, specifier, url) === undefined;
+            if (isMissing) {
+                throw PackageError.of(
+                    "BUILD_INVALID",
+                    `module '${url}' is invalid: import '${specifier}' is missing from the image`,
+                );
             }
-            parts.push(html.slice(last, match.index), script);
-            last = match.index + whole.length;
         }
-        parts.push(html.slice(last));
 
-        return parts.join("");
+        return ImportMap.apply(map, code, imports, url);
     }
 
     /** List the modules an entry preloads and the stylesheets its page applies. */

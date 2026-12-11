@@ -1,5 +1,5 @@
 import { Digest, present } from "@destack/schema";
-import { expect, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { PackageId } from "../definition/index.ts";
 import { MemoryBuild } from "./memory.ts";
@@ -88,12 +88,13 @@ function readerOf(build: Digest, imports: readonly string[]): Promise<BuildReade
 }
 
 /** Resolve the image, the library importing its dependency and the hoisted package. */
-function resolve(dependency: Digest): Promise<ModuleResolution> {
+function resolve(dependency: Digest, externals = new Set<string>()): Promise<ModuleResolution> {
     const imported = new Map([[LIBRARY, ["@example/dependency", "hoisted"]]]);
 
     return ModuleResolution.of(
         mapOf(dependency),
         ROOT,
+        externals,
         PREFIXES,
         async (build) => readerOf(build, imported.get(build) ?? []),
         async (build) => build,
@@ -122,6 +123,36 @@ test("place modules by digest", async () => {
     });
 });
 
+test("refuse a bare import neither the image nor a lower bundle provides", async () => {
+    // rewrite a root module importing a mapped package, an external one, a runtime module and a missing one
+    const resolution = await resolve(DEPENDENCY, new Set(["@example/view"]));
+    const module = resolution.url(ROOT, "view.js");
+    const imports = [
+        '"@example/library"',
+        '"@example/view"',
+        '"destack:package"',
+        '"./later.js"',
+    ].map((specifier) => `import ${specifier};`);
+
+    // expect the mapped one moved, the others kept, and the missing one refused
+    expect({
+        rewritten: (await resolution.rewrite(imports.join("\n"), module)).split("\n"),
+        refused: await refusal(resolution.rewrite('import "@example/missing";', module)),
+    }).toEqual({
+        rewritten: [
+            `import "${resolution.url(LIBRARY, "index.js")}";`,
+            'import "@example/view";',
+            'import "destack:package";',
+            'import "./later.js";',
+        ],
+        refused: [
+            "BAD_REQUEST",
+            "BUILD_INVALID",
+            `module '${module}' is invalid: import '@example/missing' is missing from the image`,
+        ],
+    });
+});
+
 test("move URLs on resolution change", async () => {
     // resolve the image twice, the library's dependency at another build the second time
     const first = await resolve(DEPENDENCY);
@@ -132,26 +163,6 @@ test("move URLs on resolution change", async () => {
         library: first.url(LIBRARY, "index.js") === second.url(LIBRARY, "index.js"),
         hoisted: first.url(HOISTED, "index.js") === second.url(HOISTED, "index.js"),
     }).toEqual({ library: false, hoisted: true });
-});
-
-test("rewrite page scripts", async () => {
-    // rewrite a page loading a root module, a protocol-relative one, a module URL and an inline import
-    const resolution = await resolve(DEPENDENCY);
-    const module = resolution.url(HOISTED, "index.js");
-    const html = [
-        '<script type="module" src="/output/browser/view.js"></script>',
-        '<script type="module" src="//cdn.example/x.js"></script>',
-        `<script type="module" src="${module}"></script>`,
-        '<script type="module">import "@example/library";</script>',
-    ].join("\n");
-
-    // expect the root module at its module URL, the inline import rewritten, the others as they were
-    expect((await resolution.document(html, "")).split("\n")).toEqual([
-        `<script type="module" src="${resolution.url(ROOT, "output/browser/view.js")}"></script>`,
-        '<script type="module" src="//cdn.example/x.js"></script>',
-        `<script type="module" src="${module}"></script>`,
-        `<script type="module">import "${resolution.url(LIBRARY, "index.js")}";</script>`,
-    ]);
 });
 
 test("link static imports and reached files", async () => {
