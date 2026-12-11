@@ -1401,9 +1401,12 @@ function choose(
         return;
     }
 
-    // run the action before closing the chain of menus and returning the focus to its trigger
-    properties.onSelect?.(event);
-    if (!event.defaultPrevented) {
+    // run the action with a new select event, since a link item prevents the click's default
+    const selected = new Event("select", { cancelable: true });
+    properties.onSelect?.(selected);
+
+    // close the menus and return the focus to the trigger, unless the action prevents it
+    if (!selected.defaultPrevented) {
         control.root().close(true, new OpenChange("item-press", event));
     }
 }

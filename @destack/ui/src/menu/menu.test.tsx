@@ -3,6 +3,7 @@ import { present } from "@destack/schema";
 import { createSignal, flush, type JSX } from "@destack/view";
 import { focused, press, render, stubPopovers } from "@destack/view/test";
 import { Autocomplete, AutocompleteInput } from "../autocomplete/index.ts";
+import { mergeProperties } from "../render/index.ts";
 import {
     Menu,
     MenuCheckboxItem,
@@ -212,6 +213,34 @@ test("run an item and close", () => {
         isOpen: false,
         focused: "Note",
     });
+});
+
+test("close after choosing a link that moves within the page", () => {
+    // choose a link item that moves within the page
+    const moves: string[] = [];
+    const [container, menu] = drawMenu(() => (
+        <MenuItem
+            render={(item) => (
+                <a
+                    {...mergeProperties(item, {
+                        href: "#settings",
+                        onClick: (event: MouseEvent) => {
+                            event.preventDefault();
+                            moves.push("settings");
+                        },
+                    })}
+                />
+            )}
+        >
+            Settings
+        </MenuItem>
+    ));
+    open(container);
+    present(container.querySelector<HTMLElement>("[role=menuitem]"), "the link").click();
+    flush();
+
+    // expect the move and closed menus, despite the prevented navigation
+    expect({ moves, isOpen: menu()?.isOpen() }).toEqual({ moves: ["settings"], isOpen: false });
 });
 
 test("ignore disabled items", () => {
