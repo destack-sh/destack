@@ -82,6 +82,22 @@ interface WorkspaceMember {
     readonly npm: ReadonlyMap<string, string>;
 }
 
+/** A walk over the members a package requires, visiting each once. */
+interface WorkspaceWalk {
+    /** The resolver finding each dependency's directory. */
+    readonly resolver: Resolver;
+    /** The file system the members live on. */
+    readonly files: FileSystem;
+    /** The real directories of the workspace's members. */
+    readonly directories: ReadonlySet<string>;
+    /** Report whether the walk compiles a package from its source. */
+    readonly compiled: (name: string) => boolean;
+    /** The members visited, by directory. */
+    readonly members: Map<string, WorkspaceMember>;
+    /** The directories being visited, to refuse a cycle. */
+    readonly visiting: Set<string>;
+}
+
 /** The options of a build of a workspace's root. */
 export type WorkspaceBuildOptions = Omit<
     PackageBuildOptions,
@@ -622,8 +638,16 @@ export class Workspace {
         };
         const visited = await Workspace.#visit(root, walk);
 
+        // require the fixture apps of a development build too, compiled from their source,
+        //  in a root of this build alone, as a release never places them
+        const fixtures = mode === "development" ? await Workspace.#fixtures(visited, walk) : [];
+        const developed =
+            fixtures.length === 0
+                ? visited
+                : { ...visited, requires: [...new Set([...visited.requires, ...fixtures])] };
+
         // log the members it requires, and the releases and npm packages each requires
-        const ordered = Workspace.#ordered(visited, members);
+        const ordered = Workspace.#ordered(developed, members);
         for (const member of ordered) {
             this.compilers.store.scope.log.debug("destack.workspace.member", {
                 "destack.package.name": member.name,
@@ -762,17 +786,7 @@ export class Workspace {
     }
 
     /** Visit a member and the members it requires. */
-    static async #visit(
-        from: string,
-        walk: {
-            readonly resolver: Resolver;
-            readonly files: FileSystem;
-            readonly directories: ReadonlySet<string>;
-            readonly compiled: (name: string) => boolean;
-            readonly members: Map<string, WorkspaceMember>;
-            readonly visiting: Set<string>;
-        },
-    ): Promise<WorkspaceMember> {
+    static async #visit(from: string, walk: WorkspaceWalk): Promise<WorkspaceMember> {
         // take a visited member, refusing a cycle
         const known = walk.members.get(from);
         if (known !== undefined) {
@@ -838,6 +852,34 @@ export class Workspace {
         walk.members.set(from, visited);
 
         return visited;
+    }
+
+    /** Visit a member's fixture apps, its devDependencies that are apps, and name each. */
+    static async #fixtures(member: WorkspaceMember, walk: WorkspaceWalk): Promise<string[]> {
+        // find each devDependency with a definition, leaving npm packages such as types
+        const developed = Object.keys(member.packageJson.devDependencies ?? {});
+        const directories = await Promise.all(
+            developed.map(async (name) => {
+                // find where it is installed, and whether it has a definition
+                const installed = await walk.resolver.directory(name, member.directory);
+                const resolved = present(installed, `devDependency '${name}' of '${member.name}'`);
+                const real = await walk.files.realPath(resolved);
+                const isDestack = await walk.files.exists(join(real, "destack.json"));
+
+                return isDestack ? [real] : [];
+            }),
+        );
+
+        // visit each app among them, leaving the engine packages its tests import
+        const fixtures: string[] = [];
+        for (const directory of directories.flat()) {
+            const read = await readPackageJson(directory, walk.resolver);
+            if (read.definition.role === "app") {
+                fixtures.push((await Workspace.#visit(directory, walk)).name);
+            }
+        }
+
+        return fixtures;
     }
 
     /** Find the workspace a lockfile belongs to, past a link to it. */

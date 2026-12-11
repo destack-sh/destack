@@ -238,14 +238,25 @@ export class ModuleOutput implements Compilation {
         return this.project.exports;
     }
 
-    /** The names of the packages the package requires at run time. */
+    /** The names of the packages the package requires at run time, its fixture apps among them. */
     get requires(): ReadonlySet<string> {
-        return new Set(PackageJson.runtimeDependencies(this.project.packageJson));
+        return new Set([
+            ...PackageJson.runtimeDependencies(this.project.packageJson),
+            ...this.fixtures,
+        ]);
     }
 
     /** The names of the Destack packages the package's modules resolve, by id. */
     get packages(): ReadonlyMap<PackageId, string> {
         return new Map([...this.project.tree.ids].map(([name, id]) => [id, name]));
+    }
+
+    /** The names of the fixture apps the package develops against, its app devDependencies. */
+    get fixtures(): ReadonlySet<string> {
+        const { packageJson, tree } = this.project;
+        const developed = Object.keys(packageJson.devDependencies ?? {});
+
+        return new Set(developed.filter((name) => tree.packages[name]?.build?.role === "app"));
     }
 
     /** The runtime the output runs on. */
@@ -1138,13 +1149,17 @@ export class ModuleOutput implements Compilation {
 
     /** Refuse an import of a dependency the package does not declare, or may not import. */
     #requireImport(specifier: string, importer: string | undefined): void {
-        // require a declared dependency, or an engine package for a package on the engine,
-        //  as the engine's extensions generate modules importing it
+        // require a declared dependency, an engine package for a package on the engine,
+        //  as the engine's extensions generate modules importing it,
+        //  or a fixture app for a generated entry, as the scenario page installs them
         const dependency = DependencyName.of(specifier);
         const { packageJson, engine, tree } = this.project;
         const by = importer ?? packageJson.package.name;
+        const isGenerated = importer?.startsWith(`${this.project.directory}/`) !== true;
         const isEngined = packageJson.engines["destack"] !== undefined && engine.has(dependency);
-        if (!isEngined && !PackageJson.runtimeDependencies(packageJson).includes(dependency)) {
+        const isFixture = isGenerated && this.fixtures.has(dependency);
+        const isDeclared = PackageJson.runtimeDependencies(packageJson).includes(dependency);
+        if (!isEngined && !isFixture && !isDeclared) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
                 `runtime dependency '${dependency}' of '${by}' is invalid: undeclared`,
@@ -1152,7 +1167,7 @@ export class ModuleOutput implements Compilation {
         }
 
         // check only the package's own imports further, the build's generated entries aside
-        if (importer?.startsWith(`${this.project.directory}/`) !== true) {
+        if (isGenerated) {
             return;
         }
         tree.refuseInternal(specifier);

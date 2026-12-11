@@ -972,7 +972,12 @@ export class CompilerWorker implements AsyncDisposable {
                       .filter((name) => engine.has(name))
                       .map((name) => [name, range] as const);
 
-        return Object.fromEntries([...engined, ...declared]);
+        // keep the fixture apps a development build's scenario page imports, the only devDependencies it may
+        const fixtures = Object.entries(packageJson.devDependencies ?? {}).filter(
+            ([name]) => imported.has(name) && tree.ids.has(name),
+        );
+
+        return Object.fromEntries([...engined, ...declared, ...fixtures]);
     }
 
     /** Compile a module output with the extensions' plugins and write its files. */

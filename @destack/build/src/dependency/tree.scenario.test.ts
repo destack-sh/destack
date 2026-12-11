@@ -18,7 +18,11 @@ const SCHEMA = "https://destack.app/schemas/destack.json";
 async function writePackage(
     directory: string,
     manifest: Readonly<Record<string, unknown>>,
-    definition: { readonly id: string; readonly runtimes: readonly string[] },
+    definition: {
+        readonly id: string;
+        readonly runtimes: readonly string[];
+        readonly role?: "app" | "library";
+    },
     module: string,
     files: FileSystem,
 ): Promise<void> {
@@ -365,6 +369,71 @@ test("link the engine packages an engine app imports", async () => {
         members: app.members.map((member) => member.name),
         links: Object.keys(BuildImage.links(image, image.root)),
     }).toEqual({ members: ["@destack/app"], links: ["@destack/lamp"] });
+});
+
+test("place fixture apps in development builds alone", async () => {
+    // write a package developing against a fixture app it links as a devDependency, as Home links Notes
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const root = await files.realPath(await files.makeTemporaryDirectory("destack-build-fixture-"));
+    const workspaces = { application: { name: "@fixture/application" } };
+    await files.writeTextFile(
+        join(root, "bun.lock"),
+        JSON.stringify({ lockfileVersion: 2, workspaces, packages: {} }),
+    );
+    await files.writeTextFile(join(root, ".gitignore"), "node_modules/\n");
+    const notes = join(root, "notes");
+    await writePackage(
+        notes,
+        { name: "@fixture/notes", exports: { ".": "./src/index.ts" } },
+        { id: "package-01a10a00-0000-7000-8000-000000000041", runtimes: ["browser"], role: "app" },
+        "export const notes = 1;\n",
+        files,
+    );
+    const directory = join(root, "application");
+    await writePackage(
+        directory,
+        {
+            name: "@fixture/application",
+            exports: { ".": "./src/index.ts" },
+            devDependencies: { "@fixture/notes": "link:../notes" },
+        },
+        { id: "package-01a10a00-0000-7000-8000-000000000042", runtimes: ["browser"] },
+        "export const application = true;\n",
+        files,
+    );
+    await files.mkdir(join(directory, "node_modules", "@fixture"), { recursive: true });
+    await files.symlink(notes, join(directory, "node_modules", "@fixture", "notes"));
+    expect((await environment.process.spawn(["git", "init", "--quiet", root]).output()).code).toBe(
+        0,
+    );
+
+    // build it for a release, then again once the fixture changes, then open it for development
+    await using store = await LocalBuildStore.temporary(environment);
+    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const outputs = { browser: { kind: "module", runtime: "browser" } } as const;
+    const release = await (
+        await Workspace.open(directory, compilers)
+    ).package(directory, "release");
+    const first = await (await release.build({ outputs })).digest();
+    await files.writeTextFile(join(notes, "src", "index.ts"), "export const notes = 2;\n");
+    const again = await (await Workspace.open(directory, compilers)).package(directory, "release");
+    const second = await (await again.build({ outputs })).digest();
+    const development = await (
+        await Workspace.open(directory, compilers)
+    ).package(directory, "development");
+
+    // keep the fixture out of the release and its digest, and compile it for development
+    expect({
+        release: release.members.map((member) => member.name),
+        isUnchanged: first === second,
+        development: development.members.map((member) => member.name),
+    }).toEqual({
+        release: ["@fixture/application"],
+        isUnchanged: true,
+        development: ["@fixture/notes", "@fixture/application"],
+    });
 });
 
 test("stamp the toolchain's version only within its closure", async () => {
