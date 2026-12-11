@@ -8,6 +8,7 @@ import { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, size, space } from "@destack/theme/tokens.stylex";
 import {
+    ActionRegistry,
     createSignal,
     type JSX,
     ObjectLookupContext,
@@ -91,6 +92,14 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     });
     const set = (field: string, value: JsonValue | undefined) =>
         actions.start(object.setter(field), header() ?? null, { [field]: value });
+
+    // write a text field's change, answering once it settles, its failure told as a start tells it
+    const write = async (field: string, value: JsonValue | undefined): Promise<void> => {
+        const setter = object.setter(field);
+        await actions
+            .run(setter, header() ?? null, { [field]: value })
+            .catch((error: unknown) => actions.fail(ActionRegistry.change(setter), error));
+    };
     const current = place(() => Place.current(reference()));
 
     return (
@@ -131,13 +140,13 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                     <Editable
                         placeholder={appearance(properties.row).title}
                         value={schema.string().nullish().parse(properties.row[title]) ?? ""}
-                        onValueCommitted={(value) => set(title, value === "" ? null : value)}
+                        onValueCommitted={(value) => write(title, value === "" ? null : value)}
                     />
                 ) : (
                     <Editable
                         required
                         value={schema.string().parse(properties.row[title])}
-                        onValueCommitted={(value) => set(title, value)}
+                        onValueCommitted={(value) => write(title, value)}
                     />
                 )}
             </PageTitle>
@@ -164,7 +173,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                             multiline
                             placeholder={locale.render(t.context("label")`Add a description…`)}
                             value={schema.string().nullish().parse(properties.row[subtitle]) ?? ""}
-                            onValueCommitted={(value) => set(subtitle, value)}
+                            onValueCommitted={(value) => write(subtitle, value)}
                         />
                     )}
                 </PageDescription>

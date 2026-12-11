@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { flush } from "@destack/view";
+import { createSignal, flush } from "@destack/view";
 import { markup, render } from "@destack/view/test";
 import {
     Editable,
@@ -154,4 +154,62 @@ test("edit by buttons alone", () => {
         one: "One",
         two: "One",
     });
+});
+
+test("keep a controlled text, showing it until the owner's write settles", async () => {
+    // follow a row's title the owner writes later, as a page header does
+    const [row, setRow] = createSignal("Before");
+    const writes: string[] = [];
+    const written = Promise.withResolvers<void>();
+    const title = text({
+        get value() {
+            return row();
+        },
+        onValueCommitted: async (value) => {
+            writes.push(value);
+            await written.promise;
+        },
+    });
+    const read: (string | undefined)[] = [];
+
+    // type and keep a title, then see it while the write is in flight
+    title.press("preview", "Enter");
+    title.write("After");
+    title.press("input", "Enter");
+    read.push(title.read());
+
+    // land the write's row, then settle it
+    setRow("After");
+    flush();
+    read.push(title.read());
+    written.resolve();
+    await Promise.resolve();
+    flush();
+    read.push(title.read());
+
+    // move the row on from elsewhere, as another device does
+    setRow("Elsewhere");
+    flush();
+    read.push(title.read());
+
+    expect({ writes, read }).toEqual({
+        writes: ["After"],
+        read: ["After", "After", "After", "Elsewhere"],
+    });
+});
+
+test("show the row again once a refused write settles", async () => {
+    // refuse the write, leaving the row as it was
+    const title = text({
+        value: "Before",
+        onValueCommitted: () => Promise.resolve(),
+    });
+    title.press("preview", "Enter");
+    title.write("After");
+    title.press("input", "Enter");
+    const shown = title.read();
+    await Promise.resolve();
+    flush();
+
+    expect([shown, title.read()]).toEqual(["After", "Before"]);
 });
