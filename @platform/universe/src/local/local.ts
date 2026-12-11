@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 import { Directory, IssuerCredential, MachineKey, Session } from "@destack/account/client";
 import { LocalBucket } from "@destack/bucket/bun";
 import { S3Server } from "@destack/bucket/s3";
-import { Toolchain } from "@destack/check/toolchain";
+import { configurePackage } from "@destack/check";
+import { Toolchain } from "@destack/package/toolchain";
 import { PostgresPool } from "@destack/db/postgres";
 import { DESKTOP_OBJECTS } from "@destack/desktop/object";
 import {
@@ -634,10 +635,11 @@ export class LocalUniverse {
             environment,
             released,
         );
-        await using build = await PlatformBuild.build(CHECKOUT, environment, {
-            version,
-            mode: "release",
-        });
+        await using build = await PlatformBuild.build(
+            CHECKOUT,
+            environment,
+            this.#options(version),
+        );
 
         // publish the changed ones at the checkout's commit, then ship them to the serving universe
         const isReleased = await build.publish(session, deployment.universe.origin, {
@@ -838,6 +840,7 @@ export class LocalUniverse {
                 trees: Computer.ownedTrees(located),
                 keychain,
                 toolchain: async () => Toolchain.workspace(),
+                configure: configurePackage,
                 machineId: id,
                 enrollment,
                 process: {

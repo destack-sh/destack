@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { LOCKED_RETENTION_DAYS } from "@destack/event";
 import type { Environment, HostCapability } from "@destack/environment";
 import { CloudflareCredentials } from "../cloudflare/credential.ts";
@@ -166,27 +166,51 @@ export class Root {
 
     /** Validate the access root and each production root, without opening remote state. */
     static async validate(environment: Environment<HostCapability>): Promise<void> {
-        const access = new Root(["access"], environment);
-        for (const deployment of [access, ...Root.all("production", environment)]) {
+        // share one OpenTofu provider cache across every root so providers download once
+        const pluginCache =
+            environment.process.variables["TF_PLUGIN_CACHE_DIR"] ??
+            resolve(ROOT, ".terraform", "plugin-cache");
+        await environment.files.mkdir(pluginCache, { recursive: true });
+        const deployments = [
+            new Root(["access"], environment),
+            ...Root.all("production", environment),
+        ];
+        const inherited = Root.inherited(environment.process.variables, TOFU_VARIABLES);
+        const variablesFor = (deployment: Root) => ({
+            ...inherited,
+            TF_PLUGIN_CACHE_DIR: pluginCache,
+            TF_DATA_DIR: resolve(ROOT, ".terraform", "check", basename(deployment.directory)),
+        });
+
+        // initialize each unique root directory once sequentially to populate the shared plugin cache
+        const unique = new Map<string, Root>();
+        for (const deployment of deployments) {
+            if (!unique.has(deployment.directory)) {
+                unique.set(deployment.directory, deployment);
+            }
+        }
+        const initialization = ["init", "-backend=false", "-input=false", "-lockfile=readonly"];
+        for (const deployment of unique.values()) {
             const directory = `-chdir=${deployment.directory}`;
-            const variables = {
-                ...Root.inherited(environment.process.variables, TOFU_VARIABLES),
-                TF_DATA_DIR: resolve(ROOT, ".terraform", "check", deployment.name),
-            };
-            const initialization = ["init", "-backend=false", "-input=false", "-lockfile=readonly"];
             await Root.execute(
                 "tofu",
                 [directory, ...initialization, ...deployment.variables],
-                variables,
-                environment,
-            );
-            await Root.execute(
-                "tofu",
-                [directory, "validate", ...deployment.variables],
-                variables,
+                variablesFor(deployment),
                 environment,
             );
         }
+
+        // validate every deployment in parallel against its initialized root directory
+        await Promise.all(
+            deployments.map((deployment) =>
+                Root.execute(
+                    "tofu",
+                    [`-chdir=${deployment.directory}`, "validate", ...deployment.variables],
+                    variablesFor(deployment),
+                    environment,
+                ),
+            ),
+        );
     }
 
     /** Format every root, or check their formatting. */
