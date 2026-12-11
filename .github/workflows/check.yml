@@ -111,11 +111,13 @@ jobs:
                       mapfile -t files < <(jq --raw-output '.files[]' <<< "$item")
                       echo "::group::$package"
 
-                      # check the package on its one runner, then test its files
+                      # check the package on its one runner, then test its files when scheduled
                       if [ "$(jq --raw-output .isChecked <<< "$item")" = true ]; then
                           just check-package "$package" || failed+=("$package checks")
                       fi
-                      just test "$package" "${files[@]}" || failed+=("$package tests")
+                      if [ "$(jq --raw-output .isTested <<< "$item")" = true ]; then
+                          just test "$package" "${files[@]}" || failed+=("$package tests")
+                      fi
                       echo "::endgroup::"
                   done < <(jq --compact-output '.[]' <<< "$WORK")
 

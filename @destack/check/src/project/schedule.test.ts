@@ -41,7 +41,7 @@ test("schedule a package by its recorded durations", async () => {
             milliseconds: 9_000 + 100 * durations.size,
             isBrowsing: false,
             databases: ["sqlite"],
-            work: [{ package: "@destack/check", files: [], isChecked: true }],
+            work: [{ package: "@destack/check", files: [], isChecked: true, isTested: true }],
         },
     ]);
 });
@@ -49,18 +49,48 @@ test("schedule a package by its recorded durations", async () => {
 test("assume durations without a store", async () => {
     // schedule a package before any run recorded a duration
     const schedule = await Schedule.of(ROOT, ["@destack/check"], emptyStore(), testHost());
-    const [runner, ...others] = schedule.runners;
-    const files = ((runner?.milliseconds ?? 0) - 60_000) / 2000;
+    const total = schedule.runners.reduce((sum, runner) => sum + runner.milliseconds, 0);
+    const files = (total - 60_000) / 2000;
+    const checks = schedule.runners.flatMap((runner) =>
+        runner.work.filter((work) => work.isChecked),
+    );
+    const tests = schedule.runners.flatMap((runner) => runner.work.filter((work) => work.isTested));
 
-    // expect one runner checking the whole package, its files at two seconds each and its check at a minute
+    // expect the package's check and tests scheduled across runners at 60 s and 2 s per file
     expect({
-        others,
-        work: runner?.work,
         isWhole: Number.isInteger(files) && files > 0,
+        checks: checks.map((work) => work.package),
+        hasTests: tests.length > 0,
     }).toEqual({
-        others: [],
-        work: [{ package: "@destack/check", files: [], isChecked: true }],
         isWhole: true,
+        checks: ["@destack/check"],
+        hasTests: true,
+    });
+});
+
+test("split heavy check from tests without clamping runner count", async () => {
+    // record one 300 s outlier check alongside light packages
+    const store = emptyStore();
+    await store.check("@destack/check", 300_000);
+    await store.check("@destack/error", 10_000);
+    await store.check("@destack/schema", 10_000);
+    const schedule = await Schedule.of(
+        ROOT,
+        ["@destack/check", "@destack/error", "@destack/schema"],
+        store,
+        testHost(),
+    );
+
+    // expect check's check-only item separated from its tests, and multiple runners used
+    const checkOnly = schedule.runners.flatMap((runner) =>
+        runner.work.filter((work) => work.package === "@destack/check" && work.isChecked),
+    );
+    expect({
+        runnerCount: schedule.runners.length >= 2,
+        checkOnly,
+    }).toEqual({
+        runnerCount: true,
+        checkOnly: [{ package: "@destack/check", files: [], isChecked: true, isTested: false }],
     });
 });
 
@@ -69,11 +99,13 @@ test("list the databases of each runner's test files", async () => {
     const packages = ["@destack/check", "@destack/db"];
     const schedule = await Schedule.of(ROOT, packages, emptyStore(), testHost());
 
-    // expect PostgreSQL exactly where db's files run
-    const runners = schedule.runners.map((runner) => ({
-        databases: runner.databases,
-        isDb: runner.work.some((work) => work.package === "@destack/db"),
-    }));
+    // expect PostgreSQL exactly where db's test files run (not on check-only runners)
+    const runners = schedule.runners
+        .filter((runner) => runner.work.some((work) => work.isTested))
+        .map((runner) => ({
+            databases: runner.databases,
+            isDb: runner.work.some((work) => work.package === "@destack/db" && work.isTested),
+        }));
     const kinds = new Set(runners.map((runner) => JSON.stringify(runner)));
     expect([...kinds].toSorted()).toEqual([
         JSON.stringify({ databases: ["sqlite", "postgresql"], isDb: true }),

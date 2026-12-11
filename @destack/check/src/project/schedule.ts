@@ -7,6 +7,9 @@ import type { TestStore } from "./store.ts";
 /** The most runners a schedule uses, below GitHub's limit on concurrent jobs. */
 const MOST_RUNNERS = 40;
 
+/** Target work per runner: 45 s work plus ~15 s checkout and setup keeps CI wall under 60 s. */
+const TARGET_RUNNER_MILLISECONDS = 45_000;
+
 /** A test file's duration before any run recorded one: machine's files took a median 1.9 s. */
 const ASSUMED_FILE_MILLISECONDS = 2000;
 
@@ -27,6 +30,8 @@ export interface Work {
     readonly files: readonly string[];
     /** Whether this runner checks the package, which one runner per package does. */
     readonly isChecked: boolean;
+    /** Whether this runner tests the package, false for check-only items. */
+    readonly isTested: boolean;
 }
 
 /** One CI runner's work and its expected duration. */
@@ -53,6 +58,8 @@ interface Item {
     readonly weight: number;
     /** Whether this item's runner checks the package. */
     readonly isChecked: boolean;
+    /** Whether this item's runner tests the package. */
+    readonly isTested: boolean;
     /** Whether this item is the whole package, run without naming its files. */
     readonly isWhole: boolean;
 }
@@ -125,42 +132,88 @@ export class Schedule {
             };
         });
 
-        // use runners until each holds about the longest single item, which no split shortens
+        // target a bounded per-runner duration up to the runner limit, never clamped by one slow check
         const total = sum(items.map((item) => item.weight + item.check));
-        const longest = Math.max(
-            ...items.flatMap((item) => [item.check, ...item.files.map(([, value]) => value)]),
+        const count = Math.min(
+            MOST_RUNNERS,
+            Math.max(1, Math.ceil(total / TARGET_RUNNER_MILLISECONDS)),
         );
-        const count = Math.min(MOST_RUNNERS, Math.max(1, Math.ceil(total / longest)));
 
-        // split packages heavier than an average runner by their files, the first part checking the package
+        // split heavy packages into an independent check and file bins so check and tests run in parallel
         const average = total / count;
         const parts = items.flatMap((item): Item[] => {
-            // split a heavy package's files into parts of about an average runner
-            if (item.weight > average && item.files.length > 1) {
-                const bins = pack(
-                    item.files,
-                    Math.ceil(item.weight / average),
-                    ([, value]) => value,
-                );
-
-                return bins
-                    .filter((bin) => bin.items.length > 0)
-                    .map((bin, index) => ({
+            // schedule a package without tests as check-only
+            if (item.files.length === 0) {
+                return [
+                    {
                         package: item.package,
-                        files: bin.items,
-                        weight: bin.weight + (index === 0 ? item.check : 0),
-                        isChecked: index === 0,
+                        files: [],
+                        weight: item.check,
+                        isChecked: true,
+                        isTested: false,
                         isWhole: false,
-                    }));
+                    },
+                ];
             }
-            // keep a light package whole
-            else {
+            // keep a light package whole on one runner
+            else if (item.weight + item.check <= average) {
                 return [
                     {
                         package: item.package,
                         files: item.files,
                         weight: item.weight + item.check,
                         isChecked: true,
+                        isTested: true,
+                        isWhole: true,
+                    },
+                ];
+            }
+            // split a heavy package's check from its tests, and split heavy tests across bins
+            else if (item.weight > average && item.files.length > 1) {
+                const bins = pack(
+                    item.files,
+                    Math.ceil(item.weight / average),
+                    ([, value]) => value,
+                );
+
+                return [
+                    {
+                        package: item.package,
+                        files: [],
+                        weight: item.check,
+                        isChecked: true,
+                        isTested: false,
+                        isWhole: false,
+                    },
+                    ...bins
+                        .filter((bin) => bin.items.length > 0)
+                        .map((bin) => ({
+                            package: item.package,
+                            files: bin.items,
+                            weight: bin.weight,
+                            isChecked: false,
+                            isTested: true,
+                            isWhole: false,
+                        })),
+                ];
+            }
+            // split a heavy check from light tests, keeping the test files whole on one runner
+            else {
+                return [
+                    {
+                        package: item.package,
+                        files: [],
+                        weight: item.check,
+                        isChecked: true,
+                        isTested: false,
+                        isWhole: false,
+                    },
+                    {
+                        package: item.package,
+                        files: item.files,
+                        weight: item.weight,
+                        isChecked: false,
+                        isTested: true,
                         isWhole: true,
                     },
                 ];
@@ -187,6 +240,7 @@ export class Schedule {
                     package: name,
                     files: files.toSorted(),
                     isChecked: group.some((part) => part.isChecked),
+                    isTested: group.some((part) => part.isTested),
                 };
             });
 
