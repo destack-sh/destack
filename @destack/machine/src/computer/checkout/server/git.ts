@@ -124,7 +124,7 @@ export class Git {
         // ask Git for the working tree's root, which it refuses with exit code 128 outside a repository
         const toplevel = await this.#run(canonical, ["rev-parse", "--show-toplevel"], {
             timeout: GIT_TIMEOUT_MILLISECONDS,
-            accepted: [GIT_FATAL_CODE],
+            outcomes: [GIT_FATAL_CODE],
         });
         if (toplevel.code === GIT_FATAL_CODE) {
             throw MachineError.of(
@@ -138,7 +138,7 @@ export class Git {
         const { code, output } = await Command.run(
             this.host,
             ["git", "-C", canonical, "config", "--get", `remote.${name}.url`],
-            { timeout: GIT_TIMEOUT_MILLISECONDS, accepted: [1] },
+            { timeout: GIT_TIMEOUT_MILLISECONDS, outcomes: [1] },
         );
 
         return {
@@ -240,7 +240,7 @@ export class Git {
         const { code, output } = await Command.run(
             this.host,
             ["git", "-C", root, "rev-parse", "--verify", "--quiet", "HEAD"],
-            { timeout: GIT_TIMEOUT_MILLISECONDS, accepted: [1] },
+            { timeout: GIT_TIMEOUT_MILLISECONDS, outcomes: [1] },
         );
         if (code !== 0) {
             throw MachineError.of(
@@ -315,7 +315,7 @@ export class Git {
         const verify = ["rev-parse", "--verify", "--quiet", `${commit}^{commit}`];
         const { code } = await this.#run(root, verify, {
             timeout: GIT_TIMEOUT_MILLISECONDS,
-            accepted: [1],
+            outcomes: [1],
         });
 
         return code === 0;
@@ -437,7 +437,7 @@ export class Git {
     async #run(
         directory: string,
         command: readonly string[],
-        options: { readonly timeout: number; readonly accepted?: readonly number[] },
+        options: { readonly timeout: number; readonly outcomes?: readonly number[] },
     ): Promise<{ readonly code: number; readonly output: string }> {
         // run Git with the host's search path alone, and read its output and diagnostic
         const { variables } = this.host.process;
