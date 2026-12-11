@@ -1849,7 +1849,7 @@ test("grant held access on approval", async () => {
                 steps: [
                     {
                         action: "grant",
-                        target: `installation/notes/release/2026.10.0/access/space/${space.permission("read").packageId}/space/read`,
+                        target: `installation/notes/release/2026.10.0/access/space/space/${space.permission("read").packageId}/space/read`,
                         risk: "privileged",
                         detail: "request read on space",
                     },
