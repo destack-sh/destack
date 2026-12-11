@@ -86,24 +86,29 @@ export default definePackage({
     mounts: [defineMount({ name: "oauth", path: OAUTH_PATH })],
     errors: AccountError,
     // request what the platform's code does in the universe
-    access: {
-        permissions: {
-            space: {
-                universe: [
-                    role.permission("create"),
-                    role.permission("write"),
-                    role.permission("manage"),
-                    universe.permission("grant"),
-                    proof.permission("spend"),
-                    user.permission("manage"),
-                    account.permission("place"),
-                    organization.permission("place"),
-                    organization.permission("administer"),
-                    machine.permission("rotate"),
-                    machine.permission("announce"),
-                    space.permission("receive"),
-                ],
+    capabilities: [
+        {
+            name: "main",
+            reason: t`Manage accounts, roles and machines in the universe`,
+            on: "install",
+            grants: {
+                space: {
+                    universe: [
+                        role.permission("create"),
+                        role.permission("write"),
+                        role.permission("manage"),
+                        universe.permission("grant"),
+                        proof.permission("spend"),
+                        user.permission("manage"),
+                        account.permission("place"),
+                        organization.permission("place"),
+                        organization.permission("administer"),
+                        machine.permission("rotate"),
+                        machine.permission("announce"),
+                        space.permission("receive"),
+                    ],
+                },
             },
         },
-    },
+    ],
 });
