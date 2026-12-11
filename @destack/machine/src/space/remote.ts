@@ -154,15 +154,12 @@ export class PartitionRemote implements ObjectRemote, Disposable {
         this.#connected.clear();
     }
 
-    /** Connect as a subscription's subject: an installation by its keys, else the space. */
+    /** Connect as the subscription's subject. */
     async #follower(subscription: sync.Subscription): Promise<ObjectRemote> {
-        // connect as the subject
-        const { subject } = subscription;
-        const space = this.#space;
-        const remote =
-            subject !== undefined && principal.installation.is(subject)
-                ? await this.#connect(Subject.key(subject), space.identityOf(subject))
-                : await this.#connect("", space.identityOf(space.principal).granted);
+        // connect as the subject, else as the space
+        const subject = subscription.subject ?? this.#space.principal;
+        const credential = await this.#space.follower(subject);
+        const remote = await this.#connect(Subject.key(subject), credential);
 
         // take the state of the latest follower
         if (this.#following?.remote !== remote) {
@@ -194,7 +191,8 @@ export class PartitionRemote implements ObjectRemote, Disposable {
         }
 
         // act on behalf of a person or a delegate under the grant the calls need
-        const requested = await space.requested(calls);
+        const permissions = await Promise.all(calls.map((call) => space.permission(call)));
+        const requested = await space.requested(permissions);
         const key = JSON.stringify([
             Subject.key(subject),
             actors.map((actor) => Subject.key(actor)),

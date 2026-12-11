@@ -189,7 +189,7 @@ import { Gateway } from "../gateway/index.ts";
 import { DRAIN_TIMEOUT_MILLISECONDS, type Machine } from "../machine/index.ts";
 import { foldUsage, type Measurement, MeterReader } from "../meter/index.ts";
 import { MachineError } from "../error/index.ts";
-import type { GrantRequest } from "@destack/account/authentication";
+import type { GrantRequest, PermissionPrompt } from "@destack/account/authentication";
 import * as accountObject from "@destack/account/object";
 import { Account, AccountReference, HOME_INSTALLATION } from "@destack/account/object";
 import * as stackObject from "@destack/installation/object";
@@ -1258,16 +1258,25 @@ export class Space {
     /** Replicate account rows: the machine's own as the machine, the rest as the space. */
     remote(connections: DisposableStack): ObjectRemote {
         // connect to the account store as the machine, and once per signer, closing them with the start
-        const machine = this.#accounts(connections);
+        const machine = this.#accounts(connections, this.machine.authorize(accountPackage.id));
         const signers = new Map<string, ObjectConnection>();
-        const signed = (signer: Subject = this.principal) => {
-            // reuse the signer's connection, else open one
-            const key = Subject.key(signer);
-            const connection = signers.get(key) ?? this.#accounts(connections, signer);
+        const connect = (key: string, credential: () => Promise<Credential> | Credential) => {
+            // reuse the key's connection, else open one
+            const connection =
+                signers.get(key) ??
+                this.#accounts(connections, async (request) =>
+                    (await credential()).authorize(request, accountPackage.id, {}),
+                );
             signers.set(key, connection);
 
             return connection;
         };
+        const signed = (signer: Subject = this.principal) =>
+            connect(Subject.key(signer), () => this.identityOf(signer).granted);
+
+        // follow as a person under their follow grant
+        const followed = (person: Subject) =>
+            connect(`follow ${Subject.key(person)}`, () => this.follower(person));
 
         // follow as the machine what is decided for it
         const followerOf = async (subscription: Subscription) => {
@@ -1280,7 +1289,14 @@ export class Space {
                 subscription.name === ObjectSink.chainName(this.id) &&
                 (await this.role()) === "standby";
 
-            return isMachine || isReceiving ? machine : signed();
+            // follow as the machine, as a person, else as the space
+            if (isMachine || isReceiving) {
+                return machine;
+            } else if (subject !== undefined && principal.user.is(subject)) {
+                return followed(subject);
+            }
+
+            return signed();
         };
 
         return {
@@ -1328,14 +1344,12 @@ export class Space {
             types: (types, signal) => machine.types(types, signal),
         };
     }
-    /** Connect to the universe's account store as a principal, else as the machine. */
-    #accounts(connections: DisposableStack, subject?: Subject): ObjectConnection {
-        // sign as the principal, else as the machine, closing the connection with the start
-        const authorize =
-            subject === undefined
-                ? this.machine.authorize(accountPackage.id)
-                : (request: Request) =>
-                      this.identityOf(subject).granted.authorize(request, accountPackage.id, {});
+    /** Connect to the universe's account store, signing each request. */
+    #accounts(
+        connections: DisposableStack,
+        authorize: (request: Request) => Promise<Request>,
+    ): ObjectConnection {
+        // open the connection, closing it with the start
         const connection = ObjectConnection.open({
             url: ObjectConnection.url(PackageMount.url(this.universe.origin, accountPackage.id)),
             authorize,
@@ -1385,29 +1399,49 @@ export class Space {
         return await store.find(type, value);
     }
 
-    /** Describe the grant some calls need from a person: each method's permission on its target. */
-    async requested(calls: readonly sync.Call[]): Promise<GrantRequest> {
-        // find each call's type among the store's
+    /** Read the permission a call needs. */
+    async permission(call: sync.Call): Promise<PermissionPrompt> {
+        // find the call's type among the store's
         const store = await this.#current().store.promise;
-        const permissions = calls.map((call) => {
-            // read the method's permission on the call's target, where it applies, and how it reads
-            const type = present(
-                store.typeOf(call),
-                `the type of '${call.type.type}.${call.method}'`,
-            );
-            const name = type.method(call.method).permission;
-            const target = call.input["id"];
+        const type = present(store.typeOf(call), `the type of '${call.type.type}.${call.method}'`);
+        const target = call.input["id"];
+        const objectId = typeof target === "string" ? target : undefined;
 
-            return {
-                entry: {
-                    permission: type.permission(name),
-                    ...(typeof target === "string" ? { objectId: target } : {}),
-                },
-                within: type.within,
-                description: ObjectDescription.describe(ObjectDescription.of(type), name),
-            } as const;
-        });
+        return this.#prompt(type, type.method(call.method).permission, objectId);
+    }
 
+    /** Read the credential to follow as a subject. */
+    async follower(subject: Subject): Promise<Credential> {
+        // follow as a person under their follow grant
+        if (principal.user.is(subject)) {
+            const prompt = this.#prompt(accountObject.user, "follow", subject.id);
+
+            return this.onBehalfOf(Caller.of(subject), await this.requested([prompt]));
+        }
+        // follow as an installation by its keys
+        else if (principal.installation.is(subject)) {
+            return this.identityOf(subject);
+        }
+        // follow as the space
+        else {
+            return this.identityOf(this.principal).granted;
+        }
+    }
+
+    /** Describe a permission for a person to grant. */
+    #prompt(type: ObjectType, name: string, objectId: string | undefined): PermissionPrompt {
+        return {
+            entry: {
+                permission: type.permission(name),
+                ...(objectId === undefined ? {} : { objectId }),
+            },
+            within: type.within,
+            description: ObjectDescription.describe(ObjectDescription.of(type), name),
+        };
+    }
+
+    /** Describe the grant the space asks a person for. */
+    async requested(permissions: readonly PermissionPrompt[]): Promise<GrantRequest> {
         // ask as the space for itself, from the person's view of where it lives
         const placed = await accountObject.Space.read(this.database.snapshot(), this.id);
         const owner = await accountObject.Account.of(this.database.snapshot(), placed.scope);
@@ -1416,7 +1450,7 @@ export class Space {
             delegate: principal.space.reference(Scope.universe.id, this.id),
             package: installationPackage.name,
             space: SpaceAddress.of({ space: placed.name, handle: owner.handle }),
-            permissions,
+            permissions: [...permissions],
         };
     }
 
