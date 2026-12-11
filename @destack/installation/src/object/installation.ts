@@ -77,6 +77,9 @@ const WILDCARD_DESCRIPTION = t`Read and change everything you can here.`;
 /** The milliseconds a caller waits for an installation not served yet: a deploy takes seconds. */
 const NOT_SERVED_RETRY_MILLISECONDS = 1000;
 
+/** How far a person trusts an installation's code: in the host with their access, or isolated. */
+export const INSTALLATION_TRUSTS = ["trusted", "untrusted"] as const;
+
 /** The condition a space decides on what it serves. */
 export const SERVE_CONDITION = "serve";
 
@@ -246,6 +249,8 @@ export const installation = defineObject(
             source: field.json(InstallationSource),
             /** The row its source resolves to, which its controller observes. */
             version: field.reference().optional(),
+            /** The trust its code runs under: in the host with the person's access, or isolated. */
+            trust: field.enum(INSTALLATION_TRUSTS).default("untrusted"),
             /** The machine whose checkout it selects, absent for another source. */
             machine: field.reference(principal.machine).optional(),
             /** The digest of the declarations its checkout serves, which its machine observes. */
@@ -349,6 +354,7 @@ export const installation = defineObject(
                 analyze: none(),
                 reveal: none(),
                 allow: none(),
+                trust: none(),
                 apply: none(),
                 open: none(),
             },
@@ -396,6 +402,12 @@ export const installation = defineObject(
             title: t.context("action")`Disallow`,
             permission: "allow",
             input: schema.object({ capability: DeclarationName }),
+        }),
+        /** Trust its code with the person's full access, or withdraw that trust. */
+        trust: method.mutation({
+            title: t.context("action")`Trust`,
+            permission: "trust",
+            input: schema.object({ trust: schema.enum(INSTALLATION_TRUSTS) }),
         }),
 
         /** Read the resources it manages, owns or binds. */
