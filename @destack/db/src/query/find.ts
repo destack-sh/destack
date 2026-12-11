@@ -2,7 +2,7 @@ import { sql, type SQL } from "../sql/index.ts";
 import { mapValues } from "@destack/schema";
 import { TABLE, type Table } from "../table/table.ts";
 import type { Row } from "../table/row.ts";
-import type { Column } from "../table/column.ts";
+import type { Column, ColumnValue } from "../table/column.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { DatabaseError } from "../error/error.ts";
@@ -135,9 +135,17 @@ export class ModelQueryBuilder<Entity extends Model = Model> {
         return reads.map((entry) => entry.columns);
     }
 
-    /** Read the rows of a level and below in one read transaction. */
-    #find(options: FindOptions): Promise<Record<string, unknown>[]> {
-        return this.#connection.transaction(
+    /** Read the rows of a level, wrapping multi-level includes in one read transaction. */
+    async #find(options: FindOptions): Promise<Record<string, unknown>[]> {
+        // read a single table directly without opening a read transaction
+        if (FindOptions.includes(options).length === 0) {
+            const reads = await read(this.#connection, this.#relations, this.#table, options);
+
+            return reads.map((entry) => entry.row);
+        }
+
+        // read a table and its included relations in one consistent read transaction
+        return await this.#connection.transaction(
             async (transaction) => {
                 const reads = await read(transaction, this.#relations, this.#table, options);
 
@@ -154,6 +162,8 @@ class Level {
     readonly table: Table;
     /** The most rows selected, per parent below a root. */
     readonly #limit: number | undefined;
+    /** Whether included relations extend each decoded row after this level's read. */
+    readonly #hasIncludes: boolean;
     /** The table's columns, by property, in selection order. */
     readonly #columns: readonly (readonly [string, Column])[];
     /** The extras as selected, by name, after the columns. */
@@ -172,6 +182,7 @@ class Level {
         const namespace = relations.namespace(table, extras);
         this.table = table;
         this.#limit = options.limit;
+        this.#hasIncludes = FindOptions.includes(options).length > 0;
         this.#columns = Object.entries(table[TABLE].columns);
         this.#extras = Object.entries(extras).map(([name, expression]) => [
             name,
@@ -254,25 +265,26 @@ class Level {
 
     /** Decode one selected row: its columns, its extras after them, and its parent value last. */
     decode(values: readonly unknown[], join: Join | undefined, dialect: Dialect): Read {
-        // decode the columns and the extras
-        const offset = this.#columns.length;
-        const columns: Row = Object.fromEntries(
-            this.#columns.map(([name, column], index) => [
-                name,
-                decoded(column.definition, values[index], dialect),
-            ]),
-        );
-        const extras = Object.fromEntries(
-            this.#extras.map(([name, value], index) => [
-                name,
-                decoded(value, values[offset + index], dialect),
-            ]),
-        );
+        // decode the columns in selection order
+        const columns: Record<string, ColumnValue> = {};
+        let index = 0;
+        for (const [name, column] of this.#columns) {
+            columns[name] = decoded(column.definition, values[index], dialect);
+            index += 1;
+        }
+
+        // reuse the columns object directly when no extras or includes extend it
+        const row: Record<string, unknown> =
+            this.#extras.length === 0 && !this.#hasIncludes ? columns : { ...columns };
+        for (const [name, value] of this.#extras) {
+            row[name] = decoded(value, values[index], dialect);
+            index += 1;
+        }
 
         // name the parent value after the fields
-        const parent = join?.parent(values[offset + this.#extras.length], dialect);
+        const parent = join?.parent(values[index], dialect);
 
-        return { columns, row: { ...columns, ...extras }, parent };
+        return { columns, row, parent };
     }
 }
 
