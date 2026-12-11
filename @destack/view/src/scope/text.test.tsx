@@ -39,12 +39,12 @@ const note = defineObject(
         scope: notebook,
         fields: { owner: field.reference(principal.user).caller(), body: field.text() },
         access: {
-            permissions: { read: relation("owner"), edit: relation("owner") },
+            permissions: { read: relation("owner"), write: relation("owner") },
         },
     },
     (method) => ({
-        create: method.create("edit"),
-        update: method.update("edit"),
+        create: method.create(),
+        update: method.update(),
     }),
 );
 

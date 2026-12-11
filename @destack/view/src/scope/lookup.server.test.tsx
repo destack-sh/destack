@@ -35,7 +35,7 @@ const card = defineObject(
             permissions: { read: through("device", "use"), write: through("device", "use") },
         },
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
     { package: tasks },
 );
 

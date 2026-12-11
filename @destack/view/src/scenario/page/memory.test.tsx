@@ -44,12 +44,12 @@ const card = defineObject(
             title: field.string(schema.string().min(1)),
         },
         access: {
-            permissions: { read: relation("owner"), edit: relation("owner") },
+            permissions: { read: relation("owner"), write: relation("owner") },
         },
     },
     (method) => ({
         list: method.list(),
-        create: method.create("edit"),
+        create: method.create(),
     }),
 );
 
@@ -214,7 +214,7 @@ const job = defineObject(
                 .labeled(t`Assignee`),
         },
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** A job as its replica reads it. */

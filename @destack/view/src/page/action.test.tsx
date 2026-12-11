@@ -599,7 +599,7 @@ const board = defineObject(
             permissions: { read: none(), manage: relation("owner") },
         },
     },
-    (method) => ({ create: method.create("manage") }),
+    (method) => ({ create: method.create({ permission: "manage" }) }),
 );
 
 /** Cards of a board, each open or done. */
@@ -614,14 +614,14 @@ const card = defineObject(
             title: field.string(schema.string()).labeled(t`Title`),
             status: field.enum(["open", "done"]).default("open"),
         },
-        access: { permissions: { read: relation("owner"), edit: relation("owner") } },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
         traits: [searchable({ text: ["title"] })],
     },
     (method) => ({
         list: method.list(),
-        create: method.create("edit"),
-        update: method.update("edit"),
-        delete: method.delete("edit"),
+        create: method.create(),
+        update: method.update(),
+        delete: method.delete(),
     }),
 );
 
@@ -835,13 +835,13 @@ test("offer the actions the caller may run", async () => {
                 owner: field.reference(principal.user).caller(),
                 title: field.string(schema.string()).labeled(t`Title`),
             },
-            access: { permissions: { read: relation("owner"), edit: none() } },
+            access: { permissions: { read: relation("owner"), write: none() } },
         },
         (method) => ({
             list: method.list(),
-            create: method.create("read"),
-            update: method.update("edit"),
-            delete: method.delete("read"),
+            create: method.create({ permission: "read" }),
+            update: method.update(),
+            delete: method.delete({ permission: "read" }),
         }),
     );
     const [client] = await openBoards({ memo });
@@ -897,13 +897,13 @@ test("ask for the fields the caller may write", async () => {
                 body: field.json(schema.json()).optional(),
             },
             access: {
-                permissions: { read: relation("owner"), edit: relation("owner"), seal: none() },
+                permissions: { read: relation("owner"), write: relation("owner"), seal: none() },
             },
         },
         (method) => ({
             list: method.list(),
-            create: method.create("read"),
-            update: method.update("edit", { fields: ["stage", "level", "body"] }),
+            create: method.create({ permission: "read" }),
+            update: method.update({ fields: ["stage", "level", "body"] }),
         }),
     );
     const [client] = await openBoards({ memo });
@@ -968,18 +968,18 @@ test("offer the next states", async () => {
                         initial: "todo",
                         final: ["done"],
                         transitions: {
-                            start: { from: ["todo"], to: "started", permission: "edit" },
-                            finish: { from: ["started"], to: "done", permission: "edit" },
+                            start: { from: ["todo"], to: "started", permission: "write" },
+                            finish: { from: ["started"], to: "done", permission: "write" },
                         },
                     })
                     .labeled(t`State`),
             },
-            access: { permissions: { read: relation("owner"), edit: relation("owner") } },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
         },
         (method) => ({
             list: method.list(),
-            create: method.create("read"),
-            update: method.update("edit", { fields: ["state"] }),
+            create: method.create({ permission: "read" }),
+            update: method.update({ fields: ["state"] }),
         }),
     );
     const [client] = await openBoards({ chore });

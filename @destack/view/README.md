@@ -129,14 +129,17 @@ import { defineObject, field, shareable } from "@destack/object";
 import { Loading, useClient, useQuery } from "@destack/view";
 
 /** A note. */
-const note = defineObject({
-    name: "note",
-    plural: "notes",
-    title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
-    container: "scope",
-    fields: { title: field.string() },
-    traits: [shareable({})],
-});
+const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        container: "scope",
+        fields: { title: field.string() },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create() }),
+);
 
 /** List the notes, and add one. */
 export function Notes() {

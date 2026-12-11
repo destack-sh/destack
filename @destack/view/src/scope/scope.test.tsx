@@ -60,13 +60,13 @@ const card = defineObject(
         scope: board,
         fields: { owner: field.reference(principal.user).caller(), title: field.string() },
         access: {
-            permissions: { read: relation("owner"), edit: relation("owner") },
+            permissions: { read: relation("owner"), write: relation("owner") },
         },
     },
     (method) => ({
         list: method.list(),
-        create: method.create("edit"),
-        update: method.update("edit"),
+        create: method.create(),
+        update: method.update(),
     }),
 );
 
