@@ -68,6 +68,34 @@ const visit = defineObject(
     }),
 );
 
+/** Hits on a space, readable by whoever reads the space. */
+const hit = defineObject(
+    {
+        name: "hit",
+        plural: "hits",
+        title: t`${plural(argument("count"), { one: "Hit", other: "Hits" })}`,
+        scope: space,
+        storage: {
+            kind: "events",
+            flush: { maxAge: { hours: 1 }, maxRows: 1000 },
+            retention: { days: 30 },
+            delivery: "exactly-once",
+        },
+        fields: {
+            /** The page hit. */
+            page: field.string(),
+            /** The hit's details. */
+            data: field.json(schema.object({ referrer: schema.string().nullable() })),
+        },
+        access: {
+            permissions: { read: through("scope", "read"), record: none() },
+        },
+    },
+    (method) => ({
+        record: method.createMany("record", { visibility: "package", fields: ["page", "data"] }),
+    }),
+);
+
 /** Pages of a space, each counting the visits its reader made to it. */
 const page = defineObject(
     {
@@ -253,6 +281,60 @@ test("list get and fold events", async () => {
         unfiltered: ["FORBIDDEN", "PERMISSION_DENIED"],
         foreign: ["FORBIDDEN", "PERMISSION_DENIED"],
     });
+});
+
+test("list events through the scope as its reader", async () => {
+    // serve the hits of a public space, whose readers read its hits
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "hits",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { space, hit }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const events = await testEvents(storage.database, world, [hit.eventKind()]);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([hit]),
+        callKey: testCallKey,
+        events,
+        origin: { package: hit.package },
+    });
+
+    // record two hits as the space, then list them as alice
+    const hits = [
+        "hit-01996ab0-0000-7000-8000-000000000001",
+        "hit-01996ab0-0000-7000-8000-000000000002",
+    ];
+    await store.mutate(AccessContext.of(Caller.of(spacePrincipal(spaceId)), world.clock.now()), {
+        id: RequestId.create(world),
+        calls: [
+            hit.call("record", {
+                spaceId,
+                items: hits.map((id, minute) => ({
+                    id,
+                    time: START + minute * MINUTE,
+                    page: "home",
+                    data: { referrer: null },
+                })),
+            }),
+        ],
+    });
+    const alice = userContext(users.alice, spaceId, { environment: world }).access();
+    const listed = await store.query(
+        alice,
+        hit.call("list", { spaceId, orderBy: { time: "asc" } }),
+    );
+    expect(listed.items.map((item) => item.id)).toEqual(hits);
 });
 
 test("append visits publicly", async () => {
