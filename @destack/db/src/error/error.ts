@@ -145,12 +145,24 @@ export function classifyError(error: unknown, declared: NameTable): unknown {
             { cause: error },
         );
     } else if (code === "23514" || error.message.includes("CHECK constraint failed")) {
-        return DatabaseError.of("RECORD_INVALID", "record is invalid: fails a declared check", {
-            cause: error,
-        });
+        return DatabaseError.of(
+            "RECORD_INVALID",
+            `record is invalid: fails check '${checkOf(error)}'`,
+            {
+                cause: error,
+            },
+        );
     }
 
     return error;
+}
+
+/** Read the name of the check a failure violates, from SQLite's message or PostgreSQL's field. */
+function checkOf(error: Error): string {
+    const failed = /^CHECK constraint failed: (.+)$/u.exec(error.message)?.[1];
+    const constraint = "constraint" in error ? error.constraint : undefined;
+
+    return failed ?? (typeof constraint === "string" ? constraint : error.message);
 }
 
 /** Read a driver failure's code, absent for a failure without one. */

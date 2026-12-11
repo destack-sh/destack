@@ -2410,8 +2410,16 @@ test("constrain home rows only", async () => {
     const pins = await database.select({ id: pin.id }).from(pin).orderBy(asc(pin.id));
     const installs = await database.select({ id: install.id }).from(install);
     expect({ missing, unchecked, pinned, stored, pins, installs }).toEqual({
-        missing: ["BAD_REQUEST", "RECORD_INVALID", "record is invalid: fails a declared check"],
-        unchecked: ["BAD_REQUEST", "RECORD_INVALID", "record is invalid: fails a declared check"],
+        missing: [
+            "BAD_REQUEST",
+            "RECORD_INVALID",
+            "record is invalid: fails check 'destack__db__replicated_release_version_home'",
+        ],
+        unchecked: [
+            "BAD_REQUEST",
+            "RECORD_INVALID",
+            "record is invalid: fails check 'replicated_install_stack'",
+        ],
         pinned: [
             "PRECONDITION_FAILED",
             "REFERENCE_BLOCKED",

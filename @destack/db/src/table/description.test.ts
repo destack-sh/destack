@@ -83,7 +83,11 @@ test("enforce enums in the database", async () => {
                 sql`INSERT INTO ${sql.relation(lamp[TABLE].sqlName)} (id, state) VALUES ('c', 'dim')`,
             ),
         ),
-    ).toEqual(["BAD_REQUEST", "RECORD_INVALID", "record is invalid: fails a declared check"]);
+    ).toEqual([
+        "BAD_REQUEST",
+        "RECORD_INVALID",
+        "record is invalid: fails check 'destack__db__describe_lamp_state_enum'",
+    ]);
     expect((await storage.database.select().from(lamp)).length).toBe(2);
 });
 

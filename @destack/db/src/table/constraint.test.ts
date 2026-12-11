@@ -99,5 +99,10 @@ test("refuse failed checks", async () => {
         ),
     );
 
-    expect(refused).toEqual(broken.map(() => "record is invalid: fails a declared check"));
+    // refuse each change by the check it fails
+    expect(refused).toEqual(
+        ["hash", "hash", "label", "path", "path", "manifest", "manifest", "expiry"].map(
+            (name) => `record is invalid: fails check 'constraint_commit_${name}'`,
+        ),
+    );
 });
