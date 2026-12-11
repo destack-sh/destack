@@ -1,4 +1,5 @@
 import { Digest, present, schema } from "@destack/schema";
+import type { ImportSpecifier } from "./lexer.ts";
 import type { BuildReader } from "./reader.ts";
 import { DependencyName, PeerDependency } from "../definition/index.ts";
 import { PackagePath } from "../file/index.ts";
@@ -126,12 +127,16 @@ export const ImportMap = Object.assign(importMap, {
     },
 
     /** Rewrite the specifiers a module imports to where the map resolves them, ahead of loading. */
-    async apply(map: ImportMap, code: string, referrer: string): Promise<string> {
+    apply(
+        map: ImportMap,
+        code: string,
+        imports: readonly ImportSpecifier[],
+        referrer: string,
+    ): string {
         // find each literal specifier of a static, re-exporting or dynamic import, the module's scopes read once
-        const [imports] = await parseImports(code);
         const chain = chainOf(map, referrer);
-        const { default: MagicString } = await import("magic-string");
-        const rewritten = new MagicString(code);
+        const parts: string[] = [];
+        let cursor = 0;
         for (const imported of imports) {
             const { specifier } = imported;
             const isLiteral =
@@ -142,17 +147,25 @@ export const ImportMap = Object.assign(importMap, {
             if (resolved !== undefined) {
                 const isQuoted = /["'`]/u.test(code[imported.start] ?? "");
                 const text = isQuoted ? JSON.stringify(resolved) : resolved;
-                rewritten.overwrite(imported.start, imported.end, text);
+                parts.push(code.slice(cursor, imported.start), text);
+                cursor = imported.end;
             }
         }
 
-        return rewritten.toString();
+        // keep the code after the last mapped one
+        parts.push(code.slice(cursor));
+
+        return parts.join("");
     },
 
     /** List the modules a module imports as the map and its own path resolve them. */
-    async imports(map: ImportMap, code: string, referrer: string): Promise<ModuleImports> {
+    imports(
+        map: ImportMap,
+        code: string,
+        imports: readonly ImportSpecifier[],
+        referrer: string,
+    ): ModuleImports {
         // resolve each literal specifier through the map, a relative one against the module
-        const [imports] = await parseImports(code);
         const chain = chainOf(map, referrer);
         const modules: string[] = [];
         const statics: string[] = [];
@@ -225,51 +238,6 @@ export const ImportMap = Object.assign(importMap, {
 
         return new Set(digests.map((digest) => Digest.parse(digest)));
     },
-
-    /** Read each module some entries import through a map, directly or through others, by path. */
-    async modules(
-        map: ImportMap,
-        base: string,
-        runtime: Runtime,
-        entries: readonly string[],
-        contents: (build: Digest) => Promise<ModuleReader>,
-    ): Promise<Map<string, string>> {
-        // start at the entries, and follow what each module imports
-        const read = new Map<string, string>();
-        const readers = new Map<Digest, ModuleReader>();
-        const listed = new Map<Digest, ReadonlySet<string>>();
-        const pending = [...entries];
-        for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
-            // read a module once
-            if (read.has(name)) {
-                continue;
-            }
-
-            // open each build once, as a reader locates all its files on its first read
-            const [digest = "", ...path] = name.split("/");
-            const build = Digest.parse(digest);
-            const reader = readers.get(build) ?? (await contents(build));
-            readers.set(build, reader);
-            const names = listed.get(build) ?? (await reader.modules(runtime));
-            listed.set(build, names);
-
-            // leave a path that is no module of its build on the runtime
-            if (!names.has(name)) {
-                continue;
-            }
-
-            // reach each module it imports, or its whole build where it imports by a computed name
-            const code = new TextDecoder().decode(await reader.load(path.join("/")));
-            read.set(name, code);
-            const imported = await ImportMap.imports(map, code, `${base}${name}`);
-            pending.push(
-                ...imported.modules.map((module) => module.slice(base.length)),
-                ...(imported.isOpen ? names : []),
-            );
-        }
-
-        return read;
-    },
 });
 /** An import map, as browsers read it: module specifiers to URLs, with scopes by URL prefix. */
 export type ImportMap = schema.Infer<typeof importMap>;
@@ -338,14 +306,4 @@ function resolveIn(
     } else {
         return undefined;
     }
-}
-
-/** Parse a module's imports, loading the lexer only once a caller reads a module. */
-export async function parseImports(
-    code: string,
-): Promise<ReturnType<typeof import("es-module-lexer/js").parse>> {
-    const lexer = await import("es-module-lexer/js");
-    await lexer.init();
-
-    return lexer.parse(code);
 }

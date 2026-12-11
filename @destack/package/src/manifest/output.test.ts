@@ -2,7 +2,8 @@ import { testSimulation } from "@destack/test/world";
 import { expect, refusal, test } from "@destack/test";
 import { type Digest, found } from "@destack/schema";
 import { MemoryBuild } from "./memory.ts";
-import { ImportMap } from "./output.ts";
+import { parseImports, readModules } from "./lexer.ts";
+import { ImportMap, type ModuleImports } from "./output.ts";
 
 /** A map of a build's imports at the top, and a dependency's own imports in its scope. */
 const MAP: ImportMap = {
@@ -24,8 +25,8 @@ test("rewrite mapped specifiers", async () => {
 
     // map the top-level and prefixed specifiers, the dependency's own in its scope
     expect([
-        await ImportMap.apply(MAP, code, "/app/index.js"),
-        await ImportMap.apply(MAP, 'import "@example/view";', "/view-1/chunk.js"),
+        await apply(code, "/app/index.js"),
+        await apply('import "@example/view";', "/view-1/chunk.js"),
     ]).toEqual([
         [
             'import { view } from "/view-1/index.js";',
@@ -55,8 +56,8 @@ test("list module imports", async () => {
 
     // list each literal import where it resolves, and mark the module with a computed import open
     expect([
-        await ImportMap.imports(MAP, code, "/app/src/index.js"),
-        await ImportMap.imports(MAP, computed, "/app/src/index.js"),
+        await imports(code, "/app/src/index.js"),
+        await imports(computed, "/app/src/index.js"),
     ]).toEqual([
         {
             modules: [
@@ -128,7 +129,7 @@ test("reach modules across builds", async () => {
     };
 
     // reach the entry, its local module and the kit's used module with its chunk
-    const reached = await ImportMap.modules(
+    const reached = await readModules(
         map,
         "/",
         "workerd",
@@ -167,7 +168,7 @@ test("reach modules across builds", async () => {
         crypto,
     );
     const openDigest = await open.digest();
-    const whole = await ImportMap.modules(
+    const whole = await readModules(
         { imports: {}, scopes: {} },
         "/",
         "workerd",
@@ -204,3 +205,17 @@ test("merge import maps", async () => {
         ],
     });
 });
+
+/** Rewrite a module's code through the map. */
+async function apply(code: string, referrer: string): Promise<string> {
+    const [parsed] = await parseImports(code);
+
+    return ImportMap.apply(MAP, code, parsed, referrer);
+}
+
+/** List a module's imports through the map. */
+async function imports(code: string, referrer: string): Promise<ModuleImports> {
+    const [parsed] = await parseImports(code);
+
+    return ImportMap.imports(MAP, code, parsed, referrer);
+}

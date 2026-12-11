@@ -10,7 +10,8 @@ import { PackageModule } from "../definition/metadata.ts";
 import { MODULE_TYPE } from "./resolution.ts";
 import { PackageLocation, BuildManifest } from "./manifest.ts";
 import type { Runtime } from "../runtime/runtime.ts";
-import { PackageExports, type PackageOutput, parseImports } from "./output.ts";
+import { PackageExports, type PackageOutput } from "./output.ts";
+import { parseImports } from "./lexer.ts";
 import { DependencyName } from "../definition/index.ts";
 
 /** The path of a build's root manifest beside its files, in stores and running workloads. */
