@@ -42,26 +42,29 @@ export default definePackage({
         ...respond.objects,
     ],
     mounts: [defineMount({ name: "otlp", path: "/v1" })],
-    access: {
-        permissions: {
-            space: {
-                // group issues, evaluate alert rules, raise and fire alerts, and announce both
-                space: [
-                    issue.permission("read"),
-                    issue.permission("detect"),
-                    alertRule.permission("read"),
-                    alertRule.permission("control"),
-                    alert.permission("detect"),
-                ],
+    capabilities: [
+        {
+            name: "main",
+            reason: t`Group issues and raise alerts in the space`,
+            on: "install",
+            grants: {
+                space: {
+                    // group issues, evaluate alert rules, raise and fire alerts, and announce both
+                    space: [
+                        issue.permission("read"),
+                        issue.permission("detect"),
+                        alertRule.permission("read"),
+                        alertRule.permission("control"),
+                        alert.permission("detect"),
+                    ],
+                },
             },
         },
-    },
-    capabilities: [
         {
             name: RESPOND_CAPABILITY,
             reason: t`Deploy installations when an alert rule you write fires`,
-            optional: true,
-            permissions: {
+            on: "use",
+            grants: {
                 space: { space: [installation.permission("apply")] },
                 user: { space: [installation.permission("apply")] },
             },

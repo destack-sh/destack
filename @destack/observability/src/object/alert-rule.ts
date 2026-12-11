@@ -284,19 +284,13 @@ export class AlertRule {
         }
     }
 
-    /** Refuse call actions without the respond capability, or by a writer not managing the rule. */
+    /** Refuse call actions by a writer not managing the rule. */
     static async requireCalls(
         rule: Pick<SelectRecord<typeof alertRule.table>, "scope" | "id" | "actions">,
-        writing: Pick<MethodCall, "require" | "enabled">,
+        writing: Pick<MethodCall, "require">,
     ): Promise<void> {
-        // let only a rule's managers have it call installations, where the space enables responses
+        // let only a rule's managers have it call installations
         if (rule.actions.some((action) => action.kind === "call")) {
-            if (!writing.enabled(RESPOND_CAPABILITY)) {
-                throw ObservabilityError.of(
-                    "RESPOND_CAPABILITY_BLOCKED",
-                    `cannot add a call action: needs observability's '${RESPOND_CAPABILITY}' capability`,
-                );
-            }
             const reference = alertRule.reference(rule.scope, rule.id);
             await writing.require(alertRule.permission("manage"), reference);
         }

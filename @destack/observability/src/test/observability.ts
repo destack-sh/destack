@@ -24,7 +24,6 @@ import {
     regressedIssue,
     resolvedAlert,
     resolvedIssue,
-    RESPOND_CAPABILITY,
     silence,
 } from "../object/index.ts";
 import { EMITTER_ATTRIBUTES } from "@destack/telemetry/otlp";
@@ -202,12 +201,12 @@ export class TestObservability implements AsyncDisposable {
 
     /** Install observability and the notes application, and sign up a member allowed to observe. */
     static async #write(space: TestSpace): Promise<ObservabilityWorld> {
-        // install notifications, social, observability allowed to respond to alerts, and the notes application
+        // install notifications, social, observability and the notes application
         await space.serve();
         for (const installed of [...NOTIFICATIONS, SOCIAL]) {
             await space.install(installed.build);
         }
-        await space.install(OBSERVABILITY.build, { allowed: [RESPOND_CAPABILITY] });
+        await space.install(OBSERVABILITY.build);
         const notes = await space.install(await TestNotes.build());
 
         // let a member observe

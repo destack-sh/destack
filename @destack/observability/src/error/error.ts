@@ -28,9 +28,6 @@ export const ObservabilityError = defineErrorFamily({
 
         // denied
         PERSON_DENIED: {},
-
-        // blocked
-        RESPOND_CAPABILITY_BLOCKED: {},
     },
 });
 

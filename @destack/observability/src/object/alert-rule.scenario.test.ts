@@ -1,8 +1,6 @@
-import { installation } from "@destack/installation/object";
 import { eq, asc, Table } from "@destack/db";
 import { announcement } from "@destack/notification/object";
 import { Identifier, present } from "@destack/schema";
-import installationPackage from "@destack/installation/package";
 import { ids } from "@destack/machine/test";
 import { expect, refusal, test } from "@destack/test";
 import observabilityPackage from "../package.ts";
@@ -16,7 +14,6 @@ import {
     log,
     metric,
     respond,
-    RESPOND_CAPABILITY,
     silence,
 } from "./index.ts";
 
@@ -226,20 +223,7 @@ test("refuse invalid alert rules", async () => {
         }),
     );
 
-    // let the owner withdraw the capability, then let the machine apply it
-    const owner = fixture.space.person(fixture.space.owner).client(installationPackage);
-    const [installed] = await fixture.space.database
-        .select()
-        .from(installation.table)
-        .where(eq(installation.table.packageId, observabilityPackage.id));
-    const target = { scope: ids.space, id: present(installed, "observability's installation").id };
-    await owner.installation.disallow({ ...target, capability: RESPOND_CAPABILITY });
-    await fixture.space.simulation.idle();
-    const withdrawn = await refusal(
-        rule(fixture, "Redeploy", ERROR_COUNT, [{ kind: "call", method: "reconcile" }]),
-    );
-
-    expect({ ungrouped, unserved, unmanaged, withdrawn }).toEqual({
+    expect({ ungrouped, unserved, unmanaged }).toEqual({
         ungrouped: [
             "BAD_REQUEST",
             "CALL_GROUP_REQUIRED",
@@ -254,11 +238,6 @@ test("refuse invalid alert rules", async () => {
             "FORBIDDEN",
             "PERMISSION_DENIED",
             `permission 'alert-rule.manage' is forbidden: user '${member.subject.scope}/${member.subject.id}' cannot manage alert-rule '${ids.space}/${id}'`,
-        ],
-        withdrawn: [
-            "PRECONDITION_FAILED",
-            "RESPOND_CAPABILITY_BLOCKED",
-            `cannot add a call action: needs observability's '${RESPOND_CAPABILITY}' capability`,
         ],
     });
 });
