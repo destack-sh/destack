@@ -227,10 +227,6 @@
             "rules": { "destack/no-overload-cast": "off" }
         },
         {
-            "files": ["@destack/telemetry/src/browser/devtools.ts"],
-            "rules": { "eslint/no-console": "off" }
-        },
-        {
             "files": ["@destack/theme/src/state/state.ts"],
             "rules": { "destack/style-focus": "off" }
         },
