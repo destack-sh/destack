@@ -153,7 +153,7 @@ const styles = style.create({
     grid: {
         display: "grid",
         gap: "0.25rem",
-        gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
+        gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
     },
     theme: {
         alignItems: "center",
