@@ -1,6 +1,5 @@
 import type { RowImage, Select } from "@destack/db";
 import type { Transaction, Snapshot } from "@destack/db/database";
-import { found } from "@destack/schema";
 import { SyncError } from "../error/index.ts";
 import type { ObjectReference } from "./reference.ts";
 import { scopeTable } from "./table.ts";
@@ -84,22 +83,42 @@ export const Scope = {
         return links.find((link) => link.movedTo !== undefined);
     },
 
-    /** Read a scope's chain, nearest first, ending at the universe. */
+    /** Read a scope's chain, nearest first, ending at the universe, refusing an unstored one. */
     async chain(
         reader: Pick<Snapshot, "read">,
         scope: string,
     ): Promise<[...ScopeLink[], ScopeLink]> {
-        const chained = await Scope.chains(reader, [scope]);
+        const chained = (await Scope.chains(reader, [scope])).get(scope);
+        if (chained === undefined) {
+            throw SyncError.of("SCOPE_NOT_FOUND", `scope '${scope}' not found`);
+        }
 
-        return found(chained, scope);
+        return chained;
     },
 
-    /** Read the chains of some scopes, reading each ancestor level once. */
+    /** Read some scopes' chains, each ancestor level once, absent for an unstored one. */
     async chains(
         reader: Pick<Snapshot, "read">,
         scopes: readonly string[],
     ): Promise<Map<string, [...ScopeLink[], ScopeLink]>> {
-        // read the scopes' rows and their ancestors' rows by key
+        // read the scopes' rows, then keep the chains stored here in full
+        const rows = await Scope.rows(reader, scopes);
+        const chains = new Map<string, [...ScopeLink[], ScopeLink]>();
+        for (const scope of scopes) {
+            const linked = Scope.linked(rows, scope);
+            if (linked !== undefined) {
+                chains.set(scope, linked);
+            }
+        }
+
+        return chains;
+    },
+
+    /** Read some scopes' rows and their ancestors' rows by key, each ancestor level once. */
+    async rows(
+        reader: Pick<Snapshot, "read">,
+        scopes: readonly string[],
+    ): Promise<Map<string, RowImage<typeof scopeTable>>> {
         const rows = new Map<string, RowImage<typeof scopeTable>>();
         for (let wanted = [...new Set(scopes)]; wanted.length > 0;) {
             const stored = await Scope.read(reader, wanted);
@@ -111,26 +130,27 @@ export const Scope = {
             );
         }
 
-        return new Map(scopes.map((scope) => [scope, Scope.linked(rows, scope)]));
+        return rows;
     },
 
-    /** Link a scope's chain from scope rows, ending at the universe. */
+    /** Link a scope's chain from rows, ending at the universe, absent while a row is missing. */
     linked(
         rows: ReadonlyMap<string, RowImage<typeof scopeTable>>,
         scope: string,
-    ): [...ScopeLink[], ScopeLink] {
-        // order the rows from the scope up
+    ): [...ScopeLink[], ScopeLink] | undefined {
+        // order the rows from the scope up, until the universe or a missing row
         const links: ScopeLink[] = [];
-        for (
-            let current = rows.get(scope);
-            current !== undefined && current.scope !== UNIVERSE_ID;
-        ) {
-            const id = current.scope;
-            if (links.some((link) => link.object.id === id)) {
-                throw SyncError.of("SCOPE_INVALID", `scope '${id}' is invalid: cyclic`);
+        let id = scope;
+        while (id !== UNIVERSE_ID) {
+            const current = rows.get(id);
+            if (current === undefined) {
+                return undefined;
+            }
+            if (links.some((link) => link.object.id === current.scope)) {
+                throw SyncError.of("SCOPE_INVALID", `scope '${current.scope}' is invalid: cyclic`);
             }
             links.push(Scope.link(current));
-            current = current.parent === UNIVERSE_ID ? undefined : rows.get(current.parent);
+            id = current.parent;
         }
 
         // end at the universe
@@ -152,9 +172,6 @@ export const Scope = {
     /** Read a scope's object and refuse an unknown scope. */
     async object(reader: Pick<Snapshot, "read">, id: string): Promise<ObjectReference> {
         const [link] = await Scope.chain(reader, id);
-        if (link.object.id !== id) {
-            throw SyncError.of("SCOPE_NOT_FOUND", `scope '${id}' not found`);
-        }
 
         return link.object;
     },

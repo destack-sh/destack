@@ -25,10 +25,17 @@ test("read chains and fence", async () => {
     const chain = async (scope: string) =>
         (await Scope.chain(database.snapshot(), scope)).map((link) => link.object.id);
 
-    // end every chain at the universe
-    expect(await Promise.all(["space", Scope.universe.id, "orphan", "unknown"].map(chain))).toEqual(
-        [["space", "account", "universe"], ["universe"], ["orphan", "universe"], ["universe"]],
-    );
+    // end every stored chain at the universe
+    expect(await Promise.all(["space", Scope.universe.id].map(chain))).toEqual([
+        ["space", "account", "universe"],
+        ["universe"],
+    ]);
+
+    // refuse a scope without its row or an ancestor's, instead of chaining it to the universe
+    expect(await Promise.all(["orphan", "unknown"].map((scope) => refusal(chain(scope))))).toEqual([
+        ["NOT_FOUND", "SCOPE_NOT_FOUND", "scope 'orphan' not found"],
+        ["NOT_FOUND", "SCOPE_NOT_FOUND", "scope 'unknown' not found"],
+    ]);
 
     // read a scope's object and refuse an unknown one
     expect(await Scope.object(database.snapshot(), "space")).toEqual({
@@ -103,15 +110,13 @@ test("read many chains at once", async () => {
                 ]),
     );
 
-    // read shared, orphaned and unknown chains
+    // read shared chains, leaving out orphaned and unknown ones
     const chains = await Scope.chains(database.snapshot(), ["space", "other", "orphan", "unknown"]);
     expect(
         [...chains].map(([scope, links]) => [scope, links.map((link) => link.object.id)]),
     ).toEqual([
         ["space", ["space", "account", "universe"]],
         ["other", ["other", "account", "universe"]],
-        ["orphan", ["orphan", "universe"]],
-        ["unknown", ["universe"]],
     ]);
 });
 
