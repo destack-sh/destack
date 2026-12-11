@@ -40,8 +40,7 @@ test("toggle autostart", async () => {
     const show = async () =>
         atLogin.show(await settings.deviceSetting.findMany({ where: autostart.reference }));
     await show();
-    const release = autostart.package.version;
-    await settings.deviceSetting.set({ ...autostart.reference, value: false, release, edition: 1 });
+    await settings.deviceSetting.set({ ...autostart.reference, value: false, edition: 1 });
     await show();
 
     // toggle the applied value from the tray
