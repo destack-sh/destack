@@ -37,9 +37,6 @@ import { BrowserScreen, VIEWPORT } from "./screen.ts";
 /** The milliseconds a page may take to load. */
 const LOAD_TIME = 60_000;
 
-/** Milliseconds a first scenario navigation waits for a cold lazy build before timing out. */
-const SCENARIO_LOAD_MILLISECONDS = 120_000;
-
 /** The microseconds between a step profile's samples, 80 to an 8 ms frame. */
 const STEP_SAMPLING = 100;
 
@@ -96,6 +93,22 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         "document.html": { document: {} },
         "screenshot.png": { screenshot: {} },
     };
+
+    /** Warm the scenario server's build once before checked scenarios run. */
+    static async prepare(): Promise<void> {
+        // warm the memory scenario server, skipping a pre-started space
+        const host = inject("host");
+        if (host.kind === "memory") {
+            const response = await testHost().network.fetch(
+                new Request(host.origin, { method: "HEAD" }),
+            );
+            if (!response.ok) {
+                throw new Error(
+                    `scenario server at '${host.origin}' is invalid: returned ${response.status}`,
+                );
+            }
+        }
+    }
 
     /** Where the page plays. */
     readonly #kind: ScenarioHost["kind"];
@@ -552,7 +565,7 @@ class ScenarioTab {
         });
         const loaded = await this.page.goto(
             `${host.origin}${OriginPath.scenario}?${query.toString()}`,
-            { timeout: SCENARIO_LOAD_MILLISECONDS },
+            { timeout: LOAD_TIME },
         );
         await BrowserScreen.ready(this.page);
 

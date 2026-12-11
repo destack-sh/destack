@@ -115,6 +115,9 @@ export default async function setup(project: TestProject): Promise<() => Promise
         idleTimeout: MAX_IDLE_SECONDS,
         fetch: async (request) => {
             await prepare();
+            if (request.method === "HEAD") {
+                return new Response(null, { status: 204 });
+            }
 
             return (await server.launch(request, apps)) ?? (await server.answer(request));
         },
