@@ -5,6 +5,7 @@ import { JsonValue, present, schema } from "@destack/schema";
 import { inject, type TestContext } from "@destack/test";
 import { Driver } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
+import { Inspector } from "./inspector.ts";
 import type { JSX } from "@solidjs/web";
 import {
     type Browser,
@@ -213,6 +214,15 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         await this.#tab.release();
     }
 
+    /** Stop a step past its limit: write where the page runs, then close the page busy in it. */
+    async halt(): Promise<string> {
+        // read where the page runs, then close its connection, as a busy page answers nothing else
+        const stacks = await this.#tab.inspector.stacks();
+        await this.#tab.browser.close();
+
+        return `the page ran:\n${stacks}`;
+    }
+
     /** Take one step with real input, saving its CPU profile when the run profiles. */
     async act(step: SetStep | Step | SimulationStep): Promise<void> {
         // take the step without a profile outside a profiling run
@@ -338,6 +348,8 @@ class ScenarioTab {
     readonly pointer: BrowserPointer;
     /** The page's profiler, which profiles its starts and steps when the run profiles. */
     readonly profiler: CDPSession | undefined;
+    /** The page's debugger, which shows where a busy page runs. */
+    readonly inspector: Inspector;
     /** What the pointer is. */
     readonly kind: PointerKind;
     /** The errors the page threw or logged since its scenario was shown. */
@@ -358,6 +370,7 @@ class ScenarioTab {
             | "time"
             | "pointer"
             | "profiler"
+            | "inspector"
             | "kind"
             | "errors"
             | "name"
@@ -370,6 +383,7 @@ class ScenarioTab {
         this.time = fields.time;
         this.pointer = fields.pointer;
         this.profiler = fields.profiler;
+        this.inspector = fields.inspector;
         this.kind = fields.kind;
         this.errors = fields.errors;
         this.name = fields.name;
@@ -513,8 +527,11 @@ class ScenarioTab {
         const errors = await BrowserScreen.collect(page, () => tab?.name ?? name);
         const pointer = await openPointer(kind, context, page);
 
-        // profile the page when the run profiles, watching its network for the start profiles
-        const profiler = Driver.isProfiling() ? await context.newCDPSession(page) : undefined;
+        // inspect the page from its start, and profile it when the run profiles,
+        //  watching its network for the start profiles
+        const session = await context.newCDPSession(page);
+        const inspector = await Inspector.open(session);
+        const profiler = Driver.isProfiling() ? session : undefined;
         await profiler?.send("Profiler.enable");
         await profiler?.send("Network.enable");
         tab = new ScenarioTab({
@@ -523,6 +540,7 @@ class ScenarioTab {
             time,
             pointer,
             profiler,
+            inspector,
             kind,
             errors,
             name,
