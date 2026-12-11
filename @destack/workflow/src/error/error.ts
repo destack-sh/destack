@@ -19,7 +19,7 @@ export const WorkflowError = defineErrorFamily({
         EVENT_TYPE_REQUIRED: {},
 
         // denied
-        CHANGE_REQUEST_DENIED: {},
+        GRANT_REQUEST_DENIED: {},
 
         // blocked
         RUN_BLOCKED: {},

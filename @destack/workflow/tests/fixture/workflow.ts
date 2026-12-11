@@ -10,7 +10,7 @@ import { space } from "@destack/account/object";
 import type { Simulation } from "@destack/environment/simulation";
 import {
     approval,
-    changeRequest,
+    grantRequest,
     defineObject,
     field,
     grant,
@@ -73,7 +73,7 @@ export const note = defineObject(
         title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
         scope: space,
         fields: { owner: field.subject().caller(), title: field.string() },
-        attachments: [approval.attach({ by: "approve" }), changeRequest.attach({ by: "approve" })],
+        attachments: [approval.attach({ by: "approve" }), grantRequest.attach({ by: "approve" })],
         access: {
             permissions: {
                 read: relation("owner"),
@@ -112,6 +112,8 @@ export const notesPackage = Package.of(note.package, { objects: [note] });
 export interface TestWorkflow {
     /** The store serving the space, called as its users. */
     readonly served: TestObjectStore;
+    /** The store serving the universe. */
+    readonly universal: TestObjectStore;
     /** The simulated world the store and its controllers run in. */
     readonly simulation: Simulation;
     /** The world the space's store runs in. */
@@ -200,12 +202,13 @@ export async function openServed<Input, Output>(
     const context = await testServerContext(note.package, spaceId, universal.environment);
     const runner = principal.installation.reference(spaceId, context.installation);
 
-    // follow the grants people give the space, the installation and its agent from the universe, as the space
+    // follow the grants and grant requests of the space, its installation and its agent
     const grants = {
         scope: Scope.universe.id,
-        queries: [scope, runner, agentOf(spaceId)].map((delegate) =>
+        queries: [scope, runner, agentOf(spaceId)].flatMap((delegate) => [
             grant.query({ scopes: "every", where: { delegate } }),
-        ),
+            grantRequest.query({ scopes: "every", where: { delegate } }),
+        ]),
     };
     const publisher = universal.as(scope).connect(objectPackage, { scope: scope.id });
 
@@ -304,7 +307,7 @@ export async function openServed<Input, Output>(
     };
 
     // let alice and bob grant the installation running the workflows every permission of the served types
-    const consented = [...declared, approval, changeRequest].flatMap((type) =>
+    const consented = [...declared, approval, grantRequest].flatMap((type) =>
         Object.keys(type.policy.definition.permissions).map((name) => ({
             permission: type.policy.permission(name),
             scope: served.scope,
@@ -361,6 +364,7 @@ export async function openServed<Input, Output>(
 
     return {
         served,
+        universal,
         simulation,
         environment: served.environment,
         fetch: (request) => served.server(handle).fetch(request),

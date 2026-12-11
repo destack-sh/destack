@@ -8,7 +8,7 @@ import { RetryPolicy } from "@destack/environment";
 import { canonicalize, Duration, type JsonValue, schema } from "@destack/schema";
 import { Call, Subject } from "@destack/sync";
 import { Failure } from "@destack/error";
-import { changeRequest } from "@destack/object";
+import { grantRequest } from "@destack/object";
 import type { RunContext } from "../step/step.ts";
 import type { Step } from "../server/step.ts";
 import { ENDED_STATES, LIVE_STATES, RUN_STATES } from "../run/run.ts";
@@ -36,8 +36,8 @@ export type WorkflowRun<Name extends string = string> = RunType & {
     readonly [WORKFLOW]?: Name;
 };
 
-/** The object types a workflow's runs wait for: its own, change requests and its steps. */
-export type WaitOf<Waits extends ObjectType> = Waits | typeof changeRequest | StepType;
+/** The object types a workflow's runs wait for: its own, grant requests and its steps. */
+export type WaitOf<Waits extends ObjectType> = Waits | typeof grantRequest | StepType;
 
 /** A durable function of a package, run step by step as objects of the scope it runs in. */
 export interface Workflow<
@@ -56,7 +56,7 @@ export interface Workflow<
     readonly title: Message;
     /** The schema of a run's output, `NO_OUTPUT` for a workflow returning nothing. */
     readonly output: schema.Schema<Output>;
-    /** The object types a run waits for, whose writes wake it, always change requests. */
+    /** The object types whose writes wake a run, grant requests among them. */
     readonly waits: readonly WaitOf<Waits>[];
     /** How a run retries an advance that failed without a final refusal. */
     readonly retries: RetryPolicy;
@@ -181,11 +181,11 @@ export function defineWorkflow<
     const step = declareStep(name, scope, run, module);
     const trigger = declareTrigger(name, scope, module);
 
-    // wait for change requests, as any call step may await approval, and for the run's own steps
+    // wait for grant requests and the run's steps
     const waits = [
-        changeRequest,
+        grantRequest,
         step,
-        ...(definition.waits ?? []).filter((type: ObjectType) => type !== changeRequest),
+        ...(definition.waits ?? []).filter((type: ObjectType) => type !== grantRequest),
     ];
 
     // build the workflow
@@ -416,8 +416,8 @@ function declareStep(
                 failure: field.json(Failure).optional(),
                 /** When a sleeping or waiting step wakes. */
                 wakeAt: field.time().optional(),
-                /** The change request a call step waits on while its call awaits approval. */
-                changeRequestId: field.string().optional(),
+                /** The grant request a call step waits on. */
+                grantRequestId: field.string().optional(),
                 /** When the step completed, absent while it waits. */
                 completedAt: field.time().optional(),
                 /** The run an invoke step started. */
@@ -467,7 +467,7 @@ function declareStep(
             create: method.create({ permission: "advance", visibility: "package" }),
             update: method.update({
                 permission: "advance",
-                fields: ["output", "failure", "wakeAt", "changeRequestId", "completedAt"],
+                fields: ["output", "failure", "wakeAt", "grantRequestId", "completedAt"],
                 visibility: "package",
             }),
             delete: method.delete({ permission: "advance", visibility: "package" }),

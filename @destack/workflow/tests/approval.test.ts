@@ -4,7 +4,7 @@ import { RequestId, Scope } from "@destack/sync";
 import { AccessContext, Caller, principal } from "@destack/access";
 import objectPackage from "@destack/object/package";
 import { expect, single, test } from "@destack/test";
-import { type Approval, approval, changeRequest } from "@destack/object";
+import { type Approval, approval, grantRequest } from "@destack/object";
 import { defineWorkflow } from "@destack/workflow";
 import {
     actor,
@@ -121,12 +121,13 @@ test("expire undecided reviews", async () => {
 async function decideApproval(
     fixture: TestWorkflow,
     approver: typeof alice,
-    asked: Approval,
+    ask: Approval,
     decision: "approve" | "reject",
 ): Promise<void> {
-    const approvals = fixture.served.as(approver).client(objectPackage).approval;
+    const store = ask.scope === fixture.served.scope ? fixture.served : fixture.universal;
+    const approvals = store.as(approver).client(objectPackage).approval;
     await approvals[decision]({
-        ...approval.target(asked),
+        ...approval.target(ask),
     });
 }
 
@@ -140,6 +141,36 @@ const release = defineWorkflow(
     },
     NOTES,
 );
+
+/** Read the approvals of a store, as records. */
+async function approvalsOf(store: TestWorkflow["served"]): Promise<Approval[]> {
+    return (await store.database.select().from(approval.table)).map((row) =>
+        Table.record(approval.table, row),
+    );
+}
+
+/** Run the world until the universe asks an approval. */
+async function approvalOf(fixture: TestWorkflow): Promise<Approval> {
+    const failureOf = async () =>
+        (await fixture.runs()).find((row) => row["state"] === "failed")?.["failure"];
+    await fixture.when(
+        async () =>
+            (await approvalsOf(fixture.universal)).length > 0 || (await failureOf()) !== undefined,
+    );
+    const failure = await failureOf();
+    if (failure !== undefined) {
+        throw new TypeError(`run failed: ${JSON.stringify(failure)}`);
+    }
+
+    return single(await approvalsOf(fixture.universal));
+}
+
+/** Read the grant requests of a store, as records. */
+async function requestsOf(store: TestWorkflow["served"]) {
+    return (await store.database.select().from(grantRequest.table)).map((row) =>
+        Table.record(grantRequest.table, row),
+    );
+}
 
 test("ask approval for a call", async () => {
     // publish a note in a run alice starts, her grant to the serving installation giving publish once approved
@@ -161,34 +192,26 @@ test("ask approval for a call", async () => {
     await fixture.grant(alice, fixture.served.store.as(release.run).subject, [
         { permission: note.permission("read"), scope: spaceId },
         { permission: note.permission("publish"), scope: spaceId, mode: "approval" as const },
-        { permission: changeRequest.permission("open"), scope: spaceId },
+        { permission: grantRequest.permission("open"), scope: alice.id },
     ]);
 
-    // start the run, and approve as alice once the change request asks her
+    // start the run, and approve as alice
     await fixture.start(() => release.start({ id }, actor()));
-    const approvals = () =>
-        fixture.served.database
-            .select()
-            .from(approval.table)
-            .then((found) => found.map((row) => Table.record(approval.table, row)));
-    await fixture.when(async () => (await approvals()).length > 0);
-    const asked = single(await approvals());
-    await decideApproval(fixture, alice, asked, "approve");
+    const ask = await approvalOf(fixture);
+    await decideApproval(fixture, alice, ask, "approve");
     const [run] = await fixture.waitUntil((rows) => rows[0]?.["state"] === "completed");
 
-    // expect alice asked, the change applied, and the run answering the published title
-    const [request] = await fixture.served.database
-        .select()
-        .from(changeRequest.table)
-        .then((found) => found.map((row) => Table.record(changeRequest.table, row)));
-    expect([asked.approver, request?.state, run?.["output"]]).toEqual([
+    // expect alice asked, the request approved, and the note published
+    const request = single(await requestsOf(fixture.universal));
+    expect([ask.approver, request.permissions, request.state, run?.["output"]]).toEqual([
         alice,
-        "applied",
+        [{ permission: note.permission("publish"), scope: spaceId, objectId: id }],
+        "approved",
         { title: "Final" },
     ]);
 });
 
-test("ask the person to call", async () => {
+test("ask the person to widen a grant", async () => {
     // publish a note in a run alice starts, her grant to the serving installation giving no publish
     const fixture: TestWorkflow = await openWorkflow(release, async (step, input) => {
         const publish = note.call("publish", {
@@ -207,32 +230,19 @@ test("ask the person to call", async () => {
         .note.create({ spaceId, title: "Plan" });
     await fixture.grant(alice, fixture.served.store.as(release.run).subject, [
         { permission: note.permission("read"), scope: spaceId },
-        { permission: changeRequest.permission("open"), scope: spaceId },
+        { permission: grantRequest.permission("open"), scope: alice.id },
     ]);
 
-    // start the run, and approve as alice once the change request asks her
+    // start the run, and approve as alice
     await fixture.start(() => release.start({ id }, actor()));
-    const approvals = () =>
-        fixture.served.database
-            .select()
-            .from(approval.table)
-            .then((found) => found.map((row) => Table.record(approval.table, row)));
-    await fixture.when(async () => (await approvals()).length > 0);
-    const asked = single(await approvals());
-    await decideApproval(fixture, alice, asked, "approve");
+    await decideApproval(fixture, alice, await approvalOf(fixture), "approve");
     const [run] = await fixture.waitUntil((rows) => rows[0]?.["state"] === "completed");
 
-    // expect a change run as alice, naming the permission allowing it from now on adds
-    const request = single(
-        await fixture.served.database
-            .select()
-            .from(changeRequest.table)
-            .then((found) => found.map((row) => Table.record(changeRequest.table, row))),
-    );
-    expect([request.as, request.grant, request.state, run?.["output"]]).toEqual([
-        alice,
-        { permission: note.permission("publish"), scope: spaceId },
-        "applied",
+    // expect the request approved, and the note published
+    const request = single(await requestsOf(fixture.universal));
+    expect([request.permissions, request.state, run?.["output"]]).toEqual([
+        [{ permission: note.permission("publish"), scope: spaceId, objectId: id }],
+        "approved",
         { title: "Final" },
     ]);
 });
@@ -263,19 +273,13 @@ test("ask sign-in for a call", async () => {
         .note.create({ spaceId, title: "Plan" });
     await fixture.grant(alice, fixture.served.store.as(tidy.run).subject, [
         { permission: note.permission("archive"), scope: spaceId },
-        { permission: changeRequest.permission("open"), scope: spaceId },
+        { permission: grantRequest.permission("open"), scope: alice.id },
     ]);
 
-    // start the run, and approve as alice signed in with two factors once the change request asks her
+    // start the run, and approve as alice with two factors
     await fixture.start(() => tidy.start({ id }, actor()));
-    const approvals = () =>
-        fixture.served.database
-            .select()
-            .from(approval.table)
-            .then((found) => found.map((row) => Table.record(approval.table, row)));
-    await fixture.when(async () => (await approvals()).length > 0);
-    const asked = single(await approvals());
-    const at = fixture.served.store.clock.now();
+    const ask = await approvalOf(fixture);
+    const at = fixture.universal.store.clock.now();
     const credential = {
         kind: "session",
         id: "session-alice",
@@ -284,29 +288,23 @@ test("ask sign-in for a call", async () => {
         expiresAt: at + MINUTE,
         assurance: { level: 2, authenticatedAt: at },
     };
-    await fixture.served.store.mutate(AccessContext.of(Caller.of(alice), at, { credential }), {
+    await fixture.universal.store.mutate(AccessContext.of(Caller.of(alice), at, { credential }), {
         id: RequestId.create(fixture.environment),
-        calls: [approval.call("approve", approval.target(asked))],
+        calls: [approval.call("approve", approval.target(ask))],
     });
     const [run] = await fixture.waitUntil((rows) => rows[0]?.["state"] === "completed");
 
-    // expect a change run as alice asking her step-up, and the run answering the archived title
-    const request = single(
-        await fixture.served.database
-            .select()
-            .from(changeRequest.table)
-            .then((found) => found.map((row) => Table.record(changeRequest.table, row))),
-    );
-    expect([request.as, request.stepUp, asked.stepUp, run?.["output"]]).toEqual([
-        alice,
+    // expect the step-up asked, and the note archived
+    const request = single(await requestsOf(fixture.universal));
+    expect([request.stepUp, ask.stepUp, run?.["output"]]).toEqual([
         { assurance: 2, maxAge: 15 * 60 * 1000 },
         { assurance: 2, maxAge: 15 * 60 * 1000 },
         { title: "Archived" },
     ]);
 });
 
-test("fail ungatherable approvals", async () => {
-    // publish a note in a run bob starts, bob's role giving publish once two others approve
+test("ask the space for a role's approval", async () => {
+    // publish a note in a run bob starts, bob's role giving publish once another approves
     const fixture: TestWorkflow = await openWorkflow(release, async (step, input) => {
         const publish = note.call("publish", {
             spaceId: fixture.served.scope,
@@ -326,11 +324,11 @@ test("fail ungatherable approvals", async () => {
     const reviewed = await access.role.create({
         scope: spaceId,
         name: "reviewed",
-        description: "Reads notes, publishes them once two others approve, and asks for approvals",
+        description: "Reads notes, publishes them once another approves, and asks for grants",
         permissions: [
             note.permission("read"),
-            { ...note.permission("publish"), approvals: 2 },
-            changeRequest.permission("open"),
+            { ...note.permission("publish"), mode: "approval" },
+            grantRequest.permission("open"),
         ],
     });
     await access.relationship.create({
@@ -342,13 +340,20 @@ test("fail ungatherable approvals", async () => {
     await fixture.grant(bob, fixture.served.store.as(release.run).subject, [
         { permission: note.permission("read"), scope: spaceId },
         { permission: note.permission("publish"), scope: spaceId },
-        { permission: changeRequest.permission("open"), scope: spaceId },
+        { permission: grantRequest.permission("open"), scope: spaceId },
     ]);
 
-    // start the run as bob, and expect it to fail once asking for the approvals is refused
+    // start the run as bob, and approve as alice, a manager of the space
     await fixture.start(() => release.start({ id }, actor(bob)));
-    const [run] = await fixture.waitUntil((rows) => rows[0]?.["state"] === "failed");
-    expect([
-        schema.looseObject({ reason: schema.string() }).parse(run?.["failure"]).reason,
-    ]).toEqual(["APPROVERS_REQUIRED"]);
+    await fixture.when(async () => (await approvalsOf(fixture.served)).length > 0);
+    const ask = single(await approvalsOf(fixture.served));
+    await decideApproval(fixture, alice, ask, "approve");
+    const [run] = await fixture.waitUntil((rows) => rows[0]?.["state"] === "completed");
+
+    // expect the space's managers asked, and the note published
+    const space = principal.space.reference(Scope.universe.id, spaceId);
+    expect([ask.approver, run?.["output"]]).toEqual([
+        { ...space, relation: "manage" },
+        { title: "Final" },
+    ]);
 });

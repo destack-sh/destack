@@ -1,4 +1,11 @@
-import { type AccessContext, AccessError } from "@destack/access";
+import {
+    AccessContext,
+    AccessError,
+    Caller,
+    Grant,
+    type PermissionReference,
+} from "@destack/access";
+import { t } from "@destack/locale";
 import { Condition, eq, type JsonCondition, Namespace, TABLE } from "@destack/db";
 import type { Transaction } from "@destack/db/database";
 import {
@@ -11,7 +18,8 @@ import {
     ApprovalQuorum,
     type ApprovalState,
     CallError,
-    changeRequest,
+    grantRequest,
+    GrantRequest,
     ObjectError,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
@@ -164,10 +172,11 @@ export class Step<Waits extends ObjectType = ObjectType> {
             return this.#answer(call, completed);
         }
 
-        // answer a call awaiting approval once its change request is decided
-        if (recordedStep?.changeRequestId != null) {
-            return this.#approved(name, call, recordedStep.changeRequestId);
-        }
+        // call as the run's actor, or for the delegator once the step's grant request is approved
+        const caller =
+            recordedStep?.grantRequestId == null
+                ? this.#caller
+                : await this.#callerOf(recordedStep.grantRequestId);
 
         // make a served call preparing nothing in one transaction with its step's record, exactly once
         const now = this.#store.clock.now();
@@ -176,7 +185,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
             if (method !== undefined && method.prepare === undefined) {
                 return await this.#store.database.commit(async (transaction) => {
                     const [made] = await this.#store.mutate(
-                        this.#caller,
+                        caller,
                         { id: RequestId.create(this.#store.environment), calls: [call] },
                         { site: CallSite.store, transaction },
                     );
@@ -195,7 +204,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
                 this.#store.environment.crypto,
             );
             const [made] = await this.#store.mutate(
-                this.#caller,
+                caller,
                 { id, calls: [call] },
                 { site: CallSite.store },
             );
@@ -203,7 +212,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
 
             return made;
         } catch (error) {
-            // open the change request a gate's refusal needs, which suspends the run
+            // open a grant request, which suspends the run
             const failed = await this.#open(name, error, call).catch((refused: unknown) => refused);
 
             // record a final refusal as the call's answer, and let anything else retry the advance
@@ -215,72 +224,94 @@ export class Step<Waits extends ObjectType = ObjectType> {
         }
     }
 
-    /** Write the change request lifting a call's gate: approvals, a grant or a step-up. */
-    #changeRequestOf(
+    /** Build the grant request for a refused call. */
+    #requestOf(
         error: unknown,
         call: sync.Call,
-    ): ObjectCall<typeof changeRequest, { readonly id: string }> | undefined {
-        // open it in the run's scope, about the call, asking the person the run acts for
-        const asked = { ...changeRequest.in(this.#run.row.scope), call };
-        const subject = this.#caller.subject;
-        const person = { as: subject === undefined ? null : Subject.object(subject) };
+    ): ObjectCall<typeof grantRequest, { readonly id: string }> | undefined {
+        // ask for the sender of the run's calls
+        const delegate = Subject.object(Caller.sender(this.#caller));
+        const ask = (
+            scope: string,
+            entry: {
+                readonly permission: PermissionReference;
+                readonly scope: string;
+                readonly objectId?: string;
+            },
+        ) => ({
+            ...grantRequest.in(scope),
+            delegate,
+            permissions: [entry],
+            reason: t`Let a workflow step make its call`,
+        });
 
-        // ask the approvers an approval names, refusing a role's count, which names nobody to ask
+        // ask the grant's delegator, or the scope for a role
         if (ObjectError.is(error, "APPROVAL_DENIED")) {
-            const { approvals, approvers, permission } = error.data;
-            if (approvers.length === 0) {
-                throw ObjectError.of(
-                    "APPROVERS_REQUIRED",
-                    `approver for '${permission.name}' is required: missing approvers`,
-                );
-            }
+            const { delegator, permission, scope, objectId } = error.data;
 
-            return changeRequest.call("create", {
-                ...asked,
-                approvers: [...approvers],
-                count: approvals,
-            });
+            return grantRequest.call("create", ask(delegator.id, { permission, scope, objectId }));
         }
-        // ask the grant's delegator to make the call as themselves, or to allow it from now on
+        // ask the person to widen their grant
         else if (ObjectError.is(error, "GRANT_DENIED")) {
-            const { permission, scope } = error.data;
-            const { packageId, type, name } = permission;
-            const grant = { permission: { packageId, type, name }, scope };
+            const { permission, scope, objectId } = error.data;
 
-            return changeRequest.call("create", { ...asked, ...person, grant });
+            return grantRequest.call(
+                "create",
+                ask(this.#caller.subject.id, {
+                    permission,
+                    scope,
+                    ...(objectId === null ? {} : { objectId }),
+                }),
+            );
         }
-        // ask the person a delegate acts for to make the call as themselves, signed in again
+        // ask the person to sign in again
         else if (AccessError.is(error, "ASSURANCE_UNAUTHENTICATED")) {
-            const stepUp = error.data;
+            const type = present(
+                ObjectType.find(this.#store.objects, call),
+                `the type of ${call.method}`,
+            );
+            const permission = type.permission(type.method(call.method).permission);
+            const objectId = call.input["id"];
 
-            return changeRequest.call("create", { ...asked, ...person, stepUp });
+            return grantRequest.call("create", {
+                ...ask(this.#caller.subject.id, {
+                    permission,
+                    scope: this.#run.row.scope,
+                    ...(typeof objectId === "string" ? { objectId } : {}),
+                }),
+                stepUp: error.data,
+            });
         } else {
             return undefined;
         }
     }
 
-    /** Open the change request a gate's refusal needs and suspend, answering other refusals. */
+    /** Open a grant request for a refusal and suspend. */
     async #open(name: string, error: unknown, call: sync.Call): Promise<unknown> {
-        // answer a refusal no change request lifts
-        const opening = this.#changeRequestOf(error, call);
+        // return other refusals
+        const opening = this.#requestOf(error, call);
         if (opening === undefined) {
             return error;
         }
-        const opened = await this.#store.database.commit(async (transaction) => {
-            // open the change request as the run's actor
-            const [request] = await this.#store.mutate(
-                this.#caller,
-                {
-                    id: RequestId.create(this.#store.environment),
-                    calls: [opening],
-                },
-                { site: CallSite.store, transaction },
-            );
 
-            // record the step waiting on it
-            const existing = await this.#started(name);
-            const values = { changeRequestId: request.id };
-            await this.#record(
+        // open the grant request at its home, once per refusal
+        const existing = await this.#started(name);
+        const since = existing?.createdAt ?? this.#store.clock.now();
+        const id = await RequestId.derive(
+            since,
+            `${this.#run.row.id}:${name}:${existing?.grantRequestId ?? ""}`,
+            this.#store.environment.crypto,
+        );
+        const [opened] = await this.#store.mutate(
+            this.#caller,
+            { id, calls: [opening] },
+            { site: CallSite.store },
+        );
+
+        // record the step waiting on it
+        const values = { grantRequestId: opened.id };
+        await this.#store.database.commit((transaction) =>
+            this.#record(
                 existing === undefined
                     ? this.#run.workflow.step.call("create", {
                           ...this.#run.workflow.step.in(this.#run.row.scope),
@@ -297,55 +328,39 @@ export class Step<Waits extends ObjectType = ObjectType> {
                           ...values,
                       }),
                 transaction,
-            );
+            ),
+        );
 
-            return request;
-        });
-
-        // suspend the run until the change request decides
-        throw new Suspension(undefined, this.#waitOn(changeRequest, { id: opened.id }));
+        // suspend the run until a decision
+        throw new Suspension(undefined, this.#waitOn(grantRequest, { id: opened.id }));
     }
 
-    /** Answer a call awaiting approval once its change request is decided. */
-    async #approved<Result>(
-        name: string,
-        call: sync.Call<Result>,
-        changeRequestId: string,
-    ): Promise<Result> {
-        // read the change request
-        const table = changeRequest.table;
-        const [row] = await this.#store.database
-            .select()
-            .from(table)
-            .where(eq(table[TABLE].column("id"), changeRequestId));
-        const request = present(row, `change request ${changeRequestId}`);
+    /** Read the caller an approved grant request gives: its delegate acting for its delegator. */
+    async #callerOf(grantRequestId: string): Promise<AccessContext> {
+        // read the followed grant request
+        const snapshot = this.#store.database.snapshot();
+        const id = schema.identifier(grantRequest.name).parse(grantRequestId);
+        const row = await snapshot.read(grantRequest.table).findFirst({ where: { id } });
 
-        // answer the applied call's output, or the refusal it answered
-        if (request.state === "applied") {
-            const output = request.output ?? null;
-            await this.#complete(name, { output });
-            const [result] = MethodCall.results(this.#store.objects, [call], [output]);
+        // act for the delegator once approved
+        if (row?.state === "approved") {
+            const now = this.#store.clock.now();
+            const chain = { subject: new GrantRequest(row).delegator, actors: [row.delegate] };
+            const caller = await Grant.chain(snapshot, chain, now);
 
-            return result;
-        } else if (request.state === "failed") {
-            const failure = present(request.failure, `the failure of ${changeRequestId}`);
-            await this.#complete(name, { failure });
-            throw Failure.error(failure);
+            return AccessContext.of(caller, now);
         }
-        // refuse a call its approvers rejected or its requester withdrew
-        else if (request.state === "rejected" || request.state === "withdrawn") {
-            const failure = Failure.of(
-                WorkflowError.of(
-                    "CHANGE_REQUEST_DENIED",
-                    `change request '${changeRequestId}' is forbidden: was '${request.state}'`,
-                ),
+        // fail once rejected or withdrawn
+        else if (row?.state === "rejected" || row?.state === "withdrawn") {
+            throw WorkflowError.of(
+                "GRANT_REQUEST_DENIED",
+                `grant request '${grantRequestId}' is forbidden: was '${row.state}'`,
             );
-            await this.#complete(name, { failure });
-            throw Failure.error(failure);
         }
-
-        // wait for the decision
-        throw new Suspension(undefined, this.#waitOn(changeRequest, { id: changeRequestId }));
+        // wait while open or not yet followed
+        else {
+            throw new Suspension(undefined, this.#waitOn(grantRequest, { id: grantRequestId }));
+        }
     }
 
     /** Read an object query method once as the run's actor. */

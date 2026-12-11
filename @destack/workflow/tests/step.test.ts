@@ -5,7 +5,7 @@ import { note } from "./fixture/workflow.ts";
 import { NOTES } from "./fixture/package.ts";
 import { t } from "@destack/locale";
 
-/** A workflow waiting for nothing beside change requests. */
+/** A workflow waiting only for grant requests. */
 const quiet = defineWorkflow(
     { name: "quiet", title: t`Quiet`, input: schema.object({}), output: NO_OUTPUT },
     NOTES,
