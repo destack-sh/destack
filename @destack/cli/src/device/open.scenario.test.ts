@@ -116,14 +116,14 @@ test("open a view", async () => {
     const [url = ""] = terminal.opened();
     const launched = new URL(url);
 
-    // open the page once, on the installation's origin and without a token, printing and announcing it
+    // open the page once, on the installation's origin with Home's launch token, printing and announcing it
     expect({
         printed,
         opened: terminal.opened().length,
-        page: [launched.hostname, launched.pathname, launched.search],
+        page: [launched.hostname, launched.pathname, [...launched.searchParams.keys()]],
     }).toEqual({
         printed: { code: 0, output: `${JSON.stringify({ url })}\n`, error: `Opening  ${url}\n` },
         opened: 1,
-        page: [`${start}.space.localhost`, "/start", ""],
+        page: [`${start}.space.localhost`, "/start", ["token"]],
     });
 });
