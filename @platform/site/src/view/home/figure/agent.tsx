@@ -80,10 +80,10 @@ export function AssistantMark(properties: { assistant: Assistant }) {
     return <Icon icon={mark()[0]} xstyle={[styles.mark, styles.tinted(mark()[1])]} />;
 }
 
-/** The avatar's sizes: an in-page glyph, a small or large tile, or its container's full size. */
+/** The avatar's sizes: a glyph, a tile as tall as a small avatar, a larger tile, or its box's. */
 const sizes = style.create({
     glyph: { height: "1rem", width: "1rem" },
-    small: { height: "1.25rem", width: "1.25rem" },
+    small: { height: "1.5rem", width: "1.5rem" },
     large: { height: "1.75rem", width: "1.75rem" },
     fill: { height: "100%", width: "100%" },
 });
