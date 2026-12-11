@@ -30,6 +30,9 @@ export type Grant = SelectRecord<typeof accessGrant>;
 /** For whom a grant lets its delegate act. */
 export type Delegation = (typeof DELEGATIONS)[number];
 
+/** How a new grant meets its delegator's earlier one, as in FAPI Grant Management. */
+export type GrantAction = "replace" | "merge";
+
 /** A grant: its token claim, and its liveness for a caller. */
 export const Grant = {
     /** The schema of what a delegator grants: delegate, permissions and lapse. */
@@ -170,102 +173,21 @@ export const Grant = {
         input: schema.Infer<typeof grantInputSchema>,
         authorization: Authorization,
     ): Promise<Grant> {
-        return authorization.trace("grant.create", async () => {
-            // write only the grants of a homed scope
-            await authorization.authorizer.chain.requireHome(
-                authorization.transaction,
-                scope,
-                scope.id,
-            );
+        return authorization.trace("grant.create", () =>
+            write(scope, id, input, authorization, "replace"),
+        );
+    },
 
-            // grant only a principal's authority, in its scope
-            const context = authorization.context();
-            const delegator = Caller.principal(context);
-            if (
-                delegator === undefined ||
-                Caller.isDelegated(context) ||
-                delegator.id !== scope.id
-            ) {
-                throw AccessError.of(
-                    "AUTHORITY_DENIED",
-                    "authority is forbidden: a principal can grant only its own authority",
-                );
-            }
-
-            // grant to one other principal, until a later time
-            const { delegate, delegation = "self" } = input;
-            if (
-                !isPrincipal(delegate) ||
-                delegate.id === "*" ||
-                delegate.scope === "*" ||
-                Subject.same(delegate, delegator)
-            ) {
-                throw AccessError.of(
-                    "DELEGATE_DENIED",
-                    "grant is forbidden: needs one other principal as delegate",
-                );
-            } else if (input.expiresAt !== undefined && input.expiresAt <= context.now) {
-                throw AccessError.of(
-                    "GRANT_EXPIRY_INVALID",
-                    "grant expiry is invalid: must be after its creation",
-                );
-            }
-            // refuse a wildcard without a scope, which would give every scope of the delegator
-            else if (
-                input.permissions.some(
-                    (entry) => entry.permission === WILDCARD && entry.scope === undefined,
-                )
-            ) {
-                throw AccessError.of(
-                    "PERMISSION_INVALID",
-                    "wildcard is invalid: must have a scope",
-                );
-            }
-            // let only a space let its delegate act for the actors whose changes invoke it there
-            else if (delegation === "actors" && !principal.space.is(delegator)) {
-                throw AccessError.of(
-                    "AUTHORITY_DENIED",
-                    "authority is forbidden: only a space lets a delegate act for its actors",
-                );
-            }
-
-            // replace the delegator's earlier grant of the delegation to the delegate, live or lapsed
-            const [earlier] = await authorization.snapshot.read(accessGrant).findMany({
-                where: {
-                    delegator: Subject.object(delegator),
-                    delegate: Subject.object(delegate),
-                    delegation,
-                },
-            });
-            if (earlier !== undefined) {
-                await authorization.transaction.write({
-                    table: accessGrant,
-                    before: earlier,
-                    after: null,
-                });
-            }
-
-            // write the grant
-            const grant = Table.complete(accessGrant, {
-                id,
-                createdAt: context.now,
-                scope: scope.id,
-                delegator: Subject.object(delegator),
-                delegate: Subject.object(delegate),
-                delegateSpaceId: Grant.spaceId(delegate),
-                permissions: [...input.permissions],
-                expiresAt: input.expiresAt ?? null,
-                sessionId: input.sessionId ?? null,
-                delegation,
-            });
-            await authorization.transaction.write({
-                table: accessGrant,
-                before: null,
-                after: grant,
-            });
-
-            return grant;
-        });
+    /** Grant a delegate more of the caller's authority in its scope, merged into its live grant. */
+    merge(
+        scope: ObjectReference,
+        id: Identifier<"grant">,
+        input: schema.Infer<typeof grantInputSchema>,
+        authorization: Authorization,
+    ): Promise<Grant> {
+        return authorization.trace("grant.merge", () =>
+            write(scope, id, input, authorization, "merge"),
+        );
     },
 
     /** Revoke a grant, as its delegator. */
@@ -310,3 +232,116 @@ export const Grant = {
         });
     },
 };
+
+/** Write a delegator's grant to a delegate, replacing an earlier one or merging into a live one. */
+async function write(
+    scope: ObjectReference,
+    id: Identifier<"grant">,
+    input: schema.Infer<typeof grantInputSchema>,
+    authorization: Authorization,
+    action: GrantAction,
+): Promise<Grant> {
+    // write only the grants of a homed scope
+    await authorization.authorizer.chain.requireHome(authorization.transaction, scope, scope.id);
+
+    // grant only a principal's authority, in its scope
+    const context = authorization.context();
+    const delegator = Caller.principal(context);
+    if (delegator === undefined || Caller.isDelegated(context) || delegator.id !== scope.id) {
+        throw AccessError.of(
+            "AUTHORITY_DENIED",
+            "authority is forbidden: a principal can grant only its own authority",
+        );
+    }
+
+    // grant to one other principal, until a later time
+    const { delegate, delegation = "self" } = input;
+    if (
+        !isPrincipal(delegate) ||
+        delegate.id === "*" ||
+        delegate.scope === "*" ||
+        Subject.same(delegate, delegator)
+    ) {
+        throw AccessError.of(
+            "DELEGATE_DENIED",
+            "grant is forbidden: needs one other principal as delegate",
+        );
+    } else if (input.expiresAt !== undefined && input.expiresAt <= context.now) {
+        throw AccessError.of(
+            "GRANT_EXPIRY_INVALID",
+            "grant expiry is invalid: must be after its creation",
+        );
+    }
+    // refuse a wildcard without a scope, which would give every scope of the delegator
+    else if (
+        input.permissions.some(
+            (entry) => entry.permission === WILDCARD && entry.scope === undefined,
+        )
+    ) {
+        throw AccessError.of("PERMISSION_INVALID", "wildcard is invalid: must have a scope");
+    }
+    // let only a space let its delegate act for the actors whose changes invoke it there
+    else if (delegation === "actors" && !principal.space.is(delegator)) {
+        throw AccessError.of(
+            "AUTHORITY_DENIED",
+            "authority is forbidden: only a space lets a delegate act for its actors",
+        );
+    }
+
+    // read the delegator's earlier grant of the delegation to the delegate, live or lapsed
+    const [earlier] = await authorization.snapshot.read(accessGrant).findMany({
+        where: {
+            delegator: Subject.object(delegator),
+            delegate: Subject.object(delegate),
+            delegation,
+        },
+    });
+
+    // leave a live earlier grant that already gives a merge its permissions for as long
+    const expiresAt = input.expiresAt ?? null;
+    const sessionId = input.sessionId ?? null;
+    const isLive =
+        earlier !== undefined && (earlier.expiresAt === null || earlier.expiresAt > context.now);
+    const isMerging = action === "merge" && isLive;
+    const isGiven =
+        isMerging &&
+        earlier.expiresAt === expiresAt &&
+        earlier.sessionId === sessionId &&
+        GrantPermission.includes(earlier.permissions, input.permissions);
+    if (isGiven) {
+        return earlier;
+    }
+
+    // remove the earlier grant, merging its permissions into the new one when asked
+    if (earlier !== undefined) {
+        await authorization.transaction.write({
+            table: accessGrant,
+            before: earlier,
+            after: null,
+        });
+    }
+    const permissions = isMerging
+        ? GrantPermission.merge(earlier.permissions, input.permissions)
+        : [...input.permissions];
+
+    // write the grant
+    const grant = Table.complete(accessGrant, {
+        id,
+        createdAt: context.now,
+        scope: scope.id,
+        delegator: Subject.object(delegator),
+        delegate: Subject.object(delegate),
+        delegateSpaceId: Grant.spaceId(delegate),
+        permissions,
+        expiresAt,
+        sessionId,
+        delegation,
+    });
+    await authorization.transaction.write({
+        table: accessGrant,
+        before: null,
+        after: grant,
+    });
+
+    return grant;
+}

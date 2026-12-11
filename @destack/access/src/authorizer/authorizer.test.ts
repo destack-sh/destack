@@ -1187,6 +1187,82 @@ databaseTest("remove a space's delegated grants when the space goes", async ({ f
     expect(remaining).toEqual([{ delegateScope: "space-remaining" }]);
 });
 
+test("merge a grant into the live one", async () => {
+    await using simulation = testSimulation();
+    const { database, authorizer, alice, environment, close } = await openFixture(
+        Scope.universe.id,
+        simulation,
+    );
+    await using _closing = { [Symbol.asyncDispose]: close };
+
+    // store alice's personal scope, where her grants live
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(Scope.table).values(
+                Table.complete(Scope.table, {
+                    scope: "alice",
+                    parent: Scope.universe.id,
+                    partition: Scope.universe.id,
+                    packageId: ACCESS_PACKAGE_ID,
+                    type: principal.user.name,
+                    ancestors: [],
+                }),
+            ),
+    );
+
+    // write a grant to one installation as alice, by action
+    const delegate = principal.installation.reference("space", "assistant");
+    const write = (action: "create" | "merge", objectIds: readonly string[], expiresAt?: number) =>
+        Authorization.run(
+            authorizer,
+            database,
+            () => ({ ...alice, now: environment.clock.now() }),
+            environment,
+            (authorization) =>
+                Grant[action](
+                    scopeOf("alice"),
+                    Identifier.create("grant", environment),
+                    {
+                        delegate,
+                        permissions: objectIds.map(editing),
+                        ...(expiresAt === undefined ? {} : { expiresAt }),
+                    },
+                    authorization,
+                ),
+        );
+
+    // merge into a live grant, merge what it gives, then replace it
+    const first = await write("create", ["a"]);
+    const merged = await write("merge", ["b"]);
+    const given = await write("merge", ["a"]);
+    const replaced = await write("create", ["c"]);
+
+    // merge into a lapsed grant
+    const lapsing = await write("create", ["d"], environment.clock.now() + 1);
+    await simulation.jump(simulation.clock.now() + 2);
+    const fresh = await write("merge", ["e"]);
+
+    // expect the union, the same grant where nothing changes, and nothing taken from a lapsed one
+    expect({
+        merged: objectIdsOf(merged),
+        given: [given.id === merged.id, objectIdsOf(given)],
+        replaced: objectIdsOf(replaced),
+        fresh: [fresh.id === lapsing.id, objectIdsOf(fresh)],
+        first: first.id === merged.id,
+    }).toEqual({
+        merged: ["a", "b"],
+        given: [true, ["a", "b"]],
+        replaced: ["c"],
+        fresh: [false, ["e"]],
+        first: false,
+    });
+});
+
+/** List the objects a grant's permissions reach. */
+function objectIdsOf(grant: Grant) {
+    return grant.permissions.map((entry) => entry.objectId);
+}
+
 /** Give editing one node of the personal scope. */
 function editing(objectId: string) {
     return { permission: node.permission("edit"), scope: "personal", objectId };

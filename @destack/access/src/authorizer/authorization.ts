@@ -58,6 +58,7 @@ export type AccessVerb =
     | "invitation.accept"
     | "invitation.withdraw"
     | "grant.create"
+    | "grant.merge"
     | "grant.revoke"
     | "scope.suspend"
     | "scope.resume"
