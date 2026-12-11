@@ -3,6 +3,7 @@ import { installation } from "@destack/installation/object";
 import { checkout } from "@destack/machine/checkout";
 import * as accountObject from "@destack/account/object";
 import { SpaceAddress } from "@destack/account/address";
+import { APPROVING } from "@destack/account/test";
 import { Location } from "@destack/object";
 
 import { join } from "node:path";
@@ -234,7 +235,7 @@ test("serve views live", async () => {
         path: "/",
     });
     const located = await session.resolve(opened, undefined, locate);
-    const launched = await terminal.device.launch(session, located);
+    const launched = await terminal.device.launch(session, located, [], APPROVING);
     const exchanged = await listener.fetch(new Request(launched.url));
     const cookie = present(exchanged.headers.get("set-cookie"), "the origin's cookie").split(
         ";",
