@@ -40,6 +40,20 @@ const SEVERITIES = {
     error: SeverityNumber.ERROR,
 };
 
+/** A refused request's code and message. */
+interface Refusal {
+    /** The error code, such as `invalid_grant`. */
+    readonly code: string;
+    /** What went wrong, as the response says it. */
+    readonly message: string;
+}
+
+/** A refusal's body: an OAuth error (RFC 6749 §5.2), or Better Auth's own error. */
+const RefusalBody = schema.union([
+    schema.object({ error: schema.string(), error_description: schema.string().exactOptional() }),
+    schema.object({ code: schema.string(), message: schema.string() }),
+]);
+
 /** One authentication protocol request with its HTTP method. */
 export const authenticationRequest = defineAuditAction({
     name: "authentication.request",
@@ -212,7 +226,13 @@ export class BetterAuthAudit {
 
         // answer reads without a record
         if (READS.has(route)) {
-            return BetterAuthAudit.#traced(request, await handler(request), span);
+            const response = await handler(request);
+
+            return BetterAuthAudit.#traced(
+                response,
+                await BetterAuthAudit.#refusal(request, response),
+                span,
+            );
         }
 
         // run the request, then record its outcome
@@ -221,11 +241,12 @@ export class BetterAuthAudit {
             details: { method: request.method },
         });
         const response = await BetterAuthAudit.#dispatch(request, handler, recorder, attempt, span);
+        const refusal = await BetterAuthAudit.#refusal(request, response);
         await recorder.append(
-            recorder.finish(attempt, BetterAuthAudit.#outcome(request, response)),
+            recorder.finish(attempt, BetterAuthAudit.#outcome(response, refusal)),
         );
 
-        return BetterAuthAudit.#traced(request, response, span);
+        return BetterAuthAudit.#traced(response, refusal, span);
     }
 
     /** Run a request, and record its failure. */
@@ -259,32 +280,63 @@ export class BetterAuthAudit {
         }
     }
 
-    /** Mark a response's status on its span, and a refusal as an error. */
-    static #traced(request: Request, response: Response, span: Span): Response {
+    /** Mark a response's status on its span, and a refusal as an error with its reason. */
+    static #traced(response: Response, refusal: Refusal | undefined, span: Span): Response {
         span.setAttribute("http.response.status_code", response.status);
-        if (BetterAuthAudit.#isRejected(request, response)) {
-            span.setStatus({ code: SpanStatusCode.ERROR });
+        if (refusal !== undefined) {
+            span.setAttributes({ "error.type": refusal.code, "error.message": refusal.message });
+            span.setStatus({ code: SpanStatusCode.ERROR, message: refusal.message });
         }
 
         return response;
     }
 
-    /** Read a response's outcome, a rejecting redirect as unauthorized. */
-    static #outcome(request: Request, response: Response): Outcome {
+    /** Read a response's outcome from its refusal. */
+    static #outcome(response: Response, refusal: Refusal | undefined): Outcome {
         const code = response.status >= 400 ? CallErrorCode.of(response.status) : "UNAUTHORIZED";
 
-        return BetterAuthAudit.#isRejected(request, response)
-            ? { kind: "failure", error: Failure.http(code, "authentication rejected") }
-            : { kind: "success" };
+        return refusal === undefined
+            ? { kind: "success" }
+            : {
+                  kind: "failure",
+                  error: Failure.http(
+                      code,
+                      `authentication rejected: ${refusal.message} (${refusal.code})`,
+                  ),
+              };
     }
 
-    /** Decide whether a response refuses the request. */
-    static #isRejected(request: Request, response: Response): boolean {
+    /** Read a refusal's code and message from a redirect or an error's body. */
+    static async #refusal(request: Request, response: Response): Promise<Refusal | undefined> {
+        // read a redirect's OAuth error (RFC 6749 §4.1.2.1)
         const location = response.headers.get("location");
+        const query = location === null ? undefined : new URL(location, request.url).searchParams;
+        const error = query?.get("error");
+        if (error !== undefined && error !== null) {
+            return { code: error, message: query?.get("error_description") ?? error };
+        }
+        // read an error response's body, keeping the response's own body unread
+        else if (response.status >= 400) {
+            const parsed = RefusalBody.safeParse(
+                await response
+                    .clone()
+                    .json()
+                    .catch(() => null),
+            );
 
-        return (
-            response.status >= 400 ||
-            (location !== null && new URL(location, request.url).searchParams.has("error"))
-        );
+            // read a body other than an error, such as an empty one, as its status line
+            if (!parsed.success) {
+                const line = `${response.status} ${response.statusText}`.trim();
+
+                return { code: CallErrorCode.of(response.status), message: line };
+            }
+            const body = parsed.data;
+
+            return "error" in body
+                ? { code: body.error, message: body.error_description ?? body.error }
+                : { code: body.code, message: body.message };
+        }
+
+        return undefined;
     }
 }

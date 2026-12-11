@@ -1097,7 +1097,10 @@ test("sign up and out by code", async () => {
             endpoint: "/sign-in/email-otp",
             outcome: {
                 kind: "failure",
-                error: Failure.http("BAD_REQUEST", "authentication rejected"),
+                error: Failure.http(
+                    "BAD_REQUEST",
+                    "authentication rejected: Invalid OTP (INVALID_OTP)",
+                ),
             },
         },
         { endpoint: "/email-otp/send-verification-otp", outcome: { kind: "success" } },
