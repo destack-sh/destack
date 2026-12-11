@@ -1,9 +1,7 @@
 {
     "extends": "@destack/package/typescript.json",
     "compilerOptions": {
-        "types": [
-            "bun"
-        ],
+        "types": ["bun"],
         "lib": [
             "ES2024",
             "ESNext.Array",
@@ -14,14 +12,6 @@
             "ESNext.Disposable"
         ]
     },
-    "include": [
-        "**/*"
-    ],
-    "exclude": [
-        "node_modules",
-        "dist",
-        "target",
-        "coverage",
-        "out"
-    ]
+    "include": ["**/*"],
+    "exclude": ["node_modules", "dist", "target", "coverage", "out"]
 }
