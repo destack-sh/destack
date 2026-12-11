@@ -288,8 +288,8 @@ test("pin the compiler version", async () => {
 
     // pair the version with its image: changed output takes a new COMPILER_CACHE_KEY and this digest
     expect({ version: COMPILER_CACHE_KEY, image }).toEqual({
-        version: 40,
-        image: "74bb65da12aad40c143467fbd5736650e484905d719ad458994fcfda106de5f1",
+        version: 41,
+        image: "c968004e2f672efe7bea26c69b06270dd00e2dba007653e235525e5c7aff9add",
     });
 });
 
