@@ -439,6 +439,7 @@ const article = defineObject(
         traits: [presentable({}), shareable({ isPublic: true })],
     },
     (method) => ({
+        create: method.create(),
         update: method.update({
             limits: { rate: { count: 1, every: { hours: 1 } }, key: "caller" },
         }),
