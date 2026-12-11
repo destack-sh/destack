@@ -1,5 +1,13 @@
 import { ObjectReference } from "@destack/sync";
-import { principal, relation, resource, through, union, universe } from "@destack/access";
+import {
+    permission,
+    principal,
+    relation,
+    resource,
+    through,
+    union,
+    universe,
+} from "@destack/access";
 import { account, space } from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
@@ -240,14 +248,16 @@ export const repository = defineObject(
                     through("account", "read"),
                 ),
                 write: through("account", "manage"),
-                index: union(through("account", "serve"), relation("machine")),
+                refresh: through("account", "serve"),
+                report: relation("machine"),
+                index: union(permission("refresh"), permission("report")),
                 pull: union(
                     resource({ visibility: { in: ["public", "unlisted"] } }),
                     through("account", "read"),
                 ),
                 push: through("account", "manage"),
             },
-            reserved: ["index"],
+            reserved: ["report"],
         },
         traits: [
             trashable({
@@ -286,13 +296,13 @@ export const repository = defineObject(
         /** Observe the origin's references and default branch. */
         refresh: method.mutation({
             title: t.context("action")`Refresh`,
-            permission: "index",
+            permission: "refresh",
             prepared: GitListing,
         }),
         /** Record the references the repository's machine observed. */
         report: method.mutation({
             title: t.context("action")`Report`,
-            permission: "index",
+            permission: "report",
             input: GitListing,
         }),
         update: method.update({
