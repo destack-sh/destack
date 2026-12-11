@@ -178,6 +178,8 @@ class Link {
     readonly members: readonly BuildImage[];
     /** Their merged import map. */
     readonly map: ImportMap;
+    /** The resolution of their modules, absent without a member. */
+    readonly resolution: ModuleResolution | undefined;
     /** Each build's id: the digest of its code for the runtime. */
     readonly #ids: ReadonlyMap<Digest, Digest>;
     /** The reader of each build of the images. */
@@ -192,6 +194,7 @@ class Link {
         roots: readonly BuildManifest[],
         members: readonly BuildImage[],
         map: ImportMap,
+        resolution: ModuleResolution | undefined,
         ids: ReadonlyMap<Digest, Digest>,
         readers: ReadonlyMap<Digest, BuildReader>,
     ) {
@@ -203,6 +206,7 @@ class Link {
         this.roots = roots;
         this.members = members;
         this.map = map;
+        this.resolution = resolution;
         this.#ids = ids;
         this.#readers = readers;
     }
@@ -262,23 +266,33 @@ class Link {
             ),
         );
 
-        // refuse two builds of one Destack package, before any cache answers for the images
-        const packages = new Map<string, Digest>();
-        for (const build of builds) {
-            const { manifest } = found(readers, build);
-            const id = BuildManifest.isPackage(manifest) ? manifest.package.id : undefined;
-            const other = id === undefined ? undefined : packages.get(id);
-            if (id !== undefined && other !== undefined) {
-                throw BuildError.of(
-                    "LINK_INVALID",
-                    `link of '${images.join("', '")}' is invalid: it has two builds of package '${id}', '${other}' and '${build}'`,
-                );
-            } else if (id !== undefined) {
-                packages.set(id, build);
-            }
-        }
+        // resolve the modules before any cache answers for the images, refusing two builds of one package
+        const resolution =
+            members.length === 0
+                ? undefined
+                : await store.scope.span("destack.build.link.resolve", {}, () =>
+                      ModuleResolution.of(
+                          map,
+                          present(members[0], `an image with a ${runtime} output`).root,
+                          PREFIXES,
+                          read,
+                          async (build) => found(ids, build),
+                          store.environment.crypto,
+                      ),
+                  );
 
-        return new Link(runtime, store, images, below, roots, members, map, ids, readers);
+        return new Link(
+            runtime,
+            store,
+            images,
+            below,
+            roots,
+            members,
+            map,
+            resolution,
+            ids,
+            readers,
+        );
     }
 
     /** Open a build of the link's images. */
@@ -365,10 +379,9 @@ class Link {
     /** Bundle the images' code. */
     async bundle(): Promise<BuildBundle> {
         // link an empty bundle
-        const { runtime, store, images, below, roots, members, map } = this;
-        const read = (digest: Digest) => this.read(digest);
+        const { runtime, store, images, below, roots, members, map, resolution } = this;
         const { crypto } = store.environment;
-        if (members.length === 0) {
+        if (resolution === undefined) {
             const empty = {
                 chunks: new Map(),
                 exports: new Map(),
@@ -378,18 +391,6 @@ class Link {
 
             return await BuildBundle.of({ runtime, images, below, ...empty }, crypto);
         }
-
-        // resolve the modules
-        const resolution = await store.scope.span("destack.build.link.resolve", {}, () =>
-            ModuleResolution.of(
-                map,
-                present(members[0], `an image with a ${runtime} output`).root,
-                PREFIXES,
-                read,
-                async (build) => this.id(build),
-                crypto,
-            ),
-        );
 
         // export the specifiers and pages
         const entries = new Map(
@@ -401,7 +402,7 @@ class Link {
         );
         const workloads = new Set<string>();
         for (const value of members) {
-            const { manifest: root } = await read(value.root);
+            const { manifest: root } = await this.read(value.root);
             const { name } = BuildManifest.package(root);
             for (const output of BuildManifest.outputs(root, runtime)) {
                 // collect the workloads' exports

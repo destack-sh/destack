@@ -410,13 +410,11 @@ test("refuse two builds of one package, even with a bundle of the same code cach
         crypto,
     );
     const reactiveImage = await store.putImage(BuildImage.of(reactive, { [reactive]: {} }));
-    const { root, builds } = await store.image(platformImage);
-    const shipped = present(builds[root]?.["@example/reactive"], "the reactive build");
 
     // expect the link of the platform beside the newer release to refuse both builds
     const images = [platformImage, reactiveImage].toSorted();
     await expect(new Linker(store).link("browser", images, [])).rejects.toThrow(
-        `link of '${images.join("', '")}' is invalid: it has two builds of package '${found(IDS, "@example/reactive")}', '${reactive}' and '${shipped}'`,
+        `image of '${reactive}' is invalid: it has two builds of package '${found(IDS, "@example/reactive")}'`,
     );
 });
 
