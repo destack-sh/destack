@@ -9,9 +9,10 @@ author: "Florian"
 > Destack is an **open-source software engine** for general purpose application software, just like Unity and Unreal are engines for games.
 > Think **GitHub + NPM + Convex + Vercel + Sentry in one**, with all the boring decisions already made: auth, migrations, multiplayer, permissions, workflows, telemetry, testing.
 >
-> Destack **standardises software production and deployment**:
+> Basically, Destack is everything you need for **your personal, portable Claude Artifacts** style suite of horizontal and vertical software, premade and custom.
+> To unify software, Destack **standardises software production and deployment**:
 >
-> 1. **Build first-class custom software**, with your AI, in a standardised pipeline.
+> 1. **Build first-class custom software**, with your AI in a standardised pipeline.
 > 2. **Integrate every app and agent**: one account, one database, no walls.
 > 3. **Control your whole stack**: your data, your context, your machine.
 >
@@ -100,9 +101,10 @@ How do we make sure it's the right software?
 Fundamentally, there is not a single test, certificate, proof, or magic gate that you can run to convince me that some non-trivial general software program is correct.
 The correctness of any complex software system spans many granularities, and mathematical "proof", green tests, smoke tests, and passing gates all mean nothing if it's not what I actually _meant_.
 
-The only way to ensure "correctness" for general purpose software - that is: does it do what it should? - is to look, to see the software in motion, from many different angles and granularities.
-Notably, this is not an intelligence problem at all - it's a human problem, a real world integration problem.
-I just don't know what I want until I see it.
+The only way to ensure "correctness" for general purpose software - that is: does it do what it should? - is to look, to see the software in motion, from many different angles and granularities, to see the model in action with feedback from reality.
+
+Notably, establishing model correctness in the general sense is not an intelligence problem at all - it's a human problem, and a reality problem.
+The world gets a vote too, just as I don't know what I want until I see it, and I don't know what I don't want until I see that, too.
 
 ![Reshaping walls, gates and buildings in Tiny Glade.](./tiny-glade.mp4){width=600 poster=./tiny-glade.webp}
 [Building in Tiny Glade](https://store.steampowered.com/app/2198150/Tiny_Glade/) — Pounce Light, release date trailer excerpt.
@@ -134,6 +136,13 @@ Once every app speaks the same API, feels and looks the same, and works with the
 ![Eleven versions of Picasso's bull, progressing from a detailed animal to a few essential lines.](./picasso-bull.jpg)
 [The Bull, 1945–46](https://drawpaintacademy.com/the-bull/) — Pablo Picasso, reproduction via Draw Paint Academy.
 
+Destack integrates software along the matrix of durability and customisation:
+
+1. **"Category 1"**: Durable, pre-made, maybe lightly customised (e.g., docs and tasks like Notion and Linear)
+2. **"Category 2"**: Durable, custom made (e.g., an internal tool, a dashboard)
+3. **"Category 3"**: Ephemeral, pre-made (e.g., a poll, a booking page, a sign-up sheet)
+4. **"Category 4"**: Ephemeral, custom made (e.g., a one-off visualisation, an artifact your agent makes)
+
 <!--Following the game engine model, Destack integrates libraries and tools for interactively building, understanding, and refining software products, all based on modern best practices.
 It's as indestructible as can be, and you can host it entirely yourself, we can tunnel for you, or you could let us take care of everything.
 (Or any combination.)-->
@@ -141,6 +150,6 @@ It's as indestructible as can be, and you can host it entirely yourself, we can 
 And of course, beyond just the software platform and engine,
 _and_ a ready-to-wear suite of common applications built on top.
 
-Destack is fully open source and you can try it yourself or with your agent in a few minutes:
+<!--Destack is fully open source and you can try it yourself or with your agent in a few minutes:-->
 
 TODO CTA
