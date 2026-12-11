@@ -6,6 +6,7 @@ import { ObjectConnection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import type { ObjectType } from "@destack/object";
 import { OriginPath, type PackageVersion } from "@destack/package";
+import { Version } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { LineExporter } from "@destack/environment/line";
 import { startWorkerTelemetry } from "@destack/telemetry/browser";
@@ -36,7 +37,6 @@ export function serveDevice(
                 PageAuthorization.authorize(call, request.session);
             const target = {
                 endpoint: `${request.root}${OriginPath.telemetry}`,
-                isKeepalive: false,
                 fetch: async (fetched: Request) =>
                     environment.network.fetch(await authorize(fetched)),
                 environment,
@@ -46,9 +46,14 @@ export function serveDevice(
                 async (signal, body) => (await replica.promise).$export(signal, body),
                 LineExporter.reportToConsole,
             );
+
+            // print the device's records to its console too in development, as a page does
+            const local = Version.isRelease(source.version)
+                ? undefined
+                : new LineExporter(LineExporter.console);
             const telemetry = await startWorkerTelemetry(
                 exporter.options(source, {
-                    local: undefined,
+                    local,
                     meters: () => TelemetryMeterProvider.none(),
                 }),
                 environment,
