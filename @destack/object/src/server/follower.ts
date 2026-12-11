@@ -131,7 +131,9 @@ export class Follower implements Audience {
 
         // read the scopes a follower replicates chains via
         const via =
-            options.via === undefined ? [] : await Follower.#relays(store, options.via, reader);
+            options.via === undefined
+                ? []
+                : await Follower.#relays(store, options.via, reader, options.within);
 
         // authorize the reader now as a principal, a contained caller or a remote caller this store serves
         const reauthorize = async () => {
@@ -201,16 +203,18 @@ export class Follower implements Audience {
         store: ObjectStore,
         via: readonly string[],
         reader: AccessContext,
+        within: readonly ObjectReference[] | undefined,
     ): Promise<Relay[]> {
         // read the scopes' chains at once
         const chains = await Scope.chains(store.database.snapshot(), via);
 
-        return [...chains].map(([id, links]) => {
+        return via.map((id) => {
             // refuse an unknown scope
-            const [{ object: scope }] = links;
-            if (scope.id !== id) {
+            const links = chains.get(id);
+            if (links === undefined) {
                 throw SyncError.of("SCOPE_NOT_FOUND", `scope '${id}' not found`);
             }
+            const [{ object: scope }] = links;
 
             // watch the scope's row where this database maps its type, and the access rows of its chain
             const mapping = store.authorizer.schema.mapping(scope);
@@ -223,7 +227,7 @@ export class Follower implements Audience {
             return {
                 scope: id,
                 watches: [...local, ...store.authorizer.chain.watch(chain)],
-                require: () => store.source.requireReplicateVia(id, reader),
+                require: () => store.source.requireReplicateVia(id, reader, within),
             };
         });
     }

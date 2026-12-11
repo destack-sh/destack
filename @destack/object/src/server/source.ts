@@ -524,7 +524,7 @@ export class ObjectSource {
         await authorization.require(first.permission, first.target);
     }
 
-    /** List the scopes above a principal's row, or an installation's space, else none. */
+    /** List the scopes above a principal or an installation's space. */
     async within(subject: Subject | undefined, view: Snapshot): Promise<readonly Subject[]> {
         // take the principal standing for itself, or the space an installation lives in
         if (subject === undefined) {
@@ -532,16 +532,18 @@ export class ObjectSource {
         }
         const standingFor = principal.installation.is(subject) ? subject.scope : subject.id;
 
-        // read the scopes above the row standing for it
+        // read the stored chain above it
+        // NOTE #Incomplete: skips a parent stored elsewhere, as its container is unknown here
         const standing = await this.#standing(standingFor, view);
         if (standing?.parent === undefined) {
             return [];
         }
+        const chains = await Scope.chains(view, [standing.parent]);
+        const links = chains.get(standing.parent) ?? [];
 
-        return (await this.#within(standing.parent, view)).map((inside) => ({
-            ...inside,
-            relation: CONTAINED,
-        }));
+        return links.flatMap((link) =>
+            link.object.id === Scope.universe.id ? [] : [{ ...link.object, relation: CONTAINED }],
+        );
     }
 
     /** Follow a principal's row from the universe where it is missing. */
@@ -1652,8 +1654,7 @@ export class ObjectSource {
             serving.reshaped,
         );
         let stream: dataflow.Stream | undefined;
-        const chain = await Scope.chain(this.store.database.snapshot(), request.target);
-        const targeted = chain.map((link) => link.object.id);
+        const targeted = await this.#containing(request, follower);
         const pages = this.store.feed.subscribe(replica.queries, after, signal, {
             audience,
             scopes: [...new Set([replica.scope, ...replica.reads, ...targeted])],
@@ -1805,13 +1806,15 @@ export class ObjectSource {
 
     /** Require a chain replica's scope and claimed chain to contain the follower's scope. */
     async #requireContaining(request: sync.Subscription, follower: ReplicaFollower): Promise<void> {
-        // read the scopes an outside follower replicates via, else those containing it
+        // require the replicated scope among the follower's scopes
         const chain = ObjectSource.#chainParameters(request);
-        const via = chain?.via ?? [];
-        const scopes =
-            via.length > 0
-                ? await this.#viaScopes(request.scope, via, chain?.between ?? [])
-                : await this.#containing(request, follower);
+        const scopes = await this.#containing(request, follower);
+        if (!scopes.has(request.scope)) {
+            throw ObjectError.of(
+                "SCOPE_NOT_FOUND",
+                `'${request.target}' in '${request.scope}' not found`,
+            );
+        }
 
         // require a chain's scopes and the scopes it replicates to be the follower's scopes
         const claimed = [
@@ -1827,26 +1830,22 @@ export class ObjectSource {
         }
     }
 
-    /** Read the scopes containing a follower's, requiring the replicated scope among them. */
+    /** Read a follower's scope and the scopes containing it. */
     async #containing(request: sync.Subscription, follower: ReplicaFollower): Promise<Set<string>> {
-        // read the scopes containing the follower's
-        const parent = "subject" in follower ? follower.parent : undefined;
-        const chain = await Scope.chain(this.store.database.snapshot(), parent ?? request.target);
-        const scopes = new Set([
-            request.target,
-            Scope.universe.id,
-            ...chain.map((link) => link.object.id),
-        ]);
+        // read an outside follower's scopes via its relays
+        const chain = ObjectSource.#chainParameters(request);
+        const via = chain?.via ?? [];
+        if (via.length > 0) {
+            const scopes = await this.#viaScopes(request.scope, via, chain?.between ?? []);
 
-        // require the replicated scope to contain the follower's
-        if (!scopes.has(request.scope)) {
-            throw ObjectError.of(
-                "SCOPE_NOT_FOUND",
-                `'${request.target}' in '${request.scope}' not found`,
-            );
+            return new Set([request.target, ...scopes]);
         }
 
-        return scopes;
+        // read the chain above the follower's parent, else above the target
+        const parent = "subject" in follower ? follower.parent : undefined;
+        const links = await Scope.chain(this.store.database.snapshot(), parent ?? request.target);
+
+        return new Set([request.target, ...links.map((link) => link.object.id)]);
     }
 
     /** Read the via scopes' chains, each with the replicated scope and those between. */
@@ -1858,8 +1857,8 @@ export class ObjectSource {
         // require each replicated scope's chain to contain the replicated scope
         const chains = await Scope.chains(this.store.database.snapshot(), via);
         const scopes = new Set<string>();
-        for (const [relay, links] of chains) {
-            const ids = links.map((link) => link.object.id);
+        for (const relay of via) {
+            const ids = chains.get(relay)?.map((link) => link.object.id) ?? [];
             if (!ids.includes(scope)) {
                 throw ObjectError.of("SCOPE_NOT_FOUND", `'${relay}' in '${scope}' not found`);
             }
@@ -1878,7 +1877,11 @@ export class ObjectSource {
     }
 
     /** Require a reader to have `replicate` on the scope it replicates a chain via. */
-    async requireReplicateVia(via: string, reader: AccessContext): Promise<void> {
+    async requireReplicateVia(
+        via: string,
+        reader: AccessContext,
+        within?: readonly ObjectReference[],
+    ): Promise<void> {
         // require a scope type with replicas of its chain
         const { database } = this.store;
         const scope = await Scope.object(database.snapshot(), via);
@@ -1890,11 +1893,12 @@ export class ObjectSource {
             );
         }
 
-        // decide for the follower inside the scopes its row places it, wherever it calls from
+        // authorize the follower where it is placed
         const authorization = await this.store.authorize(
             Transaction.reading(database),
             via,
             reader,
+            within === undefined ? {} : { within },
         );
         await authorization.require(policy.permission(REPLICATE), scope);
     }
@@ -1944,18 +1948,15 @@ export class ObjectSource {
                 { within, signal },
             );
         }
-        // decide a caller's chain by containment, with its fields from the scope it acts in
+        // decide by containment
         else if (isContained) {
-            return Follower.of(
-                this.store,
-                request.target,
-                follower.context.access(request.target),
-                {
-                    isContained,
-                    ...replicating,
-                    signal,
-                },
-            );
+            const decided = via.length === 0 ? request.target : request.scope;
+
+            return Follower.of(this.store, decided, follower.context.access(decided), {
+                isContained,
+                ...replicating,
+                signal,
+            });
         }
         // decide a caller in a relayed replica's scope here, else in the replicated scope at its home
         else {

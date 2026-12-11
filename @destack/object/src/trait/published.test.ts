@@ -10,6 +10,7 @@ import {
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { testCallKey } from "@destack/object/test";
 import { TestDatabase } from "@destack/db/test";
+import { TestAccess } from "@destack/access/test";
 import { Caller, principal, relation, resource, through, union } from "@destack/access";
 import { defineDatabase, eq, TABLE } from "@destack/db";
 import type { Environment } from "@destack/environment";
@@ -17,6 +18,7 @@ import { type Identifier, present, schema } from "@destack/schema";
 import { type Call, type Page, Scope, RequestId, type Subscription } from "@destack/sync";
 import { defineObject, field, published, QUERIES_PUBLICATION } from "../index.ts";
 import { Published } from "./published.ts";
+import type { ObjectQueryInput } from "../replica/replica.ts";
 import { ObjectStore } from "../server/index.ts";
 import { Package } from "../declare/package.ts";
 import type { ObjectType } from "../object/object.ts";
@@ -99,6 +101,40 @@ const excerpt = defineObject(
     },
     (method) => ({
         create: method.create("write", { fields: ["title", "note"] }),
+        list: method.list(),
+    }),
+);
+
+/** Listings a space publishes while public. */
+const listing = defineObject(
+    {
+        name: "listing",
+        plural: "listings",
+        title: t`${plural(argument("count"), { one: "Listing", other: "Listings" })}`,
+        scope: space,
+        owner: "publisher",
+        fields: {
+            author: field.reference(principal.user).caller(),
+            publisher: field.reference(space).relate("publisher"),
+            title: field.string(),
+            visibility: field.enum(["public", "unlisted", "private"] as const),
+        },
+        access: {
+            attributes: { visibility: "string" },
+            permissions: {
+                read: union(
+                    relation("author"),
+                    resource({ visibility: { in: ["public", "unlisted"] } }),
+                    through("publisher", "read"),
+                ),
+                list: resource({ visibility: "public" }),
+                write: relation("author"),
+            },
+        },
+        traits: [published({ to: "universe", where: { visibility: "public" } })],
+    },
+    (method) => ({
+        create: method.create("write", { fields: ["publisher", "title", "visibility"] }),
         list: method.list(),
     }),
 );
@@ -229,66 +265,43 @@ test("list published objects from another space", async () => {
     await noteClient(world, owner).create("Plan", "shared");
     await settleControl(owner);
 
-    // follow notes from a space that does not serve them
-    const database = await TestDatabase.create(
-        defineDatabase({
-            name: "main",
-            ...tablesOf({
-                packages: [objectPackage],
-                follows: [note],
-                tables: [],
-            }),
-        }),
-        { environment: world, isMigrated: true },
-    );
-    onTestFinished(() => database.close());
-    const reader = await ObjectStore.memory(space.reference(Scope.universe.id, otherSpaceId), {
-        chain: async () => undefined,
-        environment: world,
-        principal: spacePrincipal(otherSpaceId),
-        servers: serversOf([space], { follows: [note] }),
-        remote: universe.asRemote(Caller.of(spacePrincipal(otherSpaceId))),
-        callKey: testCallKey,
-        events: await testEvents(database.database, world),
-        origin: { package: note.package },
+    // follow the universe's notes as grace through a space that does not serve them
+    const reader = await openReader(world, universe, [note]);
+    const titles = await relayedTitles(reader, world, users.grace, {
+        notes: note.query({ scopes: "every" }),
     });
-
-    // sync the reader's replicas while the test runs
-    const syncing = new AbortController();
-    const loop = new ControlLoop(database.database, [reader.syncing()]);
-    const tasks = new TaskGroup(syncing.signal);
-    tasks.run((signal) => loop.run(signal));
-    onTestFinished(async () => {
-        syncing.abort();
-        await tasks.join();
-    });
-
-    // follow the universe's notes as grace through the reader
-    const grace = principal.user.reference(Scope.universe.id, users.grace);
-    const following = new AbortController();
-    onTestFinished(() => following.abort());
-    const pages = reader.source.relayed(
-        {
-            ...reader.source.queriesPublication.subscription({
-                name: "queries",
-                scope: Scope.universe.id,
-                target: grace.id,
-                parameters: { queries: { notes: note.query({ scopes: "every" }) } },
-            }),
-            revision: FOLLOWER_REVISION,
-        },
-        subjectContext(grace, undefined, { signal: following.signal, environment: world }),
-    );
 
     // expect the shared note in the first complete page
-    const titles: unknown[] = [];
-    for await (const page of pages) {
-        titles.push(...page.changes.map((change) => change.row["title"]));
-        if (page.complete) {
-            break;
-        }
-    }
     expect(titles).toEqual(["Plan"]);
+});
+
+test("list a published object whose owner scope lives outside the reader's chain", async () => {
+    // publish a public listing for its own space, and keep an unlisted and a private one
+    const { world, owner, universe } = await openPublishing();
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const publisher = { scope: Scope.universe.id, id: spaceId };
+    const listed = [
+        ["Home", "public"],
+        ["Draft", "unlisted"],
+        ["Secret", "private"],
+    ] as const;
+    for (const [title, visibility] of listed) {
+        await owner.mutate(context.access(), {
+            id: RequestId.create(world),
+            calls: [listing.call("create", { spaceId, publisher, title, visibility })],
+        });
+    }
+    await settleControl(owner);
+
+    // follow the listings as grace through a space without their chain
+    const reader = await openReader(world, universe, [listing]);
+    const titles = await relayedTitles(reader, world, users.grace, {
+        listings: listing.query({ scopes: "every" }),
+    });
+    const held = await reader.database.select({ title: listing.table.title }).from(listing.table);
+
+    // expect only the public listing, decided as published
+    expect({ titles, held }).toEqual({ titles: ["Home"], held: [{ title: "Home" }] });
 });
 
 test("withdraw a deleted object", async () => {
@@ -629,6 +642,85 @@ function noteClient(world: Environment, owner: ObjectStore) {
     };
 }
 
+/** Open another space's store following some published types from the universe. */
+async function openReader(
+    world: Environment,
+    universe: ObjectStore,
+    follows: readonly ObjectType[],
+): Promise<ObjectStore> {
+    // store the followed types in the other space's database
+    const database = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({ packages: [objectPackage], follows: [...follows], tables: [] }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => database.close());
+    await new TestAccess(database.database, world).replicateScope(
+        space.reference(Scope.universe.id, otherSpaceId),
+        space.policy,
+    );
+    const reader = await ObjectStore.memory(space.reference(Scope.universe.id, otherSpaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(otherSpaceId),
+        servers: serversOf([space], { follows: [...follows] }),
+        remote: universe.asRemote(Caller.of(spacePrincipal(otherSpaceId))),
+        callKey: testCallKey,
+        events: await testEvents(database.database, world),
+        origin: { package: note.package },
+    });
+
+    // sync the reader's replicas while the test runs
+    const syncing = new AbortController();
+    const loop = new ControlLoop(database.database, [reader.syncing()]);
+    const tasks = new TaskGroup(syncing.signal);
+    tasks.run((signal) => loop.run(signal));
+    onTestFinished(async () => {
+        syncing.abort();
+        await tasks.join();
+    });
+
+    return reader;
+}
+
+/** Follow some queries at the universe as a user through a reader, answering the first titles. */
+async function relayedTitles(
+    reader: ObjectStore,
+    world: Environment,
+    user: Identifier<"user">,
+    queries: Record<string, ObjectQueryInput>,
+): Promise<unknown[]> {
+    // follow the queries as the user
+    const subject = principal.user.reference(Scope.universe.id, user);
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const pages = reader.source.relayed(
+        {
+            ...reader.source.queriesPublication.subscription({
+                name: "queries",
+                scope: Scope.universe.id,
+                target: subject.id,
+                parameters: { queries },
+            }),
+            revision: FOLLOWER_REVISION,
+        },
+        subjectContext(subject, undefined, { signal: following.signal, environment: world }),
+    );
+
+    // collect the titles up to the first complete page
+    const titles: unknown[] = [];
+    for await (const page of pages) {
+        titles.push(...page.changes.map((change) => change.row["title"]));
+        if (page.complete) {
+            break;
+        }
+    }
+
+    return titles;
+}
+
 /** Open the space storing the notes and the universe following them, the space publishing to it. */
 async function openPublishing(): Promise<{
     readonly world: Environment;
@@ -643,7 +735,7 @@ async function openPublishing(): Promise<{
             ...tablesOf({
                 packages: [
                     objectPackage,
-                    { objects: { note, scribble, excerpt, star }, tables: [] },
+                    { objects: { note, scribble, excerpt, star, listing }, tables: [] },
                 ],
                 follows: [],
                 tables: [],
@@ -654,7 +746,11 @@ async function openPublishing(): Promise<{
     const followed = await TestDatabase.create(
         defineDatabase({
             name: "universe",
-            ...tablesOf({ packages: [objectPackage], follows: [note, excerpt, star], tables: [] }),
+            ...tablesOf({
+                packages: [objectPackage],
+                follows: [note, excerpt, star, listing],
+                tables: [],
+            }),
         }),
         { environment: world, isMigrated: true },
     );
@@ -670,7 +766,7 @@ async function openPublishing(): Promise<{
         environment: world,
         principal: Scope.universe,
         partitions: [Scope.universe.id],
-        servers: serversOf([space], { follows: [note, excerpt, star] }),
+        servers: serversOf([space], { follows: [note, excerpt, star, listing] }),
         callKey: testCallKey,
         events: await testEvents(followed.database, world),
         origin: { package: space.package },
@@ -679,7 +775,7 @@ async function openPublishing(): Promise<{
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([note, scribble, excerpt, star]),
+        servers: serversOf([note, scribble, excerpt, star, listing]),
         remote: universe.asRemote(Caller.of(spacePrincipal(spaceId))),
         callKey: testCallKey,
         events: await testEvents(owned.database, world),

@@ -18,7 +18,7 @@ import type {
 } from "@destack/db/database";
 import { AccessContext } from "@destack/access";
 import { Failure, FailureReason } from "@destack/error";
-import { canonicalize, found, schema } from "@destack/schema";
+import { canonicalize, schema } from "@destack/schema";
 import { waitAborted } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import { PackageName } from "@destack/package";
@@ -396,11 +396,13 @@ export const ObjectController = {
             (
                 await Promise.all(
                     scopes.map(async (scope) => {
-                        // own a scope that is placed here, unfenced, active, and no replica
-                        const links = found(chains, scope);
+                        // take an active, unfenced scope homed here
+                        const links = chains.get(scope);
+                        if (links === undefined) {
+                            return [];
+                        }
                         const [link] = links;
-                        const isFenced =
-                            link === undefined || (link.movedTo !== undefined && !isMoving);
+                        const isFenced = link.movedTo !== undefined && !isMoving;
                         const isSuspended = links.some((each) => each.isSuspended);
                         const isReplica = await store.isReplica(object, snapshot, scope);
 

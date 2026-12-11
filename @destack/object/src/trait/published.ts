@@ -326,8 +326,10 @@ export const Published = {
     /** Push an owned scope's rows of a stream's types past the target's position. */
     async push(store: ObjectStore, types: readonly ObjectType[], scope: string): Promise<void> {
         // leave a scope the store only replicates to its own store, as a target takes rows from their chain alone
-        const chain = await Scope.chain(store.database.snapshot(), scope);
-        if (!chain.some((link) => link.object.id === store.principal.id)) {
+        const chains = await Scope.chains(store.database.snapshot(), [scope]);
+        const isOwned =
+            chains.get(scope)?.some((link) => link.object.id === store.principal.id) === true;
+        if (!isOwned) {
             return;
         }
 

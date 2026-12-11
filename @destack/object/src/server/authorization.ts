@@ -1,4 +1,4 @@
-import { ReplicaSet, Scope, type ObjectReference } from "@destack/sync";
+import { ReplicaSet, Scope, SyncError, type ObjectReference } from "@destack/sync";
 import type { Environment } from "@destack/environment";
 import { type Manager, AccessContext, Caller, type Permission } from "@destack/access";
 import { ObjectError } from "../error/error.ts";
@@ -366,7 +366,16 @@ export class Authorization extends access.Authorization {
         const target = object.reference(scope, id);
         const select = (evaluated: Access) =>
             this.#selectPermitted(context, id, permission, evaluated);
-        const governing = await this.in(this.authorizer.chain.governingScope(target));
+
+        // resolve the governing scope
+        const governingScope = this.authorizer.chain.governingScope(target);
+        const governing = await this.in(governingScope).catch((error: unknown) => {
+            // refuse a missing scope object as not found
+            if (governingScope === id && SyncError.is(error, "SCOPE_NOT_FOUND")) {
+                throw CallError.http("NOT_FOUND", { message: `${object.name} '${id}' not found` });
+            }
+            throw error;
+        });
         const [row] = await select(governing);
         if (row) {
             return row;

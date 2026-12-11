@@ -1093,6 +1093,9 @@ class Replica<
         id: string,
         permission: PermissionOf<Object>,
     ): Promise<boolean> {
+        // wait for the access rows with the scope's chain
+        await this.#access();
+
         // decide in the store over its replica of the caller's access rows, as their home decides
         const caller = await this.$store.callerContext(this.$scope, this.$database);
         const authorization = await this.$store.authorize(

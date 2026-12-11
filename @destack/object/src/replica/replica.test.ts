@@ -1189,6 +1189,77 @@ test("serve woken stores from their synced chain", async () => {
     await following.join();
 });
 
+test("keep the chain rows while a follower becomes the home", async () => {
+    // insert an account and its space at home
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const home = await TestDatabase.create(accessTables, { environment: world, isMigrated: true });
+    const installed = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { document }, tables: [] }],
+            follows: [],
+            tables: [],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(async () => {
+        await Promise.all([home.close(), installed.close()]);
+    });
+    const access = new TestAccess(home.database, world);
+    await access.replicateScope(account.reference(Scope.universe.id, accountId), account.policy);
+    await access.replicateScope(accountSpace.reference(accountId, spaceId), accountSpace.policy);
+
+    // serve the space as a follower of its chain, then as its home
+    const events = await testEvents(installed.database, world);
+    const feed = new Feed(home.database, accessTables);
+    const chains = async () =>
+        (await sync.ReplicaSet.subscriptions(installed.database.snapshot(), "pull")).map(
+            (subscription) => subscription.scope,
+        );
+    const serve = async (kind: "follower" | "home") => {
+        const store: ObjectStore = new ObjectStore({
+            chain: async () => ({ kind, parent: accountId }),
+            environment: world,
+            principal: spacePrincipal(spaceId),
+            servers: serversOf([document]),
+            remote: TestRemote.of(
+                FeedPublisher.of(
+                    feed,
+                    (subscription) => store.source.buildReplica(subscription).queries,
+                ),
+            ),
+            callKey: testCallKey,
+            events,
+            origin: { package: document.package },
+        });
+        const tasks = new TaskGroup();
+        tasks.run((signal) => new ControlLoop(installed.database, [store.syncing()]).run(signal));
+        await expect.poll(chains).toEqual([kind === "home" ? accountId : spaceId]);
+        await store.ready(world.clock.timeout(5000));
+        await tasks.close();
+    };
+    await serve("follower");
+
+    // promote the space's row as a move does, then serve the space as its home
+    await new ReplicaSet(installed.database).release(Scope.table, [{ scope: spaceId }]);
+    const position = await installed.database.log.position();
+    await serve("home");
+
+    // expect the account's and the space's rows throughout
+    const changes = await installed.database.log.read({
+        tables: [Scope.table],
+        after: position.sequence,
+    });
+    expect({
+        deleted: changes.changes.flatMap((change) =>
+            change.operation === "delete" ? [change.before["scope"]] : [],
+        ),
+        scopes: (await installed.database.select({ scope: Scope.table.scope }).from(Scope.table))
+            .map((row) => row.scope)
+            .toSorted(),
+    }).toEqual({ deleted: [], scopes: [accountId, spaceId] });
+});
+
 test("follow without methods", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
