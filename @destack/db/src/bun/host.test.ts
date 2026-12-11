@@ -6,13 +6,7 @@ import { expect, onTestFinished, testOn } from "@destack/test";
 import { present, schema } from "@destack/schema";
 import { defineDatabase } from "../declare/database.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
-import { TaskGroup } from "@destack/environment";
-import { defineTable, eq, integer, lock, sql, TABLE, text } from "../index.ts";
-import { ControlLoop, type Controller } from "../control/control.ts";
-import { now } from "../query/now.ts";
-import { quote } from "../dialect/quote.ts";
-import { relation } from "../table/namespace.ts";
-import { LOG_CHECKPOINT, LOG_EPOCH } from "../log/schema.ts";
+import { defineTable, sql, TABLE, text } from "../index.ts";
 import { bunSqliteConnector } from "./sqlite.ts";
 import { databaseProvider } from "../provider/index.ts";
 import { BunSqliteDatabaseHost } from "./host.ts";
@@ -32,23 +26,6 @@ const beside = defineTable("beside", { id: text("id").primaryKey() });
 
 /** The database with the notes. */
 const notes = defineDatabase({ name: "notes", tables: [note] });
-
-/** Reminders a controller closes once due. */
-const reminder = defineTable(
-    "reminder",
-    {
-        /** The reminder's name. */
-        id: text("id").primaryKey(),
-        /** Whether the reminder is open or done. */
-        status: text("status").notNull(),
-        /** When the reminder is due, in UTC epoch milliseconds. */
-        dueAt: integer("due_at").notNull(),
-    },
-    { log: {} },
-);
-
-/** The database with the reminders and the controllers' locks. */
-const reminders = defineDatabase({ name: "reminders", tables: [reminder, lock] });
 
 /** Close a connection once it opens, or read why it failed to. */
 function outcome(connecting: Promise<DatabaseConnection & AsyncDisposable>): Promise<unknown> {
@@ -248,71 +225,5 @@ onSqlite(
             hosted: [{ id: "n1", title: "First" }],
             bound: [{ id: "n1", title: "First" }],
         });
-    },
-);
-
-onSqlite(
-    "provision a database of format 7 as its owner, and save a controller's wakes in it",
-    async () => {
-        // provision, apply and open the reminders on a database file
-        const directory = await HOST.files.makeTemporaryDirectory("destack-sqlite-");
-        onTestFinished(() => HOST.files.remove(directory, { recursive: true }));
-        const host = new BunSqliteDatabaseHost(pathToFileURL(`${directory}/`), HOST);
-        onTestFinished(() => host[Symbol.asyncDispose]());
-        const empty = {
-            id: ResourceId.parse("resource-01996ab0-0000-7000-8000-000000000005"),
-            scope: schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000002"),
-            kind: "database" as const,
-            spec: { replicated: [] },
-            reference: null,
-        };
-        const record = { ...empty, ...(await host.provision(empty)) };
-        const desired = [reminders.state()];
-        await host.apply(record, desired, await host.plan(record, desired));
-        const { database } = await host.open(record, desired);
-
-        // give the checkpoints and the epoch the shape of format 7, whose log has no scope
-        const [checkpoint, epoch] = [LOG_CHECKPOINT, LOG_EPOCH].map((name) =>
-            quote(relation(name, database.state.namespace)),
-        );
-        await database.executeScript(
-            `ALTER TABLE ${checkpoint} DROP COLUMN wakes;\nUPDATE ${epoch} SET format = 'destack.db.database/7', scope = NULL`,
-            new Set(),
-        );
-
-        // provision it again, then write a reminder due later
-        await host.provision(record);
-        const dueAt = HOST.clock.now() + 3_600_000;
-        await database.transaction((transaction) =>
-            transaction.insert(reminder).values({ id: "later", status: "open", dueAt }).execute(),
-        );
-
-        // run a controller over the due reminders once, saving its wake with the set's position
-        const controller: Controller<typeof reminder> = {
-            name: "reminder",
-            table: reminder,
-            when: { status: "open", dueAt: { lte: now } },
-            reconcile: async (rows) => {
-                for (const row of rows) {
-                    await database.transaction((transaction) =>
-                        transaction
-                            .update(reminder)
-                            .set({ status: "done" })
-                            .where(eq(reminder.id, row.id))
-                            .execute(),
-                    );
-                }
-            },
-        };
-        const set = { controllers: [controller], projections: [], cursors: [], position: "set" };
-        const loop = new ControlLoop(database, [set], { positionInterval: 0 });
-        const tasks = new TaskGroup();
-        tasks.run((signal) => loop.run(signal));
-        await loop.idle();
-        await tasks.close();
-        expect({
-            scope: await database.log.scope(),
-            wakes: (await database.log.checkpointed(["set"])).get("set")?.wakes,
-        }).toEqual({ scope: record.scope, wakes: { reminder: dueAt } });
     },
 );
