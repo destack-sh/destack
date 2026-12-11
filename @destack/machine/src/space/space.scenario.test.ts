@@ -19,6 +19,7 @@ import { MemoryBuild } from "@destack/package/manifest";
 import { testHost } from "@destack/test/host";
 import objectDefinition from "@destack/object/destack.json" with { type: "json" };
 import { describeObject } from "@destack/object/inspect";
+import installationPackage from "@destack/installation/package";
 import { ids, insertRelease, insertInstallation, readHome, TestSpace } from "../test/index.ts";
 import { note } from "../test/schema.ts";
 import { t } from "@destack/locale";
@@ -63,11 +64,12 @@ async function installCaller(connect: readonly string[]) {
         ],
         builtins: [build, await testBuild(otherHandle, testHost().crypto)],
     });
-    await fixture.install(build);
+    const installed = await fixture.install(build);
     await fixture.serve();
 
     return {
         fixture,
+        installed,
         other: other.id,
         context: present(contexts.at(-1), "the installation's context"),
     };
@@ -107,6 +109,34 @@ test("deny undeclared hosts in process", async () => {
             "network access to 'smtp.example.com:25' is forbidden: undeclared by installation 'caller'",
         ],
     ]);
+});
+
+test("trust what the machine ships, refusing to change it", async () => {
+    const { fixture, installed } = await installCaller([DECLARED_HOST]);
+
+    // read the shipped installation's trust, then try to isolate it
+    const stacks = fixture.as(fixture.owner.subject).client(installationPackage);
+    const read = async () =>
+        present(
+            (
+                await stacks.installation.findMany({ scope: fixture.id, where: { id: installed } })
+            )[0],
+            "the installation",
+        ).trust;
+    const before = await read();
+    const refused = await refusal(
+        stacks.installation.trust({ scope: fixture.id, id: installed, trust: "untrusted" }),
+    );
+
+    expect({ before, refused, after: await read() }).toEqual({
+        before: "trusted",
+        refused: [
+            "PRECONDITION_FAILED",
+            "TRUST_BLOCKED",
+            "cannot change the trust of 'caller': the machine ships its code",
+        ],
+        after: "trusted",
+    });
 });
 
 test("skip deploys while suspended", async () => {

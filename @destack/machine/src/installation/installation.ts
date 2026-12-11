@@ -92,15 +92,25 @@ export function implementInstallations(options: InstallationOptions) {
                 );
                 const machine = machineOf(call.input.source);
 
-                return await next(call.identify(id).with({ input: { ...call.input, machine } }));
+                // trust what the machine ships, and isolate anything else until its owner trusts it
+                const trust = trustOf(call.input.source);
+
+                return await next(
+                    call.identify(id).with({ input: { ...call.input, machine, trust } }),
+                );
             },
             update: async (call, next) => {
                 // record its spec, with the machine of a checkout it selects
                 const { source } = call.input;
+                const machine = source === undefined ? {} : { machine: machineOf(source) };
+
+                // trust it once it moves to what the machine ships, and isolate it once it leaves
+                const trust =
+                    source !== undefined && trustOf(source) !== trustOf(call.target.source)
+                        ? { trust: trustOf(source) }
+                        : {};
                 const updated = await next(
-                    source === undefined
-                        ? call
-                        : call.with({ input: { ...call.input, machine: machineOf(source) } }),
+                    call.with({ input: { ...call.input, ...machine, ...trust } }),
                 );
 
                 // record a person updating it as the submitter, who consents to what the revision requests
@@ -148,6 +158,17 @@ export function implementInstallations(options: InstallationOptions) {
                 call.update({
                     allowed: call.target.allowed.filter((name) => name !== call.input.capability),
                 }),
+            trust: (call) => {
+                // refuse changing the trust of what the machine ships, which it always trusts
+                if (call.target.source.kind === "distribution") {
+                    throw InstallationError.of(
+                        "TRUST_BLOCKED",
+                        `cannot change the trust of '${call.target.name}': the machine ships its code`,
+                    );
+                }
+
+                return call.update({ trust: call.input.trust });
+            },
             open: async (call) => open(call, call.target, options),
             resources: async (call) => {
                 // read the resources it manages, owns or binds
@@ -435,6 +456,11 @@ async function resolve(
         "destack.installation.unrequired": resolved.unrequired.map((each) => each.name),
     });
     await reconciliation.mutate([...installs, ...removals]);
+}
+
+/** Read the trust a source starts with: the machine's own distribution trusted, else isolated. */
+export function trustOf(source: InstallationSource): Installation["trust"] {
+    return source.kind === "distribution" ? "trusted" : "untrusted";
 }
 
 /** Refuse uninstalling the space's Home, which only deleting the space removes. */

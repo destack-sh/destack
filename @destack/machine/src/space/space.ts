@@ -371,7 +371,7 @@ export class Space {
     readonly #identities = new Map<string, Identity>();
     /** The failure each installation serving nothing reported last, by installation. */
     readonly #failed = new Map<Identifier<"installation">, string>();
-    /** The current start's installation runs, by installation, revision, image and capabilities. */
+    /** The current start's installation runs, by their keys. */
     #runs:
         | { readonly start: SpaceStart; readonly runs: ReadonlyMap<string, InstallationRun> }
         | undefined;
@@ -1418,6 +1418,7 @@ export class Space {
         };
     }
 
+    // TODO #Architecture: unify mains with deployment instances, dropping the Serving names
     /** Serve each installation main applied: a trusted one in the store, another in its isolate. */
     async #servers(
         installed: readonly InstallationBuild[],
@@ -1432,7 +1433,7 @@ export class Space {
         const earlier: ReadonlyMap<string, InstallationRun> =
             this.#runs?.start === start ? this.#runs.runs : new Map();
         const keys = installed.map(({ installation: row, revisionId, image }) =>
-            Space.#key(row.id, revisionId, image, row.allowed),
+            Space.#key(row.id, revisionId, image, row.trust, row.allowed),
         );
 
         // load the server of each other installation the store runs from its build
@@ -1440,7 +1441,7 @@ export class Space {
             installed.map(async ({ installation: row, image }, index) => {
                 // take the earlier load, else load a trusted one, reporting a server that fails to load
                 const kept = earlier.get(present(keys[index], "the installation's key"));
-                const isTrusted = this.machine.distribution.images.has(image);
+                const isTrusted = row.trust === "trusted";
                 if (kept !== undefined) {
                     return kept.load;
                 } else if (!isTrusted) {
@@ -1789,14 +1790,15 @@ export class Space {
         return { rows: installations, installed };
     }
 
-    /** Key an installation's server by its installation, revision, image and capabilities. */
+    /** Key an installation's run by everything that changes how it runs. */
     static #key(
         installationId: Identifier<"installation">,
         revisionId: Identifier<"installation-revision">,
         image: Digest,
+        trust: Installation["trust"],
         capabilities: readonly unknown[],
     ): string {
-        return `${installationId}@${revisionId}@${image}@${JSON.stringify(capabilities)}`;
+        return `${installationId}@${revisionId}@${image}@${trust}@${JSON.stringify(capabilities)}`;
     }
 
     /** Serve one installation: a loaded server in the store, else its hooks in an isolate. */
