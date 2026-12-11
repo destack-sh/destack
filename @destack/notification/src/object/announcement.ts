@@ -79,8 +79,8 @@ export const announcement = defineObject(
         access: {
             permissions: {
                 read: through("parent", "read"),
-                post: through("parent", "read"),
-                expand: none(),
+                create: through("parent", "read"),
+                write: none(),
             },
         },
         traits: [
@@ -91,7 +91,7 @@ export const announcement = defineObject(
     (method) => ({
         announce: method.mutation({
             title: t.context("action")`Announce`,
-            permission: "post",
+            permission: "create",
             target: "scope",
             visibility: "installation",
             input: schema.object({
@@ -114,11 +114,11 @@ export const announcement = defineObject(
             }),
             output: schema.object({}),
         }),
-        post: method.create("post", { visibility: "package" }),
-        replace: method.update("post", { visibility: "package" }),
+        post: method.create({ visibility: "package" }),
+        replace: method.update({ visibility: "package" }),
         expand: method.mutation({
             title: t.context("action")`Expand`,
-            permission: "expand",
+            permission: "write",
             visibility: "package",
         }),
     }),

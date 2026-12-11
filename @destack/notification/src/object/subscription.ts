@@ -35,8 +35,8 @@ export const subscription = defineObject(
         },
         access: {
             permissions: {
-                list: permission("own"),
-                own: intersection(relation("owner"), through("parent", "subscribe")),
+                list: permission("write"),
+                write: intersection(relation("owner"), through("parent", "subscribe")),
                 subscribe: through("parent", "read"),
             },
         },
@@ -44,13 +44,13 @@ export const subscription = defineObject(
     },
     (method) => ({
         /** Subscribe the caller to the parent, or ignore it, once. */
-        create: method.create("own", { fields: ["state"] }),
+        create: method.create({ fields: ["state"] }),
         /** Move the caller's subscription to another state. */
-        update: method.update("own", { visibility: "package", fields: ["state"] }),
+        update: method.update({ visibility: "package", fields: ["state"] }),
         /** Find a principal's subscription to the parent, or subscribe it. */
-        findOrCreate: method.create("subscribe", { visibility: "installation" }),
+        findOrCreate: method.create({ permission: "subscribe", visibility: "installation" }),
         list: method.list(),
-        delete: method.delete("own"),
+        delete: method.delete(),
     }),
 );
 

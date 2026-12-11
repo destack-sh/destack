@@ -23,22 +23,19 @@ export const summary = defineObject(
             unsent: { kind: "index", on: ["sentAt"] },
         },
         access: {
-            permissions: { read: through("scope", "read"), plan: none() },
+            permissions: { read: through("scope", "read"), write: none() },
         },
         traits: [expiring([{ after: { days: 180 }, from: "at" }])],
     },
     (method) => ({
         /** Find the summary scheduled at a time, or schedule it. */
-        findOrCreate: method.create("plan", { visibility: "package", fields: ["at"] }),
-        create: false,
+        findOrCreate: method.create({ visibility: "package", fields: ["at"] }),
         /** Send it to each summary destination of the notifications waiting for it. */
         send: method.mutation({
             title: t.context("action")`Send`,
-            permission: "plan",
+            permission: "write",
             visibility: "package",
         }),
-        update: false,
-        delete: false,
     }),
 );
 

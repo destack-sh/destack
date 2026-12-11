@@ -40,29 +40,29 @@ export const notification = defineObject(
             summary: { kind: "index", on: ["scope", "summaryAt"] },
         },
         access: {
-            permissions: { read: through("scope", "read"), plan: none() },
+            permissions: { read: through("scope", "read"), write: none() },
         },
         traits: [expiring([{ after: { days: 180 }, from: "plannedAt" }])],
     },
     (method) => ({
         /** Create the notification of a notice replica. */
-        create: method.create("plan", {
+        create: method.create({
             visibility: "package",
             fields: ["notice", "plannedAt", "deliveryAt"],
         }),
         /** Plan its delivery and the summary it waits for, as its controllers do. */
-        update: method.update("plan", {
+        update: method.update({
             visibility: "package",
             fields: ["plannedAt", "deliveryAt", "delivered", "summaryAt"],
         }),
         /** Deliver its last occurrence to each destination due now, deferring the others. */
         deliver: method.mutation({
             title: t.context("action")`Deliver`,
-            permission: "plan",
+            permission: "write",
             visibility: "package",
         }),
         /** Move every notification waiting for one summary to another, or out of any. */
-        reschedule: method.updateMany("plan", {
+        reschedule: method.updateMany({
             visibility: "package",
             fields: ["summaryAt"],
             match: ["summaryAt"],
@@ -81,7 +81,7 @@ export const notification = defineObject(
             inverse: "read",
         }),
         /** Mark listed notifications read as of a time, each at its revision. */
-        readMany: method.updateItems("read", { fields: ["readAt"] }),
+        readMany: method.updateItems({ permission: "read", fields: ["readAt"] }),
 
         /** Defer it until a time in the future. */
         snooze: method.mutation({

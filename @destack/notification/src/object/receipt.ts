@@ -23,17 +23,17 @@ export const receipt = defineObject(
         access: {
             permissions: {
                 read: relation("owner"),
-                own: relation("owner"),
-                list: permission("own"),
+                write: relation("owner"),
+                list: permission("write"),
             },
         },
     },
     (method) => ({
         /** Mark the object read now, once per person, and read its notifications. */
-        create: method.create("own", { onConflict: { key: "owner" } }),
+        create: method.create({ onConflict: { key: "owner" } }),
         list: method.list(),
         /** Move the mark to now. */
-        update: method.update("own", { visibility: "package" }),
-        delete: method.delete("own"),
+        update: method.update({ visibility: "package" }),
+        delete: method.delete(),
     }),
 );

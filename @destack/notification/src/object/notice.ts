@@ -1,4 +1,4 @@
-import { intersection, relation, through } from "@destack/access";
+import { intersection, none, relation, through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { type SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
@@ -77,7 +77,8 @@ export const notice = defineObject(
         access: {
             permissions: {
                 read: intersection(relation("recipient"), through("parent", "read")),
-                post: through("parent", "read"),
+                create: through("parent", "read"),
+                write: none(),
             },
         },
         traits: [
@@ -88,7 +89,7 @@ export const notice = defineObject(
     (method) => ({
         notify: method.mutation({
             title: t.context("action")`Notify`,
-            permission: "post",
+            permission: "create",
             target: "scope",
             visibility: "installation",
             input: schema.object({
@@ -111,8 +112,8 @@ export const notice = defineObject(
             }),
             output: schema.object({}),
         }),
-        post: method.create("post", { visibility: "package" }),
-        occur: method.update("post", { visibility: "package" }),
+        post: method.create({ visibility: "package" }),
+        occur: method.update({ visibility: "package" }),
         act: method.mutation({
             title: t.context("action")`Act`,
             permission: "read",

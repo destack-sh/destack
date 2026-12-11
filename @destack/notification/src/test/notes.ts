@@ -64,14 +64,14 @@ export const document = defineObject(
             },
             permissions: {
                 read: union(relation("owner"), relation("editor"), relation("viewer")),
-                edit: union(relation("owner"), relation("editor")),
+                write: union(relation("owner"), relation("editor")),
                 manage: relation("owner"),
             },
         },
         traits: [shareable({ by: "manage" })],
     },
     (method) => ({
-        create: method.create("manage", { fields: ["title"] }),
+        create: method.create({ permission: "manage", fields: ["title"] }),
         remark: method.mutation({ title: t`Remark`, permission: "read", input: Remark }),
         reply: method.mutation({
             title: t`Reply`,
@@ -80,18 +80,18 @@ export const document = defineObject(
         }),
         publish: method.mutation({
             title: t`Publish`,
-            permission: "edit",
+            permission: "write",
             input: schema.object({ state: schema.enum(["publishing", "published", "failed"]) }),
         }),
         request: method.mutation({
             title: t`Request`,
-            permission: "edit",
+            permission: "write",
             input: schema.object({ reviewer: Subject }),
         }),
-        approve: method.mutation({ title: t`Approve`, permission: "edit" }),
+        approve: method.mutation({ title: t`Approve`, permission: "write" }),
         edit: method.mutation({
             title: t`Edit`,
-            permission: "edit",
+            permission: "write",
             input: schema.object({ summary: schema.string() }),
         }),
         broadcast: method.mutation({
@@ -123,8 +123,8 @@ export const journal = defineObject(
         traits: [tracked({ by: "manage", activity, session: { minutes: 1 } })],
     },
     (method) => ({
-        create: method.create("manage", { fields: ["title"] }),
-        update: method.update("manage", { fields: ["title"] }),
+        create: method.create({ permission: "manage", fields: ["title"] }),
+        update: method.update({ permission: "manage", fields: ["title"] }),
     }),
     { package: NOTES },
 );
@@ -151,18 +151,18 @@ export const draft = defineObject(
             relations: { editor: { subjects: [principal.user] } },
             permissions: {
                 read: union(relation("owner"), relation("editor")),
-                edit: union(relation("owner"), relation("editor")),
+                write: union(relation("owner"), relation("editor")),
                 manage: relation("owner"),
             },
         },
         traits: [
             shareable({ by: "manage" }),
-            tracked({ by: "edit", activity, session: { minutes: 1 } }),
+            tracked({ by: "write", activity, session: { minutes: 1 } }),
         ],
     },
     (method) => ({
-        create: method.create("manage", { fields: ["title"] }),
-        update: method.update("edit", { fields: ["title"] }),
+        create: method.create({ permission: "manage", fields: ["title"] }),
+        update: method.update({ fields: ["title"] }),
     }),
     { package: NOTES },
 );
@@ -255,7 +255,7 @@ export const documentHandlers = document.implement({
                     source: call.reference(),
                     audience:
                         audience === "editors"
-                            ? { kind: "permission", permission: "edit", reason: "mention" }
+                            ? { kind: "permission", permission: "write", reason: "mention" }
                             : audience === "members"
                               ? { kind: "members", reason: "mention" }
                               : { kind: "subscribers" },

@@ -23,13 +23,13 @@ export default definePackage({
             space: {
                 // plan notifications and summaries, expand announcements and send their messages in the space
                 space: [
-                    notification.permission("plan"),
-                    summary.permission("plan"),
-                    announcement.permission("expand"),
-                    message.permission("send"),
+                    notification.permission("write"),
+                    summary.permission("write"),
+                    announcement.permission("write"),
+                    message.permission("create"),
                     message.permission("read"),
                     message.permission("control"),
-                    messageAttempt.permission("record"),
+                    messageAttempt.permission("create"),
                     // read the notifications installed builds declare, from their index
                     build.permission("read"),
                     declaration.permission("read"),
@@ -42,7 +42,7 @@ export default definePackage({
         {
             name: DELIVER_CAPABILITY,
             reason: t`Deliver your notifications by email, push and on your desktops`,
-            permissions: { space: { universe: [user.permission("recipient")] } },
+            permissions: { space: { universe: [user.permission("contact")] } },
         },
         {
             name: PUSH_CAPABILITY,
