@@ -262,6 +262,22 @@ class Link {
             ),
         );
 
+        // refuse two builds of one Destack package, before any cache answers for the images
+        const packages = new Map<string, Digest>();
+        for (const build of builds) {
+            const { manifest } = found(readers, build);
+            const id = BuildManifest.isPackage(manifest) ? manifest.package.id : undefined;
+            const other = id === undefined ? undefined : packages.get(id);
+            if (id !== undefined && other !== undefined) {
+                throw BuildError.of(
+                    "LINK_INVALID",
+                    `link of '${images.join("', '")}' is invalid: it has two builds of package '${id}', '${other}' and '${build}'`,
+                );
+            } else if (id !== undefined) {
+                packages.set(id, build);
+            }
+        }
+
         return new Link(runtime, store, images, below, roots, members, map, ids, readers);
     }
 
