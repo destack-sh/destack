@@ -25,8 +25,8 @@ import type { Runtime } from "../runtime/index.ts";
 
 /** The format of a build's manifest. */
 export const MANIFEST_FORMAT = new Format("@destack/package", "manifest", {
-    current: 14,
-    oldest: 14,
+    current: 15,
+    oldest: 15,
 });
 
 /** The directory of a build's catalogs, which every runtime loads. */
