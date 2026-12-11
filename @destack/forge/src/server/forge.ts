@@ -1,6 +1,6 @@
 import { Caller, principal } from "@destack/access";
 import { BuildStore, BuildStoreServer } from "@destack/build/store";
-import type { BuildLayer } from "@destack/package/manifest";
+import { BuildLayer } from "@destack/package/manifest";
 import type { Environment } from "@destack/environment";
 import { inArray, TABLE, type SelectRecord } from "@destack/db";
 import { type BlobStore, type Snapshot, Transaction } from "@destack/db/database";
@@ -47,8 +47,6 @@ export interface ForgeOptions {
     readonly blobs: BlobStore;
     /** The releases the host ships, which the forge serves without anyone pushing them. */
     readonly distribution: Distribution;
-    /** The builds the host has on disk, which the store of builds reads in place. */
-    readonly layer: BuildLayer;
     /** The environment the store of builds runs in. */
     readonly environment: Environment;
     /** The URL clients call the forge at, below which they push and pull builds. */
@@ -138,7 +136,6 @@ export class Forge {
             home: schema.identifier("space").parse(context.scope),
             blobs: context.blobs,
             distribution: context.distribution,
-            layer: context.layer,
             environment: context.environment,
             endpoint: new URL(`${context.url}${PackageMount.path(forgePackage.id)}`),
             universe: context.universe,
@@ -162,12 +159,12 @@ export class Forge {
         };
     }
 
-    /** Open the store of pushed builds in the home's blobs over the host's distribution. */
-    static openStore(options: Pick<ForgeOptions, "blobs" | "environment" | "layer">): BuildStore {
+    /** Open the store of pushed builds in the home's blobs alone, which own what it releases. */
+    static openStore(options: Pick<ForgeOptions, "blobs" | "environment">): BuildStore {
         return new BuildStore({
             blobs: options.blobs,
             environment: options.environment,
-            layer: options.layer,
+            layer: BuildLayer.empty(),
             leaseMilliseconds: UNRELEASED_MILLISECONDS,
         });
     }
