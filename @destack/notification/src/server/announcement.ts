@@ -2,7 +2,7 @@ import { principal } from "@destack/access";
 import { activity, type MethodCall, type MethodCallOf, type ResultOf } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { Ordinal, schema } from "@destack/schema";
-import { ObjectReference, Scope, Subject } from "@destack/sync";
+import { ObjectReference, Subject } from "@destack/sync";
 import { announcement } from "../object/announcement.ts";
 import { type Reason, subscription } from "../object/subscription.ts";
 import type { NotificationServer } from "./server.ts";
@@ -137,7 +137,7 @@ async function readAudience(
     }
     // read the space's members, the users reading it, for the announcement's reason
     else if (target.kind === "members") {
-        const served = await Scope.object(context, context.scope);
+        const served = await context.authorizer.chain.object(context, context.scope);
         const members = await readPermitted(context, served, "read", page);
 
         return members.map((entry) => ({ ...entry, reason: target.reason }));
