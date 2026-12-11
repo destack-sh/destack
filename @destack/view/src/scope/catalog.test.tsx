@@ -18,7 +18,8 @@ import { ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import type { ObjectReplica } from "@destack/object/client";
 import { Digest, schema } from "@destack/schema";
-import { deviceSetting, setting } from "@destack/setting/object";
+import { followScope, openSettings } from "@destack/setting/test";
+import { objectViews } from "../setting/view.ts";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { ActionRegistry } from "../page/action.ts";
@@ -109,11 +110,16 @@ function Views() {
 }
 
 test("list declared, saved and arranged views, sharing and resetting them", async () => {
-    // keep the space's cards and views, and the person's settings, offline
+    // open the space's cards and views offline, and follow the person's settings from their home
     const { simulation, tab } = testWorld();
     const environment = simulation.environment("view");
     const space = await openClient(environment, { card, objectView, property }, SPACE_ID);
-    const person = await openClient(environment, { setting, deviceSetting }, USER.id);
+    await using served = await openSettings({
+        settings: [objectViews],
+        scope: USER,
+        simulation,
+    });
+    const person = await followScope(served, USER.id, USER);
 
     // show the declared and derived views
     const element = document.createElement("main");
@@ -215,17 +221,10 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
     ]);
 });
 
-/** Open a scope's objects offline, as a view's page keeps them, predicting every change locally. */
+/** Open a space's objects offline, predicting every change locally. */
 async function openClient<
     const Objects extends Readonly<
-        Record<
-            string,
-            | typeof card
-            | typeof objectView
-            | typeof property
-            | typeof setting
-            | typeof deviceSetting
-        >
+        Record<string, typeof card | typeof objectView | typeof property>
     >,
 >(
     environment: ReturnType<ReturnType<typeof testWorld>["simulation"]["environment"]>,
@@ -251,10 +250,10 @@ async function openClient<
         await storage.close();
     });
 
-    // record the scope, so the person's chain holds the values they place in it
+    // record the space's scope, so its queries read the space
     await new TestAccess(storage.database, environment).replicateScope(
-        scope === USER.id ? USER : principal.space.reference(Scope.universe.id, scope),
-        scope === USER.id ? principal.user : principal.space,
+        principal.space.reference(Scope.universe.id, scope),
+        principal.space,
     );
 
     return client;

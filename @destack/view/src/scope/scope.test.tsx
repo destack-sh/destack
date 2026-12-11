@@ -24,7 +24,7 @@ import {
 } from "./index.ts";
 import { follow } from "./query.ts";
 import { defineSetting } from "@destack/setting/declare";
-import { deviceSetting, setting } from "@destack/setting/object";
+import { followScope, openSettings } from "@destack/setting/test";
 import { changed, frame } from "../test/dom.ts";
 import { type Environment, waitAborted, yieldToEventLoop } from "@destack/environment";
 import { ActionRegistry } from "../page/action.ts";
@@ -677,42 +677,15 @@ function EditorMode(properties: { readonly onTarget: (target: SettingTarget) => 
     return <p>{`${mode()} ${target.current()}`}</p>;
 }
 
-/** Store the person's scope under the universe, as a replica syncs it from the person's space. */
-async function storePerson(database: TestDatabase["database"]): Promise<void> {
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(Scope.table).values({
-                scope: CONTEXT.user.id,
-                parent: Scope.universe.id,
-                partition: Scope.universe.id,
-                packageId: Scope.universe.packageId,
-                type: "user",
-                ancestors: [Scope.universe.id],
-            }),
-    );
-}
-
 test("show a setting's value and move it", async () => {
-    // keep the person's settings and the device's own offline
+    // follow the person's and the device's settings from the person's home
     const { simulation, tab } = testWorld();
-    const storage = await TestDatabase.create(DeviceReplica.tables({ setting, deviceSetting }), {
-        environment: simulation.environment("view"),
+    await using served = await openSettings({
+        settings: [editor],
+        scope: CONTEXT.user,
+        simulation,
     });
-    await DeviceReplica.migrate(storage.database, CONTEXT.user.id, { setting, deviceSetting });
-    await storePerson(storage.database);
-    const client = await DeviceReplica.open({
-        environment: simulation.environment("view"),
-        database: storage.database,
-        objects: { setting, deviceSetting },
-        scope: CONTEXT.user.id,
-        caller: CONTEXT.user,
-        device: principal.device.reference(Scope.universe.id, DEVICE_ID),
-        remote: ObjectRemote.unanswered(),
-    });
-    onTestFinished(async () => {
-        await client.$close();
-        await storage.close();
-    });
+    const client = await followScope(served, CONTEXT.user.id, CONTEXT.user, DEVICE_ID);
 
     // show the default, then the value the device stores
     const element = document.createElement("main");
@@ -757,34 +730,14 @@ test("show a setting's value and move it", async () => {
 });
 
 test("show a setting on a page without a device", async () => {
-    // keep the person's settings offline without the device's, whose type the space refuses
+    // follow the person's settings from the person's home, on a page without a device
     const { simulation, tab } = testWorld();
-    const storage = await TestDatabase.create(DeviceReplica.tables({ setting }), {
-        environment: simulation.environment("view"),
+    await using served = await openSettings({
+        settings: [editor],
+        scope: CONTEXT.user,
+        simulation,
     });
-    await DeviceReplica.migrate(storage.database, CONTEXT.user.id, { setting });
-    await storePerson(storage.database);
-    const client = await DeviceReplica.open({
-        environment: simulation.environment("view"),
-        database: storage.database,
-        objects: { setting },
-        scope: CONTEXT.user.id,
-        caller: CONTEXT.user,
-        remote: {
-            ...ObjectRemote.unanswered(),
-            types: () =>
-                Promise.reject(
-                    ObjectError.of(
-                        "TYPE_NOT_FOUND",
-                        "object type device-setting of 'setting' not found",
-                    ),
-                ),
-        },
-    });
-    onTestFinished(async () => {
-        await client.$close();
-        await storage.close();
-    });
+    const client = await followScope(served, CONTEXT.user.id, CONTEXT.user);
 
     // show the default, and offer only everywhere
     const element = document.createElement("main");
