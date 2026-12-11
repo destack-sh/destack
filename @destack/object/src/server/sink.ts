@@ -568,9 +568,19 @@ export class ObjectSink {
             // follow a requested replica, or drop an unrequested one and wait for a change
             const until = AbortSignal.any([signal, revised.signal]);
             try {
+                // follow a requested replica
                 if (request.action === "follow") {
                     await this.#followReplica(subscriber, request, current, until, following);
-                } else {
+                }
+                // drop an unrequested one, a former chain once the store's current chain serves
+                else {
+                    const isChain =
+                        request.subscription.name === ObjectSink.chainName(this.store.scope);
+                    if (isChain) {
+                        await this.store.ready(until);
+                    }
+
+                    // drop it and wait for a change
                     await dataflow.Replica.drop(this.store.database, {
                         ...request.subscription,
                         tables: [],
