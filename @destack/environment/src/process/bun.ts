@@ -35,6 +35,12 @@ const FULL_PIPE_PAUSE_MILLISECONDS = 1;
 /** The mode of a file a child's stream creates: its owner reads and writes it. */
 const PRIVATE_FILE_MODE = 0o600;
 
+/** The variable with the parent's pid, set for an attached child. */
+const PARENT_VARIABLE = "DESTACK_PARENT";
+
+/** The pause between parent checks: an orphan stops within a second. */
+const PARENT_CHECK_MILLISECONDS = 1000;
+
 /** The microseconds of a second, the unit `process.cpuUsage` reports in. */
 const MICROSECONDS_PER_SECOND = 1_000_000;
 
@@ -388,6 +394,24 @@ export class BunProcess implements Process {
         return { ...BunProcess.#subprocess(child), channel };
     }
 
+    /** Stop this process once its parent ends. */
+    static follow(): void {
+        // skip a process without an attached parent
+        const parent = Number(process.env[PARENT_VARIABLE]);
+        if (parent !== process.ppid) {
+            return;
+        }
+
+        // send SIGTERM to itself once orphaned
+        const timer = setInterval(() => {
+            if (process.ppid !== parent) {
+                clearInterval(timer);
+                process.kill(process.pid, "SIGTERM");
+            }
+        }, PARENT_CHECK_MILLISECONDS);
+        timer.unref();
+    }
+
     /** Start a child with its streams, killing it once the signal aborts. */
     static #start(
         command: readonly string[],
@@ -397,14 +421,20 @@ export class BunProcess implements Process {
             readonly onDisconnect?: () => void;
         },
     ): Bun.Subprocess {
-        // open the files the child's streams read and write
+        // set the parent's pid for an attached child
         const isDetached = options.isDetached === true;
+        const { [PARENT_VARIABLE]: _, ...inherited } = options.variables ?? process.env;
+        const variables = isDetached
+            ? inherited
+            : { ...inherited, [PARENT_VARIABLE]: `${process.pid}` };
+
+        // open the files the child's streams read and write
         const opened = new Map<string, number>();
         const stdio = (stream: StandardStream, flags: "r" | "a") =>
             typeof stream === "string" ? stream : BunProcess.#open(stream.file, flags, opened);
         const child = Bun.spawn([...command], {
             ...(options.workingDirectory === undefined ? {} : { cwd: options.workingDirectory }),
-            ...(options.variables === undefined ? {} : { env: { ...options.variables } }),
+            env: variables,
             ...(options.signal === undefined ? {} : { signal: options.signal }),
             ...(isDetached ? { detached: true } : {}),
             ...connection,
