@@ -30,6 +30,12 @@ const styles = style.create({
         alignItems: "center",
         gap: space[1],
     },
+    // center an icon beside a crumb's words
+    crumb: {
+        display: "inline-flex",
+        alignItems: "center",
+        gap: space[1],
+    },
     link: {
         color: { default: "inherit", ":hover": { default: null, [media.hover]: color.foreground } },
         transitionProperty: "color",
@@ -113,14 +119,18 @@ export type BreadcrumbLinkProperties = BreadcrumbElementProperties<
 
 /** Render the link to a page of the trail. */
 export function BreadcrumbLink(properties: BreadcrumbLinkProperties): JSX.Element {
-    return renderElement("a", "breadcrumb-link", properties, [state.focus, styles.link]);
+    return renderElement("a", "breadcrumb-link", properties, [
+        state.focus,
+        styles.crumb,
+        styles.link,
+    ]);
 }
 
 /** Render the current page at the end of the trail. */
 export function BreadcrumbPage(
     properties: BreadcrumbElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
-    return renderElement("span", "breadcrumb-page", properties, styles.page, {
+    return renderElement("span", "breadcrumb-page", properties, [styles.crumb, styles.page], {
         "aria-current": "page",
     });
 }
