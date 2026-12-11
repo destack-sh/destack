@@ -3033,8 +3033,14 @@ export class Space {
                 this.#root(installed.installed, installed.unavailable),
             );
             const rows = await this.#serveInstalled(installed, signal);
-            this.health.set("up", "it serves its installed set");
-            isConverged = Space.#convergence(rows).status === "up";
+            const failed = rows.filter((row) => this.#failed.has(row.id)).map((row) => row.name);
+            this.health.set(
+                "up",
+                failed.length === 0
+                    ? "it serves its installed set"
+                    : `it serves its installed set without ${failed.join(", ")}`,
+            );
+            isConverged = this.#convergence(rows).status === "up";
         }
 
         // tell the universe once a primary serves each installation at its revision
@@ -3132,7 +3138,7 @@ export class Space {
 
         // report the first installation that does not serve its revision
         const rows = await Installation.read(this.database.snapshot(), this.id);
-        const installed = Space.#convergence(rows);
+        const installed = this.#convergence(rows);
         if (installed.status !== "up") {
             return installed;
         }
@@ -3156,9 +3162,10 @@ export class Space {
         return installed;
     }
 
-    /** Decide whether a space serves each installation at its revision, else the lagging one. */
-    static #convergence(rows: readonly Installation[]): HealthState {
-        // find an installation not served yet
+    /** Decide whether the space serves each installation at its revision, else the one it lacks. */
+    #convergence(rows: readonly Installation[]): HealthState {
+        // find an installation serving nothing on this machine, then one not served yet
+        const broken = rows.find((row) => this.#failed.has(row.id));
         const lagging = rows.find(
             (row) => !Installation.isRefused(row) && !Installation.isServed(row),
         );
@@ -3166,6 +3173,13 @@ export class Space {
         // wait for a first installation, then for each to serve its revision, with its reason
         if (rows.length === 0) {
             return { status: "starting", reason: "no installation is applied yet" };
+        } else if (broken !== undefined) {
+            const failure = present(this.#failed.get(broken.id), "a failed installation's failure");
+
+            return {
+                status: "down",
+                reason: `installation ${broken.name} serves nothing: ${failure}`,
+            };
         } else if (lagging !== undefined) {
             const installed = lagging.name;
             const condition = installation.cause(lagging)?.condition ?? null;

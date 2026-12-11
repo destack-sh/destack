@@ -746,7 +746,8 @@ test("serve around failing installations", async () => {
     await world.simulation.idle();
     const installed = await read();
 
-    // ask the installation, which answers not served yet with when to retry
+    // ask the installation, which answers at once that it serves nothing, with when to retry
+    const asked = world.simulation.clock.now();
     const answered = await world.simulation.wait(
         restarted.machine.serve(
             new Request(
@@ -755,22 +756,28 @@ test("serve around failing installations", async () => {
         ),
     );
 
-    // serve the rest, naming the installation that fails to start, which refuses calls with a retry
+    // serve the rest without converging, naming the installation that fails to start, which refuses calls with a retry
     expect({
         removed,
         status: settled.status,
-        reason: (await started.convergence()).reason,
+        convergence: await started.convergence(),
         serving: installed.conditions[SERVE_CONDITION]?.reason,
         reported: (await restarted.refused()).attributes["exception.message"],
         answered: [answered.status, answered.headers.get("retry-after")],
+        waited: world.simulation.clock.now() - asked,
         captured: world.telemetry.take().map((captured) => captured.message),
     }).toEqual({
         removed: [`cannot read setting '${released.id}/region': missing default and value`],
         status: "up",
-        reason: `every installation serves its revision but regional (StartFailed: ${installed.conditions[SERVE_CONDITION]?.message})`,
+        // report the space as not converged while an installation serves nothing
+        convergence: {
+            status: "down",
+            reason: `installation regional serves nothing: its server did not start: ${installed.conditions[SERVE_CONDITION]?.message}`,
+        },
         serving: "StartFailed",
         reported: "installation 'regional' serves nothing: its server did not start",
         answered: [503, "1"],
+        waited: 0,
         // capture the failed start at the machine, the removed setting refused once before the restart
         captured: ["installation 'regional' serves nothing: its server did not start"],
     });

@@ -891,6 +891,37 @@ test("serve a pinned release after a roll drops its image, pulling it from the f
     }).toEqual({ isLayered: false, isPulled: true, isServed: true });
 });
 
+test("serve a pinned app after a roll moves a builtin it links to a newer release", async () => {
+    // publish the board from a forge whose computer ships it, as a platform publish does
+    const world = await TestWorld.open(scenarios.home);
+    const image = TestDistribution.imageOf("board");
+    const shipping = await world.distribution.shipping(image);
+    const home = await (await world.computer(HOME)).restart({ bundle: shipping });
+    await home.ready(world.owner.home);
+    await home.publish(image);
+
+    // install it on a computer shipping it too, pinned to its release
+    const build = await TestDistribution.fixture("board");
+    const served = await TestComputer.serve(world, world.publisher, "board", { bundle: shipping });
+    const { computer, login, space } = served;
+    await computer.install(login.id, space, build, "board");
+    await computer.update(login.id, space, "board", build);
+
+    // roll both onto a distribution with a newer release of a builtin the board links
+    const rolled = await world.distribution.with(installationPackage.id, "2099.1.0");
+    await home.restart({ bundle: rolled });
+    const restarted = await computer.restart({ bundle: rolled });
+    await restarted.ready(space);
+
+    // serve the board, converged, from the builds its forge stored when it was published
+    const { instance } = await restarted.machine.space(space);
+    const { status, reason } = await restarted.machine.convergence();
+    expect({
+        isServed: instance.packages.some((each) => each.id === boardPackage.id),
+        convergence: { status, reason },
+    }).toEqual({ isServed: true, convergence: { status: "up", reason: "its account enables it" } });
+});
+
 test("wait to mutate over a stale access replica, then refuse past the lag", async () => {
     // open the owner's home store
     const world = await TestWorld.open(scenarios.home);
