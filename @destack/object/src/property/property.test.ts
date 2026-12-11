@@ -211,7 +211,7 @@ test("define, set and query properties", async () => {
     );
 
     // offer the active properties to filter, sort and group by, and show one in a deal's detail
-    const localization = Localization.of(SOURCE_LOCALE, []);
+    const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
     const offered = {
         filters: deal.filters(fields).map((each) => each.input.title(localization)),
         sorts: deal.sorts(fields).map((each) => each.name),
@@ -337,7 +337,7 @@ test("set a property through its action", async () => {
 
     expect({
         name: action.name,
-        title: Localization.of(SOURCE_LOCALE, []).render(action.title),
+        title: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }).render(action.title),
         isPresetting: call.isPresetting,
         chosen: call.chosen(input, row),
         calls,

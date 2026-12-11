@@ -12,7 +12,7 @@ import { ObjectTreeLayout } from "./tree.ts";
 import { ObjectError } from "../error/error.ts";
 
 /** The source locale, which renders a message title as written. */
-const SOURCE = Localization.of(SOURCE_LOCALE, []);
+const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
 
 /** Where views run: a space at a fixed moment. */
 const CONTEXT = {

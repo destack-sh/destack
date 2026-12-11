@@ -114,7 +114,7 @@ test("group by reference", async () => {
         installation: undefined,
         moment: { now: 0, timeZone: "UTC" },
     };
-    const localization = Localization.of(SOURCE_LOCALE, []);
+    const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
     const titles = groups.map(
         (group) => Choice.group(task, view, group, context, localization).title,
     );

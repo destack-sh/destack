@@ -213,7 +213,7 @@ test("describe a page by its term's definition", async () => {
         with: page.extended,
         orderBy: { title: "asc" },
     });
-    const source = Localization.of(SOURCE_LOCALE, []);
+    const source = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
     expect(rows.map((row) => ObjectAppearance.description(page, row, source))).toEqual([
         undefined,
         "Anything that breaks the product for people.",

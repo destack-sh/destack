@@ -9,7 +9,7 @@ import { ObjectView } from "./view.ts";
 import { ObjectValue } from "./value.ts";
 
 /** The source locale, which renders a message title as written. */
-const SOURCE = Localization.of(SOURCE_LOCALE, []);
+const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
 
 /** Projects with a fixed icon, presented with every default. */
 const project = defineObject({

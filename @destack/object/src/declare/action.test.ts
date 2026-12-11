@@ -1073,7 +1073,7 @@ test("offer field setters", () => {
     );
 
     expect({
-        title: Localization.of(SOURCE_LOCALE, []).render(action.title),
+        title: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }).render(action.title),
         inputs: action.inputs.map(({ name, value }) => [name, value.kind]),
         method: action.call?.method,
     }).toEqual({
