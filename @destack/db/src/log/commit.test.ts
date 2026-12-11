@@ -310,6 +310,56 @@ test("group same-column updates", async () => {
     ]);
 });
 
+/** Setting values: JSON null among them, and an optional note absent apart from null. */
+const placed = defineTable("commit_placed", {
+    /** The setting's name. */
+    id: text("id").primaryKey(),
+    /** The value, any JSON. */
+    value: json("value", schema.json()).notNull(),
+    /** A note, any JSON, absent when unset. */
+    note: json("note", schema.json()),
+});
+
+test("update a NOT NULL json column to JSON null", async () => {
+    // place two values with notes
+    const storage = await TestDatabase.create([placed], {
+        environment: testSimulation().environment("test"),
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await database.transaction((transaction) =>
+        transaction
+            .insert(placed)
+            .values([
+                { id: "accent", value: "purple", note: "kept" },
+                { id: "theme", value: { name: "io" }, note: "kept" },
+            ])
+            .execute(),
+    );
+    const base = await database.log.position();
+
+    // set a value to null, another to a nested null with its note cleared, in one change set
+    const reads = new ReadSet();
+    const changes = new ChangeSet();
+    const view = database.log.at(base).recording(reads);
+    const changed = [
+        ["accent", { value: null }],
+        ["theme", { value: { name: null }, note: null }],
+    ] as const;
+    for (const [id, values] of changed) {
+        const before = present(await view.read(placed).findFirst({ where: { id } }), id);
+        changes.write({ table: placed, before, after: { ...before, ...values } });
+    }
+    await changes.commit(database, base, reads, async () => {});
+
+    // read JSON null as the value, and the cleared note as absent
+    expect(await database.select().from(placed).orderBy(asc(placed.id))).toEqual([
+        { id: "accent", value: null, note: "kept" },
+        { id: "theme", value: { name: null }, note: null },
+    ]);
+});
+
 test("touch merged read sets", async () => {
     const { database, base } = await open();
 
