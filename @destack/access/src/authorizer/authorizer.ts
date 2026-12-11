@@ -191,21 +191,6 @@ export class Authorizer {
         );
     }
 
-    /** Read the first access replica of a chain whose last page is older than the lag. */
-    async staleReplica(
-        database: DatabaseConnection,
-        chain: readonly string[],
-    ): Promise<ReplicaRecord | undefined> {
-        const set = new ReplicaSet(database);
-        const replicas = await set.including(chain);
-
-        return replicas.find(
-            (each) =>
-                each.subscription?.publication === CHAIN_PUBLICATION &&
-                !set.isLive(each.name, each.scope, this.schema.lag),
-        );
-    }
-
     /** Report whether a subject is the server, whose calls skip the live check. */
     #isServer(subject: Subject): boolean {
         return this.server !== undefined && Subject.same(this.server, subject);
