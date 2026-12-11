@@ -52,7 +52,7 @@ declare module "vitest" {
 }
 
 /** A package's image cache: one entry directory per key of the images' inputs. */
-export class ImageCache {
+export class SimulationImageCache {
     /** The cache's directory. */
     readonly directory: string;
     /** The files the cache lives on. */
@@ -135,7 +135,7 @@ export function testImages(
         const directory = join(await testHost().files.cacheDirectory(), CACHE, checkout, name);
 
         // open the key's entry while in use, evicting other keys' entries no run uses
-        const cache = new ImageCache(directory, testHost().files);
+        const cache = new SimulationImageCache(directory, testHost().files);
         const using = await cache.open(key);
         const record = { directory: cache.entry(key), openedAt: testHost().clock.now() };
         project.provide("images", record);
