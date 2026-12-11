@@ -1,7 +1,7 @@
 import { Condition, type JsonCondition } from "@destack/db";
 import { canonicalize, schema } from "@destack/schema";
 import { WILDCARD } from "../declare/grant.ts";
-import { PermissionReference } from "../declare/policy.ts";
+import { PermissionReference } from "../declare/permission.ts";
 
 /** How a grant permission's uses run: at once, or each once its delegator approves the call. */
 export const GRANT_MODES = ["allowed", "approval"] as const;

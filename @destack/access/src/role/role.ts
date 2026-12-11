@@ -6,7 +6,7 @@ import type { Transaction } from "@destack/db/database";
 import { Identifier, type UuidEnvironment, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { Manager } from "../manager/manager.ts";
-import { PermissionReference } from "../declare/policy.ts";
+import { PermissionReference } from "../declare/permission.ts";
 import { Relationship } from "../relationship/relationship.ts";
 import { accessRelationship } from "../relationship/table.ts";
 import { accessRole, accessRolePermission, OWNER_ROLE } from "./table.ts";
@@ -350,7 +350,7 @@ export const Role = {
                 }
                 await authorization.authorizeRole(
                     scope,
-                    policies.role.permission("update"),
+                    policies.role.permission("write"),
                     changes.permissions ?? [],
                     record,
                 );
@@ -558,7 +558,7 @@ async function upsertRole(
     // require permission to change it, and the declaration managing it
     await authorization.authorizeRole(
         scope,
-        policies.role.permission("update"),
+        policies.role.permission("write"),
         request.permissions,
         existing,
     );

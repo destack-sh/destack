@@ -9,7 +9,7 @@ import {
 } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { AccessError } from "../error/index.ts";
-import { PermissionReference } from "../declare/policy.ts";
+import { PermissionReference } from "../declare/permission.ts";
 import type { SubjectType } from "../declare/subject.ts";
 import { CONTAINED } from "../declare/expression.ts";
 import { WILDCARD } from "../declare/grant.ts";

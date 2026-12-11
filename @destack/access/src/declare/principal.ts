@@ -106,9 +106,9 @@ export const role = new Policy(OWNER, {
     permissions: {
         create: none(),
         read: none(),
-        update: none(),
+        write: none(),
         delete: none(),
-        share: none(),
+        manage: none(),
     },
 });
 

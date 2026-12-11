@@ -1,4 +1,4 @@
-import { PermissionReference } from "../declare/policy.ts";
+import { PermissionReference } from "../declare/permission.ts";
 import { Role, type RolePermission } from "./role.ts";
 
 /** What a role grants: all but reserved permissions, or those of it and its included roles. */

@@ -4,7 +4,7 @@ import type { Environment } from "@destack/environment";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 
 import { AccessError } from "../error/index.ts";
-import { PermissionReference } from "../declare/policy.ts";
+import { PermissionReference } from "../declare/permission.ts";
 
 import { AccessContext } from "../context/context.ts";
 import { accessRelationship } from "../relationship/table.ts";

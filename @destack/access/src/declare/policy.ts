@@ -1,4 +1,3 @@
-import { schema } from "@destack/schema";
 import { PackageId, type PackageVersion } from "@destack/package";
 import {
     type ObjectReference,
@@ -14,12 +13,32 @@ import {
     type ConditionExpression,
 } from "./expression.ts";
 import { type RelationDescription, SubjectType } from "./subject.ts";
-import { AccessError, type Denial } from "../error/index.ts";
+import { AccessError } from "../error/index.ts";
+import { Permission, PermissionReference } from "./permission.ts";
 import { PolicyDescription } from "./description.ts";
 import type { Elevation } from "../context/elevation.ts";
 
 /** The brand of a policy's partition flag, a type with no value at runtime. */
 declare const PARTITION: unique symbol;
+
+/** The standard verbs, from listing an object to managing it. */
+export const STANDARD_VERBS = ["list", "read", "create", "write", "delete", "manage"] as const;
+
+/** A standard verb. */
+export type StandardVerb = (typeof STANDARD_VERBS)[number];
+
+/** The verb above each nested verb: managers also write, and writers also read. */
+const INCLUDED_BY: ReadonlyMap<string, StandardVerb> = new Map<StandardVerb, StandardVerb>([
+    ["read", "write"],
+    ["write", "manage"],
+]);
+
+/** The declared verb each undeclared standard verb defaults to. */
+const DEFAULT_OF: ReadonlyMap<StandardVerb, StandardVerb> = new Map<StandardVerb, StandardVerb>([
+    ["list", "read"],
+    ["create", "write"],
+    ["delete", "write"],
+]);
 
 /** An identifier's type as references keep it: its brand, else any text for a plain string. */
 export type BrandedId<Id extends string> = {} extends Omit<Id, keyof string> ? string : Id;
@@ -118,7 +137,10 @@ export class Policy<
     permission(name: Name): Permission {
         // require a declared permission
         if (!Object.hasOwn(this.definition.permissions, name)) {
-            throw AccessError.of("DECLARATION_BROKEN", `unknown permission: '${name}'`);
+            throw AccessError.of(
+                "DECLARATION_BROKEN",
+                `unknown permission: '${this.definition.name}.${name}'`,
+            );
         }
 
         return Permission.parse({
@@ -240,6 +262,50 @@ export class Policy<
         }
     }
 
+    /** Derive the standard verbs: default the undeclared ones, then nest each in the verb above. */
+    static #derive(
+        permissions: Readonly<Record<string, AccessExpression>>,
+    ): Readonly<Record<string, AccessExpression>> {
+        // default each undeclared verb to the declared verb it follows
+        const defaults = [...DEFAULT_OF]
+            .filter(
+                ([verb, source]) =>
+                    !Object.hasOwn(permissions, verb) && Object.hasOwn(permissions, source),
+            )
+            .map(
+                ([verb, source]) => [verb, { kind: "permission", name: source } as const] as const,
+            );
+        const declared = { ...permissions, ...Object.fromEntries(defaults) };
+
+        // nest each verb in the declared verb above it
+        return Object.fromEntries(
+            Object.entries(declared).map(([name, expression]) => {
+                const above = INCLUDED_BY.get(name);
+
+                return above === undefined || !Object.hasOwn(declared, above)
+                    ? [name, expression]
+                    : [name, Policy.#include(expression, above)];
+            }),
+        );
+    }
+
+    /** Include a permission in an expression. */
+    static #include(expression: AccessExpression, name: string): AccessExpression {
+        // refer to the permission
+        const including: AccessExpression = { kind: "permission", name: AccessName.parse(name) };
+        if (expression.kind === "none") {
+            return including;
+        }
+
+        // skip an expression that already includes the permission
+        const branches = expression.kind === "union" ? expression.expressions : [expression];
+        if (branches.some((branch) => branch.kind === "permission" && branch.name === name)) {
+            return expression;
+        }
+
+        return { kind: "union", expressions: [...branches, including] };
+    }
+
     /** Describe a declared policy as plain values. */
     static #describe<Name extends string>(
         owner: PackageVersion,
@@ -252,7 +318,7 @@ export class Policy<
             attributes: input.attributes ?? {},
             context: input.context ?? {},
             relations,
-            permissions: input.permissions,
+            permissions: Policy.#derive(input.permissions),
             ...(input.grantedBy === undefined ? {} : { grantedBy: input.grantedBy }),
             ...(input.relationships === undefined
                 ? {}
@@ -361,85 +427,6 @@ export class PolicySubject {
         };
     }
 }
-
-/** A stable reference to a declared permission, independent of a package version. */
-const permissionReference = schema.object({
-    /** The package that declares the permission. */
-    packageId: PackageId,
-    /** The declaration-local object type name. */
-    type: AccessName,
-    /** The permission name within that object type. */
-    name: AccessName,
-});
-/** A stable reference to a declared permission, independent of a package version. */
-export type PermissionReference = schema.Infer<typeof permissionReference>;
-
-/** What a refusal names: a stored object, a new one, or a type's objects in a scope. */
-export type RefusedTarget =
-    | Pick<ObjectReference, "type" | "scope" | "id">
-    | {
-          /** The type's name. */
-          readonly type: string;
-          /** The type's plural, naming its objects in a scope. */
-          readonly plural: string;
-          /** The scope the call acts in. */
-          readonly scope: string;
-          /** A new object a creation writes, or the objects a scoped call acts on. */
-          readonly state: "new" | "scope";
-      };
-
-/** A permission of an object type, and its key. */
-export const PermissionReference = Object.assign(permissionReference, {
-    /** Write the refusal of a caller without a permission on an object, a new one, or a scope's. */
-    forbidden(
-        permission: Pick<PermissionReference, "type" | "name">,
-        object: RefusedTarget,
-        caller: Pick<Subject, "type" | "scope" | "id"> | undefined,
-    ): string {
-        // name the permission, the caller and the object, quoting each value
-        const denied = `${permission.type}.${permission.name}`;
-        const who =
-            caller === undefined
-                ? "an anonymous caller"
-                : `${caller.type} '${caller.scope}/${caller.id}'`;
-        const on =
-            "id" in object
-                ? `${object.type} '${object.scope}/${object.id}'`
-                : object.state === "new"
-                  ? `a new ${object.type} in '${object.scope}'`
-                  : `${object.plural} in '${object.scope}'`;
-
-        return `permission '${denied}' is forbidden: ${who} cannot ${permission.name} ${on}`;
-    },
-
-    /** Describe a refusal for its data: the permission, the object and the caller refused. */
-    denial(
-        permission: Pick<PermissionReference, "type" | "name">,
-        object: RefusedTarget,
-        caller: Pick<Subject, "type" | "scope" | "id"> | undefined,
-    ): Denial {
-        return {
-            permission: `${permission.type}.${permission.name}`,
-            object:
-                "id" in object
-                    ? `${object.type} ${object.scope}/${object.id}`
-                    : `${object.type} ${object.scope}`,
-            caller:
-                caller === undefined ? "anonymous" : `${caller.type} ${caller.scope}/${caller.id}`,
-        };
-    },
-
-    /** Key a permission without collisions. */
-    key(permission: Pick<PermissionReference, "packageId" | "type" | "name">): string {
-        return JSON.stringify([permission.packageId, permission.type, permission.name]);
-    },
-});
-
-/** A permission a policy declares, branded by `Policy.permission`'s parse. */
-export const Permission = permissionReference.brand<"permission">();
-
-/** A permission of a policy, produced by `Policy.permission`. */
-export type Permission = schema.Infer<typeof Permission>;
 
 /** A subject type accepted by a policy. */
 export type SubjectTypeInput = string | Policy | PolicySubject | SubjectType;

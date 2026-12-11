@@ -262,7 +262,7 @@ test("touch relationships once", async () => {
         refused: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'node.share' is forbidden: user 'universe/bob' cannot share node 'personal/b'",
+            "permission 'node.manage' is forbidden: user 'universe/bob' cannot manage node 'personal/b'",
         ],
         again: first.id,
         lapsing: first.id,
@@ -436,7 +436,7 @@ test("replace a subject's relationships", async () => {
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'node.share' is forbidden: user 'universe/bob' cannot share node 'personal/b'",
+        "permission 'node.manage' is forbidden: user 'universe/bob' cannot manage node 'personal/b'",
     ]);
 });
 

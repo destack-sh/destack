@@ -1,5 +1,13 @@
 import { expect, test } from "@destack/test";
-import { INTRINSIC_POLICIES, none, Policy, principal, relation } from "../index.ts";
+import {
+    INTRINSIC_POLICIES,
+    none,
+    permission,
+    Policy,
+    principal,
+    relation,
+    union,
+} from "../index.ts";
 import { Authorizer } from "../authorizer.ts";
 import { account, group, module1, node, team } from "../test/fixture.ts";
 
@@ -71,19 +79,51 @@ test("grant relations by permission", () => {
             owner: { subjects: [principal.user], grantedBy: null },
         },
         permissions: {
-            share: relation("member"),
+            manage: relation("member"),
             administer: relation("root"),
             read: relation("owner"),
         },
-        grantedBy: "share",
+        grantedBy: "manage",
     });
 
     // resolve each relation's grant permission, none for the system-related one
     expect(
         Object.entries(folder.definition.relations).map(([name, entry]) => [name, entry.grantedBy]),
     ).toEqual([
-        ["member", "share"],
+        ["member", "manage"],
         ["root", "administer"],
         ["owner", undefined],
     ]);
+});
+
+test("derive the standard verbs", () => {
+    // declare a board that managers manage, editors write, viewers read, and owners alone delete
+    const board = new Policy(module1.package, {
+        name: "board",
+        relations: {
+            viewer: { subjects: [principal.user] },
+            editor: { subjects: [principal.user] },
+            manager: { subjects: [principal.user] },
+            owner: { subjects: [principal.user] },
+        },
+        permissions: {
+            list: relation("viewer"),
+            read: relation("viewer"),
+            write: union(relation("editor"), permission("manage")),
+            delete: relation("owner"),
+            manage: relation("manager"),
+            publish: relation("editor"),
+        },
+    });
+
+    // nest read and write, and default create
+    expect(board.definition.permissions).toEqual({
+        list: relation("viewer"),
+        read: union(relation("viewer"), permission("write")),
+        write: union(relation("editor"), permission("manage")),
+        delete: relation("owner"),
+        manage: relation("manager"),
+        publish: relation("editor"),
+        create: permission("write"),
+    });
 });

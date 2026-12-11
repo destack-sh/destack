@@ -1,6 +1,6 @@
 import { ObjectReference, Subject } from "@destack/sync";
 import { schema } from "@destack/schema";
-import { PermissionReference } from "../declare/policy.ts";
+import { PermissionReference } from "../declare/permission.ts";
 
 /** Whether a caller has a permission on one object, and until when. */
 export const Decision = schema.object({

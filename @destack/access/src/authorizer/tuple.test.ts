@@ -114,7 +114,7 @@ test("decide like permission queries", async () => {
                 description: "Edits nodes",
             }),
     );
-    const granted = [node.permission("read"), node.permission("edit"), cell.permission("read")];
+    const granted = [node.permission("read"), node.permission("write"), cell.permission("read")];
     for (const [position, permission] of granted.entries()) {
         await database.transaction(
             async (transaction) =>
@@ -161,7 +161,7 @@ test("decide like permission queries", async () => {
         "first-column": 1,
         "last-column": 2,
         team: 1,
-        phase: "edit",
+        phase: "write",
     };
 
     // call as users, members, anonymous callers, presenters of link secrets and actors under grants
@@ -171,7 +171,7 @@ test("decide like permission queries", async () => {
     const toAgent = await granting.replicateGrant(
         user("bob"),
         agent,
-        [{ permission: node.permission("edit"), scope: "personal" }],
+        [{ permission: node.permission("write"), scope: "personal" }],
         1,
     );
     const toClient = await granting.replicateGrant(
@@ -268,12 +268,12 @@ test("decide like permission queries", async () => {
         },
     ];
     const permissions: PermissionReference[] = [
-        ...(["read", "edit", "share", "edit-descendant"] as const).map((name) =>
+        ...(["read", "write", "manage", "write-descendant"] as const).map((name) =>
             node.permission(name),
         ),
         cell.permission("read"),
-        cell.permission("edit"),
-        entity.permission("edit"),
+        cell.permission("write"),
+        entity.permission("write"),
     ];
 
     // compare each random model's grants with the permission queries, counting the allowed rows
@@ -669,7 +669,7 @@ test("read intersections as supersets", async () => {
     const rows = await database.select().from(item).orderBy(asc(item.id));
     const trees = await authorizer
         .reader(database.snapshot(), [])
-        .trees(cell.permission("edit"), rows);
+        .trees(cell.permission("write"), rows);
     expect(trees.map((tree) => Tree.flatten(tree).map((grant) => grant.subject.id))).toEqual([
         ["alice", "universe"],
         ["alice", "universe"],
@@ -725,24 +725,29 @@ test("explain grants", async () => {
     expect(await explain(visitor)).toEqual([
         false,
         [
-            ["node read / node edit / field owner holding relation owner", "subject"],
+            ["node read / node write / field owner holding relation owner", "subject"],
             [
-                "node read / node edit / through parent to node b / node edit-descendant / field owner holding relation owner",
+                "node read / node write / through parent to node b / node write-descendant / field owner holding relation owner",
                 "subject",
             ],
             [
-                "node read / node edit / through parent to node b / node edit-descendant / scope universe universe",
+                "node read / node write / through parent to node b / node write-descendant / scope universe universe",
                 "subject",
             ],
             [
-                "node read / node edit / through parent to node a / node edit-descendant / field owner holding relation owner",
+                "node read / node write / through parent to node a / node write-descendant / field owner holding relation owner",
                 "subject",
             ],
             [
-                "node read / node edit / through parent to node a / node edit-descendant / scope universe universe",
+                "node read / node write / through parent to node a / node write-descendant / scope universe universe",
                 "subject",
             ],
-            ["node read / node edit / scope universe universe", "subject"],
+            [
+                "node read / node write / node manage / field owner holding relation owner",
+                "subject",
+            ],
+            ["node read / node write / node manage / scope universe universe", "subject"],
+            ["node read / node write / scope universe universe", "subject"],
             ["node read / relation viewer", "linkSecret"],
             ["node read / scope universe universe", "subject"],
         ],

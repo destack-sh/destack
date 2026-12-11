@@ -39,7 +39,7 @@ export const module4 = testModule(4);
 const RECENT = { assurance: 2, maxAge: 15 * 60 * 1000 };
 
 /** The permissions the test scope and group types grant through roles. */
-const OBJECT_PERMISSIONS = { read: none(), update: none(), delete: none(), share: none() };
+const OBJECT_PERMISSIONS = { read: none(), write: none(), delete: none(), manage: none() };
 
 /** A universe jurisdiction whose machines and home serve the accounts residing in it. */
 export const region = new Policy(module4.package, {
@@ -47,7 +47,6 @@ export const region = new Policy(module4.package, {
     relations: { machine: { subjects: [principal.user] }, home: { subjects: [principal.user] } },
     permissions: {
         server: union(relation("machine"), relation("home")),
-        serve: permission("server"),
     },
 });
 
@@ -64,7 +63,7 @@ export const account = new Policy(module4.package, {
         administer: relation("root"),
         serve: relation("resident"),
     },
-    grantedBy: "share",
+    grantedBy: "manage",
     reserved: ["administer"],
     elevated: { delete: RECENT, administer: RECENT },
     scope: true,
@@ -74,7 +73,7 @@ export const account = new Policy(module4.package, {
 export const space = new Policy(module4.package, {
     name: "space",
     permissions: OBJECT_PERMISSIONS,
-    grantedBy: "share",
+    grantedBy: "manage",
     elevated: { delete: RECENT },
     scope: true,
     partition: true,
@@ -94,7 +93,7 @@ export const group = new Policy(module4.package, {
         },
     },
     permissions: OBJECT_PERMISSIONS,
-    grantedBy: "share",
+    grantedBy: "manage",
 });
 
 /** Notes and nested nodes with direct and inherited sharing. */
@@ -125,17 +124,17 @@ export const node = new Policy(module1.package, {
         auditor: { subjects: [principal.user], concealed: true },
     },
     permissions: {
-        share: relation("owner"),
-        "edit-descendant": union(relation("owner"), relation("subtree-editor")),
-        edit: union(
+        manage: relation("owner"),
+        "write-descendant": union(relation("owner"), relation("subtree-editor")),
+        write: union(
             relation("owner"),
             relation("editor"),
             relation("subtree-editor"),
-            through("parent", "edit-descendant", true),
+            through("parent", "write-descendant", true),
         ),
-        read: union(permission("edit"), relation("viewer"), relation("auditor")),
+        read: union(permission("write"), relation("viewer"), relation("auditor")),
     },
-    grantedBy: "share",
+    grantedBy: "manage",
 });
 
 /** Teams whose single member is in a field. */
@@ -158,7 +157,7 @@ export const cell = new Policy(module2.package, {
     relations: { owner: { subjects: [principal.user] } },
     permissions: {
         read: relation("owner"),
-        edit: intersection(
+        write: intersection(
             relation("owner"),
             resource({
                 row: {
@@ -183,15 +182,15 @@ export const entity = new Policy(module3.package, {
     relations: { owner: { subjects: [principal.user] } },
     permissions: {
         read: relation("owner"),
-        edit: exclusion(
+        write: exclusion(
             intersection(
                 resource({ team: { eq: sql.placeholder("team") } }),
-                context({ phase: "edit" }),
+                context({ phase: "write" }),
             ),
             resource({ protected: 1 }),
         ),
     },
-    elevated: { edit: RECENT },
+    elevated: { write: RECENT },
 });
 
 /** Real application records shared by the three compact integration examples. */

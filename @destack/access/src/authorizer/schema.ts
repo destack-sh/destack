@@ -12,7 +12,8 @@ import { Snapshot } from "@destack/db/database";
 import { PackageId } from "@destack/package";
 import { Identifier, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
-import { relationsOf, PermissionReference, type Policy } from "../declare/policy.ts";
+import { relationsOf, type Policy } from "../declare/policy.ts";
+import { PermissionReference } from "../declare/permission.ts";
 import {
     type AccessExpression,
     type AttributeType,
@@ -739,7 +740,10 @@ export class AccessSchema {
             ? definition.permissions[reference.name]
             : undefined;
         if (expression === undefined) {
-            throw AccessError.of("DECLARATION_BROKEN", `unknown permission: '${reference.name}'`);
+            throw AccessError.of(
+                "DECLARATION_BROKEN",
+                `unknown permission: '${reference.type}.${reference.name}'`,
+            );
         }
 
         // give an unreserved permission to the installations of the packages declaring and serving its type
@@ -1230,11 +1234,19 @@ export class AccessSchema {
     ): PermissionReference[] {
         const { relation, permission } = expression;
 
-        return this.scopeTypes(policy, relation, permission).map((scope) => ({
-            packageId: scope.packageId,
-            type: scope.type,
-            name: permission,
-        }));
+        return this.scopeTypes(policy, relation, permission).map((scope) => {
+            // expand a permission that is exactly one field relation as that relation
+            const granted = this.policy(scope).definition.permissions[permission];
+            const isField =
+                granted?.kind === "relation" &&
+                this.mapping(scope)?.relations[granted.name] !== undefined;
+
+            return {
+                packageId: scope.packageId,
+                type: scope.type,
+                name: isField ? granted.name : permission,
+            };
+        });
     }
 
     /** Refuse deciding a chain permission by a field or scope chain relation. */
@@ -1342,7 +1354,10 @@ export class AccessSchema {
         // detect recursion by the complete permission reference
         const key = PermissionReference.key(reference);
         if (parents.has(key)) {
-            throw AccessError.of("DECLARATION_BROKEN", `cyclic permission: '${reference.name}'`);
+            throw AccessError.of(
+                "DECLARATION_BROKEN",
+                `cyclic permission: '${reference.type}.${reference.name}'`,
+            );
         }
 
         // retain the named permission path while checking its expression

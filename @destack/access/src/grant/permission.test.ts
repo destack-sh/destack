@@ -6,7 +6,6 @@ import { TestDatabase } from "@destack/db/test";
 import type { AuthorizationEnvironment } from "../authorizer/authorization.ts";
 import { type ObjectReference, Scope } from "@destack/sync";
 import {
-    permission,
     Policy,
     principal,
     relation,
@@ -25,35 +24,35 @@ import { module1, space } from "../test/fixture.ts";
 import { TestAccess } from "../test/access.ts";
 import { isListed, listRows } from "../test/listing.ts";
 
-/** Pages with text derived from reading them. */
+/** Pages their owners read and write. */
 const page = new Policy(module1.package, {
     name: "page",
     relations: { owner: { subjects: [principal.user] } },
-    permissions: { read: relation("owner"), edit: relation("owner"), text: permission("read") },
+    permissions: { read: relation("owner"), write: relation("owner") },
 });
 
-/** Sheets with text derived from reading them. */
+/** Sheets their owners read. */
 const sheet = new Policy(module1.package, {
     name: "sheet",
     relations: { owner: { subjects: [principal.user] } },
-    permissions: { read: relation("owner"), text: permission("read") },
+    permissions: { read: relation("owner") },
 });
 
-/** Pieces of a page's or a sheet's text, read through their parent's text. */
+/** Pieces of a page's or a sheet's text, read through their parent. */
 const piece = new Policy(module1.package, {
     name: "piece",
     relations: { parent: { subjects: [page, sheet], grantedBy: null } },
-    permissions: { read: through("parent", "text") },
+    permissions: { read: through("parent", "read") },
 });
 
-/** Notes in any scope on a page in another, read through the page's text or by their editors. */
+/** Notes in any scope on a page in another, read through the page or by their editors. */
 const note = new Policy(module1.package, {
     name: "note",
     relations: {
         page: { subjects: [page], grantedBy: null },
         editor: { subjects: [principal.user] },
     },
-    permissions: { read: union(through("page", "text"), relation("editor")) },
+    permissions: { read: union(through("page", "read"), relation("editor")) },
 });
 
 /** Comments on a note, read through the note. */
@@ -247,7 +246,7 @@ test("allow derived permissions", async () => {
         scope: "personal",
         objectId: "one",
     });
-    const editing = await restricted(database, environment, "client-3", page.permission("edit"), {
+    const writing = await restricted(database, environment, "client-3", page.permission("write"), {
         scope: "personal",
     });
     const elsewhere = await restricted(database, environment, "client-4", read, { scope: "other" });
@@ -267,8 +266,8 @@ test("allow derived permissions", async () => {
         checked: ["one", "two"],
     });
 
-    // allow pieces and page text as the pages' reading is allowed, and never a sheet's
-    const contexts = [everyPage, onePage, editing, elsewhere];
+    // allow pieces and page text as the pages' reading is allowed, by writing too, and never a sheet's
+    const contexts = [everyPage, onePage, writing, elsewhere];
     expect(
         await Promise.all(
             contexts.map((context) => decided(database, authorizer, context, "piece")),
@@ -280,7 +279,11 @@ test("allow derived permissions", async () => {
             checked: ["first", "second"],
         },
         { listed: ["first"], permitted: ["first"], checked: ["first"] },
-        { listed: [], permitted: [], checked: [] },
+        {
+            listed: ["first", "second"],
+            permitted: ["first", "second"],
+            checked: ["first", "second"],
+        },
         { listed: [], permitted: [], checked: [] },
     ]);
     expect(
@@ -290,7 +293,7 @@ test("allow derived permissions", async () => {
     ).toEqual([
         { listed: ["one", "two"], permitted: ["one", "two"], checked: ["one", "two"] },
         { listed: ["one"], permitted: ["one"], checked: ["one"] },
-        { listed: [], permitted: [], checked: [] },
+        { listed: ["one", "two"], permitted: ["one", "two"], checked: ["one", "two"] },
         { listed: [], permitted: [], checked: [] },
     ]);
 });
@@ -460,7 +463,7 @@ test("cap permissions by grant", async () => {
         return [checked.isAllowed, listed.map((row) => row.id)];
     };
     const outcomes = [
-        await decide(page.permission("edit"), page.reference("personal", "one"), pageTable),
+        await decide(page.permission("write"), page.reference("personal", "one"), pageTable),
         await decide(
             profile.permission("read"),
             profile.reference(universe, "alice"),
@@ -490,7 +493,7 @@ async function decided(
     const [policy, table, derived] =
         type === "piece"
             ? [piece, pieceTable, piece.permission("read")]
-            : [page, pageTable, page.permission("text")];
+            : [page, pageTable, page.permission("read")];
     const snapshot = database.snapshot();
     const access = await authorizer.resolve(snapshot, "personal", context);
     const column = table.id;
@@ -518,18 +521,18 @@ async function decided(
 test("include wider permissions", () => {
     // give reading every page of a scope, and writing one page each use approved
     const read = page.permission("read");
-    const edit = page.permission("edit");
+    const write = page.permission("write");
     const given: GrantPermission[] = [
         { permission: read, scope: "personal" },
-        { permission: edit, scope: "personal", objectId: "one", mode: "approval" },
+        { permission: write, scope: "personal", objectId: "one", mode: "approval" },
     ];
 
     // want narrower, equal, wider and differently approved permissions
     const onePage = { permission: read, scope: "personal", objectId: "one" };
     const everyScope = { permission: read };
-    const editAtOnce = { permission: edit, scope: "personal", objectId: "one" };
-    const editApproved = {
-        permission: edit,
+    const writeAtOnce = { permission: write, scope: "personal", objectId: "one" };
+    const writeApproved = {
+        permission: write,
         scope: "personal",
         objectId: "one",
         mode: "approval" as const,
@@ -538,16 +541,16 @@ test("include wider permissions", () => {
     // expect a narrower or equal selection included, a wider one or one used at once missing, and only those merged
     expect({
         narrower: GrantPermission.includes(given, [onePage]),
-        approved: GrantPermission.includes(given, [editApproved]),
+        approved: GrantPermission.includes(given, [writeApproved]),
         wider: GrantPermission.includes(given, [everyScope]),
-        atOnce: GrantPermission.includes(given, [editAtOnce]),
-        merged: GrantPermission.merge(given, [onePage, everyScope, editApproved, editAtOnce]),
+        atOnce: GrantPermission.includes(given, [writeAtOnce]),
+        merged: GrantPermission.merge(given, [onePage, everyScope, writeApproved, writeAtOnce]),
     }).toEqual({
         narrower: true,
         approved: true,
         wider: false,
         atOnce: false,
-        merged: [...given, everyScope, editAtOnce],
+        merged: [...given, everyScope, writeAtOnce],
     });
 });
 

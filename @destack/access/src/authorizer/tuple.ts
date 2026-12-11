@@ -5,7 +5,7 @@ import type { Snapshot } from "@destack/db/database";
 import { found, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { CONTAINED, type AccessExpression } from "../declare/expression.ts";
-import type { PermissionReference } from "../declare/policy.ts";
+import type { PermissionReference } from "../declare/permission.ts";
 import { accepts, type RelationDescription } from "../declare/subject.ts";
 import { Relationship } from "../relationship/relationship.ts";
 import type { RoleBinding, accessRelationship } from "../relationship/table.ts";

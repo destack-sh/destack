@@ -29,7 +29,8 @@ import {
 } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { Manager } from "../manager/manager.ts";
-import { PermissionReference, type Policy } from "../declare/policy.ts";
+import type { Policy } from "../declare/policy.ts";
+import { PermissionReference } from "../declare/permission.ts";
 import { type AccessExpression } from "../declare/expression.ts";
 import { accepts } from "../declare/subject.ts";
 import { ACCESS_PACKAGE_ID, anyone } from "../declare/principal.ts";
@@ -1179,7 +1180,7 @@ export class Authorizer {
             AccessError.of(
                 "PERMISSION_DENIED",
                 PermissionReference.forbidden(permission, target, access.context.subject),
-                { data: PermissionReference.denial(permission, target, access.context.subject) },
+                { data: PermissionReference.denial(permission, target) },
             )
         );
     }

@@ -295,7 +295,7 @@ test("compose roles through includes", async () => {
 
     // bind an editor role including the reader role on the account
     const reader = await defineRole(1, [node.permission("read")], "account-1");
-    const editor = await defineRole(2, [node.permission("edit")], "account-1");
+    const editor = await defineRole(2, [node.permission("write")], "account-1");
     await relate({
         object: role.reference("account-1", editor),
         relation: "includes",
@@ -473,7 +473,7 @@ test("bind only held permissions", async () => {
     );
 
     // reject binding a role granting a permission she does not have there
-    const escalating = await defineRole(2, [node.permission("read"), cell.permission("edit")]);
+    const escalating = await defineRole(2, [node.permission("read"), cell.permission("write")]);
     expect(
         await refusal(
             Authorization.run(
@@ -495,11 +495,11 @@ test("bind only held permissions", async () => {
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'cell.edit' is forbidden: user 'universe/alice' cannot edit node 'personal/a'",
+        "permission 'cell.write' is forbidden: user 'universe/alice' cannot write node 'personal/a'",
     ]);
 
     // reject binding a role granting that permission on approvals too
-    const gated = await defineRole(3, [{ ...cell.permission("edit"), approvals: 2 }]);
+    const gated = await defineRole(3, [{ ...cell.permission("write"), approvals: 2 }]);
     expect(
         await refusal(
             Authorization.run(
@@ -521,7 +521,7 @@ test("bind only held permissions", async () => {
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'cell.edit' is forbidden: user 'universe/alice' cannot edit node 'personal/a'",
+        "permission 'cell.write' is forbidden: user 'universe/alice' cannot write node 'personal/a'",
     ]);
 
     // refuse binding a role to a subject set that resolving never expands
@@ -588,7 +588,7 @@ test("protect the last owner", async () => {
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'space.share' is forbidden: user 'universe/alice' cannot share space 'account-1/personal'",
+        "permission 'space.manage' is forbidden: user 'universe/alice' cannot manage space 'account-1/personal'",
     ]);
     const second = await Authorization.run(
         universe,
@@ -618,7 +618,7 @@ test("protect the last owner", async () => {
                 {
                     name: "sharer",
                     description: "Shares the space's nodes",
-                    permissions: [node.permission("share")],
+                    permissions: [node.permission("manage")],
                 },
                 authorization,
             ),
@@ -719,7 +719,7 @@ test("inherit account owners", async () => {
     const access = await home.resolve(database.snapshot(), "shared", carol);
     const decision = await home.check(
         database.snapshot(),
-        space.permission("update"),
+        space.permission("write"),
         place,
         access,
     );
@@ -804,7 +804,7 @@ test("refuse stale offers", async () => {
     const dave = AccessContext.of(Caller.of(principal.user.reference("universe", "dave")), 1000);
 
     // let bob share note a through a role, and offer dave a view of it
-    const sharer = await defineRole(5, [node.permission("share"), node.permission("read")]);
+    const sharer = await defineRole(5, [node.permission("manage"), node.permission("read")]);
     const binding = await relate({
         object: node.reference("personal", "a"),
         role: sharer,
@@ -849,7 +849,7 @@ test("refuse stale offers", async () => {
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'node.share' is forbidden: user 'universe/bob' cannot share node 'personal/a'",
+        "permission 'node.manage' is forbidden: user 'universe/bob' cannot manage node 'personal/a'",
     ]);
 });
 
@@ -882,7 +882,7 @@ async function openSpaceWithOwner() {
 test("declare roles idempotently", async () => {
     const { database, place, owner } = await openSpaceWithOwner();
     const read = { packageId: node.definition.packageId, type: node.name, name: "read" };
-    const update = { ...read, name: "update" };
+    const write = { ...read, name: "write" };
     const declare = (declaration: RoleDeclaration, now: number) =>
         owner(now, async (authorization) =>
             present(await Role.declare(place, declaration, authorization), "the declared role"),
@@ -897,7 +897,7 @@ test("declare roles idempotently", async () => {
     const changed = {
         name: "editor",
         description: "Update nodes",
-        permissions: [update],
+        permissions: [write],
         subjects,
     };
     await declare(changed, 2000);
@@ -909,7 +909,7 @@ test("declare roles idempotently", async () => {
     const expected = {
         ...created,
         description: "Update nodes",
-        permissions: [update],
+        permissions: [write],
         revision: 2,
     };
     expect([
@@ -1027,7 +1027,7 @@ test("manage declared roles", async () => {
 test("replace declared permissions", async () => {
     const { database, place, owner } = await openSpaceWithOwner();
     const read = { packageId: node.definition.packageId, type: node.name, name: "read" };
-    const update = { ...read, name: "update" };
+    const write = { ...read, name: "write" };
     const remove = { ...read, name: "delete" };
     const dave = principal.user.reference("universe", "dave");
     const declare = (permissions: (typeof read)[], now: number) =>
@@ -1051,14 +1051,14 @@ test("replace declared permissions", async () => {
             .orderBy(asc(accessRolePermission.name));
 
     // declare the role, then declare it with one permission swapped, then with none
-    await declare([read, update], 1000);
+    await declare([read, write], 1000);
     const [maintainer] = await database
         .select({ id: accessRole.id })
         .from(accessRole)
         .where(eq(accessRole.name, "maintainer"));
     const declared = present(maintainer, "the maintainer role").id;
     const first = await rows(declared);
-    await declare([update, remove], 2000);
+    await declare([write, remove], 2000);
     const second = await rows(declared);
     await declare([], 3000);
     const dropped = {
@@ -1073,16 +1073,16 @@ test("replace declared permissions", async () => {
             .where(eq(accessRelationship.roleId, declared)),
     };
 
-    // leave the update permission's row and replace the read one with a new delete row
-    const [readRow, updateRow] = first;
+    // leave the write permission's row and replace the read one with a new delete row
+    const [readRow, writeRow] = first;
     const [added] = second;
     const ids = [...first, ...second].map((row) => row.id);
     expect({ first, second, distinct: new Set(ids).size, dropped }).toEqual({
         first: [
             { id: readRow?.id, name: "read" },
-            { id: updateRow?.id, name: "update" },
+            { id: writeRow?.id, name: "write" },
         ],
-        second: [{ id: added?.id, name: "delete" }, updateRow],
+        second: [{ id: added?.id, name: "delete" }, writeRow],
         distinct: 3,
         // remove the role with its permissions and binding once it grants nothing
         dropped: { roles: [], permissions: [], bindings: [] },
@@ -1172,7 +1172,7 @@ test("refuse unauthorized role changes", async () => {
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'role.update' is forbidden: user 'universe/alice' cannot update space 'account-1/personal'",
+        "permission 'role.write' is forbidden: user 'universe/alice' cannot write space 'account-1/personal'",
     ]);
     expect(
         await refusal(
@@ -1183,7 +1183,7 @@ test("refuse unauthorized role changes", async () => {
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'space.share' is forbidden: user 'universe/alice' cannot share space 'account-1/personal'",
+        "permission 'space.manage' is forbidden: user 'universe/alice' cannot manage space 'account-1/personal'",
     ]);
 });
 

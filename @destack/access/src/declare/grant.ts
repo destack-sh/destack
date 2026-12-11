@@ -2,7 +2,7 @@ import { Condition, type JsonCondition } from "@destack/db";
 import { canonicalize, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import type { GrantPermission } from "../grant/permission.ts";
-import { Permission, PermissionReference } from "./policy.ts";
+import { Permission, PermissionReference } from "./permission.ts";
 
 /** A scope relative to a delegator's context: its space, account, universe, or a user's home. */
 export const PermissionScope = schema.enum(["space", "account", "universe", "home"]);

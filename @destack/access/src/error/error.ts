@@ -1,18 +1,6 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
-import { schema } from "@destack/schema";
 import { StepUp } from "../context/elevation.ts";
-
-/** A refusal's data: the permission, the object and the caller it refused, as readable keys. */
-export const Denial = schema.object({
-    /** The refused permission, as `type.name`. */
-    permission: schema.string(),
-    /** The object it was refused on, as `type scope/id`, else `type scope`. */
-    object: schema.string(),
-    /** The caller refused, as `type scope/id`, or anonymous. */
-    caller: schema.string(),
-});
-/** A refusal's data. */
-export type Denial = schema.Infer<typeof Denial>;
+import { Denial } from "../declare/permission.ts";
 
 /** The access package's failures, each reason with the call error code it answers. */
 export const AccessError = defineErrorFamily({

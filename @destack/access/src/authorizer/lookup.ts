@@ -15,7 +15,7 @@ import type { Snapshot } from "@destack/db/database";
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
-import { PermissionReference } from "../declare/policy.ts";
+import { PermissionReference } from "../declare/permission.ts";
 import {
     CONTAINED,
     type AccessExpression,

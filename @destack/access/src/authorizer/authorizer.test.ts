@@ -112,7 +112,7 @@ databaseTest("authorize notes, ranges and world entities", async ({ fixture }) =
             await listRows(
                 query,
                 database.snapshot(),
-                node.permission("edit"),
+                node.permission("write"),
                 await query.resolve(database.snapshot(), "personal", bob),
                 item,
             )
@@ -139,13 +139,13 @@ databaseTest("authorize notes, ranges and world entities", async ({ fixture }) =
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'node.share' is forbidden: user 'universe/bob' cannot share node 'personal/b'",
+        "permission 'node.manage' is forbidden: user 'universe/bob' cannot manage node 'personal/b'",
     ]);
 
     // select each example's editable rows for its caller
     const elevated = {
         ...bob,
-        attributes: { team: 1, phase: "edit" },
+        attributes: { team: 1, phase: "write" },
         credential: {
             ...sessionCredential("bob", bob.now),
             assurance: { level: 2, authenticatedAt: bob.now },
@@ -173,7 +173,7 @@ databaseTest("authorize notes, ranges and world entities", async ({ fixture }) =
             await listRows(
                 authorizer,
                 database.snapshot(),
-                type.permission("edit"),
+                type.permission("write"),
                 await authorizer.resolve(database.snapshot(), "personal", context),
                 item,
             )
@@ -194,7 +194,7 @@ databaseTest("authorize notes, ranges and world entities", async ({ fixture }) =
             await listRows(
                 authorizer,
                 database.snapshot(),
-                entity.permission("edit"),
+                entity.permission("write"),
                 await authorizer.resolve(database.snapshot(), "personal", stale),
                 item,
             )
@@ -210,7 +210,7 @@ databaseTest("authorize notes, ranges and world entities", async ({ fixture }) =
             await authorizer
                 .require(
                     snapshot,
-                    [entity.permission("edit")],
+                    [entity.permission("write")],
                     entity.reference("personal", "a"),
                     access,
                 )
@@ -229,8 +229,8 @@ databaseTest("authorize notes, ranges and world entities", async ({ fixture }) =
         ],
         [
             "PERMISSION_DENIED",
-            "permission 'entity.edit' is forbidden: user 'universe/bob' cannot edit entity 'personal/a'",
-            { permission: "entity.edit", object: "entity personal/a", caller: "user universe/bob" },
+            "permission 'entity.write' is forbidden: user 'universe/bob' cannot write entity 'personal/a'",
+            { permission: entity.permission("write"), scope: "personal", objectId: "a" },
         ],
     ]);
 });
@@ -478,7 +478,7 @@ databaseTest(
         ).toEqual([
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'node.share' is forbidden: user 'universe/carol' cannot share node 'personal/c'",
+            "permission 'node.manage' is forbidden: user 'universe/carol' cannot manage node 'personal/c'",
         ]);
         expect(
             await refusal(
@@ -498,7 +498,7 @@ databaseTest(
         ).toEqual([
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'node.share' is forbidden: user 'universe/carol' cannot share node 'personal/c'",
+            "permission 'node.manage' is forbidden: user 'universe/carol' cannot manage node 'personal/c'",
         ]);
         await Authorization.run(
             authorizer,
@@ -552,7 +552,7 @@ databaseTest(
         ).toEqual([
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'node.share' is forbidden: user 'universe/dave' cannot share node 'personal/a'",
+            "permission 'node.manage' is forbidden: user 'universe/dave' cannot manage node 'personal/a'",
         ]);
         expect(
             await refusal(
@@ -662,7 +662,7 @@ databaseTest(
         ).toEqual([
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'node.share' is forbidden: user 'universe/carol' cannot share node 'work/d'",
+            "permission 'node.manage' is forbidden: user 'universe/carol' cannot manage node 'work/d'",
         ]);
         await Authorization.run(
             authorizer,
@@ -851,7 +851,7 @@ databaseTest(
         const agent = principal.installation.reference("personal", "agent");
         const subagent = principal.installation.reference("personal", "subagent");
         const sharing = {
-            permission: node.permission("share"),
+            permission: node.permission("manage"),
             scope: "personal",
             mode: "approval" as const,
         };
@@ -896,7 +896,7 @@ databaseTest(
             [
                 editing("a"),
                 editing("b"),
-                { permission: node.permission("share"), scope: "personal" },
+                { permission: node.permission("manage"), scope: "personal" },
             ],
             [editing("a"), editing("b"), sharing],
         ]);
@@ -1259,7 +1259,7 @@ test("list read-through scope types", () => {
     // expect a badge read in its scope and one out, and a node's edit in its scope alone
     expect([
         authorizer.schema.path(badge.permission("read")),
-        authorizer.schema.path(node.permission("edit")),
+        authorizer.schema.path(node.permission("write")),
     ]).toEqual([[[], []], [[]]]);
 });
 
@@ -1393,7 +1393,7 @@ function objectIdsOf(grant: Grant) {
 
 /** Give editing one node of the personal scope. */
 function editing(objectId: string) {
-    return { permission: node.permission("edit"), scope: "personal", objectId };
+    return { permission: node.permission("write"), scope: "personal", objectId };
 }
 
 /** Reference a user's personal scope. */
@@ -1525,7 +1525,7 @@ databaseTest("evaluate more rows than one query may bind", async ({ fixture }) =
     });
     const permitted = await authorizer.checkRows(
         database.snapshot(),
-        cell.permission("edit"),
+        cell.permission("write"),
         access,
         copies,
     );
@@ -1564,7 +1564,7 @@ async function expectEditable(
         await listRows(
             authorizer,
             database.snapshot(),
-            type.permission("edit"),
+            type.permission("write"),
             await authorizer.resolve(database.snapshot(), "personal", context),
             item,
         )
@@ -2502,8 +2502,8 @@ test("admit realm residents", async () => {
 const profile = new Policy(module4.package, {
     name: "profile",
     relations: { viewer: { subjects: [principal.user] } },
-    permissions: { read: relation("viewer"), share: none() },
-    grantedBy: "share",
+    permissions: { read: relation("viewer"), manage: none() },
+    grantedBy: "manage",
 });
 
 /** Cards in a space, read through the global profile they show by a plain or a typed field. */
@@ -2513,9 +2513,9 @@ const card = new Policy(module4.package, {
     permissions: {
         read: through("profile", "read"),
         view: through("holder", "read"),
-        share: none(),
+        manage: none(),
     },
-    grantedBy: "share",
+    grantedBy: "manage",
 });
 
 /** The profiles, keyed alone, as global rows are. */
@@ -2626,7 +2626,7 @@ const org = new Policy(module1.package, {
     relations: { editor: { subjects: [principal.user] }, viewer: { subjects: [principal.user] } },
     permissions: {
         read: union(relation("viewer"), relation("editor")),
-        edit: relation("editor"),
+        write: relation("editor"),
     },
     scope: true,
 });
@@ -2641,7 +2641,7 @@ const folder = new Policy(module1.package, {
     },
     permissions: {
         read: union(relation("viewer"), relation("editor"), through("org", "read")),
-        edit: union(relation("editor"), through("org", "edit")),
+        write: union(relation("editor"), through("org", "write")),
     },
     scope: true,
 });
@@ -2655,7 +2655,7 @@ const document = new Policy(module1.package, {
     },
     permissions: {
         read: union(relation("owner"), through("folder", "read")),
-        edit: union(relation("owner"), through("folder", "edit")),
+        write: union(relation("owner"), through("folder", "write")),
     },
 });
 
@@ -2750,7 +2750,7 @@ test("inherit scope relations", async () => {
     const authorizer = new Authorizer([org, folder, document], [documentMapping]);
 
     // list the documents each reads and edits, in SQL and in memory alike
-    const allowed = async (person: keyof typeof people, name: "read" | "edit") => {
+    const allowed = async (person: keyof typeof people, name: "read" | "write") => {
         const context = AccessContext.of(Caller.of(people[person]), 1000);
         const access = await authorizer.resolve(database.snapshot(), "plans", context);
         const listed = (
@@ -2771,9 +2771,9 @@ test("inherit scope relations", async () => {
     };
     expect([
         await allowed("carol", "read"),
-        await allowed("carol", "edit"),
+        await allowed("carol", "write"),
         await allowed("dave", "read"),
-        await allowed("dave", "edit"),
+        await allowed("dave", "write"),
         await allowed("erin", "read"),
     ]).toEqual([
         [["a", "b", "c"], true],
@@ -2795,7 +2795,7 @@ test("refuse undecidable inherited permissions", () => {
         },
         permissions: {
             read: intersection(relation("viewer"), relation("editor")),
-            edit: relation("editor"),
+            write: relation("editor"),
         },
         scope: true,
     });
@@ -2807,6 +2807,49 @@ test("refuse undecidable inherited permissions", () => {
     expect(
         () => new Authorizer([org, narrowed, inside], [{ ...documentMapping, policy: inside }]),
     ).toThrow("'folder.read' is a chain permission: it can use relations only");
+});
+
+test("inherit an enclosing permission of a field relation", () => {
+    // let people act through their own row, and share documents with shelf readers
+    const person = new Policy(module1.package, {
+        name: "person",
+        relations: { self: { subjects: [principal.user] } },
+        permissions: { act: relation("self") },
+        scope: true,
+    });
+    const shelf = new Policy(module1.package, {
+        name: "shelf",
+        relations: { person: { subjects: [person], grantedBy: null, isScope: true } },
+        permissions: { read: through("person", "act") },
+        scope: true,
+    });
+    const inside = new Policy(module1.package, {
+        name: "doc",
+        relations: {
+            shelf: { subjects: [shelf], grantedBy: null, isScope: true },
+            reader: { subjects: [shelf.members("read")] },
+        },
+        permissions: { read: union(relation("reader"), through("shelf", "read")) },
+    });
+    const persons = defineTable("example_person", { id: text("id").primaryKey() });
+    const authorizer = new Authorizer(
+        [person, shelf, inside],
+        [
+            {
+                policy: person,
+                table: persons,
+                id: "id",
+                attributes: {},
+                relations: { self: { column: "id", scope: "universe" } },
+            },
+            { ...documentMapping, policy: inside, relations: {} },
+        ],
+    );
+
+    // expect the chain to reach the person's field relation
+    expect(
+        authorizer.schema.memberships.filter((membership) => membership.type === "person"),
+    ).toEqual([{ packageId: module1.package.id, type: "person", relation: "self" }]);
 });
 
 test("share by another object's permission", async () => {
@@ -3384,8 +3427,8 @@ test("ignore outside owner roles", async () => {
 const publicSpace = new Policy(module4.package, {
     name: "space",
     relations: { public: { subjects: [anyone.all()] } },
-    permissions: { read: relation("public"), update: none(), delete: none(), share: none() },
-    grantedBy: "share",
+    permissions: { read: relation("public"), write: none(), delete: none(), manage: none() },
+    grantedBy: "manage",
     scope: true,
     partition: true,
 });

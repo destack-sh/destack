@@ -346,34 +346,97 @@ export function permissions(packageId: PackageId): GrantPermission[] {
 
 ## Conventions
 
-### Permission names
+### Permissions
 
-Permissions use five standard verbs, and a type adds its own verb only where its policy differs.
-`list` follows `read` unless the policy declares it.
+Use the six standard permissions on every type.
+
+```text
+manage ── write ── read     manage includes write, write includes read
+
+create, delete              follow write unless declared
+list                        follows read unless declared
+```
+
+A declared `create`, `delete` or `list` replaces its default.
+Descriptions, explanations and the inspector show each inclusion as a `permission(…)` branch.
+
+| Permission | Allows                        | Such as                  |
+| ---------- | ----------------------------- | ------------------------ |
+| `read`     | reading one object            | `method.get()`           |
+| `list`     | listing and following objects | `method.list()`, a shape |
+| `create`   | creating objects              | `method.create()`        |
+| `write`    | changing objects              | `method.update()`        |
+| `delete`   | deleting objects              | `method.delete()`        |
+| `manage`   | changing who has access       | sharing, roles           |
+
+Declare `list` apart from `read` to leave readable objects out of listings.
 
 ```ts
-import { resource, through } from "@destack/access";
+import { resource } from "@destack/access";
 
 const policy = {
     permissions: {
         read: resource({ visibility: { in: ["public", "unlisted"] } }),
         list: resource({ visibility: "public" }),
-        publish: through("account", "publish"),
     },
 };
 ```
 
-Each verb guards these calls.
-A caller whose grants do not give `list` on a type cannot list or follow it.
+### Own permissions
 
-| Permission | Allows                          | Such as                         |
-| ---------- | ------------------------------- | ------------------------------- |
-| `read`     | reading one object              | `method.get("read")`            |
-| `list`     | listing and following objects   | `method.list()`, a shape        |
-| `write`    | creating and changing objects   | `method.create("write")`        |
-| `delete`   | deleting objects                | `method.delete("delete")`       |
-| `manage`   | changing who has access         | sharing, roles                  |
-| own verb   | a call with a policy of its own | `publish`, `approve`, `consume` |
+Declare an own permission only where no standard one fits, and name it for the act.
+
+| Reason                                  | Such as                                  |
+| --------------------------------------- | ---------------------------------------- |
+| a policy of its own                     | `publish: through("account", "publish")` |
+| a permission grants may leave out       | a reserved `consume`                     |
+| a permission a scope offers its objects | `reveal` on a space                      |
+
+The lint `destack/permission-name` refuses these names.
+
+| Refused                        | Instead                     |
+| ------------------------------ | --------------------------- |
+| `update`, `edit`, `record`     | `write`                     |
+| `own`, `self`, `recipient`     | a relation, such as `owner` |
+| `rotate: permission("manage")` | `manage`                    |
+
+### Members
+
+Give each member one relationship, with their role as its relation, such as `admin`.
+Unite the member roles in a `member` permission, and refer to its members with `.members("member")`.
+
+```ts
+import { Policy, principal, relation, union } from "@destack/access";
+
+// declare organizations whose members each hold one role
+const role = { subjects: [principal.user] };
+export const organization = new Policy(import.meta.destack.package, {
+    name: "organization",
+    relations: { owner: role, admin: role, member: role, guest: role },
+    permissions: {
+        member: union(relation("owner"), relation("admin"), relation("member")),
+        manage: union(relation("owner"), relation("admin")),
+    },
+});
+
+// let an organization's members operate machines
+export const machine = new Policy(import.meta.destack.package, {
+    name: "machine",
+    relations: { operator: { subjects: [organization.members("member")] } },
+    permissions: { operate: relation("operator") },
+});
+```
+
+### Scopes
+
+Decide scope permissions by relationships and role bindings, since replicas decide them from synced rows.
+Decide `create` on the scope, since the creator's relationship to the new object follows the create.
+
+| Decided by                     | Decides                               | Such as                                     |
+| ------------------------------ | ------------------------------------- | ------------------------------------------- |
+| a relationship or role binding | any permission                        | `manage: relation("owner")`                 |
+| the enclosing scope            | `create`, before the object exists    | `create: through("organization", "manage")` |
+| a field of the object          | its own permissions, never on a scope | `act: relation("self")` on a user           |
 
 ## Comparison
 
