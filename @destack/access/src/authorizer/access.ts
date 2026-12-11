@@ -2,7 +2,6 @@ import type { AccessSchema } from "./schema.ts";
 import { type ReplicaRecord, type ScopeLink, Scope, ObjectReference, Subject } from "@destack/sync";
 import type { Row, Select, SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { found } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { PermissionReference } from "../declare/policy.ts";
 import type { SubjectType } from "../declare/subject.ts";
@@ -197,7 +196,9 @@ export class Access {
         const isConfined =
             confined !== undefined &&
             !chain.includes(confined) &&
-            !(await Scope.chain(snapshot, confined)).some((link) => link.object.id === scope);
+            (await Scope.chains(snapshot, [confined]))
+                .get(confined)
+                ?.some((link) => link.object.id === scope) !== true;
         if (isConfined) {
             throw AccessError.of(
                 "CREDENTIAL_UNAUTHENTICATED",
@@ -286,6 +287,7 @@ export class Access {
         return [
             ...identified,
             ...Caller.contacts(context).map((contact) => Contact.subject(contact)),
+            ...(context.placement ?? []),
             ...(await Access.#contained(snapshot, identified, scopes, authorizer)),
         ];
     }
@@ -527,12 +529,7 @@ export class Access {
             const place = chain.findIndex(
                 (scope) => scope.id === subject.id || (!isGlobal && scope.id === subject.scope),
             );
-            const enclosing =
-                place !== -1
-                    ? chain.slice(place)
-                    : isGlobal
-                      ? []
-                      : (await Scope.chain(snapshot, subject.scope)).map((link) => link.object);
+            const enclosing = await Access.#enclosing(snapshot, subject, chain, place);
 
             // contain a global scope's principal in itself, by its universe reference
             if (isGlobal && authorizer.schema.find(subject)?.definition.scope === true) {
@@ -549,6 +546,30 @@ export class Access {
         }
 
         return sets;
+    }
+
+    /** Read the scopes above a principal. */
+    static async #enclosing(
+        snapshot: Snapshot,
+        subject: Subject,
+        chain: readonly ObjectReference[],
+        place: number,
+    ): Promise<readonly ObjectReference[]> {
+        // read the chain from the principal's scope
+        if (place !== -1) {
+            return chain.slice(place);
+        }
+        // read none for a global principal
+        else if (subject.scope === Scope.universe.id) {
+            return [];
+        }
+
+        // read its stored chain, if any
+        else {
+            const links = (await Scope.chains(snapshot, [subject.scope])).get(subject.scope);
+
+            return links?.map((link) => link.object) ?? [];
+        }
     }
 
     /** Add unseen subjects to an expansion with their sets on enclosed scopes, returning them. */
@@ -939,9 +960,9 @@ export class Access {
                     binding.roleId === role.id &&
                     (role.scope === binding.object.id ||
                         role.scope === binding.object.scope ||
-                        found(bound, binding.object.scope).some(
-                            (link) => link.object.id === role.scope,
-                        )),
+                        bound
+                            .get(binding.object.scope)
+                            ?.some((link) => link.object.id === role.scope) === true),
             );
             if (allowed.length > 0) {
                 confined.set(role.id, new Set(allowed.map((binding) => binding.id)));

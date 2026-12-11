@@ -401,6 +401,8 @@ export interface AccessContext extends Caller {
     readonly request?: string;
     /** The subjects who approved the change the call applies, lifting approval-mode permissions. */
     readonly approvers?: readonly Subject[];
+    /** The scopes the caller is in, as its request states. */
+    readonly placement?: readonly Subject[];
     /** Trusted time of the decision in UTC epoch milliseconds. */
     readonly now: number;
 }

@@ -1015,7 +1015,7 @@ databaseTest("drop a cached access once the caller moves out of a scope", async 
                 within,
             });
 
-            return access.context.groups.map((each) => each.id);
+            return (access.context.placement ?? []).map((each) => each.id);
         });
 
     // resolve inside the crew twice, then once the crew's member moved
@@ -1055,15 +1055,16 @@ databaseTest(
             (await snapshot.read(teamTable).findMany({ where: { member: bob.subject.id } })).map(
                 (row) => ({ ...group.reference(row.scope, row.id), relation: CONTAINED }),
             );
-        const groups = async (options: ResolveOptions) =>
+        const placed = async (options: ResolveOptions) =>
             (
-                await authorizer.resolve(database.snapshot(), "personal", bob, options)
-            ).context.groups.map((each) => each.id);
+                (await authorizer.resolve(database.snapshot(), "personal", bob, options)).context
+                    .placement ?? []
+            ).map((each) => each.id);
 
         // resolve reading the caller's scopes, then with none given, then reading them again
-        const read = await groups({ within });
-        const given = await groups({});
-        const again = await groups({ within });
+        const read = await placed({ within });
+        const given = await placed({});
+        const again = await placed({ within });
 
         // expect the crew only where the resolution read it, cached or not
         expect({ read, given, again }).toEqual({ read: ["crew"], given: [], again: ["crew"] });
@@ -1708,6 +1709,10 @@ test("allow remarks by parent access", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     const authorizer = new Authorizer([article, photo, remark], typeMappings);
+    await new TestAccess(database, environment).replicateScope(
+        space.reference(Scope.universe.id, "personal"),
+        space,
+    );
 
     // give alice an article and a photo, bob an article, and remark on each
     await database.insert(articles).values([
@@ -3459,7 +3464,13 @@ test("permit installations as set members", async () => {
     const storage = await TestDatabase.create(tables, { environment, isMigrated: true });
     onTestFinished(() => storage.close());
     const database = storage.database;
-    const authorizer = new Authorizer([installed, pinnedNote], installationMappings);
+    const authorizer = new Authorizer([installed, pinnedNote, space], installationMappings);
+    for (const id of ["space-1", "space-2"]) {
+        await new TestAccess(database, environment).replicateScope(
+            space.reference(Scope.universe.id, id),
+            space,
+        );
+    }
 
     // install the pinning package in two spaces and another package in the first
     await database.insert(installationTable).values([
@@ -3507,6 +3518,10 @@ test("decide stated relations", async () => {
     const storage = await TestDatabase.create(tables, { environment, isMigrated: true });
     onTestFinished(() => storage.close());
     const authorizer = new Authorizer([installed, pinnedNote], installationMappings);
+    await new TestAccess(storage.database, environment).replicateScope(
+        space.reference(Scope.universe.id, "space-1"),
+        space,
+    );
 
     // state the note's owner set for one caller, the note's row stored nowhere here
     const snapshot = storage.database.snapshot();

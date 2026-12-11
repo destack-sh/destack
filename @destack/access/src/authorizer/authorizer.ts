@@ -191,21 +191,6 @@ export class Authorizer {
         );
     }
 
-    /** Read the first access replica of a chain whose last page is older than the lag. */
-    async staleReplica(
-        database: DatabaseConnection,
-        chain: readonly string[],
-    ): Promise<ReplicaRecord | undefined> {
-        const set = new ReplicaSet(database);
-        const replicas = await set.including(chain);
-
-        return replicas.find(
-            (each) =>
-                each.subscription?.publication === CHAIN_PUBLICATION &&
-                !set.isLive(each.name, each.scope, this.schema.lag),
-        );
-    }
-
     /** Report whether a subject is the server, whose calls skip the live check. */
     #isServer(subject: Subject): boolean {
         return this.server !== undefined && Subject.same(this.server, subject);
@@ -423,8 +408,8 @@ export class Authorizer {
             SpanPath.add(counted, { [CACHE_HITS]: 1 });
             this.#requireLive(database, cached.replicas, context.subject);
 
-            // keep the groups the resolution read the caller inside
-            return cached.at({ ...context, groups: cached.context.groups });
+            // reuse the cached placement
+            return cached.at(Authorizer.#placed(context, cached.context.placement));
         }
         Authorizer.#count(counted, CACHE_MISSES, answer.miss);
 
@@ -463,18 +448,26 @@ export class Authorizer {
         );
     }
 
-    /** Add the scopes a caller sits inside to its groups, read in a snapshot. */
+    /** Add the caller's scopes to its placement. */
     static async #inside(
         snapshot: Snapshot,
         context: AccessContext,
         within: ResolveOptions["within"],
     ): Promise<AccessContext> {
-        // read the scopes, adding them to the caller's groups
+        // read the scopes, adding them to the caller's placement
         if (within === undefined) {
             return context;
         }
 
-        return { ...context, groups: [...context.groups, ...(await within(snapshot))] };
+        return Authorizer.#placed(context, [
+            ...(context.placement ?? []),
+            ...(await within(snapshot)),
+        ]);
+    }
+
+    /** Set a caller's placement, unchanged when absent. */
+    static #placed(context: AccessContext, placement: AccessContext["placement"]): AccessContext {
+        return placement === undefined ? context : { ...context, placement };
     }
 
     /** Key a resolution by its inputs apart from time, each list of the caller written once. */
@@ -500,6 +493,7 @@ export class Authorizer {
             attributes,
             approvers: context.approvers ?? null,
             links: links?.map((link) => ({ ...link, movedTo: link.movedTo ?? null })) ?? null,
+            placement: context.placement === undefined ? null : this.#written(context.placement),
             assumed,
             isWithin,
         });
