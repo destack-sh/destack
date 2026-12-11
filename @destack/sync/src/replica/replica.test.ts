@@ -480,6 +480,62 @@ test("promote replicated scope rows", async () => {
     });
 });
 
+test("keep promoted rows when another replica drops", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    // follow the inbox's scope row and notes into a local replica through two replicas
+    const tables = [Scope.table, ...TABLES];
+    const source = await open({ simulation, tables: tables });
+    const local = await openReplica({ simulation, tables: tables });
+    await source.transaction(
+        async (transaction) =>
+            await transaction.insert(Scope.table).values({
+                scope: "inbox",
+                parent: Scope.universe.id,
+                partition: Scope.universe.id,
+                packageId: Scope.universe.packageId,
+                type: "folder",
+            }),
+    );
+    await source.transaction(async (transaction) => await transaction.insert(note).values(first));
+    const moved = new Replica({ name: "moved", scope: "inbox", tables: [Scope.table, note] });
+    const chain = new Replica({ name: "chain", scope: "inbox", tables: [Scope.table, note] });
+    const feed = new Feed(source, [Scope.table, note, replicaPosition]);
+    for (const replica of [moved, chain]) {
+        const controller = new AbortController();
+        const following = replica.follow(
+            local,
+            (from, signal) => feed.subscribe(replica.queries, from.after, signal),
+            controller.signal,
+            { network: simulation.network.of("replica"), synced: () => {} },
+        );
+        await replica.wait(local, await source.log.position(), AbortSignal.timeout(5000));
+        controller.abort();
+        await simulation.wait(following);
+    }
+
+    // promote one replica's rows, then drop the other replica
+    const keys = async () =>
+        (await local.select({ name: replicaKey.name }).from(replicaKey)).map((row) => row.name);
+    const before = (await keys()).toSorted();
+    await local.commit((transaction) => moved.promote(transaction));
+    await Replica.drop(local, chain);
+
+    // keep the promoted scope row and note, recorded as copies of no replica
+    expect({
+        before,
+        after: await keys(),
+        scopes: (await local.select({ scope: Scope.table.scope }).from(Scope.table)).map(
+            (row) => row.scope,
+        ),
+        notes: (await local.select().from(note)).map((row) => [row.id, row.scope]),
+    }).toEqual({
+        before: ["chain", "chain", "moved", "moved"],
+        after: [],
+        scopes: ["inbox"],
+        notes: [[first.id, first.scope]],
+    });
+});
+
 test("replicate a whole database", async () => {
     // store entries of several scopes with sensitive and binary columns, an unlogged cache and a machine-bound key
     const tables = [entry, cache, machineKey, ...replicaTables];
