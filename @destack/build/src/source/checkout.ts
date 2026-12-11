@@ -27,6 +27,8 @@ export interface FileStamp {
 export interface CheckoutSnapshot {
     /** The source digest. */
     readonly digest: Digest;
+    /** Whether a tracked file already differed from its checkout blob when snapshotted. */
+    readonly isStale: boolean;
     /** Each read file's stamp by absolute path, absent for deleted files. */
     readonly files: ReadonlyMap<string, FileStamp | undefined>;
     /** Each parent directory's modification time by absolute path. */
@@ -133,13 +135,18 @@ export class Checkout {
             return full;
         });
 
-        // compute the digest and stat every read file and enclosing directory in parallel
+        // hash live files against checkout blobs and stat read files and directories in parallel
+        let isStale = false;
         const [blobs, fileStamps, directoryStamps] = await Promise.all([
             Promise.all(
-                selected.map(async ([path, blob]) => [
-                    path,
-                    blob ?? (await this.#hash(join(root, path))),
-                ]),
+                selected.map(async ([path, blob]) => {
+                    const live = await this.#hash(join(root, path));
+                    if (blob !== undefined && live !== blob) {
+                        isStale = true;
+                    }
+
+                    return [path, blob ?? live] as const;
+                }),
             ),
             Promise.all(
                 absolutePaths.map(async (path) => [path, await this.#stamp(path)] as const),
@@ -153,6 +160,7 @@ export class Checkout {
 
         return {
             digest: await Digest.json(blobs, this.#environment.crypto),
+            isStale,
             files: new Map(fileStamps),
             directories: new Map(directoryStamps),
         };
@@ -160,6 +168,11 @@ export class Checkout {
 
     /** Report whether every stamped file and directory still has the same size and mtime. */
     async isUnchanged(snapshot: CheckoutSnapshot): Promise<boolean> {
+        // reject a snapshot whose tracked files already diverged from the checkout listing
+        if (snapshot.isStale) {
+            return false;
+        }
+
         // check directories and files in parallel
         const [directories, files] = await Promise.all([
             Promise.all(
