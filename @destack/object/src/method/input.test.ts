@@ -73,6 +73,7 @@ test("hide sensitive input everywhere", async () => {
     );
     const telemetry = await startTelemetry(
         exporter.options(holder.package, {
+            local: undefined,
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         }),
         world,
