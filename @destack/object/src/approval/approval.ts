@@ -6,6 +6,7 @@ import {
     AuthenticationAssurance,
     Caller,
     intersection,
+    PermissionReference,
     principal,
     relation,
     StepUp,
@@ -143,7 +144,7 @@ export const Approval = {
 
     /** Refuse an approver authenticated less strongly or less recently than the approval asks. */
     requireAssured(
-        row: Pick<Approval, "stepUp">,
+        row: Pick<Approval, "id" | "scope" | "stepUp">,
         assurance: AuthenticationAssurance | undefined,
         now: number,
     ): void {
@@ -162,7 +163,15 @@ export const Approval = {
             throw AccessError.of(
                 "ASSURANCE_UNAUTHENTICATED",
                 "authentication required: authentication assurance is too low",
-                { data: stepUp },
+                {
+                    data: {
+                        ...PermissionReference.denial(
+                            approval.permission("decide"),
+                            approval.reference(row.scope, row.id),
+                        ),
+                        ...stepUp,
+                    },
+                },
             );
         }
     },

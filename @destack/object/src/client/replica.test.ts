@@ -2554,7 +2554,18 @@ test.for([
         refusal: "a step-up",
         message: "authentication required: authentication assurance is too low",
         refuse: (message: string) =>
-            AccessError.of("ASSURANCE_UNAUTHENTICATED", message, { data: { assurance: 2 } }),
+            AccessError.of("ASSURANCE_UNAUTHENTICATED", message, {
+                data: {
+                    permission: {
+                        packageId: "package-01996ab0-0000-7000-8000-0000000000f1",
+                        type: "note",
+                        name: "archive",
+                    },
+                    scope: "space-1",
+                    objectId: "note-1",
+                    assurance: 2,
+                },
+            }),
     },
     {
         refusal: "a grant's",

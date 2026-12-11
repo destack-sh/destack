@@ -2047,8 +2047,14 @@ export class MethodCall<
             return;
         }
 
+        // read the refused target: the stored object, or the scope a new one goes in
+        const stored = this.object.reference(this.scope, schema.string().parse(row["id"]));
+        const { type, scope } = stored;
+        const target =
+            state === "stored" ? stored : { type, plural: this.object.plural, scope, state };
+
         // refuse a gate's denial: a step-up or a suspended scope
-        const refused = await authorizer.refusal(snapshot, permission, access, allows);
+        const refused = await authorizer.refusal(snapshot, permission, target, access, allows);
         if (refused !== undefined) {
             throw refused;
         }
@@ -2067,10 +2073,6 @@ export class MethodCall<
                 (
                     await authorizer.checkRows(snapshot, reading, access, [row], grants)
                 ).permitted.has(0));
-        const stored = this.object.reference(this.scope, schema.string().parse(row["id"]));
-        const { type, scope } = stored;
-        const target =
-            state === "stored" ? stored : { type, plural: this.object.plural, scope, state };
         const caller = this.caller.subject;
         const denial = ObjectError.of(
             "PERMISSION_DENIED",

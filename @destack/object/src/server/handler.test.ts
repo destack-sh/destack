@@ -510,6 +510,17 @@ test("answer lower package failures", async () => {
             .input(schema.object({ failure: schema.enum(["duplicate", "challenge", "unknown"]) }))
             .output(schema.string()),
     };
+    const challenged = {
+        permission: {
+            packageId: "package-01996ab0-0000-7000-8000-0000000000f1",
+            type: "note",
+            name: "archive",
+        },
+        scope: "space-1",
+        objectId: "note-1",
+        assurance: 2,
+        maxAge: 300_000,
+    };
     const failures = {
         duplicate: DatabaseError.of(
             "ROW_EXISTS",
@@ -520,7 +531,7 @@ test("answer lower package failures", async () => {
             "ASSURANCE_UNAUTHENTICATED",
             "authentication required: authenticate again",
             {
-                data: { assurance: 2, maxAge: 300_000 },
+                data: challenged,
             },
         ),
         unknown: new Error("the disk is full"),
@@ -571,12 +582,7 @@ test("answer lower package failures", async () => {
     const traceId = captured.spanContext?.traceId;
     expect(received).toEqual([
         ["CONFLICT", 409, "a record with the same unique key already exists", null],
-        [
-            "UNAUTHORIZED",
-            401,
-            "authentication required: authenticate again",
-            { assurance: 2, maxAge: 300_000 },
-        ],
+        ["UNAUTHORIZED", 401, "authentication required: authenticate again", challenged],
         ["INTERNAL_SERVER_ERROR", 500, "internal server error", { traceId }],
     ]);
 });

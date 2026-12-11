@@ -451,6 +451,7 @@ export class Authorization extends access.Authorization {
         const refused = await this.authorizer.refusal(
             this.snapshot,
             permission,
+            target,
             governing,
             async (each) => (await select(each)).length > 0,
         );
