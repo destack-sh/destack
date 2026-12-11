@@ -292,33 +292,51 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const releases = await Promise.all(
             this.manifest.releases.map(async (release) => {
                 // keep another package's release as it is
+                if (!("id" in release.package) || release.package.id !== packageId) {
+                    return release;
+                }
+
+                // make this one's image again at the version
                 const image = present(
                     release.images[platform],
                     `the image of ${release.package.name}`,
                 );
-                if (!("id" in release.package) || release.package.id !== packageId) {
-                    return { release, image };
-                }
-
-                // make this one's image again at the version
                 const versioned = await TestDistribution.release(this.#store, image, version);
 
                 return {
-                    release: {
-                        ...release,
-                        package: { ...release.package, version },
-                        images: { [platform]: versioned },
-                    },
-                    image: versioned,
+                    ...release,
+                    package: { ...release.package, version },
+                    images: { [platform]: versioned },
                 };
             }),
         );
 
-        // read the roots of its images and write their layer
-        const images = releases.map((each) => each.image);
+        return await this.#releasing(releases);
+    }
+
+    /** Make this distribution ship one more image as its package's release. */
+    async shipping(image: Digest): Promise<TestDistribution> {
+        // add the image's release to the others
+        const root = await this.#store.get((await this.#store.image(image)).root);
+        const release = {
+            package: BuildManifest.package(root),
+            role: root.role,
+            images: { [this.platform]: image },
+        };
+
+        return await this.#releasing([...this.manifest.releases, release]);
+    }
+
+    /** Make a distribution of these releases over this one's store, writing their layer. */
+    async #releasing(releases: DistributionManifest["releases"]): Promise<TestDistribution> {
+        // read the roots of their images and write their layer
+        const { platform } = this;
+        const images = releases.map((release) =>
+            present(release.images[platform], `the image of ${release.package.name}`),
+        );
         const builds = await Promise.all(images.map((image) => this.#store.root(image)));
         const layer = await TestDistribution.layer(images, this.#store);
-        const manifest = { ...this.manifest, releases: releases.map((each) => each.release) };
+        const manifest = { ...this.manifest, releases };
 
         return new TestDistribution(
             this.home,
