@@ -1456,18 +1456,19 @@ test("serve a mounting page the view's context and module", async () => {
     const { context, module, stylesheets } = schema
         .object({
             context: ViewContext,
-            module: schema.string(),
-            stylesheets: schema.array(schema.string()),
+            module: schema.url(),
+            stylesheets: schema.array(schema.url()),
         })
         .parse(await described.json());
-    const loaded = await listener.fetch(new Request(`${origin}${module}`, { headers: authorized }));
+    const loaded = await listener.fetch(new Request(module, { headers: authorized }));
 
     // expect the home view from chunks
     expect({
         described: described.status,
         view: context.view,
         user: context.user.id,
-        chunks: [entry, module].map((path) => CHUNK_PATH.test(path)),
+        chunks: [entry, new URL(module).pathname].map((path) => CHUNK_PATH.test(path)),
+        origin: new URL(module).origin,
         loaded: [loaded.status, await loaded.text()],
         stylesheets,
     }).toEqual({
@@ -1475,6 +1476,7 @@ test("serve a mounting page the view's context and module", async () => {
         view: "home",
         user: computer.world.owner.id,
         chunks: [true, true],
+        origin,
         loaded: [200, ""],
         stylesheets: [],
     });

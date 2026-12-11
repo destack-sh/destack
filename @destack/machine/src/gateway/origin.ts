@@ -1816,13 +1816,13 @@ export class InstallationOriginServer {
                 );
             }
 
-            // read the mount module
+            // read the mount module, answering it at the view's origin as the stylesheets
             const mounted = await this.#head(page.image, shown.module);
 
             return Response.json(
                 {
                     context,
-                    module: `${chunks}${mounted.script}`,
+                    module: new URL(`${chunks}${mounted.script}`, url).href,
                     stylesheets: head.stylesheets.map((path) => new URL(path, url).href),
                 },
                 { headers: { "cache-control": "no-store" } },
