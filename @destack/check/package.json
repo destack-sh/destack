@@ -25,7 +25,7 @@
         "@destack/schema": "workspace:*",
         "@destack/telemetry": "workspace:*",
         "@oxlint/plugins": "1.83.0",
-        "oxfmt": "0.68.0",
+        "oxfmt": "0.82.0",
         "oxlint": "1.83.0",
         "typescript": "7.0.2"
     },
