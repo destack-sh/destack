@@ -34,12 +34,12 @@ export async function main(): Promise<void> {
         host.loader,
     );
 
-    // read the packages the compiler's definition shares, its toolchain, apart from the builtins
-    const { shares = [] } = PackageDefinition.parse(own.default);
+    // read the compiler's singletons beyond the builtins
+    const { singletons = [] } = PackageDefinition.parse(own.default);
 
     // link their modules known before loading, so the extensions the compiler imports share them
     await program.link(
-        program.specifiers.filter((each) => shares.includes(DependencyName.of(each))),
+        program.specifiers.filter((each) => singletons.includes(DependencyName.of(each))),
     );
 
     // read the toolchain directory the compiler's starter names, required in a release

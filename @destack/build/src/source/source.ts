@@ -376,8 +376,9 @@ export async function readPackageJson(directory: string, resolver: Resolver): Pr
             ? {}
             : { publishConfig: metadata["publishConfig"] }),
     });
-    // refuse a package on the engine read without one, or listing one of its packages
+    // refuse a package on the engine read without one, or listing one of its packages, and a stray singleton
     PackageJson.requireEngine(packageJson, resolver.packages);
+    PackageJson.requireSingletons(packageJson);
     const definition = packageJson.definition;
 
     // require each export's settings to refer to an export of package.json

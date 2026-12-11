@@ -829,7 +829,7 @@ function treePlugin(project: Project, program: Program): Plugin {
                 const isPeer =
                     project.engine.has(name) ||
                     PackageJson.peers(packageJson).includes(name) ||
-                    (packageJson.definition.shares ?? []).includes(name);
+                    (packageJson.definition.singletons ?? []).includes(name);
                 if (isAuthored && !isPeer) {
                     throw BuildError.of(
                         "DEPENDENCY_INVALID",
