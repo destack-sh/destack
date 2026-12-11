@@ -32,7 +32,6 @@ import {
     readPackageJson,
     type SourceOptions,
 } from "../source/index.ts";
-import { BuildStore } from "../store/index.ts";
 import type { BuildCacheOutcome } from "../cache/index.ts";
 import type { LocalBuildStore } from "../store/local.ts";
 import type { DependencyBuild } from "./tree.ts";
@@ -80,6 +79,22 @@ interface WorkspaceMember {
     readonly releases: readonly PackageVersion[];
     /** The npm packages it requires at run time, by import name, at their directories. */
     readonly npm: ReadonlyMap<string, string>;
+}
+
+/** A walk over the members a package requires, visiting each once. */
+interface WorkspaceWalk {
+    /** The resolver finding each dependency's directory. */
+    readonly resolver: Resolver;
+    /** The file system the members live on. */
+    readonly files: FileSystem;
+    /** The real directories of the workspace's members. */
+    readonly directories: ReadonlySet<string>;
+    /** Report whether the walk compiles a package from its source. */
+    readonly compiled: (name: string) => boolean;
+    /** The members visited, by directory. */
+    readonly members: Map<string, WorkspaceMember>;
+    /** The directories being visited, to refuse a cycle. */
+    readonly visiting: Set<string>;
 }
 
 /** The options of a build of a workspace's root. */
@@ -622,8 +637,15 @@ export class Workspace {
         };
         const visited = await Workspace.#visit(root, walk);
 
+        // require a development build's fixture apps, compiled from source
+        const fixtures = mode === "development" ? await Workspace.#fixtures(visited, walk) : [];
+        const developed =
+            fixtures.length === 0
+                ? visited
+                : { ...visited, requires: [...new Set([...visited.requires, ...fixtures])] };
+
         // log the members it requires, and the releases and npm packages each requires
-        const ordered = Workspace.#ordered(visited, members);
+        const ordered = Workspace.#ordered(developed, members);
         for (const member of ordered) {
             this.compilers.store.scope.log.debug("destack.workspace.member", {
                 "destack.package.name": member.name,
@@ -762,17 +784,7 @@ export class Workspace {
     }
 
     /** Visit a member and the members it requires. */
-    static async #visit(
-        from: string,
-        walk: {
-            readonly resolver: Resolver;
-            readonly files: FileSystem;
-            readonly directories: ReadonlySet<string>;
-            readonly compiled: (name: string) => boolean;
-            readonly members: Map<string, WorkspaceMember>;
-            readonly visiting: Set<string>;
-        },
-    ): Promise<WorkspaceMember> {
+    static async #visit(from: string, walk: WorkspaceWalk): Promise<WorkspaceMember> {
         // take a visited member, refusing a cycle
         const known = walk.members.get(from);
         if (known !== undefined) {
@@ -838,6 +850,34 @@ export class Workspace {
         walk.members.set(from, visited);
 
         return visited;
+    }
+
+    /** Visit a member's fixture apps, and return their names. */
+    static async #fixtures(member: WorkspaceMember, walk: WorkspaceWalk): Promise<string[]> {
+        // find the devDependencies with a definition
+        const developed = Object.keys(member.packageJson.devDependencies ?? {});
+        const directories = await Promise.all(
+            developed.map(async (name) => {
+                // find the devDependency's directory and definition
+                const installed = await walk.resolver.directory(name, member.directory);
+                const resolved = present(installed, `devDependency '${name}' of '${member.name}'`);
+                const real = await walk.files.realPath(resolved);
+                const isDestack = await walk.files.exists(join(real, "destack.json"));
+
+                return isDestack ? [real] : [];
+            }),
+        );
+
+        // visit the apps among them
+        const fixtures: string[] = [];
+        for (const directory of directories.flat()) {
+            const read = await readPackageJson(directory, walk.resolver);
+            if (read.definition.role === "app") {
+                fixtures.push((await Workspace.#visit(directory, walk)).name);
+            }
+        }
+
+        return fixtures;
     }
 
     /** Find the workspace a lockfile belongs to, past a link to it. */
@@ -1609,8 +1649,7 @@ export class WorkspacePackage {
         const compiled = await this.#use(member, (compiler) =>
             compiler.build(options, declarations),
         );
-        const { crypto } = this.#store.environment;
-        const manifest = await BuildStore.digest(compiled.build.manifest, crypto);
+        const manifest = await compiled.build.digest();
         await this.#requireSources(member, sources);
 
         return manifest;

@@ -173,6 +173,8 @@ export class ModuleOutput implements Compilation {
     readonly definitions: () => Promise<readonly DefinitionModule[]>;
     /** The extensions of the package and its dependencies. */
     readonly extensions: readonly BuildExtension[];
+    /** The runtimes of each entrypoint that extensions add to the packages using the extensions. */
+    readonly #entrypoints: Readonly<Record<string, readonly Runtime[]>>;
     /** The build's cache of files the extensions' transforms derive. */
     readonly cache: TransformCache;
     /** The modules extensions emit, by package entrypoint. */
@@ -212,6 +214,9 @@ export class ModuleOutput implements Compilation {
         );
         this.definitions = definitions;
         this.extensions = extensions;
+        this.#entrypoints = Object.fromEntries(
+            extensions.flatMap((extension) => Object.entries(extension.entrypoints ?? {})),
+        );
         this.cache = cache;
         this.#transformer = transformer;
         this.#hosts = new HostModuleResolver(project.runtime, project.environment.files);
@@ -233,14 +238,25 @@ export class ModuleOutput implements Compilation {
         return this.project.exports;
     }
 
-    /** The names of the packages the package requires at run time. */
+    /** The names of the packages the package requires at run time, and of its fixture apps. */
     get requires(): ReadonlySet<string> {
-        return new Set(PackageJson.runtimeDependencies(this.project.packageJson));
+        return new Set([
+            ...PackageJson.runtimeDependencies(this.project.packageJson),
+            ...this.fixtures,
+        ]);
     }
 
     /** The names of the Destack packages the package's modules resolve, by id. */
     get packages(): ReadonlyMap<PackageId, string> {
         return new Map([...this.project.tree.ids].map(([name, id]) => [id, name]));
+    }
+
+    /** The names of the package's fixture apps: its devDependencies that are apps. */
+    get fixtures(): ReadonlySet<string> {
+        const { packageJson, tree } = this.project;
+        const developed = Object.keys(packageJson.devDependencies ?? {});
+
+        return new Set(developed.filter((name) => tree.packages[name]?.build?.role === "app"));
     }
 
     /** The runtime the output runs on. */
@@ -1133,13 +1149,16 @@ export class ModuleOutput implements Compilation {
 
     /** Refuse an import of a dependency the package does not declare, or may not import. */
     #requireImport(specifier: string, importer: string | undefined): void {
-        // require a declared dependency, or an engine package for a package on the engine,
-        //  as the engine's extensions generate modules importing it
+        // require a declared dependency, an engine package that engine extensions import,
+        //  or a fixture app that a generated entry imports
         const dependency = DependencyName.of(specifier);
         const { packageJson, engine, tree } = this.project;
         const by = importer ?? packageJson.package.name;
+        const isGenerated = importer?.startsWith(`${this.project.directory}/`) !== true;
         const isEngined = packageJson.engines["destack"] !== undefined && engine.has(dependency);
-        if (!isEngined && !PackageJson.runtimeDependencies(packageJson).includes(dependency)) {
+        const isFixture = isGenerated && this.fixtures.has(dependency);
+        const isDeclared = PackageJson.runtimeDependencies(packageJson).includes(dependency);
+        if (!isEngined && !isFixture && !isDeclared) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",
                 `runtime dependency '${dependency}' of '${by}' is invalid: undeclared`,
@@ -1147,7 +1166,7 @@ export class ModuleOutput implements Compilation {
         }
 
         // check only the package's own imports further, the build's generated entries aside
-        if (importer?.startsWith(`${this.project.directory}/`) !== true) {
+        if (isGenerated) {
             return;
         }
         tree.refuseInternal(specifier);
@@ -1180,7 +1199,7 @@ export class ModuleOutput implements Compilation {
         const by = importer ?? this.project.packageJson.package.name;
         const selected = dependencies[dependency];
         if (selected?.kind === "destack") {
-            const runtimes = this.project.tree.runtimes(specifier);
+            const runtimes = this.project.tree.runtimes(specifier, this.#entrypoints);
             if (runtimes !== undefined && !runtimes.includes(this.runtime)) {
                 throw BuildError.of(
                     "RUNTIME_MODULE_INVALID",

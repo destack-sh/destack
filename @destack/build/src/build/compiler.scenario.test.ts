@@ -15,7 +15,6 @@ import {
 } from "../../tests/fixture/fixture.ts";
 import { present } from "@destack/schema";
 import { LocalBuildStore } from "../store/local.ts";
-import { BuildStore } from "../store/store.ts";
 import { Toolchain } from "@destack/check/toolchain";
 
 /** The real time the shutdown test's compiler waits to exit after its input ends. */
@@ -86,7 +85,7 @@ test("rebuild edited source", async () => {
         // refuse writing a file of a restored copy whose bytes of the same size no longer match its digest
         await using copied = await BuildCopy.restore(
             store,
-            await BuildStore.digest(build.manifest, environment.crypto),
+            await build.digest(),
             join(directory, "copied"),
         );
         const entry = await rootExport(build, "library");

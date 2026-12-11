@@ -500,6 +500,7 @@ export class CompilerWorker implements AsyncDisposable {
                 [...compiled.outputs].map(([name, { output }]) => [name, output]),
             ),
             requires,
+            singletons: opened.packageJson.definition.singletons ?? [],
             sourceMaps: compiled.sourceMaps,
             declarations: described.list(),
             relationships: described.relationships(),
@@ -972,7 +973,12 @@ export class CompilerWorker implements AsyncDisposable {
                       .filter((name) => engine.has(name))
                       .map((name) => [name, range] as const);
 
-        return Object.fromEntries([...engined, ...declared]);
+        // add the fixture apps the scenario page imports
+        const fixtures = Object.entries(packageJson.devDependencies ?? {}).filter(
+            ([name]) => imported.has(name) && tree.ids.has(name),
+        );
+
+        return Object.fromEntries([...engined, ...declared, ...fixtures]);
     }
 
     /** Compile a module output with the extensions' plugins and write its files. */

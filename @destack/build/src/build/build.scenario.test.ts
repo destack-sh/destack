@@ -20,7 +20,6 @@ import { Catalog } from "@destack/locale";
 import { graph, PackageDefinition } from "@destack/package";
 import type { Environment, FileSystem } from "@destack/environment";
 import { fileURLToPath } from "node:url";
-import { BuildStore } from "../store/index.ts";
 import { LocalBuildStore } from "../store/local.ts";
 import { copySource } from "../test/source.ts";
 import { Toolchain } from "@destack/check/toolchain";
@@ -116,7 +115,7 @@ test.concurrent("relocate and call a library build", async () => {
 
     // reject corrupted description bytes
     const corrupt = new BuildReader(
-        build.manifest,
+        build.bytes,
         async (path) => {
             const bytes = new Uint8Array(await files.readFile(join(destination, path)));
             const [first = 0] = bytes;
@@ -289,8 +288,8 @@ test("pin the compiler version", async () => {
 
     // pair the version with its image: changed output takes a new COMPILER_CACHE_KEY and this digest
     expect({ version: COMPILER_CACHE_KEY, image }).toEqual({
-        version: 39,
-        image: "cd9ddd32195f0885dda055c29a4bfb49ae57cfc20ebc44176a3d777dc22d9f21",
+        version: 40,
+        image: "74bb65da12aad40c143467fbd5736650e484905d719ad458994fcfda106de5f1",
     });
 });
 
@@ -555,7 +554,7 @@ test("build against outside releases", async () => {
     // build the library as a release in a workspace of its own
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
-    const { files, crypto } = environment;
+    const { files } = environment;
     const directory = await files.makeTemporaryDirectory("destack-build-release-");
     const libraryDirectory = join(directory, "library", "library");
     const application = join(directory, "application", "application");
@@ -567,7 +566,7 @@ test("build against outside releases", async () => {
         await Workspace.open(libraryDirectory, compilers)
     ).package(libraryDirectory, "release");
     const released = await releasing.build({ outputs: OUTPUTS });
-    const manifest = await BuildStore.digest(released.manifest, crypto);
+    const manifest = await released.digest();
     const release = await releasing.image(manifest, {});
 
     // install a copy of it into an application whose workspace has no library member
@@ -635,7 +634,7 @@ test("require declared releases nothing imports", async () => {
     // build the library as a release in a workspace of its own
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
-    const { files, crypto } = environment;
+    const { files } = environment;
     const directory = await files.makeTemporaryDirectory("destack-build-declared-");
     const libraryDirectory = join(directory, "library", "library");
     const application = join(directory, "application", "application");
@@ -647,7 +646,7 @@ test("require declared releases nothing imports", async () => {
         await Workspace.open(libraryDirectory, compilers)
     ).package(libraryDirectory, "release");
     const released = await releasing.build({ outputs: OUTPUTS });
-    const manifest = await BuildStore.digest(released.manifest, crypto);
+    const manifest = await released.digest();
     const release = await releasing.image(manifest, {});
 
     // install it into an application that declares it but never imports it
