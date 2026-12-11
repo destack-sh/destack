@@ -461,7 +461,7 @@ test("share and narrow agents", async () => {
     await expect(execute("get", { id: created.id })).rejects.toMatchObject({
         code: "FORBIDDEN",
         message: `'read' on task '${created.id}' is forbidden: outside grant '${grantId}'`,
-        data: { grant: grantId, object: task.reference(spaceId, created.id) },
+        data: { grant: grantId, scope: spaceId, objectId: created.id },
     });
     await delegate(agent, [{ permission: task.permission("read"), scope: spaceId }]);
     expect((await execute("get", { id: created.id })).title).toBe("Ship the plan");

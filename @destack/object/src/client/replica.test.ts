@@ -2564,7 +2564,8 @@ test.for([
             ObjectError.of("GRANT_DENIED", message, {
                 data: {
                     permission: note.permission("write"),
-                    object: note.reference(spaceId, "ideas"),
+                    scope: spaceId,
+                    objectId: "ideas",
                     grant: "grant-00000000-0000-7000-8000-000000000001",
                 },
             }),

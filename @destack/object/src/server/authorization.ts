@@ -499,7 +499,15 @@ export class Authorization extends access.Authorization {
                 return ObjectError.of(
                     "APPROVAL_DENIED",
                     `'${permission.name}' on ${target.type} '${id}' is forbidden: needs the approval of the grant's delegator`,
-                    { data: { permission, object: target, approvals: 1, approvers: [subject] } },
+                    {
+                        data: {
+                            permission,
+                            scope,
+                            objectId: id,
+                            approvals: 1,
+                            approvers: [subject],
+                        },
+                    },
                 );
             }
         }
@@ -519,7 +527,7 @@ export class Authorization extends access.Authorization {
             : ObjectError.of(
                   "APPROVAL_DENIED",
                   `'${permission.name}' on ${target.type} '${id}' is forbidden: needs '${counted}'`,
-                  { data: { permission, object: target, approvals, approvers: [] } },
+                  { data: { permission, scope, objectId: id, approvals, approvers: [] } },
               );
     }
 
@@ -551,7 +559,7 @@ export class Authorization extends access.Authorization {
             throw ObjectError.of(
                 "GRANT_DENIED",
                 `'${permission.name}' on ${object.name} '${id}' is forbidden: outside grant '${grant.id}'`,
-                { data: { permission, object: object.reference(scope, id), grant: grant.id } },
+                { data: { permission, scope, objectId: id, grant: grant.id } },
             );
         }
     }
@@ -574,13 +582,7 @@ export class Authorization extends access.Authorization {
             throw ObjectError.of(
                 "GRANT_DENIED",
                 `'${permission.name}' on ${object.name} '${id}' is forbidden: outside grant '${grant.id}'`,
-                {
-                    data: {
-                        permission,
-                        object: object.reference(this.access.scope, id),
-                        grant: grant.id,
-                    },
-                },
+                { data: { permission, scope: this.access.scope, objectId: id, grant: grant.id } },
             );
         }
     }
@@ -812,26 +814,20 @@ export class Authorization extends access.Authorization {
         const reference = call.object.policy.permission(permission);
         const isGranted = access.GrantPermission.allows(reference, target, permissions);
 
-        // refuse a call on an object
-        if (!isGranted && call.id !== undefined) {
-            throw ObjectError.of(
-                "GRANT_DENIED",
-                `'${permission}' on ${call.object.name} '${call.id}' is forbidden: outside grant '${grant.id}'`,
-                {
-                    data: {
-                        permission: reference,
-                        object: call.object.reference(scope, call.id),
-                        grant: grant.id,
-                    },
+        // refuse it on its object, or in its scope
+        if (!isGranted) {
+            const message =
+                call.id === undefined
+                    ? `'${permission}' on ${call.object.name} in '${scope}' is forbidden: outside grant '${grant.id}'`
+                    : `'${permission}' on ${call.object.name} '${call.id}' is forbidden: outside grant '${grant.id}'`;
+            throw ObjectError.of("GRANT_DENIED", message, {
+                data: {
+                    permission: reference,
+                    scope,
+                    objectId: call.id ?? null,
+                    grant: grant.id,
                 },
-            );
-        }
-        // refuse a call on the scope
-        else if (!isGranted) {
-            throw ObjectError.of(
-                "GRANT_REFUSES_PERMISSION_DENIED",
-                `'${call.object.name}.${permission}' in '${scope}' is forbidden: outside grant '${grant.id}'`,
-            );
+            });
         }
     }
 

@@ -131,30 +131,34 @@ export const RetryAfter = Object.assign(
 /** How long until a refused call may be retried. */
 export type RetryAfter = schema.Infer<typeof RetryAfter>;
 
-/** A grant's refusal of a permission on an object: approval or a wider grant is required. */
+/** A call a grant denies: the permission, its scope and object, and the grant. */
 export const GrantDenial = schema.object({
     /** The permission the call needs. */
     permission: PermissionReference,
-    /** The object the permission applies to. */
-    object: ObjectReference,
-    /** The grant that refused it. */
+    /** The scope of the call. */
+    scope: schema.string(),
+    /** The object of the call, null for a call on the scope. */
+    objectId: schema.string().nullable(),
+    /** The grant that denied it. */
     grant: schema.identifier("grant"),
 });
-/** A grant's refusal of a permission on an object. */
+/** A call a grant denies. */
 export type GrantDenial = schema.Infer<typeof GrantDenial>;
 
-/** A call waiting for approvals: the permission, the object, and the approvals it needs. */
+/** A call denied until approved: the permission, its scope and object, and the approvals. */
 export const ApprovalDenial = schema.object({
     /** The permission the call needs. */
     permission: PermissionReference,
-    /** The object the permission applies to. */
-    object: ObjectReference,
+    /** The scope of the call. */
+    scope: schema.string(),
+    /** The object of the call. */
+    objectId: schema.string(),
     /** The approvals a change applying the call needs: its delegator's one, or a role's count. */
     approvals: schema.number().int().positive(),
     /** The principals to ask: the grant's delegator, or none for a role's count of any holders. */
     approvers: schema.array(ObjectReference),
 });
-/** A call waiting for approvals. */
+/** A call denied until approved. */
 export type ApprovalDenial = schema.Infer<typeof ApprovalDenial>;
 
 /** The issues a schema finds in an input or output, each with its message and path. */
