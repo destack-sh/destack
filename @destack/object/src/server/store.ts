@@ -529,13 +529,12 @@ export type ObjectRouter = Readonly<Record<string, Router<ProcedureRouter, Reque
 export class ObjectStore {
     /** The database with the objects. */
     readonly database: DatabaseConnection;
-    /** Open a package's release a scope runs, or a given version, absent for none. */
+    /** Open a package's release a scope runs, absent for none. */
     readonly release:
         | ((
               view: Snapshot,
               scope: string,
               packageId: PackageId,
-              version?: string,
           ) => Promise<BuildReader | undefined>)
         | undefined;
     /** The partition's blobs, kept alive by its rows' blob columns. */

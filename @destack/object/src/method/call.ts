@@ -1168,11 +1168,10 @@ export class MethodCall<
         return this.caller.now;
     }
 
-    /** Read a kind of its package from a package's release the scope runs, or a given version. */
+    /** Read a kind of its package from a package's release the scope runs. */
     async declarations<Description extends schema.Schema>(
         kind: Kind<Description>,
         packageId: PackageId,
-        version?: string,
     ): Promise<graph.Declaration<schema.Output<Description>>[]> {
         // refuse another package's kind, whose owner alone reads its declarations
         if (kind.packageId !== this.object.package.id) {
@@ -1180,7 +1179,7 @@ export class MethodCall<
                 `${this.object.name} reads '${kind.name}' declarations of another package`,
             );
         }
-        const release = await this.#release(packageId, version);
+        const release = await this.#release(packageId);
 
         return await kind.read(release);
     }
@@ -1190,8 +1189,8 @@ export class MethodCall<
         return Catalog.read(await this.#release(packageId));
     }
 
-    /** Open a package's release the scope runs, or a given version, refusing none. */
-    async #release(packageId: PackageId, version?: string): Promise<BuildReader> {
+    /** Open a package's release the scope runs, refusing none. */
+    async #release(packageId: PackageId): Promise<BuildReader> {
         // open releases in the store alone, which knows what its scopes run
         const location = this.#location;
         const open = location.kind === "store" ? location.store.release : undefined;
@@ -1202,7 +1201,7 @@ export class MethodCall<
         }
 
         // refuse a package the scope runs none of
-        const release = await open(location.transaction.view(), this.scope, packageId, version);
+        const release = await open(location.transaction.view(), this.scope, packageId);
         if (release === undefined) {
             throw ObjectError.of(
                 "INSTALLATION_NOT_FOUND",
