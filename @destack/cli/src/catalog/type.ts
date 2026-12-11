@@ -30,7 +30,7 @@ import {
     type ObjectFile,
     type PackageImplementationDescription,
 } from "@destack/object";
-import { Localization, SOURCE_LOCALE } from "@destack/locale";
+import { SOURCE_LOCALIZATION } from "@destack/locale";
 import { type Action, type ActionCall, type ActionContext, Method } from "@destack/object";
 import { Frame } from "../terminal/frame.ts";
 import { FeedPage } from "../terminal/layout/feed.ts";
@@ -75,9 +75,6 @@ const YES_OPTION = {
 
 /** The method kinds the singular noun's commands run: getting one object and listing them. */
 const NOUN_KINDS = new Set(["get", "list"]);
-
-/** The language the command line writes titles in, the one messages are written in. */
-const SOURCE = Localization.of(SOURCE_LOCALE, []);
 
 /** The most identifiers completion offers for a noun, one terminal screen of candidates. */
 const ID_PAGE = 50;
@@ -848,7 +845,7 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
     const flags = () => FlagSet.action(noun.type, call.inputs, call.target);
 
     return {
-        description: SOURCE.render(action.title),
+        description: SOURCE_LOCALIZATION.render(action.title),
         isJson: true,
         get options() {
             return {

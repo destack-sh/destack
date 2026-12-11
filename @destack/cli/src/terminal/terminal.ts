@@ -108,13 +108,15 @@ export class Terminal implements AsyncDisposable {
     readonly localization: Localization;
 
     /** Write to a process's standard streams. */
-    constructor(running: TerminalProcess, place: Pick<Environment, "timeZone" | "locale">) {
+    constructor(running: TerminalProcess, environment: Pick<Environment, "timeZone" | "locale">) {
         // set the process, and colour output only on a terminal without NO_COLOR
         this.process = running;
         this.isTerminal = running.stdout.isTerminal;
-        this.timeZone = place.timeZone;
-        this.locale = place.locale;
-        this.localization = Localization.of(LocaleTag.parse(place.locale), []);
+        this.timeZone = environment.timeZone;
+        this.locale = environment.locale;
+        this.localization = Localization.of(LocaleTag.parse(environment.locale), [], {
+            timeZone: environment.timeZone,
+        });
         const isColored = this.isTerminal && running.variables["NO_COLOR"] === undefined;
         this.style = isColored
             ? (format, text) => styleText(format, text, { validateStream: false })

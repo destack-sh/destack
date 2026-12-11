@@ -442,11 +442,10 @@ export class CommandContext implements AsyncDisposable {
     /** Ask the person at the terminal whether to grant what an installation asks. */
     async #decide(request: GrantRequest): Promise<Decision> {
         // name the package, its address if any, its space and each permission as its package describes it
-        const { Localization, SOURCE_LOCALE } = await this.module(() => import("@destack/locale"));
-        const source = Localization.of(SOURCE_LOCALE, []);
+        const { SOURCE_LOCALIZATION } = await this.module(() => import("@destack/locale"));
         const named = request.installation === undefined ? "" : ` (${request.installation})`;
         const permissions = request.permissions.map(
-            (permission) => `  - ${source.render(permission.description)}`,
+            (permission) => `  - ${SOURCE_LOCALIZATION.render(permission.description)}`,
         );
         const question = [
             `${request.package}${named} in ${request.space} asks to:`,
