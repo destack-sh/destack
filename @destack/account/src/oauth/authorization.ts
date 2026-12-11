@@ -204,7 +204,7 @@ export class AuthorizationEndpoint {
             );
         }
 
-        // refuse approving for this sign-in alone a request with no grant, or one growing a standing grant
+        // refuse approving for this sign-in alone a request with no grant, or one merging into a standing grant
         const standing =
             request.grant === null
                 ? undefined
@@ -254,13 +254,7 @@ export class AuthorizationEndpoint {
                 transaction,
             );
             if (request.grant !== null) {
-                await this.#grant(
-                    request.grant,
-                    session,
-                    decision === "approve-once",
-                    standing,
-                    transaction,
-                );
+                await this.#grant(request.grant, session, decision === "approve-once", transaction);
             }
 
             return this.#issue(request, consent, session, code, transaction);
@@ -293,30 +287,25 @@ export class AuthorizationEndpoint {
             : undefined;
     }
 
-    /** Grant a delegate what the person approved beside what they granted it before. */
+    /** Grant a delegate what the person approved, merged into their grant to it. */
     async #grant(
         asked: GrantRequest,
         session: Session,
         isOnce: boolean,
-        standing: Grant | undefined,
         transaction: Transaction,
     ): Promise<void> {
-        // create the grant as the person, replacing the standing one with both's permissions
+        // merge the asked permissions into the person's grant, as the person
         const { objects, environment } = this.#options;
         const person = principal.user.reference(Scope.universe.id, session.user.id);
-        const permissions = asked.permissions.map((prompt) => prompt.entry);
         await objects.mutate(
             AccessContext.of(Caller.of(person), environment.clock.now()),
             {
                 id: RequestId.create(environment),
                 calls: [
-                    grant.call("create", {
+                    grant.call("merge", {
                         ...grant.in(session.user.id),
                         delegate: asked.delegate,
-                        permissions: GrantPermission.merge(
-                            standing?.permissions ?? [],
-                            permissions,
-                        ),
+                        permissions: asked.permissions.map((prompt) => prompt.entry),
                         ...(isOnce ? { sessionId: session.id, expiresAt: session.expiresAt } : {}),
                     }),
                 ],

@@ -283,28 +283,21 @@ export class Session<Principal extends Credential = Credential> {
             : { id: found.id, scope, permissions: found.permissions };
     }
 
-    /** Grant a delegate some permissions, growing the person's grant to it to include them. */
+    /** Grant a delegate some permissions, merged into the person's grant to it. */
     async grant(
         this: Session<UserIdentity>,
         delegate: Subject,
         permissions: readonly GrantPermission[],
     ): Promise<GrantClaim> {
-        // reuse the person's grant when it includes them
-        const found = await this.granted(delegate);
-        if (found !== undefined && GrantPermission.includes(found.permissions, permissions)) {
-            return found;
-        }
-
-        // grant them together with what the person granted already
+        // merge them into the person's grant to the delegate
         const scope = this.credential.subject.id;
-        const merged = GrantPermission.merge(found?.permissions ?? [], permissions);
-        const created = await this.client(objectPackage).grant.create({
+        const merged = await this.client(objectPackage).grant.merge({
             scope,
             delegate,
-            permissions: merged,
+            permissions: [...permissions],
         });
 
-        return { id: created.id, scope, permissions: merged };
+        return { id: merged.id, scope, permissions: merged.permissions };
     }
 
     /** Read a person's personal account, which they signed up with and anyone finding it reads. */
