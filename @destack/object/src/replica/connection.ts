@@ -60,7 +60,11 @@ import type { graph, Kind } from "@destack/package";
 import { ObjectFileClient } from "../file/client.ts";
 
 /** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
-export const STORE_FORMAT = new Format("@destack/object", "store", { current: 2, oldest: 2 });
+export const STORE_FORMAT = new Format("@destack/object", "store", {
+    current: 2,
+    oldest: 2,
+    steps: {},
+});
 
 /** The text frame a client probes its socket's liveness with, which the server's host answers. */
 export const CONNECTION_PING = "ping";
