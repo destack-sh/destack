@@ -1,3 +1,4 @@
+import { IconDrawing } from "@destack/icon";
 import { present, schema } from "@destack/schema";
 import type { Axis } from "../position/index.ts";
 
@@ -47,6 +48,71 @@ export type PaneFloat = {
     readonly root: PaneNode;
     /** Where it is, as shares of the group's size. */
     readonly bounds: PaneBox;
+};
+
+/** The panes of a layout without their items: a pane, or a split of shapes in shares. */
+export type PaneShape =
+    | "pane"
+    | {
+          /** The axis its parts line up along. */
+          readonly direction: Axis;
+          /** The parts in order. */
+          readonly parts: readonly PaneShape[];
+          /** The parts' shares, which add up to one. */
+          readonly sizes: readonly number[];
+      };
+
+/** The shapes of pane layouts. */
+export const PaneShape = {
+    /** Report whether two shapes split the same way, in the same shares. */
+    equals(left: PaneShape, right: PaneShape): boolean {
+        // compare a pane, or a split's direction, shares and parts in order
+        if (left === "pane" || right === "pane") {
+            return left === right;
+        }
+
+        return (
+            left.direction === right.direction &&
+            left.parts.length === right.parts.length &&
+            left.sizes.every((size, index) => {
+                const other = present(right.sizes[index], "the shape's share");
+
+                return Math.abs(size - other) < EPSILON;
+            }) &&
+            left.parts.every((part, index) =>
+                PaneShape.equals(part, present(right.parts[index], "the shape's part")),
+            )
+        );
+    },
+
+    /** List the boxes of a shape's panes in order, within a box. */
+    boxes(shape: PaneShape, box: PaneBox = WHOLE): readonly PaneBox[] {
+        // take the box, or share it out among the parts
+        if (shape === "pane") {
+            return [box];
+        }
+        const boxes = boxesOf(shape, box);
+
+        return shape.parts.flatMap((part, index) =>
+            PaneShape.boxes(part, present(boxes[index], "the part's box")),
+        );
+    },
+
+    /** Draw a shape as an icon, each pane an outlined tile on the 24 grid. */
+    drawing(shape: PaneShape): IconDrawing {
+        // draw each pane's box as a tile
+        const tiles = PaneShape.boxes(shape).map((box) => {
+            // place the box in the frame, then shrink it by half the gap on every side
+            const x = FRAME.start + box.start * FRAME.width + TILE_GAP / 2;
+            const y = FRAME.top + box.top * FRAME.height + TILE_GAP / 2;
+            const width = box.width * FRAME.width - TILE_GAP;
+            const height = box.height * FRAME.height - TILE_GAP;
+
+            return `<rect x="${grid(x)}" y="${grid(y)}" width="${grid(width)}" height="${grid(height)}" rx="${String(TILE_RADIUS)}"/>`;
+        });
+
+        return IconDrawing.draw(tiles.join(""));
+    },
 };
 
 /** Where each pane is, and what it has open, stored as JSON. */
@@ -158,6 +224,18 @@ const FIRST_PANE = "pane-1";
 /** The whole of a group. */
 const WHOLE: PaneBox = { start: 0, top: 0, width: 1, height: 1 };
 
+/** The share by which sums of shares round. */
+const EPSILON = 1e-6;
+
+/** The box a shape's drawing fills on the 24 grid, landscape like a screen. */
+const FRAME: PaneBox = { start: 1, top: 4, width: 22, height: 16 };
+
+/** The gap between a shape's tiles on the 24 grid, a pixel past their strokes at 16px. */
+const TILE_GAP = 3;
+
+/** The corner radius of a tile of a shape's drawing on the 24 grid. */
+const TILE_RADIUS = 1;
+
 /** The schema of a share of a group's size. */
 const shareSchema = schema.number().min(0).max(1);
 
@@ -239,6 +317,49 @@ export const PaneLayout = {
         };
 
         return layoutOf(leaves.length > 1 ? row : only, [], only.id, undefined, "close");
+    },
+
+    /** Lay a layout's items out again in the panes of a shape, in order, as even runs. */
+    arrange(layout: PaneLayout, shape: PaneShape): PaneLayout {
+        // build the shape's panes, numbered in order
+        let count = 0;
+        const build = (part: PaneShape): PaneNode => {
+            // number a pane
+            if (part === "pane") {
+                count += 1;
+
+                return emptyPane(`pane-${String(count)}`);
+            }
+
+            return {
+                kind: "split",
+                direction: part.direction,
+                children: part.parts.map(build),
+                sizes: part.sizes,
+            };
+        };
+        const root = build(shape);
+
+        // deal the items into the panes, the first ones taking any extra, the rest left empty
+        const items = PaneLayout.panes(layout).flatMap((pane) => pane.items);
+        const run = Math.ceil(items.length / count);
+        let dealt = 0;
+        const filled = mapPanes(root, (pane) => {
+            const taken = items.slice(dealt * run, (dealt + 1) * run);
+            dealt += 1;
+
+            return { ...pane, items: taken, recent: taken.slice(0, 1).map((item) => item.id) };
+        });
+
+        // leave the empty panes open, since the person chose them
+        const empty = items.length < count ? "keep" : layout.empty;
+
+        return layoutOf(filled, [], firstPane(filled).id, undefined, empty);
+    },
+
+    /** Read the shape of a layout's panes beside each other, those floating over them left out. */
+    shape(layout: PaneLayout): PaneShape {
+        return shapeOf(layout.root);
     },
 
     /** List the trees of panes, the one on top last. */
@@ -575,9 +696,6 @@ export const PaneLayout = {
     },
 };
 
-/** The share by which sums of shares round. */
-const EPSILON = 1e-6;
-
 /** Read an item, one whose value is its id from text. */
 function itemOf(item: string | PaneItem): PaneItem {
     return typeof item === "string" ? { id: item, value: item } : item;
@@ -856,6 +974,13 @@ function layoutOf(
     return { root, floats, active, ...(maximized === undefined ? {} : { maximized }), empty };
 }
 
+/** Read the shape of a pane, or of a split of them. */
+function shapeOf(node: PaneNode): PaneShape {
+    return node.kind === "leaf"
+        ? "pane"
+        : { direction: node.direction, parts: node.children.map(shapeOf), sizes: node.sizes };
+}
+
 /** Build a pane without items. */
 function emptyPane(id: string): PaneLeaf {
     return { kind: "leaf", id, items: [], recent: [] };
@@ -935,7 +1060,7 @@ function evenOut(node: PaneNode): PaneNode {
 }
 
 /** List the boxes of a split's parts. */
-function boxesOf(split: PaneSplit, box: PaneBox): readonly PaneBox[] {
+function boxesOf(split: Pick<PaneSplit, "direction" | "sizes">, box: PaneBox): readonly PaneBox[] {
     // line up one after the other
     let before = 0;
 
@@ -988,4 +1113,9 @@ function edgesOf(node: PaneNode, box: PaneBox, at: PanePath): readonly PaneEdge[
     );
 
     return [...own, ...inner];
+}
+
+/** Write a length on the 24 grid to two decimals. */
+function grid(length: number): string {
+    return String(Math.round(length * 100) / 100);
 }

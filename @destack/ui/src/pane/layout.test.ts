@@ -1,6 +1,6 @@
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { PaneLayout, type PaneNode, type PanePlace, type PaneSide } from "./layout.ts";
+import { PaneLayout, type PaneNode, type PanePlace, PaneShape, type PaneSide } from "./layout.ts";
 
 /** Write a part of a layout. */
 function writeNode(node: PaneNode): string {
@@ -39,6 +39,75 @@ test("split and restore a pane", () => {
     const closed = PaneLayout.close(split, "b");
 
     expect([start, split, closed].map((each) => write(each))).toEqual(["*a b", "[*a | *b]", "*a"]);
+});
+
+test("arrange items in the panes of a shape", () => {
+    // deal five items into two columns, a column beside two rows, and three columns of two items
+    const COLUMNS: PaneShape = {
+        direction: "horizontal",
+        parts: ["pane", "pane"],
+        sizes: [0.5, 0.5],
+    };
+    const ROWS: PaneShape = { direction: "vertical", parts: ["pane", "pane"], sizes: [0.5, 0.5] };
+    const SIDE: PaneShape = { direction: "horizontal", parts: ["pane", ROWS], sizes: [0.5, 0.5] };
+    const THREE: PaneShape = {
+        direction: "horizontal",
+        parts: ["pane", "pane", "pane"],
+        sizes: [1 / 3, 1 / 3, 1 / 3],
+    };
+    const five = PaneLayout.of(["a", "b", "c", "d", "e"]);
+    const two = PaneLayout.of(["a", "b"]);
+    const arranged = [
+        PaneLayout.arrange(five, COLUMNS),
+        PaneLayout.arrange(five, SIDE),
+        PaneLayout.arrange(two, THREE),
+    ];
+
+    // leave the third's empty pane, and match each to its own shape only
+    expect({
+        written: arranged.map((each) => write(each)),
+        empty: arranged.map((each) => each.empty),
+        shapes: arranged.map((each) => PaneLayout.shape(each)),
+        equals: arranged.map((each) =>
+            [COLUMNS, SIDE, THREE].map((shape) => PaneShape.equals(PaneLayout.shape(each), shape)),
+        ),
+    }).toEqual({
+        written: ["[*a b c | *d e]", "[*a b | (*c d / *e)]", "[*a | *b | ]"],
+        empty: ["close", "close", "keep"],
+        shapes: [COLUMNS, SIDE, THREE],
+        equals: [
+            [true, false, false],
+            [false, true, false],
+            [false, false, true],
+        ],
+    });
+});
+
+test("draw a shape's panes as tiles", () => {
+    // place a column beside two rows, and outline two columns a gap apart
+    const ROWS: PaneShape = { direction: "vertical", parts: ["pane", "pane"], sizes: [0.5, 0.5] };
+    const SIDE: PaneShape = { direction: "horizontal", parts: ["pane", ROWS], sizes: [0.5, 0.5] };
+    const COLUMNS: PaneShape = {
+        direction: "horizontal",
+        parts: ["pane", "pane"],
+        sizes: [0.5, 0.5],
+    };
+
+    expect({
+        boxes: PaneShape.boxes(SIDE),
+        drawing: PaneShape.drawing(COLUMNS),
+    }).toEqual({
+        boxes: [
+            { start: 0, top: 0, width: 0.5, height: 1 },
+            { start: 0.5, top: 0, width: 0.5, height: 0.5 },
+            { start: 0.5, top: 0.5, width: 0.5, height: 0.5 },
+        ],
+        drawing: {
+            body:
+                '<rect vector-effect="non-scaling-stroke" x="2.5" y="5.5" width="8" height="13" rx="1"/>' +
+                '<rect vector-effect="non-scaling-stroke" x="13.5" y="5.5" width="8" height="13" rx="1"/>',
+        },
+    });
 });
 
 test("flatten and nest splits", () => {
