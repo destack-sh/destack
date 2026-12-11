@@ -34,23 +34,22 @@ export const distribution = defineObject(
         access: {
             permissions: {
                 read: contained(principal.device),
-                update: contained(principal.device),
-                record: contained(principal.device),
+                write: contained(principal.device),
             },
         },
     },
     (method) => ({
-        create: method.create("record", { visibility: "package" }),
+        create: method.create({ visibility: "package" }),
         /** Download and verify the feed's latest release if newer than the installed one. */
         stage: method.mutation({
             title: t.context("action")`Stage`,
-            permission: "update",
+            permission: "write",
             prepared: Staging,
         }),
         /** Restart the distribution into the staged release. */
         activate: method.mutation({
             title: t.context("action")`Activate`,
-            permission: "update",
+            permission: "write",
             prepared: Version,
         }),
     }),
