@@ -330,28 +330,12 @@ export class Session<Principal extends Credential = Credential> {
         return personal;
     }
 
-    /** List the addresses of the spaces of the person's accounts, and those shared with them. */
+    /** List the addresses of the spaces the person can open: their accounts' and others'. */
     async spaces(this: Session<UserIdentity>): Promise<SpaceAddress[]> {
-        // list the person's accounts, then each account's spaces
         const accounts = this.client(accountPackage);
-        const owned = await accounts.account.findMany({ scope: this.credential.userId });
-        const spaces = await Promise.all(
-            owned.map(async (owner) => {
-                const listed = await accounts.space.findMany({ scope: owner.id });
+        const { items } = await accounts.user.spaces({ id: this.credential.userId });
 
-                return listed.map((entry) =>
-                    SpaceAddress.parse(
-                        SpaceAddress.of({ space: entry.name, handle: owner.handle }),
-                    ),
-                );
-            }),
-        );
-
-        // add the spaces of other accounts the person has a role in
-        const { items } = await accounts.user.shared({ id: this.credential.userId });
-        const shared = items.map((address) => SpaceAddress.parse(address));
-
-        return [...new Set([...spaces.flat(), ...shared])].toSorted();
+        return items.map((item) => SpaceAddress.parse(item.address));
     }
 
     /** Resolve an address to what it locates, a relative one within a space. */

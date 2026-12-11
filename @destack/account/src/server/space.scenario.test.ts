@@ -72,6 +72,13 @@ function create(
     });
 }
 
+/** List the spaces a person can open. */
+async function spacesOf(person: TestPerson) {
+    const { items } = await person.client(accountPackage).user.spaces({ id: person.id });
+
+    return items;
+}
+
 /** Order relationship tuples by their subject's identifier. */
 function bySubject(left: readonly unknown[], right: readonly unknown[]): number {
     return String(left[3]).localeCompare(String(right[3]));
@@ -289,6 +296,35 @@ test("rename a space", async () => {
         away: "personal",
         released: "notes",
         malformed: [refused, refused, refused],
+    });
+});
+
+test("list the spaces a person can open, their own and others'", async () => {
+    // create the owner's work space and make the member its viewer
+    await using fixture = await TestAccount.open();
+    const [owner, member] = [
+        await fixture.signIn(OWNER_EMAIL),
+        await fixture.signIn("member@example.com"),
+    ];
+    const created = await create(fixture, owner, "work");
+    await owner.client(objectPackage).relationship.create({
+        scope: owner.account,
+        object: space.reference(owner.account, created.id),
+        relation: "viewer",
+        subject: member.subject,
+    });
+
+    // list each person's spaces: their homes, the owner's rival account's included, and the work space
+    expect({ owner: await spacesOf(owner), member: await spacesOf(member) }).toEqual({
+        owner: [
+            { address: `@${owner.handle}`, account: owner.account, id: owner.home },
+            { address: `@${owner.handle}/work`, account: owner.account, id: created.id },
+            { address: "@rival", account: ids.other, id: Account.home(ids.other) },
+        ],
+        member: [
+            { address: `@${owner.handle}/work`, account: owner.account, id: created.id },
+            { address: `@${member.handle}`, account: member.account, id: member.home },
+        ].toSorted((left, right) => left.address.localeCompare(right.address)),
     });
 });
 

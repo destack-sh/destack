@@ -13,6 +13,7 @@ import type { Entitlement } from "./entitlement.ts";
 import { decideSchedule } from "./placement.ts";
 import { PLACE_CONDITION, Space, space } from "../object/space.ts";
 import type { Home } from "../object/home.ts";
+import type { user } from "../object/user.ts";
 import { AccountError } from "../error/error.ts";
 
 /** Implement spaces, each installing the platform's Home unless given another. */
@@ -246,4 +247,39 @@ async function placementCall(
         epoch: 1,
         schedule: decided,
     });
+}
+
+/** List the spaces a user can open, in their accounts and others', by address. */
+export async function spaces(
+    context: MethodCallOf<typeof user, "spaces">,
+): Promise<ResultOf<typeof user, "spaces">> {
+    // read the user's own accounts, and the spaces they have a role in
+    const person = principal.user.reference(Scope.universe.id, context.target.id);
+    const owned = await context.read(account).findMany({ where: { scope: context.target.id } });
+    const held = await context.read(accessRelationship).findMany({
+        where: {
+            subject: person,
+            object: { packageId: space.typeReference.packageId, type: space.name },
+        },
+    });
+    const ids = [...new Set(held.map((row) => space.identifier(row.object.id)))];
+
+    // read the spaces of either, then their accounts' handles
+    const rows = await context.read(space).findMany({
+        where: { OR: [{ scope: { in: owned.map((each) => each.id) } }, { id: { in: ids } }] },
+    });
+    const accounts = await context
+        .read(account)
+        .findMany({ where: { id: { in: rows.map((each) => each.scope) } } });
+    const handles = new Map<string, string>(accounts.map((each) => [each.id, each.handle]));
+
+    // write each space's address beside its account and identifier, sorted by address
+    const items = rows.map((each) => {
+        const handle = present(handles.get(each.scope), `the handle of account '${each.scope}'`);
+        const written = SpaceAddress.of({ space: each.name, handle });
+
+        return { address: written, account: each.scope, id: each.id };
+    });
+
+    return { items: items.toSorted((left, right) => left.address.localeCompare(right.address)) };
 }

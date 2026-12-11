@@ -100,12 +100,21 @@ export const user = defineObject(
                 items: schema.array(Invitation.schema),
             }),
         }),
-        shared: method.query({
-            title: t`List shared spaces`,
+        spaces: method.query({
+            title: t.context("action")`List spaces`,
             permission: "update",
             output: schema.object({
-                /** The addresses of the spaces of other accounts the user has a role in. */
-                items: schema.array(schema.string().min(1)),
+                /** The spaces the user can open, their accounts' and others', by address. */
+                items: schema.array(
+                    schema.object({
+                        /** The space's address, such as `@ada/work`. */
+                        address: schema.string().min(1),
+                        /** The space's account. */
+                        account: schema.identifier("account"),
+                        /** The space. */
+                        id: schema.identifier("space"),
+                    }),
+                ),
             }),
         }),
         /** Read where the person receives notifications beyond an inbox, and in which language. */
