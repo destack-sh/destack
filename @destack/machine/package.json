@@ -27,7 +27,6 @@
         "@destack/account": "workspace:*",
         "@destack/bucket": "workspace:*",
         "@destack/build": "workspace:*",
-        "@destack/check": "workspace:*",
         "@destack/connection": "workspace:*",
         "@destack/db": "workspace:*",
         "@destack/environment": "workspace:*",
@@ -53,12 +52,11 @@
         "@destack/tunnel": "workspace:*",
         "@destack/update": "workspace:*",
         "@destack/view": "workspace:*",
-        "@destack/workflow": "workspace:*",
-        "magic-string": "1.4.1",
-        "oxfmt": "0.82.0"
+        "@destack/workflow": "workspace:*"
     },
     "devDependencies": {
         "@cloudflare/workers-types": "5.20260917.1",
+        "@destack/check": "workspace:*",
         "@destack/forge": "workspace:*",
         "@destack/message": "workspace:*",
         "@destack/notification": "workspace:*",

@@ -6,7 +6,7 @@ import {
     type Process,
 } from "@destack/environment";
 import { Digest, schema, Uuid } from "@destack/schema";
-import { Toolchain } from "@destack/check/toolchain";
+import { Toolchain } from "@destack/package/toolchain";
 import { verifyApplication } from "../apple/install.ts";
 import { ShellPath } from "../install/path.ts";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";

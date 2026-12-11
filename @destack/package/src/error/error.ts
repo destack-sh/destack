@@ -43,6 +43,7 @@ export const PackageError = defineErrorFamily(
 
             // broken
             DEVELOPMENT_BROKEN: {},
+            TOOL_BROKEN: {},
 
             // unavailable
             FILE_UNAVAILABLE: {},

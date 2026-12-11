@@ -17,7 +17,7 @@ import {
 import { readExpectations, applyExpectations } from "./expectation.ts";
 import { applyTranslations } from "./translation.ts";
 import { OUTPUT_DIRECTORIES } from "./sources.ts";
-import { Toolchain } from "../toolchain/index.ts";
+import { checkPackageDirectory, Toolchain } from "../toolchain/index.ts";
 import { schema } from "@destack/schema";
 
 /** The language libraries every package compiles against. */
@@ -581,7 +581,7 @@ test("write AGENTS.md", async () => {
     await files.remove(workspace, { recursive: true });
 
     // expect the standard, and the edit refused
-    const standard = await files.readTextFile(join(Toolchain.packageDirectory(), "AGENTS.md"));
+    const standard = await files.readTextFile(join(checkPackageDirectory(), "AGENTS.md"));
     expect({ written, refused }).toEqual({
         written: standard,
         refused: [

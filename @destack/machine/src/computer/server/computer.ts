@@ -74,7 +74,7 @@ export class ComputerServer {
     /** The runner of the steps placed on this machine. */
     readonly runner: Runner;
     /** What the development workflow builds with. */
-    readonly build: Pick<CheckoutServer, "compilers" | "host">;
+    readonly build: Pick<CheckoutServer, "compilers" | "host" | "configure">;
     /** This computer's device, whose partition stores the computer's record and distribution. */
     readonly device: ComputerDevice<NativeClient>;
     /** The key sensitive call inputs are fingerprinted under in the journal. */

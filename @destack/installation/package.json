@@ -39,42 +39,6 @@
         "@destack/view": "workspace:*",
         "@destack/workflow": "workspace:*"
     },
-    "peerDependencies": {
-        "@destack/environment": "workspace:*",
-        "@destack/event": "workspace:*",
-        "@destack/identity": "workspace:*",
-        "@destack/sandbox": "workspace:*",
-        "@destack/test": "workspace:*",
-        "magic-string": "1.4.1",
-        "oxfmt": "0.82.0",
-        "rolldown": "1.3.4"
-    },
-    "peerDependenciesMeta": {
-        "@destack/environment": {
-            "optional": true
-        },
-        "@destack/event": {
-            "optional": true
-        },
-        "@destack/identity": {
-            "optional": true
-        },
-        "@destack/sandbox": {
-            "optional": true
-        },
-        "@destack/test": {
-            "optional": true
-        },
-        "magic-string": {
-            "optional": true
-        },
-        "oxfmt": {
-            "optional": true
-        },
-        "rolldown": {
-            "optional": true
-        }
-    },
     "devDependencies": {
         "@destack/check": "workspace:*",
         "@destack/environment": "workspace:*",

@@ -14,11 +14,13 @@ import {
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { checkout } from "./checkout/index.ts";
+import type { PackageConfigurator } from "./checkout/server/checkout.ts";
+export type { PackageConfigurator };
 import { defineDatabase, TABLE } from "@destack/db";
 import { LOCAL_BUILD_STORE_TABLES } from "@destack/build/store";
 import { join } from "node:path";
 import { Install, DISTRIBUTION_DIRECTORY } from "@destack/update";
-import { Toolchain } from "@destack/check/toolchain";
+import { Toolchain } from "@destack/package/toolchain";
 import { distribution } from "@destack/update/object";
 import { MachineKey } from "@destack/account/client";
 import { login, type NativeClient } from "@destack/account/native";
@@ -172,6 +174,8 @@ export interface ComputerOptions {
     readonly distribution?: DistributionHost;
     /** Read the toolchain the compilers run, once they first need it. */
     readonly toolchain: () => Promise<Toolchain>;
+    /** Write tool settings when introducing a template checkout. */
+    readonly configure?: PackageConfigurator;
     /** Stop the machine at a client's request. */
     readonly shutdown: () => void;
 }
@@ -958,6 +962,7 @@ export class Computer implements AsyncDisposable {
             build: {
                 compilers: opened.compilers,
                 host: options.environment,
+                configure: options.configure,
             },
             events: opened.events,
             deviceEvents,
@@ -1119,7 +1124,7 @@ export class Computer implements AsyncDisposable {
 
     /** Serve this computer until shutdown, with its device's local objects. */
     static async run(
-        bundle: Pick<ComputerOptions, "localObjects">,
+        bundle: Pick<ComputerOptions, "localObjects" | "configure">,
         base: ComputerOptions["environment"],
         configuration = Computer.configure(base),
     ): Promise<void> {

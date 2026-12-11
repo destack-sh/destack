@@ -39,7 +39,7 @@ const LockedPackage = schema.union([
     LockedRelease,
     schema.tuple([schema.string(), schema.json().exactOptional()]),
 ]);
-/** A resolved package: a registry release, or a workspace or linked one. */
+/** A resolved package: a registry release, or a workspace or linked one by its release alone. */
 export type LockedPackage = schema.Infer<typeof LockedPackage>;
 
 /** The fields of a lockfile that workspaces and builds read. */

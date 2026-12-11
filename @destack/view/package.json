@@ -105,6 +105,7 @@
         "@solidjs/meta": "2.0.0",
         "@solidjs/signals": "2.0.3",
         "@solidjs/web": "2.0.3",
+        "dom-accessibility-api": "0.7.1",
         "solid-js": "2.0.3"
     },
     "peerDependencies": {
@@ -114,7 +115,6 @@
         "@destack/resource": "workspace:*",
         "@destack/test": "workspace:*",
         "@solidjs/vite-plugin": "3.0.1",
-        "dom-accessibility-api": "0.7.1",
         "happy-dom": "21.0.4",
         "playwright": "1.65.1",
         "rolldown": "1.3.4",
@@ -138,9 +138,6 @@
             "optional": true
         },
         "@solidjs/vite-plugin": {
-            "optional": true
-        },
-        "dom-accessibility-api": {
             "optional": true
         },
         "happy-dom": {
@@ -167,7 +164,6 @@
         "@destack/resource": "workspace:*",
         "@destack/test": "workspace:*",
         "@solidjs/vite-plugin": "3.0.1",
-        "dom-accessibility-api": "0.7.1",
         "happy-dom": "21.0.4",
         "playwright": "1.65.1",
         "rolldown": "1.3.4",

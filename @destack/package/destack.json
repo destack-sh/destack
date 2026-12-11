@@ -25,6 +25,10 @@
             "runtimes": ["bun"],
             "internal": true
         },
+        "./toolchain": {
+            "runtimes": ["bun"],
+            "internal": true
+        },
         "./vite": {
             "runtimes": ["bun"],
             "internal": true

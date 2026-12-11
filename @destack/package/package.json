@@ -25,6 +25,7 @@
         "./workerd": "./src/workerd/index.ts",
         "./declare": "./src/declare/index.ts",
         "./build": "./src/build/index.ts",
+        "./toolchain": "./src/toolchain/index.ts",
         "./schemas/destack.json": "./schemas/destack.json"
     },
     "dependencies": {
@@ -36,14 +37,10 @@
         "magic-string": "1.4.1"
     },
     "peerDependencies": {
-        "lightningcss": "1.33.0",
         "rolldown": "1.3.4",
         "vite": "8.4.1"
     },
     "peerDependenciesMeta": {
-        "lightningcss": {
-            "optional": true
-        },
         "rolldown": {
             "optional": true
         },

@@ -33,16 +33,6 @@
         "@vitest/ui": "5.1.0"
     },
     "peerDependencies": {
-        "@vitest/coverage-v8": "5.0.1",
-        "@vitest/ui": "5.1.0",
         "vite": "8.4.1"
-    },
-    "peerDependenciesMeta": {
-        "@vitest/coverage-v8": {
-            "optional": true
-        },
-        "@vitest/ui": {
-            "optional": true
-        }
     }
 }

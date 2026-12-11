@@ -2,7 +2,7 @@ import { join, relative, resolve } from "node:path";
 import type { FileSystem } from "@destack/environment";
 import { OUTPUT_DIRECTORIES, readSourceLayout } from "./sources.ts";
 import type { CheckOptions } from "./check.ts";
-import { Workspace } from "../workspace/workspace.ts";
+import { Workspace } from "@destack/package/bun";
 
 /** The files at a package's root beside its sources: its manifests and its README. */
 const ROOT_FILES = ["package.json", "destack.json", "README.md"];

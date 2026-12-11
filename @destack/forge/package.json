@@ -42,8 +42,7 @@
     "peerDependencies": {
         "@destack/resource": "workspace:*",
         "@destack/installation": "workspace:*",
-        "@destack/sync": "workspace:*",
-        "@destack/telemetry": "workspace:*"
+        "@destack/sync": "workspace:*"
     },
     "peerDependenciesMeta": {
         "@destack/resource": {
@@ -53,9 +52,6 @@
             "optional": true
         },
         "@destack/sync": {
-            "optional": true
-        },
-        "@destack/telemetry": {
             "optional": true
         }
     }

@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { schema } from "@destack/schema";
-import { Toolchain } from "./toolchain.ts";
+import { checkPackageDirectory, lintModule, Toolchain } from "./toolchain.ts";
 
 /** The name field of a package.json. */
 const PackageName = schema.object({ name: schema.string() }).strip();
@@ -15,8 +15,8 @@ test("resolve chains in a workspace", async () => {
     // locate the formatter and its worker pool through the formatter that installed it
     const { files } = testHost();
     const toolchain = Toolchain.workspace();
-    const formatter = toolchain.locate(["oxfmt"], Toolchain.packageDirectory());
-    const pool = toolchain.locate(["oxfmt", "tinypool"], Toolchain.packageDirectory());
+    const formatter = toolchain.locate(["oxfmt"], checkPackageDirectory());
+    const pool = toolchain.locate(["oxfmt", "tinypool"], checkPackageDirectory());
     const name = async (directory: string) =>
         PackageName.parse(JSON.parse(await files.readTextFile(join(directory, "package.json"))))
             .name;
@@ -25,7 +25,7 @@ test("resolve chains in a workspace", async () => {
         directory: toolchain.directory,
         formatter: await name(formatter),
         pool: await name(pool),
-        lint: toolchain.lint(),
+        lint: lintModule(toolchain),
     }).toEqual({
         directory: undefined,
         formatter: "oxfmt",
@@ -50,9 +50,9 @@ test("resolve chains in a toolchain", async () => {
             directory: toolchain.directory,
             binding: toolchain.locate(
                 ["oxfmt", "@oxfmt/binding-darwin-arm64"],
-                Toolchain.packageDirectory(),
+                checkPackageDirectory(),
             ),
-            lint: toolchain.lint(),
+            lint: lintModule(toolchain),
         }).toEqual({
             directory,
             binding: native,

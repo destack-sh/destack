@@ -1,7 +1,7 @@
 import { testSimulation } from "@destack/test/world";
 import { expect, test } from "@destack/test";
 import { join } from "node:path";
-import { Workspace } from "./workspace.ts";
+import { Workspace } from "./index.ts";
 
 test("find no workspace outside any lockfile", async () => {
     // open an empty directory in a world

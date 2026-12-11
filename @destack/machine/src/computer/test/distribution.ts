@@ -12,7 +12,7 @@ import {
     type LocalBuildStore,
     Workspace,
 } from "@destack/build";
-import { Toolchain } from "@destack/check/toolchain";
+import { Toolchain } from "@destack/package/toolchain";
 import { TestRun } from "@destack/db/test";
 import { join } from "node:path";
 import { RemoteBuildStore } from "@destack/build/store";

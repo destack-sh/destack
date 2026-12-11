@@ -11,7 +11,7 @@ import {
     settingsRoot,
 } from "./configuration.ts";
 import { runBun } from "./tool.ts";
-import { Toolchain } from "../toolchain/index.ts";
+import { lintModule, Toolchain } from "../toolchain/index.ts";
 import { CheckResult, type Diagnostic } from "../diagnostic/diagnostic.ts";
 import { checkMarkdown, fixMarkdown } from "../markdown/index.ts";
 import { type Manifest, readManifest } from "./manifest.ts";
@@ -229,7 +229,7 @@ async function lintSources(
         const lint = lintConfiguration(settings, {
             mode: "check",
             ...(options.plugins === undefined ? {} : { plugins: options.plugins }),
-            builtin: toolchain.lint(),
+            builtin: lintModule(toolchain),
         });
         await files.writeTextFile(configuration, JSON.stringify(lint));
         const ignore = await writeIgnore(temporary, files);

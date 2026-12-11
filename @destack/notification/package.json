@@ -33,25 +33,17 @@
     },
     "peerDependencies": {
         "@destack/environment": "workspace:*",
-        "@destack/identity": "workspace:*",
         "@destack/mail": "workspace:*",
-        "@destack/test": "workspace:*",
-        "@destack/workflow": "workspace:*"
+        "@destack/test": "workspace:*"
     },
     "peerDependenciesMeta": {
         "@destack/environment": {
-            "optional": true
-        },
-        "@destack/identity": {
             "optional": true
         },
         "@destack/mail": {
             "optional": true
         },
         "@destack/test": {
-            "optional": true
-        },
-        "@destack/workflow": {
             "optional": true
         }
     },

@@ -39,21 +39,5 @@
         "@destack/test": "workspace:*",
         "@jridgewell/trace-mapping": "0.3.31",
         "@types/node": "26.6.1"
-    },
-    "peerDependencies": {
-        "@destack/bucket": "workspace:*",
-        "@destack/resource": "workspace:*",
-        "@jridgewell/trace-mapping": "0.3.31"
-    },
-    "peerDependenciesMeta": {
-        "@destack/bucket": {
-            "optional": true
-        },
-        "@destack/resource": {
-            "optional": true
-        },
-        "@jridgewell/trace-mapping": {
-            "optional": true
-        }
     }
 }

@@ -10,7 +10,7 @@ import { runBun, runTool, type ToolResult } from "../check/tool.ts";
 import type { CheckResult, Diagnostic } from "../diagnostic/diagnostic.ts";
 import { CheckError } from "../error/index.ts";
 import { Readme } from "../markdown/index.ts";
-import { Toolchain } from "../toolchain/index.ts";
+import { checkPackageDirectory, Toolchain } from "../toolchain/index.ts";
 import { listChangedModules, Workspace } from "../workspace/index.ts";
 import { schema } from "@destack/schema";
 import type { TestPlan } from "@destack/test/plan";
@@ -251,7 +251,7 @@ export class Project {
         results: string | undefined,
     ): Promise<number> {
         // find Vitest, the plan's configuration and the preload among the toolchain's packages
-        const from = Toolchain.packageDirectory();
+        const from = checkPackageDirectory();
         const vitest = join(this.toolchain.locate(["vitest"], from), "vitest.mjs");
         const test = createRequire(
             join(this.toolchain.locate(["@destack/test"], from), "package.json"),

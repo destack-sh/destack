@@ -5,3 +5,5 @@ export * from "./runner.ts";
 export * from "./cache.ts";
 export * from "./host.ts";
 export * from "./module.ts";
+export * from "./lockfile.ts";
+export * from "./workspace.ts";

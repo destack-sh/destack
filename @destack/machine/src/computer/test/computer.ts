@@ -54,7 +54,8 @@ import {
     ENDPOINT_MODE,
 } from "../process/index.ts";
 import { TestDistribution, type TestPublisher } from "./distribution.ts";
-import { Toolchain } from "@destack/check/toolchain";
+import { configurePackage } from "@destack/check";
+import { Toolchain } from "@destack/package/toolchain";
 import accountPackage from "@destack/account/package";
 
 /** The created installation a mutation answers, by its identifier. */
@@ -377,6 +378,7 @@ export class TestComputer implements AsyncDisposable {
             localObjects: options.localObjects ?? {},
             keychain,
             toolchain: async () => Toolchain.workspace(),
+            configure: configurePackage,
             ...(cloud === undefined ? {} : { machineId: cloud.id }),
             process: {
                 version: machinePackage.version,

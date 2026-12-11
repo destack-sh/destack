@@ -1,6 +1,6 @@
 import type { Environment } from "@destack/environment";
 import { CheckError } from "../error/index.ts";
-import { Workspace } from "./workspace.ts";
+import { Workspace } from "@destack/package/bun";
 
 /** List a package's TypeScript modules changed since a base commit, from the package. */
 export async function listChangedModules(

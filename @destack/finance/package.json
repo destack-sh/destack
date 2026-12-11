@@ -37,7 +37,6 @@
         "@destack/workflow": "workspace:*"
     },
     "peerDependencies": {
-        "@destack/bucket": "workspace:*",
         "@destack/build": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/forge": "workspace:*",
@@ -46,9 +45,6 @@
         "@destack/resource": "workspace:*"
     },
     "peerDependenciesMeta": {
-        "@destack/bucket": {
-            "optional": true
-        },
         "@destack/build": {
             "optional": true
         },

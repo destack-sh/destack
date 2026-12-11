@@ -23,6 +23,8 @@
         "./test": "./src/test/index.ts"
     },
     "dependencies": {
+        "@better-auth/core": "1.7.25",
+        "@better-auth/passkey": "1.7.25",
         "@destack/access": "workspace:*",
         "@destack/db": "workspace:*",
         "@destack/environment": "workspace:*",
@@ -39,23 +41,11 @@
         "better-auth": "1.7.25"
     },
     "peerDependencies": {
-        "@better-auth/core": "1.7.25",
-        "@better-auth/passkey": "1.7.25",
-        "@destack/bucket": "workspace:*",
         "@destack/event": "workspace:*",
         "@destack/mail": "workspace:*",
         "@destack/test": "workspace:*"
     },
     "peerDependenciesMeta": {
-        "@better-auth/core": {
-            "optional": true
-        },
-        "@better-auth/passkey": {
-            "optional": true
-        },
-        "@destack/bucket": {
-            "optional": true
-        },
         "@destack/event": {
             "optional": true
         },

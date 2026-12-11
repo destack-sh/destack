@@ -1,5 +1,6 @@
 import { Table } from "@destack/db";
 import {
+    type FileSystem,
     BearerProtocol,
     copyRequest,
     FileSystemError,
@@ -30,7 +31,7 @@ import { ObjectController, Report, type RowShape, Shape, SYNCED } from "@destack
 import { type ObjectStore, STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
 import { Failure } from "@destack/error";
 import { Template } from "@destack/build/template";
-import { configurePackage } from "@destack/check";
+import type { Toolchain } from "@destack/package/toolchain";
 import type { Machine } from "../../../machine/index.ts";
 import { BuildImage, BuildManifest } from "@destack/package/manifest";
 import { DevelopmentPath, OriginPath } from "@destack/package";
@@ -52,6 +53,13 @@ const INSTALL_MILLISECONDS = 5 * 60_000;
 /** How long a push of a working tree may take: 1 minute, a 100 MB pack at 2 MB/s. */
 const PUSH_MILLISECONDS = 60_000;
 
+/** Write editor and direct-tool settings for a newly introduced package directory. */
+export type PackageConfigurator = (
+    directory: string,
+    toolchain: Toolchain,
+    files: FileSystem,
+) => Promise<void>;
+
 /** The machine's checkouts: their working trees' registration and members. */
 export class CheckoutServer {
     /** The machine registering the checkouts. */
@@ -62,16 +70,22 @@ export class CheckoutServer {
     readonly host: CommandHost;
     /** The builder compiling developed working trees. */
     readonly builder: Builder;
+    /** Write tool settings when introducing a template checkout. */
+    readonly configure: PackageConfigurator | undefined;
     /** The development of each installation this computer serves. */
     readonly #developments = new Map<Identifier<"installation">, Development>();
 
     /** Serve the checkouts of a machine. */
-    constructor(fields: Pick<CheckoutServer, "machine" | "compilers" | "host" | "builder">) {
+    constructor(
+        fields: Pick<CheckoutServer, "machine" | "compilers" | "host" | "builder"> &
+            Partial<Pick<CheckoutServer, "configure">>,
+    ) {
         // set the fields
         this.machine = fields.machine;
         this.compilers = fields.compilers;
         this.host = fields.host;
         this.builder = fields.builder;
+        this.configure = fields.configure;
     }
 
     /** Implement checkouts: their Git working tree registration and their members. */
@@ -644,7 +658,13 @@ export class CheckoutServer {
         });
 
         // write the tool settings, which read the roles of the dependencies installed
-        await configurePackage(root, await this.compilers.toolchain(), host.files);
+        if (this.configure === undefined) {
+            throw MachineError.of(
+                "CONFIGURATION_BROKEN",
+                `cannot configure '${source.name}': no package configurator`,
+            );
+        }
+        await this.configure(root, await this.compilers.toolchain(), host.files);
 
         // commit everything as the person, and push the commit to its branch
         const { commit, branch } = await new Git(host).introduce(

@@ -5,7 +5,7 @@ import { FileSystemError } from "@destack/environment";
 import { Command, type CommandHost } from "../../process/command.ts";
 import { WorkingTree, type WorkingTreeSource } from "../object/tree.ts";
 import { Definition, type PackageDefinition, type PackageId } from "@destack/package";
-import * as check from "@destack/check/workspace";
+import { Workspace } from "@destack/package/bun";
 import { MachineError } from "../../../error/index.ts";
 
 /** How long a Git command reading a working tree may take, in milliseconds. */
@@ -67,7 +67,7 @@ export class Git {
     ): Promise<{ readonly member: string; readonly definition: PackageDefinition }[]> {
         // read the enclosing workspace
         const { files } = this.host;
-        const workspace = await check.Workspace.read(root, files);
+        const workspace = await Workspace.read(root, files);
         if (workspace === undefined) {
             return [];
         }

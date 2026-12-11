@@ -16,7 +16,6 @@
         "./package": "./src/package.ts"
     },
     "dependencies": {
-        "@destack/check": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",
         "@destack/package": "workspace:*",

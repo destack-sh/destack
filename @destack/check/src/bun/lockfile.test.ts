@@ -1,7 +1,7 @@
 import { testSimulation } from "@destack/test/world";
 import { expect, test } from "@destack/test";
 import { join } from "node:path";
-import { BunLockfile } from "./lockfile.ts";
+import { BunLockfile } from "./index.ts";
 
 test("find the nearest lockfile", async () => {
     // place a lockfile above a repository, and a repository with its own lockfile beside it

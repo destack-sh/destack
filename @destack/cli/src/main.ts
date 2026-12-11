@@ -13,7 +13,17 @@ const PROCESSES: Readonly<
         () => Promise<{ readonly main: (words: readonly string[]) => Promise<void> }>
     >
 > = {
-    machine: () => import("@destack/desktop/machine"),
+    machine: async () => {
+        const { main } = await import("@destack/desktop/machine");
+
+        return {
+            main: () =>
+                main(async (directory, toolchain, files) => {
+                    const { configurePackage } = await import("@destack/check");
+                    await configurePackage(directory, toolchain, files);
+                }),
+        };
+    },
     build: () => import("@destack/build/main"),
     sandbox: () => import("@destack/sandbox/main"),
     desktop: () => import("@destack/desktop/main"),

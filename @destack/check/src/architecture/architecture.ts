@@ -3,7 +3,7 @@ import type { FileSystem } from "@destack/environment";
 import { present } from "@destack/schema";
 import type { Diagnostic } from "../diagnostic/diagnostic.ts";
 import { CheckError } from "../error/index.ts";
-import { Workspace } from "../workspace/workspace.ts";
+import { Workspace } from "@destack/package/bun";
 import { readManifest } from "../check/manifest.ts";
 
 /** The scope of the packages the architecture lays out. */

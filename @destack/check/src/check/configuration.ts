@@ -9,9 +9,9 @@ import type { LintSettings } from "../lint/package.ts";
 import { CheckError } from "../error/index.ts";
 import { expectationOverrides, readExpectations, workspaceMembers } from "./expectation.ts";
 import { type Manifest, readManifest } from "./manifest.ts";
-import { formatSource } from "./format.ts";
+import { formatConfiguration, formatSource } from "@destack/package/toolchain";
 import { OUTPUT_DIRECTORIES, readSourceLayout } from "./sources.ts";
-import { Toolchain } from "../toolchain/index.ts";
+import { checkPackageDirectory, Toolchain } from "../toolchain/index.ts";
 import { present } from "@destack/schema";
 import { Resolver } from "@destack/package/resolver";
 
@@ -49,19 +49,7 @@ const SCRIPT_MODULE = /^[\w./@-]+\.[cm]?[jt]sx?$/u;
 /** The operators separating the commands of a package script. */
 const SCRIPT_COMMANDS = /&&|\|\||;/u;
 
-/** Fixed source formatting shared by editors and managed commands. */
-export const formatConfiguration = {
-    tabWidth: 4,
-    printWidth: 100,
-    useTabs: false,
-    semi: true,
-    singleQuote: false,
-    trailingComma: "all",
-    endOfLine: "lf",
-    proseWrap: "preserve",
-    sortImports: false,
-    sortPackageJson: false,
-} as const;
+export { formatConfiguration };
 
 /** Produce the fixed rules and explicitly selected trusted plugins. */
 export function lintConfiguration(
@@ -462,7 +450,7 @@ async function readSources(directory: string, files: FileSystem) {
 
 /** Read the standard's AGENTS.md, which this package ships beside its tools. */
 function readStandard(files: FileSystem): Promise<string> {
-    return files.readTextFile(join(Toolchain.packageDirectory(), "AGENTS.md"));
+    return files.readTextFile(join(checkPackageDirectory(), "AGENTS.md"));
 }
 
 /** Write editor and direct-tool configuration from the canonical settings with a toolchain. */
