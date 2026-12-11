@@ -21,7 +21,7 @@ import { type Identifier, schema, Version } from "@destack/schema";
 
 import type { Discovery } from "../catalog/discovery.ts";
 import { Terminal } from "../terminal/index.ts";
-import type { Decision, GrantRequest } from "@destack/account/authentication";
+import type { ConsentDecision, GrantDetail } from "@destack/account/authentication";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { CliError } from "../error/index.ts";
 import accountPackage from "@destack/account/package";
@@ -439,16 +439,16 @@ export class CommandContext implements AsyncDisposable {
         return this.#session;
     }
 
-    /** Ask the person at the terminal whether to grant what an installation asks. */
-    async #decide(request: GrantRequest): Promise<Decision> {
+    /** Ask the person at the terminal whether to grant what a delegate asks. */
+    async #decide(detail: GrantDetail): Promise<ConsentDecision> {
         // name the package, its address if any, its space and each permission as its package describes it
         const { SOURCE_LOCALIZATION } = await this.module(() => import("@destack/locale"));
-        const named = request.installation === undefined ? "" : ` (${request.installation})`;
-        const permissions = request.permissions.map(
+        const named = detail.installation === undefined ? "" : ` (${detail.installation})`;
+        const permissions = detail.permissions.map(
             (permission) => `  - ${SOURCE_LOCALIZATION.render(permission.description)}`,
         );
         const question = [
-            `${request.package}${named} in ${request.space} asks to:`,
+            `${detail.package}${named} in ${detail.space} asks to:`,
             ...permissions,
             "Allow it?",
         ].join("\n");
@@ -458,7 +458,7 @@ export class CommandContext implements AsyncDisposable {
         if (answer === "unanswered") {
             throw CliError.of(
                 "COMMAND_BLOCKED",
-                `cannot grant what '${request.package}' asks: unconfirmed, so confirm it with --yes`,
+                `cannot grant what '${detail.package}' asks: unconfirmed, so confirm it with --yes`,
             );
         }
 
