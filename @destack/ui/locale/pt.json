@@ -4721,6 +4721,11 @@
             "locations": ["src/chart/chart.scenario.tsx"],
             "translation": "Um ponto por nota, o comprimento face às edições."
         },
+        "2lh02w3erdnr1": {
+            "source": "A note's actions led by icons, showing its folder and pinning it in place.",
+            "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
+            "translation": "As ações de uma nota precedidas por ícones, com a sua pasta e um interruptor que a fixa."
+        },
         "2lh20cpka3kws": {
             "source": "Min height",
             "context": "label",

@@ -1,3 +1,4 @@
+import type { LabelProperties } from "../label/index.ts";
 import { type JSX, omit, onCleanup, untrack } from "@destack/view";
 import { controlOf, OpenChange, type TriggerProperties } from "../layer/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
@@ -13,6 +14,10 @@ import {
     MenuEmpty,
     MenuSeparator,
     MenuShortcut,
+    MenuChoice,
+    MenuMedia,
+    MenuField,
+    MenuFieldLabel,
     type MenuShortcutProperties,
     MenuControl,
     MenuSubTrigger,
@@ -184,6 +189,28 @@ export function DropdownMenuSeparator(
 /** Render a message while the search shows no item. */
 export function DropdownMenuEmpty(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
     return <MenuEmpty data-slot="dropdown-menu-empty" {...properties} />;
+}
+
+/** Render a row's icon or avatar before its text, in the room the menu reserves for every row. */
+export function DropdownMenuMedia(properties: MenuElementProperties<HTMLSpanElement>): JSX.Element {
+    return <MenuMedia data-slot="dropdown-menu-media" {...properties} />;
+}
+
+/** Render the choice an item shows at its end, such as the one its submenu holds. */
+export function DropdownMenuChoice(
+    properties: MenuElementProperties<HTMLSpanElement>,
+): JSX.Element {
+    return <MenuChoice data-slot="dropdown-menu-choice" {...properties} />;
+}
+
+/** Render a control in the menu beside its label, lined up with the items. */
+export function DropdownMenuField(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
+    return <MenuField data-slot="dropdown-menu-field" {...properties} />;
+}
+
+/** Render the label of a control in the menu, with its icon. */
+export function DropdownMenuFieldLabel(properties: LabelProperties): JSX.Element {
+    return <MenuFieldLabel data-slot="dropdown-menu-field-label" {...properties} />;
 }
 
 /** Render the keyboard shortcut of an item. */

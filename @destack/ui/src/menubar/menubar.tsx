@@ -1,3 +1,4 @@
+import type { LabelProperties } from "../label/index.ts";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { useOverflowEntry } from "../overflow/index.ts";
@@ -21,6 +22,10 @@ import {
     MenuRadioItem,
     MenuSeparator,
     MenuShortcut,
+    MenuChoice,
+    MenuMedia,
+    MenuField,
+    MenuFieldLabel,
     type MenuShortcutProperties,
     MenuSubTrigger,
     useMenu,
@@ -341,6 +346,26 @@ export type MenubarRadioItemProperties = ComponentProperties<typeof MenubarRadio
 /** Render a line between groups of items. */
 export function MenubarSeparator(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
     return <MenuSeparator data-slot="menubar-separator" {...properties} />;
+}
+
+/** Render a row's icon or avatar before its text, in the room the menu reserves for every row. */
+export function MenubarMedia(properties: MenuElementProperties<HTMLSpanElement>): JSX.Element {
+    return <MenuMedia data-slot="menubar-media" {...properties} />;
+}
+
+/** Render the choice an item shows at its end, such as the one its submenu holds. */
+export function MenubarChoice(properties: MenuElementProperties<HTMLSpanElement>): JSX.Element {
+    return <MenuChoice data-slot="menubar-choice" {...properties} />;
+}
+
+/** Render a control in the menu beside its label, lined up with the items. */
+export function MenubarField(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
+    return <MenuField data-slot="menubar-field" {...properties} />;
+}
+
+/** Render the label of a control in the menu, with its icon. */
+export function MenubarFieldLabel(properties: LabelProperties): JSX.Element {
+    return <MenuFieldLabel data-slot="menubar-field-label" {...properties} />;
 }
 
 /** Render the keyboard shortcut of an item. */

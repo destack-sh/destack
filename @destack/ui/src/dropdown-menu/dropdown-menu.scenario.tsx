@@ -1,13 +1,19 @@
 import { t } from "@destack/locale";
 import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { Button } from "../button/index.ts";
+import { Icon } from "../icon/index.ts";
+import { Switch } from "../switch/index.ts";
 import { createSignal, type JSX, omit } from "@destack/view";
 import {
     DropdownMenu,
     DropdownMenuCheckboxItem,
+    DropdownMenuChoice,
     DropdownMenuContent,
+    DropdownMenuField,
+    DropdownMenuFieldLabel,
     DropdownMenuItem,
     DropdownMenuLabel,
+    DropdownMenuMedia,
     DropdownMenuRadioGroup,
     DropdownMenuRadioItem,
     DropdownMenuSeparator,
@@ -51,6 +57,15 @@ export const dropdownMenuCheckable = defineScenario({
     name: "checkable",
     description: t`A note's actions with a box that pins it and the order its list sorts by.`,
     render: (properties) => <NoteMenu {...properties} isCheckable />,
+});
+
+/** A note's actions led by icons, its folder at the end of its submenu and its pin in place. */
+export const dropdownMenuIcons = defineScenario({
+    of: DropdownMenu,
+    name: "icons",
+    description: t`A note's actions led by icons, showing its folder and pinning it in place.`,
+    render: (properties) => <IconNoteMenu {...properties} />,
+    when: [{ set: { defaultOpen: true } }],
 });
 
 /** A note's actions open beside their button, laid out by the menu's side and alignment. */
@@ -543,3 +558,72 @@ export const dropdownMenuStayOpenUntilOwnerCloses = defineScenario({
         },
     ],
 });
+
+/** Show a note's actions led by icons, its folder beside its submenu and a switch that pins it. */
+function IconNoteMenu(properties: PropertiesOf<typeof DropdownMenu>): JSX.Element {
+    // follow the note's folder and pin
+    const [folder, setFolder] = createSignal("Trips");
+    const [isPinned, setPinned] = createSignal(false);
+
+    return (
+        <DropdownMenu {...properties}>
+            <DropdownMenuTrigger
+                render={(attributes) => <Button {...attributes} variant="outline" />}
+            >
+                Note
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+                {/* Pin in place */}
+                <DropdownMenuField>
+                    <DropdownMenuFieldLabel>
+                        <DropdownMenuMedia>
+                            <Icon icon="pin" />
+                        </DropdownMenuMedia>
+                        Pinned
+                    </DropdownMenuFieldLabel>
+                    <Switch checked={isPinned()} onCheckedChange={setPinned} />
+                </DropdownMenuField>
+                <DropdownMenuSeparator />
+
+                {/* Actions, each led by its icon */}
+                <DropdownMenuItem>
+                    <DropdownMenuMedia>
+                        <Icon icon="pencil" />
+                    </DropdownMenuMedia>
+                    Rename
+                    <DropdownMenuShortcut keys="mod+r" />
+                </DropdownMenuItem>
+                <DropdownMenuItem>
+                    <DropdownMenuMedia>
+                        <Icon icon="copy" />
+                    </DropdownMenuMedia>
+                    Duplicate
+                </DropdownMenuItem>
+                <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                        <DropdownMenuMedia>
+                            <Icon icon="folder" />
+                        </DropdownMenuMedia>
+                        Move to
+                        <DropdownMenuChoice>{folder()}</DropdownMenuChoice>
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                        <DropdownMenuRadioGroup value={folder()} onValueChange={setFolder}>
+                            <DropdownMenuRadioItem value="Trips">Trips</DropdownMenuRadioItem>
+                            <DropdownMenuRadioItem value="Work">Work</DropdownMenuRadioItem>
+                        </DropdownMenuRadioGroup>
+                    </DropdownMenuSubContent>
+                </DropdownMenuSub>
+                <DropdownMenuSeparator />
+
+                {/* Delete, apart */}
+                <DropdownMenuItem variant="destructive">
+                    <DropdownMenuMedia>
+                        <Icon icon="trash" />
+                    </DropdownMenuMedia>
+                    Delete
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}

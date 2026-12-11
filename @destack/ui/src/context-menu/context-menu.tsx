@@ -1,4 +1,5 @@
 import * as style from "@destack/style";
+import type { LabelProperties } from "../label/index.ts";
 import { type JSX, omit, onCleanup, untrack } from "@destack/view";
 import { Timeout } from "@destack/view/primitives/timer";
 import { MenuActionList } from "../action/action-menu.tsx";
@@ -16,6 +17,10 @@ import {
     MenuEmpty,
     MenuSeparator,
     MenuShortcut,
+    MenuChoice,
+    MenuMedia,
+    MenuField,
+    MenuFieldLabel,
     type MenuShortcutProperties,
     MenuControl,
     MenuSubTrigger,
@@ -207,6 +212,26 @@ export function ContextMenuSeparator(
 /** Render a message while the search shows no item. */
 export function ContextMenuEmpty(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
     return <MenuEmpty data-slot="context-menu-empty" {...properties} />;
+}
+
+/** Render a row's icon or avatar before its text, in the room the menu reserves for every row. */
+export function ContextMenuMedia(properties: MenuElementProperties<HTMLSpanElement>): JSX.Element {
+    return <MenuMedia data-slot="context-menu-media" {...properties} />;
+}
+
+/** Render the choice an item shows at its end, such as the one its submenu holds. */
+export function ContextMenuChoice(properties: MenuElementProperties<HTMLSpanElement>): JSX.Element {
+    return <MenuChoice data-slot="context-menu-choice" {...properties} />;
+}
+
+/** Render a control in the menu beside its label, lined up with the items. */
+export function ContextMenuField(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
+    return <MenuField data-slot="context-menu-field" {...properties} />;
+}
+
+/** Render the label of a control in the menu, with its icon. */
+export function ContextMenuFieldLabel(properties: LabelProperties): JSX.Element {
+    return <MenuFieldLabel data-slot="context-menu-field-label" {...properties} />;
 }
 
 /** Render the keyboard shortcut of an item. */

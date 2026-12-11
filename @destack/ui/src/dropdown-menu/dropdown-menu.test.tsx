@@ -1,12 +1,17 @@
 import { expect, test } from "@destack/test";
-import { createSignal, flush } from "@destack/view";
+import { createSignal, flush, Show } from "@destack/view";
 import {
     DropdownMenu,
     DropdownMenuCheckboxItem,
+    DropdownMenuChoice,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuMedia,
     DropdownMenuRadioGroup,
     DropdownMenuRadioItem,
+    DropdownMenuSub,
+    DropdownMenuSubContent,
+    DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from "./index.ts";
 import { render, stubPopovers } from "@destack/view/test";
@@ -143,4 +148,70 @@ test("choose by drag release", () => {
         outside: ["true", "false"],
         ran: ["rename"],
     });
+});
+
+test("reserve room for media in the menus whose own rows show some", () => {
+    // show an icon in the submenu, and one in the menu that comes and goes
+    stubPopovers();
+    const [isRenaming, setRenaming] = createSignal(true);
+    const { container } = render(() => (
+        <DropdownMenu>
+            <DropdownMenuTrigger>Note</DropdownMenuTrigger>
+            <DropdownMenuContent>
+                <DropdownMenuItem>
+                    <Show when={isRenaming()}>
+                        <DropdownMenuMedia>R</DropdownMenuMedia>
+                    </Show>
+                    Rename
+                </DropdownMenuItem>
+                <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>Move to</DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                        <DropdownMenuItem>
+                            <DropdownMenuMedia>T</DropdownMenuMedia>
+                            Trips
+                        </DropdownMenuItem>
+                    </DropdownMenuSubContent>
+                </DropdownMenuSub>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    ));
+    const marked = () =>
+        [...container.querySelectorAll("[role=menu]")].map((menu) =>
+            menu.hasAttribute("data-media"),
+        );
+    const before = marked();
+    setRenaming(false);
+    flush();
+
+    // drop the menu's room once its own icon goes, the submenu's room staying
+    expect({ before, after: marked() }).toEqual({ before: [true, true], after: [false, true] });
+});
+
+test("describe an item by the choice it shows, apart from its name", () => {
+    stubPopovers();
+    const { container } = render(() => (
+        <DropdownMenu>
+            <DropdownMenuTrigger>View</DropdownMenuTrigger>
+            <DropdownMenuContent>
+                <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                        Sort
+                        <DropdownMenuChoice>Title</DropdownMenuChoice>
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                        <DropdownMenuItem>Title</DropdownMenuItem>
+                    </DropdownMenuSubContent>
+                </DropdownMenuSub>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    ));
+    const trigger = find(container, "[aria-haspopup=menu][role=menuitem]");
+    const described = document.getElementById(trigger.getAttribute("aria-describedby") ?? "");
+
+    // read the choice as the description, hidden from the trigger's own text
+    expect({
+        description: described?.textContent,
+        isHidden: described?.getAttribute("aria-hidden"),
+    }).toEqual({ description: "Title", isHidden: "true" });
 });

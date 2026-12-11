@@ -4721,6 +4721,11 @@
             "locations": ["src/chart/chart.scenario.tsx"],
             "translation": "Een punt per notitie, de lengte tegenover de bewerkingen."
         },
+        "2lh02w3erdnr1": {
+            "source": "A note's actions led by icons, showing its folder and pinning it in place.",
+            "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
+            "translation": "De acties van een notitie met pictogrammen ervoor, met haar map en een schakelaar die haar vastzet."
+        },
         "2lh20cpka3kws": {
             "source": "Min height",
             "context": "label",

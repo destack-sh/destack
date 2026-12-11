@@ -55,6 +55,9 @@ import {
     type AutocompleteInputProperties,
 } from "../autocomplete/index.ts";
 import { Calendar } from "../calendar/index.ts";
+import { gutter } from "./gutter.stylex.ts";
+import { Field, FieldLabel } from "../field/index.ts";
+import type { LabelProperties } from "../label/index.ts";
 import { Input } from "../input/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import type { IconName } from "@destack/icon";
@@ -140,20 +143,34 @@ const MenuItemContext = createContext<MenuItemJoin | null>(null);
 /** A shortcut whose item has a check, which pushes both to the end. */
 const BEFORE_CHECK = ":is(:has(~ [data-slot=menu-indicator]))";
 
-/** A mark after an item's shortcut, which the shortcut pushes to the end. */
-const AFTER_SHORTCUT = ":is([data-slot=menu-shortcut] ~ *)";
+/** The width of a row's media, as wide as a small avatar so that icons and avatars share it. */
+const MEDIA_WIDTH = size[1];
+
+/** The gap between the parts of a row, such as its media and its text. */
+const GAP = space[2];
+
+/** The start of a row's text: its inset, then the menu's room for media. */
+const INSET = `calc(${space[3]} + ${gutter.width})`;
+
+/** A mark after an item's shortcut or choice, which either pushes to the end. */
+const AFTER_TRAILING = ":is([data-menu-trailing] ~ *)";
 
 /** The styles of a menu and its elements. */
 const styles = style.create({
     // show the focus on the highlighted item, never around the popup
     content: {
         outlineStyle: "none",
-        minWidth: `calc(14 * ${space[4]})`,
+        minWidth: `calc(16 * ${space[4]})`,
         maxWidth: `calc(100vw - 2 * ${space[1]})`,
         maxHeight: `calc(100dvh - 2 * ${space[1]})`,
         overflowY: "auto",
         inset: "auto",
         padding: space[1],
+        // reserve room for the media before every row's text while any row shows some
+        [gutter.width]: {
+            default: "0px",
+            ":is([data-media])": `calc(${MEDIA_WIDTH} + ${GAP})`,
+        },
     },
     submenu: {
         marginBlockStart: `calc(-1 * (${space[1]} + ${stroke.border}))`,
@@ -163,9 +180,10 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         minHeight: size[2],
-        gap: space[2],
+        gap: GAP,
         paddingBlock: space[1],
-        paddingInline: space[2],
+        paddingInline: space[3],
+        paddingInlineStart: INSET,
         borderRadius: radius[2],
         outlineStyle: "none",
         backgroundColor: {
@@ -207,18 +225,47 @@ const styles = style.create({
     },
     empty: {
         paddingBlock: space[1],
-        paddingInline: space[2],
+        paddingInline: space[3],
+        paddingInlineStart: INSET,
         color: color.mutedForeground,
     },
+    // line up a label's text with the items' text
     label: {
+        display: "flex",
+        alignItems: "center",
+        gap: GAP,
+        minHeight: size[2],
         paddingBlock: space[1],
-        paddingInline: space[2],
+        paddingInline: space[3],
+        paddingInlineStart: INSET,
         fontWeight: weight.medium,
+    },
+    // line up a control and its label with the items, the label taking the room between
+    field: {
+        gap: space[6],
+        minHeight: size[2],
+        paddingInline: space[3],
+        paddingInlineStart: INSET,
+    },
+    fieldLabel: {
+        gap: GAP,
+        flexGrow: 1,
+        fontWeight: weight.regular,
     },
     // a search field lined up with the items' text
     search: {
         minHeight: size[2],
-        paddingInline: space[2],
+        paddingInline: space[3],
+        paddingInlineStart: INSET,
+    },
+    // center a row's icon or avatar in the menu's room before the text, back from the text's start
+    media: {
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+        width: MEDIA_WIDTH,
+        marginInlineStart: `calc(-1 * ${gutter.width})`,
     },
     separator: {
         height: 0,
@@ -228,6 +275,10 @@ const styles = style.create({
         borderTopWidth: stroke.border,
         borderTopColor: color.border,
     },
+    // set a shortcut or choice apart from the item's text, at the end
+    trailing: {
+        paddingInlineStart: space[6],
+    },
     shortcut: {
         // show after a check, so that the keys of every item line up
         order: 1,
@@ -235,12 +286,18 @@ const styles = style.create({
         color: color.mutedForeground,
         letterSpacing: "0.1em",
     },
+    // show a choice at the end, before a submenu's chevron
+    choice: {
+        order: 1,
+        marginInlineStart: "auto",
+        color: color.mutedForeground,
+    },
     chevron: {
         // show after the keys
         order: 2,
         marginInlineStart: {
             default: "auto",
-            [AFTER_SHORTCUT]: 0,
+            [AFTER_TRAILING]: 0,
         },
         display: "inline-flex",
     },
@@ -398,6 +455,10 @@ export class MenuControl<Payload = unknown> {
     readonly #dismissal: Dismissal;
     /** Replace the point a context menu opens at. */
     readonly #setPoint: Setter<Point | undefined>;
+    /** The count of the menu's own rows showing media. */
+    readonly #media: Accessor<number>;
+    /** Replace the count of the menu's own rows showing media. */
+    readonly #setMedia: Setter<number>;
 
     /** Create a closed menu, a submenu under a parent, filtered by a given search. */
     constructor(
@@ -410,6 +471,7 @@ export class MenuControl<Payload = unknown> {
         this.state = new OpenState(options, this.id);
         this.#dismissal = new Dismissal();
         const [point, setPoint] = createSignal<Point | undefined>(undefined);
+        const [mediaCount, setMediaCount] = createSignal(0, { ownedWrite: true });
         this.parent = parent;
         this.isOpen = this.state.isOpen;
         this.point = point;
@@ -433,6 +495,8 @@ export class MenuControl<Payload = unknown> {
         this.release = new MenuRelease(this);
         this.#timer = new Timeout();
         this.#setPoint = setPoint;
+        this.#media = mediaCount;
+        this.#setMedia = setMediaCount;
 
         // run the highlighted item as Enter in the search asks
         search?.connect({
@@ -671,6 +735,17 @@ export class MenuControl<Payload = unknown> {
         }
     }
 
+    /** Report whether any of the menu's own rows shows media, its submenus' aside. */
+    hasMedia(): boolean {
+        return this.#media() > 0;
+    }
+
+    /** Count a row's media while it shows, which opens the menu's room for media. */
+    addMedia(): void {
+        this.#setMedia((count) => count + 1);
+        onCleanup(() => this.#setMedia((count) => count - 1));
+    }
+
     /** Add an item to the menu until it unmounts. */
     join(isDisabled: Accessor<boolean>): MenuItemJoin {
         // read the item's text for typeahead from its element
@@ -683,8 +758,11 @@ export class MenuControl<Payload = unknown> {
             element: () => element,
         });
 
-        // read the keys of the shortcut the item shows
+        // read the keys of the shortcut the item shows, and the choice describing it
         const [keys, showKeys] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+        const [choice, showChoice] = createSignal<string | undefined>(undefined, {
+            ownedWrite: true,
+        });
 
         return {
             ref: (target) => {
@@ -696,6 +774,8 @@ export class MenuControl<Payload = unknown> {
             isHighlighted: () => this.search !== undefined && this.list.focus.isActive(key),
             keys,
             showKeys,
+            choice,
+            showChoice,
         };
     }
 
@@ -719,6 +799,10 @@ export interface MenuItemJoin extends Record<"ref", (element: HTMLElement) => vo
     readonly keys: Accessor<string | undefined>;
     /** Show the keys of a shortcut in the item, none when absent. */
     readonly showKeys: (keys: string | undefined) => void;
+    /** The id of the choice the item shows, which describes it. */
+    readonly choice: Accessor<string | undefined>;
+    /** Show a choice in the item by its element's id, none when absent. */
+    readonly showChoice: (id: string | undefined) => void;
 }
 
 /** The properties of a top menu's root. */
@@ -887,6 +971,9 @@ export const MenuContent = defineComponent({
                         get "data-align"() {
                             return properties.align;
                         },
+                        get "data-media"() {
+                            return control.hasMedia() ? "" : undefined;
+                        },
                         ref: (element) => {
                             TopLayer.of(element).watch(element, scheduler);
                             control.setContent(element);
@@ -942,6 +1029,9 @@ export const MenuItem = defineComponent({
                         },
                         get "aria-keyshortcuts"() {
                             return item.keys();
+                        },
+                        get "aria-describedby"() {
+                            return item.choice();
                         },
                         "data-menu-item": "",
                         get "data-variant"() {
@@ -1003,6 +1093,9 @@ export const MenuCheckboxItem = defineComponent({
                         tabindex: -1,
                         get "aria-keyshortcuts"() {
                             return item.keys();
+                        },
+                        get "aria-describedby"() {
+                            return item.choice();
                         },
                         get "aria-checked"() {
                             return properties.checked ? "true" : "false";
@@ -1110,6 +1203,9 @@ export const MenuRadioItem = defineComponent({
                         tabindex: -1,
                         get "aria-keyshortcuts"() {
                             return item.keys();
+                        },
+                        get "aria-describedby"() {
+                            return item.choice();
                         },
                         get "aria-checked"() {
                             return isChecked() ? "true" : "false";
@@ -1223,6 +1319,48 @@ export function MenuEmpty(properties: MenuElementProperties<HTMLDivElement>): JS
     );
 }
 
+/** Render a row's icon or avatar before its text, in the room the menu reserves for every row. */
+export function MenuMedia(properties: MenuElementProperties<HTMLSpanElement>): JSX.Element {
+    // open the menu's room for media while the row shows some
+    useMenu().addMedia();
+
+    return renderElement("span", "menu-media", properties, styles.media);
+}
+
+/** Render the choice an item shows at its end, such as the one its submenu holds. */
+export function MenuChoice(properties: MenuElementProperties<HTMLSpanElement>): JSX.Element {
+    // describe the item by the choice, hiding it from the item's name
+    const item = useContext(MenuItemContext);
+    if (item === null) {
+        throw new TypeError("a menu choice needs an item around it");
+    }
+    const id = createUniqueId();
+    item.showChoice(id);
+    onCleanup(() => item.showChoice(undefined));
+
+    return renderElement("span", "menu-choice", properties, [styles.trailing, styles.choice], {
+        id,
+        "aria-hidden": "true",
+        "data-menu-trailing": "",
+    });
+}
+
+/** Render a control in a menu beside its label, lined up with the items. */
+export function MenuField(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
+    return (
+        <Field
+            orientation="horizontal"
+            {...properties}
+            xstyle={[styles.field, properties.xstyle]}
+        />
+    );
+}
+
+/** Render the label of a menu's control, with its icon, as an item's text reads. */
+export function MenuFieldLabel(properties: LabelProperties): JSX.Element {
+    return <FieldLabel {...properties} xstyle={[styles.fieldLabel, properties.xstyle]} />;
+}
+
 /** Render the keyboard shortcut of an item at its end. */
 export function MenuShortcut(properties: MenuShortcutProperties): JSX.Element {
     // name the keys on the item around it, and show them for sight alone
@@ -1239,9 +1377,10 @@ export function MenuShortcut(properties: MenuShortcutProperties): JSX.Element {
         "span",
         "menu-shortcut",
         omit(properties, "keys"),
-        [text.xs, styles.shortcut],
+        [text.xs, styles.trailing, styles.shortcut],
         {
             "aria-hidden": "true",
+            "data-menu-trailing": "",
             get children() {
                 return actions.keyboard().format(properties.keys);
             },
@@ -1303,6 +1442,9 @@ export function MenuSubTrigger(
             get "aria-disabled"() {
                 return properties.disabled === true ? "true" : undefined;
             },
+            get "aria-describedby"() {
+                return item.choice();
+            },
             "data-menu-item": "" as const,
             ref: [item.ref, (element: HTMLElement) => control.setTrigger(element)],
             onFocus: item.onFocus,
@@ -1317,14 +1459,14 @@ export function MenuSubTrigger(
             },
             get children() {
                 return (
-                    <>
+                    <MenuItemContext value={item}>
                         {properties.children}
                         <span {...style.attrs(styles.chevron)}>
                             <Icon
                                 icon={locale.direction === "rtl" ? "chevron-left" : "chevron-right"}
                             />
                         </span>
-                    </>
+                    </MenuItemContext>
                 );
             },
         }),
@@ -1444,7 +1586,13 @@ export function MenuAction<Inputs extends ActionInputs>(
     }));
     const title = () => (
         <>
-            <Show when={properties.icon}>{(icon) => <Icon icon={icon()} />}</Show>
+            <Show when={properties.icon}>
+                {(icon) => (
+                    <MenuMedia>
+                        <Icon icon={icon()} />
+                    </MenuMedia>
+                )}
+            </Show>
             {contentOr(properties, () =>
                 actions.sentence(properties.action, element(), locale, properties.given),
             )}
@@ -1644,7 +1792,9 @@ function MenuChoiceLabel(properties: {
 }): JSX.Element {
     return (
         <>
-            <ChoiceIcon choice={properties.choice} />
+            <MenuMedia>
+                <ChoiceIcon choice={properties.choice} />
+            </MenuMedia>
             {properties.choice.title}
         </>
     );

@@ -4721,6 +4721,11 @@
             "locations": ["src/chart/chart.scenario.tsx"],
             "translation": "Un point par note, sa longueur face à ses modifications."
         },
+        "2lh02w3erdnr1": {
+            "source": "A note's actions led by icons, showing its folder and pinning it in place.",
+            "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
+            "translation": "Les actions d'une note précédées d'icônes, avec son dossier et un interrupteur qui l'épingle."
+        },
         "2lh20cpka3kws": {
             "source": "Min height",
             "context": "label",
