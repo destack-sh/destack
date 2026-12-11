@@ -246,32 +246,41 @@ export class BuildTree {
         >();
         const counted = { "destack.dependency.builds": placed.size };
         await store.scope.span("destack.dependency.read", counted, async () => {
-            for (const [manifest, entry] of placed) {
-                const reader = await store.contents(manifest);
-                const required = await BuildTree.#required(reader, entry);
-                const resolved = required.flatMap((each) => {
-                    const target = resolve(manifest, each);
+            const entries = await Promise.all(
+                [...placed].map(async ([manifest, entry]) => {
+                    // read the build's manifest, authored package.json and dependency links
+                    const reader = await store.contents(manifest);
+                    const authored =
+                        entry.kind === "destack" ? await BuildTree.#authored(reader) : undefined;
+                    const required = BuildTree.#required(reader, entry, authored);
+                    const resolved = required.flatMap((each) => {
+                        const target = resolve(manifest, each);
 
-                    return target !== undefined && target !== manifest && placed.has(target)
-                        ? [[each, target] as const]
-                        : [];
-                });
-                const links = Object.fromEntries(resolved);
+                        return target !== undefined && target !== manifest && placed.has(target)
+                            ? [[each, target] as const]
+                            : [];
+                    });
+                    const links = Object.fromEntries(resolved);
 
-                // find the npm packages a workspace member links from the workspace's install
-                const isMember =
-                    entry.kind === "destack" &&
-                    installation?.members.has(entry.package.name) === true;
-                const installed =
-                    installation === undefined || !isMember
-                        ? new Map<string, string>()
-                        : await BuildTree.#installed(
-                              installation,
-                              entry.package.name,
-                              await BuildTree.#authored(reader),
-                              links,
-                          );
-                read.set(manifest, { reader, required, links, installed });
+                    // find the npm packages a workspace member links from the workspace's install
+                    const isMember =
+                        authored !== undefined &&
+                        installation?.members.has(entry.package.name) === true;
+                    const installed =
+                        installation === undefined || !isMember
+                            ? new Map<string, string>()
+                            : await BuildTree.#installed(
+                                  installation,
+                                  entry.package.name,
+                                  authored,
+                                  links,
+                              );
+
+                    return [manifest, { reader, required, links, installed }] as const;
+                }),
+            );
+            for (const [manifest, entry] of entries) {
+                read.set(manifest, entry);
             }
         });
 
@@ -368,9 +377,13 @@ export class BuildTree {
     }
 
     /** List the packages a build requires at run time, with an npm package's peers. */
-    static async #required(reader: BuildReader, entry: DependencyRelease): Promise<string[]> {
+    static #required(
+        reader: BuildReader,
+        entry: DependencyRelease,
+        authored: schema.Infer<typeof AuthoredPackage> | undefined,
+    ): string[] {
         // take an npm package's requirements and the peers its host output declares
-        if (entry.kind === "npm") {
+        if (entry.kind === "npm" || authored === undefined) {
             const peers = Object.keys(reader.manifest.outputs[HOST_RUNTIME]?.peers ?? {});
 
             return [...new Set([...Object.keys(reader.manifest.requires), ...peers])];
@@ -378,7 +391,6 @@ export class BuildTree {
         // take a Destack build's required runtime dependencies, leaving optional ones such as a build
         //  extension's peers, and the engine packages it requires
         else {
-            const authored = await BuildTree.#authored(reader);
             const declared = PackageJson.runtimeDependencies(authored).filter(
                 (name) => !PackageJson.isOptional(authored, name),
             );

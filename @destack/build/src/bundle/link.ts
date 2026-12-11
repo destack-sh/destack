@@ -129,16 +129,17 @@ export class Linker {
             return [];
         }
 
-        // link the platform, then the apps
+        // link each runtime's platform bundle sequentially so Rolldown threads do not contend,
+        //  then link that runtime's app bundles in parallel
         const bundles: BuildBundle[] = [];
         for (const runtime of runtimes) {
             const dependencies = await this.link(runtime, platform, []);
-            bundles.push(dependencies);
-            for (const [index, image] of images.entries()) {
-                if (BuildBundle.isApp(nth(roots, index), runtime)) {
-                    bundles.push(await this.link(runtime, [image], [dependencies]));
-                }
-            }
+            const apps = await Promise.all(
+                images
+                    .filter((_, index) => BuildBundle.isApp(nth(roots, index), runtime))
+                    .map((image) => this.link(runtime, [image], [dependencies])),
+            );
+            bundles.push(dependencies, ...apps);
         }
 
         return bundles;
@@ -153,18 +154,18 @@ export class Linker {
             BuildBundle.isApp(root, each),
         );
 
-        // link a release for each
-        const bundles: BuildBundle[] = [];
-        for (const runtime of runtimes) {
-            const platform = await BuildBundle.platform(
-                runtime,
-                platforms.layer,
-                platforms.environment.crypto,
-            );
-            bundles.push(await this.link(runtime, [image], [platform]));
-        }
+        // link a release for each runtime in parallel
+        return await Promise.all(
+            runtimes.map(async (runtime) => {
+                const platform = await BuildBundle.platform(
+                    runtime,
+                    platforms.layer,
+                    platforms.environment.crypto,
+                );
 
-        return bundles;
+                return await this.link(runtime, [image], [platform]);
+            }),
+        );
     }
 }
 

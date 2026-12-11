@@ -603,16 +603,22 @@ export class Workspace {
             ),
         );
 
-        // read the toolchain, checkout and locked npm releases
-        const toolchain = await compilers.fingerprint.digest();
-        const checkout = await Checkout.list(workspace, environment);
-        const locked = lockfile === undefined ? {} : readLockedReleases(lockfile);
-        const conversion = await compilers.fingerprint.conversion();
-        const npm = compilers.installation(locked, conversion);
+        // start warming compilers for multi-package workspaces before listing git and fingerprinting
+        if (members.size > 1 && compilers.warm !== undefined) {
+            await compilers.warm(workspace, Math.min(WARM_COMPILERS, members.size));
+        }
 
-        // build on the given engine, else on the host's own
-        const resolver =
-            options.resolver ?? (await Resolver.host(files, import.meta.destack.package.version));
+        // read the toolchain, checkout, conversion fingerprint and engine resolver in parallel
+        const locked = lockfile === undefined ? {} : readLockedReleases(lockfile);
+        const [toolchain, checkout, conversion, resolver] = await Promise.all([
+            compilers.fingerprint.digest(),
+            Checkout.list(workspace, environment),
+            compilers.fingerprint.conversion(),
+            options.resolver === undefined
+                ? Resolver.host(files, import.meta.destack.package.version)
+                : Promise.resolve(options.resolver),
+        ]);
+        const npm = compilers.installation(locked, conversion);
 
         return new Workspace(
             directory,
