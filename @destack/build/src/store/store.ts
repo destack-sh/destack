@@ -1947,8 +1947,8 @@ export class BuildStore<
             });
         }
 
-        // read the manifest, refusing it with each issue's path and message
-        const parsed = BuildManifest.safeParse(value);
+        // read the manifest in the current format, refusing it with each issue's path and message
+        const parsed = BuildManifest.safeParse(BuildManifest.upgrade(value));
         if (!parsed.success) {
             const issues = parsed.error.issues.map(
                 (issue: schema.Issue) => `${issue.path.join(".")}: ${issue.message}`,
