@@ -39,6 +39,16 @@ const styles = style.create({
     },
 });
 
+/** A view launched through the page's origin. */
+interface Launch {
+    /** The view's address at its origin, in the category it opens in. */
+    readonly location: string;
+    /** The signal that ends the launch, at the next launch or once the element goes. */
+    readonly signal: AbortSignal;
+    /** Show a failure of the launched view in its place, with a retry. */
+    readonly fail: (error: unknown) => void;
+}
+
 /** Frame an installation's view on its own origin, opened through the page's open path. */
 export function FrameElement(properties: {
     /** The address of the view. */
@@ -59,77 +69,22 @@ export function FrameElement(properties: {
     onCleanup(() => closing.abort());
     useFrames()().adopt(properties.frame, closing.signal);
 
-    // open the address, keeping where its view is or how the page's origin refused it,
-    //  each launch ending the one before it
-    const mount = useMount();
-    const [location, setLocation] = createSignal<string>();
-    const [failure, setFailure] = createSignal<Failure>();
-    let launching = new AbortController();
-    const load = () => {
-        // end the launch before, and launch under a signal of its own
-        launching.abort();
-        launching = new AbortController();
-        const signal = AbortSignal.any([closing.signal, launching.signal]);
-
-        // keep the launched view's location, else its refusal
-        launch(
-            mount().origin,
-            untrack(() => properties.address),
-            signal,
-        ).then(
-            (launched) => {
-                // name the category the view opens in
-                const at = new URL(launched);
-                at.searchParams.set(
-                    CATEGORY_PARAMETER,
-                    untrack(() => properties.category),
-                );
-                setFailure(undefined);
-                setLocation(at.href);
-            },
-            (error: unknown) => {
-                if (!signal.aborted) {
-                    setLocation(undefined);
-                    setFailure(Failure.of(error));
-                }
-            },
-        );
-    };
-
-    // open it once, and again at each new revision the installation serves,
-    //  the app moving itself and its shell moving it through the frame in between
-    createEffect(() => properties.revision, load);
-
-    // open a view the page has not opened yet again at each consent its person gives
-    untrack(mount).consents.addEventListener(
-        CONSENT_EVENT,
-        () => {
-            if (untrack(location) === undefined) {
-                load();
-            }
-        },
-        { signal: closing.signal },
-    );
-
     return (
-        <Show
-            when={failure()}
-            fallback={
-                <Show when={location()}>
-                    {(at) => (
-                        <iframe
-                            ref={(framing) => properties.frame.attach(framing, closing.signal)}
-                            src={at()}
-                            title={properties.title}
-                            allow="clipboard-read; clipboard-write; fullscreen"
-                            {...style.attrs([styles.frame, properties.xstyle])}
-                        />
-                    )}
-                </Show>
-            }
+        <Launcher
+            address={properties.address}
+            category={properties.category}
+            revision={properties.revision}
         >
-            {(refused) => <ErrorFallback failure={refused()} retry={load} />}
-        </Show>
+            {(launched) => (
+                <iframe
+                    ref={(framing) => properties.frame.attach(framing, closing.signal)}
+                    src={launched().location}
+                    title={properties.title}
+                    allow="clipboard-read; clipboard-write; fullscreen"
+                    {...style.attrs([styles.frame, properties.xstyle])}
+                />
+            )}
+        </Launcher>
     );
 }
 
@@ -154,29 +109,34 @@ export function MountElement(properties: {
     const environment = useEnvironment();
     const closing = new AbortController();
     onCleanup(() => closing.abort());
-    const { signal } = closing;
 
     // show the frame among the view's until it goes
-    useFrames()().adopt(properties.frame, signal);
+    useFrames()().adopt(properties.frame, closing.signal);
 
-    // open the view
-    const open = async (element: HTMLElement) => {
-        // launch the view for a session
+    // open a launched view in the element
+    const open = async (element: HTMLElement, launched: Launch) => {
+        // read the launch's session, refusing the origin's failure
+        const { signal } = launched;
         const json = { accept: "application/json" };
-        const address = untrack(() => properties.address);
-        const at = new URL(await launch(mount().origin, address, signal));
-        const launched = await environment.network.fetch(
+        const at = new URL(launched.location);
+        const answered = await environment.network.fetch(
             new Request(at, { headers: json, signal }),
         );
-        const { session } = Launched.parse(await launched.json());
+        if (!answered.ok) {
+            throw Failure.error(await Failure.read(answered));
+        }
+        const { session } = Launched.parse(await answered.json());
 
-        // read the view's page
+        // read the view's page, refusing the origin's failure
         at.search = "";
         const authorized = { ...json, authorization: `Bearer ${session}` };
-        const answered = await environment.network.fetch(
+        const page = await environment.network.fetch(
             new Request(at, { headers: authorized, signal }),
         );
-        const { context, module, stylesheets } = Mounted.parse(await answered.json());
+        if (!page.ok) {
+            throw Failure.error(await Failure.read(page));
+        }
+        const { context, module, stylesheets } = Mounted.parse(await page.json());
 
         // link its stylesheets
         const links = stylesheets.map((href) =>
@@ -214,18 +174,96 @@ export function MountElement(properties: {
     };
 
     return (
-        <div
-            ref={(element) => {
-                open(element).catch((error: unknown) => {
-                    if (!signal.aborted) {
-                        globalThis.reportError(error);
-                    }
-                });
-            }}
-            role="region"
-            aria-label={properties.title}
-            {...style.attrs([styles.frame, properties.xstyle])}
-        />
+        <Launcher address={properties.address} category={properties.category}>
+            {(launched) => (
+                <Show when={launched()} keyed>
+                    {(each) => (
+                        <div
+                            ref={(element) => {
+                                open(element, each).catch(each.fail);
+                            }}
+                            role="region"
+                            aria-label={properties.title}
+                            {...style.attrs([styles.frame, properties.xstyle])}
+                        />
+                    )}
+                </Show>
+            )}
+        </Launcher>
+    );
+}
+
+/** Launch a view through the page's origin, showing it or how it failed with a retry. */
+function Launcher(properties: {
+    /** The address of the view. */
+    readonly address: Address;
+    /** The category the view opens in. */
+    readonly category: ViewCategory;
+    /** The revision the installation serves, whose change launches the view again. */
+    readonly revision?: string | undefined;
+    /** Show the launched view. */
+    readonly children: (launched: () => Launch) => JSX.Element;
+}): JSX.Element {
+    // keep the launched view, else how it failed, each launch ending the one before it
+    const mount = useMount();
+    const closing = new AbortController();
+    onCleanup(() => closing.abort());
+    const [launched, setLaunched] = createSignal<Launch>();
+    const [failure, setFailure] = createSignal<Failure>();
+    let launching = new AbortController();
+    const load = () => {
+        // end the launch before, and launch under a signal of its own
+        launching.abort();
+        launching = new AbortController();
+        const signal = AbortSignal.any([closing.signal, launching.signal]);
+        const fail = (error: unknown) => {
+            if (!signal.aborted) {
+                setLaunched(undefined);
+                setFailure(Failure.of(error));
+            }
+        };
+
+        // keep the launch at its location in the view's category, else its failure
+        launch(
+            mount().origin,
+            untrack(() => properties.address),
+            signal,
+        ).then((location) => {
+            // name the category the view opens in
+            const at = new URL(location);
+            at.searchParams.set(
+                CATEGORY_PARAMETER,
+                untrack(() => properties.category),
+            );
+            setFailure(undefined);
+            setLaunched({ location: at.href, signal, fail });
+        }, fail);
+    };
+
+    // launch once, and again at each new revision the installation serves,
+    //  the app moving itself and its shell moving it through the frame in between
+    createEffect(() => properties.revision, load);
+
+    // launch a view the page has not launched yet again at each consent its person gives
+    untrack(mount).consents.addEventListener(
+        CONSENT_EVENT,
+        () => {
+            if (untrack(launched) === undefined) {
+                load();
+            }
+        },
+        { signal: closing.signal },
+    );
+
+    // show each failure in a fallback of its own, which logs it and schedules its retry once
+    return (
+        <Show
+            when={failure()}
+            keyed
+            fallback={<Show when={launched()}>{properties.children}</Show>}
+        >
+            {(refused) => <ErrorFallback failure={refused} retry={load} />}
+        </Show>
     );
 }
 

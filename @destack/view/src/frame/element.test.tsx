@@ -10,7 +10,7 @@ import type { ViewContext } from "../declare/context.ts";
 import { ViewMount } from "../page/context.ts";
 import { MountRoot } from "../page/mount.ts";
 import { changed, render } from "../test/dom.ts";
-import { FrameElement } from "./element.tsx";
+import { FrameElement, MountElement } from "./element.tsx";
 import { Frame } from "./frame.ts";
 
 /** The longest a test waits for a render, far above the few microtasks a launch takes. */
@@ -47,10 +47,11 @@ function unreached(what: string): never {
     throw new TypeError(`the frame's page reaches no '${what}'`);
 }
 
-/** Frame the board on a page whose origin answers its launches in order. */
-function frameBoard(
+/** Open the board in an element on a page whose origin answers its launches in order. */
+function openBoard(
     answers: readonly (Response | Promise<Response>)[],
     consents = new EventTarget(),
+    Element: typeof FrameElement | typeof MountElement = FrameElement,
 ) {
     // answer each call of the page's origin with the next answer
     const calls: string[] = [];
@@ -75,11 +76,11 @@ function frameBoard(
         attach: null,
     };
 
-    // frame the board under the page's mount
+    // open the board under the page's mount
     const frame = new Frame({ open: () => {}, run: () => {}, blur: () => {} });
     const { container } = render(() => (
         <MountRoot mount={mount}>
-            <FrameElement address={BOARD} category="main" title="Tasks" frame={frame} />
+            <Element address={BOARD} category="main" title="Tasks" frame={frame} />
         </MountRoot>
     ));
 
@@ -89,7 +90,7 @@ function frameBoard(
 test("frame a launched view", async () => {
     // launch the board at its origin
     const location = "http://tasks--home--example.localhost/board?token=launch";
-    const { container, calls } = frameBoard([Response.json({ location })]);
+    const { container, calls } = openBoard([Response.json({ location })]);
     await changed(container, () => container.querySelector("iframe") !== null, RENDER_MILLISECONDS);
     const framed = container.querySelector("iframe");
 
@@ -104,7 +105,7 @@ test("frame a launched view", async () => {
 test("draw a refused launch", async () => {
     // refuse the launch as a space does a person without access
     const refusal = Failure.http("FORBIDDEN", "view 'board' is forbidden");
-    const { container } = frameBoard([Response.json(refusal, { status: 403 })]);
+    const { container } = openBoard([Response.json(refusal, { status: 403 })]);
     await changed(container, () => container.textContent !== "", RENDER_MILLISECONDS);
 
     // draw the state in the frame's place
@@ -124,7 +125,7 @@ test("ask for a refused launch's grant on continue", async () => {
         data: { installation: "tasks" },
     });
     const location = "http://tasks--home--example.localhost/board?token=launch";
-    const { container, calls } = frameBoard([
+    const { container, calls } = openBoard([
         Response.json(refusal, { status: 403 }),
         Response.json({ location }),
     ]);
@@ -158,11 +159,11 @@ test("launch refused views again at a consent", async () => {
     });
     const location = "http://tasks--home--example.localhost/board?token=launch";
     const consents = new EventTarget();
-    const refused = frameBoard(
+    const refused = openBoard(
         [Response.json(refusal, { status: 403 }), Response.json({ location })],
         consents,
     );
-    const framed = frameBoard([Response.json({ location })], consents);
+    const framed = openBoard([Response.json({ location })], consents);
     await changed(
         refused.container,
         () => refused.container.textContent !== "",
@@ -198,7 +199,7 @@ test("launch again at a consent during a launch", async () => {
     const location = "http://tasks--home--example.localhost/board?token=launch";
     const consents = new EventTarget();
     const held = Promise.withResolvers<Response>();
-    const board = frameBoard([held.promise, Response.json({ location })], consents);
+    const board = openBoard([held.promise, Response.json({ location })], consents);
     consents.dispatchEvent(new Event(CONSENT_EVENT));
     held.resolve(Response.json(refusal, { status: 403 }));
 
@@ -209,4 +210,37 @@ test("launch again at a consent during a launch", async () => {
         RENDER_MILLISECONDS,
     );
     expect([board.calls.length, board.container.textContent]).toEqual([2, ""]);
+});
+
+test("ask for a mounted view's grant", async () => {
+    // refuse the mount's launch until its person grants the view
+    const refusal = Failure.parse({
+        code: "FORBIDDEN",
+        reason: "VIEW_GRANT_DENIED",
+        domain: "@destack/machine",
+        message: "view grant is denied",
+        data: { installation: "tasks" },
+    });
+    const consents = new EventTarget();
+    const answers = [
+        Response.json(refusal, { status: 403 }),
+        Response.json(refusal, { status: 403 }),
+    ];
+    const { container, calls } = openBoard(answers, consents, MountElement);
+    await changed(container, () => container.textContent !== "", RENDER_MILLISECONDS);
+
+    // give a consent in another view, which launches it again
+    consents.dispatchEvent(new Event(CONSENT_EVENT));
+    await changed(container, () => calls.length === 2, RENDER_MILLISECONDS);
+
+    // show the ungranted state in the mount's place, launching once per consent
+    expect({
+        region: container.querySelector("[role=region]"),
+        text: container.textContent,
+        calls: calls.length,
+    }).toEqual({
+        region: null,
+        text: "Allow to continueThis needs your approval.Continue",
+        calls: 2,
+    });
 });
