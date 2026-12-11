@@ -2843,6 +2843,11 @@
             "locations": ["src/bubble/bubble.tsx"],
             "translation": "A extremidade da borda em que ficam."
         },
+        "1zf76qz1jwsyv": {
+            "source": "Activities and media",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Atividades e multimédia"
+        },
         "1zhw6ao1dyplx": {
             "source": "Paint",
             "context": "label",
@@ -6183,11 +6188,6 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "muito escuro"
-        },
-        "36255e565ev8b": {
-            "source": "Games and media",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Jogos e mídia"
         },
         "36a0dhpb6e27o": {
             "source": "A popover the browser opens, beside its trigger from its first frame.",
