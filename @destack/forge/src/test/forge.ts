@@ -288,7 +288,7 @@ export class TestForge {
             kind: "release",
             version,
         });
-        const manifest = await BuildStore.digest(reader.manifest, this.environment.crypto);
+        const manifest = await reader.digest();
 
         return { reader, packageId, manifest, image, release };
     }
@@ -375,14 +375,10 @@ export class TestForge {
 
     /** Open the store of builds and npm archives in the forge home's blobs. */
     async store(): Promise<BuildStore> {
-        // open it over the machine's layer, as the forge's server does
-        const { volume, machine } = await this.home.space;
+        // open the store as the forge's server does
+        const { volume } = await this.home.space;
 
-        return Forge.openStore({
-            blobs: volume.blobs,
-            environment: this.environment,
-            layer: machine.builds.layer,
-        });
+        return Forge.openStore({ blobs: volume.blobs, environment: this.environment });
     }
 
     /** Sign a person in at the universe, such as a stranger to the account. */

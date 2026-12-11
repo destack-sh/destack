@@ -6,7 +6,7 @@ import { readPackageJson } from "@destack/build/local";
 import type { DependencyRelease } from "@destack/package";
 import { BuildManifest } from "@destack/package/manifest";
 import { Resolver } from "@destack/package/resolver";
-import { Digest, schema, Version } from "@destack/schema";
+import { schema, Version } from "@destack/schema";
 import { testHost } from "@destack/test/host";
 
 /** The version the fixture sources declare. */
@@ -133,11 +133,10 @@ async function resolveReleases(
         if (release === undefined) {
             throw new TypeError(`fixture has no release of '${name}'`);
         }
-        const bytes = BuildManifest.serialize(release.manifest);
         resolved[name] = {
             kind: "destack",
             package: BuildManifest.package(release.manifest),
-            manifest: await Digest.of(bytes, testHost().crypto),
+            manifest: await release.digest(),
         };
     }
 

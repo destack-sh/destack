@@ -1,9 +1,9 @@
 import objectPackage from "@destack/object/package";
 import type { TestPerson } from "@destack/account/test";
 import { expect, refusal, test } from "@destack/test";
-import { BuildObject, BuildStore, RemoteBuildStore } from "@destack/build/store";
+import { BuildObject, RemoteBuildStore } from "@destack/build/store";
 import { TestBuildStore } from "@destack/build/test";
-import { BuildImage, BuildManifest } from "@destack/package/manifest";
+import { BuildImage } from "@destack/package/manifest";
 import { Digest } from "@destack/schema";
 import { UNRELEASED_MILLISECONDS } from "./index.ts";
 import { account } from "@destack/account/object";
@@ -92,10 +92,7 @@ test("stage a machine's push", async () => {
     const forge = await TestForge.open();
     await forge.publish((await fixtureBuild("answer")).reader);
     const build = await fixtureBuild("answer", "2026.9.1");
-    const digest = await Digest.of(
-        BuildManifest.serialize(build.manifest),
-        forge.environment.crypto,
-    );
+    const digest = await build.reader.digest();
 
     // push it as the forge's machine
     const { url } = forge.endpoint();
@@ -125,8 +122,8 @@ test("authorize manifest pushes", async () => {
     const forge = await TestForge.open();
     await forge.publish((await fixtureBuild("answer")).reader);
     const build = await fixtureBuild("answer", "2026.9.1");
-    const manifest = BuildManifest.serialize(build.manifest);
-    const digest = await Digest.of(manifest, forge.environment.crypto);
+    const manifest = build.reader.bytes;
+    const digest = await build.reader.digest();
     const stranger = forge.stranger();
     const handle = PackageName.split(build.reader.manifest.package.name).handle;
     await using pushed = await TestBuildStore.create(forge.environment);
@@ -199,7 +196,7 @@ test("collect unreleased builds", async () => {
     const published = await forge.publish((await fixtureBuild("answer")).reader, "public");
     const next = (await fixtureBuild("answer", "2026.9.1")).reader;
     await forge.push(next);
-    const unreleased = await BuildStore.digest(next.manifest, forge.environment.crypto);
+    const unreleased = await next.digest();
     const store = await forge.store();
     const stored = async () => ({
         released: await store.contains(published.manifest),
@@ -238,7 +235,7 @@ test("retain released builds", async () => {
     await forge.publish((await fixtureBuild("answer")).reader);
     const build = await fixtureBuild("answer", "2026.9.1");
     await forge.push(build.reader);
-    const manifest = await BuildStore.digest(build.manifest, forge.environment.crypto);
+    const manifest = await build.reader.digest();
     await forge.signOwnerIn();
     const released = await forge.publish(build.reader);
 
@@ -289,7 +286,7 @@ test("serve npm units", async () => {
         },
         crypto,
     );
-    const unitManifest = await BuildStore.digest(unit.manifest, crypto);
+    const unitManifest = await unit.digest();
     const build = await MemoryBuild.of(CLOSURE, [], crypto, {
         files: new Map([["bun/index.js", encoder.encode('export { tiny } from "tiny";\n')]]),
         outputs: {
@@ -303,7 +300,7 @@ test("serve npm units", async () => {
         },
         requires: { tiny: TINY.version },
     });
-    const buildManifest = await BuildStore.digest(build.manifest, crypto);
+    const buildManifest = await build.digest();
 
     // publish the build in an image with its unit
     const published = await forge.publish(build, "private", [unit]);
