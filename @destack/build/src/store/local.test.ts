@@ -1039,6 +1039,27 @@ test("retain during concurrent opens", async () => {
     expect(stored).toEqual(distributed.map(() => true));
 });
 
+test("remove other versions' idle stores", async () => {
+    // place two stores of other toolchains, one open, and a file of another tool
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const root = await files.makeTemporaryDirectory("test-stores-");
+    for (const version of ["v1.1", "v2.1"]) {
+        await files.mkdir(join(root, version, "files"), { recursive: true });
+        await files.writeFile(join(root, version, "files", "blob"), MARKER);
+    }
+    await using open = await files.lock(join(root, "v2.1", "store.lock"), "shared");
+    await files.writeFile(join(root, "other"), MARKER);
+
+    // collect this toolchain's store
+    await LocalBuildStore.collect(root, environment);
+
+    // remove only the idle store of another version
+    const names = (await files.readDirectory(root)).map((entry) => entry.name).toSorted();
+    expect(names).toEqual([LocalBuildStore.version, "other", "v2.1"].toSorted());
+});
+
 test("delete dead processes' temp dirs", async () => {
     // write in a live store's temporary directory, and leave one behind as an ended process does
     const simulation = testSimulation();

@@ -89,6 +89,9 @@ const COLLECT_MILLISECONDS = 24 * 60 * 60_000;
 /** The most bytes a local store takes with its trees: 10 GiB, about three platforms of builds. */
 const MAX_BYTES = 10 * 1024 ** 3;
 
+/** A toolchain version's directory name, as `version` writes it. */
+const VERSION_DIRECTORY = /^v\d+\.\d+$/u;
+
 /** The directory of Destack's caches below the person's cache directory. */
 const CACHE_DIRECTORY = "destack";
 
@@ -1200,13 +1203,20 @@ export class LocalBuildStore
         }
     }
 
-    /** Collect the store below a directory once a day, unless another process has it open. */
+    /** Collect the store below a directory once a day, and remove other versions' idle stores. */
     static async collect(
         root: string,
         environment: Environment<"files" | "process" | "host">,
     ): Promise<void> {
-        // skip the collection while another process opens, collects or has the store open
+        // remove the idle stores of other toolchain versions
         const { files } = environment;
+        for (const name of await LocalBuildStore.#entries(root, files)) {
+            if (VERSION_DIRECTORY.test(name) && name !== LocalBuildStore.version) {
+                await LocalBuildStore.#removeIdle(join(root, name), files);
+            }
+        }
+
+        // skip the collection while another process opens, collects or has the store open
         const location = await LocalBuildStore.#location(root, files);
         const opening = await files.tryLock(join(location, OPEN_LOCK), "exclusive");
         if (opening === undefined) {
@@ -1227,6 +1237,24 @@ export class LocalBuildStore
         } finally {
             await idle?.close();
             await opening.close();
+        }
+    }
+
+    /** Remove a store's directory unless a process opens, collects or has the store open. */
+    static async #removeIdle(directory: string, files: FileSystem): Promise<void> {
+        // lock it as opens and collections do, and skip a store in use
+        const opening = await files.tryLock(join(directory, OPEN_LOCK), "exclusive");
+        const idle =
+            opening === undefined
+                ? undefined
+                : await files.tryLock(join(directory, STORE_LOCK), "exclusive");
+        try {
+            if (idle !== undefined) {
+                await files.remove(directory, { recursive: true, force: true });
+            }
+        } finally {
+            await idle?.close();
+            await opening?.close();
         }
     }
 
