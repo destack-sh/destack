@@ -120,7 +120,6 @@ export const space = defineObject(
                 list: union(permission("read"), relation("guest"), contained()),
                 create: permission("write"),
                 manage: through("account", "manage"),
-                update: permission("manage"),
                 delete: permission("manage"),
                 rotate: permission("manage"),
                 provision: none(),
@@ -135,7 +134,7 @@ export const space = defineObject(
             },
             reserved: ["replicate", "receive", "serve", "provision"],
             elevated: { delete: sudo, rotate: sudo },
-            suspended: ["read", "list", "update", "manage"],
+            suspended: ["read", "list", "manage"],
         },
         traits: [
             controlled({
@@ -143,13 +142,13 @@ export const space = defineObject(
                 finalizers: [LIMIT_CONDITION],
             }),
             shareable({ isPublic: true }),
-            suspendable({ by: "update" }),
+            suspendable({ by: "manage" }),
         ],
     },
     (method) => ({
         list: method.list(),
         // make a new space the owner of itself, since its code acts in it
-        create: method.create("create", {
+        create: method.create({
             fields: ["name", "title", "home", "role"],
             filled: ["home"],
             input: schema.object({
@@ -160,21 +159,22 @@ export const space = defineObject(
                 ).exactOptional(),
             }),
         }),
-        update: method.update("update", {
+        update: method.update({
+            permission: "manage",
             fields: ["title", "icon", "color", "approval", "tenancy"],
         }),
 
         /** Move a space to another address within its account. */
         rename: method.mutation({
             title: t.context("action")`Rename`,
-            permission: "update",
+            permission: "manage",
             input: schema.object({
                 /** The new address. */
                 name: SpaceName,
             }),
         }),
 
-        delete: method.delete("delete"),
+        delete: method.delete(),
 
         /** Read the space's address `<name>--<handle>` in its account. */
         address: method.query({

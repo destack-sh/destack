@@ -124,16 +124,15 @@ export const client = defineObject(
             permissions: {
                 read: MANAGERS,
                 list: MANAGERS,
-                trust: MANAGERS,
+                manage: MANAGERS,
                 declare: none(),
                 create: none(),
                 issue: none(),
-                update: none(),
+                write: none(),
                 verify: none(),
                 rotate: none(),
-                unsubscribe: through("user", "recipient"),
+                unsubscribe: through("user", "contact"),
                 revoke: MANAGERS,
-                report: none(),
             },
             elevated: { issue: sudo },
         },
@@ -141,7 +140,7 @@ export const client = defineObject(
     },
     (method) => ({
         list: method.list(),
-        create: method.create("create", {
+        create: method.create({
             fields: [
                 "name",
                 "kind",
@@ -155,18 +154,21 @@ export const client = defineObject(
             onConflict: { key: "id" },
         }),
         /** Trust a program to act for the account by its issuer's tokens, such as a CI workflow. */
-        trust: method.create("trust", {
+        trust: method.create({
+            permission: "manage",
             fields: ["name", "issuer", "subject"],
             isPredicted: false,
         }),
         /** Declare a federated client of the account, keeping one its issuer and subject have. */
-        declare: method.create("declare", {
+        declare: method.create({
+            permission: "declare",
             visibility: "package",
             fields: ["name", "issuer", "subject"],
             onConflict: { key: "workflow" },
         }),
         /** Issue a bearer token acting for the person under their grant of its permissions. */
-        issue: method.create("issue", {
+        issue: method.create({
+            permission: "issue",
             fields: ["name", "digest"],
             input: schema.object({
                 /** The permissions the token's grant gives. */
@@ -176,7 +178,7 @@ export const client = defineObject(
             }),
             isPredicted: false,
         }),
-        update: method.update("update", {
+        update: method.update({
             fields: ["name", "platform", "platformVersion", "architecture", "model", "version"],
         }),
         /** Prove the caller holds one of the client's keys, recording its proven contact. */
@@ -193,13 +195,13 @@ export const client = defineObject(
         /** Link the calling session to a client by a proof of one of its keys. */
         link: method.mutation({
             title: t.context("action")`Link`,
-            permission: "update",
+            permission: "write",
             input: schema.object({ proof: CompactProof }),
         }),
         /** Store a browser client's Web Push subscription. */
         subscribe: method.mutation({
             title: t.context("action")`Subscribe`,
-            permission: "update",
+            permission: "write",
             input: schema.object({ push: PushSubscription }),
         }),
         /** Forget a client's Web Push subscription, as its push service no longer knows it. */
@@ -212,7 +214,7 @@ export const client = defineObject(
         /** Record the client's proven contact now. */
         report: method.mutation({
             title: t.context("action")`Report`,
-            permission: "report",
+            permission: "write",
             visibility: "package",
         }),
     }),

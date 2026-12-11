@@ -25,9 +25,9 @@ export const notarization = defineObject(
     (method) => ({
         list: method.list(),
         /** Notarize a release. */
-        create: method.create("notarize", { fields: ["release"], isPredicted: false }),
+        create: method.create({ permission: "notarize", fields: ["release"], isPredicted: false }),
         /** Withdraw a notarization. */
-        delete: method.delete("notarize"),
+        delete: method.delete({ permission: "notarize" }),
     }),
 );
 

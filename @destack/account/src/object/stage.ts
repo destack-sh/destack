@@ -41,10 +41,11 @@ export const stage = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", { visibility: "package" }),
-        get: method.get("read"),
+        create: method.create({ visibility: "package" }),
+        get: method.get(),
         list: method.list(),
-        delete: method.delete("write", { visibility: "package" }),
+        update: method.update(),
+        delete: method.delete({ visibility: "package" }),
     }),
 );
 /** A persisted account stage. */

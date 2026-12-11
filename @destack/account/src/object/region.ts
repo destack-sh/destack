@@ -56,14 +56,16 @@ export const region = defineObject(
     },
     (method) => ({
         /** Store a region the universe declares, shown to everyone. */
-        create: method.create("operate", {
+        create: method.create({
+            permission: "operate",
             fields: ["code", "name", "relay", "countries"],
             visibility: "package",
             isPredicted: false,
         }),
 
         /** Rename a region, or move its relay. */
-        update: method.update("operate", {
+        update: method.update({
+            permission: "operate",
             fields: ["name", "relay", "countries"],
             visibility: "package",
         }),

@@ -51,13 +51,13 @@ export const authorizationCode = defineObject(
             expiry: { kind: "index", on: ["expiresAt"] },
         },
         access: {
-            permissions: { issue: none(), redeem: none() },
+            permissions: { create: none(), write: none() },
         },
         traits: [expiring([{ after: { milliseconds: 0 }, from: "expiresAt" }])],
     },
     (method) => ({
         /** Issue a code for a consent. */
-        create: method.create("issue", {
+        create: method.create({
             fields: [
                 "digest",
                 "consent",
@@ -76,7 +76,7 @@ export const authorizationCode = defineObject(
         /** Spend a code, refusing one spent before. */
         redeem: method.mutation({
             title: t.context("action")`Redeem`,
-            permission: "redeem",
+            permission: "write",
             visibility: "package",
         }),
     }),

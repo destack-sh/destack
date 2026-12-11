@@ -31,24 +31,24 @@ export const oauthConsent = defineObject(
             user: { kind: "index", on: ["scope"] },
         },
         access: {
-            permissions: ["read", "revoke", "grant"],
+            permissions: ["read", "write", "revoke"],
         },
     },
     (method) => ({
         /** Grant a client the scopes a person approved. */
-        create: method.create("grant", {
+        create: method.create({
             fields: ["clientId", "name", "scopes", "grantedAt", "delegate"],
             visibility: "package",
             isPredicted: false,
         }),
         /** Widen a consent to more scopes and a delegate. */
-        widen: method.update("grant", {
+        widen: method.update({
             fields: ["name", "scopes", "delegate"],
             visibility: "package",
             isPredicted: false,
         }),
         /** Revoke a consent, ending the client's refresh tokens. */
-        revoke: method.delete("revoke"),
+        revoke: method.delete({ permission: "revoke" }),
     }),
 );
 /** A stored OAuth consent. */

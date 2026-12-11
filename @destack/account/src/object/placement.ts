@@ -302,14 +302,14 @@ export const placement = defineObject(
                 create: none(),
                 place: union(relation("machine"), relation("target")),
                 move: relation("machine"),
-                decide: none(),
+                write: none(),
                 serve: relation("machine"),
             },
             reserved: ["serve"],
         },
     },
     (method) => ({
-        create: method.create("create", {
+        create: method.create({
             visibility: "package",
             fields: ["space", "machine", "epoch", "schedule"],
         }),
@@ -336,7 +336,7 @@ export const placement = defineObject(
         /** Decide again where the universe places the space for its tenancy, as the store. */
         decide: method.mutation({
             title: t.context("action")`Decide`,
-            permission: "decide",
+            permission: "write",
             visibility: "package",
             input: schema.object({}),
         }),
@@ -398,17 +398,17 @@ export const assignment = defineObject(
         access: {
             permissions: {
                 read: union(relation("machine"), through("placement", "move")),
-                give: none(),
+                write: none(),
             },
         },
     },
     (method) => ({
         /** Give a machine work in a space, as the machine serving it. */
-        create: method.create("give", {
+        create: method.create({
             fields: ["placement", "machine"],
             visibility: "package",
         }),
         /** End a machine's work in a space, as the machine serving it. */
-        delete: method.delete("give", { visibility: "package" }),
+        delete: method.delete({ visibility: "package" }),
     }),
 );

@@ -96,14 +96,15 @@ export const domain = defineObject(
         },
     },
     (method) => ({
-        create: method.create("create", { fields: ["name"] }),
+        create: method.create({ fields: ["name"] }),
         verify: method.mutation({
             title: t.context("action")`Verify`,
             permission: "verify",
             prepared: DomainChallenge,
         }),
-        delete: method.delete("delete"),
-        declare: method.create("declare", {
+        delete: method.delete(),
+        declare: method.create({
+            permission: "declare",
             visibility: "package",
             fields: ["name"],
             onConflict: { key: "scopeName" },

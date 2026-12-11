@@ -36,7 +36,7 @@ export const group = defineObject(
             permissions: {
                 read: through("organization", "read"),
                 write: through("organization", "manage"),
-                share: through("organization", "manage"),
+                manage: through("organization", "manage"),
             },
         },
         traits: [
@@ -47,13 +47,13 @@ export const group = defineObject(
                 add: "write",
                 move: "write",
             }),
-            shareable({ by: "share" }),
+            shareable({ by: "manage" }),
         ],
     },
     (method) => ({
-        create: method.create("write", { fields: ["name"] }),
-        update: method.update("write", { fields: ["name"] }),
-        delete: method.delete("write"),
+        create: method.create({ fields: ["name"] }),
+        update: method.update({ fields: ["name"] }),
+        delete: method.delete(),
     }),
 );
 /** A group of an account or an organization. */

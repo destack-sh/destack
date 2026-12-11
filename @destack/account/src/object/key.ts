@@ -73,8 +73,8 @@ export const key = defineObject(
                 list: union(permission("read"), through("parent", "list")),
                 rotate: through("parent", "rotate"),
                 revoke: through("parent", "revoke"),
-                enroll: none(),
-                suspend: none(),
+                create: none(),
+                manage: none(),
             },
             reserved: ["rotate"],
         },
@@ -82,20 +82,21 @@ export const key = defineObject(
     },
     (method) => ({
         list: method.list(),
-        create: method.create("rotate", {
+        create: method.create({
+            permission: "rotate",
             fields: ["publicKey"],
             input: schema.object({ proof: CompactProof }),
             isPredicted: false,
         }),
-        enroll: method.create("enroll", { visibility: "package" }),
+        enroll: method.create({ visibility: "package" }),
         suspend: method.mutation({
             title: t.context("action")`Suspend`,
-            permission: "suspend",
+            permission: "manage",
             visibility: "package",
         }),
         resume: method.mutation({
             title: t.context("action")`Resume`,
-            permission: "suspend",
+            permission: "manage",
             visibility: "package",
         }),
         revoke: method.mutation({ title: t.context("action")`Revoke`, permission: "revoke" }),

@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { none, principal } from "@destack/access";
 import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { Digest, schema } from "@destack/schema";
@@ -76,11 +76,11 @@ export const application = defineObject(
             },
         },
         access: {
-            permissions: ["read", "create", "update", "delete"],
+            permissions: { read: none(), create: none(), write: none(), delete: none() },
         },
     },
     (method) => ({
-        create: method.create("create", {
+        create: method.create({
             fields: [
                 "name",
                 "clientUri",
@@ -95,7 +95,7 @@ export const application = defineObject(
             ],
             isPredicted: false,
         }),
-        update: method.update("update", {
+        update: method.update({
             fields: [
                 "name",
                 "clientUri",
@@ -109,7 +109,7 @@ export const application = defineObject(
                 "isDisabled",
             ],
         }),
-        delete: method.delete("delete"),
+        delete: method.delete(),
     }),
 );
 /** A persisted application. */

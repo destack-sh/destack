@@ -26,29 +26,28 @@ export const endpoint = defineObject(
         access: {
             permissions: {
                 read: none(),
-                record: through("parent", "record"),
-                withdraw: through("parent", "revoke"),
+                write: through("parent", "announce"),
             },
-            reserved: ["record"],
+            reserved: ["write"],
         },
-        traits: [nested({ in: machine, delete: "cascade", add: "record" })],
+        traits: [nested({ in: machine, delete: "cascade", add: "announce" })],
     },
     (method) => ({
         /** Record a machine's first endpoint, as its declaration or its relay does. */
-        create: method.create("record", {
+        create: method.create({
             fields: ["url", "relay", "lapsesAt"],
             visibility: "package",
             isPredicted: false,
         }),
 
         /** Replace a machine's endpoint, as its relay does on each renewal. */
-        update: method.update("record", {
+        update: method.update({
             fields: ["url", "relay", "lapsesAt"],
             visibility: "package",
         }),
 
         /** Withdraw an endpoint with its revoked machine. */
-        delete: method.delete("withdraw", { visibility: "package" }),
+        delete: method.delete({ visibility: "package" }),
     }),
 );
 /** An endpoint as its table stores it. */

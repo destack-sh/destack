@@ -36,19 +36,19 @@ export const identity = defineObject(
             subject: field.string(schema.string().min(1)).immutable(),
         },
         access: {
-            permissions: { read: none(), start: none(), extend: none() },
+            permissions: { read: none(), create: none(), write: none() },
         },
     },
     (method) => ({
         /** Start an identity with its first signed operation. */
-        create: method.create("start", {
+        create: method.create({
             fields: ["subject"],
             input: schema.object({ operation: SignedOperation }),
             isPredicted: false,
         }),
 
         /** Read an identity, by its identifier or its subject. */
-        get: method.get("read"),
+        get: method.get(),
 
         /** Read the keys that verify what the identity signs, as a JSON Web Key Set. */
         keys: method.query({
@@ -88,21 +88,21 @@ export const operation = defineObject(
         access: {
             permissions: {
                 read: through("parent", "read"),
-                extend: through("parent", "extend"),
+                write: through("parent", "write"),
             },
         },
-        traits: [nested({ in: identity, delete: "restrict", add: "extend" })],
+        traits: [nested({ in: identity, delete: "restrict", add: "write" })],
     },
     (method) => ({
         /** Append a signed operation to its identity's log, nullifying later ones it recovers. */
-        create: method.create("extend", {
+        create: method.create({
             fields: [],
             input: schema.object({ operation: SignedOperation }),
             isPredicted: false,
         }),
 
         /** Mark an operation nullified by a later one a higher-priority rotation key signed. */
-        nullify: method.update("extend", {
+        nullify: method.update({
             fields: ["isNullified"],
             visibility: "package",
             isPredicted: false,

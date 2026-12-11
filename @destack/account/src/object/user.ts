@@ -25,20 +25,20 @@ export const user = defineObject(
             /** The display name. */
             name: field.string(DisplayName),
             /** The primary email address, unique across users. */
-            email: field.string(schema.email()).guard({ read: "self" }),
+            email: field.string(schema.email()).guard({ read: "act" }),
             /** Whether the user proved control of the email address. */
-            emailVerified: field.boolean().default(false).guard({ read: "self" }),
+            emailVerified: field.boolean().default(false).guard({ read: "act" }),
             /** The profile image URL. */
             image: field.string().optional(),
             /** The login the sign-in provider knows the user by. */
-            login: field.string().optional().guard({ read: "self" }),
+            login: field.string().optional().guard({ read: "act" }),
             /** The time zone the user lives in, public. */
             timeZone: field.string(TimeZone),
             /** The language and region the user reads, public. */
             locale: field.string(LocaleTag),
             /** Whether sign-in requires a second factor. */
             /** When the platform suspended the user, in UTC epoch milliseconds. */
-            suspendedAt: field.time().optional().guard({ read: "self" }),
+            suspendedAt: field.time().optional().guard({ read: "act" }),
             /** The home space of the person's personal account, acting for them. */
             home: field.reference(principal.space).local(),
         },
@@ -56,35 +56,35 @@ export const user = defineObject(
             },
             permissions: {
                 read: union(relation("self"), relation("public")),
-                self: relation("self"),
+                act: relation("self"),
+                write: relation("self"),
                 follow: relation("self"),
-                recipient: relation("home"),
-                update: relation("self"),
+                contact: relation("home"),
                 delegate: relation("self"),
                 impersonate: relation("delegate"),
                 delete: relation("self"),
-                suspend: none(),
+                manage: none(),
             },
-            reserved: ["suspend"],
-            elevated: { delegate: sudo, impersonate: sudo, delete: sudo, suspend: sudo },
+            reserved: ["manage"],
+            elevated: { delegate: sudo, impersonate: sudo, delete: sudo, manage: sudo },
         },
         traits: [trashable({ within: { days: 30 }, by: "delete" }), shareable({ by: "delegate" })],
     },
     (method) => ({
-        update: method.update("update", {
+        update: method.update({
             fields: ["name", "image", "timeZone", "locale"],
         }),
 
         /** Refuse the person's sign-ins and tokens until resumed. */
         suspend: method.mutation({
             title: t.context("action")`Suspend`,
-            permission: "suspend",
+            permission: "manage",
             isPredicted: false,
         }),
         /** Let a suspended person sign in again. */
         resume: method.mutation({
             title: t.context("action")`Resume`,
-            permission: "suspend",
+            permission: "manage",
             isPredicted: false,
         }),
         suggestHandle: method.query({
@@ -94,7 +94,7 @@ export const user = defineObject(
         }),
         invited: method.query({
             title: t.context("action")`List invitations`,
-            permission: "update",
+            permission: "write",
             output: schema.object({
                 /** The pending invitations to the user or the user's verified email. */
                 items: schema.array(Invitation.schema),
@@ -102,7 +102,7 @@ export const user = defineObject(
         }),
         spaces: method.query({
             title: t.context("action")`List spaces`,
-            permission: "update",
+            permission: "write",
             output: schema.object({
                 /** The spaces the user can open, their accounts' and others', by address. */
                 items: schema.array(
@@ -120,7 +120,7 @@ export const user = defineObject(
         /** Read where the person receives notifications beyond an inbox, and in which language. */
         recipient: method.query({
             title: t.context("action")`Read recipient`,
-            permission: "recipient",
+            permission: "contact",
             output: Recipient,
         }),
         checkHandle: method.query({

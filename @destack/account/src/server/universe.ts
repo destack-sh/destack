@@ -43,7 +43,7 @@ const OPERATOR_ROLE = {
         "Operate the managed machines serving Destack's regions, suspend people, and notarize releases",
     permissions: [
         region.permission("operate"),
-        user.permission("suspend"),
+        user.permission("manage"),
         notarization.permission("notarize"),
     ],
 } as const satisfies RoleRequest;
@@ -56,7 +56,7 @@ const MACHINE_ROLE = {
         placement.permission("read"),
         claim.permission("read"),
         machine.permission("read"),
-        identity.permission("start"),
+        identity.permission("create"),
     ],
 } as const satisfies RoleRequest;
 
@@ -77,7 +77,7 @@ const SIGNED_IN_ROLE = {
         region.permission("read"),
         endpoint.permission("read"),
         identity.permission("read"),
-        identity.permission("extend"),
+        identity.permission("write"),
     ],
 } as const satisfies RoleRequest;
 

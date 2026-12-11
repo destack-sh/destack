@@ -119,7 +119,7 @@ test("grant member access", async () => {
             [
                 "FORBIDDEN",
                 "PERMISSION_DENIED",
-                `permission 'account.update' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000f' cannot update account '${organizationId}/${accountId}'`,
+                `permission 'account.write' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-00000000000f' cannot write account '${organizationId}/${accountId}'`,
             ],
         ],
         ["done", hidden, hidden],

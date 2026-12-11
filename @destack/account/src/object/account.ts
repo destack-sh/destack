@@ -89,22 +89,22 @@ export const account = defineObject(
             permissions: {
                 member: through("organization", "member"),
                 read: union(
-                    through("user", "self"),
+                    through("user", "act"),
                     contained(principal.space, principal.machine),
                     through("organization", "member"),
                     relation("merchant"),
                     permission("serve"),
                 ),
                 comment: through("organization", "manage"),
-                manage: union(through("user", "self"), through("organization", "manage")),
+                manage: union(through("user", "act"), through("organization", "manage")),
                 bill: union(permission("manage"), through("organization", "bill")),
                 list: union(permission("read"), relation("public")),
                 sell: relation("merchant"),
                 replicate: union(contained(principal.space), relation("merchant")),
                 serve: union(relation("home"), contained(principal.machine), relation("server")),
                 claim: contained(principal.space),
-                create: union(through("user", "self"), through("organization", "manage")),
-                update: permission("manage"),
+                create: union(through("user", "act"), through("organization", "manage")),
+                write: none(),
                 delete: permission("manage"),
                 publish: union(permission("manage"), relation("publisher")),
                 administer: permission("manage"),
@@ -124,11 +124,11 @@ export const account = defineObject(
     },
     (method) => ({
         list: method.list(),
-        create: method.create("create", {
+        create: method.create({
             fields: ["handle", "name", "kind", "region"],
             isPredicted: false,
         }),
-        update: method.update("update", { fields: ["handle", "name"] }),
+        update: method.update({ fields: ["handle", "name"] }),
     }),
 );
 /** A persisted account record. */

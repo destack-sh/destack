@@ -37,7 +37,7 @@ export const hostname = defineObject(
         traits: [propagated({})],
     },
     (method) => ({
-        create: method.create("manage", { fields: ["name"] }),
-        delete: method.delete("manage"),
+        create: method.create({ permission: "manage", fields: ["name"] }),
+        delete: method.delete({ permission: "manage" }),
     }),
 );

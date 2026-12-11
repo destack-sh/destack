@@ -12,31 +12,34 @@ import { UserIdentity } from "../client/user.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** A person signed in on a computer's native device, the keychain storing their refresh token. */
-export const login = defineObject({
-    name: "login",
-    plural: "logins",
-    title: t`${plural(argument("count"), { one: "Login", other: "Logins" })}`,
-    scope: device,
-    storage: "local",
-    fields: {
-        /** The universe that issued the session. */
-        issuer: field.string(schema.url()).immutable(),
-        /** The signed-in user. */
-        subject: field.reference(principal.user).immutable(),
-        /** The client the sign-in registered in the user's account, whose key proves it locally. */
-        client: field.reference(principal.client),
-        /** The user's display name at sign-in. */
-        name: field.string(),
-        /** Whether the sign-in is valid, or the person must sign in again. */
-        status: field.enum(["authenticated", "reauthentication"]),
+export const login = defineObject(
+    {
+        name: "login",
+        plural: "logins",
+        title: t`${plural(argument("count"), { one: "Login", other: "Logins" })}`,
+        scope: device,
+        storage: "local",
+        fields: {
+            /** The universe that issued the session. */
+            issuer: field.string(schema.url()).immutable(),
+            /** The signed-in user. */
+            subject: field.reference(principal.user).immutable(),
+            /** The client the sign-in registered in the account, whose key proves it locally. */
+            client: field.reference(principal.client),
+            /** The user's display name at sign-in. */
+            name: field.string(),
+            /** Whether the sign-in is valid, or the person must sign in again. */
+            status: field.enum(["authenticated", "reauthentication"]),
+        },
+        constraints: {
+            subject: { kind: "unique", on: ["scope", "issuer", "subject"] },
+        },
+        access: {
+            permissions: { read: through("device", "use"), write: through("device", "use") },
+        },
     },
-    constraints: {
-        subject: { kind: "unique", on: ["scope", "issuer", "subject"] },
-    },
-    access: {
-        permissions: { read: through("device", "use"), write: through("device", "use") },
-    },
-});
+    (method) => ({ create: method.create(), update: method.update(), delete: method.delete() }),
+);
 /** The source of a login's account tokens and client proofs: the keychain, or its machine. */
 export interface LoginCredential {
     /** Read the cache of a login's access tokens, by package and binding. */

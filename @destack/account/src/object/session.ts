@@ -83,7 +83,7 @@ export const session = defineObject(
             },
         },
         access: {
-            permissions: ["read", "revoke", "link"],
+            permissions: ["read", "write", "revoke"],
         },
     },
     (method) => ({
@@ -92,7 +92,7 @@ export const session = defineObject(
             title: t.context("action")`Revoke others`,
             permission: "revoke",
         }),
-        link: method.update("link", { visibility: "package", fields: ["client"] }),
+        link: method.update({ visibility: "package", fields: ["client"] }),
     }),
 ).implement({
     methods: {

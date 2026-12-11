@@ -46,13 +46,13 @@ export const authorizationRequest = defineObject(
         },
         constraints: { expiry: { kind: "index", on: ["expiresAt"] } },
         access: {
-            permissions: { push: none() },
+            permissions: { create: none(), delete: none() },
         },
         traits: [expiring([{ after: { milliseconds: 0 }, from: "expiresAt" }])],
     },
     (method) => ({
         /** Store a request for the browser to continue after sign-in or consent. */
-        create: method.create("push", {
+        create: method.create({
             fields: [
                 "clientId",
                 "redirectUri",
@@ -71,7 +71,7 @@ export const authorizationRequest = defineObject(
             isPredicted: false,
         }),
         /** Remove a request once the person decided on it. */
-        delete: method.delete("push", { visibility: "package" }),
+        delete: method.delete({ visibility: "package" }),
     }),
 );
 /** A stored authorization request. */

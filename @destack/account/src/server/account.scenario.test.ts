@@ -551,12 +551,12 @@ test("refuse recipients to other homes", async () => {
         stranger: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            `permission 'user.recipient' is forbidden: space 'universe/${home.spaceId}' cannot recipient user 'universe/${owner.id}'`,
+            `permission 'user.contact' is forbidden: space 'universe/${home.spaceId}' cannot contact user 'universe/${owner.id}'`,
         ],
         other: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            `permission 'user.recipient' is forbidden: user 'universe/${other.id}' cannot recipient user 'universe/${owner.id}'`,
+            `permission 'user.contact' is forbidden: user 'universe/${other.id}' cannot contact user 'universe/${owner.id}'`,
         ],
     });
 });
@@ -627,7 +627,7 @@ test("let a home receive for people", async () => {
     const { authorizer } = accounts.store;
 
     // decide a permission on the person as a subject
-    const decide = async (subject: Subject, permission: "follow" | "recipient") => {
+    const decide = async (subject: Subject, permission: "follow" | "contact") => {
         const context = AccessContext.of(Caller.of(subject), accounts.store.clock.now());
         const snapshot = accounts.database.snapshot();
         const access = await authorizer.resolve(snapshot, "universe", context);
@@ -650,8 +650,8 @@ test("let a home receive for people", async () => {
     expect([
         await decide(person.subject, "follow"),
         await decide(home, "follow"),
-        await decide(home, "recipient"),
-        await decide(other, "recipient"),
+        await decide(home, "contact"),
+        await decide(other, "contact"),
     ]).toEqual([true, false, true, false]);
 });
 

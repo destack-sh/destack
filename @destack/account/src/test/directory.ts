@@ -310,8 +310,8 @@ export const TestDirectory = {
                 description: "Start and extend the identities of the spaces machines serve",
                 permissions: [
                     identity.permission("read"),
-                    identity.permission("start"),
-                    identity.permission("extend"),
+                    identity.permission("create"),
+                    identity.permission("write"),
                 ],
             },
             { ...Scope.universe, relation: "machine" },

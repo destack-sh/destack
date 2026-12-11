@@ -36,14 +36,14 @@ export const deviceAuthorization = defineObject(
                     approve: {
                         from: ["pending"],
                         to: "approved",
-                        permission: "decide",
+                        permission: "write",
                         fields: ["user"],
                         visibility: "package",
                     },
                     deny: {
                         from: ["pending"],
                         to: "denied",
-                        permission: "decide",
+                        permission: "write",
                         visibility: "package",
                     },
                 },
@@ -68,13 +68,13 @@ export const deviceAuthorization = defineObject(
             },
         },
         access: {
-            permissions: { issue: none(), poll: none(), decide: none(), redeem: none() },
+            permissions: { create: none(), write: none(), delete: none() },
         },
         traits: [expiring([{ after: { milliseconds: 0 }, from: "expiresAt" }])],
     },
     (method) => ({
         /** Issue a device's codes. */
-        create: method.create("issue", {
+        create: method.create({
             fields: [
                 "deviceDigest",
                 "userDigest",
@@ -88,13 +88,13 @@ export const deviceAuthorization = defineObject(
             isPredicted: false,
         }),
         /** Record a poll, with the wait before the next poll. */
-        poll: method.update("poll", {
+        poll: method.update({
             fields: ["polledAt", "interval"],
             visibility: "package",
             isPredicted: false,
         }),
         /** Remove the codes once the client takes its tokens. */
-        delete: method.delete("redeem", { visibility: "package" }),
+        delete: method.delete({ visibility: "package" }),
     }),
 );
 /** A stored device authorization. */

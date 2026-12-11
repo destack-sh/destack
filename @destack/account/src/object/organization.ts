@@ -56,7 +56,7 @@ export const organization = defineObject(
                 bill: union(relation("owner"), relation("billing")),
                 administer: relation("owner"),
                 replicate: contained(principal.space),
-                update: permission("manage"),
+                write: none(),
                 delete: permission("administer"),
                 place: none(),
                 provision: none(),
@@ -68,7 +68,7 @@ export const organization = defineObject(
     },
     (method) => ({
         list: method.list(),
-        create: method.create("update", {
+        create: method.create({
             fields: ["name", "image", "kind"],
             input: schema.object({
                 /** The handle the organization's account claims. */
@@ -78,7 +78,7 @@ export const organization = defineObject(
             }),
             isPredicted: false,
         }),
-        update: method.update("update", { fields: ["name", "image", "kind", "payer"] }),
+        update: method.update({ fields: ["name", "image", "kind", "payer"] }),
     }),
 );
 /** A persisted organization. */

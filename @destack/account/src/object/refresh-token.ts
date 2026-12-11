@@ -49,13 +49,13 @@ export const refreshToken = defineObject(
             expiry: { kind: "index", on: ["expiresAt"] },
         },
         access: {
-            permissions: { issue: none(), rotate: none(), revoke: none() },
+            permissions: { create: none(), write: none(), delete: none() },
         },
         traits: [expiring([{ after: { milliseconds: 0 }, from: "expiresAt" }])],
     },
     (method) => ({
         /** Issue a token in a family. */
-        create: method.create("issue", {
+        create: method.create({
             fields: [
                 "digest",
                 "family",
@@ -72,11 +72,11 @@ export const refreshToken = defineObject(
         /** Spend a token on its successor, refusing one spent before. */
         rotate: method.mutation({
             title: t.context("action")`Rotate`,
-            permission: "rotate",
+            permission: "write",
             visibility: "package",
         }),
         /** Remove a token, as its family ends. */
-        delete: method.delete("revoke", { visibility: "package" }),
+        delete: method.delete({ visibility: "package" }),
     }),
 ).implement({
     methods: {

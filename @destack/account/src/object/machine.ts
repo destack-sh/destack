@@ -191,7 +191,7 @@ export const machine = defineObject(
         access: {
             represents: principal.machine,
             relations: {
-                operator: { subjects: [account.members("member")], grantedBy: "share" },
+                operator: { subjects: [account.members("member")], grantedBy: "manage" },
                 tenant: { subjects: [account.policy, account.all()], grantedBy: "host" },
                 self: { subjects: [principal.machine], grantedBy: null },
                 peers: { subjects: [principal.machine.all()] },
@@ -209,13 +209,13 @@ export const machine = defineObject(
                     relation("peers"),
                     through("account", "serve"),
                 ),
-                enroll: none(),
+                create: none(),
                 rotate: relation("self"),
-                rename: relation("self"),
+                write: relation("self"),
                 operate: union(relation("operator"), relation("self")),
                 place: relation("tenant"),
                 host: union(relation("self"), through("account", "manage")),
-                record: relation("self"),
+                announce: relation("self"),
                 relay: relation("self"),
 
                 observe: relation("operator"),
@@ -229,9 +229,7 @@ export const machine = defineObject(
                 ),
                 delete: relation("self"),
                 revoke: relation("self"),
-                update: none(),
-                leave: none(),
-                share: through("account", "manage"),
+                manage: through("account", "manage"),
                 declare: none(),
                 rate: none(),
             },
@@ -241,12 +239,13 @@ export const machine = defineObject(
     },
     (method) => ({
         list: method.list(),
-        enroll: method.create("enroll", {
+        enroll: method.create({
             fields: ["name", "version", "runtimes"],
             variants: { kind: { self: SELF_COLUMNS, managed: MANAGED_COLUMNS } },
             input: KeyProof,
         }),
-        declare: method.create("declare", {
+        declare: method.create({
+            permission: "declare",
             visibility: "package",
             fields: ["name", "size", "rates"],
             variants: { kind: { managed: MANAGED_COLUMNS } },
@@ -284,7 +283,7 @@ export const machine = defineObject(
         drain: method.mutation({ title: t.context("action")`Drain`, permission: "operate" }),
         disable: method.mutation({ title: t.context("action")`Disable`, permission: "operate" }),
         /** Record the machine leaving its home, as the home sees its last live link close. */
-        leave: method.mutation({ title: t.context("action")`Leave`, permission: "leave" }),
+        leave: method.mutation({ title: t.context("action")`Leave`, permission: "delete" }),
         /** Record what the machine runs now, replacing the last report. */
         report: method.mutation({
             title: t.context("action")`Report`,
@@ -313,7 +312,7 @@ export const machine = defineObject(
         }),
         rename: method.mutation({
             title: t.context("action")`Rename`,
-            permission: "rename",
+            permission: "write",
             input: schema.object({
                 /** The new name. */
                 name: MachineName,
