@@ -18,28 +18,32 @@ export default definePackage({
     icon: "message-circle",
     objects: [message, messageAttempt, endpoint, ...task.objects],
     resources: [outboundMail],
-    access: {
-        permissions: {
-            space: {
-                // send messages and deliver endpoints in the space, recording each attempt
-                space: [
-                    message.permission("read"),
-                    message.permission("create"),
-                    message.permission("control"),
-                    messageAttempt.permission("create"),
-                    endpoint.permission("read"),
-                    endpoint.permission("manage"),
-                    endpoint.permission("control"),
-                ],
+    capabilities: [
+        {
+            name: "main",
+            reason: t`Send messages and deliver them to their endpoints`,
+            on: "install",
+            grants: {
+                space: {
+                    // send messages and deliver endpoints in the space, recording each attempt
+                    space: [
+                        message.permission("read"),
+                        message.permission("create"),
+                        message.permission("control"),
+                        messageAttempt.permission("create"),
+                        endpoint.permission("read"),
+                        endpoint.permission("manage"),
+                        endpoint.permission("control"),
+                    ],
+                },
             },
         },
-    },
-    capabilities: [
         {
             name: DELIVER_CAPABILITY,
             reason: t`Deliver messages to the webhooks, push services and mail providers they go to`,
+            on: "install",
             sandbox: { network: { connect: ["*"] } },
-            permissions: {
+            grants: {
                 space: {
                     universe: [user.permission("contact"), client.permission("unsubscribe")],
                 },
