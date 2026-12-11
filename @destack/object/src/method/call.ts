@@ -568,14 +568,15 @@ export class MethodCall<
         space: string | undefined,
         view: Pick<Snapshot, "read">,
     ): Promise<void> {
-        // keep the targets in the space, whose scopes chain to it
+        // take the targets whose stored scope chains up to the space
         const chains = await sync.Scope.chains(
             view,
             targets.map(({ scope }) => scope),
         );
         const inSpace = targets.filter(
             ({ scope }) =>
-                scope === space || found(chains, scope).some(({ object }) => object.id === space),
+                scope === space ||
+                chains.get(scope)?.some(({ object }) => object.id === space) === true,
         );
 
         // refuse a target of a type the store lacks, or a stored target its table lacks
