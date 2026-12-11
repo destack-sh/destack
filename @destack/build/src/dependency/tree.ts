@@ -776,10 +776,9 @@ export class BuildTree {
             role: read.role,
             exports: packageJson.exports,
             runtimes: Object.fromEntries(
-                Object.entries(packageJson.exports).map(([subpath, conditions]) => [
-                    subpath,
-                    BuildTree.#runtimes(read, subpath, conditions),
-                ]),
+                Object.keys(packageJson.exports)
+                    .filter((subpath) => BuildTree.#isAuthored(read, subpath))
+                    .map((subpath) => [subpath, PackageDefinition.runtimes(read, subpath)]),
             ),
             internal: settings.flatMap(([subpath, each]) =>
                 each.internal === true ? [subpath] : [],
@@ -787,20 +786,13 @@ export class BuildTree {
         };
     }
 
-    /** Read the runtimes an export declares, or for an export its build adds, those it emits. */
-    static #runtimes(
-        definition: PackageDefinition,
-        subpath: string,
-        conditions: Readonly<Record<string, string>>,
-    ): Runtime[] {
-        // take the runtimes the definition declares for the export or the package
-        const isDeclared =
-            definition.exports?.[subpath] !== undefined || definition.runtimes !== undefined;
-        if (isDeclared || PackageDefinition.isTestKit(subpath)) {
-            return PackageDefinition.runtimes(definition, subpath);
-        }
-
-        return Runtime.options.filter((runtime) => conditions[runtime] !== undefined);
+    /** Check whether the definition declares an export's runtimes, unlike an emitted one. */
+    static #isAuthored(definition: PackageDefinition, subpath: string): boolean {
+        return (
+            definition.exports?.[subpath] !== undefined ||
+            definition.runtimes !== undefined ||
+            PackageDefinition.isTestKit(subpath)
+        );
     }
 
     /** Open a tree from its packages as a store records them. */
@@ -902,8 +894,11 @@ export class BuildTree {
         }
     }
 
-    /** Read the runtimes a Destack dependency's export declares, none for another package. */
-    runtimes(specifier: string): readonly Runtime[] | undefined {
+    /** Read the runtimes of a Destack dependency's authored or emitted export, none for others. */
+    runtimes(
+        specifier: string,
+        entrypoints: Readonly<Record<string, readonly Runtime[]>>,
+    ): readonly Runtime[] | undefined {
         // find the package by its name, and the subpath past it
         const name = DependencyName.of(specifier);
         const runtimes = this.packages[name]?.build?.runtimes;
@@ -912,8 +907,8 @@ export class BuildTree {
         }
         const subpath = specifier === name ? "." : `.${specifier.slice(name.length)}`;
 
-        // refuse a subpath the package does not export
-        const declared = runtimes[subpath];
+        // refuse a subpath the package neither exports nor has an extension emit
+        const declared = runtimes[subpath] ?? entrypoints[subpath];
         if (declared === undefined) {
             throw BuildError.of(
                 "DEPENDENCY_INVALID",

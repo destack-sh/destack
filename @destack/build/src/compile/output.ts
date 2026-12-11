@@ -173,6 +173,8 @@ export class ModuleOutput implements Compilation {
     readonly definitions: () => Promise<readonly DefinitionModule[]>;
     /** The extensions of the package and its dependencies. */
     readonly extensions: readonly BuildExtension[];
+    /** The entrypoints the extensions emit in every package using them, with their runtimes. */
+    readonly #entrypoints: Readonly<Record<string, readonly Runtime[]>>;
     /** The build's cache of files the extensions' transforms derive. */
     readonly cache: TransformCache;
     /** The modules extensions emit, by package entrypoint. */
@@ -212,6 +214,9 @@ export class ModuleOutput implements Compilation {
         );
         this.definitions = definitions;
         this.extensions = extensions;
+        this.#entrypoints = Object.fromEntries(
+            extensions.flatMap((extension) => Object.entries(extension.entrypoints ?? {})),
+        );
         this.cache = cache;
         this.#transformer = transformer;
         this.#hosts = new HostModuleResolver(project.runtime, project.environment.files);
@@ -1180,7 +1185,7 @@ export class ModuleOutput implements Compilation {
         const by = importer ?? this.project.packageJson.package.name;
         const selected = dependencies[dependency];
         if (selected?.kind === "destack") {
-            const runtimes = this.project.tree.runtimes(specifier);
+            const runtimes = this.project.tree.runtimes(specifier, this.#entrypoints);
             if (runtimes !== undefined && !runtimes.includes(this.runtime)) {
                 throw BuildError.of(
                     "RUNTIME_MODULE_INVALID",
