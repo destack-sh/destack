@@ -27,32 +27,32 @@ import type { Runtime } from "../runtime/index.ts";
 export const MANIFEST_FORMAT = new Format("@destack/package", "manifest", {
     current: 15,
     oldest: 14,
-});
+    steps: {
+        /** Give a scenario page the fixture apps it serves, none before the format listed them. */
+        14: (value) => {
+            // leave a manifest without outputs as written, which its schema then refuses
+            const { outputs } = value;
+            if (outputs === undefined || !JsonValue.isObject(outputs)) {
+                return value;
+            }
 
-/** The steps from each older manifest format to the next, by the number each reads. */
-const MANIFEST_STEPS: Readonly<Record<number, (value: JsonObject) => JsonObject>> = {
-    /** Give a scenario page the fixture apps it serves, none before the format listed them. */
-    14: (value) => {
-        // leave a manifest without outputs as written, which its schema then refuses
-        const { outputs } = value;
-        if (outputs === undefined || !JsonValue.isObject(outputs)) {
-            return value;
-        }
+            // give each output's scenario page an empty list of fixture apps
+            const upgraded = JsonValue.entries(outputs).map(
+                ([name, output]): [string, JsonValue] => {
+                    const scenario = JsonValue.isObject(output) ? output["scenario"] : undefined;
 
-        // give each output's scenario page an empty list of fixture apps
-        const upgraded = JsonValue.entries(outputs).map(([name, output]): [string, JsonValue] => {
-            const scenario = JsonValue.isObject(output) ? output["scenario"] : undefined;
+                    return JsonValue.isObject(output) &&
+                        scenario !== undefined &&
+                        JsonValue.isObject(scenario)
+                        ? [name, { ...output, scenario: { ...scenario, fixtures: [] } }]
+                        : [name, output];
+                },
+            );
 
-            return JsonValue.isObject(output) &&
-                scenario !== undefined &&
-                JsonValue.isObject(scenario)
-                ? [name, { ...output, scenario: { ...scenario, fixtures: [] } }]
-                : [name, output];
-        });
-
-        return { ...value, outputs: Object.fromEntries(upgraded) };
+            return { ...value, outputs: Object.fromEntries(upgraded) };
+        },
     },
-};
+});
 
 /** The directory of a build's catalogs, which every runtime loads. */
 export const CATALOG_DIRECTORY = "locale";
@@ -161,7 +161,7 @@ export const BuildManifest = Object.assign(manifest, {
         const written = JSON.parse(text) as JsonObject;
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- each step writes the next format's shape
-        return MANIFEST_FORMAT.upgrade(written, MANIFEST_STEPS) as BuildManifest;
+        return MANIFEST_FORMAT.upgrade(written) as BuildManifest;
     },
 
     /** Convert a stored manifest's JSON of an older format in the range to the current one. */
@@ -172,7 +172,7 @@ export const BuildManifest = Object.assign(manifest, {
         }
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a stored manifest's object is parsed JSON
-        return MANIFEST_FORMAT.upgrade(value as JsonObject, MANIFEST_STEPS);
+        return MANIFEST_FORMAT.upgrade(value as JsonObject);
     },
 });
 

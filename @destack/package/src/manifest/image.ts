@@ -9,7 +9,11 @@ import type { Runtime } from "../runtime/index.ts";
 import { PackageError } from "../error/error.ts";
 
 /** The format of an image. */
-export const IMAGE_FORMAT = new Format("@destack/package", "image", { current: 7, oldest: 7 });
+export const IMAGE_FORMAT = new Format("@destack/package", "image", {
+    current: 7,
+    oldest: 7,
+    steps: {},
+});
 
 /** The format field of an image's stored form, read before the rest. */
 const ImageFormat = schema.looseObject({ format: schema.string() });
