@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { z } from "zod";
-import type { JsonValue } from "./json.ts";
+import { JsonValue } from "./json.ts";
 import { MergePatch } from "./patch.ts";
 
 /** RFC 7396's Appendix A examples, keys written out: the original, the patch and the result. */
@@ -70,3 +70,38 @@ test("take patches of a union of objects, one turning into another", () => {
         ),
     ).toEqual([true, true, false]);
 });
+
+test("diff a value into the patch that rebuilds it", () => {
+    // turn a leaf into a split: drop its keys, take the shared kind's change, and leave the rest
+    const before: JsonValue = { root: { kind: "leaf", id: "a", items: [1] }, active: "a" };
+    const after: JsonValue = { root: { kind: "split", children: [], sizes: [] }, active: "a" };
+    const patch = MergePatch.diff(before, after);
+
+    // check each RFC example's diff rebuilds its result, the leaf into split one included
+    const rebuilt = EXAMPLES.filter(([, , result]) => !hasNull(result)).map(
+        ([original, , result]) => MergePatch.apply(original, MergePatch.diff(original, result)),
+    );
+
+    expect({ patch, applied: MergePatch.apply(before, patch), rebuilt }).toEqual({
+        patch: { root: { kind: "split", id: null, items: null, children: [], sizes: [] } },
+        applied: after,
+        rebuilt: EXAMPLES.filter(([, , result]) => !hasNull(result)).map(([, , result]) => result),
+    });
+});
+
+test("refuse to diff a null into an object", () => {
+    expect(() => MergePatch.diff({ alpha: "b" }, { alpha: null })).toThrow(
+        new TypeError("a merge patch cannot set 'alpha' to null"),
+    );
+});
+
+/** Report whether a value has a null inside an object, which no patch writes. */
+function hasNull(value: JsonValue): boolean {
+    const values = JsonValue.isObject(value)
+        ? JsonValue.values(value)
+        : JsonValue.isArray(value)
+          ? value
+          : [];
+
+    return values.some((each) => each === null || hasNull(each));
+}

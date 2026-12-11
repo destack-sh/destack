@@ -41,6 +41,12 @@ export const MergePatch = {
         return merged;
     },
 
+    /** Build the patch that turns one value into another, refusing a null inside an object. */
+    diff<Value extends JsonValue>(before: Value, after: Value): MergePatch<Value> {
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the patch of a value is shaped as MergePatch of its type
+        return diffOf(before, after) as MergePatch<Value>;
+    },
+
     /** Build the schema of an object's or a record's patches, none for a schema of other values. */
     schema(of: z.ZodType): z.ZodType<JsonValue> | undefined {
         // describe a patch of each shared part that patches merge into, beside the part
@@ -151,4 +157,34 @@ function flattenUnion(variants: readonly JsonSchema[]): JsonSchema {
     const isClosed = variants.every((variant) => variant.additionalProperties === false);
 
     return { type: "object", properties, ...(isClosed ? { additionalProperties: false } : {}) };
+}
+
+/** Build the patch that turns one JSON value into another. */
+function diffOf(before: JsonValue, after: JsonValue): JsonValue {
+    // replace anything but an object turning into an object
+    if (!JsonValue.isObject(before) || !JsonValue.isObject(after)) {
+        return after;
+    }
+
+    // remove the keys that go, and patch the keys that change
+    const patch: Record<string, JsonValue> = {};
+    for (const key of Object.keys(before)) {
+        if (!(key in after)) {
+            patch[key] = null;
+        }
+    }
+    for (const [key, value] of JsonValue.entries(after)) {
+        // refuse a null, which a patch reads as removing the key
+        if (value === null) {
+            throw new TypeError(`a merge patch cannot set '${key}' to null`);
+        }
+        const was = before[key];
+        if (was === undefined) {
+            patch[key] = value;
+        } else if (JSON.stringify(was) !== JSON.stringify(value)) {
+            patch[key] = diffOf(was, value);
+        }
+    }
+
+    return patch;
 }
