@@ -4,6 +4,7 @@ import { type MethodBuilder } from "../method/builder.ts";
 import { defineObject } from "../object/object.ts";
 import { ObjectPolicy } from "../object/access.ts";
 import { argument, plural, t } from "@destack/locale";
+import { schema } from "@destack/schema";
 
 /** The grants of a scope: what its principal lets delegates do for it. */
 export const grant = defineObject(
@@ -21,7 +22,12 @@ export const grant = defineObject(
         create: method
             .create("create", { fields: [], input: Grant.input, isPredicted: false })
             .replace(async (call) =>
-                Grant.create(await ObjectPolicy.scopeObject(call), call.input, call.authorization),
+                Grant.create(
+                    await ObjectPolicy.scopeObject(call),
+                    schema.identifier("grant").parse(call.id),
+                    call.input,
+                    call.authorization,
+                ),
             ),
         revoke: method.delete("revoke", { isPredicted: false }).replace(async (call) => {
             // revoke the grant as its delegator

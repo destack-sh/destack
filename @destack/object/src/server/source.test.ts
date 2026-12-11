@@ -18,7 +18,6 @@ import {
     universe,
     through,
     AccessContext,
-    AccessError,
     Caller,
     relation,
     union,
@@ -575,219 +574,6 @@ test("follow mentions as replicas", async () => {
     ]);
 });
 
-test("follow mentions for a person", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    // store mentions of alice and bob in a space, and relate alice's home as her home
-    const storage = await TestDatabase.create(
-        tablesOf({
-            packages: [objectPackage, { objects: { mention, person }, tables: [] }],
-            follows: [],
-            tables: [...replicaTables],
-        }).tables,
-        { environment: world, isMigrated: true },
-    );
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    const home = Identifier.create("space", world);
-    const stranger = Identifier.create("space", world);
-    await openSpace(database, world, spaceId);
-    const store = new ObjectStore({
-        chain: async () => undefined,
-        environment: world,
-        principal: spacePrincipal(spaceId),
-        servers: serversOf([mention, person]),
-        callKey: testCallKey,
-        events: await testEvents(database, world),
-        origin: { package: mention.package },
-    });
-    const aliceId = Identifier.create("user", world);
-    const alice = principal.user.reference("universe", aliceId);
-    const bob = principal.user.reference("universe", Identifier.create("user", world));
-    await store.mutate(AccessContext.of(Caller.of(spacePrincipal(spaceId)), world.clock.now()), {
-        id: RequestId.create(world),
-        calls: [alice, bob].map((recipient) =>
-            mention.call("create", {
-                spaceId,
-                recipient: Subject.object(recipient),
-                text: "@",
-            }),
-        ),
-    });
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(person.table).values(
-                Table.completeRow(
-                    person.table,
-                    Table.values(person.table, {
-                        id: aliceId,
-                        scope: "universe",
-                        createdAt: 0,
-                        updatedAt: 0,
-                    }),
-                ),
-            ),
-    );
-    await new TestAccess(database, world).replicateRelationship(
-        person.reference("universe", aliceId),
-        "home",
-        spacePrincipal(home),
-    );
-
-    // read the first page of alice's mentions as a space, for the readers below it
-    const subscription = Shape.subscription(
-        [{ scope: spaceId, queries: [mention.query({})], subject: alice }],
-        [mention],
-        { target: home },
-    );
-    const first = async (context: RequestContext) => {
-        const pages = store.source.relayed(
-            { ...subscription, revision: FOLLOWER_REVISION },
-            context,
-        );
-        const page = await pages.next();
-        await pages.return(undefined);
-
-        return page.done === true
-            ? []
-            : page.value.changes.map((change) => [change.operation, change.row["recipientId"]]);
-    };
-    const following = new AbortController();
-    onTestFinished(() => following.abort());
-    const as = (principalOf: string) =>
-        subjectContext(spacePrincipal(principalOf), spaceId, {
-            environment: world,
-            signal: following.signal,
-        });
-
-    // decide the home's page for alice alone, and refuse a space alice does not relate
-    expect(await first(as(home))).toEqual([["insert", alice.id]]);
-    await expect(first(as(stranger))).rejects.toThrow(
-        AccessError.of(
-            "PERMISSION_DENIED",
-            `permission 'user.follow' is forbidden: space 'universe/${stranger}' cannot follow user 'universe/${alice.id}'`,
-            {
-                data: {
-                    permission: "user.follow",
-                    object: `user universe/${alice.id}`,
-                    caller: `space universe/${stranger}`,
-                },
-            },
-        ),
-    );
-});
-
-test("allow bound home follows", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    // store a mention of alice in a space, and her user row without any relationship
-    const storage = await TestDatabase.create(
-        tablesOf({
-            packages: [objectPackage, { objects: { mention, person }, tables: [] }],
-            follows: [],
-            tables: [...replicaTables],
-        }).tables,
-        { environment: world, isMigrated: true },
-    );
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    await openSpace(database, world, spaceId);
-    const store = new ObjectStore({
-        chain: async () => undefined,
-        environment: world,
-        principal: spacePrincipal(spaceId),
-        servers: serversOf([mention, person]),
-        callKey: testCallKey,
-        events: await testEvents(database, world),
-        origin: { package: mention.package },
-    });
-    const aliceId = Identifier.create("user", world);
-    const alice = principal.user.reference("universe", aliceId);
-    await store.mutate(AccessContext.of(Caller.of(spacePrincipal(spaceId)), world.clock.now()), {
-        id: RequestId.create(world),
-        calls: [
-            mention.call("create", {
-                spaceId,
-                recipient: alice,
-                text: "@",
-            }),
-        ],
-    });
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(person.table).values(
-                Table.completeRow(
-                    person.table,
-                    Table.values(person.table, {
-                        id: aliceId,
-                        scope: "universe",
-                        createdAt: 0,
-                        updatedAt: 0,
-                    }),
-                ),
-            ),
-    );
-
-    // follow alice's mentions as her home with a token bound to the followed space, stating its sets
-    const home = spacePrincipal(Identifier.create("space", world));
-    const subscription = Shape.subscription(
-        [{ scope: spaceId, queries: [mention.query({})], subject: alice }],
-        [mention],
-        { target: home.id },
-    );
-    const following = new AbortController();
-    onTestFinished(() => following.abort());
-    const bound = (sets: readonly Subject[]) => {
-        const now = world.clock.now();
-        const httpRequest = new Request("https://test.local", { signal: following.signal });
-
-        return new RequestContext(httpRequest, {
-            audience: mention.package.id,
-            scope: spaceId,
-            authentication: {
-                caller: { ...Caller.of(home), groups: sets },
-                credential: {
-                    kind: "space-key",
-                    id: home.id,
-                    audience: mention.package.id,
-                    scope: spaceId,
-                    verifiedAt: now,
-                    expiresAt: now + 60_000,
-                },
-            },
-            resources: new ResourceContext(),
-            environment: world,
-        });
-    };
-    const first = async (context: RequestContext) => {
-        const pages = store.source.relayed(
-            { ...subscription, revision: FOLLOWER_REVISION },
-            context,
-        );
-        const page = await pages.next();
-        await pages.return(undefined);
-
-        return page.done === true
-            ? []
-            : page.value.changes.map((change) => [change.operation, change.row["recipientId"]]);
-    };
-
-    // allow the token stating her home set, and refuse one without it
-    expect([
-        await first(bound([{ ...alice, relation: "home" }])),
-        await refusal(first(bound([]))),
-    ]).toEqual([
-        [["insert", alice.id]],
-        [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            `permission 'user.follow' is forbidden: space 'universe/${home.id}' cannot follow user 'universe/${aliceId}'`,
-        ],
-    ]);
-});
-
 test("refuse anonymous and foreign followers", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
@@ -814,7 +600,7 @@ test("refuse anonymous and foreign followers", async () => {
         origin: { package: mention.package },
     });
 
-    // follow alice's mentions without a credential, then as a space she does not relate
+    // follow alice's mentions without a credential, then as another space
     const alice = principal.user.reference("universe", Identifier.create("user", world));
     const subscription = Shape.subscription(
         [{ scope: spaceId, queries: [mention.query({})], subject: alice }],
@@ -843,8 +629,8 @@ test("refuse anonymous and foreign followers", async () => {
         ],
         [
             "FORBIDDEN",
-            "PERMISSION_DENIED",
-            `permission 'user.follow' is forbidden: space 'universe/${strangerId}' cannot follow user 'universe/${alice.id}'`,
+            "FOLLOWER_DENIED",
+            `follower as '${alice.id}' is forbidden: '${strangerId}' lacks a grant to follow as '${alice.id}'`,
         ],
     ]);
 });

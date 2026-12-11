@@ -143,7 +143,7 @@ export const ObjectError = defineErrorFamily({
         DECIDER_DENIED: {},
         EXPLAIN_DENIED: {},
         FIELD_DENIED: {},
-        FOLLOWERS_DENIED: {},
+        FOLLOWER_DENIED: {},
         FOLLOWER_OUTSIDE_TARGET_DENIED: {},
         GRANT_DENIED: { data: GrantRefusal },
         GRANT_REFUSES_METHOD_DENIED: {},

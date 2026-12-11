@@ -14,6 +14,8 @@ import {
     accessRole,
     accessRolePermission,
     Relationship,
+    Grant,
+    GrantPermission,
 } from "@destack/access";
 import { ChainParameters } from "@destack/access/authorizer";
 import { Scope, ObjectReference, RequestId, Subject, SyncError } from "@destack/sync";
@@ -348,7 +350,7 @@ export class ObjectSource {
                 if (subject === undefined) {
                     return { context };
                 }
-                await this.#requireFollow(subject, context);
+                this.#requireSubject(subject, context);
 
                 return { subject };
             }
@@ -376,12 +378,11 @@ export class ObjectSource {
         // find the served object standing for the scope
         const standing = await this.#standing(request.target);
 
-        // decide for the subject a follower follows on behalf of, as its token states it may
+        // decide for the requested subject
         if (request.subject !== undefined) {
-            const subject = request.subject;
-            await this.#requireFollow(subject, context);
+            this.#requireSubject(request.subject, context);
 
-            return { subject };
+            return { subject: request.subject };
         }
 
         // decide for the principal a served object stands for when it follows itself
@@ -439,30 +440,25 @@ export class ObjectSource {
         return Caller.principal(caller);
     }
 
-    /** Require the caller to have `follow` on a principal's object. */
-    async #requireFollow(subject: Subject, context: FollowContext): Promise<void> {
-        // require a principal type its followers declare
-        const policy = this.store.authorizer.schema.policy(subject);
-        if (!Object.hasOwn(policy.definition.permissions, FOLLOW)) {
-            throw ObjectError.of(
-                "FOLLOWERS_DENIED",
-                `follower of a ${subject.type} is forbidden: unsupported for ${subject.type}s`,
-            );
+    /** Require the caller to follow as a subject. */
+    #requireSubject(subject: Subject, context: FollowContext): void {
+        // read the caller and its grants
+        const caller = context.access();
+        const permissions = Grant.permissions(caller);
+        const follow = () => this.store.authorizer.schema.policy(subject).permission(FOLLOW);
+
+        // allow the subject, or its delegate with a follow grant
+        const isGranted =
+            permissions === undefined || GrantPermission.allows(follow(), subject, permissions);
+        if (Subject.same(caller.subject, subject) && isGranted) {
+            return;
         }
 
-        // decide `follow` on the principal from the caller's identity and stated sets
-        const { database } = this.store;
-        const caller = context.access();
-        const { scope: _bound, ...credential } = present(
-            caller.credential,
-            "a follower's credential",
+        // refuse any other caller
+        throw ObjectError.of(
+            "FOLLOWER_DENIED",
+            `follower as '${subject.id}' is forbidden: '${Caller.principal(caller).id}' lacks a grant to follow as '${subject.id}'`,
         );
-        const authorization = await this.store.authorize(
-            Transaction.reading(database),
-            subject.scope,
-            { ...caller, credential },
-        );
-        await authorization.require(policy.permission(FOLLOW), subject);
     }
 
     /** Decide whether a caller outside a scope has `replicate` on it, as a relation grants it. */
@@ -533,7 +529,6 @@ export class ObjectSource {
         const standingFor = principal.installation.is(subject) ? subject.scope : subject.id;
 
         // read the stored chain above it
-        // NOTE #Incomplete: skips a parent stored elsewhere, as its container is unknown here
         const standing = await this.#standing(standingFor, view);
         if (standing?.parent === undefined) {
             return [];
