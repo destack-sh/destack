@@ -22,6 +22,7 @@ export default definePackage({
         {
             name: LEND_CAPABILITY,
             reason: t`Sign in to the services you connect and call them for your installations`,
+            on: "install",
             sandbox: { network: { connect: ["*"] } },
         },
     ],
