@@ -83,12 +83,14 @@ export const Project = {
             entries?: Readonly<Record<string, string>>;
             /** The versions the build releases its source packages at, by package name. */
             versions?: Readonly<Record<string, Version>>;
-            /** The materialized directory of each Destack dependency's build, by package name. */
-            tree: Readonly<Record<string, string>>;
+            /** The materialized dependency builds, by package name, or a read tree. */
+            tree: Readonly<Record<string, string>> | BuildTree;
             /** The engine the build runs on. */
             engine: BuildEngine;
             /** Whether the entries render pages at build, on any runtime. */
             isPrerender?: boolean;
+            /** Canonical directory and manifest shared across outputs of one build. */
+            manifest?: { readonly directory: string; readonly packageJson: PackageJson };
         },
         environment: Environment<"files" | "process">,
         program: Program,
@@ -102,9 +104,14 @@ export const Project = {
             options.entries,
             options.isPrerender ?? false,
             engine,
+            options.manifest,
         );
+
         // read the dependencies' builds and list the root modules
-        const tree = await BuildTree.read(options.tree, files, options.members ?? []);
+        const tree =
+            options.tree instanceof BuildTree
+                ? options.tree
+                : await BuildTree.read(options.tree, files, options.members ?? []);
         const roots = [
             ...Object.values(definition.exports),
             ...Object.values(definition.types),
@@ -117,7 +124,7 @@ export const Project = {
             options.engine,
             files,
             options.versions,
-            options.tree,
+            tree.directories,
         );
         const typescript = options.engine.packages[TYPESCRIPT_CONFIGURATION.package];
         const configuration = join(
@@ -138,6 +145,21 @@ export const Project = {
             environment,
             program,
         };
+    },
+
+    /** Read a package's canonical directory and manifest with its engine imports. */
+    async read(
+        directory: string,
+        resolver: Resolver,
+    ): Promise<{ readonly directory: string; readonly packageJson: PackageJson }> {
+        // read package.json and merge the engine packages the shipped modules import
+        const { files } = resolver;
+        const canonical = await files.realPath(directory);
+        const read = await readPackageJson(canonical, resolver);
+        const imported = await Project.imports(canonical, read, resolver.packages, files);
+        const packageJson = { ...read, dependencies: { ...read.dependencies, ...imported } };
+
+        return { directory: canonical, packageJson };
     },
 
     /** List a package's own modules, leaving out declarations, dependencies and nested packages. */
@@ -214,18 +236,18 @@ async function readPackageSource(
     entries: Readonly<Record<string, string>> | undefined,
     isPrerender: boolean,
     resolver: Resolver,
+    manifest?: { readonly directory: string; readonly packageJson: PackageJson },
 ): Promise<
     Omit<
         Project,
         "entries" | "configuration" | "tree" | "resolver" | "engine" | "environment" | "program"
     >
 > {
-    // read the package.json and destack.json
+    // read the package.json and destack.json, reusing a manifest when shared across outputs
     const { files } = resolver;
-    directory = await files.realPath(directory);
-    const read = await readPackageJson(directory, resolver);
-    const imported = await Project.imports(directory, read, resolver.packages, files);
-    const packageJson = { ...read, dependencies: { ...read.dependencies, ...imported } };
+    const read = manifest ?? (await Project.read(directory, resolver));
+    directory = read.directory;
+    const { packageJson } = read;
     const definition = packageJson.definition;
 
     // refuse the exports its role forbids

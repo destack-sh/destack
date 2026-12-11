@@ -740,18 +740,39 @@ export class BuildTree {
         directories: Readonly<Record<string, string>>,
         files: FileSystem,
         members: readonly string[] = [],
+        cache?: Map<string, Promise<BuildTreePackage>>,
     ): Promise<BuildTree> {
         // read each Destack package's id, exports and internal exports, an npm package having none
-        const packages: Record<string, BuildTreePackage> = {};
-        for (const [name, directory] of Object.entries(directories)) {
-            const definition = join(directory, DEFINITION_FILE);
-            const build = (await files.exists(definition))
-                ? await BuildTree.#build(directory, definition, files)
-                : null;
-            packages[name] = { directory, build };
-        }
+        const readDirectory = (directory: string): Promise<BuildTreePackage> => {
+            // reuse an immutable directory already read in this cache
+            const existing = cache?.get(directory);
+            if (existing !== undefined) {
+                return existing;
+            }
 
-        return BuildTree.of(packages, members);
+            // read and cache the directory, clearing the entry if reading fails
+            const loading = (async (): Promise<BuildTreePackage> => {
+                const definition = join(directory, DEFINITION_FILE);
+                const build = (await files.exists(definition))
+                    ? await BuildTree.#build(directory, definition, files)
+                    : null;
+
+                return { directory, build };
+            })().catch((error: unknown) => {
+                cache?.delete(directory);
+                throw error;
+            });
+            cache?.set(directory, loading);
+
+            return loading;
+        };
+        const entries = await Promise.all(
+            Object.entries(directories).map(
+                async ([name, directory]) => [name, await readDirectory(directory)] as const,
+            ),
+        );
+
+        return BuildTree.of(Object.fromEntries(entries), members);
     }
 
     /** Read a Destack package's id, role, exports and internal subpaths from its directory. */

@@ -35,7 +35,7 @@ import { type PluginOption, runtimeConditions } from "@destack/package/build";
 import { isHostModule } from "@destack/package/bun";
 import { HOST_RUNTIME, WORKERD_SCHEME } from "@destack/package/runtime";
 import { selectExport } from "../source/source.ts";
-import { loadExtensions, transformPlugins } from "../compile/extension.ts";
+import { loadExtensions, type LoadedExtension, transformPlugins } from "../compile/extension.ts";
 import { assetPlugin } from "../compile/asset.ts";
 import { BundleRecorder } from "../compile/recorder.ts";
 import { BuildWatch } from "../compile/watch.ts";
@@ -114,6 +114,8 @@ export interface EvaluationOptions {
     readonly transformer: ModuleTransformer;
     /** The warm bundles of a package in development, by generated entry, absent in a release. */
     readonly watches?: Map<string, BuildWatch>;
+    /** Pre-loaded extensions of the package's closure, shared with the build worker. */
+    readonly extensions?: readonly LoadedExtension[];
 }
 
 /** The declarations a package exports. */
@@ -513,11 +515,17 @@ async function bundleAndEvaluate(
         options.watches === undefined
             ? await bundleOnce(
                   await scope.span("destack.evaluate.prepare", {}, () =>
-                      entryOptions(source, project, options.transformer),
+                      entryOptions(source, project, options.transformer, options.extensions),
                   ),
                   project.directory,
               )
-            : await bundleWarm(source, project, options.transformer, options.watches),
+            : await bundleWarm(
+                  source,
+                  project,
+                  options.transformer,
+                  options.watches,
+                  options.extensions,
+              ),
     );
     const chunks = generated.filter((file) => file.type === "chunk");
     const [chunk] = chunks;
@@ -561,11 +569,12 @@ async function bundleWarm(
     project: Project,
     transformer: ModuleTransformer,
     watches: Map<string, BuildWatch>,
+    extensions?: readonly LoadedExtension[],
 ): Promise<readonly (OutputChunk | OutputAsset)[]> {
     // start the entry's bundle once
     let watch = watches.get(source);
     if (watch === undefined) {
-        const input = await entryOptions(source, project, transformer);
+        const input = await entryOptions(source, project, transformer, extensions);
         watch = await BuildWatch.start(
             input,
             ENTRY_OUTPUT,
@@ -585,15 +594,18 @@ async function entryOptions(
     source: string,
     project: Project,
     transformer: ModuleTransformer,
+    preloaded?: readonly LoadedExtension[],
 ): Promise<InputOptions> {
-    // load the package's extensions, whose transforms its modules need on the host
-    const loaded = await loadExtensions(
-        project.directory,
-        project.packageJson,
-        project.tree,
-        project.resolver,
-        project.engine,
-    );
+    // load the package's extensions, reusing pre-loaded ones from the build worker
+    const loaded =
+        preloaded ??
+        (await loadExtensions(
+            project.directory,
+            project.packageJson,
+            project.tree,
+            project.resolver,
+            project.engine,
+        ));
     const transforms = transformPlugins(
         loaded.map((each) => each.extension),
         {

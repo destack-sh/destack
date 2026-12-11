@@ -40,10 +40,10 @@ export async function loadExtensions(
     tree: BuildTree,
     resolver: Resolver,
     engine: ReadonlyMap<string, string>,
+    installedResolver: Resolver = new Resolver(resolver.files, { source: resolver.source }),
 ): Promise<LoadedExtension[]> {
     // take the package itself, then its listed extensions and its runtime dependency closure
     const { files } = resolver;
-    const installedResolver = new Resolver(files, { source: resolver.source });
     const root = packageJson.package.name;
     const listed = packageJson.definition.extensions ?? [];
     const packages = new Map<string, { directory: string; definition: PackageDefinition }>([

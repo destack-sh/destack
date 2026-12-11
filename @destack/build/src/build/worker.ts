@@ -1,7 +1,7 @@
 import { ModuleTransformer } from "@destack/package/transform";
 import type { Program } from "@destack/package/bun";
 import { Environment, FileSystemError, type Output, Telemetry } from "@destack/environment";
-import { BuildTree } from "../dependency/tree.ts";
+import { BuildTree, type BuildTreePackage } from "../dependency/tree.ts";
 import { createHash } from "node:crypto";
 import { dirname, join, resolve, sep } from "node:path";
 import { HOST_RUNTIME, PRIMARY_RUNTIMES, type Runtime } from "@destack/package/runtime";
@@ -41,7 +41,7 @@ import {
 } from "../source/index.ts";
 import { ModuleOutput, type OutputBuild } from "../compile/output.ts";
 import type { BuildWatch } from "../compile/watch.ts";
-import { loadExtensions } from "../compile/extension.ts";
+import { loadExtensions, type LoadedExtension } from "../compile/extension.ts";
 import { resolutionPlugin } from "../compile/dependency.ts";
 import { DependencyName, DevelopmentPath, OriginPath, PackageModule } from "@destack/package";
 import type { EnvironmentOptions, Logger, Plugin, PluginOption, ViteDevServer } from "vite";
@@ -180,6 +180,10 @@ export class CompilerWorker implements AsyncDisposable {
         | undefined;
     /** The cache of packages below stored tree roots, which never change. */
     readonly #stored = new PackageCache();
+    /** The cache of materialized dependency tree entries by immutable directory path. */
+    readonly #treePackages = new Map<string, Promise<BuildTreePackage>>();
+    /** The last package's loaded extensions, reused across evaluate, isRendering and build. */
+    #extensions: { readonly key: string; readonly loaded: readonly LoadedExtension[] } | undefined;
 
     /** Compile with a toolchain on an environment, sharing the linked modules. */
     constructor(
@@ -365,16 +369,12 @@ export class CompilerWorker implements AsyncDisposable {
     ): Promise<boolean> {
         // load the closure's extensions, and ask each about the package's own declarations
         const { files: system } = this.environment;
-        const engine = BuildEngine.resolver(options.engine, system);
-        const packageJson = await readPackageJson(options.directory, engine);
-        const tree = await BuildTree.read(options.tree, system);
-        const loaded = await loadExtensions(
-            options.directory,
-            packageJson,
-            tree,
-            this.#treeResolver(options),
-            engine.packages,
-        );
+        const engine = BuildEngine.resolver(options.engine, system, options.versions ?? {});
+        const [packageJson, tree] = await Promise.all([
+            readPackageJson(options.directory, engine),
+            BuildTree.read(options.tree, system, options.members ?? [], this.#treePackages),
+        ]);
+        const loaded = await this.#loadExtensions(options, packageJson, tree, engine.packages);
         const own = CompilerWorker.#own(packageJson, declarations);
 
         return loaded.some((entry) => entry.extension.prerender?.isRendering(own) === true);
@@ -416,6 +416,7 @@ export class CompilerWorker implements AsyncDisposable {
 
         return await Evaluation.evaluate([...evaluated.values()], catalog, {
             transformer: opened.transformer,
+            extensions: opened.loaded,
             ...(isWarm ? { watches: this.#evaluations } : {}),
         });
     }
@@ -743,6 +744,7 @@ export class CompilerWorker implements AsyncDisposable {
         declarations: readonly DeclarationExport[] = [],
     ): Promise<{
         readonly packageJson: PackageJson;
+        readonly loaded: readonly LoadedExtension[];
         readonly extensions: readonly BuildExtension[];
         readonly rendering: readonly BuildExtension[];
         readonly declarations: readonly DeclarationDescription[];
@@ -754,16 +756,13 @@ export class CompilerWorker implements AsyncDisposable {
     }> {
         // plan the outputs with the extensions of the package's dependency closure
         const { files: system } = this.environment;
-        const engine = BuildEngine.resolver(options.engine, system);
-        const packageJson = await readPackageJson(options.directory, engine);
-        const tree = await BuildTree.read(options.tree, system);
-        const loaded = await loadExtensions(
-            options.directory,
-            packageJson,
-            tree,
-            this.#treeResolver(options),
-            engine.packages,
-        );
+        const engine = BuildEngine.resolver(options.engine, system, options.versions ?? {});
+        const [manifest, tree] = await Promise.all([
+            Project.read(options.directory, engine),
+            BuildTree.read(options.tree, system, options.members ?? [], this.#treePackages),
+        ]);
+        const { packageJson } = manifest;
+        const loaded = await this.#loadExtensions(options, packageJson, tree, engine.packages);
         const extensions = loaded.map((entry) => entry.extension);
         const own = CompilerWorker.#own(packageJson, declarations);
         const rendering = extensions.filter(
@@ -775,17 +774,22 @@ export class CompilerWorker implements AsyncDisposable {
         const modules = [...new Set(own.map((declaration) => declaration.symbol.symbol.module))];
         const planned = plan(options.outputs, isPrerenderOutput ? modules : undefined);
 
-        // open each output's project
-        const projects = new Map<string, Project>();
-        for (const [name, output] of planned) {
-            const isPrerender = isPrerenderOutput && name === PRERENDER_OUTPUT;
-            projects.set(name, await this.#project(options, output, isPrerender));
-        }
+        // open each output's project in parallel, sharing the manifest and dependency tree
+        const openedProjects = await Promise.all(
+            [...planned].map(async ([name, output]) => {
+                const isPrerender = isPrerenderOutput && name === PRERENDER_OUTPUT;
+                const project = await this.#project(options, output, isPrerender, tree, manifest);
+
+                return [name, project] as const;
+            }),
+        );
+        const projects = new Map<string, Project>(openedProjects);
         const primary = found(projects, CompilerWorker.#primary(planned));
         const transformer = this.#transformer(options, packageJson);
 
         return {
             packageJson,
+            loaded,
             extensions,
             rendering,
             declarations: own,
@@ -795,6 +799,42 @@ export class CompilerWorker implements AsyncDisposable {
             primary,
             transformer,
         };
+    }
+
+    /** Load a package's closure extensions, reusing them across evaluate, isRendering and build. */
+    async #loadExtensions(
+        options: Pick<RequestedBuild, "directory" | "tree" | "engine" | "versions">,
+        packageJson: PackageJson,
+        tree: BuildTree,
+        engine: ReadonlyMap<string, string>,
+    ): Promise<readonly LoadedExtension[]> {
+        // reuse the last loaded extensions while the manifest, tree and engine hold
+        const nonEngineDependencies = Object.keys(packageJson.dependencies)
+            .filter((name) => !engine.has(name))
+            .toSorted();
+        const key = JSON.stringify([
+            options.directory,
+            options.tree,
+            options.engine,
+            options.versions ?? {},
+            packageJson.engines["destack"] ?? "",
+            nonEngineDependencies,
+            packageJson.definition.extensions ?? [],
+        ]);
+        if (this.#extensions?.key === key) {
+            return this.#extensions.loaded;
+        }
+        const loaded = await loadExtensions(
+            options.directory,
+            packageJson,
+            tree,
+            this.#treeResolver(options),
+            engine,
+            this.#resolver,
+        );
+        this.#extensions = { key, loaded };
+
+        return loaded;
     }
 
     /** Reuse the last build's module transformer while the stamps' inputs stay the same. */
@@ -822,6 +862,8 @@ export class CompilerWorker implements AsyncDisposable {
         options: RequestedBuild,
         output: ModuleOptions,
         isPrerender = false,
+        tree?: BuildTree,
+        manifest?: { readonly directory: string; readonly packageJson: PackageJson },
     ): Promise<Project> {
         return Project.open(
             {
@@ -831,8 +873,9 @@ export class CompilerWorker implements AsyncDisposable {
                 isPrerender,
                 ...(options.versions === undefined ? {} : { versions: options.versions }),
                 ...(options.members === undefined ? {} : { members: options.members }),
-                tree: options.tree,
+                tree: tree ?? options.tree,
                 engine: options.engine,
+                ...(manifest === undefined ? {} : { manifest }),
             },
             this.environment,
             this.#program,
@@ -1073,7 +1116,7 @@ export class CompilerWorker implements AsyncDisposable {
         // link the dependency builds and the outputs' npm packages, as installed beside the package
         const { files: system } = this.environment;
         const modules = join(files.directory, "node_modules");
-        const linked = await BuildTree.read(tree, system);
+        const linked = await BuildTree.read(tree, system, [], this.#treePackages);
         await linked.link(modules, system);
         const npm = new Set([...outputs.values()].flatMap((output) => [...output.npm]));
         for (const name of [...npm].filter((each) => linked.directories[each] === undefined)) {
