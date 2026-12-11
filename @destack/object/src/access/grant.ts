@@ -29,6 +29,16 @@ export const grant = defineObject(
                     call.authorization,
                 ),
             ),
+        merge: method
+            .create("create", { fields: [], input: Grant.input, isPredicted: false })
+            .replace(async (call) =>
+                Grant.merge(
+                    await ObjectPolicy.scopeObject(call),
+                    schema.identifier("grant").parse(call.id),
+                    call.input,
+                    call.authorization,
+                ),
+            ),
         revoke: method.delete("revoke", { isPredicted: false }).replace(async (call) => {
             // revoke the grant as its delegator
             await Grant.revoke(
