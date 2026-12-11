@@ -398,7 +398,7 @@ test("refuse disallowed writes", async () => {
     ]);
 
     // accept a current write in its scope, and refuse one of a later edition or with an invalid value
-    const write = { mode: "set" as const, value: "vim", release: "2026.9.0", edition: 1 };
+    const write = { mode: "set" as const, value: "vim", edition: 1 };
     expect([
         await refusal(() => editor.requireWrite(write, alice)),
         await refusal(() => editor.requireWrite({ ...write, edition: 2 }, alice)),
@@ -483,7 +483,7 @@ test("convert earlier editions", () => {
         { package: notes },
     );
     const unconverted = new Setting(notes, { ...keymap.definition, convert: {} });
-    const earlier: SettingValue = { ...personal, release: "2026.8.0", edition: 1 };
+    const earlier: SettingValue = { ...personal, edition: 1 };
     const current: SettingValue = { ...personal, value: { keymap: "vim" }, edition: 2 };
     const expected = {
         ...standard,

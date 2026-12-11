@@ -9,7 +9,7 @@ import { SettingSelection } from "../setting/placement.ts";
 import { DeviceValue, SettingResolution } from "../setting/resolution.ts";
 import { defineObject, field, declarable, propagated } from "@destack/object";
 import { Subscription, Observable, type ObjectReplica, ObjectQuery } from "@destack/object/client";
-import { canonicalize, Duration, type Identifier, present, schema, Version } from "@destack/schema";
+import { canonicalize, Duration, type Identifier, present, schema } from "@destack/schema";
 import { DeclarationName, type PackageVersion, PackageId } from "@destack/package";
 import { SETTING_MODES } from "../setting/mode.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -37,8 +37,6 @@ export const setting = defineObject(
             mode: field.enum(SETTING_MODES),
             /** The value. */
             value: field.json(schema.json()),
-            /** The release of the setting's package the value was written against. */
-            release: field.string(Version),
             /** The edition of the setting the value was written against. */
             edition: field.integer(),
         },
@@ -68,14 +66,14 @@ export const setting = defineObject(
         access: {
             permissions: ["read", "write"],
         },
-        traits: [propagated({}), declarable(["release", "edition"])],
+        traits: [propagated({}), declarable(["edition"])],
     },
     (method) => ({
         /** Place a setting's first value at its place, as a stack declares one. */
         create: method.create("write", { isUndoable: false }),
         /** Set a setting's value at its place, replacing the value placed there before. */
         set: method.create("write", {
-            onConflict: { key: "placement", update: ["mode", "value", "release", "edition"] },
+            onConflict: { key: "placement", update: ["mode", "value", "edition"] },
             isUndoable: false,
         }),
         /** Resolve a setting's value for a selection with its sources, as git config shows them. */

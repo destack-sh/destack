@@ -157,7 +157,7 @@ export async function requirePageSize(
     pageSize: Setting,
     accountId: string,
 ) {
-    // place a requirement in the account, against the declaring release
+    // place a requirement in the account, in the setting's edition
     const { packageId, name } = pageSize.reference;
     await client.setting.create({
         scope: accountId,
@@ -165,7 +165,6 @@ export async function requirePageSize(
         name,
         mode: "require",
         value: 50,
-        release: pageSize.package.version,
         edition: pageSize.edition,
     });
 }

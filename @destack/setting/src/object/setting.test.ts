@@ -25,7 +25,6 @@ test("write declared values", async () => {
         scope: alice,
         ...named(editor),
         mode: "set",
-        release: editor.package.version,
         edition: 1,
     } as const;
     const create = (input: Partial<Parameters<typeof values.create>[0]> = {}) =>
@@ -170,7 +169,6 @@ test("resolve along the chain", async () => {
             ...named(editor),
             mode: "set",
             value: "vim",
-            release: editor.package.version,
             edition: 1,
         });
 
@@ -191,7 +189,6 @@ test("resolve for a client", async () => {
         ...named(editor),
         mode: "set",
         value: "vim",
-        release: editor.package.version,
         edition: 1,
     });
 
@@ -225,7 +222,6 @@ test("read retention days", async () => {
             ...named(history),
             mode: "set",
             value: 7,
-            release: history.package.version,
             edition: 1,
         });
 
@@ -267,7 +263,6 @@ test("follow scope values", async () => {
         ...named(editor),
         mode: "set",
         value: "vim",
-        release: editor.package.version,
         edition: 1,
     });
 

@@ -1,6 +1,6 @@
 import { DeclarationReference } from "@destack/package/declare";
 import { DeclarationName, PackageVersion, PackageId } from "@destack/package";
-import { canonicalize, Edition, schema, Version } from "@destack/schema";
+import { canonicalize, Edition, schema } from "@destack/schema";
 import type { SettingValue } from "../object/setting.ts";
 import type { DeviceSettingValue } from "../object/device-setting.ts";
 import { SettingPlacement, SettingSelection } from "./placement.ts";
@@ -41,8 +41,6 @@ export const DeviceValue = schema.object({
     name: DeclarationName,
     /** The value. */
     value: schema.json(),
-    /** The release of the setting's package the value was written against. */
-    release: Version,
     /** The edition of the setting the value was written against. */
     edition: Edition,
 });
@@ -50,22 +48,55 @@ export const DeviceValue = schema.object({
 export type DeviceValue = schema.Infer<typeof DeviceValue>;
 
 /** The declaration default, a placed or device value, or a value the declaration now rejects. */
-export const SettingSource = schema.discriminatedUnion("kind", [
-    schema.object({
-        /** The declaration default. */
-        kind: schema.literal("default"),
-        /** The release declaring the default. */
-        package: PackageVersion,
-    }),
-    ValueSource,
-    DeviceSource,
-    schema.object({
-        /** A value the current declaration rejects, skipped by the resolution. */
-        kind: schema.literal("invalid"),
-        /** The skipped value. */
-        source: schema.discriminatedUnion("kind", [ValueSource, DeviceSource]),
-    }),
-]);
+/** Where a setting's value applies: its default, everywhere, the space, an app or the device. */
+export type SettingTargetKind = "default" | "everywhere" | "space" | "app" | "device";
+
+/** The source of a candidate. */
+export const SettingSource = Object.assign(
+    schema.discriminatedUnion("kind", [
+        schema.object({
+            /** The declaration default. */
+            kind: schema.literal("default"),
+            /** The release declaring the default. */
+            package: PackageVersion,
+        }),
+        ValueSource,
+        DeviceSource,
+        schema.object({
+            /** A value the current declaration rejects, skipped by the resolution. */
+            kind: schema.literal("invalid"),
+            /** The skipped value. */
+            source: schema.discriminatedUnion("kind", [ValueSource, DeviceSource]),
+        }),
+    ]),
+    {
+        /** Read where a source's value applies, seen from a scope. */
+        target(source: SettingSource, scope: string): SettingTargetKind {
+            // the default or an enclosing scope's recommendation
+            if (source.kind === "default" || (source.kind === "value" && source.scope !== scope)) {
+                return "default";
+            }
+            // the device
+            else if (source.kind === "device") {
+                return "device";
+            }
+            // a skipped value, which never decides
+            else if (source.kind === "invalid") {
+                throw new TypeError("a resolved setting is invalid: its deciding value is skipped");
+            }
+            // an app's value
+            else if (source.package !== undefined || source.installation !== undefined) {
+                return "app";
+            }
+            // the space's value
+            else if (source.space !== undefined) {
+                return "space";
+            }
+
+            return "everywhere";
+        },
+    },
+);
 /** The source of a candidate. */
 export type SettingSource = schema.Infer<typeof SettingSource>;
 

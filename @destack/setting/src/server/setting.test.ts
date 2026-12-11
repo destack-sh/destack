@@ -73,7 +73,6 @@ test("declare space values", async () => {
         space: null,
         installation: null,
         value: "vim",
-        release: "2026.9.0",
         edition: 1,
     };
     const editorRow = nth(rows, 0);
@@ -147,7 +146,7 @@ test("declare space values", async () => {
     });
 });
 
-test("stamp declared releases", async () => {
+test("check declared values against the release their scope runs", async () => {
     // apply a recommendation of a setting its build declares, recording each build the store opens
     const opened: { readonly packageId: PackageId; readonly version?: string }[] = [];
     await using served = await openSettings({ settings: [editor], opened });
@@ -165,16 +164,13 @@ test("stamp declared releases", async () => {
         applied: {},
     }).apply(served.environment.clock.now());
 
-    // stamp the value with the installed build's release, then check the write against that release
+    // read the installed build's release for the edition, then check the write against it
     const placed = single(await served.database.snapshot().read(setting.table).findMany());
     const { packageId } = editor.reference;
-    expect([placed.release, opened]).toEqual([
-        editor.package.version,
-        [{ packageId }, { packageId, version: editor.package.version }],
-    ]);
+    expect([placed.edition, opened]).toEqual([1, [{ packageId }, { packageId }]]);
 });
 
-test("keep unchanged releases", async () => {
+test("stamp declared editions", async () => {
     // apply a value of the editor setting at its first release, then at later ones
     const later = defineSetting(editor.definition, { package: { ...notes, version: "2026.10.0" } });
     const converted = defineSetting(
@@ -198,14 +194,12 @@ test("keep unchanged releases", async () => {
             document,
             applied: document,
         }).apply(served.environment.clock.now());
-        const { release, edition, revision } = single(
-            await served.database.select().from(setting.table),
-        );
+        const { edition, revision } = single(await served.database.select().from(setting.table));
 
-        return { release, edition, revision };
+        return { edition, revision };
     };
 
-    // keep an unchanged value readable by the earlier release, and stamp a changed or converted one
+    // keep an unchanged value, and stamp the running edition on a changed or converted one
     const first = await apply("vim");
     declared = [later];
     const unchanged = await apply("vim");
@@ -215,9 +209,9 @@ test("keep unchanged releases", async () => {
     declared = [converted];
     const conversion = await apply("vim");
     expect([first, unchanged, changed, conversion]).toEqual([
-        { release: "2026.9.0", edition: 1, revision: 1 },
-        { release: "2026.9.0", edition: 1, revision: 1 },
-        { release: "2026.10.0", edition: 1, revision: 2 },
-        { release: "2026.10.0", edition: 2, revision: 4 },
+        { edition: 1, revision: 1 },
+        { edition: 1, revision: 1 },
+        { edition: 1, revision: 2 },
+        { edition: 2, revision: 4 },
     ]);
 });

@@ -2,7 +2,7 @@ import { through } from "@destack/access";
 import { type SelectRecord } from "@destack/db";
 import { defineObject, device, field } from "@destack/object";
 import { PackageId, DeclarationName } from "@destack/package";
-import { schema, Version } from "@destack/schema";
+import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 
 /** A setting value one device stores for everyone using it, above every value placed in a scope. */
@@ -20,8 +20,6 @@ export const deviceSetting = defineObject(
             name: field.string(DeclarationName).immutable(),
             /** The value. */
             value: field.json(schema.json()),
-            /** The release of the setting's package the value was written against. */
-            release: field.string(Version),
             /** The edition of the setting the value was written against. */
             edition: field.integer(),
         },
@@ -35,7 +33,7 @@ export const deviceSetting = defineObject(
     (method) => ({
         /** Set the device's value of a setting, replacing the one it stored before. */
         set: method.create("write", {
-            onConflict: { key: "name", update: ["value", "release", "edition"] },
+            onConflict: { key: "name", update: ["value", "edition"] },
             isUndoable: false,
         }),
     }),
