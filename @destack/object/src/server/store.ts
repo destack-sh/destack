@@ -2126,7 +2126,13 @@ export class ObjectStore {
         // wait for the scope's own row, which a home writes once its parent's chain arrived
         try {
             await this.#waitLive(async () => {
+                // pass a store without a chain, as nothing replicates its rows in
                 const view = this.database.snapshot();
+                if ((await this.chain(view)) === undefined) {
+                    return undefined;
+                }
+
+                // require the row
                 const isScoped = (await this.authorizer.chain.each(view, [this.scope])).has(
                     this.scope,
                 );
@@ -2151,10 +2157,12 @@ export class ObjectStore {
             }
 
             // wait for the chain rows that replicate in: a home's above it, a follower's from itself
-            const replicated = chain?.kind === "home" ? chain.parent : this.scope;
-            const view = database.snapshot();
-            if (!(await this.authorizer.chain.each(view, [replicated])).has(replicated)) {
-                return `the chain of ${replicated} has not replicated yet`;
+            if (chain !== undefined) {
+                const replicated = chain.kind === "home" ? chain.parent : this.scope;
+                const view = database.snapshot();
+                if (!(await this.authorizer.chain.each(view, [replicated])).has(replicated)) {
+                    return `the chain of ${replicated} has not replicated yet`;
+                }
             }
 
             // require each gating replica synced at its current subscription
