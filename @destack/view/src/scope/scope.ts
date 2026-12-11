@@ -1,8 +1,9 @@
 import { principal } from "@destack/access";
-import { type JsonObject, present, schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import type { Setting, SettingPlacement, SettingResolution, SettingSource } from "@destack/setting";
 import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
 import {
+    type ObjectCollection,
     type ObjectQuery,
     type ObjectReplica,
     Submission,
@@ -105,7 +106,9 @@ export function useSetting<Value extends schema.Schema>(
     const source = () => present(resolution().sources[0], "the source of a resolved setting");
 
     // call the page's device, which alone stores its own values, through the scope's replica
-    const onDevice = (name: string, input: JsonObject): Submission<unknown> => {
+    const onDevice = <Result>(
+        call: (settings: ObjectCollection<typeof deviceSetting>) => Submission<Result>,
+    ): Submission<Result> => {
         // refuse a page without a device
         const { at } = placement();
         if (at.device === undefined) {
@@ -117,7 +120,7 @@ export function useSetting<Value extends schema.Schema>(
 
         // submit once the replica opens, keeping the call's prediction apart from its answer
         const called = replica().replica.then((opened) => ({
-            submission: opened.$call(deviceSetting, name, input),
+            submission: call(opened.$collection(deviceSetting)),
         }));
 
         return new Submission(
@@ -130,7 +133,7 @@ export function useSetting<Value extends schema.Schema>(
     const client = useClient({ setting }, { scope });
     const set: SettingState<Value>[1] = (next, place = {}) =>
         place === "device"
-            ? onDevice("set", declared.deviceWrite(next))
+            ? onDevice((settings) => settings.set(declared.deviceWrite(next)))
             : client.setting.set(declared.write(next, place));
 
     // offer everywhere, then the space, and the device where the page has one, as the setting permits
@@ -165,7 +168,7 @@ export function useSetting<Value extends schema.Schema>(
                       : {};
             await set(value(), place).predicted;
             if (before.kind === "device") {
-                await onDevice("delete", { id: before.id }).predicted;
+                await onDevice((settings) => settings.delete({ id: before.id })).predicted;
             } else if (before.kind === "value" && was !== "default") {
                 await client.setting.delete({ id: before.id }).predicted;
             }
