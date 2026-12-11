@@ -125,6 +125,11 @@ export const ImportMap = Object.assign(importMap, {
         return resolveAlong(chainOf(map, referrer), specifier);
     },
 
+    /** Report whether a specifier is bare, neither a URL nor a path, as HTML reads it. */
+    isBare(specifier: string): boolean {
+        return !RELATIVE_SPECIFIER.test(specifier) && !URL.canParse(specifier);
+    },
+
     /** Rewrite the specifiers a module imports to where the map resolves them, ahead of loading. */
     apply(
         map: ImportMap,
