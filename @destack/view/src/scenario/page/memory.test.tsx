@@ -176,24 +176,27 @@ test("read the universe at its home", async () => {
 });
 
 /** A numbered time box in a space, titled by its number. */
-const round = defineObject({
-    name: "round",
-    plural: "rounds",
-    title: t`${plural(argument("count"), { one: "Round", other: "Rounds" })}`,
-    scope: space,
-    access: {
-        permissions: { read: through("scope", "read"), write: through("scope", "write") },
+const round = defineObject(
+    {
+        name: "round",
+        plural: "rounds",
+        title: t`${plural(argument("count"), { one: "Round", other: "Rounds" })}`,
+        scope: space,
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "write") },
+        },
+        fields: {
+            name: field.string().optional(),
+            startsOn: field.date(),
+            endsOn: field.date(),
+        },
+        constraints: {
+            span: { kind: "check", condition: { endsOn: { gte: { field: "startsOn" } } } },
+        },
+        traits: [numbered(), archivable({ by: "write" })],
     },
-    fields: {
-        name: field.string().optional(),
-        startsOn: field.date(),
-        endsOn: field.date(),
-    },
-    constraints: {
-        span: { kind: "check", condition: { endsOn: { gte: { field: "startsOn" } } } },
-    },
-    traits: [numbered(), archivable({ by: "write" })],
-});
+    (method) => ({ create: method.create() }),
+);
 
 /** A job in a space, planned into a round. */
 const job = defineObject(
@@ -214,7 +217,7 @@ const job = defineObject(
                 .labeled(t`Assignee`),
         },
     },
-    (method) => ({ create: method.create() }),
+    (method) => ({ create: method.create(), update: method.update() }),
 );
 
 /** A job as its replica reads it. */
