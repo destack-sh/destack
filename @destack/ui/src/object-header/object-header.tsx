@@ -42,7 +42,12 @@ import {
 } from "../glyph-picker/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Popover, PopoverTrigger } from "../popover/index.ts";
-import { FilesContext, type GlyphInputProperties, useGlyphInput } from "../value-field/index.ts";
+import {
+    FilesContext,
+    type GlyphInputProperties,
+    type ObjectFiles,
+    useGlyphInput,
+} from "../value-field/index.ts";
 import { headerMarker } from "./marker.stylex.ts";
 
 /** The styles of an object's page header: its icon, and the button adding one, shown on hover. */
@@ -231,15 +236,16 @@ function ObjectIcon(properties: {
     const locale = useLocale();
     const objects = useClient({ type: object });
 
-    // send images to the object's collection where its icons take images
+    // send images to the collection of the object shown now, where its icons take images
     const hasImages = icon !== undefined && "limits" in icon && icon.limits !== undefined;
-    const files = () =>
-        hasImages
-            ? {
-                  collection: objects.type,
-                  object: object.reference(properties.row.scope, properties.row.id),
-              }
-            : null;
+    const files: ObjectFiles | null = hasImages
+        ? {
+              collection: objects.type,
+              get object() {
+                  return object.reference(properties.row.scope, properties.row.id);
+              },
+          }
+        : null;
 
     // set the icon through its action, tinting icons by the object's color where it has one
     const setter = object.setter(field);
@@ -255,7 +261,7 @@ function ObjectIcon(properties: {
     };
 
     return (
-        <FilesContext value={files()}>
+        <FilesContext value={files}>
             <ObjectIconPicker
                 type={input.value}
                 aria-label={locale.render(setter.title)}
