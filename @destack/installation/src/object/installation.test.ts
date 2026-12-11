@@ -73,12 +73,39 @@ test("drop unrooted cycles", () => {
     expect(unrequired.map((each) => each.name)).toEqual(["left", "right"]);
 });
 
-test("trust stored distribution installations alone", () => {
-    // convert rows stored before trust, each source kind on its own row
+test("trust stored Home and distribution installations alone", () => {
+    // convert rows stored before trust: Home on a channel, then each source kind of another app
     const trust = present(installation.lifecycle.convert[2]?.["trust"], "the trust conversion");
     const kinds = ["distribution", "channel", "release", "build", "checkout"];
-    const converted = kinds.map((kind) => Expression.evaluate(trust, { source: { kind } }));
+    const rows = [
+        { name: "home", source: { kind: "channel" } },
+        ...kinds.map((kind) => ({ name: "notes", source: { kind } })),
+    ];
+    const converted = rows.map((row) => Expression.evaluate(trust, row));
 
-    // trust what the machine ships, and isolate the rest
-    expect(converted).toEqual(["trusted", "untrusted", "untrusted", "untrusted", "untrusted"]);
+    // trust Home and what the machine ships, and isolate the rest
+    expect(converted).toEqual([
+        "trusted",
+        "trusted",
+        "untrusted",
+        "untrusted",
+        "untrusted",
+        "untrusted",
+    ]);
+});
+
+test("start Home and the distribution trusted", () => {
+    // read the starting trust of Home on a channel, a shipped app and a released app
+    const started = [
+        { name: "home", source: { kind: "channel", channel: "latest" } },
+        { name: "notes", source: { kind: "distribution" } },
+        { name: "notes", source: { kind: "release", version: "2026.12.0" } },
+    ] as const;
+
+    // trust Home and what the machine ships, isolating the released app
+    expect(started.map((each) => Installation.startingTrust(each))).toEqual([
+        "trusted",
+        "trusted",
+        "untrusted",
+    ]);
 });

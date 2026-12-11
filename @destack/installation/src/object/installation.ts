@@ -63,7 +63,7 @@ import { Plan } from "@destack/resource";
 import { Failure } from "@destack/error";
 import { canonicalize, Digest, type Identifier, present, schema } from "@destack/schema";
 import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
-import { space, Space } from "@destack/account/object";
+import { HOME_INSTALLATION, space, Space } from "@destack/account/object";
 import type { StackClient } from "../client/client.ts";
 import { InstallationError } from "../error/index.ts";
 import { InstallationRevision, installationRevision, Resolution } from "./revision.ts";
@@ -246,9 +246,13 @@ export const installation = defineObject(
         convert: {
             2: {
                 trust: Expression.case(
-                    Expression.path(Expression.column("source"), "kind"),
-                    [{ when: "distribution", then: Expression.literal("trusted") }],
-                    Expression.literal("untrusted"),
+                    Expression.column("name"),
+                    [{ when: HOME_INSTALLATION, then: Expression.literal("trusted") }],
+                    Expression.case(
+                        Expression.path(Expression.column("source"), "kind"),
+                        [{ when: "distribution", then: Expression.literal("trusted") }],
+                        Expression.literal("untrusted"),
+                    ),
                 ),
             },
         },
@@ -537,8 +541,15 @@ export const installation = defineObject(
 ).implement({
     methods: {
         trust: (call) => {
+            // refuse changing Home's trust, which runs as the frame
+            if (call.target.name === HOME_INSTALLATION) {
+                throw InstallationError.of(
+                    "TRUST_BLOCKED",
+                    `cannot change the trust of '${call.target.name}': it is the space's Home`,
+                );
+            }
             // refuse changing the trust of what the machine ships, which it always trusts
-            if (call.target.source.kind === "distribution") {
+            else if (Installation.fixedTrust(call.target) !== undefined) {
                 throw InstallationError.of(
                     "TRUST_BLOCKED",
                     `cannot change the trust of '${call.target.name}': the machine ships its code`,
@@ -621,6 +632,18 @@ export interface PackageRequirement {
 
 /** The installations of a space: reads, access, relations and releases. */
 export const Installation = {
+    /** Read an installation's fixed trust: Home's and the distribution's trusted, else none. */
+    fixedTrust(installed: Pick<Installation, "name" | "source">): "trusted" | undefined {
+        return installed.name === HOME_INSTALLATION || installed.source.kind === "distribution"
+            ? "trusted"
+            : undefined;
+    },
+
+    /** Read the trust an installation starts with: its fixed trust, else isolated. */
+    startingTrust(installed: Pick<Installation, "name" | "source">): Installation["trust"] {
+        return Installation.fixedTrust(installed) ?? "untrusted";
+    },
+
     /** Describe an installation's deploy waiting for a reason. */
     waiting(reason: WaitingReason, message: string): Report {
         return { decision: { status: "unknown", reason, message } };
