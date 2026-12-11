@@ -300,3 +300,11 @@ Each case uses one kind of record, and program output, such as a command's resul
 | a server answers a request                 | a span, with the request's outcome as attributes    |
 | a failure reaches its owner                | one exception, captured by the owner                |
 | a record refers to a user, space or object | the identifier, without secrets or personal content |
+
+### Copy
+
+Meters follow the copy conventions of [`@destack/locale`](../locale#copy), as usage pages show them.
+
+| Text              | Shape          | Write               |
+| ----------------- | -------------- | ------------------- |
+| meter description | what it counts | "Requests to apps." |

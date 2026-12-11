@@ -1877,6 +1877,26 @@ Put each object type in `object/<type>.ts`, and the package value in `package.ts
 | `object/<type>.ts` | constants, then the type with its fields, derived fields and methods |
 | `package.ts`       | `definePackage` with its object types, actions, views and resources  |
 
+### Copy
+
+Every text a package declares follows the copy conventions of [`@destack/locale`](../locale#copy).
+Each kind of text takes its own shape.
+
+| Text                | Shape                                   | Write                                        |
+| ------------------- | --------------------------------------- | -------------------------------------------- |
+| package title       | the app's name                          | "Tasks"                                      |
+| package description | what you do with it, verb first         | "Keep notes."                                |
+| type title          | a noun, plural by the count             | "Task", "Tasks"                              |
+| type description    | what the objects are                    | "A piece of work with a state and an owner." |
+| field label         | the field's name                        | "Due date"                                   |
+| field description   | what it holds, where the label needs it | "When the task is due."                      |
+| choice title        | one word, parallel with its siblings    | "Open", "Done"                               |
+| action title        | a verb, then its object where needed    | "Archive", "Move to…"                        |
+| action summary      | the action with its inputs              | "Move 2 issues to Launch"                    |
+| action description  | what it does, in one sentence           | "Close the selected notes."                  |
+| action category     | one noun                                | "Edit"                                       |
+| view title          | a noun phrase                           | "Board by state"                             |
+
 ## Comparison
 
 ### Convex

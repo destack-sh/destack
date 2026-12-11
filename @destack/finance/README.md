@@ -191,6 +191,17 @@ await finance.idle();
 await finance.close();
 ```
 
+## Conventions
+
+### Copy
+
+Features and SKUs follow the copy conventions of [`@destack/locale`](../locale#copy), as buyers read them at checkout.
+
+| Text                | Shape             | Write                       |
+| ------------------- | ----------------- | --------------------------- |
+| feature description | what it gives you | "Unlimited spaces."         |
+| SKU description     | what you pay for  | "One seat, billed monthly." |
+
 ## Comparison
 
 ### Stripe Billing

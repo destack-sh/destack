@@ -234,7 +234,7 @@ A package's README teaches a caller to use the package in a nicely standardised 
 | Overview    | what the package is beside its prior art, a numbered list of the Reference subsections as the steps a caller takes, verb first, with their code concepts in backticks, its smallest use |
 | Reference   | one subsection per item of the Overview list, in its order, with one part per concept                                                                                                   |
 | Examples    | one subsection per task, titled verb first, with one listing, ordered like the Reference, when it has some                                                                              |
-| Conventions | the names and files the package asks callers to write, when it has some                                                                                                                 |
+| Conventions | the names and files the package asks callers to write, and a Copy part linking the copy conventions of [`@destack/locale`](../locale#copy) where it declares texts, when it has some    |
 | Comparison  | one subsection per prior art: theirs, ours, the difference, when it has some                                                                                                            |
 
 Each section has one or more parts, and each part follows these rules.

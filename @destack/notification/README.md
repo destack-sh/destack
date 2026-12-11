@@ -271,6 +271,22 @@ test("start bob with an empty inbox", async () => {
 });
 ```
 
+## Conventions
+
+### Copy
+
+Notifications follow the copy conventions of [`@destack/locale`](../locale#copy).
+A notification's own texts list it in settings, and its content tells what happened.
+
+| Text             | Shape                      | Write                            |
+| ---------------- | -------------------------- | -------------------------------- |
+| title            | the kind, as a plural noun | "Mentions"                       |
+| description      | when it comes              | "When someone mentions you."     |
+| summary          | the count first            | "3 mentions"                     |
+| content title    | what happened              | "Ada mentioned you in Groceries" |
+| content subtitle | where it happened          | "Tasks"                          |
+| content body     | the detail                 | "Can you add oat milk?"          |
+
 ## Comparison
 
 ### Apple's User Notifications

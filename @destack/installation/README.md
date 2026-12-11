@@ -174,6 +174,20 @@ export async function deployBuild(
 }
 ```
 
+## Conventions
+
+### Copy
+
+Journeys follow the copy conventions of [`@destack/locale`](../locale#copy).
+A journey names a goal, and its steps name what the person does.
+
+| Text                | Shape                           | Write                                    |
+| ------------------- | ------------------------------- | ---------------------------------------- |
+| journey title       | the goal                        | "Plan your first project"                |
+| journey description | what it gets you                | "Set up a project and add its tasks."    |
+| step title          | a short imperative              | "Create a project"                       |
+| step description    | what it is for and how to do it | "Name it after what you are working on." |
+
 ## Comparison
 
 ### Pulumi
