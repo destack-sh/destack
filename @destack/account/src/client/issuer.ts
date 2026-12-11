@@ -31,6 +31,7 @@ import {
     AuthorizationRequestOutcome,
     AuthorizationRequestReview,
     type ConsentDecision,
+    type DeviceRequestDecision,
     DeviceRequestOutcome,
     DeviceRequestReview,
     HandleCheck,
@@ -195,11 +196,11 @@ const ProviderRedirect = schema.looseObject({ url: schema.string() });
 export type SignInStep = "signed-in" | "second-factor";
 
 /** A request a person reviews and decides, answering its review and the decision's outcome. */
-export interface IssuerRequest<Review, Outcome> {
+export interface IssuerRequest<Review, Decision, Outcome> {
     /** Read the request as the person reviews it. */
     readonly review: () => Promise<Review>;
     /** Decide the request. */
-    readonly decide: (decision: ConsentDecision) => Promise<Outcome>;
+    readonly decide: (decision: Decision) => Promise<Outcome>;
 }
 
 /** The issuer people sign in with, on devices by redirect or code and on pages by session. */
@@ -599,7 +600,7 @@ export class Issuer {
     /** Open an application's stored authorization request, which a consent page decides. */
     authorization(
         requestUri: string,
-    ): IssuerRequest<AuthorizationRequestReview, AuthorizationRequestOutcome> {
+    ): IssuerRequest<AuthorizationRequestReview, ConsentDecision, AuthorizationRequestOutcome> {
         const query = new URLSearchParams({ request_uri: requestUri });
 
         return {
@@ -617,7 +618,9 @@ export class Issuer {
     }
 
     /** Open the verification of a device's pending sign-in by the code it shows (RFC 8628). */
-    verification(userCode: string): IssuerRequest<DeviceRequestReview, DeviceRequestOutcome> {
+    verification(
+        userCode: string,
+    ): IssuerRequest<DeviceRequestReview, DeviceRequestDecision["decision"], DeviceRequestOutcome> {
         const query = new URLSearchParams({ user_code: userCode });
 
         return {

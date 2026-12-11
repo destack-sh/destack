@@ -25,7 +25,6 @@ import { spaceSeparated, type GrantType, TokenEndpoint } from "./token.ts";
 import { Credential } from "../credential/credential.ts";
 import { requireBody, requireOrigin, requireQuery } from "./authorization.ts";
 import {
-    type ConsentDecision,
     DeviceRequestDecision,
     DeviceRequestOutcome,
     DeviceRequestReview,
@@ -168,7 +167,11 @@ export class DeviceAuthorizationEndpoint {
     }
 
     /** Approve or deny a pending device sign-in as the signed-in person, after a recent sign-in. */
-    async decide(userCode: string, headers: Headers, decision: ConsentDecision): Promise<void> {
+    async decide(
+        userCode: string,
+        headers: Headers,
+        decision: DeviceRequestDecision["decision"],
+    ): Promise<void> {
         // require a recent sign-in with the person's enrolled factor
         const { database, objects, environment } = this.#options;
         const now = environment.clock.now();

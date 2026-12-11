@@ -184,8 +184,10 @@ export const DeviceRequestDecision = schema.object({
     /** The code the device shows (RFC 8628). */
     userCode: schema.string().min(1),
     /** Approve or deny. */
-    decision: ConsentDecision,
+    decision: schema.enum(["approve", "deny"]),
 });
+/** A verification view's decision of a device's sign-in. */
+export type DeviceRequestDecision = schema.Infer<typeof DeviceRequestDecision>;
 
 /** A device's sign-in once decided. */
 export const DeviceRequestOutcome = schema.object({
