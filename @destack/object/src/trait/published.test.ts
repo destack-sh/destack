@@ -527,7 +527,7 @@ test("refuse pages outside the published chain", async () => {
             "PUBLICATION_INVALID",
             "publication 'access' is invalid: only queries publish",
         ],
-        unfollowed: ["NOT_FOUND", "OBJECT_NOT_FOUND", "object 'scribble' not found"],
+        unfollowed: ["NOT_FOUND", "TYPE_NOT_FOUND", "object type 'scribble' not found"],
     });
 });
 

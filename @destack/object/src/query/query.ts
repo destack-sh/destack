@@ -174,7 +174,7 @@ export class RelationGraph {
                     (entry) => entry.name === objectName && entry.package.id === packageId,
                 );
                 if (!object) {
-                    throw ObjectError.of("OBJECT_NOT_FOUND", `object '${objectName}' not found`);
+                    throw ObjectError.of("TYPE_NOT_FOUND", `object type '${objectName}' not found`);
                 }
                 // read every scope's rows, each decided by its access
                 else if (scopes === "every") {
