@@ -1,5 +1,6 @@
 import { principal } from "@destack/access";
 import { IconLibrary, IconSprite } from "@destack/icon";
+import { IconSpriteDocument } from "@destack/view";
 import { TestDatabase } from "@destack/db/test";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { Observable, type ObjectRemote, type Push } from "@destack/object/client";
@@ -122,7 +123,7 @@ test("show and leave a presence", async () => {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             components: () => [],
-            sprite: new IconSprite(new IconLibrary([]), document),
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000006",
