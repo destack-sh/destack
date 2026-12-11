@@ -106,6 +106,10 @@ test("hand a database over", async () => {
         await Promise.all([source.close(), target.close(), universe.close()]);
     });
     await openSpace(source.database, world);
+    await new TestAccess(target.database, world).replicateScope(
+        account.reference(Scope.universe.id, accountId),
+        account.policy,
+    );
     await recordChain(universe.database, world);
     const registry = await TestDirectory.registry(
         universe.database,
@@ -247,8 +251,13 @@ test("hand a database over", async () => {
     );
     expect(digest).toEqual(fenced.digest);
 
-    // record the space's chain on the target, as replicating its home's scope rows does
-    await recordChain(target.database, world);
+    // expect the space's chain on the target as the source records it, through the replica alone
+    const chains = await Promise.all(
+        [source, target].map(async (side) =>
+            (await Scope.chains(side.database.snapshot(), [spaceId])).get(spaceId),
+        ),
+    );
+    expect(chains[1]).toEqual(chains[0]);
 
     // promote the rows on the target and refuse writes until the space is located there at the next epoch
     const transferId = Identifier.create("transfer", world);
