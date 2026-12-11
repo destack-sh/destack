@@ -45,12 +45,10 @@ export const TestRun = {
             const release = await testImages(module, { ...variables, ...server })(project);
             const run = { store: await testImageStore(), variables, dialect };
 
-            // build the images, except for an override's files, which restore none
+            // build the images in parallel, except for an override's files, which restore none
             const built = (await TestRun.isOverride(project)) ? [] : images;
             try {
-                for (const image of built) {
-                    await image(run);
-                }
+                await Promise.all(built.map((image) => image(run)));
             } catch (error) {
                 await release();
                 throw error;
