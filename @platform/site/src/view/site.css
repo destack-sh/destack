@@ -1,6 +1,3 @@
-/* style the reader's prose */
-@import "@destack/ui/prose.css";
-
 /* ring a focused link or control softly, a little apart from it */
 :focus-visible {
     outline: 1.5px solid color-mix(in srgb, var(--destack-color-ring) 70%, transparent);

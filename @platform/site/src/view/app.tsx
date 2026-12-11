@@ -1,4 +1,5 @@
 import "@destack/view/styles";
+import "@destack/ui/prose.css";
 import "./site.css";
 import { type JSX, Outlet } from "@destack/view";
 
