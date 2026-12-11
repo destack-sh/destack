@@ -127,9 +127,14 @@ export class Stream {
         const streamed = {
             ...(key === undefined
                 ? {}
-                : { "destack.replica.name": key.name, "destack.replica.target": key.target }),
+                : {
+                      "destack.replica.name": key.name,
+                      "destack.replica.scope": key.scope,
+                      "destack.replica.target": key.target,
+                  }),
             "db.namespace": database.state.name,
             "destack.stream.audience": this.#audience.key,
+            "destack.evaluation.tables": this.#evaluation.tables,
         };
         scope.log.info("destack.stream.opened", streamed);
 
