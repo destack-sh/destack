@@ -1,4 +1,5 @@
 import { ViewMount } from "../page/context.ts";
+import { captureLoggedErrors } from "../test/server.ts";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import type { JSX } from "@solidjs/web";
 import { abortable, type Environment } from "@destack/environment";
@@ -212,19 +213,26 @@ test("prerender cross-origin links", async () => {
 test("fail on refused scopes", async () => {
     // render cards of a scope that refuses to open
     const reported = captureReports();
+    const contained = captureLoggedErrors();
     const refused = new TypeError("scope 'space-home' is unreachable");
     const failing: Promise<never> = Promise.reject(refused);
     failing.catch(() => undefined);
     const response = await renderTasks(Cards, testHost(), () => failing);
     const html = await response.text();
 
-    // expect the page ended and the refusal reported
-    expect([html.endsWith("</html>"), reported]).toEqual([true, [refused]]);
+    // expect the page ended, the refusal reported, and its render contained twice
+    const failure = `[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: TypeError: scope 'space-home' is unreachable`;
+    expect([html.endsWith("</html>"), reported, contained]).toEqual([
+        true,
+        [refused],
+        [failure, failure],
+    ]);
 });
 
 test("show a declared refusal as its state", async () => {
     // render cards of a scope that refuses a visitor, keeping the lines the host logs
     const reported = captureReports();
+    const contained = captureLoggedErrors();
     const host = testHost();
     const lines: string[] = [];
     const exporter = new LineExporter((line) => lines.push(line), {
@@ -241,9 +249,12 @@ test("show a declared refusal as its state", async () => {
     const response = await renderTasks(Cards, { ...host, telemetry }, () => failing);
     const html = await response.text();
 
-    // expect the page to ask the visitor to sign in, the refusal logged at info and none reported
+    // expect the page to ask the visitor to sign in, the refusal logged at info, none reported,
+    //  and its render contained twice
     const logged = lines.map((line) => line.split(/\s+/u).slice(1, 5));
-    expect([/<h1[^>]*>([^<]*)<\/h1>/u.exec(html)?.[1], logged, reported]).toEqual([
+    const failure =
+        "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: authentication required: a visitor cannot open 'space'";
+    expect([/<h1[^>]*>([^<]*)<\/h1>/u.exec(html)?.[1], logged, reported, contained]).toEqual([
         "Sign in to continue",
         [
             [
@@ -254,12 +265,14 @@ test("show a declared refusal as its state", async () => {
             ],
         ],
         [],
+        [failure, failure],
     ]);
 });
 
 test("fail at the render deadline", async () => {
     // render cards of a scope that opens only once its open aborts, on a clock the test moves
     const reported = captureReports();
+    const contained = captureLoggedErrors();
     const clock = new SimulatedClock(0);
     const response = await renderTasks(
         Cards,
@@ -276,11 +289,15 @@ test("fail at the render deadline", async () => {
     expect([
         tail.replaceAll(/<template[^>]*>.*?<\/template>|<script>.*?<\/script>/gsu, ""),
         reported.map(String),
+        contained,
     ]).toEqual([
         "",
         [
             "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
             "FamilyError: render of view 'tasks' is unavailable: its query of 'card' is not ready after 5000 ms",
+        ],
+        [
+            "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: render of view 'tasks' is unavailable: its query of 'card' is not ready after 5000 ms",
         ],
     ]);
 });
@@ -288,6 +305,7 @@ test("fail at the render deadline", async () => {
 test("end a render its reader cancels before closing its scopes", async () => {
     // render cards of a scope whose open waits until the render's lifetime ends
     const reported = captureReports();
+    const contained = captureLoggedErrors();
     const events: string[] = [];
     const closed = Promise.withResolvers<void>();
     const response = await renderTasks(
@@ -312,14 +330,20 @@ test("end a render its reader cancels before closing its scopes", async () => {
     await reader.cancel("navigated away");
     await closed.promise;
 
-    // expect both reads of the cards to stop on the reader's reason before the scopes close, and nothing reported
+    // expect both reads to stop on the reader's reason before the scopes close, nothing reported, and the render contained twice
     const stopped = "read stopped: navigated away";
-    expect([events, reported]).toEqual([[stopped, stopped, "closed"], []]);
+    const failure = "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: navigated away";
+    expect([events, reported, contained]).toEqual([
+        [stopped, stopped, "closed"],
+        [],
+        [failure, failure],
+    ]);
 });
 
 test("report waiting queries", async () => {
     // open the scope on a client whose store never answers, so its rows never come
     const reported = captureReports();
+    const contained = captureLoggedErrors();
     const clock = new SimulatedClock(0);
     const environment = { ...testHost(), clock };
     const objects = ObjectType.keyed([card]);
@@ -342,24 +366,35 @@ test("report waiting queries", async () => {
     // pass the deadline: the query is refused, then the page ends
     clock.advance(5000);
     await response.text();
-    expect(reported.map(String)).toEqual([
-        "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
-        "FamilyError: render of view 'tasks' is unavailable: its query of 'card' is not ready after 5000 ms",
+    expect([reported.map(String), contained]).toEqual([
+        [
+            "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
+            "FamilyError: render of view 'tasks' is unavailable: its query of 'card' is not ready after 5000 ms",
+        ],
+        [
+            "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: render of view 'tasks' is unavailable: its query of 'card' is not ready after 5000 ms",
+        ],
     ]);
 });
 
 test("name a pending read at the render deadline", async () => {
     // render a setting whose first value never comes, on a clock the test moves
     const reported = captureReports();
+    const contained = captureLoggedErrors();
     const clock = new SimulatedClock(0);
     const response = await renderTasks(Waiting, { ...testHost(), clock }, unreachable);
 
     // pass the deadline: the render is reported, then the read by what it reads
     clock.advance(5000);
     await response.text();
-    expect(reported.map(String)).toEqual([
-        "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
-        "FamilyError: render of view 'tasks' is unavailable: its setting 'theme' is not ready after 5000 ms",
+    expect([reported.map(String), contained]).toEqual([
+        [
+            "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
+            "FamilyError: render of view 'tasks' is unavailable: its setting 'theme' is not ready after 5000 ms",
+        ],
+        [
+            "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: render of view 'tasks' is unavailable: its setting 'theme' is not ready after 5000 ms",
+        ],
     ]);
 });
 
@@ -379,6 +414,7 @@ test("run a render's actions for the mount's person in its space", async () => {
 test("end a render without a mount at its deadline", async () => {
     // serve the cards and where actions run without a mount, on a clock the test moves
     const reported = captureReports();
+    const contained = captureLoggedErrors();
     const clock = new SimulatedClock(0);
     const view = defineView(
         {
@@ -403,15 +439,21 @@ test("end a render without a mount at its deadline", async () => {
     // pass the deadline: the page ends, the render reported, then its reads of the host
     clock.advance(5000);
     await response.text();
-    expect(reported.map(String)).toEqual([
-        "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
-        "FamilyError: render of view 'tasks' is unavailable: it waits for a host that never comes",
+    expect([reported.map(String), contained]).toEqual([
+        [
+            "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
+            "FamilyError: render of view 'tasks' is unavailable: it waits for a host that never comes",
+        ],
+        [
+            "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: render of view 'tasks' is unavailable: it waits for a host that never comes",
+        ],
     ]);
 });
 
 test("show a type the home does not describe as failed", async () => {
     // open the space with notes alone, at a home that describes no cards, keeping the lines the host logs
     const reported = captureReports();
+    const contained = captureLoggedErrors();
     const host = testHost();
     const lines: string[] = [];
     const exporter = new LineExporter((line) => lines.push(line), {
@@ -443,12 +485,21 @@ test("show a type the home does not describe as failed", async () => {
     );
     const html = await response.text();
 
-    // expect the page to fail, the missing type reported and nothing logged at info
+    // expect the page to fail, the missing type reported, nothing logged at info,
+    //  and its render contained twice
     const logged = lines.map((line) => line.split(/\s+/u).slice(1, 5));
-    expect([/<h1[^>]*>([^<]*)<\/h1>/u.exec(html)?.[1], logged, reported.map(String)]).toEqual([
+    const failure =
+        "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: object type card of 'tasks' not found";
+    expect([
+        /<h1[^>]*>([^<]*)<\/h1>/u.exec(html)?.[1],
+        logged,
+        reported.map(String),
+        contained,
+    ]).toEqual([
         "Something went wrong",
         [],
         ["FamilyError: object type card of 'tasks' not found"],
+        [failure, failure],
     ]);
 });
 

@@ -1,3 +1,5 @@
+import { onTestFinished, vi } from "@destack/test";
+
 /** Stand in for a DOM node the server must never touch, failing on any use. */
 export function untouched<Target extends object>(): Target;
 /**
@@ -17,4 +19,16 @@ export function untouched(): object {
             },
         },
     );
+}
+
+/** Collect the first line of each error a test logs, such as Solid's contained render failures. */
+export function captureLoggedErrors(): string[] {
+    // keep each error's first line until the test finishes
+    const logged: string[] = [];
+    const log = vi.spyOn(console, "error").mockImplementation((message: unknown) => {
+        logged.push(String(message).split("\n")[0] ?? "");
+    });
+    onTestFinished(() => log.mockRestore());
+
+    return logged;
 }
