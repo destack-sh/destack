@@ -39,3 +39,17 @@ test("locate a frame by its title and refuse searching its page", () => {
 
     expect(counted).toBe(1);
 });
+
+test("read the value of a select", () => {
+    // draw a time zone select with one zone chosen
+    const container = document.createElement("div");
+    container.innerHTML = `<label>Time zone <select><option>Asia/Tokyo</option><option selected>Europe/Zurich</option></select></label>`;
+    document.body.append(container);
+    const screen = new Screen(container, async () => {}, { sleep: async () => {} });
+
+    // read the chosen zone as a person reads the field
+    const value = screen.observe({ value: { role: "combobox", name: "Time zone" } });
+    container.remove();
+
+    expect(value).toBe("Europe/Zurich");
+});

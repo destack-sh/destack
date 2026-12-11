@@ -248,7 +248,13 @@ function readText(element: Element): string {
 
 /** Read the value of a field. */
 function readValue(element: HTMLElement): string {
-    if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) {
+    if (
+        !(
+            element instanceof HTMLInputElement ||
+            element instanceof HTMLTextAreaElement ||
+            element instanceof HTMLSelectElement
+        )
+    ) {
         throw new TypeError("only a field has a value");
     }
 
