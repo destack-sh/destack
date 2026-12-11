@@ -2,7 +2,11 @@ import { BearerProtocol, REFUSAL_PROTOCOL, type WebSocketUpgrade } from "@destac
 import { Format, type FormatToken, schema } from "@destack/schema";
 
 /** The format of a machine's tunnel, offered and selected as a WebSocket subprotocol. */
-export const SESSION_FORMAT = new Format("@destack/tunnel", "session", { current: 1, oldest: 1 });
+export const SESSION_FORMAT = new Format("@destack/tunnel", "session", {
+    current: 1,
+    oldest: 1,
+    steps: {},
+});
 
 /** The text message a machine probes its tunnel's liveness with. */
 export const PING_MESSAGE = "ping";
