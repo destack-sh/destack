@@ -12,7 +12,7 @@ import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
 /** The page's function receiving the causes of its uncaught errors. */
 const CAUSES_BINDING = "__destackCauses";
 
-/** The page's script handing each uncaught error's causes, as lines, to the test. */
+/** The page's script handing the test each uncaught error's causes and each warning's stack. */
 const CAUSES_SCRIPT = `
 const report = (thrown) => {
     const stack = thrown instanceof Error ? (thrown.stack ?? "") : "";
@@ -34,6 +34,12 @@ const report = (thrown) => {
 };
 addEventListener("error", (event) => report(event.error));
 addEventListener("unhandledrejection", (event) => report(event.reason));
+Error.stackTraceLimit = 40;
+const warn = console.warn;
+console.warn = (...values) => {
+    void globalThis.${CAUSES_BINDING}("warned at: " + (new Error().stack ?? ""));
+    warn.apply(console, values);
+};
 `;
 
 /** The address of the script a hung page's trace runs, which pauses there when the page is idle. */
@@ -82,7 +88,7 @@ export class BrowserScreen {
         this.#load = load;
     }
 
-    /** Collect a page's errors, printing its other log under a name at the run's level. */
+    /** Collect a page's errors and warnings, printing its other log at the run's level. */
     static async collect(page: Page, name: () => string): Promise<string[]> {
         // keep each thrown error
         const { process } = testHost();
@@ -98,9 +104,9 @@ export class BrowserScreen {
         await page.exposeFunction(CAUSES_BINDING, (causes: string) => void errors.push(causes));
         await page.addInitScript({ content: CAUSES_SCRIPT });
 
-        // keep each logged error, naming where it comes from, such as a resource that failed
+        // keep each logged error and warning, naming where it comes from, such as a resource that failed
         page.on("console", (message) => {
-            if (message.type() === "error") {
+            if (message.type() === "error" || message.type() === "warning") {
                 const { url } = message.location();
                 errors.push(
                     url === undefined || url === ""
