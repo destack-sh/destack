@@ -48,22 +48,22 @@ export const window = defineObject(
         access: {
             permissions: {
                 read: through("device", "use"),
-                open: through("device", "use"),
-                update: through("device", "use"),
-                close: through("device", "use"),
+                create: through("device", "use"),
+                write: through("device", "use"),
+                delete: through("device", "use"),
             },
         },
         traits: [controlled({ conditions: [SHOW_CONDITION], finalizers: [SHOW_CONDITION] })],
     },
     (method) => ({
         /** Open a window at a link, where its bounds place it, a view's unless a palette. */
-        open: method.create("open", { fields: ["link", "kind", "bounds"] }),
+        open: method.create({ fields: ["link", "kind", "bounds"] }),
         /** Ask the desktop to bring the window into focus. */
-        focus: method.mutation({ title: t.context("action")`Focus`, permission: "update" }),
+        focus: method.mutation({ title: t.context("action")`Focus`, permission: "write" }),
         /** Move or resize the window. */
-        place: method.update("update", { fields: ["bounds"] }),
+        place: method.update({ fields: ["bounds"] }),
         /** Close the window. */
-        close: method.delete("close"),
+        close: method.delete(),
     }),
 ).implement({
     methods: {
