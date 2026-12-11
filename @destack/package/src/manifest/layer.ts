@@ -670,16 +670,16 @@ export class BuildLayer {
         // open the build through its manifest
         const source = present(this.#source, "the files of an empty layer");
         const crypto = source.kind === "directory" ? source.environment.crypto : source.crypto;
-        const manifest = await present(this.manifest(digest), `the layered build ${digest}`);
+        const stored = this.hasBuild(digest) ? this.#read(digest) : undefined;
         const reader: BuildReader = new BuildReader(
-            manifest,
+            await present(stored, `the layered build ${digest}`),
             async (path, signal) => {
                 // stream a layered file by its digest, else through the caller's stream
                 const listed = await reader.file(path);
                 const located = this.#files.find(listed.digest);
                 if (located === undefined) {
                     // refuse a file the layer dropped, else stream it from elsewhere
-                    this.#requireFile(manifest, path);
+                    this.#requireFile(reader.manifest, path);
 
                     return present(missing, `the layered file ${path}`)(path, signal);
                 }

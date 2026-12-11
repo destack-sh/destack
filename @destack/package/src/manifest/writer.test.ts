@@ -43,14 +43,14 @@ test("write equal bytes once", async () => {
     release.resolve();
     await Promise.all([first, second]);
     const failure = await failing;
-    const manifest = await writer.finish({
+    const written = await writer.finish({
         destack: "2026.11.0",
         package: app,
         role: "app",
         sideEffects: true,
     });
     const reader = new BuildReader(
-        manifest,
+        written,
         (path) => Promise.resolve(new Blob([stored.get(path) ?? new Uint8Array()]).stream()),
         crypto,
         new BuildListCache(),
@@ -114,7 +114,7 @@ test("list loaded files", async () => {
     for (const path of paths) {
         await writer.write(path, new TextEncoder().encode(path));
     }
-    const manifest = await writer.finish({
+    const written = await writer.finish({
         destack: "2026.11.0",
         package: app,
         role: "app",
@@ -124,7 +124,7 @@ test("list loaded files", async () => {
 
     // read each output's list, and the maps the Bun output carries beside it
     const reader = new BuildReader(
-        manifest,
+        written,
         async (path) => new Blob([found(stored, path)]).stream(),
         crypto,
         new BuildListCache(),

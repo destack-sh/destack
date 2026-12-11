@@ -2,6 +2,7 @@ import { testSimulation } from "@destack/test/world";
 import { toJsonShape } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import { MANIFEST_FORMAT, BuildManifest } from "./manifest.ts";
+import { writeManifest } from "./canonical.ts";
 
 /** A manifest's fields beside its package. */
 const FIELDS = {
@@ -146,7 +147,7 @@ test("write a manifest in format 15 for stores of the release before", () => {
         },
         shares: ["solid-js"],
     });
-    const bytes = BuildManifest.serialize(manifest);
+    const bytes = writeManifest(manifest);
 
     // store format 15 without the shares, and read it back sharing nothing
     const { shares: _shares, ...stored } = manifest;
@@ -156,4 +157,10 @@ test("write a manifest in format 15 for stores of the release before", () => {
             { ...stored, format: "destack.package.manifest/16", shares: [] },
         ],
     );
+});
+
+test("serialize only a written manifest", () => {
+    // leave read manifests without a serializer, as a build's stored bytes are its identity
+    const isSerialized: "serialize" extends keyof typeof BuildManifest ? true : false = false;
+    expect([isSerialized, "serialize" in BuildManifest]).toEqual([false, false]);
 });

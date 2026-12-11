@@ -1,5 +1,4 @@
 import {
-    canonicalize,
     Digest,
     type DigestCrypto,
     Instant,
@@ -139,14 +138,6 @@ export const BuildManifest = Object.assign(manifest, {
         }
 
         return value.package;
-    },
-
-    /** Serialize a manifest in the written format as the canonical bytes its digest names. */
-    serialize(value: BuildManifest): Uint8Array<ArrayBuffer> {
-        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a manifest is JSON
-        const written = MANIFEST_FORMAT.write(value as JsonObject);
-
-        return new TextEncoder().encode(canonicalize(written));
     },
 
     /** Set the package of each table of a tables list to an identity where it is the owner's. */

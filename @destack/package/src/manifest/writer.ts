@@ -15,6 +15,7 @@ import type { SourceMapReference } from "../source/map.ts";
 import { CATALOG_DIRECTORY, MANIFEST_FORMAT, BuildManifest } from "./manifest.ts";
 import { PackageOutput } from "./output.ts";
 import { MANIFEST_PATH } from "./reader.ts";
+import { writeManifest } from "./canonical.ts";
 
 /** The path of each list a build's manifest references, inside the build. */
 export const MANIFEST_LISTS = {
@@ -142,8 +143,8 @@ export class BuildWriter {
         return file;
     }
 
-    /** Write the lists, then the manifest listing them, and return it. */
-    async finish(contents: BuildContent): Promise<BuildManifest> {
+    /** Write the lists, then the manifest listing them, and return the manifest's bytes. */
+    async finish(contents: BuildContent): Promise<Uint8Array<ArrayBuffer>> {
         // write the lists, with the list of every file before them
         const files = [...this.#files.values()].toSorted((left, right) =>
             left.path < right.path ? -1 : Number(left.path > right.path),
@@ -223,11 +224,10 @@ export class BuildWriter {
             interface: interfaceDigest,
             outputs,
         };
-        const bytes = BuildManifest.serialize(manifest);
+        const bytes = writeManifest(manifest);
         await this.#storage.write(MANIFEST_PATH, bytes);
 
-        // answer the manifest as its readers read it back, in the current format
-        return BuildManifest.deserialize(bytes);
+        return bytes;
     }
 
     /** Set an identity on the declarations and tables that are the owner's. */
