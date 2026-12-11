@@ -5,7 +5,8 @@ import type { JsonObject } from "@destack/schema";
 import type { Keybinding } from "@destack/object";
 import type { DeclarationKey } from "@destack/package/declare";
 import { TelemetryScope } from "@destack/telemetry";
-import { reportToDevtools, startTelemetry } from "@destack/telemetry/browser";
+import { LineExporter } from "@destack/environment/line";
+import { startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import type { PageDeclarations } from "../page/view.ts";
@@ -164,28 +165,37 @@ function startPageTelemetry(
     view: { readonly package: PackageVersion },
     environment: Environment<"workers" | BrowserCapability>,
 ): Promise<PageTelemetry> {
-    // read the endpoint the serving origin names, and export nothing without one
+    // read the endpoint the serving origin names, and the console log of a development build
     const endpoint = document.querySelector<HTMLMetaElement>(
         `meta[name="${TELEMETRY_META}"]`,
     )?.content;
+    const local = ViewPage.log(
+        view.package.version,
+        new URL(environment.navigation.currentEntry.url),
+    );
+
+    // export to the endpoint beside the console log, else only print to the console log, if any
     const options =
         endpoint === undefined
             ? {
                   name: view.package.name,
                   version: view.package.version,
                   meters: () => TelemetryMeterProvider.none(),
-                  signals: () => ({ traces: {}, logs: {} }),
-                  report: reportToDevtools,
+                  signals: () => ({
+                      traces: { spanProcessors: local === undefined ? [] : [local.spans] },
+                      logs: { processors: local === undefined ? [] : [local.processor] },
+                  }),
+                  report: LineExporter.reportToConsole,
               }
             : OtlpExporter.http(
                   {
                       endpoint,
-                      isKeepalive: true,
+                      isKeepalive: () => document.visibilityState === "hidden",
                       fetch: (request) => environment.network.fetch(request),
                       environment,
                   },
-                  reportToDevtools,
-              ).options(view.package, { meters: () => TelemetryMeterProvider.none() });
+                  LineExporter.reportToConsole,
+              ).options(view.package, { local, meters: () => TelemetryMeterProvider.none() });
 
     return startTelemetry(options, environment, window);
 }

@@ -6,8 +6,10 @@ import { ObjectConnection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import type { ObjectType } from "@destack/object";
 import { OriginPath, type PackageVersion } from "@destack/package";
+import { Version } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
-import { reportToDevtools, startWorkerTelemetry } from "@destack/telemetry/browser";
+import { LineExporter } from "@destack/environment/line";
+import { startWorkerTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { type CaptureScope, TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { ScopePath } from "../declare/context.ts";
@@ -35,7 +37,6 @@ export function serveDevice(
                 PageAuthorization.authorize(call, request.session);
             const target = {
                 endpoint: `${request.root}${OriginPath.telemetry}`,
-                isKeepalive: false,
                 fetch: async (fetched: Request) =>
                     environment.network.fetch(await authorize(fetched)),
                 environment,
@@ -43,10 +44,18 @@ export function serveDevice(
             const replica = Promise.withResolvers<DeviceReplica>();
             const exporter = new OtlpExporter(
                 async (signal, body) => (await replica.promise).$export(signal, body),
-                reportToDevtools,
+                LineExporter.reportToConsole,
             );
+
+            // print the device's records to its console too in development, as a page does
+            const local = Version.isRelease(source.version)
+                ? undefined
+                : new LineExporter(LineExporter.console);
             const telemetry = await startWorkerTelemetry(
-                exporter.options(source, { meters: () => TelemetryMeterProvider.none() }),
+                exporter.options(source, {
+                    local,
+                    meters: () => TelemetryMeterProvider.none(),
+                }),
                 environment,
                 scope,
             );
