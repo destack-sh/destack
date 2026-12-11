@@ -36,7 +36,6 @@ export const user = defineObject(
             timeZone: field.string(TimeZone),
             /** The language and region the user reads, public so spaces write to them in it. */
             locale: field.string(LocaleTag),
-            /** Whether sign-in requires a second factor. */
             /** When the platform suspended the user, in UTC epoch milliseconds. */
             suspendedAt: field.time().optional().guard({ read: "self" }),
             /** The home space of the person's personal account, acting for them. */
