@@ -1,4 +1,4 @@
-import { principal, accessRelationship, Relationship } from "@destack/access";
+import { permission, principal, accessRelationship, Relationship } from "@destack/access";
 import { schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import type { MethodCall } from "../method/call.ts";
@@ -33,10 +33,10 @@ export const ConsumerInput = schema.object({
     consumer: Subject,
 });
 
-/** A method binding or releasing one consumer of an object, called by a permission's holders. */
-export type ConsumerMethod<Permission extends string> = Method<{
+/** A method binding or releasing one consumer of an object, called by the holders of bind. */
+export type ConsumerMethod = Method<{
     kind: "custom";
-    permission: Permission;
+    permission: "bind";
     input: typeof ConsumerInput;
     mutates: true;
 }>;
@@ -44,11 +44,11 @@ export type ConsumerMethod<Permission extends string> = Method<{
 /** The methods of bindable objects: binding them where their rows live, and one at a time. */
 export type BindableMethodMap<Options> = [Options] extends [undefined]
     ? {}
-    : [Options] extends [TraitPermission<infer Permission>]
+    : [Options] extends [TraitPermission]
       ? {
             readonly bind: typeof Bindable.bind;
-            readonly bindConsumer: ConsumerMethod<Permission>;
-            readonly releaseConsumer: ConsumerMethod<Permission>;
+            readonly bindConsumer: ConsumerMethod;
+            readonly releaseConsumer: ConsumerMethod;
         }
       : { readonly bind: typeof Bindable.bind };
 
@@ -67,9 +67,11 @@ const bindableTrait: TraitBehavior<true | TraitPermission> = {
     options: (definition) => definition.bindable,
     columns: () => ({}),
     constraints: () => [],
-    policy: (_options, _object, permissions) => ({
-        // derive the bind permission unless the type declares it, as gated types do
-        ...derivePermissions(permissions, [BIND]),
+    policy: (options, _object, permissions) => ({
+        // derive bind from the by permission, else from roles alone
+        ...(options === true || permissions.includes(BIND)
+            ? derivePermissions(permissions, [BIND])
+            : { permissions: { [BIND]: permission(options.by) } }),
         relations: {
             [CONSUMER]: {
                 subjects: [principal.installation, principal.machine],
@@ -82,8 +84,8 @@ const bindableTrait: TraitBehavior<true | TraitPermission> = {
             ? { bind: Bindable.bind }
             : {
                   bind: Bindable.bind,
-                  bindConsumer: Bindable.consumer(options.by, "bind"),
-                  releaseConsumer: Bindable.consumer(options.by, "release"),
+                  bindConsumer: Bindable.consumer("bind"),
+                  releaseConsumer: Bindable.consumer("release"),
               },
 };
 
@@ -136,10 +138,7 @@ export const Bindable = {
     }),
 
     /** Declare the method binding or releasing one consumer's object, leaving its other objects. */
-    consumer<const Permission extends string>(
-        permission: Permission,
-        action: "bind" | "release",
-    ): ConsumerMethod<Permission> {
+    consumer(action: "bind" | "release"): ConsumerMethod {
         const inverse = action === "bind" ? "releaseConsumer" : "bindConsumer";
 
         return method
@@ -148,7 +147,7 @@ export const Bindable = {
                     action === "bind"
                         ? t.context("action")`Bind consumer`
                         : t.context("action")`Release consumer`,
-                permission,
+                permission: BIND,
                 input: ConsumerInput,
                 inverse,
                 isPredicted: false,
