@@ -25,6 +25,7 @@ import { field, Field, FIELD_MODIFIERS } from "../field/field.ts";
 import { Method } from "../method/method.ts";
 import { method } from "../method/builder.ts";
 import { MethodDescription, ObjectType, type ObjectDefinition } from "./object.ts";
+import { TEXT_READ } from "../text/policy.ts";
 import * as objectIndexExports from "./index.ts";
 import * as addressExports from "../address/index.ts";
 import * as fieldExports from "../field/index.ts";
@@ -234,15 +235,25 @@ const objectDescription = schema.object({
     schemas: schema.record(schema.string().min(1), schema.jsonObject()),
 });
 
-/** The verb a person reads for each standard permission, any other permission its own name. */
-const PERMISSION_VERBS: Readonly<Record<string, string>> = {
-    read: "See",
-    list: "See",
-    create: "Create",
-    update: "Change",
-    write: "Change",
-    manage: "Change",
-    delete: "Delete",
+/** How a person reads each permission every type may take, with the objects at `{}`. */
+const PERMISSION_PHRASES: Readonly<Record<string, string>> = {
+    read: "See {}",
+    list: "See {}",
+    create: "Create {}",
+    update: "Change {}",
+    write: "Change {}",
+    manage: "Change {}",
+    delete: "Delete {}",
+    comment: "Comment on {}",
+    react: "React to {}",
+    tag: "Tag {}",
+    link: "Link {}",
+    assign: "Assign {}",
+    subscribe: "Subscribe to {}",
+    activity: "See the activity of {}",
+    member: "Act as a member of {}",
+    share: "Share {}",
+    [TEXT_READ]: "Read the text of {}",
 };
 
 /** The descriptions a type declares of its permissions, by permission. */
@@ -317,7 +328,7 @@ export const ObjectDescription = Object.assign(objectDescription, {
         );
     },
 
-    /** Describe a type's permission as a person reads it: as declared, else from its verb. */
+    /** Describe a type's permission as a person reads it: as declared, else from its phrase. */
     describe(description: ObjectDescription, permission: string): Message {
         // take the type's own description of the permission
         const raw = description.definition["descriptions"];
@@ -327,20 +338,20 @@ export const ObjectDescription = Object.assign(objectDescription, {
         if (own !== undefined) {
             return own;
         }
-        // write one from the permission's verb and the plural, split into words
+        // write one from the permission's phrase, else its name, and the plural, split into words
         else {
             const plural = schema
                 .string()
                 .parse(description.definition["plural"])
-                .replaceAll(/([a-z])([A-Z])/gu, "$1 $2");
-            const verb =
-                PERMISSION_VERBS[permission] ??
-                `${permission.charAt(0).toUpperCase()}${permission.slice(1)}`;
+                .replaceAll(/([a-z])([A-Z])/gu, "$1 $2")
+                .toLowerCase();
+            const named = `${permission.charAt(0).toUpperCase()}${permission.slice(1)} {}`;
+            const phrase = PERMISSION_PHRASES[permission] ?? named;
 
             return {
                 package: description.package.id,
                 id: `permission.${description.name}.${permission}`,
-                source: `${verb} ${plural.toLowerCase()}`,
+                source: phrase.replace("{}", plural),
                 values: {},
             };
         }

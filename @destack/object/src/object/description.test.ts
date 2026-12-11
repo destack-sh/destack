@@ -83,6 +83,7 @@ test("describe permissions", () => {
                 read: relation("owner"),
                 manage: relation("owner"),
                 archive: relation("owner"),
+                comment: relation("owner"),
                 share: relation("owner"),
             },
             descriptions: { share: t`Share your notes with others` },
@@ -90,9 +91,9 @@ test("describe permissions", () => {
     });
     const described = ObjectDescription.of(cards);
 
-    // read the standard verbs, a custom permission's own name, and the declared message's source
+    // read the standard phrases, a custom permission's own name, and the declared message's source
     expect({
-        sources: ["read", "manage", "archive", "share"].map(
+        sources: ["read", "manage", "comment", "archive", "share"].map(
             (name) => ObjectDescription.describe(described, name).source,
         ),
         id: ObjectDescription.describe(described, "read").id,
@@ -100,6 +101,7 @@ test("describe permissions", () => {
         sources: [
             "See note cards",
             "Change note cards",
+            "Comment on note cards",
             "Archive note cards",
             "Share your notes with others",
         ],
