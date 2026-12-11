@@ -51,7 +51,6 @@ import {
     ENDPOINT_FORMAT,
     ENDPOINT_MODE,
 } from "../process/index.ts";
-import { BuildStore } from "@destack/build/store";
 import { TestDistribution, type TestPublisher } from "./distribution.ts";
 import { Toolchain } from "@destack/check/toolchain";
 import accountPackage from "@destack/account/package";
@@ -747,7 +746,7 @@ export class TestComputer implements AsyncDisposable {
     ): Promise<InstanceOf<typeof installation>> {
         // follow the distribution where this build is the distribution's, else pin its release
         const released = BuildManifest.package(build.manifest);
-        const root = await BuildStore.digest(build.manifest, this.environment.crypto);
+        const root = await build.digest();
         const release = this.machine.distribution.release(released.id);
         const isDistribution =
             release !== undefined && (await this.machine.builds.image(release.image)).root === root;
@@ -851,32 +850,38 @@ export class TestComputer implements AsyncDisposable {
 
     /** Wait until the machine serves a space with its stack and every installation applied. */
     async ready(spaceId: Identifier<"space">): Promise<void> {
-        // wait on the world until the machine serves the space, then until the space reports itself up
+        // wait on the world until the machine serves the space, then each installation
         const deadline = this.clock.timeout(READY_MILLISECONDS);
-        await this.world.simulation
-            .wait(
-                this.machine.health
-                    .waitUp(deadline)
-                    .then(async () => (await this.machine.space(spaceId)).health.waitUp(deadline)),
-            )
-            .catch(async (error: unknown) => {
-                // list each installation not current with its reason, beside the machine's reports
-                const space = await this.machine.space(spaceId);
+        const served = async () => {
+            // wait until the machine and the space serve, then until the space serves each installation
+            await this.machine.health.waitUp(deadline);
+            const space = await this.machine.space(spaceId);
+            await space.health.waitUp(deadline);
+            const isServing = async () => {
                 const rows = await space.database.select().from(installation.table);
-                const unready = rows
-                    .filter((row) => installation.progress(row) !== "current")
-                    .map((row) => `${row.name}: ${JSON.stringify(installation.cause(row))}`);
-                const reports = this.captured().map((record) =>
-                    String(record.attributes["exception.message"]),
-                );
 
-                // fail with both, the wait's error and the reports as causes
-                const reason = space.health.reason;
-                throw this.#failure(
-                    `space ${spaceId} did not get ready: ${reason}; not ready: ${unready.join("; ")}; reports: ${reports.join("; ")}`,
-                    [error, ...reports],
-                );
-            });
+                return rows.every((row) => installation.progress(row) !== "waiting");
+            };
+            await space.database.log.waitUntil(isServing, deadline);
+        };
+        await this.world.simulation.wait(served()).catch(async (error: unknown) => {
+            // list each installation not current with its reason, beside the machine's reports
+            const space = await this.machine.space(spaceId);
+            const rows = await space.database.select().from(installation.table);
+            const unready = rows
+                .filter((row) => installation.progress(row) !== "current")
+                .map((row) => `${row.name}: ${JSON.stringify(installation.cause(row))}`);
+            const reports = this.captured().map((record) =>
+                String(record.attributes["exception.message"]),
+            );
+
+            // fail with both, the wait's error and the reports as causes
+            const reason = space.health.reason;
+            throw this.#failure(
+                `space ${spaceId} did not get ready: ${reason}; not ready: ${unready.join("; ")}; reports: ${reports.join("; ")}`,
+                [error, ...reports],
+            );
+        });
     }
 
     /** Wait until a check passes at a database's commits, within the receive limit. */

@@ -16,6 +16,7 @@ import { implementPackage } from "@destack/object/server";
 import type { ServerContext } from "@destack/object/workload";
 import { PackageId, PackageVersion } from "@destack/package";
 import { MemoryBuild } from "@destack/package/manifest";
+import { BuildError } from "@destack/build/error";
 import { testHost } from "@destack/test/host";
 import objectDefinition from "@destack/object/destack.json" with { type: "json" };
 import { describeObject } from "@destack/object/inspect";
@@ -284,7 +285,7 @@ test("meet requirements reading the required packages' installations alone", asy
     });
 });
 
-test("serve once bound", async () => {
+test("serve once bound, leaving out a refused build", async () => {
     // install notes at a revision declaring a note type, bound to main, on a stopped machine so no job reads beside
     const fixture = await TestSpace.open();
     const { database: connection } = fixture;
@@ -405,6 +406,24 @@ test("serve once bound", async () => {
     );
     const waiting = await served();
 
+    // serve the space's Home alone once the notes' build refuses to open, failing the notes with the refusal
+    const refused = BuildError.of(
+        "MANIFEST_INVALID",
+        `build '${release.image}' is invalid: 'format: unsupported'`,
+    );
+    const refusing = async (packageId: PackageId, image: Digest) => {
+        if (image === release.image) {
+            throw refused;
+        }
+
+        return await space.root(packageId, image);
+    };
+    const opened = await space.installations(refusing);
+    const failing = {
+        installed: opened.installed.map((entry) => entry.installation.id),
+        failed: [...opened.failed],
+    };
+
     // serve nothing in a space without main
     await connection.transaction(
         async (transaction) =>
@@ -414,10 +433,11 @@ test("serve once bound", async () => {
 
     // serve the space's Home throughout, and notes once bound
     const homed = [home.id, []];
-    expect({ unbound, applied, waiting, unborn }).toEqual({
+    expect({ unbound, applied, waiting, failing, unborn }).toEqual({
         unbound: [homed],
         applied: [[ids.notes, ["note"]], homed],
         waiting: [[ids.notes, ["note"]], homed],
+        failing: { installed: [home.id], failed: [[ids.notes, refused]] },
         unborn: [],
     });
 });

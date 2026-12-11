@@ -13,7 +13,6 @@ import {
     installationRevision,
     InstallationRevision,
     Installation,
-    SERVE_CONDITION,
     type PackageRequirement,
     ObjectBindingKind,
     type Serving,
@@ -991,8 +990,8 @@ export class Space {
         return (await this.builds.storeOf(root, this.machine.targets)) !== undefined;
     }
 
-    /** Report whether the machine keeps an image with every bundle below it. */
-    async #isKept(image: Digest): Promise<boolean> {
+    /** Report whether the machine has an image and all its bundles. */
+    async #isComplete(image: Digest): Promise<boolean> {
         // take a pulled image whose bundles for the machine's targets lack nothing
         const { builds, targets } = this.machine;
         if (!(await this.isPulled(image))) {
@@ -1099,7 +1098,10 @@ export class Space {
     /** Report an installation serving nothing, once per failure. */
     #reportFailed(
         row: Pick<Installation, "id" | "name">,
-        description: "its server did not load" | "its server did not start",
+        description:
+            | "its build did not open"
+            | "its server did not load"
+            | "its server did not start",
         error: unknown,
     ): void {
         // leave a failure the installation reported last
@@ -1610,8 +1612,15 @@ export class Space {
 
     /** Serve an installed set in this start, recording what it serves, answering the rows left. */
     async #serveInstalled(
-        installed: readonly InstallationBuild[],
-        rows: readonly Installation[],
+        {
+            installed,
+            rows,
+            failed,
+        }: {
+            readonly installed: readonly InstallationBuild[];
+            readonly rows: readonly Installation[];
+            readonly failed: ReadonlyMap<Identifier<"installation">, unknown>;
+        },
         signal: AbortSignal,
     ): Promise<readonly Installation[]> {
         // load the set's servers, reusing this start's, and hand them to the store once the served set changes
@@ -1654,6 +1663,18 @@ export class Space {
         for (const each of left) {
             outcomes.set(each.installation, { reason: each.reason, message: each.error.message });
         }
+
+        // fail an installation whose build refused to open
+        for (const [id, error] of failed) {
+            if (!outcomes.has(id)) {
+                const row = present(
+                    rows.find((each) => each.id === id),
+                    `the installation ${id}`,
+                );
+                this.#reportFailed(row, "its build did not open", error);
+                outcomes.set(id, { reason: "LoadFailed", message: Failure.of(error).message });
+            }
+        }
         const refusals = Installation.refusals(followed, outcomes);
         const recorded = await scope.span("destack.space.serve.record", {}, () =>
             Installation.serve(store, this.id, followed, outcomes, signal),
@@ -1686,19 +1707,20 @@ export class Space {
         );
     }
 
-    /** Read the space's installations, and the build each runs at its revision in effect. */
+    /** Read the space's installations, their builds, and the builds that refused to open. */
     async installations(
         open: (packageId: PackageId, image: Digest) => Promise<BuildReader | undefined>,
     ): Promise<{
         readonly rows: readonly Installation[];
         readonly installed: InstallationBuild[];
+        readonly failed: ReadonlyMap<Identifier<"installation">, unknown>;
     }> {
         // read no installations of a space before its instantiation gives it main
         const snapshot = this.database.snapshot();
         const spaceId = this.id;
         const main = await Database.mainMaybe(snapshot, spaceId);
         if (main === undefined) {
-            return { rows: [], installed: [] };
+            return { rows: [], installed: [], failed: new Map() };
         }
 
         // read the installations, and their revisions with their bindings and builds
@@ -1713,7 +1735,8 @@ export class Space {
             where: { scope: spaceId, id: { in: revisions.map((entry) => entry.build.id) } },
         });
 
-        // read each revision's build and its declarations, once
+        // read each revision's build and its declarations once, noting refusals
+        const failed = new Map<Identifier<"installation">, unknown>();
         const declared = new Map(
             await Promise.all(
                 revisions.map(async (revision) => {
@@ -1732,7 +1755,17 @@ export class Space {
                     );
                     const image = new InstallationTarget(installed, this).image(Build.image(built));
                     const reader =
-                        image === undefined ? undefined : await open(installed.packageId, image);
+                        image === undefined
+                            ? undefined
+                            : await open(installed.packageId, image).catch((error: unknown) => {
+                                  // fail this installation alone on a refusal
+                                  if (!Failure.isRefusal(error)) {
+                                      throw error;
+                                  }
+                                  failed.set(installed.id, error);
+
+                                  return undefined;
+                              });
                     if (image === undefined || reader === undefined) {
                         return [];
                     }
@@ -1789,7 +1822,7 @@ export class Space {
             return hasBindings ? [{ installation: entry, revisionId, image, declarations }] : [];
         });
 
-        return { rows: installations, installed };
+        return { rows: installations, installed, failed };
     }
 
     /** Key an installation's server by its installation, revision, image and capabilities. */
@@ -2965,23 +2998,22 @@ export class Space {
         await this.machine.retain(this.id, [...images, ...unavailable]);
     }
 
-    /** Apply a primary's installed set in place, then report whether it serves each revision. */
+    /** Apply a primary's installed set, report the space up, and report serving once none waits. */
     async #reconcile(signal: AbortSignal): Promise<void> {
-        // read the start's role, and the status and builds its serving leaves
+        // read the start's role
         const serving = present(this.#start, `the serving of ${this.id}`);
         let unavailable: readonly Digest[] = [];
-        let status: "starting" | "up";
-        let reason: string;
+        let isServing = false;
 
         // report a leaving space up
         if (serving.role === "leaving") {
-            [status, reason] = ["up", "it is leaving this machine"];
+            this.health.set("up", "it is leaving this machine");
         }
         // report a standby up
         else if (serving.role === "standby") {
-            [status, reason] = ["up", "it follows its primary as standby"];
+            this.health.set("up", "it follows its primary as standby");
         }
-        // apply a primary's installed set, then read whether it serves each revision from the rows left
+        // apply a primary's installed set and report it up
         else {
             const { scope } = this.machine;
             const installed = await scope.span("destack.space.serve.installed", {}, () =>
@@ -2991,13 +3023,20 @@ export class Space {
             await scope.span("destack.space.serve.root", {}, () =>
                 this.#root(installed.installed, installed.unavailable),
             );
-            const rows = await this.#serveInstalled(installed.installed, installed.rows, signal);
-            [status, reason] = Space.#readiness(rows);
+            const rows = await this.#serveInstalled(installed, signal);
+            const failed = rows.filter((row) => this.#failed.has(row.id)).map((row) => row.name);
+            this.health.set(
+                "up",
+                failed.length === 0
+                    ? "the space serves its installed set"
+                    : `the space serves its installed set except ${failed.join(", ")}`,
+            );
+            isServing =
+                rows.length > 0 && rows.every((row) => installation.progress(row) !== "waiting");
         }
 
-        // tell the universe once a primary's installations are up
-        this.health.set(status, reason);
-        if (serving.role === "primary" && status === "up") {
+        // tell the universe once a primary serves or refuses each installation at its revision
+        if (isServing) {
             await this.machine.scope.span("destack.space.serve.report", {}, () =>
                 this.#reportServing(),
             );
@@ -3017,13 +3056,14 @@ export class Space {
         readonly rows: readonly Installation[];
         readonly installed: readonly InstallationBuild[];
         readonly unavailable: readonly Digest[];
+        readonly failed: ReadonlyMap<Identifier<"installation">, unknown>;
     }> {
         // open the image each installation runs, noting an unavailable one
         const unavailable: Digest[] = [];
         const open = async (packageId: PackageId, image: Digest) => {
             // open the root of an image the machine keeps whole, as a pull may need this start to serve
             if (source === "machine") {
-                const isKept = await this.#isKept(image);
+                const isKept = await this.#isComplete(image);
                 if (!isKept) {
                     unavailable.push(image);
                 }
@@ -3056,9 +3096,9 @@ export class Space {
                 });
             }
         };
-        const { rows, installed } = await this.installations(open);
+        const { rows, installed, failed } = await this.installations(open);
 
-        return { rows, installed, unavailable };
+        return { rows, installed, unavailable, failed };
     }
 
     /** Report to the universe that this machine serves the space, unless its placement says so. */
@@ -3105,48 +3145,6 @@ export class Space {
         }
 
         return own;
-    }
-
-    /** Decide whether a space serves each installation at its revision, else the lagging one. */
-    static #readiness(rows: readonly Installation[]): ["starting" | "up", string] {
-        // find an installation not served yet
-        const lagging = rows.find(
-            (row) => !Installation.isRefused(row) && !Installation.isServed(row),
-        );
-
-        // wait for a first installation, then for each to serve its revision, with its reason
-        if (rows.length === 0) {
-            return ["starting", "no installation is applied yet"];
-        } else if (lagging !== undefined) {
-            const installed = lagging.name;
-            const condition = installation.cause(lagging)?.condition ?? null;
-            const why =
-                condition === null || condition.status === "true"
-                    ? ""
-                    : `: ${condition.reason}, ${condition.message}`;
-
-            return ["starting", `installation ${installed} does not serve its revision yet${why}`];
-        }
-        // serve the rest, listing each refused installation
-        else {
-            const failed = rows
-                .filter((row) => Installation.isRefused(row))
-                .map((row) => {
-                    const served = present(
-                        row.conditions[SERVE_CONDITION],
-                        "a refused installation's serving",
-                    );
-
-                    return `${row.name} (${served.reason}: ${served.message})`;
-                });
-
-            return [
-                "up",
-                failed.length === 0
-                    ? "every installation serves its revision"
-                    : `every installation serves its revision but ${failed.join(", ")}`,
-            ];
-        }
     }
 
     /** Read the installation a request reaches, holding it while that installation deploys. */

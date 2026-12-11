@@ -214,6 +214,37 @@ test("uninstall an installation waiting for its channel", async () => {
     expect([causeOf(installation, waiting).reason, left]).toEqual(["WaitingForChannel", []]);
 });
 
+test("answer ready while an installation waits", async () => {
+    // install notes following a channel with no release, which leaves them waiting
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
+    const created = await installer.installation.create({
+        scope: ids.space,
+        packageId: ids.package,
+        name: "notes",
+        source: { kind: "channel", channel: "beta" },
+    });
+    await fixture.simulation.idle();
+
+    // read readiness while the notes wait and once they leave
+    const read = async () => {
+        const answered = present(
+            await fixture.machine.probe(new Request("http://127.0.0.1/readyz")),
+            "the answer to /readyz",
+        );
+
+        return [answered.status, await answered.text()];
+    };
+    const waiting = await read();
+    await installer.installation.delete({ scope: ids.space, id: created.id });
+    await fixture.simulation.idle();
+    const left = await read();
+
+    // stay ready throughout
+    expect({ waiting, left }).toEqual({ waiting: [200, "ok\n"], left: [200, "ok\n"] });
+});
+
 test("record a person's update as its submitter", async () => {
     // publish two releases of notes
     const fixture = await TestSpace.open();
@@ -699,7 +730,8 @@ test("serve around failing installations", async () => {
     await world.simulation.idle();
     const installed = await read();
 
-    // ask the installation, which answers not served yet with when to retry
+    // ask the installation, which answers at once that it serves nothing, with when to retry
+    const asked = world.simulation.clock.now();
     const answered = await world.simulation.wait(
         restarted.machine.serve(
             new Request(
@@ -712,18 +744,20 @@ test("serve around failing installations", async () => {
     expect({
         removed,
         status: settled.status,
-        reason: settled.reason,
+        progress: installation.progress(installed),
         serving: installed.conditions[SERVE_CONDITION]?.reason,
         reported: (await restarted.refused()).attributes["exception.message"],
         answered: [answered.status, answered.headers.get("retry-after")],
+        waited: world.simulation.clock.now() - asked,
         captured: world.telemetry.take().map((captured) => captured.message),
     }).toEqual({
         removed: [`cannot read setting '${released.id}/region': missing default and value`],
         status: "up",
-        reason: `every installation serves its revision but regional (StartFailed: ${installed.conditions[SERVE_CONDITION]?.message})`,
+        progress: "failed",
         serving: "StartFailed",
         reported: "installation 'regional' serves nothing: its server did not start",
         answered: [503, "1"],
+        waited: 0,
         // capture the failed start at the machine, the removed setting refused once before the restart
         captured: ["installation 'regional' serves nothing: its server did not start"],
     });
