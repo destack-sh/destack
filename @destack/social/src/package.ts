@@ -10,18 +10,23 @@ export default definePackage({
     description: t`Attach comments, reactions, favourites, reviews and presence to any object, notifying mentioned and participating principals.`,
     icon: "messages-square",
     objects: [comment, reaction, favourite, review, presence, ...mentioning.objects],
-    access: {
-        permissions: {
-            // read the text a change mentions someone in, and notify them, for the editor whose change it is
-            user: {
-                space: [
-                    textChunk.permission("read"),
-                    comment.permission("read"),
-                    subscription.permission("subscribe"),
-                    notice.permission("create"),
-                ],
+    capabilities: [
+        {
+            name: "main",
+            reason: t`Notify the people your changes mention`,
+            on: "install",
+            grants: {
+                // read the text a change mentions someone in, and notify them, for the editor whose change it is
+                user: {
+                    space: [
+                        textChunk.permission("read"),
+                        comment.permission("read"),
+                        subscription.permission("subscribe"),
+                        notice.permission("create"),
+                    ],
+                },
             },
         },
-    },
+    ],
     errors: SocialError,
 });
