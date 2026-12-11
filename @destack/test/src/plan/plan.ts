@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { configDefaults, type ViteUserConfig } from "vitest/config";
 import type { Environment, FileSystem } from "@destack/environment";
 import { PackageDefinition, TestDatabase, type TestSettings } from "@destack/package";
@@ -276,6 +276,7 @@ export class TestPlan {
             targets.map((target) => this.#project(target, environment, resolver, isWatch)),
         );
         const conditions = { conditions: ["bun"], externalConditions: ["bun"] };
+        const preload = fileURLToPath(import.meta.resolve("@destack/package/bun/preload"));
 
         return defineConfiguration(
             {
@@ -285,6 +286,8 @@ export class TestPlan {
                 test: {
                     projects,
                     environment: "node",
+                    // preload Bun's module transformer in every worker fork regardless of bunfig.toml
+                    ...(runtime === "bun" ? { execArgv: [`--preload=${preload}`] } : {}),
                     // rerun a watching run on any change to the sources, as pages load modules outside the tests' imports
                     forceRerunTriggers: [...configDefaults.forceRerunTriggers, "**/src/**"],
                 },
