@@ -158,6 +158,21 @@ export function testSimulation(options: TestSimulationOptions = {}): Simulation 
     return simulation;
 }
 
+/**
+ * Read the running test's signal, else a scenario-tier timeout for a setup.
+ *
+ * A concurrent test throws, as Vitest's current test may be another test.
+ */
+export function testSignal(): AbortSignal {
+    // refuse a concurrent test
+    const current = TestRunner.getCurrentTest();
+    if (current?.concurrent === true) {
+        throw new TypeError("a test signal is invalid: concurrent tests share no current test");
+    }
+
+    return current?.context.signal ?? AbortSignal.timeout(TEST_TIERS.scenario.hang);
+}
+
 /** The objects of a store, summed up as text and whole as JSON. */
 export interface ObjectReport {
     /** The summary tables. */
