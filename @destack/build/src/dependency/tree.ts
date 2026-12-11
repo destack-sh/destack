@@ -482,10 +482,7 @@ export class BuildTree {
         // place a Destack build's files
         else {
             await BuildTree.#placeFiles(store, reader, scope, target);
-            await files.writeFile(
-                join(target, MANIFEST_PATH),
-                BuildManifest.serialize(reader.manifest),
-            );
+            await files.writeFile(join(target, MANIFEST_PATH), reader.bytes);
             const authored = await BuildTree.#authored(reader);
             for (const [each, path] of visit.installed) {
                 await BuildTree.#symlink(

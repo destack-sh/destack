@@ -68,14 +68,13 @@ export class BuildCopy implements AsyncDisposable {
         // clone the files, then write the manifest listing them
         const { files } = store.environment;
         const reader = await store.contents(digest);
-        const { manifest } = reader;
         await store.place(
             (await reader.references()).map((file) => ({
                 file,
                 destination: join(destination, file.path),
             })),
         );
-        await files.writeFile(join(destination, MANIFEST_PATH), BuildManifest.serialize(manifest), {
+        await files.writeFile(join(destination, MANIFEST_PATH), reader.bytes, {
             createNew: true,
         });
 

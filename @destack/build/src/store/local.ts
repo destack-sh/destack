@@ -19,7 +19,6 @@ import {
     readModules,
     LOADED_RUNTIMES,
     MANIFEST_PATH,
-    BuildManifest,
     BuildLayer,
     type BuildLayerBundle,
     LAYER_BLOBS,
@@ -687,16 +686,15 @@ export class LocalBuildStore
             }
         }
 
-        // serialize each build's manifest, and list its wanted files that run, by digest and size
+        // take each build's manifest bytes as stored, and list its wanted files that run, by digest and size
         const sizes: BuildLayerIndex["builds"] = {};
         const manifests = new Map<Digest, Uint8Array<ArrayBuffer>>();
         const needed = new Map<Digest, number>();
         const listed = new Map<Digest, PackageFile[]>();
         for (const { digest } of objects.filter((object) => object.kind === "manifest")) {
             const reader = await contents(digest);
-            const manifest = BuildManifest.serialize(reader.manifest);
-            manifests.set(digest, manifest);
-            sizes[digest] = manifest.byteLength;
+            manifests.set(digest, reader.bytes);
+            sizes[digest] = reader.bytes.byteLength;
 
             // take the build's files, whole for a computer, else without what a cloud layer drops
             const distributed = await reader.references();
@@ -771,47 +769,41 @@ export class LocalBuildStore
 
     /** Open builds' readers over their manifests and lists, read in two batches. */
     async #listed(builds: Iterable<Digest>): Promise<Map<Digest, BuildReader>> {
-        // read every build's manifest in one batch
-        const manifests = new Map<Digest, BuildManifest>();
+        // open every build over its manifest bytes, read in one batch
+        const lists = new Map<Digest, Uint8Array<ArrayBuffer>>();
+        const readers = new Map<Digest, BuildReader>();
         for await (const { digest, bytes } of this.#blobsOf([...builds])) {
-            manifests.set(digest, BuildManifest.deserialize(bytes));
+            let opened: Promise<BuildReader> | undefined;
+            const reader: BuildReader = new BuildReader(
+                bytes,
+                async (path, signal) => {
+                    // serve a batched list, else read the file through the store's reader
+                    const file = await reader.file(path);
+                    const listed = lists.get(file.digest);
+                    if (listed !== undefined) {
+                        return new Blob([listed]).stream();
+                    }
+                    opened ??= this.contents(digest);
+
+                    return await (await opened).stream(path, signal);
+                },
+                this.environment.crypto,
+                this.lists,
+            );
+            readers.set(digest, reader);
         }
 
         // read the lists a layer's write reads in another
-        const digests = [...manifests.values()].flatMap((manifest) => {
+        const digests = [...readers.values()].flatMap(({ manifest }) => {
             const { files, outputs } = manifest.lists;
 
             return [files, ...Object.values(outputs)].map((list) => list.digest);
         });
-        const lists = new Map<Digest, Uint8Array<ArrayBuffer>>();
         for await (const { digest, bytes } of this.#blobsOf([...new Set(digests)])) {
             lists.set(digest, bytes);
         }
 
-        // serve those lists from the batch, and every other file through the store's reader
-        return new Map(
-            [...manifests].map(([digest, manifest]) => {
-                let opened: Promise<BuildReader> | undefined;
-                const reader: BuildReader = new BuildReader(
-                    manifest,
-                    async (path, signal) => {
-                        // serve a batched list, else read the file through the store's reader
-                        const file = await reader.file(path);
-                        const listed = lists.get(file.digest);
-                        if (listed !== undefined) {
-                            return new Blob([listed]).stream();
-                        }
-                        opened ??= this.contents(digest);
-
-                        return await (await opened).stream(path, signal);
-                    },
-                    this.environment.crypto,
-                    this.lists,
-                );
-
-                return [digest, reader] as const;
-            }),
-        );
+        return readers;
     }
 
     /** Read blobs here whole, in one batch per run of them. */
@@ -865,9 +857,8 @@ export class LocalBuildStore
             })),
         );
 
-        // make the build readable only after every file is written
-        const manifest = BuildManifest.serialize(reader.manifest);
-        await files.writeFile(join(directory, MANIFEST_PATH), manifest, { createNew: true });
+        // make the build readable only after every file is written, its manifest bytes as stored
+        await files.writeFile(join(directory, MANIFEST_PATH), reader.bytes, { createNew: true });
     }
 
     /** Lay out the tree an image runs on a runtime over the layer's builtins, once each. */

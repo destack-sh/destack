@@ -32,7 +32,6 @@ import {
     readPackageJson,
     type SourceOptions,
 } from "../source/index.ts";
-import { BuildStore } from "../store/index.ts";
 import type { BuildCacheOutcome } from "../cache/index.ts";
 import type { LocalBuildStore } from "../store/local.ts";
 import type { DependencyBuild } from "./tree.ts";
@@ -1651,8 +1650,7 @@ export class WorkspacePackage {
         const compiled = await this.#use(member, (compiler) =>
             compiler.build(options, declarations),
         );
-        const { crypto } = this.#store.environment;
-        const manifest = await BuildStore.digest(compiled.build.manifest, crypto);
+        const manifest = await compiled.build.digest();
         await this.#requireSources(member, sources);
 
         return manifest;

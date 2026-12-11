@@ -119,7 +119,7 @@ async function stored(
         ),
         peers: {},
     };
-    const manifest = await writer.finish({
+    const manifestBytes = await writer.finish({
         destack: "2026.12.0",
         role,
         sideEffects: false,
@@ -136,7 +136,7 @@ async function stored(
     // store it from memory
     return await store.put(
         new BuildReader(
-            manifest,
+            manifestBytes,
             async (path) => new Blob([found(bytes, path)]).stream(),
             crypto,
             new BuildListCache(),

@@ -280,7 +280,7 @@ export async function expectManifest(
     const { files } = environment;
     const loaded: string[] = [];
     const reader = new BuildReader(
-        build.manifest,
+        build.bytes,
         async (path) => {
             loaded.push(path);
 

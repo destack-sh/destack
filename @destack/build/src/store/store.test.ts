@@ -96,7 +96,7 @@ async function written(
     for (const [path, text] of Object.entries(sources)) {
         await writer.write(path, new TextEncoder().encode(text));
     }
-    const manifest = await writer.finish({
+    const manifestBytes = await writer.finish({
         destack: "2026.11.0",
         role: "app",
         sideEffects: true,
@@ -105,7 +105,7 @@ async function written(
     });
 
     return new BuildReader(
-        manifest,
+        manifestBytes,
         async (path) => new Blob([found(bytes, path)]).stream(),
         crypto,
         new BuildListCache(),
