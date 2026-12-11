@@ -53,3 +53,17 @@ test("read the value of a select", () => {
 
     expect(value).toBe("Europe/Zurich");
 });
+
+test("read an element's computed style", () => {
+    // draw a dark panel inside a light page
+    const container = document.createElement("div");
+    container.innerHTML = `<section aria-label="Panel" style="color-scheme: dark">Notes</section>`;
+    document.body.append(container);
+    const screen = new Screen(container, async () => {}, { sleep: async () => {} });
+
+    // read the scheme the panel computes
+    const scheme = screen.observe({ style: "color-scheme", of: { role: "region", name: "Panel" } });
+    container.remove();
+
+    expect(scheme).toBe("dark");
+});

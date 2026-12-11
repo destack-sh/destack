@@ -37,6 +37,12 @@ export const Observation = schema.union([
         of: Locator,
     }),
     schema.object({
+        /** A CSS property by its name, as the element computes it. */
+        style: schema.string().min(1),
+        /** The element. */
+        of: Locator,
+    }),
+    schema.object({
         /** Whether the element is in an ARIA state. */
         state: schema.enum(OBSERVED_STATES),
         /** The element. */

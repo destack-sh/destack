@@ -92,11 +92,15 @@ export class Screen {
         } else if ("value" in observation) {
             return readValue(this.locate(observation.value));
         }
-        // read an attribute or a state, whether an element shows, or how many match
+        // read an attribute, a computed style or a state, whether an element shows, or how many match
         else if ("attribute" in observation) {
             const value = this.locate(observation.of).getAttribute(observation.attribute);
 
             return value === null ? null : value.replaceAll(BIDI_CONTROLS, "");
+        } else if ("style" in observation) {
+            return getComputedStyle(this.locate(observation.of)).getPropertyValue(
+                observation.style,
+            );
         } else if ("state" in observation) {
             return isInState(this.locate(observation.of), observation.state);
         } else if ("visible" in observation) {
