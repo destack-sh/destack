@@ -177,10 +177,10 @@ export class PlatformBuild implements AsyncDisposable {
                 : BuildBundle.runtimes(DistributionPlatform.targets(options.platform));
         const bundles = await new Linker(store).layer([...images.values()], runtimes);
 
-        // pack each release's npm tarball
-        for (const image of images.values()) {
-            await NpmTarball.attach(store, image, store.environment);
-        }
+        // pack each release's npm tarball in parallel
+        await Promise.all(
+            [...images.values()].map((image) => NpmTarball.attach(store, image, store.environment)),
+        );
 
         // hand the store to the build, which closes it
         const owned = opened.move();
@@ -196,7 +196,7 @@ export class PlatformBuild implements AsyncDisposable {
         // build them at once, then read each root build
         const releases = new Map<string, BuildReader>();
         const images = new Map<string, Digest>();
-        const imaged = await Promise.all(packages.map((each) => each.images({ graph: "root" })));
+        const imaged = await Promise.all(packages.map((each) => each.images({})));
         for (const [name, { image }] of imaged.flatMap((made) => [...made])) {
             releases.set(name, await store.root(image));
             images.set(name, image);
