@@ -17,7 +17,7 @@ import { defineObject, method } from "@destack/object";
 import { none } from "@destack/access";
 import { PackageVersion } from "@destack/package";
 import { Digest, schema } from "@destack/schema";
-import { createSignal } from "solid-js";
+import { createSignal, onSettled } from "solid-js";
 import { Errored } from "../solid/flow.ts";
 import { useLocale } from "./locale.ts";
 import type { Catalog } from "@destack/locale";
@@ -143,10 +143,14 @@ const counter = definePackage(
 
 /** Show the note count the counter package answers. */
 function Count() {
+    // ask the counter once the view mounts
     const [notes, setNotes] = createSignal<number>();
-    void usePackage(counter)()
-        .tally.count({})
-        .then((answer) => setNotes(answer.notes));
+    const client = usePackage(counter);
+    onSettled(() => {
+        void client()
+            .tally.count({})
+            .then((answer) => setNotes(answer.notes));
+    });
 
     return <p>{`notes: ${notes() ?? "…"}`}</p>;
 }
