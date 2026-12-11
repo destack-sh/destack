@@ -66,6 +66,8 @@ export class Projection<Selected extends Selection = Selection> {
     readonly fields: readonly (Column | SQL | Alias)[];
     /** The record shape over the field positions. */
     readonly #root: Group;
+    /** The rendered field list, built once on first read. */
+    #sql: SQL | undefined;
 
     /** Flatten a selection in property order. */
     constructor(selection: Selected) {
@@ -76,7 +78,7 @@ export class Projection<Selected extends Selection = Selection> {
 
     /** Render the selected fields with commas, aliasing named fragments for grouping and order. */
     sql(): SQL {
-        return sql.join(
+        this.#sql ??= sql.join(
             this.fields.map((field) =>
                 field instanceof Alias
                     ? sql`${field.sql} AS ${sql.identifier(field.alias)}`
@@ -84,6 +86,8 @@ export class Projection<Selected extends Selection = Selection> {
             ),
             sql.raw(", "),
         );
+
+        return this.#sql;
     }
 
     /** Decode driver rows into records of a row type, a missing nullable group as null. */

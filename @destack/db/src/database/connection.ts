@@ -13,7 +13,7 @@ import type { Clock, Environment } from "@destack/environment";
 import { STATEMENT_EXECUTION_METRIC, STATEMENT_PREPARE_METRIC } from "@destack/environment";
 import { PreparedQueryCache } from "../query/prepared.ts";
 import { Digest, schema, Version } from "@destack/schema";
-import { TelemetryScope } from "@destack/telemetry";
+import { type Attributes, TelemetryScope } from "@destack/telemetry";
 import { classifyError, DatabaseError, type NameTable } from "../error/error.ts";
 import { DatabaseDriver } from "./driver.ts";
 import { TransactionSpans } from "./spans.ts";
@@ -63,6 +63,7 @@ import { Key } from "../query/key.ts";
 import { elementValue, jsonElements } from "../query/statement.ts";
 import { qualify, relation } from "../table/namespace.ts";
 import { Relations } from "../query/relation.ts";
+import { Projection } from "../query/selection.ts";
 import { ModelQueryBuilder, type Queries } from "../query/find.ts";
 import type { Model } from "../query/model.ts";
 import type { Row } from "../table/row.ts";
@@ -1002,6 +1003,10 @@ export class DatabaseConnectionState {
     readonly preparedQueries: PreparedQueryCache;
     /** The rendering of each statement shape, which renders it once. */
     readonly renderings: Cache<StatementTemplate>;
+    /** The cached automatic projections of tables read on this connection. */
+    readonly #projections = new WeakMap<Table, Projection>();
+    /** The cached statement telemetry attributes by operation and table. */
+    readonly #statementAttributes = new Map<string, Attributes>();
     /** The cipher of sensitive columns, absent until the database is keyed. */
     cipher: ColumnCipher | undefined = undefined;
     /** Whether the database has a log, unknown until a write first looks. */
@@ -1206,6 +1211,35 @@ export class DatabaseConnectionState {
     /** List the written tables with change triggers, in written order. */
     logged(written: ReadonlySet<string>): readonly string[] {
         return [...written].filter((table) => !this.unlogged.has(table));
+    }
+
+    /** Read the cached automatic projection of a table's columns. */
+    projection(table: Table): Projection {
+        let projection = this.#projections.get(table);
+        if (projection === undefined) {
+            projection = new Projection(table[TABLE].columns);
+            this.#projections.set(table, projection);
+        }
+
+        return projection;
+    }
+
+    /** Read the cached telemetry attributes of a statement's operation and table. */
+    statementAttributes(operation: string | undefined, table: string | undefined): Attributes {
+        // reuse the operation and table's static attribute record
+        const key = `${operation ?? ""}\u0000${table ?? ""}`;
+        let attributes = this.#statementAttributes.get(key);
+        if (attributes === undefined) {
+            attributes = {
+                "db.system.name": this.#dialect,
+                "db.namespace": this.name,
+                ...(operation === undefined ? {} : { "db.operation.name": operation }),
+                ...(table === undefined ? {} : { "db.collection.name": table }),
+            };
+            this.#statementAttributes.set(key, attributes);
+        }
+
+        return attributes;
     }
 
     /** Submit an operation. */

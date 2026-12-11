@@ -95,25 +95,29 @@ export class DatabaseDriver {
         operation: (session: Session) => PromiseLike<Value>,
         statement: DriverStatement,
     ): Promise<Value> {
-        // measure the statement once its turn starts, in the submitter's context, as the queue runs it from another flow
+        // measure the statement once its turn starts, binding context only when crossing a queue or context
         const { context } = this.state.environment.telemetry;
-        const measured = context.bind(this.#context(), (session: Session) =>
+        const active = context.active();
+        const target = this.#context(active);
+        const invoke = (session: Session) =>
             this.#measure(statement, async () => {
                 try {
                     return await operation(session);
                 } catch (error) {
                     throw classifyError(error, this.state.declared);
                 }
-            }),
-        );
+            });
+        const measured =
+            this.transaction !== undefined && target === active
+                ? invoke
+                : context.bind(target, invoke);
         const reported = () => this.session.turn(measured);
 
         return this.transaction ? this.transaction.run(reported) : this.state.run(reported);
     }
 
     /** Read the context a statement measures in, its transaction's unless nested within it. */
-    #context(): Context {
-        const active = this.state.environment.telemetry.context.active();
+    #context(active: Context): Context {
         const opened = this.transaction?.context;
 
         return opened === undefined || SpanPath.isWithin(active, opened) ? active : opened;
@@ -121,41 +125,29 @@ export class DatabaseDriver {
 
     /** Run a statement measured on its owner's span, a transaction outside any on its own. */
     #measure<Value>(statement: DriverStatement, run: () => Promise<Value>): Promise<Value> {
-        // name the operation and its first table
+        // reuse the connection's cached attributes for this operation and table
         const { state } = this;
         const operation = OPERATIONS.has(statement.operation) ? statement.operation : undefined;
         const table = statement.tables[0];
         const isDeclared =
             table !== undefined && (state.declared.has(table) || LOG_TABLES.includes(table));
-        const attributes = {
-            "db.system.name": this.dialect,
-            "db.namespace": state.name,
-            ...(operation === undefined ? {} : { "db.operation.name": operation }),
-            ...(isDeclared ? { "db.collection.name": table } : {}),
-        };
-
-        // measure it, failed or not
-        const { context } = state.environment.telemetry;
-        let rows = 0;
-
-        // show each statement's text on a slow one's span, except a script's megabytes
-        const spanned =
-            statement.operation === "SCRIPT"
-                ? attributes
-                : { ...attributes, "db.query.text": statement.text };
+        const attributes = state.statementAttributes(operation, isDeclared ? table : undefined);
 
         // measure the run, adding it to the totals of the spans running as it starts
+        const { context } = state.environment.telemetry;
+        let rows = 0;
         const isTransaction = operation === "TRANSACTION";
         const { clock } = state.environment;
         const started = clock.now();
         const measured = () => {
             // count a transaction's statements in its own context, a statement in its transaction's
             const entered = context.active();
-            const counted = new StatementTime();
-            const work = new StatementWork();
-            const running = isTransaction
-                ? entered.setValue(STATEMENT_TIME, counted)
-                : entered.setValue(STATEMENT_WORK, work);
+            const counted = isTransaction ? new StatementTime() : undefined;
+            const work = isTransaction ? undefined : new StatementWork();
+            const running =
+                counted !== undefined
+                    ? entered.setValue(STATEMENT_TIME, counted)
+                    : entered.setValue(STATEMENT_WORK, work);
 
             return context.with(running, () =>
                 state.scope.measure(
@@ -177,21 +169,19 @@ export class DatabaseDriver {
                     (seconds) => {
                         // split a transaction's time into its statements' and the time between them
                         StatementTime.of(entered)?.add(seconds);
-                        const timed = isTransaction
-                            ? { [IDLE]: seconds - counted.seconds }
-                            : { [DURATION]: seconds };
 
                         // add the run to the running spans' totals
                         SpanPath.add(entered, {
                             "db.client.operation.count": 1,
                             [WRITES]: WRITE_OPERATIONS.has(statement.operation) ? 1 : 0,
-                            ...timed,
+                            [counted !== undefined ? IDLE : DURATION]:
+                                counted !== undefined ? seconds - counted.seconds : seconds,
                             "db.response.returned_rows": rows,
                         });
                         state.rows.add(rows, attributes);
 
                         // record the engine work of a statement its engine reports: its execution, and each prepare
-                        if (!isTransaction && work.isExecuted) {
+                        if (work !== undefined && work.isExecuted) {
                             state.executions.record(
                                 work.execution / MILLISECONDS_PER_SECOND,
                                 attributes,
@@ -213,8 +203,12 @@ export class DatabaseDriver {
                             );
                         }
 
-                        // span a slow statement over its time
+                        // span a slow statement over its time, showing its text except for scripts
                         if (!isTransaction && seconds >= SLOW_STATEMENT_SECONDS) {
+                            const spanned =
+                                statement.operation === "SCRIPT"
+                                    ? attributes
+                                    : { ...attributes, "db.query.text": statement.text };
                             state.scope.span.record(operation ?? "QUERY", spanned, {
                                 start: started,
                                 end: clock.now(),

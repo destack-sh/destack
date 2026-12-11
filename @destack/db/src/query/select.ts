@@ -210,11 +210,13 @@ export class SelectQuery<
         return { ...this.state, fields, joins: [...this.state.joins, { kind, table, on }] };
     }
 
-    /** Flatten the selected fields, the source's columns for an automatic selection. */
+    /** Flatten the selected fields, reusing a table's cached projection when automatic. */
     #projection(): Projection {
         const isBare = this.state.isAutomatic && this.state.joins.length === 0;
 
-        return new Projection(isBare ? this.state.source[TABLE].columns : this.state.fields);
+        return isBare
+            ? this.state.driver.state.projection(this.state.source)
+            : new Projection(this.state.fields);
     }
 
     /** Write the query as SQL. */
