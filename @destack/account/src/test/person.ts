@@ -16,6 +16,7 @@ import {
     bearer,
     type Credential,
     type Issuer,
+    type SessionConsent,
     type TokenBinding,
     TokenSet,
 } from "../client/index.ts";
@@ -27,6 +28,9 @@ import accountPackage from "../package.ts";
 
 /** The milliseconds of a second, the unit of a JWT's times (RFC 7519 2). */
 const SECOND_MILLISECONDS = 1000;
+
+/** The consent of a person who approves every grant asked of them. */
+export const APPROVING: SessionConsent = { decide: async () => "approve" };
 
 /** A token exchanged for a package (RFC 8693), and when it expires. */
 interface TestToken {
