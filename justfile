@@ -64,11 +64,15 @@ check-fast base="":
     just check-repository
     base="{{base}}"
     base="${base:-$(git merge-base HEAD origin/main)}"
-    for directory in $(just packages); do
+    workers="${DESTACK_CHECK_WORKERS:-4}"
+    # check and unit-test packages across bounded parallel workers
+    just packages | xargs -P "$workers" -I {} bash -ceu '
+        directory="$1"
+        base="$2"
         echo "check $directory"
         just check-package "$directory" --since "$base"
         just test "$directory" --fast
-    done
+    ' _ {} "$base"
 
 # list every package with sources, without test fixtures
 packages:
