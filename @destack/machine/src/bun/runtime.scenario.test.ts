@@ -165,7 +165,6 @@ test("run an instance as a process", async () => {
         output: "bun",
         workload: "notes",
         kind: "call",
-        enabled: [],
         sandbox: {},
         directories: [],
         served: [],
@@ -519,7 +518,6 @@ test("deny undeclared hosts", async () => {
         workload: "fetch",
         kind: "call",
         scope,
-        enabled: [],
         sandbox: {
             network: { connect: [allowed.url.host] },
         },
@@ -561,7 +559,6 @@ test("deny undeclared hosts", async () => {
         instanceId: schema
             .identifier("instance")
             .parse("instance-01996ab0-0000-7000-8000-0000000000d6"),
-        enabled: [],
         sandbox: { network: { connect: ["*"] } },
     });
     expect(await refusal(anyHost)).toEqual([

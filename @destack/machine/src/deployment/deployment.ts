@@ -749,7 +749,6 @@ class InstanceReconciler {
             workload: current.workload,
             kind: current.description.kind,
             sandbox: current.description.sandbox,
-            enabled: current.enabled,
             directories: current.directories,
             served: this.#served(bindings),
             installations: await InstanceReconciler.#installations(bindings, reader),

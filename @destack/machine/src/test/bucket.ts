@@ -16,7 +16,7 @@ import {
     Relationship,
 } from "@destack/access";
 import { HOME, TestAccount, TestDirectory } from "@destack/account/test";
-import { approval, CallEvent, call, changeRequest, CallError } from "@destack/object";
+import { approval, CallEvent, call, grantRequest, CallError } from "@destack/object";
 import {
     Health,
     Journal,
@@ -48,7 +48,7 @@ export const bucketDatabase = defineDatabase({
         ...bucket.tables,
         ...call.tables,
         ...installation.tables,
-        ...changeRequest.tables,
+        ...grantRequest.tables,
         ...approval.tables,
     ],
     replicated: [space.table],

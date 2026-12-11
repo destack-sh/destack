@@ -1,4 +1,4 @@
-import { installation, Installation } from "@destack/installation/object";
+import { Installation } from "@destack/installation/object";
 import {
     AccessContext,
     Caller,
@@ -58,7 +58,7 @@ export const InstallationAccess = {
         const consenter = Caller.onBehalfOf(Installation.consenter(target), subject);
 
         // ask consent for its requests on other packages' types, its own types going by their policies
-        const set = Installation.permissions(target, description, "space");
+        const set = PackageDescription.grants(description, "install").space ?? {};
         const installed = principal.installation.reference(target.scope, target.id);
         const requested = set.space ?? [];
         const consented = requested.filter(
@@ -92,31 +92,16 @@ export const InstallationAccess = {
         })
             .map((entry) => entry.permission)
             .filter((permission) => permission.scope !== target.scope);
-
-        // let the installation ask for its package's optional capabilities, each once its space approves
-        const isAsking = Object.values(description?.capabilities ?? {}).some(
-            (capability) => capability.optional === true,
-        );
-        const asking = isAsking
-            ? [
-                  {
-                      permission: installation.permission("allow"),
-                      scope: target.scope,
-                      objectId: target.id,
-                      mode: "approval" as const,
-                  },
-              ]
-            : [];
         const granting = await InstallationAccess.grant(
             reader,
             installed,
-            [...permissions, ...asking],
+            permissions,
             now,
             "self",
         );
 
         // let it act in the space for the actors whose changes invoke it, within what it asks of each user there
-        const { space: asked = [] } = Installation.permissions(target, description, "user");
+        const { space: asked = [] } = PackageDescription.grants(description, "install").user ?? {};
         const forActors = PermissionSet.grant(
             { space: asked },
             {

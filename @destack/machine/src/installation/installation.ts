@@ -20,6 +20,7 @@ import { ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import { canonicalize, nth, present, schema } from "@destack/schema";
 import {
     WILDCARD,
+    GrantDeclaration,
     InstallationId,
     PermissionReference,
     PermissionScope,
@@ -51,7 +52,7 @@ import { channel } from "@destack/registry/object";
 import { quota, subscription } from "@destack/finance/object";
 import { ViewDescription } from "@destack/package/manifest";
 import { InstallationController } from "./controller.ts";
-import { Approval } from "./approval.ts";
+import { Rollout } from "./rollout.ts";
 import type { TokenIssuer } from "@destack/access/token";
 import { InstallationError } from "@destack/installation/error";
 import { InstallationTarget, type RevisionOptions } from "./target.ts";
@@ -78,7 +79,7 @@ export interface InstallationOptions extends RevisionOptions {
     readonly issuer: TokenIssuer;
 }
 
-/** Implement installations: create, update and delete them, allow capabilities, grant tokens. */
+/** Implement installations: create, update and delete them, and grant tokens. */
 export function implementInstallations(options: InstallationOptions) {
     return installation.implement({
         // plan each space's installations once their specs or what they follow change
@@ -141,14 +142,6 @@ export function implementInstallations(options: InstallationOptions) {
                 // remove it, which its space's plan follows by removing what only it required
                 return await next(call);
             },
-            allow: (call) =>
-                call.update({
-                    allowed: [...new Set([...call.target.allowed, call.input.capability])],
-                }),
-            disallow: (call) =>
-                call.update({
-                    allowed: call.target.allowed.filter((name) => name !== call.input.capability),
-                }),
             open: async (call) => open(call, call.target, options),
             resources: async (call) => {
                 // read the resources it manages, owns or binds
@@ -163,11 +156,11 @@ export function implementInstallations(options: InstallationOptions) {
             },
             plan: async (call) => {
                 // join the plans the installation and its managed, owned or bound resources wait on
-                const target = call.target;
-                const plan = (await Approval.of(call, options.resources, target)).plan();
+                const rollout = await Rollout.read(call, options.resources, call.target);
+                const plan = rollout.plan();
                 const digest = await Plan.digest(plan, call.environment.crypto);
 
-                return { plan, digest, approval: await Approval.asked(call, call.target, digest) };
+                return { plan, digest, approval: await rollout.find(call, digest) };
             },
             reconcile: {
                 prepare: async (call) => {
@@ -234,11 +227,14 @@ export function implementInstallations(options: InstallationOptions) {
                 // apply the revision it targets
                 await new InstallationController(call.target, options).deploy(call);
 
-                // ask for the approval a live one's plan waits on
+                // ask the space to roll out the waiting plan, and record it
                 if (call.target.deletedAt === null) {
                     const current = await stored(call);
-                    const waiting = await Approval.of(call, options.resources, current);
-                    await waiting.request(current, call);
+                    const rollout = await Rollout.read(call, options.resources, current);
+                    const asked = await rollout.request(call);
+                    if (asked !== undefined) {
+                        await call.update({ rollout: asked });
+                    }
                 }
 
                 return {};
@@ -262,9 +258,8 @@ export function implementInstallations(options: InstallationOptions) {
             follow: (call) => call.update({ hostImage: call.input.hostImage }),
             approve: async (call) => {
                 // accept each plan waiting as the approver reviewed them
-                await (
-                    await Approval.of(call, options.resources, call.target)
-                ).approve(call.input.plan, call);
+                const rollout = await Rollout.read(call, options.resources, call.target);
+                await rollout.approve(call.input.plan, call);
 
                 return stored(call);
             },
@@ -553,7 +548,7 @@ function planWatches(targets: readonly ObjectType[]): ObjectWatch[] {
     ];
 }
 
-/** Read where a package asks a permission. */
+/** Read where a package asks a permission of a person, on install or on use. */
 function askedOf(
     target: Installation,
     declared: PackageDescription | undefined,
@@ -561,18 +556,17 @@ function askedOf(
 ): PermissionSet {
     // keep the permission where the package asks it
     const key = PermissionReference.key(permission);
-    const sets = (["user", "optional"] as const).map((delegator) =>
-        Installation.permissions(target, declared, delegator),
-    );
+    const set =
+        GrantDeclaration.merge([
+            PackageDescription.grants(declared, "install"),
+            PackageDescription.grants(declared, "use"),
+        ]).user ?? {};
     const asked: PermissionSet = Object.fromEntries(
         PermissionScope.options.flatMap((scope) => {
-            const found = sets
-                .flatMap((set) => {
-                    const listed = set[scope] ?? [];
-
-                    return listed === WILDCARD ? [] : listed;
-                })
-                .find((each) => PermissionReference.key(PermissionSet.permission(each)) === key);
+            const listed = set[scope] ?? [];
+            const found = (listed === WILDCARD ? [] : listed).find(
+                (each) => PermissionReference.key(PermissionSet.permission(each)) === key,
+            );
 
             return found === undefined ? [] : [[scope, [found]]];
         }),
@@ -687,9 +681,9 @@ async function open(
         );
     }
 
-    // describe what the opening person lends the installation, as its package and enabled capabilities ask
+    // describe what the opening person lends the installation on install
     const declared = await PackageDescription.of(reader);
-    const asked = Installation.permissions(target, declared, "user");
+    const asked = PackageDescription.grants(declared, "install").user ?? {};
     const { home, permissions } = await requested(context, target, asked, options);
 
     // describe the calls' requests

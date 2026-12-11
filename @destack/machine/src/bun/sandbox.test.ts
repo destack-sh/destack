@@ -51,7 +51,6 @@ const spec: InstanceSpec = {
     output: "bun",
     workload: "indexer",
     kind: "call",
-    enabled: [],
     sandbox: {},
     directories: [],
     served: [],
@@ -149,7 +148,6 @@ test("open granted capabilities", async () => {
     // ignore the capabilities browsers enforce
     const browser = new BunWorkloadSandbox(host).options({
         ...spec,
-        enabled: [],
         sandbox: { camera: {}, "clipboard-read": {} },
     });
 

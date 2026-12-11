@@ -2266,7 +2266,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
     /** Describe the revision a submission of a build records for an installation. */
     async describeRevision(
-        target: Pick<Installation, "name" | "allowed">,
+        target: Pick<Installation, "name">,
         reader: BuildReader,
     ): Promise<object.RevisionDescription> {
         // read the options a submission describes with
@@ -2472,7 +2472,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     async sign(request: Request, signer: TestSigner): Promise<Request> {
         const headers = new Headers(request.headers);
         for (const [name, value] of Object.entries(
-            TestBearer.headers(signer.subject, signer.isSteppedUp),
+            TestBearer.headers(signer.subject, signer.actors, signer.isSteppedUp),
         )) {
             headers.set(name, value);
         }
@@ -2494,14 +2494,12 @@ export class TestSpace implements AsyncDisposable, TestScope {
         );
     }
 
-    /** Install a build as the owner, allowing capabilities and approving its plan. */
+    /** Install a build as the owner, approving its plan. */
     async install(
         build: BuildReader,
         options: {
             /** The targets it selects for its package's declarations, none by default. */
             readonly bindings?: Installation["bindings"];
-            /** The optional capabilities the owner allows it, none by default. */
-            readonly allowed?: readonly string[];
         } = {},
     ): Promise<Identifier<"installation">> {
         // follow a release the machine ships, else publish the build at the region's forge
@@ -2524,10 +2522,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             bindings: options.bindings ?? {},
         });
 
-        // allow the capabilities asked, then approve the plan it waits on and wait until the machine serves it
-        for (const capability of options.allowed ?? []) {
-            await stacks.installation.allow({ scope: this.id, id, capability });
-        }
+        // approve the plan it waits on and wait until the machine serves it
         await this.approve(id);
 
         // fail with the refusals its servers reported, else one its rollout refuses to deploy

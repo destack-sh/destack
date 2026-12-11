@@ -16,17 +16,22 @@ const DESCRIPTION: PackageDescription = {
     protocols: [],
     mounts: {},
     views: [],
-    permissions: {
-        space: {
-            space: [
-                space.permission("read"),
-                Permission.parse({ packageId: ids.package, type: "note", name: "read" }),
-            ],
-            account: [account.permission("read")],
-            universe: [user.permission("contact")],
+    capabilities: {
+        main: {
+            reason: testIdentity.description,
+            on: "install",
+            grants: {
+                space: {
+                    space: [
+                        space.permission("read"),
+                        Permission.parse({ packageId: ids.package, type: "note", name: "read" }),
+                    ],
+                    account: [account.permission("read")],
+                    universe: [user.permission("contact")],
+                },
+            },
         },
     },
-    capabilities: {},
     errors: [],
 };
 

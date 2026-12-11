@@ -128,8 +128,6 @@ export interface InstanceSpec {
     readonly kind: WorkloadKind;
     /** What the workload may use beyond the bare sandbox. */
     readonly sandbox: Sandbox;
-    /** The package's capabilities the installation runs with. */
-    readonly enabled: readonly string[];
     /** The directories its installation grants the `fs` capability. */
     readonly directories: readonly DirectoryGrant[];
     /** The resources the workload's declarations are bound to. */
@@ -232,7 +230,6 @@ export const InstanceSpec = {
             name: spec.name,
             bindings: bindings(spec, options.egress, secret),
             settings: spec.settings,
-            capabilities: [...spec.enabled],
             secret,
             egress: options.egress,
             url: options.url,

@@ -93,7 +93,6 @@ async function startEcho(
         ...(placed.partition === undefined ? {} : { partition: placed.partition }),
         bindings: {},
         settings: {},
-        capabilities: [],
         secret: placed.secret,
         egress: "https://space/.destack/workload/egress",
         url: "https://space/installation",

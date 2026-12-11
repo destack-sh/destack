@@ -4,7 +4,7 @@ import {
     InstallationKind,
     approval,
     type BindingTarget,
-    changeRequest,
+    grantRequest,
     defineObject,
     field,
     type Field,
@@ -48,7 +48,7 @@ import { Plan } from "@destack/resource";
 import { Scope, RequestId } from "@destack/sync";
 import { expect, refusal, single, test, onTestFinished } from "@destack/test";
 import type { DatabaseConnection } from "@destack/db/database";
-import { canonicalize, Digest, nth, Identifier, present, schema } from "@destack/schema";
+import { canonicalize, nth, Identifier, present, schema } from "@destack/schema";
 import { Entitlement, subscription } from "@destack/finance/object";
 import { TestPlan } from "@destack/finance/test/plan";
 import {
@@ -66,7 +66,7 @@ import { BuildImage, BuildReader, BuildManifest } from "@destack/package/manifes
 import * as object from "@destack/installation/object";
 import { KNOWN_TYPES } from "@destack/installation/stack";
 import * as accountObject from "@destack/account/object";
-import { Approval } from "../index.ts";
+import { Rollout } from "../index.ts";
 import type { InstanceExit, InstanceSpec } from "../runtime/index.ts";
 import {
     readInstalled,
@@ -188,8 +188,7 @@ async function dependencyBuild(owner: PackageVersion, crypto: Crypto): Promise<B
         mounts: {},
         protocols: [],
         views: [],
-        permissions: {},
-        capabilities: {},
+        capabilities: { main: { reason: testIdentity.description, on: "install" } },
         errors: [],
     };
 
@@ -231,7 +230,7 @@ async function dependencyBuild(owner: PackageVersion, crypto: Crypto): Promise<B
 }
 
 /** The notes package's declaration, requesting permissions by scope. */
-function requesting(permissions: GrantDeclaration): Declaration {
+function requesting(grants: GrantDeclaration): Declaration {
     return {
         kind: "package",
         definer: objectPackage,
@@ -242,8 +241,7 @@ function requesting(permissions: GrantDeclaration): Declaration {
             mounts: {},
             protocols: [],
             views: [],
-            permissions,
-            capabilities: {},
+            capabilities: { main: { reason: testIdentity.description, on: "install", grants } },
             errors: [],
         },
     };
@@ -571,12 +569,12 @@ async function approvePlan(
         .from(object.installation.table)
         .where(eq(object.installation.table.id, id));
     const resources = [object.database, object.dependency];
-    const pending = await Approval.of(
+    const rollout = await Rollout.read(
         database.snapshot(),
         resources,
         Table.record(object.installation.table, present(target, "the installation's rollout")),
     );
-    const plan = pending.plan();
+    const plan = rollout.plan();
     const digest = await Plan.digest(plan, database.state.environment.crypto);
 
     // approve it as the system, answering the approved plan
@@ -1186,8 +1184,7 @@ function declaring(objects: object, mounts: object): Declaration {
             mounts,
             protocols: [],
             views: [],
-            permissions: {},
-            capabilities: {},
+            capabilities: { main: { reason: testIdentity.description, on: "install" } },
             errors: [],
         },
     };
@@ -1272,7 +1269,7 @@ test("refuse undeployable builds", async () => {
 });
 
 test("run workloads with their capabilities", async () => {
-    // install notes whose workload runs git, and whose optional capabilities call an issue tracker, index chosen directories or scan receipts
+    // install notes with a git workload and three capabilities
     const { fixture, runtime } = await openSpace(TestRuntime);
     const { database } = fixture;
     const base = Sandbox.parse({ run: { commands: ["git"] } });
@@ -1284,15 +1281,15 @@ test("run workloads with their capabilities", async () => {
             capabilities: {
                 issues: {
                     reason: t`Link issues`,
-                    optional: true,
+                    on: "use",
                     sandbox: { network: { connect: ["api.github.com"] } },
                 },
                 index: {
                     reason: t`Index your notes`,
-                    optional: true,
+                    on: "use",
                     sandbox: { files: { access: "read" } },
                 },
-                scanning: { reason: t`Scan receipts`, optional: true, sandbox: { camera: {} } },
+                scanning: { reason: t`Scan receipts`, on: "use", sandbox: { camera: {} } },
             },
         },
     };
@@ -1301,19 +1298,13 @@ test("run workloads with their capabilities", async () => {
         ids.notes,
         await notesBuild([main, request], fixture.environment.crypto, base),
     );
+    const sandbox = {
+        ...base,
+        network: { connect: ["api.github.com"] },
+        files: { access: "read" },
+    };
     const notesDirectory = { path: "/Users/person/Notes", access: "read" as const };
-    const grant = async (
-        capabilities: readonly string[],
-        directories: readonly DirectoryGrant[] = [],
-    ) => {
-        // allow exactly the capabilities, and grant the directories
-        const { allowed } = await installations(fixture).get({ scope: ids.space, id: notes.id });
-        for (const capability of allowed.filter((each) => !capabilities.includes(each))) {
-            await installations(fixture).disallow({ scope: ids.space, id: notes.id, capability });
-        }
-        for (const capability of capabilities.filter((each) => !allowed.includes(each))) {
-            await installations(fixture).allow({ scope: ids.space, id: notes.id, capability });
-        }
+    const grant = async (directories: readonly DirectoryGrant[]) => {
         await installations(fixture).update({
             scope: ids.space,
             id: notes.id,
@@ -1329,65 +1320,40 @@ test("run workloads with their capabilities", async () => {
             entry.directories,
         ]);
 
-    // refuse allowing an undeclared capability, a directory without fs, writing a directory fs reads,
-    //  and a directory reaching the host's service sockets
-    const refuse = async (
-        message: string,
-        capabilities: readonly string[],
-        directories: readonly DirectoryGrant[] = [],
-    ) => {
-        await grant(capabilities, directories);
+    // deploy with the capabilities' host abilities
+    await fixture.simulation.idle();
+    const ungranted = await deployed();
+
+    // refuse writing a directory fs reads, and a directory reaching the host's service sockets
+    const refuse = async (message: string, directories: readonly DirectoryGrant[]) => {
+        await grant(directories);
         fixture.expectRefusals([["PRECONDITION_FAILED", "CAPABILITY_BLOCKED", message]]);
 
         return await readiness(database, notes.id);
     };
-    const undeclared = await refuse("notes 2026.9.0 declares no capabilities microphone to allow", [
-        "microphone",
-    ]);
-    const unreadable = await refuse(
-        "notes 2026.9.0 enables no fs ability to grant directories /Users/person/Notes",
-        [],
-        [notesDirectory],
-    );
     const overreaching = await refuse(
         "notes 2026.9.0 enables fs for reading only, refusing to grant writing /Users/person/Notes",
-        ["index"],
         [{ ...notesDirectory, access: "write" }],
     );
     const socketed = await refuse(
         "notes 2026.9.0 may not be granted directories reaching the host's service sockets in /run, /var/run or all of /tmp: /var/run",
-        ["index"],
         [{ path: "/var/run", access: "read" }],
     );
     const refusedDeployments = await deployed();
 
-    // deploy with the build's sandbox alone
-    await grant([]);
-    await fixture.simulation.idle();
-    const unallowed = await deployed();
-
-    // allow the issues, indexing and scanning a millisecond later, and redeploy the workload with their host abilities and the directory
+    // grant the directory a millisecond later, and redeploy the workload with it
     await fixture.simulation.sleep(1);
-    await grant(["issues", "index", "scanning"], [notesDirectory]);
-    const allowed = await deployed();
+    await grant([notesDirectory]);
+    const granted = await deployed();
     expect({
-        undeclared,
-        unreadable,
+        ungranted,
         overreaching,
         socketed,
         refusedDeployments,
         started: runtime.started.map((started) => [started.sandbox, started.directories]),
-        unallowed,
-        allowed,
+        granted,
     }).toEqual({
-        undeclared: [
-            "failed",
-            "@destack/installation CAPABILITY_BLOCKED: notes 2026.9.0 declares no capabilities microphone to allow",
-        ],
-        unreadable: [
-            "failed",
-            "@destack/installation CAPABILITY_BLOCKED: notes 2026.9.0 enables no fs ability to grant directories /Users/person/Notes",
-        ],
+        ungranted: [["active", sandbox, []]],
         overreaching: [
             "failed",
             "@destack/installation CAPABILITY_BLOCKED: notes 2026.9.0 enables fs for reading only, refusing to grant writing /Users/person/Notes",
@@ -1397,22 +1363,14 @@ test("run workloads with their capabilities", async () => {
             "@destack/installation CAPABILITY_BLOCKED: notes 2026.9.0 may not be granted directories reaching the host's service sockets in /run, /var/run or all of /tmp: /var/run",
         ],
         // leave the running deployment as it was through each refused grant
-        refusedDeployments: [["active", base, []]],
+        refusedDeployments: [["active", sandbox, []]],
         started: [
-            [base, []],
-            [
-                { ...base, network: { connect: ["api.github.com"] }, files: { access: "read" } },
-                [notesDirectory],
-            ],
+            [sandbox, []],
+            [sandbox, [notesDirectory]],
         ],
-        unallowed: [["active", base, []]],
-        allowed: [
-            ["retired", base, []],
-            [
-                "active",
-                { ...base, network: { connect: ["api.github.com"] }, files: { access: "read" } },
-                [notesDirectory],
-            ],
+        granted: [
+            ["retired", sandbox, []],
+            ["active", sandbox, [notesDirectory]],
         ],
     });
 });
@@ -1752,7 +1710,7 @@ test("grant requested permissions", async () => {
     });
 });
 
-/** Run notes, hold a revision asking to read the space, and read the change request it opens. */
+/** Run notes with a revision asking to read the space, and read its rollout request. */
 async function holdForAccess() {
     // run notes, then hold the next release's revision asking to read the space
     const { fixture, store } = await openSpace(TestRuntime);
@@ -1771,18 +1729,18 @@ async function holdForAccess() {
     );
     await fixture.simulation.idle();
 
-    // read the change request its rollout opened and the one approval it asks
+    // read the grant request its rollout opened and the one approval it asks
     const [rolled] = await database
         .select()
         .from(object.installation.table)
         .where(eq(object.installation.table.id, notes.id));
     const opened = Table.record(
-        changeRequest.table,
+        grantRequest.table,
         single(
             await database
                 .select()
-                .from(changeRequest.table)
-                .where(eq(changeRequest.table.parentId, present(rolled, "the rollout").id)),
+                .from(grantRequest.table)
+                .where(eq(grantRequest.table.parentId, present(rolled, "the rollout").id)),
         ),
     );
     const asked = Table.record(
@@ -1795,7 +1753,7 @@ async function holdForAccess() {
         ),
     );
 
-    // decide it as the space's owner, a manager, and let the change request act on the decision
+    // decide it as the space's owner
     const decide = async (decision: "approve" | "reject") => {
         const owner = fixture.owner.subject;
         await store.mutate(AccessContext.of(Caller.of(owner), store.clock.now()), {
@@ -1830,16 +1788,17 @@ test("grant held access on approval", async () => {
     await fixture.simulation.idle();
     const [decided] = await database
         .select()
-        .from(changeRequest.table)
-        .where(eq(changeRequest.table.id, opened.id));
+        .from(grantRequest.table)
+        .where(eq(grantRequest.table.id, opened.id));
     const applied = await readInstalled(database, notes.id);
 
-    // wait on the grant as a privileged step, ask the managers as one set to approve exactly it, and grant it once approved
+    // expect the plan to wait, the managers asked for it, and the plan applied once granted
+    const digest = await Plan.digest(plan, fixture.environment.crypto);
     expect({
         held: [causeOf(installation, held).reason, plan],
         before,
         asked: asked.approver,
-        call: [opened.call.method, opened.call.input["plan"], opened.as],
+        request: [opened.delegate, opened.permissions, held.rollout],
         state: decided?.state,
         applied: [object.Installation.revision(applied)?.id === applied.desired?.id, await roles()],
     }).toEqual({
@@ -1858,12 +1817,19 @@ test("grant held access on approval", async () => {
         ],
         before: [],
         asked: { ...principal.space.reference(Scope.universe.id, ids.space), relation: "manage" },
-        call: [
-            "approve",
-            await Plan.digest(plan, fixture.environment.crypto),
-            { ...principal.space.reference(Scope.universe.id, ids.space), relation: "manage" },
+        request: [
+            principal.installation.reference(ids.space, notes.id),
+            [
+                {
+                    permission: installation.permission("apply"),
+                    scope: ids.space,
+                    objectId: notes.id,
+                    where: { rollout: digest },
+                },
+            ],
+            digest,
         ],
-        state: "applied",
+        state: "approved",
         applied: [true, ["read"]],
     });
 });
@@ -1875,7 +1841,7 @@ test("fail a rejected plan", async () => {
     await fixture.simulation.idle();
     const refused = single(fixture.takeRefusals());
     const held = await readInstalled(database, notes.id);
-    const digest = Digest.parse(opened.call.input["plan"]);
+    const digest = present(Rollout.digest(opened), "the rollout's plan");
 
     // fail the installation with the rejection, still running the revision applied before
     expect({
@@ -1896,11 +1862,12 @@ test("fail a rejected plan", async () => {
     });
 });
 
-test("lend an allowed capability", async () => {
-    // install notes declaring an optional push capability needing to unsubscribe people's browsers
+test("lend the grants asked on install", async () => {
+    // install notes asking to unsubscribe people's browsers on install, and to rotate their clients on use
     const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
     const unsubscribe = accountObject.client.permission("unsubscribe");
+    const rotate = accountObject.client.permission("rotate");
     const declared = requesting({});
     const request: Declaration = {
         ...declared,
@@ -1909,47 +1876,27 @@ test("lend an allowed capability", async () => {
             capabilities: {
                 push: {
                     reason: t`Push notifications`,
-                    optional: true,
-                    permissions: { space: { universe: [unsubscribe] } },
+                    on: "install",
+                    grants: { space: { universe: [unsubscribe] } },
+                },
+                rotation: {
+                    reason: t`Rotate your clients`,
+                    on: "use",
+                    grants: { space: { universe: [rotate] } },
                 },
             },
         },
     };
-    const notes = await installNotes(
+    await installNotes(
         fixture,
         ids.notes,
         await notesBuild([main, request], fixture.environment.crypto),
     );
-    const installed = principal.installation.reference(ids.space, notes.id);
-    const grants = async () =>
-        (await database.select().from(accessGrant)).map((row) => row.permissions);
-
-    // deploy it, then allow push as its space would once it approves the request
     await fixture.simulation.idle();
-    const asking = await grants();
-    await installations(fixture).allow({ scope: ids.space, id: notes.id, capability: "push" });
-    await fixture.simulation.idle();
-    const enabled = (await deployments(fixture))
-        .map((row) => ({ enabled: row.enabled, status: row.status }))
-        .toSorted((left, right) => left.status.localeCompare(right.status));
 
-    // ask for push in approval mode on its own row, then run with it
-    const allow = {
-        permission: installation.permission("allow"),
-        scope: ids.space,
-        objectId: notes.id,
-        mode: "approval",
-    };
-    expect({ installed: installed.id, asking, allowed: await grants(), enabled }).toEqual({
-        installed: notes.id,
-        asking: [[allow]],
-        // lend push's universe-scoped permission once allowed
-        allowed: [[{ permission: unsubscribe }, allow]],
-        enabled: [
-            { enabled: ["push"], status: "active" },
-            { enabled: [], status: "retired" },
-        ],
-    });
+    // lend only the grant asked on install
+    const grants = (await database.select().from(accessGrant)).map((row) => row.permissions);
+    expect(grants).toEqual([[{ permission: unsubscribe }]]);
 });
 
 test("deploy an entitled capability", async () => {
@@ -1965,7 +1912,9 @@ test("deploy an entitled capability", async () => {
         ...declared,
         description: {
             ...declared.description,
-            capabilities: { sync: { reason: t`Sync across devices`, features: [feature] } },
+            capabilities: {
+                sync: { reason: t`Sync across devices`, on: "install", features: [feature] },
+            },
         },
     };
     const notes = await installNotes(
@@ -1973,7 +1922,7 @@ test("deploy an entitled capability", async () => {
         ids.notes,
         await notesBuild([main, request], fixture.environment.crypto),
     );
-    const deployed = async () => (await deployments(fixture)).map((row) => row.enabled);
+    const deployed = async () => (await deployments(fixture)).map((row) => row.status);
 
     // deploy with the account replicated without the feature, then once it is entitled to it
     const plan = Entitlement.shape(ids.account, Scope.universe.id);
@@ -2029,7 +1978,7 @@ test("deploy an entitled capability", async () => {
             ],
             deployed: [],
         },
-        entitled: [["sync"]],
+        entitled: ["active"],
     });
 });
 
@@ -2046,7 +1995,9 @@ test("refuse a deployed capability once its entitlement ends", async () => {
         ...declared,
         description: {
             ...declared.description,
-            capabilities: { sync: { reason: t`Sync across devices`, features: [feature] } },
+            capabilities: {
+                sync: { reason: t`Sync across devices`, on: "install", features: [feature] },
+            },
         },
     };
     await TestPlan.grant(
@@ -2289,58 +2240,6 @@ test("remove an uninstall once plan and deploy released it", async () => {
             ["update", []],
             ["update", ["plan"]],
             ["delete", ["plan"]],
-        ],
-    });
-});
-
-test("install a capability's package", async () => {
-    // install notes with an optional vault sync capability needing a vault package its space lacks
-    const { fixture } = await openSpace(TestRuntime);
-    const { database } = fixture;
-    const declared = requesting({});
-    const request: Declaration = {
-        ...declared,
-        description: {
-            ...declared.description,
-            capabilities: {
-                "vault-sync": {
-                    reason: t`Keep notes in the vault`,
-                    optional: true,
-                    packages: [VAULT.id],
-                },
-            },
-        },
-    };
-    const notes = await installNotes(
-        fixture,
-        ids.notes,
-        await notesBuild([main, request], fixture.environment.crypto),
-    );
-    const vault = await fixture.publish(await MemoryBuild.of(VAULT, [], testHost().crypto));
-    await database.transaction(
-        async (transaction) =>
-            await transaction
-                .update(object.installationRevision.table)
-                .set({ dependencies: [{ package: VAULT, manifest: Digest.parse(vault) }] })
-                .where(eq(object.installationRevision.table.installationId, notes.id)),
-    );
-
-    // deploy without the capability, then with it allowed
-    await fixture.simulation.idle();
-    const without = await applications(database);
-    await installations(fixture).allow({
-        scope: ids.space,
-        id: notes.id,
-        capability: "vault-sync",
-    });
-    await fixture.simulation.idle();
-
-    // install the vault only once the capability requires it
-    expect({ without, allowed: await applications(database) }).toEqual({
-        without: [["notes", "manual"]],
-        allowed: [
-            ["notes", "manual"],
-            ["vault", "automatic"],
         ],
     });
 });

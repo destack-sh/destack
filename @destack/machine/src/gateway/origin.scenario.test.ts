@@ -133,17 +133,25 @@ const notesPackage = definePackage(
     {
         ...testIdentity,
         objects: [note],
-        access: {
-            permissions: {
-                user: {
-                    home: [setting.permission("read")],
-                    space: [note.permission("read"), note.permission("manage")],
-                },
-                optional: { home: [setting.permission("write")] },
-            },
-        },
         capabilities: [
-            { name: "camera", reason: t`Scan notes`, optional: true, sandbox: { camera: {} } },
+            {
+                name: "main",
+                reason: t`Run the package`,
+                on: "install",
+                grants: {
+                    user: {
+                        home: [setting.permission("read")],
+                        space: [note.permission("read"), note.permission("manage")],
+                    },
+                },
+            },
+            {
+                name: "settings",
+                reason: t`Change your settings`,
+                on: "use",
+                grants: { user: { home: [setting.permission("write")] } },
+            },
+            { name: "camera", reason: t`Scan notes`, on: "use", sandbox: { camera: {} } },
         ],
     },
     { package: notes },
@@ -154,16 +162,21 @@ const openingNotesPackage = definePackage(
     {
         ...testIdentity,
         objects: [note],
-        access: {
-            permissions: {
-                user: {
-                    space: [
-                        stackObject.installation.permission("list"),
-                        stackObject.installation.permission("open"),
-                    ],
+        capabilities: [
+            {
+                name: "main",
+                reason: t`Run the package`,
+                on: "install",
+                grants: {
+                    user: {
+                        space: [
+                            stackObject.installation.permission("list"),
+                            stackObject.installation.permission("open"),
+                        ],
+                    },
                 },
             },
-        },
+        ],
     },
     { package: notes },
 );
@@ -223,9 +236,14 @@ const tasksPackage = definePackage(
     {
         ...testIdentity,
         objects: [task],
-        access: {
-            permissions: { user: { space: [task.permission("read"), task.permission("manage")] } },
-        },
+        capabilities: [
+            {
+                name: "main",
+                reason: t`Run the package`,
+                on: "install",
+                grants: { user: { space: [task.permission("read"), task.permission("manage")] } },
+            },
+        ],
     },
     { package: tasks },
 );
@@ -235,7 +253,14 @@ const misplacedTasksPackage = definePackage(
     {
         ...testIdentity,
         objects: [task],
-        access: { permissions: { user: { account: [task.permission("read")] } } },
+        capabilities: [
+            {
+                name: "main",
+                reason: t`Run the package`,
+                on: "install",
+                grants: { user: { account: [task.permission("read")] } },
+            },
+        ],
     },
     { package: tasks },
 );
@@ -245,7 +270,14 @@ const delegatedTasksPackage = definePackage(
     {
         ...testIdentity,
         objects: [task],
-        access: { permissions: { user: { space: "*" } } },
+        capabilities: [
+            {
+                name: "main",
+                reason: t`Run the package`,
+                on: "install",
+                grants: { user: { space: "*" } },
+            },
+        ],
     },
     { package: tasks },
 );
@@ -452,17 +484,22 @@ const articlesPackage = definePackage(
     {
         ...testIdentity,
         objects: [article],
-        access: {
-            permissions: {
-                user: {
-                    space: [
-                        article.permission("read"),
-                        article.permission("write"),
-                        article.permission("manage"),
-                    ],
+        capabilities: [
+            {
+                name: "main",
+                reason: t`Run the package`,
+                on: "install",
+                grants: {
+                    user: {
+                        space: [
+                            article.permission("read"),
+                            article.permission("write"),
+                            article.permission("manage"),
+                        ],
+                    },
                 },
             },
-        },
+        ],
     },
     { package: articles },
 );
@@ -952,15 +989,6 @@ test("launch a view", async () => {
     const policy = document.headers.get("permissions-policy");
     const context = await contextOf(document);
 
-    // allow the optional camera and read the document again
-    const service = ObjectCollection.http(
-        installationPackage,
-        login.endpoint(installationPackage.id, await device.host({ space: spaceId })),
-        device.environment,
-    );
-    await service.installation.allow({ scope: spaceId, id: installation.id, capability: "camera" });
-    const allowed = await listener.fetch(new Request(page, { headers: { cookie } }));
-
     // open the origin's root, which serves the main view
     const port = new URL(await device.origin()).port;
     const root = await listener.fetch(
@@ -1032,7 +1060,7 @@ test("launch a view", async () => {
         cookie: exchanged.headers.getSetCookie(),
         document: document.status,
         context,
-        policies: [policy, allowed.headers.get("permissions-policy")],
+        policy,
         root: [root.status, Launched.pick({ view: true }).parse(await contextOf(root)).view],
         unnamed: [
             unnamed.status,
@@ -1068,10 +1096,8 @@ test("launch a view", async () => {
             catalogs: [],
             user: person,
         },
-        policies: [
-            Sandbox.policy({ "clipboard-write": {} }),
-            Sandbox.policy({ "clipboard-write": {}, camera: {} }),
-        ],
+        // let the page use the camera its capability declares
+        policy: Sandbox.policy({ "clipboard-write": {}, camera: {} }),
         root: [200, "home"],
         unnamed: [200, "home"],
         strongest: ["/editor/groceries", "editor", { note: groceries }],

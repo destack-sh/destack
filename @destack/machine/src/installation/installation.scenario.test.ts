@@ -107,7 +107,14 @@ const grantedPinsPackage = definePackage(
     {
         ...testIdentity,
         objects: [pin],
-        access: { permissions: { space: { space: [card.permission("read")] } } },
+        capabilities: [
+            {
+                name: "main",
+                reason: t`Run the package`,
+                on: "install",
+                grants: { space: { space: [card.permission("read")] } },
+            },
+        ],
     },
     { package: PINS },
 );

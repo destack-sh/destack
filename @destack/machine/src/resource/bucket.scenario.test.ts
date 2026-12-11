@@ -75,7 +75,6 @@ test("connect a workload to its bucket", async () => {
         output: "bun",
         workload: "main",
         kind: "call",
-        enabled: [],
         sandbox: {},
         directories: [],
         served: [],

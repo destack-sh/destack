@@ -363,8 +363,6 @@ export class Space {
     readonly #pulled = new Map<Digest, Promise<BuildImage>>();
     /** The root build of each image opened, by image, read once with the lists it parsed. */
     readonly #roots = new Map<Digest, Promise<BuildReader>>();
-    /** The package description of each revision's declarations, by their digest, parsed once. */
-    readonly #descriptions = new Map<Digest, Promise<PackageDescription | undefined>>();
     /** Whether the space serves every installation at its revision, and why not. */
     readonly health: Health;
     /** The identities of the space and its installations, reusing their tokens, by subject. */
@@ -810,8 +808,7 @@ export class Space {
         for (const row of installed) {
             const revision = revisions.find((each) => each.id === row.desired?.id);
             if (revision !== undefined) {
-                const description = await this.#describe(revision.declarations);
-                const required = Installation.requires(row, revision, description);
+                const required = Installation.requires(row, revision);
                 requirements.push(...required.filter((each) => !own.has(each.package.id)));
             }
         }
@@ -891,24 +888,6 @@ export class Space {
                 return [packageId, release ?? null];
             }),
         );
-    }
-
-    /** Read the package description some declarations carry, parsing each digest once. */
-    #describe(declarations: Digest): Promise<PackageDescription | undefined> {
-        // reuse the description parsed before, as declarations never change under their digest
-        const known = this.#descriptions.get(declarations);
-        if (known !== undefined) {
-            return known;
-        }
-
-        // parse the declarations and keep their description
-        const description = this.volume.blobs
-            .readJson(declarations, schema.array(graph.Declaration))
-            .then((parsed) => PackageDescription.find(parsed));
-        this.#descriptions.set(declarations, description);
-        description.catch(() => this.#descriptions.delete(declarations));
-
-        return description;
     }
 
     /** Read the build a package's installation runs, else its linked or selected release. */
@@ -1477,7 +1456,7 @@ export class Space {
         const earlier: ReadonlyMap<string, InstallationRun> =
             this.#runs?.start === start ? this.#runs.runs : new Map();
         const keys = installed.map(({ installation: row, revisionId, image }) =>
-            Space.#key(row.id, revisionId, image, row.allowed),
+            Space.#key(row.id, revisionId, image),
         );
 
         // load the server of each other installation the store runs from its build
@@ -1874,14 +1853,13 @@ export class Space {
         return { rows: installations, installed, failed };
     }
 
-    /** Key an installation's server by its installation, revision, image and capabilities. */
+    /** Key an installation's server by its installation, revision and image. */
     static #key(
         installationId: Identifier<"installation">,
         revisionId: Identifier<"installation-revision">,
         image: Digest,
-        capabilities: readonly unknown[],
     ): string {
-        return `${installationId}@${revisionId}@${image}@${JSON.stringify(capabilities)}`;
+        return `${installationId}@${revisionId}@${image}`;
     }
 
     /** Serve one installation: a loaded server in the store, else its hooks in an isolate. */
@@ -1916,7 +1894,7 @@ export class Space {
             const context = await this.machine.scope.span("destack.space.serve.context", {}, () =>
                 this.#context(row, image, resources, caller, connections),
             );
-            const requested = Installation.permissions(row, stored.package, "space");
+            const requested = PackageDescription.grants(stored.package, "install").space ?? {};
             const isLent = Object.entries(requested).some(
                 ([scope, each]) => scope !== "space" && each.length > 0,
             );
@@ -2344,7 +2322,7 @@ export class Space {
 
         // serve below the installation's mount at this machine's origin, on the network its sandbox lists
         const named = row;
-        const network = this.#network(named.name, Installation.sandbox(row, description));
+        const network = this.#network(named.name, Installation.sandbox(description));
         const { clock, scheduler, random, crypto, compression, telemetry, locale, timeZone } =
             machine.environment;
 
@@ -2356,7 +2334,6 @@ export class Space {
             universe: (await machine.universe()).origin,
             build: reader,
             resources,
-            capabilities: Installation.enabled(row, description),
             keys: await machine.scope.span("destack.space.serve.context.root", {}, async () =>
                 InstallationRoot.open(
                     await InstallationRoot.derive(identity, id),

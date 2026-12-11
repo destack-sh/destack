@@ -4,22 +4,23 @@ import type { Snapshot } from "@destack/db/database";
 import {
     approval,
     AWAITING_APPROVAL,
-    changeRequest,
-    type ChangeRequest,
+    grantRequest,
+    type GrantRequest,
     MethodCall,
     type Report,
     Provisioned,
     type ResourceType,
 } from "@destack/object";
+import { t } from "@destack/locale";
 import { Address, Plan } from "@destack/resource";
-import { principal } from "@destack/access";
-import { ObjectTypeReference, Scope, Subject } from "@destack/sync";
+import { AccessContext, Caller, Grant, principal } from "@destack/access";
+import { Scope, Subject } from "@destack/sync";
 import type { Crypto } from "@destack/environment";
 import { canonicalize, Digest, type Identifier, present, schema } from "@destack/schema";
 import { InstallationError } from "@destack/installation/error";
 
-/** One waiting plan and the object accepting it. */
-type PendingPlan =
+/** One plan of a rollout and the object accepting it. */
+type RolloutPlan =
     | {
           /** An installation's own plan. */
           readonly kind: "installation";
@@ -43,27 +44,30 @@ type PendingPlan =
           readonly plan: Plan;
       };
 
-/** The input of the call a change request makes to approve a plan: the plan's digest. */
-const RequestedPlan = schema.looseObject({ plan: Digest });
+/** The condition a rollout's grant binds to: the digest of the joined plan. */
+const RolloutCondition = schema.object({ rollout: Digest });
 
-/** The plans an installation and its managed, owned or bound resources wait on. */
-export class Approval {
+/** An installation's rollout: the plans it and its managed, owned or bound resources wait on. */
+export class Rollout {
+    /** The installation it rolls out. */
+    readonly target: Installation;
     /** The waiting plans in the order the installations were read. */
-    readonly waiting: readonly PendingPlan[];
+    readonly plans: readonly RolloutPlan[];
 
-    /** Collect waiting plans. */
-    constructor(waiting: readonly PendingPlan[]) {
-        this.waiting = waiting;
+    /** Collect an installation's waiting plans. */
+    constructor(target: Installation, plans: readonly RolloutPlan[]) {
+        this.target = target;
+        this.plans = plans;
     }
 
     /** Read the plans an installation and the installations it manages wait on. */
-    static async of(
+    static async read(
         view: Pick<Snapshot, "read">,
         resources: readonly ResourceType<typeof space>[],
         target: Installation,
-    ): Promise<Approval> {
+    ): Promise<Rollout> {
         // walk the installation and those it manages and take each resource's plan once
-        const waiting: PendingPlan[] = [];
+        const waiting: RolloutPlan[] = [];
         const seen = new Set<string>();
         const walked = new Set<string>();
         const queue: Installation[] = [target];
@@ -105,13 +109,13 @@ export class Approval {
             queue.push(...managed);
         }
 
-        return new Approval(waiting);
+        return new Rollout(target, waiting);
     }
 
     /** Join the waiting plans into the one plan an approver reviews. */
     plan(): Plan {
         return {
-            steps: this.waiting.flatMap((entry) =>
+            steps: this.plans.flatMap((entry) =>
                 entry.plan.steps.map((step) =>
                     entry.kind === "resource"
                         ? { ...step, target: Address.join(entry.address, step.target) }
@@ -121,112 +125,119 @@ export class Approval {
         };
     }
 
-    /** Keep one change request open for the plan an installation waits on, failing if rejected. */
-    async request(rolled: Pick<Installation, "id" | "scope">, call: MethodCall): Promise<void> {
+    /** Ask the space to roll out the waiting plan, returning a plan it newly asks. */
+    async request(call: MethodCall): Promise<Digest | undefined> {
         // read the plan waiting and its digest, none when nothing waits
         const plan = this.plan();
         const { crypto } = call.environment;
         const digest = plan.steps.length === 0 ? undefined : await Plan.digest(plan, crypto);
 
-        // read the installation's plan approvals still open or rejected, and the plan each asks for
-        const parent = { ...installation.typeReference, id: rolled.id };
-        const requests = await Approval.requests(call, rolled);
-        const asked = (row: (typeof requests)[number]) => RequestedPlan.parse(row.call.input).plan;
+        // read the installation's rollout requests, and the plan each asks for
+        const requests = await this.requests(call);
+        const current = requests.filter((row) => Rollout.digest(row) === digest);
 
-        // withdraw the open requests for another plan, and ask for this one unless decided already
-        const stale = requests.filter((row) => row.state === "open" && asked(row) !== digest);
-        const isAsked = requests.some((row) => asked(row) === digest);
-        const managers = Approval.managers(rolled);
-        const opened =
-            digest === undefined || isAsked
+        // withdraw requests for other plans, and ask for this one once
+        const { target, installer } = this;
+        const acting = AccessContext.of(Caller.of(installer), call.now);
+        const stale = requests.filter(
+            (row) => row.state === "open" && Rollout.digest(row) !== digest,
+        );
+        const asking =
+            digest === undefined || current.length > 0
                 ? []
                 : [
-                      changeRequest.call("create", {
-                          ...changeRequest.in(rolled.scope),
-                          parent,
-                          call: installation.call("approve", {
-                              ...installation.target({
-                                  scope: rolled.scope,
-                                  id: rolled.id,
-                              }),
-                              plan: digest,
-                          }),
-                          as: managers,
+                      grantRequest.call("create", {
+                          ...grantRequest.in(target.scope),
+                          parent: { ...installation.typeReference, id: target.id },
+                          delegate: installer,
+                          permissions: [
+                              {
+                                  permission: installation.permission("apply"),
+                                  scope: target.scope,
+                                  objectId: target.id,
+                                  where: { rollout: digest },
+                              },
+                          ],
+                          reason: t`Roll out the waiting plan`,
                       }),
                   ];
         const calls = [
-            ...stale.map((row) => changeRequest.call("withdraw", changeRequest.target(row))),
-            ...opened,
+            ...stale.map((row) => grantRequest.call("withdraw", grantRequest.target(row))),
+            ...asking,
         ];
         if (calls.length > 0) {
-            await call.mutate(call.self, calls);
+            await call.mutate(acting, calls);
+        }
+
+        // roll the plan out once granted, acting for the space
+        const isGranted = current.some((row) => row.state === "approved");
+        if (digest !== undefined && isGranted) {
+            const delegator = principal.space.reference(Scope.universe.id, target.scope);
+            const chain = { subject: delegator, actors: [installer] };
+            const caller = await Grant.chain(call, chain, call.now);
+            await call.mutate(AccessContext.of(caller, call.now), [
+                installation.call("approve", {
+                    ...installation.target({ scope: target.scope, id: target.id }),
+                    plan: digest,
+                }),
+            ]);
         }
 
         // fail the pass on a rejected plan until the plan changes
-        const rejected = requests.find((row) => row.state === "rejected" && asked(row) === digest);
-        if (rejected !== undefined) {
+        const isRejected = current.some((row) => row.state === "rejected");
+        if (isRejected) {
             throw InstallationError.of(
                 "PLAN_BLOCKED",
                 `cannot approve plan '${digest}': was rejected, so change the installation for another plan`,
             );
         }
+
+        return digest === undefined || asking.length === 0 ? undefined : Digest.parse(digest);
     }
 
-    /** Read an installation's plan approvals still open or rejected, past its other requests. */
-    static async requests(
-        reader: Pick<Snapshot, "read">,
-        rolled: Pick<Installation, "id" | "scope">,
-    ): Promise<ChangeRequest["row"][]> {
-        const found = await reader.read(changeRequest.table).findMany({
+    /** Read the rollout's grant requests, open, approved or rejected. */
+    async requests(reader: Pick<Snapshot, "read">): Promise<GrantRequest["row"][]> {
+        return reader.read(grantRequest.table).findMany({
             where: {
-                scope: rolled.scope,
-                parent: {
-                    packageId: installation.typeReference.packageId,
-                    type: installation.typeReference.type,
-                    id: rolled.id,
-                },
-                state: { in: ["open", "rejected"] },
+                scope: this.target.scope,
+                parent: { ...installation.typeReference, id: this.target.id },
+                state: { in: ["open", "approved", "rejected"] },
             },
         });
-        const approving = ObjectTypeReference.key({
-            packageId: installation.typeReference.packageId,
-            type: installation.name,
-        });
-
-        return found.filter(
-            (row) =>
-                row.call.method === "approve" &&
-                ObjectTypeReference.key(row.call.type) === approving,
-        );
     }
 
-    /** Read the approval a plan's open change request asks, absent before the request opens. */
-    static async asked(
+    /** Read the plan digest a rollout request asks for. */
+    static digest(row: GrantRequest["row"]): string | undefined {
+        const [entry] = row.permissions;
+
+        return entry?.where === undefined ? undefined : RolloutCondition.parse(entry.where).rollout;
+    }
+
+    /** Find the approval a plan's open request asks, absent before the request opens. */
+    async find(
         reader: Pick<Snapshot, "read">,
-        rolled: Pick<Installation, "id" | "scope">,
         digest: string,
     ): Promise<Identifier<"approval"> | null> {
         // find the open request for the plan, then the approval it asks
-        const requests = await Approval.requests(reader, rolled);
+        const requests = await this.requests(reader);
         const request = requests.find(
-            (row) => row.state === "open" && RequestedPlan.parse(row.call.input).plan === digest,
+            (row) => row.state === "open" && Rollout.digest(row) === digest,
         );
-        const asked =
+        const found =
             request === undefined
                 ? undefined
                 : await reader
                       .read(approval.table)
-                      .findFirst({ where: { scope: rolled.scope, parent: { id: request.id } } });
+                      .findFirst({
+                          where: { scope: this.target.scope, parent: { id: request.id } },
+                      });
 
-        return asked?.id ?? null;
+        return found?.id ?? null;
     }
 
-    /** Read who a plan asks: the managers of the installation's space, as one subject set. */
-    static managers(target: Pick<Installation, "scope">): Subject {
-        return {
-            ...principal.space.reference(Scope.universe.id, target.scope),
-            relation: "manage",
-        };
+    /** The principal the installation acts as. */
+    get installer(): Subject {
+        return principal.installation.reference(this.target.scope, this.target.id);
     }
 
     /** Accept each waiting plan on its object as the space, where the object lives. */
@@ -237,11 +248,11 @@ export class Approval {
         // require the plan waiting now
         const plan = this.plan();
         const { crypto } = context.environment;
-        await Approval.require(plan.steps.length === 0 ? null : plan, reviewed, crypto);
+        await Rollout.#require(plan.steps.length === 0 ? null : plan, reviewed, crypto);
 
-        // accept each part as its controller planned it, as the space
+        // accept each plan as its controller planned it, as the space
         const approvals = await Promise.all(
-            this.waiting.map(async (entry) =>
+            this.plans.map(async (entry) =>
                 entry.object.call("approvePlan", {
                     id: entry.id,
                     plan: await Plan.digest(entry.plan, crypto),
@@ -254,7 +265,7 @@ export class Approval {
     }
 
     /** Require a plan waiting for approval as an approver reviewed it, answering its digest. */
-    static async require(
+    static async #require(
         plan: Plan | null,
         reviewed: string,
         crypto: Pick<Crypto, "digest">,
@@ -286,7 +297,7 @@ export class Approval {
         plan: Plan,
         crypto: Pick<Crypto, "digest">,
     ): Promise<Report | undefined> {
-        // pass a plan below the space's threshold, approved as it stands, or resuming the approved plan it is part of
+        // pass a plan below the space's threshold, already approved, or resuming an approved plan
         const scoped = present(
             await snapshot
                 .read(space.table)
@@ -297,12 +308,12 @@ export class Approval {
         if (
             !Plan.isAtLeast(plan, scoped.approval) ||
             target.approvedPlan === digest ||
-            (await Approval.#isResumed(target, plan, crypto))
+            (await Rollout.#isResumed(target, plan, crypto))
         ) {
             return undefined;
         }
 
-        // describe it waiting, leaving the digest to the joined plan its change request asks
+        // describe it waiting, leaving the digest to the joined plan its grant request asks
         const message = `waiting for approval of ${String(plan.steps.length)} steps`;
 
         return {

@@ -37,6 +37,7 @@ async function installCaller(connect: readonly string[]) {
     });
     const call: Capability = {
         reason: t`Call the example API`,
+        on: "install",
         sandbox: { network: { connect: [...connect] } },
     };
     const handle = {

@@ -159,7 +159,6 @@ test("bind own resources by name", async () => {
         image: IMAGE,
         settings: {},
         sandbox: {},
-        enabled: [],
         directories: [],
         served: [],
         installations: [],

@@ -43,7 +43,7 @@ import { Condition, DatabaseKind, TABLE } from "@destack/db";
 import type { Controller, Reconciliation, Snapshot, Watch } from "@destack/db/database";
 import type { Select, Table } from "@destack/db";
 import { type ObjectStore } from "@destack/object/server";
-import { changeRequest } from "@destack/object";
+import { grantRequest } from "@destack/object";
 import { setting } from "@destack/setting/object";
 import { Entitlement } from "@destack/finance/object";
 import { Scope } from "@destack/sync";
@@ -83,7 +83,7 @@ import {
 import type { FamilyError } from "@destack/error";
 import { InstallationError, type InstallationReason } from "@destack/installation/error";
 import { ResourceError, UnreachablePlan } from "@destack/resource/error";
-import { Approval } from "./approval.ts";
+import { Rollout } from "./rollout.ts";
 import { Failure } from "@destack/error";
 import type { TelemetryScope } from "@destack/telemetry";
 import type { PlanWait } from "@destack/object/server";
@@ -130,8 +130,6 @@ interface BuildWorkload {
     readonly description: (typeof deployment.table.$inferSelect)["description"];
     /** The directories its `fs` capability runs with, none without the capability. */
     readonly directories: readonly DirectoryGrant[];
-    /** The package's capabilities it runs with. */
-    readonly enabled: readonly string[];
 }
 
 /** The inputs a deploy applies, each of which makes it stale once it moves. */
@@ -236,8 +234,8 @@ export class InstallationController {
                     fields: ["currentId", "desiredId"],
                     matches: InstallationController.#waited(installation.table),
                 },
-                // the decision on the change request for its plan
-                { table: changeRequest.table, fields: ["state"], on: { id: "parentId" } },
+                // the decision on the grant request for its rollout
+                { table: grantRequest.table, fields: ["state"], on: { id: "parentId" } },
                 // its deployments
                 { table: deployment.table, fields: ["status"], on: { id: "installationId" } },
                 // the main database state it waits for
@@ -1277,7 +1275,7 @@ export class InstallationController {
             return undefined;
         }
 
-        // list the features the enabled capabilities require
+        // list the features the capabilities require
         const needed = this.#features(description);
 
         // refuse the first feature the account's entitlements leave out
@@ -1304,14 +1302,12 @@ export class InstallationController {
         return undefined;
     }
 
-    /** List the features the enabled capabilities require, with the capability needing each. */
+    /** List the features the capabilities require, with the capability needing each. */
     #features(
         description: PackageDescription | undefined,
     ): { readonly name: string; readonly feature: FeatureReference }[] {
-        const enabled = Installation.enabled(this.#target, description);
-
-        return enabled.flatMap((name) =>
-            (description?.capabilities[name]?.features ?? []).map((feature) => ({ name, feature })),
+        return Object.entries(description?.capabilities ?? {}).flatMap(([name, capability]) =>
+            (capability.features ?? []).map((feature) => ({ name, feature })),
         );
     }
 
@@ -1325,7 +1321,7 @@ export class InstallationController {
         // read the releases of the packages it requires, and the features it needs
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
         const served = this.#options.space;
-        const required = Installation.requires(this.#target, revision, description);
+        const required = Installation.requires(this.#target, revision);
         const releases = await served.releases(
             reader,
             required.map((entry) => entry.package.id),
@@ -1350,7 +1346,7 @@ export class InstallationController {
         // read the installations of the packages it requires, and the release each runs or would run
         const target = this.#target;
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
-        const required = Installation.requires(target, revision, description);
+        const required = Installation.requires(target, revision);
         const { installed, missing } = await this.#options.space.meet(reader, required);
         const releases = await this.#options.space.releases(
             reader,
@@ -1477,7 +1473,7 @@ export class InstallationController {
         );
 
         // observe the upgrade waiting for approval
-        const waiting = await Approval.waiting(call, target, plan, call.environment.crypto);
+        const waiting = await Rollout.waiting(call, target, plan, call.environment.crypto);
         if (waiting !== undefined) {
             await call.observe(installation, target, waiting, DEPLOY_CONDITION);
         }
@@ -1561,7 +1557,6 @@ export class InstallationController {
                 ...releases.served,
                 description: workload.description,
                 directories: [...workload.directories],
-                enabled: [...workload.enabled],
                 activatedAt: call.now,
             }),
         ]);
@@ -1650,13 +1645,6 @@ export class InstallationController {
         );
         const nextDeclarations = await next.declarations();
 
-        // read the capabilities the installation enables at each release
-        const installed = this.#target;
-        const enabledFrom = Installation.enabled(installed, PackageDescription.find(declarations));
-        const enabledTo = Installation.enabled(
-            installed,
-            PackageDescription.find(nextDeclarations),
-        );
         // find each kind's package in the next build's image
         const entries = await BuildImage.entries(image, (digest) =>
             this.#options.space.builds.get(digest),
@@ -1664,14 +1652,12 @@ export class InstallationController {
         const owner = BuildManifest.package(next.manifest);
         const [runtime] = this.#options.runtimes;
         const compared = new Map<string, Plan>();
-        const isEnabledSame = canonicalize(enabledFrom) === canonicalize(enabledTo);
         for (const after of nextDeclarations) {
-            // compare a kept declaration whose description or enabled capabilities changed
+            // compare a kept declaration whose description changed
             const address = Address.join(after.kind, after.name);
             const before = kept.get(address);
             const isSame =
                 before !== undefined &&
-                isEnabledSame &&
                 canonicalize(before.description) === canonicalize(after.description);
             if (before === undefined || isSame) {
                 continue;
@@ -1694,18 +1680,13 @@ export class InstallationController {
                 (await kind.exports(machine.name))[reference.subpath],
                 `the ${machine.name} export ${reference.subpath} of ${kind.manifest.package.name}`,
             );
-            const entry = (
-                declaration: graph.Declaration,
-                version: string,
-                capabilities: readonly string[],
-            ) => ({
+            const entry = (declaration: graph.Declaration, version: string) => ({
                 description: declaration.description,
                 symbol: { package: { ...owner, version } },
-                capabilities,
             });
             const plan = await machine.call(opened, exported.path, reference.name, [
-                entry(before, from, enabledFrom),
-                entry(after, owner.version, enabledTo),
+                entry(before, from),
+                entry(after, owner.version),
             ]);
             compared.set(address, Plan.parse(plan));
         }
@@ -1760,10 +1741,9 @@ export class InstallationController {
             return { workloads: [], stranded: [] };
         }
 
-        // list the workloads of the emitted server outputs, each sandbox joined with what the enabled capabilities unlock
+        // list the server workloads, each sandbox joined with the capabilities' sandboxes
         const target = this.#target;
-        const enabled = Installation.enabled(target, description);
-        const unlocked = Installation.sandbox(target, description);
+        const unlocked = Installation.sandbox(description);
         const host = Sandbox.select(
             unlocked,
             HOST_SANDBOX.filter((name) => unlocked[name] !== undefined),
@@ -1779,7 +1759,6 @@ export class InstallationController {
                           runtime: ServerRuntime.parse(described.runtime),
                           description: { ...workload, sandbox },
                           directories: sandbox.files === undefined ? [] : target.directories,
-                          enabled,
                       };
                   })
                 : [],
@@ -1812,17 +1791,10 @@ export class InstallationController {
         build: BuildReader,
         description: PackageDescription | undefined,
     ): string | undefined {
-        // refuse allowing a capability the package does not declare
+        // read the directory access the workloads' sandboxes allow
         const target = this.#target;
         const release = `${target.name} ${build.manifest.package.version}`;
-        const declared = Object.keys(description?.capabilities ?? {});
-        const undeclared = target.allowed.filter((name) => !declared.includes(name));
-        if (undeclared.length > 0) {
-            return `${release} declares no capabilities ${undeclared.join(", ")} to allow`;
-        }
-
-        // read the directory access of the workloads' sandboxes joined with what the enabled capabilities unlock
-        const unlocked = Installation.sandbox(target, description);
+        const unlocked = Installation.sandbox(description);
         const access = Object.values(build.manifest.outputs).flatMap((output) =>
             Object.values(output.workloads).flatMap((workload) => {
                 const { files } = Sandbox.merge(workload.sandbox, unlocked);
@@ -1895,7 +1867,7 @@ export async function describeUngranted(
 ): Promise<Ungranted | undefined> {
     // wait for each package it requires that is neither the space's own nor installed at a build
     const own = new Set(Object.values(BOOTSTRAP_PACKAGES).map((handle) => handle.id));
-    const required = Installation.requires(target, revision, description);
+    const required = Installation.requires(target, revision);
     const rows =
         required.length === 0
             ? []
@@ -1916,7 +1888,7 @@ export async function describeUngranted(
         .map((entry) => entry.package);
 
     // and for each type of another package in its space grant whose policy the space has not established
-    const granted = Installation.permissions(target, description, "space").space ?? [];
+    const granted = PackageDescription.grants(description, "install").space?.space ?? [];
     const unknown = granted
         .filter((permission) => permission.packageId !== target.packageId)
         .filter((permission) => call.authorizer.schema.find(permission) === undefined);
@@ -1946,8 +1918,7 @@ function isChosen(
                 workload.output === entry.output &&
                 canonicalize(workload.description.sandbox) ===
                     canonicalize(entry.description.sandbox) &&
-                canonicalize(workload.directories) === canonicalize(entry.directories) &&
-                canonicalize(workload.enabled) === canonicalize(entry.enabled),
+                canonicalize(workload.directories) === canonicalize(entry.directories),
         )
     );
 }
