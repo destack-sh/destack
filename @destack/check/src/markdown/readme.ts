@@ -198,9 +198,14 @@ export const Readme = {
             );
         }
 
+        // skip compiling when the README has no TypeScript listings
+        const listings = Readme.listings(await files.readTextFile(source));
+        if (listings.length === 0) {
+            return { code: 0, stdout: "", stderr: "" };
+        }
+
         // write each listing as a module of its own, replacing the last run's
         const folder = join(directory, README_DIRECTORY);
-        const listings = Readme.listings(await files.readTextFile(source));
         await files.remove(folder, { recursive: true, force: true });
         await files.mkdir(folder, { recursive: true });
         const names = listings.map((listing, position) => `${position + 1}.${listing.language}`);
