@@ -457,7 +457,6 @@ export class TestNotification implements AsyncDisposable {
             name: declared.reference.name,
             mode: "set",
             value: schema.json().parse(value),
-            release: declared.package.version,
             edition: 1,
         });
     }
