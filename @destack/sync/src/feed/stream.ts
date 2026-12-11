@@ -127,9 +127,14 @@ export class Stream {
         const streamed = {
             ...(key === undefined
                 ? {}
-                : { "destack.replica.name": key.name, "destack.replica.target": key.target }),
+                : {
+                      "destack.replica.name": key.name,
+                      "destack.replica.scope": key.scope,
+                      "destack.replica.target": key.target,
+                  }),
             "db.namespace": database.state.name,
             "destack.stream.audience": this.#audience.key,
+            "destack.evaluation.tables": this.#evaluation.tables,
         };
         scope.log.info("destack.stream.opened", streamed);
 
@@ -226,13 +231,10 @@ export class Stream {
                     return;
                 } catch (error) {
                     // start over after a lost position or epoch
-                    if (
-                        !(
-                            DatabaseError.is(error) &&
-                            (error.reason === "CHANGES_NOT_FOUND" ||
-                                error.reason === "EPOCH_CONFLICT")
-                        )
-                    ) {
+                    const isLost =
+                        DatabaseError.is(error) &&
+                        (error.reason === "CHANGES_NOT_FOUND" || error.reason === "EPOCH_CONFLICT");
+                    if (!isLost) {
                         throw error;
                     }
                     this.#alone();

@@ -133,6 +133,11 @@ export class Evaluation {
         return [...this.#dataflows.values()].flatMap((dataflow) => [...dataflow.nodes]);
     }
 
+    /** The names of the tables the queries read. */
+    get tables(): string[] {
+        return [...new Set(this.nodes.map((node) => node.table[TABLE].sqlName))];
+    }
+
     /** List the tables and scopes the queries and the audience read. */
     watches(): Watch[] {
         return [...this.#dataflows.values()].flatMap((dataflow) => dataflow.watches());
@@ -465,9 +470,7 @@ export class Evaluation {
         const named = {
             ...attributes,
             "destack.evaluation.queries": [...this.#dataflows.keys()],
-            "destack.evaluation.tables": [
-                ...new Set(this.nodes.map((node) => node.table[TABLE].sqlName)),
-            ],
+            "destack.evaluation.tables": this.tables,
         };
 
         return Telemetry.detach(telemetry, (links) =>
