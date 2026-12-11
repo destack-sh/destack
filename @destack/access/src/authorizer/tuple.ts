@@ -973,11 +973,15 @@ export class Reader {
         return [...bound, ...(await this.#owners(permission, mapping, row, trail))];
     }
 
-    /** Read role bindings on the row, its ancestors or owner parent's chain, and its owner. */
+    /** Read bindings on the row, its ancestors or owner parent's chain, and its chained owner. */
     async #covering(mapping: TableMapping, row: Row): Promise<RoleBinding[]> {
+        // read the owner's bindings for a row whose chain is stored here, else its publication decides it
+        const scope = TableMapping.scope(mapping, row);
+        const isChained = mapping.owner !== undefined && (await this.#stored(scope)) !== undefined;
+        const owner = isChained ? mapping.owner : undefined;
         const [placed, bound] = await Promise.all([
             this.#placed(mapping, row),
-            mapping.owner === undefined ? [] : this.#ownerBindings(mapping, mapping.owner, row),
+            owner === undefined ? [] : this.#ownerBindings(mapping, owner, row),
         ]);
 
         return [...placed, ...bound];
