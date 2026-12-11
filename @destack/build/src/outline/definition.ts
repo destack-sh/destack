@@ -287,9 +287,8 @@ export class DefinitionFields {
                     : undefined;
             const isMethod = property.type === "Property" && property.method;
             if (property.type === "SpreadElement") {
-                for (const [spreadKey, value] of this.#nested(
-                    this.#constant(property.argument),
-                ).#fields) {
+                for (const [spreadKey, value] of this.#nested(this.#constant(property.argument))
+                    .#fields) {
                     fields.set(spreadKey, value);
                 }
             } else if (property.type === "Property" && key !== undefined && !isMethod) {
