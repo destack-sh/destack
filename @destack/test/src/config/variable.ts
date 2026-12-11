@@ -7,6 +7,9 @@ export const RESULTS_VARIABLE = "DESTACK_TEST_RESULTS";
 /** The variable asking a run to stay up and print where its pages answer. */
 export const OPEN_VARIABLE = "DESTACK_TEST_OPEN";
 
+/** The variable marking a watching run, which reloads edited modules through Vite. */
+export const WATCH_VARIABLE = "DESTACK_TEST_WATCH";
+
 /** The variable listing the observations a run reads after each step, by file name. */
 export const OBSERVE_VARIABLE = "DESTACK_TEST_OBSERVE";
 

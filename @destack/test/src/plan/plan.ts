@@ -29,6 +29,9 @@ const TEST_KIT = "src/test/index.ts";
 /** The builds and workers a machine places, which Bun loads itself rather than the test server. */
 const MACHINE_FILES = /\/destack-machine-[^/]+\/(?:builds|workers)\//u;
 
+/** Non-test TypeScript modules loaded natively by Bun's preloaded module transformer. */
+const NATIVE_TYPESCRIPT = /^(?!.*\/@destack\/test\/src\/).*(?<!\.test|\.scenario)\.ts$/u;
+
 /** The package.json fields a plan reads: the development dependencies its tests declare. */
 const BuildManifest = schema.looseObject({
     devDependencies: schema.record(schema.string(), schema.string()).exactOptional(),
@@ -205,6 +208,7 @@ export class TestPlan {
     async configuration(
         environment: Environment<"files" | "process">,
         runtime: TestRuntime = "bun",
+        options: { readonly isWatch?: boolean } = {},
     ): Promise<ViteUserConfig> {
         // play scenario modules through the test kit's drivers, refusing a package without one
         const hasModules = this.targets.some(
@@ -244,8 +248,9 @@ export class TestPlan {
         const targets = this.targets.filter(
             (target) => (target.kind === "node") === (runtime === "node"),
         );
+        const isWatch = options.isWatch === true;
         const projects = await Promise.all(
-            targets.map((target) => this.#project(target, environment, resolver)),
+            targets.map((target) => this.#project(target, environment, resolver, isWatch)),
         );
         const conditions = { conditions: ["bun"], externalConditions: ["bun"] };
 
@@ -271,6 +276,7 @@ export class TestPlan {
         target: TestTarget,
         environment: Environment<"files" | "process">,
         resolver: Resolver,
+        isWatch: boolean,
     ): Promise<ProjectConfiguration> {
         // name the target's tests, which its database names further, with the setup
         const { tier, kind: runs, database, files, setup } = target;
@@ -286,11 +292,12 @@ export class TestPlan {
         // run outside a DOM unless rendering, so no transform's plugin chooses an environment instead
         const outside = { ...test, environment: "node" };
 
-        // run Bun tests leaving the machine's builds to Bun, and Node tests as they are
+        // run Bun tests loading non-test TypeScript natively unless watching, and Node tests as they are
         if (runs === "node") {
             return { extends: true, ...base, test: { ...outside, include: [...files] } };
         } else if (runs === "bun") {
-            const server = { deps: { external: [MACHINE_FILES] } };
+            const external = isWatch ? [MACHINE_FILES] : [MACHINE_FILES, NATIVE_TYPESCRIPT];
+            const server = { deps: { external } };
 
             return { extends: true, ...base, test: { ...outside, include: [...files], server } };
         }

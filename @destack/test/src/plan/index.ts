@@ -6,4 +6,5 @@ export {
     OPEN_VARIABLE,
     PROFILE_VARIABLE,
     SPACE_VARIABLE,
+    WATCH_VARIABLE,
 } from "../config/variable.ts";
