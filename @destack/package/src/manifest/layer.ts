@@ -57,18 +57,18 @@ const MAXIMUM_FILE_BYTES = 0xff_ff_ff_ff;
 /** The directory of a layer's files and manifests, each named by its digest. */
 export const LAYER_BLOBS = "blobs";
 
-/** A shipped bundle with the link that finds it: its runtime, its images and the bundles below. */
+/** A shipped bundle with the link that finds it: its runtime, its images and its dependencies. */
 export const BuildLayerBundle = schema.object({
-    /** The digest of the bundle's stored form. */
+    /** The digest of the bundle's manifest. */
     digest: Digest,
     /** The runtime of its code. */
     runtime: Runtime,
     /** The images it links. */
     images: schema.array(Digest),
     /** The digests of the bundles its imports resolve to. */
-    below: schema.array(Digest),
+    dependencies: schema.array(Digest),
 });
-/** A shipped bundle with the link that finds it: its runtime, its images and the bundles below. */
+/** A shipped bundle with the link that finds it: its runtime, its images and its dependencies. */
 export type BuildLayerBundle = schema.Infer<typeof BuildLayerBundle>;
 
 /** The index of a layer directory, written once with it, so opening it reads one file. */
@@ -670,16 +670,16 @@ export class BuildLayer {
         // open the build through its manifest
         const source = present(this.#source, "the files of an empty layer");
         const crypto = source.kind === "directory" ? source.environment.crypto : source.crypto;
-        const manifest = await present(this.manifest(digest), `the layered build ${digest}`);
+        const stored = this.hasBuild(digest) ? this.#read(digest) : undefined;
         const reader: BuildReader = new BuildReader(
-            manifest,
+            await present(stored, `the layered build ${digest}`),
             async (path, signal) => {
                 // stream a layered file by its digest, else through the caller's stream
                 const listed = await reader.file(path);
                 const located = this.#files.find(listed.digest);
                 if (located === undefined) {
                     // refuse a file the layer dropped, else stream it from elsewhere
-                    this.#requireFile(manifest, path);
+                    this.#requireFile(reader.manifest, path);
 
                     return present(missing, `the layered file ${path}`)(path, signal);
                 }
