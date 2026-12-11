@@ -6,6 +6,7 @@ import { testBrowser } from "../test/browser.ts";
 import { changed, installHydration } from "../test/dom.ts";
 import { serveOnServer } from "../test/hydration.ts";
 import { follows, mount, view } from "./query.fixture.tsx";
+import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** The milliseconds the browser takes at most to follow the notes once hydrated. */
 const FOLLOW_TIME = 1000;
@@ -27,7 +28,11 @@ test("follow a served query once", async () => {
     const page = await ViewPage.open(view, { actions: [], icons: [] });
     const closing = new AbortController();
     const dispose = hydrate(
-        () => page.render(mount(closing.signal), page.root(testBrowser())),
+        () =>
+            page.render(
+                mount(closing.signal),
+                page.root(testBrowser(), new IconSpriteDocument(document)),
+            ),
         document,
     );
     await changed(document.body, () => follows.opened > 0, FOLLOW_TIME);

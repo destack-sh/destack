@@ -12,6 +12,7 @@ import { PackageVersion } from "@destack/package";
 import { Counter, Disclosure } from "./island.fixture.tsx";
 import { createComponent } from "solid-js";
 import { IslandSlot } from "./island.tsx";
+import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** The package the island records its telemetry for. */
 const PAGE_PACKAGE = PackageVersion.parse({
@@ -45,7 +46,7 @@ test("hydrate an island alone", async () => {
             environment: testBrowser(),
             actions: new ActionRegistry(),
             components: () => [],
-            sprite: new IconSprite(new IconLibrary([]), document),
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             localization: Localization.of(SOURCE_LOCALE, []),
         },
     );
@@ -99,7 +100,7 @@ test("hydrate around server children", async () => {
             environment: testBrowser(),
             actions: new ActionRegistry(),
             components: () => [],
-            sprite: new IconSprite(new IconLibrary([]), document),
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             localization: Localization.of(SOURCE_LOCALE, []),
         },
     );

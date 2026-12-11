@@ -5,6 +5,7 @@ import { changed, installHydration } from "../test/dom.ts";
 import { serveOnServer } from "../test/hydration.ts";
 import { mount, view } from "./expired.fixture.tsx";
 import { ViewPage } from "./page.ts";
+import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** The milliseconds the browser takes at most to read the rows once hydrated. */
 const READ_TIME = 1000;
@@ -34,7 +35,11 @@ test("finish an expired render in the browser", async () => {
     const page = await ViewPage.open(view, { actions: [], icons: [] });
     const closing = new AbortController();
     const dispose = hydrate(
-        () => page.render(mount(closing.signal), page.root(testBrowser())),
+        () =>
+            page.render(
+                mount(closing.signal),
+                page.root(testBrowser(), new IconSpriteDocument(document)),
+            ),
         document,
     );
     onTestFinished(() => {
@@ -44,13 +49,15 @@ test("finish an expired render in the browser", async () => {
     });
     await changed(document.body, () => text(document.body) === "2 rows", READ_TIME);
 
-    // stream the fallback in a closed document, then read the rows in the browser without misses
-    expect([served, text(document.body), warn.mock.calls, reported.map(String)]).toEqual([
+    // stream the fallback in a closed document, then read the rows in the browser without misses,
+    //  the sprite and the nodes after it kept
+    const read = { body: tags(document.body), text: text(document.body) };
+    expect([served, read, warn.mock.calls, reported.map(String)]).toEqual([
         {
-            body: ["TEMPLATE", "SPAN", "SCRIPT", "TEMPLATE", "SCRIPT", "SCRIPT"],
+            body: ["TEMPLATE", "SPAN", "svg", "SCRIPT", "TEMPLATE", "SCRIPT", "SCRIPT"],
             text: "loading",
         },
-        "2 rows",
+        { body: ["P", "svg", "SCRIPT", "SCRIPT", "SCRIPT"], text: "2 rows" },
         [],
         [
             "FamilyError: render of view 'rows' is unavailable: has not ended within 5000 ms",

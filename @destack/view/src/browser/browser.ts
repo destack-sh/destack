@@ -52,6 +52,7 @@ import { PageAuthorization } from "./authorization.ts";
 import { PaletteOverlay } from "../palette/overlay.ts";
 import { ActionRegistry, palette } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
+import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** A view mounted on a page, with its device's tabs and its connections. */
 class BrowserMount {
@@ -264,7 +265,7 @@ async function attach(
                 localization: Localization.follow(localization),
                 environment,
                 components: page.components,
-                sprite: new IconSprite(loaded.icons, document),
+                sprite: new IconSprite(loaded.icons, new IconSpriteDocument(document)),
             }),
         host.element,
     );
@@ -406,7 +407,7 @@ export async function mount(
 
             // hydrate the server's page in the language it rendered, its scopes empty until the device's tabs open
             const page = await opening;
-            const server = page.root(rendered);
+            const server = page.root(rendered, new IconSpriteDocument(document));
             const [localization, setLocalization] = createSignal(server.localization, {
                 ownedWrite: true,
             });

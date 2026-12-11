@@ -21,6 +21,7 @@ import { deviceSetting, setting } from "@destack/setting/object";
 import { changed, frame } from "../test/dom.ts";
 import { type Environment, waitAborted, yieldToEventLoop } from "@destack/environment";
 import { ActionRegistry } from "../page/action.ts";
+import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** Open no other space, as a test page's view opens only its context's scopes. */
 function noSpace(scope: string): never {
@@ -167,7 +168,7 @@ test("show and rerender rows", async () => {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
                 components: () => [],
-                sprite: new IconSprite(new IconLibrary([]), document),
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -229,7 +230,7 @@ test("tell of a refused change", async () => {
             package: import.meta.destack.package,
             actions,
             components: () => [],
-            sprite: new IconSprite(new IconLibrary([]), document),
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: CONTEXT,
                 clients: () => new Map([[BOARD_ID, client]]),
@@ -276,7 +277,7 @@ test("show the connection and waiting changes", async () => {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
                 components: () => [],
-                sprite: new IconSprite(new IconLibrary([]), document),
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -327,7 +328,7 @@ test("follow a changing filter", async () => {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
                 components: () => [],
-                sprite: new IconSprite(new IconLibrary([]), document),
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -411,7 +412,7 @@ test("end a query quietly once its scope stops opening", async () => {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             components: () => [],
-            sprite: new IconSprite(new IconLibrary([]), document),
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: CONTEXT,
                 clients: () => new Map(),
@@ -454,7 +455,7 @@ test("follow objects by reference", async () => {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
                 components: () => [],
-                sprite: new IconSprite(new IconLibrary([]), document),
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -528,7 +529,7 @@ test("open and close a space", async () => {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             components: () => [],
-            sprite: new IconSprite(new IconLibrary([]), document),
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: CONTEXT,
                 clients: () => new Map(),
@@ -581,7 +582,7 @@ test("keep an opened space as the page's tabs arrive", async () => {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
                 components: () => [],
-                sprite: new IconSprite(new IconLibrary([]), document),
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients,
@@ -632,7 +633,7 @@ test("fail types the home does not describe", async () => {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
                 components: () => [],
-                sprite: new IconSprite(new IconLibrary([]), document),
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () => new Map([[BOARD_ID, client]]),
@@ -696,7 +697,7 @@ test("show a setting's value", async () => {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             components: () => [],
-            sprite: new IconSprite(new IconLibrary([]), document),
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: {
                     ...CONTEXT,
@@ -754,7 +755,7 @@ test("refuse a device setting", async () => {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
                 components: () => [],
-                sprite: new IconSprite(new IconLibrary([]), document),
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                 mount: ViewMount.detached({
                     context: CONTEXT,
                     clients: () => new Map([[BOARD_ID, client]]),

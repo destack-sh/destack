@@ -29,6 +29,7 @@ import {
 import { THEMES, themeOf } from "@destack/theme/declare";
 import { ViewError } from "../../error/error.ts";
 import type { PageDeclarations } from "../../page/view.ts";
+import { IconSpriteDocument } from "../../page/sprite.ts";
 import { IconLibrary, IconSprite } from "@destack/icon";
 import { Reference } from "@destack/style";
 
@@ -204,7 +205,10 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
                 actions,
                 localization,
                 components: () => theme.components,
-                sprite: new IconSprite(new IconLibrary(frame.declared?.icons ?? []), document),
+                sprite: new IconSprite(
+                    new IconLibrary(frame.declared?.icons ?? []),
+                    new IconSpriteDocument(document),
+                ),
                 get children() {
                     return renderFrame(frame, opened);
                 },

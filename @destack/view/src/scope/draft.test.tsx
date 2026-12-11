@@ -14,6 +14,7 @@ import { renderView } from "../page/mount.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { changed } from "../test/dom.ts";
 import { useDraft } from "./draft.ts";
+import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** How long a view may take to show a change. */
 const RENDER_MILLISECONDS = 2000;
@@ -70,7 +71,7 @@ test("keep a draft after a pause", async () => {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             components: () => [],
-            sprite: new IconSprite(new IconLibrary([]), document),
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: {
                     installation: INSTALLATION,

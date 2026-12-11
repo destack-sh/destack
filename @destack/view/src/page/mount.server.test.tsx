@@ -20,6 +20,7 @@ import { useConnect, useOrigin, usePackage } from "./view.ts";
 import { ActionRegistry } from "./action.ts";
 import { useView } from "./context.ts";
 import { PageRoot } from "./root.ts";
+import { IconSpriteStream } from "../page/sprite.ts";
 
 /** A note a view lists. */
 const note = defineObject({
@@ -40,7 +41,7 @@ test("prerender loading fallbacks", () => {
         createComponent(PageRoot, {
             environment: BrowserEnvironment.server(testHost(), "https://example.test/"),
             actions: new ActionRegistry(),
-            sprite: new IconSprite(new IconLibrary([])),
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteStream()),
             get children() {
                 // set up every hook above the boundaries, each reading the mount only once read
                 const objects = useClient({ note });

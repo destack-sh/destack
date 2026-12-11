@@ -10,6 +10,7 @@ import {
     HydrationScript,
     Viewport,
 } from "../document/index.ts";
+import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** What a static view's default page shell renders: the page under the package's theme. */
 export interface ViewDocumentProperties {
@@ -36,7 +37,13 @@ export function ViewDocument(properties: ViewDocumentProperties): JSX.Element {
                 ))}
                 <HydrationScript />
             </head>
-            <body>{properties.children}</body>
+            <body>
+                {/* Page */}
+                {properties.children}
+
+                {/* Sprite, after the page so the page's hydration claims only the nodes before it */}
+                <svg {...IconSpriteDocument.ATTRIBUTES} />
+            </body>
         </html>
     );
 }

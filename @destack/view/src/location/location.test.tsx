@@ -10,6 +10,7 @@ import { ViewMount } from "../page/context.ts";
 import { renderView } from "../page/mount.ts";
 import { testBrowser } from "../test/browser.ts";
 import { useLocation } from "./location.ts";
+import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** The person the pages render for. */
 const USER = principal.user.reference(
@@ -44,7 +45,7 @@ function shown(view: View, board: ReturnType<typeof defineScreen>, path: string)
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             components: () => [],
-            sprite: new IconSprite(new IconLibrary([]), document),
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000003",

@@ -18,6 +18,7 @@ import { ViewHost, ViewMount } from "../page/context.ts";
 import { ActionHost } from "../page/action.ts";
 import { createRequestEvent, createSSRResponse, renderToStream } from "@solidjs/web";
 import { TELEMETRY_META, ViewPage } from "./page.ts";
+import { IconSpriteStream } from "../page/sprite.ts";
 
 /** The origin a render addresses its packages at, which no call reaches (RFC 6761 .invalid). */
 const UNRENDERED_ORIGIN = "https://render.invalid";
@@ -174,7 +175,8 @@ export class ViewServer {
         const mounted = mount === null ? null : mount(signal, opened);
 
         // run the render's actions for the mount's person in its space, its icons' sheets loaded
-        const root = page.root(rendered, signal);
+        const sprite = new IconSpriteStream();
+        const root = page.root(rendered, sprite, signal);
         await Promise.all(IconSheetName.options.map(async (sheet) => await page.icons.load(sheet)));
         if (mounted !== null) {
             root.actions.attach(
@@ -253,7 +255,7 @@ export class ViewServer {
                 const headed = isClosing ? chunk.replace("</head>", `${links}</head>`) : chunk;
 
                 // write the symbols of the icons drawn so far into the body, before its end
-                const symbols = isLinked ? root.sprite.write() : "";
+                const symbols = isLinked ? sprite.take() : "";
                 const spliced = headed.includes("</body>")
                     ? headed.replace("</body>", `${symbols}</body>`)
                     : `${headed}${symbols}`;

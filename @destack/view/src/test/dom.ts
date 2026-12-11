@@ -14,6 +14,7 @@ import type { Scenario } from "@destack/scenario";
 import { present } from "@destack/schema";
 import { renderScenario } from "../scenario/page/frame.ts";
 import { testBrowser, testWorld } from "./browser.ts";
+import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** The class attributes StyleX writes, whose names hash the styles. */
 const CLASS_ATTRIBUTE = / class="[^"]*"/gu;
@@ -106,7 +107,7 @@ export function render<Of, Step, Observation, Scope>(
                   createComponent(PageRoot, {
                       environment,
                       actions,
-                      sprite: new IconSprite(new IconLibrary([]), document),
+                      sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                       get children() {
                           return ui();
                       },
@@ -194,7 +195,10 @@ export function createPageRoot<Result>(
         // provide the environment, the actions and the icons' sprite a page root provides
         setContext(EnvironmentContext, environment);
         setContext(ActionRegistryContext, new ActionRegistry());
-        setContext(IconSpriteContext, new IconSprite(new IconLibrary([]), document));
+        setContext(
+            IconSpriteContext,
+            new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+        );
 
         return run(dispose);
     });

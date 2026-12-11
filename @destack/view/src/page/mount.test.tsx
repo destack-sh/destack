@@ -23,6 +23,7 @@ import { useLocale } from "./locale.ts";
 import type { Catalog } from "@destack/locale";
 import { changed } from "../test/dom.ts";
 import { ActionRegistry } from "../page/action.ts";
+import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** Open no other space, as a test page's view opens only its context's scopes. */
 function noSpace(scope: string): never {
@@ -75,7 +76,7 @@ function readText(locale: LocaleTag, environment: BrowserEnvironment): string {
         package: import.meta.destack.package,
         actions: new ActionRegistry(),
         components: () => [],
-        sprite: new IconSprite(new IconLibrary([]), document),
+        sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
         mount: ViewMount.detached({
             context: CONTEXT,
             clients: () => new Map(),
@@ -176,7 +177,7 @@ test("call declared packages only", async () => {
         package: import.meta.destack.package,
         actions: new ActionRegistry(),
         components: () => [],
-        sprite: new IconSprite(new IconLibrary([]), document),
+        sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
         mount: ViewMount.detached({
             context: CONTEXT,
             clients: () => new Map(),
@@ -210,7 +211,7 @@ test("call declared packages only", async () => {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             components: () => [],
-            sprite: new IconSprite(new IconLibrary([]), document),
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: CONTEXT,
                 clients: () => new Map(),
@@ -244,7 +245,7 @@ test("tick the view's clock", async () => {
         package: import.meta.destack.package,
         actions: new ActionRegistry(),
         components: () => [],
-        sprite: new IconSprite(new IconLibrary([]), document),
+        sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
         mount: ViewMount.detached({
             context: CONTEXT,
             clients: () => new Map(),

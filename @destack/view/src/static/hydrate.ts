@@ -22,6 +22,7 @@ import { ViewRoot, type ViewRootProperties } from "../page/mount.ts";
 import { type IslandProperties, IslandSlot } from "./island.tsx";
 import { HYDRATED_MARK } from "./mark.ts";
 import { ViewPage, TELEMETRY_META } from "./page.ts";
+import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** The telemetry a page starts, exporting to the origin serving it. */
 type PageTelemetry = Awaited<ReturnType<typeof startTelemetry>>;
@@ -39,7 +40,7 @@ export async function hydrateStatic(
     const telemetry = await startPageTelemetry(view, environment);
     const page = await ViewPage.open(view, declared);
     const rendered = Environment.instrument(environment, telemetry);
-    const root = page.root(rendered);
+    const root = page.root(rendered, new IconSpriteDocument(document));
     const dispose = hydrate(() => page.render(null, root), document);
     performance.mark(HYDRATED_MARK);
 
@@ -82,7 +83,7 @@ export async function hydrateIslands(
             actions,
             localization,
             components: () => theme.components,
-            sprite: new IconSprite(icons, document),
+            sprite: new IconSprite(icons, new IconSpriteDocument(document)),
         }),
     );
     performance.mark(HYDRATED_MARK);

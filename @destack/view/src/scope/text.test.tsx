@@ -15,6 +15,7 @@ import { ActionHost, ActionRegistry } from "../page/action.ts";
 import { renderView } from "../page/mount.ts";
 import { createEffect, createSignal } from "../solid/reactive.ts";
 import { useTextField } from "./text.ts";
+import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** A notebook with notes. */
 const notebook = defineObject({
@@ -142,7 +143,7 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
             package: import.meta.destack.package,
             actions,
             components: () => [],
-            sprite: new IconSprite(new IconLibrary([]), document),
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: {
                     installation: "installation-01996ab0-0000-7000-8000-000000000006",
