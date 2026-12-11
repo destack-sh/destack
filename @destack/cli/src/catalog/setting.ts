@@ -203,8 +203,8 @@ async function resolve(context: CommandContext, declared: Setting): Promise<Sett
     await using stack = new AsyncDisposableStack();
     const settings = await context.objects({ deviceSetting }, stack);
     const rows = await settings.deviceSetting.findMany({ where: declared.reference });
-    const device = rows.map(({ id, revision, packageId, name, value, release, edition }) =>
-        DeviceValue.parse({ id, revision, packageId, name, value, release, edition }),
+    const device = rows.map(({ id, revision, packageId, name, value, edition }) =>
+        DeviceValue.parse({ id, revision, packageId, name, value, edition }),
     );
 
     // resolve a device's setting here, from the device's values and the default
@@ -444,7 +444,7 @@ class StoreSettingValues implements SettingValues {
         return only === undefined ? undefined : Row.parse(only);
     }
 
-    /** Set a value against the release declaring the setting, replacing the one before. */
+    /** Set a value in the setting's edition, replacing the one before. */
     async set(declared: Setting, value: JsonValue): Promise<void> {
         await this.#remote.run(setting, "set", declared.write(value, {}));
     }
@@ -485,7 +485,7 @@ class DeviceSettingValues implements SettingValues {
         return row === undefined ? undefined : Row.parse(row);
     }
 
-    /** Set a value against the setting's release, refusing a setting the device cannot store. */
+    /** Set a value in the setting's edition, refusing a setting the device cannot store. */
     async set(declared: Setting, value: JsonValue): Promise<void> {
         // require a setting the device stores
         if (!declared.isDeviceStored()) {
@@ -495,7 +495,7 @@ class DeviceSettingValues implements SettingValues {
             );
         }
 
-        // write against the release declaring the setting, over the value stored before
+        // write in the setting's edition, over the value stored before
         await this.#settings.deviceSetting.set(declared.deviceWrite(value));
     }
 
