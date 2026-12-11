@@ -9,7 +9,7 @@ import { PLAIN_TEXT } from "../sequence/schema.ts";
 import { ObjectValue } from "./value.ts";
 
 /** The source locale's rendering. */
-const SOURCE = Localization.of(SOURCE_LOCALE, []);
+const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
 
 /** Requests a space served, each with when it was due. */
 const request = defineObject({

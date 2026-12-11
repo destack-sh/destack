@@ -12,7 +12,7 @@ import { RICH_TEXT } from "../sequence/rich.ts";
 import { field } from "./field.ts";
 
 /** The locale declarations are written in. */
-const SOURCE = Localization.of(SOURCE_LOCALE, []);
+const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
 
 /** Statuses people order and add themselves, each in a category code reads. */
 const status = defineObject({
