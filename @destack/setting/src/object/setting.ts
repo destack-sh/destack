@@ -1,3 +1,4 @@
+import type { ScopeChain } from "@destack/access/authorizer";
 import { SettingError } from "../error/index.ts";
 import { DeclarationReference } from "@destack/package/declare";
 import { LogPosition, type SelectRecord } from "@destack/db";
@@ -163,9 +164,10 @@ export const SettingValue = {
         reader: Pick<Snapshot, "read">,
         declared: Setting<Value>,
         selection: SettingSelection & { readonly scope: string },
+        scopes?: ScopeChain,
     ): Promise<schema.Infer<Value>> {
         // read the values the scope and the scopes above it set
-        const chain = await SettingValue.chain(reader, selection.scope);
+        const chain = await SettingValue.chain(reader, selection.scope, scopes);
         const values = await reader.read(setting.table).findMany({
             where: {
                 AND: [declared.condition(selection), { scope: { in: chain } }],
@@ -180,24 +182,38 @@ export const SettingValue = {
         reader: Pick<Snapshot, "read">,
         settings: readonly Setting[],
         selection: SettingSelection & { readonly scope: string },
+        scopes?: ScopeChain,
     ): Promise<Setting[]> {
         const { chain, values } = await SettingValue.list(
             reader,
             settings.map((declared) => declared.reference),
             selection.scope,
+            scopes,
         );
 
         return settings.filter((declared) => declared.isUnset(selection, values, chain));
     },
 
-    /** Read a scope and the scopes above it, nearest first, refusing a scope this store lacks. */
-    async chain(reader: Pick<Snapshot, "read">, scope: string): Promise<string[]> {
-        const chain = (await Scope.chain(reader, scope)).map((link) => link.object.id);
-        if (chain[0] !== scope) {
+    /**
+     * Read a scope and the scopes above it, nearest first, refusing a scope this store lacks.
+     *
+     * The access chain declares person and device scopes; without it, only stored scopes resolve.
+     */
+    async chain(
+        reader: Pick<Snapshot, "read">,
+        scope: string,
+        scopes?: ScopeChain,
+    ): Promise<string[]> {
+        // read the chain through the access chain when given, else from the stored rows alone
+        const chained =
+            scopes === undefined
+                ? (await Scope.chains(reader, [scope])).get(scope)
+                : (await scopes.each(reader, [scope])).get(scope);
+        if (chained === undefined) {
             throw SettingError.of("SCOPE_NOT_FOUND", `scope '${scope}' not found`);
         }
 
-        return chain;
+        return chained.map((link) => link.object.id);
     },
 
     /** List the values a scope and the scopes above it place for some settings, nearest first. */
@@ -205,8 +221,9 @@ export const SettingValue = {
         reader: Pick<Snapshot, "read">,
         settings: readonly DeclarationReference[],
         scope: string,
+        scopes?: ScopeChain,
     ): Promise<Omit<SettingChain, "device">> {
-        const chain = await SettingValue.chain(reader, scope);
+        const chain = await SettingValue.chain(reader, scope, scopes);
 
         return { chain, values: await SettingValue.placed(reader, settings, chain) };
     },

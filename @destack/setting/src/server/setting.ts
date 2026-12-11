@@ -49,7 +49,9 @@ export function implementSetting(options: SettingOptions) {
 
                 // resolve it from the values the selected scope's chain places and the device's
                 const chain =
-                    selection.scope === null ? [] : await SettingValue.chain(call, selection.scope);
+                    selection.scope === null
+                        ? []
+                        : await SettingValue.chain(call, selection.scope, call.authorizer.chain);
                 const values = await call.read(setting.table).findMany({
                     where: { AND: [found.condition(selection), { scope: { in: chain } }] },
                 });

@@ -182,6 +182,23 @@ test("resolve along the chain", async () => {
     ]).toEqual(["vim", true]);
 });
 
+test("refuse a person scope without its row", async () => {
+    // open a space's values, which store no row of Alice's scope
+    await using served = await openSettings();
+    const view = served.database.snapshot();
+
+    // refuse her scope from the stored rows alone, and derive it through the access chain
+    expect([
+        await refusal(SettingValue.resolve(view, editor, { scope: alice })),
+        await SettingValue.resolve(
+            view,
+            lineNumbers,
+            { scope: alice },
+            served.store.authorizer.chain,
+        ),
+    ]).toEqual([["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${alice}' not found`], true]);
+});
+
 test("resolve for a client", async () => {
     // set a personal editor mode as Alice
     await using served = await openSettings({ scope: aliceUser });
