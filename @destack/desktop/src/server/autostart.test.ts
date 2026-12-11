@@ -24,7 +24,7 @@ test("toggle autostart", async () => {
     const settings = await localObjects({ deviceSetting }, world, device);
     const set: unknown[] = [];
     const { shell, sent } = recordShell();
-    const menu = new Menu(shell, Localization.of(SOURCE_LOCALE, []));
+    const menu = new Menu(shell, Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }));
     const atLogin = new Autostart(
         {
             local: settings,
@@ -33,7 +33,7 @@ test("toggle autostart", async () => {
         },
         menu,
         shell,
-        Localization.of(SOURCE_LOCALE, []),
+        Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
     );
 
     // apply the default, then this computer's value once it is stored

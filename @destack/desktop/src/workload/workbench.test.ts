@@ -56,7 +56,7 @@ async function signedIn(
     const environment = simulation.environment("desktop");
     const objects = await desktopObjects(environment);
     const { shell, sent } = recordShell();
-    const localization = Localization.of(SOURCE_LOCALE, []);
+    const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
     const logins = await localObjects({ login }, environment);
     const created = logins.login.create({
         issuer: "https://destack.test",

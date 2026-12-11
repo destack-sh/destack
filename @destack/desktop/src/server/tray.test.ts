@@ -7,7 +7,7 @@ import type { MenuEntry } from "./menu.ts";
 import { Tray } from "./tray.ts";
 
 /** The language the tray shows in: the one its messages are written in. */
-const SOURCE = Localization.of(SOURCE_LOCALE, []);
+const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
 
 /** The space the machine serves shown by its name. */
 const NOTES = schema.identifier("space").parse("space-019f5530-8000-7000-8000-000000000001");
@@ -130,7 +130,7 @@ test("localize the tray", () => {
         locale: "de",
         messages: { [paused.id]: "Pausiert" },
     });
-    const german = Localization.of("de", [catalog]);
+    const german = Localization.of("de", [catalog], { timeZone: "UTC" });
 
     // plan a drained machine's tray in German
     const view = Tray.view(
