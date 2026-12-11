@@ -2,7 +2,8 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, type JSX, type SettingTarget, type SettingTargetKind } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
-import { Field, FieldDescription, FieldLabel } from "../field/index.ts";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "../field/index.ts";
+import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { SettingTargetMenu } from "./setting-target.tsx";
 
 /** A person's appearance applying everywhere, with the menu that moves it. */
@@ -50,9 +51,21 @@ function AppearanceRow(): JSX.Element {
 
     return (
         <Field orientation="horizontal">
-            <FieldLabel>Appearance</FieldLabel>
-            <FieldDescription>Use the system appearance or a light or dark one.</FieldDescription>
-            <SettingTargetMenu target={target} />
+            {/* Title, description and where it applies */}
+            <FieldContent>
+                <FieldLabel>Appearance</FieldLabel>
+                <FieldDescription>
+                    Use the system appearance or a light or dark one.
+                </FieldDescription>
+                <SettingTargetMenu target={target} />
+            </FieldContent>
+
+            {/* Appearance */}
+            <ToggleGroup variant="outline" defaultValue="system">
+                <ToggleGroupItem value="system">System</ToggleGroupItem>
+                <ToggleGroupItem value="light">Light</ToggleGroupItem>
+                <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
+            </ToggleGroup>
         </Field>
     );
 }
