@@ -32,7 +32,11 @@ export class GlobalShortcut {
 
         // register the keys the values along the person's chain resolve to, at each change
         for await (const values of watched) {
-            const chain = await SettingValue.chain(settings.$database.snapshot(), person);
+            const chain = await SettingValue.chain(
+                settings.$database.snapshot(),
+                person,
+                settings.$store.authorizer.chain,
+            );
             await this.register(shortcut.resolve(selection, values, chain).value);
         }
     }
