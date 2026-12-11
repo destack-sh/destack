@@ -6,7 +6,7 @@ import { Toolchain } from "@destack/package/toolchain";
 /** The notebook package, whose closure the build tests compile on. */
 const NOTEBOOK = fileURLToPath(new URL("../../tests/fixture/notebook/", import.meta.url));
 
-/** Store the notebook package's dependency builds once per run. */
+/** Store the notebook package's dependency builds once per scenario run. */
 export default async function setup(): Promise<void> {
     // store the dependencies of the notebook, whose engine packages the engine provides
     await using store = await testStore();
