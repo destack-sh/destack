@@ -34,11 +34,7 @@ export const TestRun = {
         return async (project) => {
             // create the test database on PostgreSQL, dropping the schemas of ended runs
             const dialect = TestDatabase.target(project);
-            if (dialect === "postgresql") {
-                await TestDatabase.provision(TestDatabase.address());
-                await TestDatabase.prune();
-                await TestDatabase.close();
-            }
+            await TestDatabase.setup(project);
             const server = dialect === "postgresql" ? { server: TestDatabase.address() } : {};
 
             // open the run's images

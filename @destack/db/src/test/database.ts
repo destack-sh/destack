@@ -138,6 +138,16 @@ export class TestDatabase<
         }
     }
 
+    /** Provision and prune the test PostgreSQL database when a project targets PostgreSQL. */
+    static async setup(project: Pick<TestProject, "getProvidedContext">): Promise<void> {
+        // create the test database on PostgreSQL, dropping schemas of ended runs
+        if (TestDatabase.target(project) === "postgresql") {
+            await TestDatabase.provision(TestDatabase.address());
+            await TestDatabase.prune();
+            await TestDatabase.close();
+        }
+    }
+
     /** Select a database's statements in its world's telemetry, by its unique namespace. */
     static statements(database: DatabaseConnection): Selector {
         return {
