@@ -29,13 +29,13 @@ export const APPROVAL_STATES = ["requested", "approved", "rejected"] as const;
 /** The state of an approval, and the decision of several. */
 export type ApprovalState = (typeof APPROVAL_STATES)[number];
 
-/** A decision asked of a principal or a subject set on an object, such as a change request. */
+/** A decision asked of a principal or a subject set on an object, such as a grant request. */
 export const approval = defineObject(
     {
         name: "approval",
         plural: "approvals",
         title: t`${plural(argument("count"), { one: "Approval", other: "Approvals" })}`,
-        scope: [principal.space],
+        scope: [principal.space, principal.user],
         fields: {
             /** The principal or subject set asked to decide, as GitHub asks a person or a team. */
             approver: field.subject().open(),
@@ -63,7 +63,7 @@ export const approval = defineObject(
             }),
             /** What the approver wrote with the decision. */
             comment: field.string(schema.string().max(COMMENT_LENGTH)).optional(),
-            /** The authentication deciding asks of the approver, as the call it approves needs. */
+            /** The sign-in the approver needs to decide. */
             stepUp: field.json(StepUp.schema).immutable().optional(),
             /** How strongly and how recently the approver authenticated when deciding. */
             assurance: field.json(AuthenticationAssurance).optional(),
@@ -168,7 +168,7 @@ export const Approval = {
     },
 
     /** Read who decided an approval last: its approver, or the member of its set who did. */
-    decider(row: Approval): Subject {
+    decider(row: Pick<Approval, "id" | "updatedBy">): Subject {
         return present(row.updatedBy, `the decider of approval ${row.id}`);
     },
 };
@@ -193,9 +193,14 @@ export class ApprovalQuorum {
         }
     }
 
-    /** Decide on approvals: rejected by any rejection, approved by enough, else requested. */
-    decide(approvals: readonly Pick<Approval, "state">[]): ApprovalState {
-        const approved = approvals.filter((each) => each.state === "approved").length;
+    /** Decide on approvals: rejected by any rejection, else approved by enough deciders. */
+    decide(approvals: readonly Pick<Approval, "id" | "state" | "updatedBy">[]): ApprovalState {
+        // count each decider once
+        const deciders = approvals
+            .filter((each) => each.state === "approved")
+            .map((each) => Subject.key(Approval.decider(each)));
+        const approved = new Set(deciders).size;
+
         // reject on any rejection
         if (approvals.some((each) => each.state === "rejected")) {
             return "rejected";

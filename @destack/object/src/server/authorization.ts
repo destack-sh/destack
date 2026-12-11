@@ -22,7 +22,7 @@ import {
     type Row,
 } from "@destack/db";
 import { Snapshot, type Transaction } from "@destack/db/database";
-import { schema, zip } from "@destack/schema";
+import { present, schema, zip } from "@destack/schema";
 import { CallError } from "../error/index.ts";
 import type { MethodCall } from "../method/call.ts";
 import { EventLog } from "../query/event.ts";
@@ -431,8 +431,7 @@ export class Authorization extends access.Authorization {
         const { object, scope } = context;
         const permission = context.permission();
         const target = object.reference(scope, id);
-        const select = (evaluated: Access) =>
-            this.#selectPermitted(context, id, permission, evaluated);
+        const select = (evaluated: Access) => this.#decide(context, id, permission, evaluated);
 
         // resolve the governing scope
         const governingScope = this.authorizer.chain.governingScope(target);
@@ -473,29 +472,19 @@ export class Authorization extends access.Authorization {
         }
 
         // refuse a reader waiting for approvals, else deny it
-        throw (await this.approvalRefusal(permission, object, target, governing, select)) ?? denial;
+        return await this.refuse(permission, object, target, governing, select, denial);
     }
 
-    /** Select a call's target where an access has a permission on it. */
-    async #selectPermitted(
-        context: MethodCall,
-        id: string,
-        permission: Permission,
-        evaluated: Access,
-    ): Promise<readonly Row[]> {
-        // read the object through the call's transaction, its writes included, and decide in memory
-        return this.#decide(context, id, permission, evaluated);
-    }
-
-    /** Describe the approvals a denied call waits for as its refusal, absent when none lifts it. */
-    async approvalRefusal(
+    /** Throw the refusal of a denied call: the approvals it waits for, else its denial. */
+    async refuse(
         permission: Permission,
         object: ObjectType,
         target: ObjectReference,
         governing: Access,
-        select: (approved: Access) => Promise<readonly Row[]>,
-    ): Promise<Error | undefined> {
-        // wait for the delegator of an approval grant on the row
+        select: (access: Access) => Promise<readonly Row[]>,
+        denial: Error,
+    ): Promise<never> {
+        // wait for the delegator of a grant on approval
         const { scope, id } = target;
         if (governing.context.grants.length > 0) {
             const { subject } = governing.context;
@@ -512,39 +501,35 @@ export class Authorization extends access.Authorization {
                     Authorization.#target(object, scope, row),
                 );
             if (isOnApproval) {
-                return ObjectError.of(
+                throw ObjectError.of(
                     "APPROVAL_DENIED",
                     `'${permission.name}' on ${target.type} '${id}' is forbidden: needs the approval of the grant's delegator`,
                     {
-                        data: {
-                            permission,
-                            scope,
-                            objectId: id,
-                            approvals: 1,
-                            approvers: [subject],
-                        },
+                        data: { permission, scope, objectId: id, delegator: subject },
                     },
                 );
             }
         }
 
-        // wait for the approvals a role gives the permission at
+        // deny a call no role gives once approved
         const allows = async (each: Access) => (await select(each)).length > 0;
-        const approvals = await this.authorizer.requiredApprovals(
+        const isApprovable = await this.authorizer.isApprovable(
             this.snapshot,
             permission,
             governing,
             allows,
         );
-        const counted = approvals === 1 ? "1 approval" : `${approvals} approvals`;
+        if (!isApprovable) {
+            throw denial;
+        }
 
-        return approvals === undefined
-            ? undefined
-            : ObjectError.of(
-                  "APPROVAL_DENIED",
-                  `'${permission.name}' on ${target.type} '${id}' is forbidden: needs '${counted}'`,
-                  { data: { permission, scope, objectId: id, approvals, approvers: [] } },
-              );
+        // wait for the scope's approval
+        const delegator = present(governing.scopes[0], `the scope ${governing.scope}`);
+        throw ObjectError.of(
+            "APPROVAL_DENIED",
+            `'${permission.name}' on ${target.type} '${id}' is forbidden: needs the scope's approval`,
+            { data: { permission, scope, objectId: id, delegator } },
+        );
     }
 
     /** Refuse a target the caller's subject may access but its grant does not cover. */

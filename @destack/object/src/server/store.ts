@@ -2240,10 +2240,12 @@ export class ObjectStore {
                 // refuse a push of a caller reading alone, forwarded or not
                 ObjectStore.#requireWrite(context, input.scope);
 
-                // enter the pushed scope as the caller, leaving rows forwarded to their home for it to decide
-                const isForwarded = input.mutations.every((mutation) =>
-                    this.#isForwarded(mutation),
-                );
+                // enter the scope, unless every mutation goes elsewhere
+                const isForwarded = (
+                    await Promise.all(
+                        input.mutations.map((mutation) => this.#isForwarded(mutation)),
+                    )
+                ).every(Boolean);
                 if (!isForwarded) {
                     await this.enter(context, input.scope, true);
                 }
@@ -2645,9 +2647,8 @@ export class ObjectStore {
             );
         }
 
-        // write a change of rows homed elsewhere through its route within the caller's grant: queued and
-        //  predicted at a node answering before its home, else run at the home as the caller's subject
-        const home = this.#isForwarded(mutation) ? await this.#homeOf(mutation) : undefined;
+        // send a change to its home, or queue it
+        const home = (await this.#isForwarded(mutation)) ? await this.#homeOf(mutation) : undefined;
         if (home !== undefined) {
             for (const call of mutation.calls) {
                 await this.#requireForwardable(caller, call);
@@ -3022,9 +3023,20 @@ export class ObjectStore {
             : undefined;
         const executed: unknown[] = [];
         for (const [index, call] of run.calls.entries()) {
-            // authorize each call as the access stands after the calls before it
+            // read who the call acts as
             progress.running = index;
-            const current = await this.#authorizeRun(transaction, { ...run, calls: [call] });
+            const now = run.caller.now;
+            const caller =
+                call.as === undefined
+                    ? run.caller
+                    : AccessContext.of(await Grant.chain(transaction.view(), call.as, now), now);
+
+            // authorize the call
+            const current = await this.#authorizeRun(transaction, {
+                ...run,
+                caller,
+                calls: [call],
+            });
             const options: CallOptions = {
                 prepared: run.prepared[index],
                 ...(from === undefined ? {} : { from }),
@@ -3255,7 +3267,7 @@ export class ObjectStore {
                 }
                 // queue a mutation of rows homed elsewhere, else run it here
                 const home =
-                    this.outbox !== undefined && this.#isForwarded(mutation)
+                    this.outbox !== undefined && (await this.#isForwarded(mutation))
                         ? await this.#homeOf(mutation)
                         : undefined;
                 if (this.outbox !== undefined && home !== undefined) {
@@ -3331,22 +3343,41 @@ export class ObjectStore {
         );
     }
 
-    /** Report whether every call of a mutation changes rows replicated here from their home. */
-    #isForwarded(transaction: { readonly calls: readonly sync.Call[] }): boolean {
-        return (
-            this.subscriber !== undefined &&
-            transaction.calls.every((call) => this.#isUplinked(call))
-        );
+    /** Report whether every call of a mutation writes rows homed elsewhere. */
+    async #isForwarded(transaction: { readonly calls: readonly sync.Call[] }): Promise<boolean> {
+        // forward nothing without a route to other homes
+        if (this.subscriber === undefined) {
+            return false;
+        }
+
+        // forward calls another home serves
+        const isElsewhere = async (call: sync.Call) => {
+            const scope = this.typeOf(call)?.readScope(call.method, call.input);
+
+            return (
+                scope !== undefined &&
+                scope !== this.scope &&
+                (await this.#home(scope)) !== undefined
+            );
+        };
+        for (const call of transaction.calls) {
+            if (!this.#isUplinked(call) && !(await isElsewhere(call))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
-    /** Refuse a forwarded call outside the caller's grants, as its home checks only the subject. */
+    /** Refuse a forwarded call outside the caller's grants, before it leaves the store. */
     async #requireForwardable(caller: AccessContext, call: sync.Call): Promise<void> {
-        // check a delegated caller alone, in the scope of the call's replicated rows
-        if (caller.grants.length === 0) {
-            return;
-        }
+        // check delegated calls on rows the store holds
         const object = present(this.typeOf(call), `the type of ${call.method}`);
         const scope = object.readScope(call.method, call.input);
+        const isHeld = await this.isReplica(object, this.database.snapshot(), scope);
+        if (caller.grants.length === 0 || !isHeld) {
+            return;
+        }
         const authorization = await this.authorize(
             Transaction.reading(this.database),
             scope,
@@ -3449,11 +3480,13 @@ export class ObjectStore {
         return homed ?? this.subscriber?.remote;
     }
 
-    /** Find the remote of a scope's home outside the store's chain, absent for one inside it. */
+    /** Find the remote of a scope's home outside the store's chain, absent for one within it. */
     async #home(scope: string): Promise<ObjectRemote | undefined> {
-        // leave the store's own scope and its chain to the store's remote
-        const isInside =
-            scope === this.scope || (await this.#isAbove(this.database.snapshot(), scope));
+        // leave the scopes the store holds to its own remote
+        const view = this.database.snapshot();
+        const [row] = await Scope.read(view, [scope]);
+        const isWithin = row !== undefined && Scope.within(row, this.scope);
+        const isInside = isWithin || (await this.#isAbove(view, scope));
         const publisher = isInside ? undefined : this.subscriber?.publisher(scope);
 
         return publisher !== undefined && ObjectRemote.is(publisher) ? publisher : undefined;

@@ -47,7 +47,6 @@ export async function testServerContext(
         distribution: new Distribution([], new Set()),
         layer: BuildLayer.empty(),
         settings: {},
-        capabilities: [],
         resources: new ResourceContext(),
         environment,
         keys: await testKeys(environment),

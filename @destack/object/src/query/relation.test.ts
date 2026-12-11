@@ -113,7 +113,7 @@ test("relate joined types", async () => {
 });
 
 test("relate the platform's types and an attaching type", () => {
-    // relate the platform's types and notes with approvals and change requests
+    // relate the platform's types and notes with approvals and grant requests
     const graph = new RelationGraph([...Object.values(objectPackage.objects), note]);
 
     // describe each type's relations
@@ -154,14 +154,14 @@ test("relate the platform's types and an attaching type", () => {
         },
         "destack__object__approval": {
           "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"approval"}}",
-          "parent:destack__object__change_request": "one destack__object__change_request {"kind":"key","column":"id","parent":"parentId"} null",
+          "parent:destack__object__grant_request": "one destack__object__grant_request {"kind":"key","column":"id","parent":"parentId"} null",
           "parent:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"parentId"} null",
         },
         "destack__object__branch": {
           "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"branch"}}",
           "branchChanges": "many destack__object__branch_change {"kind":"key","column":"parentId","parent":"id"} null",
           "branchEntries": "many destack__object__branch_entry {"kind":"key","column":"parentId","parent":"id"} null",
-          "change-requests": "many destack__object__change_request {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"branch"}}",
+          "grant-requests": "many destack__object__grant_request {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"branch"}}",
         },
         "destack__object__branch_change": {
           "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"branch-change"}}",
@@ -174,14 +174,14 @@ test("relate the platform's types and an attaching type", () => {
         "destack__object__call": {
           "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"call"}}",
         },
-        "destack__object__change_request": {
-          "approvals": "many destack__object__approval {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"change-request"}}",
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"change-request"}}",
-          "parent:destack__object__branch": "one destack__object__branch {"kind":"key","column":"id","parent":"parentId"} null",
-          "parent:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"parentId"} null",
-        },
         "destack__object__draft": {
           "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"draft"}}",
+        },
+        "destack__object__grant_request": {
+          "approvals": "many destack__object__approval {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"grant-request"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"grant-request"}}",
+          "parent:destack__object__branch": "one destack__object__branch {"kind":"key","column":"id","parent":"parentId"} null",
+          "parent:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"parentId"} null",
         },
         "destack__object__link": {
           "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"link"}}",
@@ -195,8 +195,8 @@ test("relate the platform's types and an attaching type", () => {
           "target:destack__object__branch_change": "one destack__object__branch_change {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__branch_entry": "one destack__object__branch_entry {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__call": "one destack__object__call {"kind":"key","column":"id","parent":"targetId"} null",
-          "target:destack__object__change_request": "one destack__object__change_request {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__draft": "one destack__object__draft {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__grant_request": "one destack__object__grant_request {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__link": "one destack__object__link {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__object_view": "one destack__object__object_view {"kind":"key","column":"id","parent":"targetId"} {"deletedAt":{"isNull":true}}",
           "target:destack__object__proof": "one destack__object__proof {"kind":"key","column":"id","parent":"targetId"} null",
@@ -245,7 +245,7 @@ test("relate the platform's types and an attaching type", () => {
         "example__notes__note": {
           "approvals": "many destack__object__approval {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01996ab0-0000-7000-8000-0000000000f1","type":"note"}}",
           "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01996ab0-0000-7000-8000-0000000000f1","type":"note"}}",
-          "change-requests": "many destack__object__change_request {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01996ab0-0000-7000-8000-0000000000f1","type":"note"}}",
+          "grant-requests": "many destack__object__grant_request {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01996ab0-0000-7000-8000-0000000000f1","type":"note"}}",
         },
       }
     `);

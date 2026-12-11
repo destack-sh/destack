@@ -11,7 +11,7 @@ import type { Declaration, ResourceRequirement } from "@destack/package/declare"
 import { mapValues, Version } from "@destack/schema";
 import type { Message } from "@destack/locale";
 import { IconName } from "@destack/icon/name";
-import { MountPath, Capability } from "./description.ts";
+import { MountPath, Capability, MAIN_CAPABILITY } from "./description.ts";
 import type { Action } from "./action.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { GrantDeclaration, type PermissionSet, type Policy } from "@destack/access";
@@ -73,12 +73,7 @@ export interface PackageOptions {
     readonly mounts?: readonly MountDeclaration[];
     /** The resources the package uses and the secrets it reads. */
     readonly resources?: readonly (ResourceRequirement | Declaration)[];
-    /** Who the package's installations act as. */
-    readonly access?: {
-        /** The permissions the package's installations always request, by delegator. */
-        readonly permissions?: GrantDeclaration;
-    };
-    /** What its installations can do beyond that, each with its name and what it needs. */
+    /** What its installations can do, each with its name and what it needs. */
     readonly capabilities?: readonly (Capability & { readonly name: string })[];
     /** The reasons the package fails with, which its manifest lists. */
     readonly errors?: Pick<ErrorFamily<ReasonDeclarations>, "describe">;
@@ -110,9 +105,7 @@ export interface Package<Options extends PackageOptions = PackageOptions> extend
     readonly secrets: Keyed<
         Exclude<Listed<Options["resources"]>, ResourceOf<Listed<Options["resources"]>>>
     >;
-    /** The permissions the package's installations always request, by delegator. */
-    readonly permissions: GrantDeclaration;
-    /** What its installations can do beyond that, by name. */
+    /** What its installations can do, by name, its main capability among them. */
     readonly capabilities: Readonly<Record<string, Capability>>;
     /** The reasons the package fails with, as its manifest lists them. */
     readonly errors: readonly ReasonDescription[];
@@ -168,7 +161,7 @@ export function definePackage<const Options extends PackageOptions>(
     // build the handle with the identity, its icon checked by its shape
     const owner = PackageVersion.parse(ModuleMetadata.require(module, "definePackage").package);
 
-    return handleOf(owner, options, {
+    return handleOf(owner, options, options.description, {
         title: options.title,
         description: options.description,
         icon: IconName.parse(options.icon),
@@ -182,14 +175,15 @@ export const Package = {
         owner: PackageVersion,
         options: Options,
     ): Package<Options> {
-        return handleOf(owner, options, {});
+        return handleOf(owner, options, undefined, {});
     },
 };
 
-/** Build a package's handle from its version, what it declares and any identity. */
+/** Build a package's handle from its version, declarations, main reason and identity. */
 function handleOf<const Options extends PackageOptions, Identity extends object>(
     owner: PackageVersion,
     options: Options,
+    reason: Message | undefined,
     identity: Identity,
 ): Package<Options> & Identity {
     // key what the package lists by name, each kind it leaves out empty, its resources apart from its secrets
@@ -253,24 +247,10 @@ function handleOf<const Options extends PackageOptions, Identity extends object>
             typeof secrets,
             Keyed<Exclude<Listed<Options["resources"]>, ResourceOf<Listed<Options["resources"]>>>>
         >(secrets, (each) => each),
-        permissions: GrantDeclaration.merge([
-            // grant people using the package's views its own types, and the saved views and properties of lists
-            ...(Object.keys(views).length === 0
-                ? []
-                : [...Object.values(objects), objectView, property].map((object) => ({
-                      user: object.permissionSet,
-                  }))),
-            GrantDeclaration.parse(options.access?.permissions ?? {}),
-            ...(options.views ?? []).flatMap((view) =>
-                "permissions" in view ? [GrantDeclaration.parse(view.permissions)] : [],
-            ),
-        ]),
-        capabilities: Object.fromEntries(
-            Object.values(byName(options.capabilities ?? [])).map(({ name, ...each }) => [
-                name,
-                Capability.parse(each),
-            ]),
-        ),
+        capabilities:
+            reason === undefined
+                ? declaredOf(options)
+                : capabilitiesOf(options, objects, views, reason),
         errors: options.errors?.describe() ?? [],
     };
 
@@ -318,6 +298,49 @@ export function defineMount<const Name extends string>(
         path: options.path,
         ...(callers === undefined ? {} : { callers }),
     });
+}
+
+/** Read the capabilities a package declares, by name. */
+function declaredOf(options: PackageOptions): Record<string, Capability> {
+    return Object.fromEntries(
+        Object.values(byName(options.capabilities ?? [])).map(({ name, ...each }) => [
+            name,
+            Capability.parse(each),
+        ]),
+    );
+}
+
+/** Read a package's capabilities, the main one granting what its views show. */
+function capabilitiesOf(
+    options: PackageOptions,
+    objects: Readonly<Record<string, { readonly permissionSet: PermissionSet }>>,
+    views: Readonly<Record<string, unknown>>,
+    reason: Message,
+): Record<string, Capability> {
+    // default the main capability to the package's description
+    const declared = declaredOf(options);
+    const main = declared[MAIN_CAPABILITY] ?? { reason, on: "install" };
+
+    // refuse a main capability asked on use
+    if (main.on !== "install") {
+        throw PackageError.of(
+            "DEFINITION_INVALID",
+            `capability '${MAIN_CAPABILITY}' is invalid: must be asked on install`,
+        );
+    }
+
+    // grant view users the package's types, saved views and properties
+    const shown =
+        Object.keys(views).length === 0 ? [] : [...Object.values(objects), objectView, property];
+    const grants = GrantDeclaration.merge([
+        ...shown.map((object) => ({ user: object.permissionSet })),
+        GrantDeclaration.parse(main.grants ?? {}),
+        ...(options.views ?? []).flatMap((view) =>
+            "permissions" in view ? [GrantDeclaration.parse(view.permissions)] : [],
+        ),
+    ]);
+
+    return { ...declared, [MAIN_CAPABILITY]: { ...main, grants } };
 }
 
 /** Route each declaration under its name. */

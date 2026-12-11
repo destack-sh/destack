@@ -14,6 +14,9 @@ const BEARER_PREFIX = "Bearer ";
 /** The header of a test request whose caller stepped up just now (RFC 9470 step-up). */
 const STEP_UP_HEADER = "x-destack-step-up";
 
+/** The header naming the actors of a test request's subject (RFC 8693 act). */
+const ACTORS_HEADER = "x-destack-actors";
+
 /** The header of a test request naming the package its token is for, as a token's audience does. */
 const AUDIENCE_HEADER = "x-destack-audience";
 
@@ -27,10 +30,18 @@ export const TestBearer = {
         return `${BEARER_PREFIX}${Subject.key(subject)}`;
     },
 
-    /** Write a subject's test request headers for an audience, a second factor once stepped up. */
-    headers(subject: Subject, isSteppedUp: boolean, audience?: PackageId): Record<string, string> {
+    /** Write a subject's test request headers, through its actors, for an audience. */
+    headers(
+        subject: Subject,
+        actors: readonly Subject[],
+        isSteppedUp: boolean,
+        audience?: PackageId,
+    ): Record<string, string> {
         return {
             authorization: TestBearer.header(subject),
+            ...(actors.length === 0
+                ? {}
+                : { [ACTORS_HEADER]: actors.map((actor) => Subject.key(actor)).join(" ") }),
             ...(isSteppedUp ? { [STEP_UP_HEADER]: "1" } : {}),
             ...(audience === undefined ? {} : { [AUDIENCE_HEADER]: audience }),
         };
@@ -48,6 +59,13 @@ export const TestBearer = {
         return request.headers.has(STEP_UP_HEADER)
             ? { level: AAL2, authenticatedAt: now }
             : undefined;
+    },
+
+    /** Read the actors a test request acts through, none for its subject alone. */
+    actors(request: Request): Subject[] {
+        const header = request.headers.get(ACTORS_HEADER);
+
+        return header === null ? [] : header.split(" ").map((key) => Subject.read(key));
     },
 
     /** Read the subject a test request's bearer is the key of, refusing a request without one. */

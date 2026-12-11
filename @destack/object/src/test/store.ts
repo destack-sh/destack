@@ -1,7 +1,7 @@
 import { testSimulation, worldTelemetry } from "./world.ts";
 import type { Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { anyone, type Authentication, Caller, principal, universe } from "@destack/access";
+import { anyone, type Authentication, Caller, Grant, principal, universe } from "@destack/access";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import { TestAccess } from "@destack/access/test";
 import { connectBunSqlite } from "@destack/db/bun";
@@ -56,6 +56,8 @@ export type TestAuthenticate = (
 export interface TestSigner {
     /** The calling subject. */
     readonly subject: Subject;
+    /** The actors the subject's grants delegate to, the last one sending the call. */
+    readonly actors: readonly Subject[];
     /** The package called. */
     readonly audience: PackageId;
     /** Whether the subject authenticated with a second factor just before the call. */
@@ -407,23 +409,37 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         groups: ReadonlyMap<string, readonly Subject[]>,
     ): TestCredential {
         return {
-            sign: async (request, { subject, isSteppedUp, audience }) => {
+            sign: async (request, { subject, actors, isSteppedUp, audience }) => {
                 const headers = new Headers(request.headers);
                 for (const [name, value] of Object.entries(
-                    TestBearer.headers(subject, isSteppedUp, audience),
+                    TestBearer.headers(subject, actors, isSteppedUp, audience),
                 )) {
                     headers.set(name, value);
                 }
 
                 return new Request(request, { headers });
             },
-            authenticate: async (request, audience) =>
-                TestObjectStore.#authenticate(request, {
+            authenticate: async (request, audience) => {
+                // authenticate the bearer's subject
+                const now = store.clock.now();
+                const authentication = TestObjectStore.#authenticate(request, {
                     audience: TestBearer.audience(request, audience),
                     scope: store.scope,
                     groups,
-                    now: store.clock.now(),
-                }),
+                    now,
+                });
+                const actors = TestBearer.actors(request);
+                if (authentication === undefined || actors.length === 0) {
+                    return authentication;
+                }
+
+                // act through the grants the store holds from the subject to its actors
+                const { subject } = authentication.caller;
+                const snapshot = store.database.snapshot();
+                const caller = await Grant.chain(snapshot, { subject, actors }, now);
+
+                return { ...authentication, caller };
+            },
         };
     }
 

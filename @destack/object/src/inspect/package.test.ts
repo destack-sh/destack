@@ -46,17 +46,12 @@ const PACKAGE = {
 };
 
 /** A release's manifest entry of a declaration, its description read back from JSON. */
-const entry = (
-    handle: ReturnType<typeof definePackage>,
-    version: string,
-    capabilities: readonly string[] = [],
-) => ({
+const entry = (handle: ReturnType<typeof definePackage>, version: string) => ({
     description: schema.jsonObject().parse(JSON.parse(JSON.stringify(describePackage(handle)))),
     symbol: {
         package: { ...PACKAGE, version },
         symbol: { module: "src/index.ts", name: "declared" },
     },
-    capabilities,
 });
 
 /** The module declaring the package's releases. */
@@ -115,41 +110,42 @@ test("plan mount changes", () => {
 });
 
 test("plan new permission grants", () => {
-    // ask to read notes always, and to write them with the optional export capability
+    // declare an export capability
     const note = new Policy(MODULE.package, {
         name: "note",
         permissions: { read: none(), write: none() },
     });
-    const earlier = definePackage(
-        {
-            ...testIdentity,
-            access: { permissions: { space: { space: [note.permission("read")] } } },
-        },
-        MODULE,
-    );
-    const later = definePackage(
-        {
-            ...testIdentity,
-            access: { permissions: { space: { space: [note.permission("read")] } } },
-            capabilities: [
-                {
-                    name: "export",
-                    reason: t`Export notes`,
-                    optional: true,
-                    permissions: { space: { space: [note.permission("write")] } },
-                },
-            ],
-        },
-        MODULE,
-    );
+    const main = {
+        name: "main",
+        reason: t`Run the package`,
+        on: "install" as const,
+        grants: { space: { space: [note.permission("read")] } },
+    };
+    const exporting = (on: "install" | "use") =>
+        definePackage(
+            {
+                ...testIdentity,
+                capabilities: [
+                    main,
+                    {
+                        name: "export",
+                        reason: t`Export notes`,
+                        on,
+                        grants: { space: { space: [note.permission("write")] } },
+                    },
+                ],
+            },
+            MODULE,
+        );
+    const earlier = definePackage({ ...testIdentity, capabilities: [main] }, MODULE);
 
-    // grant the write once the installation enables export, and nothing while it does not
+    // grant the write on rollout only when asked on install
     expect({
-        enabled: comparePackage(entry(earlier, "2026.8.0"), entry(later, RELEASE, ["export"]))
+        install: comparePackage(entry(earlier, "2026.8.0"), entry(exporting("install"), RELEASE))
             .steps,
-        disabled: comparePackage(entry(earlier, "2026.8.0"), entry(later, RELEASE)).steps,
+        use: comparePackage(entry(earlier, "2026.8.0"), entry(exporting("use"), RELEASE)).steps,
     }).toEqual({
-        enabled: [
+        install: [
             {
                 action: "grant",
                 target: `access/space/space/${PACKAGE.id}/note/write`,
@@ -157,7 +153,7 @@ test("plan new permission grants", () => {
                 detail: "request write on note",
             },
         ],
-        disabled: [],
+        use: [],
     });
 });
 
@@ -176,11 +172,16 @@ test("plan lent permissions", () => {
     const earlier = definePackage(
         {
             ...testIdentity,
-            access: {
-                permissions: {
-                    user: { space: [note.permission("read"), task.permission("read")] },
+            capabilities: [
+                {
+                    name: "main",
+                    reason: t`Run the package`,
+                    on: "install",
+                    grants: {
+                        user: { space: [note.permission("read"), task.permission("read")] },
+                    },
                 },
-            },
+            ],
         },
         MODULE,
     );
@@ -189,18 +190,23 @@ test("plan lent permissions", () => {
     const later = definePackage(
         {
             ...testIdentity,
-            access: {
-                permissions: {
-                    user: {
-                        space: [
-                            note.permission("read"),
-                            note.permission("write"),
-                            task.permission("read"),
-                            task.permission("write"),
-                        ],
+            capabilities: [
+                {
+                    name: "main",
+                    reason: t`Run the package`,
+                    on: "install",
+                    grants: {
+                        user: {
+                            space: [
+                                note.permission("read"),
+                                note.permission("write"),
+                                task.permission("read"),
+                                task.permission("write"),
+                            ],
+                        },
                     },
                 },
-            },
+            ],
         },
         MODULE,
     );
@@ -233,7 +239,17 @@ test("plan a widened condition", () => {
         where: { installation: { placeholder: "installation" } },
     };
     const earlier = definePackage(
-        { ...testIdentity, access: { permissions: { user: { space: [own] } } } },
+        {
+            ...testIdentity,
+            capabilities: [
+                {
+                    name: "main",
+                    reason: t`Run the package`,
+                    on: "install",
+                    grants: { user: { space: [own] } },
+                },
+            ],
+        },
         MODULE,
     );
 
@@ -241,7 +257,14 @@ test("plan a widened condition", () => {
     const later = definePackage(
         {
             ...testIdentity,
-            access: { permissions: { user: { space: [task.permission("write")] } } },
+            capabilities: [
+                {
+                    name: "main",
+                    reason: t`Run the package`,
+                    on: "install",
+                    grants: { user: { space: [task.permission("write")] } },
+                },
+            ],
         },
         MODULE,
     );
@@ -272,13 +295,18 @@ test("describe a package", () => {
             ...testIdentity,
             objects: [custom],
             mounts: [defineMount({ name: "npm", path: "/npm" }, MODULE)],
-            access: { permissions: { space: { universe: [user.permission("notify")] } } },
             capabilities: [
+                {
+                    name: "main",
+                    reason: t`Run the package`,
+                    on: "install",
+                    grants: { space: { universe: [user.permission("notify")] } },
+                },
                 {
                     name: "push",
                     reason: t`Drop the browsers push services forgot`,
-                    optional: true,
-                    permissions: { user: { home: [user.permission("notify")] } },
+                    on: "use",
+                    grants: { user: { home: [user.permission("notify")] } },
                     features: [{ packageId: MODULE.package.id, name: "push" }],
                 },
             ],
@@ -302,16 +330,20 @@ test("describe a package", () => {
         mounts: { npm: { path: "/npm" } },
         protocols: [],
         views: [],
-        permissions: {
-            space: {
-                universe: [{ packageId: MODULE.package.id, type: "user", name: "notify" }],
-            },
-        },
         capabilities: {
+            main: {
+                reason: t`Run the package`,
+                on: "install",
+                grants: {
+                    space: {
+                        universe: [{ packageId: MODULE.package.id, type: "user", name: "notify" }],
+                    },
+                },
+            },
             push: {
                 reason: t`Drop the browsers push services forgot`,
-                optional: true,
-                permissions: {
+                on: "use",
+                grants: {
                     user: {
                         home: [{ packageId: MODULE.package.id, type: "user", name: "notify" }],
                     },

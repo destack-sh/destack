@@ -276,7 +276,6 @@ export class WorkloadRunner implements AsyncDisposable {
             distribution: new Distribution([], new Set()),
             layer: BuildLayer.empty(),
             settings: start.settings,
-            capabilities: start.capabilities,
             resources,
             keys,
             environment: runner.environment,

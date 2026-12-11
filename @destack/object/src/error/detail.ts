@@ -139,14 +139,12 @@ export const GrantDenial = Denial.extend({
 /** A call a grant denies. */
 export type GrantDenial = schema.Infer<typeof GrantDenial>;
 
-/** A call denied until approved, with the approvals it needs. */
+/** A call denied until approved, with who approves it. */
 export const ApprovalDenial = Denial.extend({
     /** The object of the call. */
     objectId: schema.string(),
-    /** The approvals a change applying the call needs: its delegator's one, or a role's count. */
-    approvals: schema.number().int().positive(),
-    /** The principals to ask: the grant's delegator, or none for a role's count of any holders. */
-    approvers: schema.array(ObjectReference),
+    /** The principal to ask: the grant's delegator, or the scope's for a role. */
+    delegator: ObjectReference,
 });
 /** A call denied until approved. */
 export type ApprovalDenial = schema.Infer<typeof ApprovalDenial>;

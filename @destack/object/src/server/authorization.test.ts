@@ -331,22 +331,19 @@ const probe = defineObject(
                 subject: schema.string(),
                 actors: schema.array(schema.string()),
                 grant: schema.string().nullable(),
-                capabilities: schema.array(schema.boolean()),
             }),
         }),
     }),
 ).implement({
     methods: {
         acting: async (context) => {
-            // act with the space's delegation, and answer the caller's subject, actors and grant, and two capabilities
+            // answer who acts for the space
             const acting = await context.delegated();
-            const capabilities = [context.enabled("push"), context.enabled("sms")];
 
             return {
                 subject: acting.subject.id,
                 actors: acting.actors.map((actor) => actor.id),
                 grant: acting.grants.at(-1)?.id ?? null,
-                capabilities,
             };
         },
     },
@@ -400,7 +397,6 @@ test("act by installation delegation", async () => {
         distribution: new Distribution([], new Set()),
         layer: BuildLayer.empty(),
         settings: {},
-        capabilities: ["push"],
         keys: await testKeys(world),
         connect: () => {
             throw new TypeError("the fixture reaches no installation");
@@ -446,7 +442,7 @@ test("act by installation delegation", async () => {
     // refuse acting for the space without a grant, then act as the space with the installation acting
     expect([before, await ask()]).toEqual([
         `GRANT_DENIED: space '${spaceId}' is forbidden: missing grant for installation '${INSTALLATION}'`,
-        { subject: spaceId, actors: [INSTALLATION], grant: grant.id, capabilities: [true, false] },
+        { subject: spaceId, actors: [INSTALLATION], grant: grant.id },
     ]);
 });
 

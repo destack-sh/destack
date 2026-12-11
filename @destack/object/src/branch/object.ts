@@ -6,7 +6,7 @@ import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
 import { Branch } from "./branch.ts";
 import { BranchType } from "./type.ts";
-import { changeRequest } from "../approval/request.ts";
+import { grantRequest } from "../access/request.ts";
 import { nested, shareable } from "../trait/index.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -37,7 +37,7 @@ export const branch = defineObject(
             /** The SQL names of the tables the branch's calls read or write. */
             tables: field.json(schema.array(schema.string())).default([]),
         },
-        attachments: [changeRequest.attach({ by: "approve" })],
+        attachments: [grantRequest.attach({ by: "approve" })],
         access: {
             relations: {
                 /** People who read, push to and review the branch. */

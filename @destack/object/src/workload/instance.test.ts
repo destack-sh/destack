@@ -73,7 +73,6 @@ const serverIn = async (world: Environment): Promise<ServerContext> => ({
     distribution: new Distribution([], new Set()),
     layer: BuildLayer.empty(),
     settings: {},
-    capabilities: [],
     resources: new ResourceContext(),
     keys: {
         derive: () => Promise.reject(new Error("the fixture derives no secret")),

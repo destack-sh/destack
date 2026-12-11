@@ -1,8 +1,10 @@
 import { TestAccess } from "@destack/access/test";
 import {
+    AccessContext,
     Grant,
     type GrantPermission,
     principal,
+    none,
     relation,
     union,
     universe,
@@ -16,10 +18,10 @@ import { onTestFinished } from "@destack/test";
 import {
     approval,
     type Approval,
-    changeRequest,
     defineObject,
     field,
     grant,
+    grantRequest,
     Package,
 } from "../../src/index.ts";
 import objectPackage from "../../src/package.ts";
@@ -77,7 +79,7 @@ export const note = defineObject(
         title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
         scope: [principal.space],
         fields: { owner: field.subject().caller(), title: field.string() },
-        attachments: [approval.attach({ by: "approve" }), changeRequest.attach({ by: "approve" })],
+        attachments: [approval.attach({ by: "approve" }), grantRequest.attach({ by: "approve" })],
         access: {
             relations: { reviewer: { subjects: [principal.user], grantedBy: "manage" } },
             permissions: {
@@ -106,13 +108,34 @@ export const note = defineObject(
     NOTES,
 );
 
-/** The notes application's package, which clients call for notes. */
-export const notesPackage = Package.of(note.package, { objects: [note] });
+/** The space as its managers approve for it, as the account package declares it. */
+const space = defineObject(
+    {
+        name: "space",
+        plural: "spaces",
+        title: t`${plural(argument("count"), { one: "Space", other: "Spaces" })}`,
+        scope: "universe",
+        fields: {},
+        container: "scope",
+        access: {
+            represents: principal.space,
+            contributes: [{ object: () => approval, relation: "approver", members: "manage" }],
+            permissions: { manage: none() },
+        },
+    },
+    () => ({}),
+    NOTES,
+);
 
-/** A space serving notes and change requests over them, on a simulated clock. */
+/** The notes application's package, which clients call for notes. */
+export const notesPackage = Package.of(note.package, { objects: [note, space] });
+
+/** A space serving notes and its universe, on a simulated clock. */
 export interface TestApproval {
     /** The store serving the space, called as its users. */
     readonly served: TestObjectStore;
+    /** The store serving the universe. */
+    readonly universal: TestObjectStore;
     /** The world the space's store runs in. */
     readonly environment: Environment;
     /** Let a delegate act for a person, granted at the universe, answering its claim. */
@@ -129,15 +152,17 @@ export interface TestApproval {
     readonly bind: (id: string, role: string, subject: Subject) => Promise<void>;
     /** Bind a role across the space to a subject, as the space's declarations do. */
     readonly assign: (role: string, subject: Subject) => Promise<void>;
+    /** Read the live grant chain from a delegator to a delegate. */
+    readonly acting: (delegator: Subject, delegate: Subject) => Promise<AccessContext>;
     /** Decide an approval as its approver. */
     readonly decide: (
         approver: Subject,
-        asked: Approval,
+        ask: Approval,
         decision: "approve" | "reject",
     ) => Promise<void>;
 }
 
-/** Serve notes and change requests in alice's space, where bob and carol approve alice's notes. */
+/** Serve notes in alice's space, where bob and carol approve alice's notes. */
 export async function openApprovals(): Promise<TestApproval> {
     // serve the universe where people grant, in the simulated world
     const simulation = testSimulation();
@@ -162,7 +187,7 @@ export async function openApprovals(): Promise<TestApproval> {
     };
     const publisher = universal.as(scope).connect(objectPackage, { scope: scope.id });
 
-    // serve the space's notes beside its access and change requests in the space alice owns
+    // serve the space's notes beside its access in the space alice owns
     const served = await TestObjectStore.open({
         scope,
         publisher: () => publisher,
@@ -176,6 +201,7 @@ export async function openApprovals(): Promise<TestApproval> {
                             archive: (call) => call.update({ title: "Archived" }),
                         },
                     }),
+                    space.implement({}),
                 ],
             }),
         ],
@@ -251,18 +277,27 @@ export async function openApprovals(): Promise<TestApproval> {
         await simulation.waitUntil(isMet, clock.now() + UNTIL_MILLISECONDS);
     };
 
-    // decide an approval as its approver through the package's client
-    const decide = async (approver: Subject, asked: Approval, decision: "approve" | "reject") => {
-        const approvals = served.as(approver).client(objectPackage).approval;
-        await approvals[decision]({
-            ...approval.target(asked),
-        });
+    // read the chain from the space's grants
+    const acting = async (delegator: Subject, delegate: Subject) => {
+        const now = clock.now();
+        const chain = { subject: delegator, actors: [delegate] };
+
+        return AccessContext.of(await Grant.chain(served.database.snapshot(), chain, now), now);
+    };
+
+    // decide at the store serving the approval's scope
+    const decide = async (approver: Subject, ask: Approval, decision: "approve" | "reject") => {
+        const store = ask.scope === served.scope ? served : universal;
+        const approvals = store.as(approver).client(objectPackage).approval;
+        await approvals[decision]({ ...approval.target(ask) });
     };
 
     return {
         served,
+        universal,
         environment: served.environment,
         grant: delegateTo,
+        acting,
         when,
         write,
         bind,

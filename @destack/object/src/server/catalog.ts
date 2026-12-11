@@ -34,14 +34,12 @@ type CatalogPolicy = Policy | ObjectType | TableMapping;
 /** A served package: its handle, its code, its types and the installation serving it. */
 type Served = Catalog["served"][number];
 
-/** How a store implements an object type: its package, installation and capabilities. */
+/** How a store implements an object type: its package and installation. */
 export interface ObjectTypeImplementation {
     /** The installation serving the type, absent for its scope's own package. */
     readonly server: ServerContext | undefined;
     /** The package implementing the type. */
     readonly package: PackageVersion;
-    /** The capabilities it runs with: its installation's, else its package's required ones. */
-    readonly capabilities: readonly string[];
 }
 
 /** An installation a catalog leaves out, and why. */
@@ -306,19 +304,13 @@ export class Catalog {
 
         // serve each type at its package's installation, else as a builtin
         const installed = new Map(
-            [...routes].map(([key, { entry }]) => {
-                const context = entry.server;
-                const capabilities =
-                    context?.capabilities ??
-                    Object.entries(entry.package.capabilities)
-                        .filter(([, capability]) => capability.optional !== true)
-                        .map(([name]) => name);
-
-                return [
-                    key,
-                    { server: context, package: PackageVersion.of(entry.package), capabilities },
-                ] as const;
-            }),
+            [...routes].map(
+                ([key, { entry }]) =>
+                    [
+                        key,
+                        { server: entry.server, package: PackageVersion.of(entry.package) },
+                    ] as const,
+            ),
         );
 
         // add the referenced replicated types, then the followed types, to the policies

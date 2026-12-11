@@ -1,13 +1,14 @@
-import { principal } from "@destack/access";
+import { AccessContext, Caller, Grant, none, principal } from "@destack/access";
 import { eq, TABLE } from "@destack/db";
 import { present, schema } from "@destack/schema";
-import { Scope } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import objectPackage from "../package.ts";
+import { CallError } from "../error/call.ts";
 import {
     approval,
     branch,
-    changeRequest,
+    grantRequest,
     branchChange,
     defineObject,
     definePackage,
@@ -75,10 +76,28 @@ const ticket = defineObject(
     (method) => ({ create: method.create({ permission: "manage" }) }),
 );
 
+/** The space as its managers approve for it, as the account package declares it. */
+const space = defineObject(
+    {
+        name: "space",
+        plural: "spaces",
+        title: t`${plural(argument("count"), { one: "Space", other: "Spaces" })}`,
+        scope: "universe",
+        fields: {},
+        container: "scope",
+        access: {
+            represents: principal.space,
+            contributes: [{ object: () => approval, relation: "approver", members: "manage" }],
+            permissions: { manage: none() },
+        },
+    },
+    () => ({}),
+);
+
 /** Object's package with the space's notes and tickets, as this test module belongs to it. */
 const notesPackage = definePackage({
     ...testIdentity,
-    objects: [...Object.values(objectPackage.objects), note, page, ticket],
+    objects: [...Object.values(objectPackage.objects), note, page, ticket, space],
 });
 
 /** Serve alice's space with notes and branches, and read a branch with its changes. */
@@ -247,7 +266,7 @@ test("discard a branch", async () => {
     });
 });
 
-test("merge by approved change request", async () => {
+test("merge once another approves", async () => {
     // let bob read, review and merge alice's branch once one other approves, with a note drafted on it
     const { objects, client, request, draft, read } = await serveBranches();
     await using _objects = objects;
@@ -260,10 +279,9 @@ test("merge by approved change request", async () => {
         permissions: [
             branch.permission("read"),
             branch.permission("approve"),
-            { ...branch.permission("merge"), approvals: 1 },
+            { ...branch.permission("merge"), mode: "approval" },
         ],
     });
-    const alice = principal.user.reference(Scope.universe.id, users.alice);
     const bob = principal.user.reference(Scope.universe.id, users.bob);
     await client.relationship.create({
         ...request(),
@@ -272,33 +290,86 @@ test("merge by approved change request", async () => {
         subject: bob,
     });
 
-    // merge as bob, refused for its approval, and ask alice in a change request
+    // merge as bob, refused, and ask the space
     const merging = objects.as(users.bob).client(notesPackage);
-    const refused = await refusal(merging.branch.merge({ ...request(), id }));
-    await merging.changeRequest.create({
+    const denial = await refusal(merging.branch.merge({ ...request(), id }));
+    await merging.grantRequest.create({
         ...request(),
         parent: { packageId: branch.package.id, type: branch.name, id },
-        call: branch.call("merge", { scope: objects.scope, id }),
-        approvers: [alice],
+        delegate: bob,
+        permissions: [
+            { permission: branch.permission("merge"), scope: objects.scope, objectId: id },
+        ],
+        reason: t`Merge the reviewed branch`,
     });
 
-    // approve as alice, which merges the branch as bob
+    // approve as alice, a manager, then merge as bob acting for the space
     await objects.simulation.idle();
-    const [asked] = await objects.database.select().from(approval.table);
+    const [review] = await objects.database.select().from(approval.table);
     await client.approval.approve({
-        ...approval.target(present(asked, "alice's approval")),
+        ...approval.target(present(review, "alice's approval")),
     });
     await objects.simulation.idle();
-    const [requested] = await objects.database.select().from(changeRequest.table);
-    expect([refused, (await read(id)).branch?.state, requested?.state]).toEqual([
+    const [ask] = await objects.database.select().from(grantRequest.table);
+    const now = objects.store.clock.now();
+    const delegator = principal.space.reference(Scope.universe.id, objects.scope);
+    const chain = await Grant.chain(
+        objects.database.snapshot(),
+        { subject: delegator, actors: [bob] },
+        now,
+    );
+    const outcome = await objects.store
+        .mutate(AccessContext.of(chain, now), {
+            id: RequestId.create(objects.environment),
+            calls: [branch.call("merge", { scope: objects.scope, id })],
+        })
+        .then(
+            () => "merged",
+            (error: unknown) => CallError.denial(error)?.message,
+        );
+    expect([denial, ask?.state, outcome, (await read(id)).branch?.state]).toEqual([
         [
             "FORBIDDEN",
             "APPROVAL_DENIED",
-            `'merge' on branch '${id}' is forbidden: needs '1 approval'`,
+            `'merge' on branch '${id}' is forbidden: needs the scope's approval`,
         ],
+        "approved",
         "merged",
-        "applied",
+        "merged",
     ]);
+});
+
+test("merge others' calls as a collaborator", async () => {
+    // let bob merge through a role, with alice's draft on the branch
+    const { objects, client, request, draft, read } = await serveBranches();
+    await using _objects = objects;
+    const { id } = await client.branch.create({ ...request(), title: "shared" });
+    await client.branch.push({ ...request(), id, calls: [draft] });
+    const merger = await client.role.create({
+        ...request(),
+        name: "merger",
+        description: "Merges branches",
+        permissions: [branch.permission("read"), branch.permission("merge")],
+    });
+    const bob = principal.user.reference(Scope.universe.id, users.bob);
+    await client.relationship.create({
+        ...request(),
+        object: branch.reference(objects.scope, id),
+        role: merger.id,
+        subject: bob,
+    });
+
+    // merge as bob, replaying alice's draft as hers
+    const outcome = await objects.store
+        .mutate(AccessContext.of(Caller.of(bob), objects.store.clock.now()), {
+            id: RequestId.create(objects.environment),
+            calls: [branch.call("merge", { scope: objects.scope, id })],
+        })
+        .then(
+            () => "merged",
+            (error: unknown) => CallError.denial(error)?.message,
+        );
+    expect([outcome, (await read(id)).branch?.state]).toEqual(["merged", "merged"]);
 });
 
 test("number tickets on merge", async () => {

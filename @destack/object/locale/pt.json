@@ -898,16 +898,6 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "é em"
         },
-        "degwy6b1lh98": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Change request}}",
-                "* {{Change requests}}"
-            ],
-            "locations": ["src/approval/request.ts"],
-            "translation": ".input {$count :number} .match $count one {{Pedido de alteração}} * {{Pedidos de alteração}}"
-        },
         "hos9k10tjnt9": {
             "source": "the next 7 days",
             "locations": ["src/filter/comparison.ts"],
@@ -1049,6 +1039,21 @@
             "context": "action",
             "locations": ["src/dictionary/term.ts"],
             "translation": "Tornar termo"
+        },
+        "yfjeoa6ohn6y": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Grant request}}",
+                "* {{Grant requests}}"
+            ],
+            "locations": ["src/access/request.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Pedido de permissão}}",
+                "* {{Pedidos de permissão}}"
+            ]
         },
         "ylqm2v57myqz": {
             "source": "is on or after",

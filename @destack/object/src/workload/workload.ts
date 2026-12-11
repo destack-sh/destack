@@ -138,8 +138,6 @@ export interface ServerContext {
     readonly layer: BuildLayer;
     /** The installation's resolved value of each setting its package declares. */
     readonly settings: Readonly<Record<string, JsonValue>>;
-    /** The package's capabilities the installation runs with: required and allowed ones. */
-    readonly capabilities: readonly string[];
     /** The installation's bound resources and secrets, each read through its declaration. */
     readonly resources: ResourceContext;
     /** Derive the installation's keys and secrets from its root, rooted in its space's identity. */

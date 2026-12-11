@@ -197,9 +197,7 @@ export class MethodCall<
         this.input = fields.input;
         this.id = fields.id;
         this.target = fields.target;
-        // drop the approvers of an applied change, which approved this call and not the calls it makes
-        const { approvers: _approvers, ...caller } = fields.caller;
-        this.caller = caller;
+        this.caller = fields.caller;
         this.prepared = fields.prepared;
         this.relations = fields.relations;
         this.replicas = fields.replicas;
@@ -1254,23 +1252,6 @@ export class MethodCall<
         return this.object.isDeclarable();
     }
 
-    /** Report whether what serves the call's type has a capability of its package. */
-    enabled(capability: string): boolean {
-        // read the capabilities of the installation serving the type, in its store or its isolate
-        const location = this.#location;
-        const capabilities =
-            location.kind === "store" && !location.isPredicted
-                ? location.store.implementation(this.object).capabilities
-                : location.kind === "sandbox"
-                  ? location.server.capabilities
-                  : undefined;
-        if (capabilities === undefined) {
-            throw new TypeError(`'${this.object.name}.${this.name}' runs outside its server`);
-        }
-
-        return capabilities.includes(capability);
-    }
-
     /** Act with the delegation the space grants the installation running the call. */
     async delegated(): Promise<AccessContext> {
         // refuse a scope's own package, which acts as the scope already
@@ -2060,6 +2041,7 @@ export class MethodCall<
             (await authorizer.checkRows(snapshot, permission, access, [row], grants)).permitted.has(
                 0,
             );
+        const select = async (access: Access) => ((await allows(access)) ? [row] : []);
         const access = await authorization.in(this.scope);
         if (await allows(access)) {
             return;
@@ -2071,12 +2053,10 @@ export class MethodCall<
             throw refused;
         }
 
-        // refuse a grant giving less than its subject has openly to a caller seeing the scope
+        // refuse a call outside the grant
         if (await authorization.sees([this.object])) {
             const id = schema.string().parse(row["id"]);
-            await authorization.requireWithinGrant(this, id, permission, access, async (each) =>
-                (await allows(each)) ? [row] : [],
-            );
+            await authorization.requireWithinGrant(this, id, permission, access, select);
         }
 
         // refuse openly, or hide an object the caller cannot read
@@ -2101,17 +2081,8 @@ export class MethodCall<
             throw CallError.conceal(denial, `${this.object.name} not found`);
         }
 
-        // refuse a reader waiting for the approvals a grant or a role asks, else deny it
-        const select = async (each: Access) => ((await allows(each)) ? [row] : []);
-        throw (
-            (await authorization.approvalRefusal(
-                permission,
-                this.object,
-                stored,
-                access,
-                select,
-            )) ?? denial
-        );
+        // refuse a caller waiting for approvals, else deny it
+        await authorization.refuse(permission, this.object, stored, access, select, denial);
     }
 
     /** Delete an object, or request deletion when a trash or controller finishes it. */

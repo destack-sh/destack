@@ -57,7 +57,6 @@ test("refuse a start in a format the runner does not speak", async () => {
         name: "example",
         bindings: {},
         settings: {},
-        capabilities: [],
         secret: "secret",
         egress: "http://127.0.0.1:1/egress",
         url: "https://example.test/",

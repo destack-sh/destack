@@ -1321,7 +1321,6 @@ async function serveInstalledNotes(world: Environment) {
         distribution: new Distribution([], new Set()),
         layer: BuildLayer.empty(),
         settings: {},
-        capabilities: [],
         keys: await testKeys(world),
         connect: () => {
             throw new TypeError("the fixture reaches no installation");

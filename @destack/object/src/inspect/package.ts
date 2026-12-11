@@ -19,13 +19,12 @@ const MOUNT_TARGET = "mount";
 const ACCESS_TARGET = "access";
 
 /** The delegators a package asks, in plan order. */
-const DELEGATORS = ["space", "user", "optional"] as const;
+const DELEGATORS = ["space", "user"] as const;
 
 /** The phrase a plan step uses for each delegator. */
 const ASKED_FOR: Record<(typeof DELEGATORS)[number], string> = {
     space: "",
     user: " for each person",
-    optional: " for each person on first use",
 };
 
 /** Describe a package: its objects, mounts and views. */
@@ -79,7 +78,6 @@ export function describePackage(handle: Package & PackageIdentity): PackageDescr
             Object.values(handle.mounts).map((mount) => [mount.name, { path: mount.path }]),
         ),
         views: Object.keys(handle.views),
-        permissions: handle.permissions,
         capabilities: handle.capabilities,
         errors: handle.errors,
     });
@@ -109,19 +107,11 @@ export function describeObjects(
 
 /** Plan a package's caller, mount and access changes between releases. */
 export const comparePackage: Comparator = (earlier, later) => {
-    // read both releases with the capabilities the installation enables at each
+    // read what the space approves at both releases
     const before = PackageDescription.parse(earlier.description);
     const after = PackageDescription.parse(later.description);
-    const approved = PackageDescription.approval(
-        before,
-        earlier.capabilities,
-        earlier.symbol.package.id,
-    );
-    const approving = PackageDescription.approval(
-        after,
-        later.capabilities,
-        later.symbol.package.id,
-    );
+    const approved = PackageDescription.approval(before, earlier.symbol.package.id);
+    const approving = PackageDescription.approval(after, later.symbol.package.id);
 
     return Plan.join([
         () => compareSince(before.since, after.since),

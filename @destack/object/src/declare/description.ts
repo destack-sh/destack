@@ -93,15 +93,18 @@ export const FeatureReference = schema.object({
 /** A finance feature, by its package and name. */
 export type FeatureReference = schema.Infer<typeof FeatureReference>;
 
-/** Something a package's installations can do beyond its request, and what it needs. */
+/** The name of the capability every package has, asked on install. */
+export const MAIN_CAPABILITY = "main";
+
+/** Something a package's installations can do, and what it needs. */
 export const Capability = schema
     .object({
         /** Why the package needs it, shown when someone allows it. */
         reason: Message,
-        /** Whether an installation may go without it, asking for it once its code needs it. */
-        optional: schema.boolean().exactOptional(),
-        /** The permissions it needs of the installation's space and of each user. */
-        permissions: GrantDeclaration.exactOptional(),
+        /** When it is asked: on install, or once the package's code needs it. */
+        on: schema.enum(["install", "use"]),
+        /** The grants it needs of the installation's space and of each user. */
+        grants: GrantDeclaration.exactOptional(),
         /** The sandbox abilities it unlocks for the package's workloads and views. */
         sandbox: Sandbox.exactOptional(),
         /** The features the account's plan must include for it, as finance sells them. */
@@ -143,9 +146,7 @@ const packageDescription = schema.object({
     ),
     /** The names of the views it offers. */
     views: schema.array(DeclarationName),
-    /** The permissions its installations always request, by delegator. */
-    permissions: GrantDeclaration,
-    /** What its installations can do beyond its request, by name. */
+    /** What its installations can do, by name, its main capability among them. */
     capabilities: schema.record(DeclarationName, Capability),
     /** The reasons it fails with, by domain, reason and call error code. */
     errors: schema.array(ReasonDescription),
@@ -172,47 +173,27 @@ export const PackageDescription = Object.assign(packageDescription, {
         return declared === undefined ? undefined : packageDescription.parse(declared.description);
     },
 
-    /** List the packages only a package's optional capabilities need installed. */
-    optionalPackages(
-        description: schema.Infer<typeof packageDescription> | undefined,
-    ): PackageId[] {
-        return Object.values(description?.capabilities ?? {}).flatMap((capability) =>
-            capability.optional === true ? (capability.packages ?? []) : [],
-        );
-    },
-
-    /** List the permissions a package asks of a delegator with some capabilities enabled. */
-    asks<Delegator extends keyof GrantDeclaration>(
-        description: Pick<schema.Infer<typeof packageDescription>, "permissions" | "capabilities">,
-        enabled: readonly string[],
-        delegator: Delegator,
-    ): NonNullable<GrantDeclaration[Delegator]> {
-        return PackageDescription.declaration(description, enabled)[delegator] ?? {};
-    },
-
-    /** Read what the space approves for a package. */
+    /** Read the grants the space approves for a package on install. */
     approval(
-        description: Pick<schema.Infer<typeof packageDescription>, "permissions" | "capabilities">,
-        enabled: readonly string[],
+        description: Pick<schema.Infer<typeof packageDescription>, "capabilities">,
         packageId: string,
     ): GrantDeclaration {
         return GrantDeclaration.approval(
-            PackageDescription.declaration(description, enabled),
+            PackageDescription.grants(description, "install"),
             packageId,
         );
     },
 
-    /** Merge a package's declaration and its enabled capabilities. */
-    declaration(
-        description: Pick<schema.Infer<typeof packageDescription>, "permissions" | "capabilities">,
-        enabled: readonly string[],
+    /** Merge the grants of the capabilities asked at a moment, none for a library. */
+    grants(
+        description: Pick<schema.Infer<typeof packageDescription>, "capabilities"> | undefined,
+        on: Capability["on"],
     ): GrantDeclaration {
-        return GrantDeclaration.merge([
-            description.permissions,
-            ...Object.entries(description.capabilities)
-                .filter(([name]) => enabled.includes(name))
-                .map(([, capability]) => capability.permissions ?? {}),
-        ]);
+        return GrantDeclaration.merge(
+            Object.values(description?.capabilities ?? {})
+                .filter((capability) => capability.on === on)
+                .map((capability) => capability.grants ?? {}),
+        );
     },
 });
 /** A declared package: its API, objects, mounts, views and requested permissions. */

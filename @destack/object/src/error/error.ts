@@ -51,7 +51,6 @@ export const ObjectError = defineErrorFamily({
         // invalid
         ADDRESS_INVALID: {},
         AGGREGATE_AT_POSITION_INVALID: {},
-        APPROVERS_INVALID: {},
         ARCHIVE_INVALID: {},
         BODY_INVALID: {},
         BROADCAST_INVALID: {},
@@ -62,6 +61,7 @@ export const ObjectError = defineErrorFamily({
         CONVERSION_INVALID: {},
         CURSOR_INVALID: {},
         DECLARATION_INVALID: {},
+        DELEGATE_INVALID: {},
         ELEMENT_INVALID: {},
         ENTRY_INVALID: {},
         EVENTS_INVALID: {},

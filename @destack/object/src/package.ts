@@ -1,9 +1,9 @@
 import { t } from "@destack/locale";
 import { definePackage } from "./declare/package.ts";
-import { grant, invitation, proof, relationship, role } from "./access/index.ts";
+import { grant, grantRequest, invitation, proof, relationship, role } from "./access/index.ts";
 import { call } from "./audit/call.ts";
 import { branch, branchChange, branchEntry } from "./branch/object.ts";
-import { approval, changeRequest } from "./approval/index.ts";
+import { approval } from "./approval/index.ts";
 import { ObjectError } from "./error/error.ts";
 import { textChunkTable, textNodeTable, textRunTable } from "./text/table.ts";
 import { counter } from "./trait/numbered.ts";
@@ -34,7 +34,7 @@ export default definePackage({
         branchEntry,
         branchChange,
         approval,
-        changeRequest,
+        grantRequest,
         activity,
         objectView,
         tag,

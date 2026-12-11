@@ -150,28 +150,32 @@ test("route types by name", () => {
 });
 
 test("bundle capability needs", () => {
-    // declare an optional Gmail import calling Gmail's API on paid plans
+    // declare a Gmail import on paid plans
     const importing = {
         reason: t`Import contacts from Gmail`,
-        optional: true,
+        on: "use" as const,
         sandbox: { network: { connect: ["gmail.googleapis.com"] } },
         features: [
             { packageId: PackageId.parse(note.typeReference.packageId), name: "integrations" },
         ],
     };
-    const scanning = { reason: t`Scan receipts`, sandbox: { camera: { reason: "scans" } } };
+    const scanning = {
+        reason: t`Scan receipts`,
+        on: "use",
+        sandbox: { camera: { reason: "scans" } },
+    };
 
     // accept the bundle, and refuse a sandbox entry with a separate reason
     expect([
         definePackage({
             ...testIdentity,
             capabilities: [{ name: "gmail-import", ...importing }],
-        }).capabilities,
+        }).capabilities["gmail-import"],
         Capability.safeParse(scanning).error?.issues.map((issue) => [
             issue.code,
             issue.path.join("."),
         ]),
-    ]).toEqual([{ "gmail-import": importing }, [["unrecognized_keys", "sandbox.camera"]]]);
+    ]).toEqual([importing, [["unrecognized_keys", "sandbox.camera"]]]);
 });
 
 test("grant view users their types", () => {
@@ -186,12 +190,18 @@ test("grant view users their types", () => {
     const viewed = definePackage({ ...testIdentity, objects: [readable], views: [view] });
     const unviewed = definePackage({ ...testIdentity, objects: [readable] });
 
-    // grant the viewed package's people its notes, and the saved views and properties of lists
+    // grant view users the notes, saved views and properties
     const presented = [objectView, property].flatMap((type) =>
         type.grantable.map((name) => type.policy.permission(name)),
     );
-    expect([viewed.permissions, unviewed.permissions]).toEqual([
-        { user: { space: [read, ...presented] } },
-        {},
+    expect([viewed.capabilities, unviewed.capabilities]).toEqual([
+        {
+            main: {
+                reason: testIdentity.description,
+                on: "install",
+                grants: { user: { space: [read, ...presented] } },
+            },
+        },
+        { main: { reason: testIdentity.description, on: "install", grants: {} } },
     ]);
 });

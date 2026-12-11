@@ -18,6 +18,7 @@ import type { ObjectType } from "../object/object.ts";
 import { MethodCall } from "../method/call.ts";
 import type { Server } from "../server/http.ts";
 import type { TestSigner } from "./store.ts";
+import type { Signer } from "../replica/remote.ts";
 import { type ObjectConnectionOptions, ObjectConnection } from "../replica/connection.ts";
 
 /** The origin test clients address the servers at, which no request leaves the process for. */
@@ -61,15 +62,24 @@ export class TestCaller {
     readonly subject: Subject;
     /** The scope it calls. */
     readonly #scope: TestScope;
+    /** The actors the subject's grants delegate to, the last one sending each call. */
+    readonly actors: readonly Subject[];
     /** Whether the caller authenticated with a second factor just before each call. */
     readonly #isSteppedUp: boolean;
 
-    /** Call a served scope as a subject or a principal's identifier, stepped up when asked. */
-    constructor(scope: TestScope, caller: string | Subject, isSteppedUp = false) {
+    /** Call a served scope as a subject through its actors, stepped up when asked. */
+    constructor(
+        scope: TestScope,
+        caller: string | Subject,
+        isSteppedUp = false,
+        actors: readonly Subject[] = [],
+    ) {
+        // call the scope as the subject
         this.#scope = scope;
         this.subject =
             typeof caller === "string" ? TestCaller.#subject(caller, scope.scope) : caller;
         this.#isSteppedUp = isSteppedUp;
+        this.actors = actors;
     }
 
     /** Read the principal an identifier names, an installation in the called scope. */
@@ -96,7 +106,7 @@ export class TestCaller {
 
     /** Call as the same subject having just authenticated with a second factor (RFC 9470). */
     stepUp(): TestCaller {
-        return new TestCaller(this.#scope, this.subject, true);
+        return new TestCaller(this.#scope, this.subject, true, this.actors);
     }
 
     /** Call a package's typed client at the package implementing it, its own by default. */
@@ -122,11 +132,7 @@ export class TestCaller {
         return {
             url: TEST_ORIGIN,
             fetch: async (request: Request) => {
-                const signer = {
-                    subject: this.subject,
-                    audience: handle.id,
-                    isSteppedUp: this.#isSteppedUp,
-                };
+                const signer = this.#signer(handle);
 
                 // wait on the world to sign and answer through the package's current server, moving its time as the call needs
                 const answer = async () =>
@@ -152,7 +158,12 @@ export class TestCaller {
 
     /** Describe the caller signing for a package. */
     #signer(handle: Package): TestSigner {
-        return { subject: this.subject, audience: handle.id, isSteppedUp: this.#isSteppedUp };
+        return {
+            subject: this.subject,
+            actors: this.actors,
+            audience: handle.id,
+            isSteppedUp: this.#isSteppedUp,
+        };
     }
 
     /** Connect to the store through a package's server, for it or a protocol it implements. */
@@ -166,7 +177,16 @@ export class TestCaller {
         },
         audience: Package = handle,
     ): ObjectConnection {
+        // sign forwarded calls as their signer through the same package
+        const signing = (signer: Signer) =>
+            new TestCaller(this.#scope, signer.subject, false, signer.actors).connect(
+                handle,
+                options,
+                audience,
+            );
+
         return ObjectConnection.open({
+            signing,
             ...options,
             url: TEST_CONNECTION_URL,
             authorize: this.authorize(audience),

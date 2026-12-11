@@ -119,7 +119,6 @@ const start: WorkloadStart = {
     format: WORKLOAD_FORMAT.tag,
     development: null,
     root: "00".repeat(32),
-    capabilities: [],
     instance: schema.identifier("instance").parse("instance-01996ab0-0000-7000-8000-000000000002"),
     scope: spaceId,
     installation: schema
