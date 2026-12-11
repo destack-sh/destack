@@ -9,8 +9,13 @@ import {
     durableObjectConnector,
     CloudflarePath,
 } from "@destack/db/cloudflare";
-import { BuildListCache, BuildReader, BuildManifest } from "@destack/package/manifest";
-import { present, schema } from "@destack/schema";
+import {
+    BuildListCache,
+    BuildManifest,
+    BuildReader,
+    MANIFEST_FORMAT,
+} from "@destack/package/manifest";
+import { canonicalize, present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { startTelemetry } from "@destack/telemetry/worker";
 import type { Alarm } from "@destack/db/database";
@@ -32,8 +37,9 @@ const START_KEY = "start";
 export const DurableObjectStart = schema.object({
     /** The machine's start of the workload. */
     start: WorkloadStart,
-    /** The manifest of the build the workload runs. */
-    manifest: BuildManifest,
+    // TODO #Cleanup: drop the manifest object shape, which starts stored by the previous release use, in the next release
+    /** The manifest of the build the workload runs, as the text its store keeps or as an object. */
+    manifest: schema.union([schema.string(), BuildManifest]),
 });
 /** The start the hosting object hands its workload. */
 export type DurableObjectStart = schema.Infer<typeof DurableObjectStart>;
@@ -203,10 +209,15 @@ export class DurableObjectRunner {
 
     /** Start the workload over the object's databases. */
     #start(started: DurableObjectStart): Promise<WorkloadRunner> {
+        // read the manifest's bytes, written from the object a start of the release before stored
+        const { manifest } = started;
+        const text =
+            typeof manifest === "string" ? manifest : canonicalize(MANIFEST_FORMAT.write(manifest));
+
         // read the build's files through the object hosting the facet
         const object = this.#object;
         const build = new BuildReader(
-            started.manifest,
+            new TextEncoder().encode(text),
             async (path) => {
                 const response = await object.fetch(
                     new Request(`https://partition${WorkloadPath.build}/${path}`, {
