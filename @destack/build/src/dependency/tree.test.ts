@@ -225,8 +225,8 @@ test("guard internal exports", async () => {
     });
 });
 
-test("read declared and emitted export runtimes", async () => {
-    // place a dependency declaring runtimes per export, with an export its build adds
+test("read authored and emitted export runtimes", async () => {
+    // place a source package declaring runtimes per export, beside a workload export its build adds
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");
     const directory = await files.makeTemporaryDirectory("tree-");
@@ -251,10 +251,20 @@ test("read declared and emitted export runtimes", async () => {
         }),
     );
 
-    // read the declared export's runtimes, and the emitted ones of the added export
+    // read the authored export, the entrypoint an extension emits, and an export none declares
     const tree = await BuildTree.read({ "@example/notes": directory }, files);
+    const entrypoints = { "./objects": ["browser"] } as const;
     expect({
-        declared: tree.runtimes("@example/notes"),
-        emitted: tree.runtimes("@example/notes/workload/view"),
-    }).toEqual({ declared: ["bun", "browser"], emitted: ["bun", "workerd"] });
+        authored: tree.runtimes("@example/notes", entrypoints),
+        emitted: tree.runtimes("@example/notes/objects", entrypoints),
+        undeclared: await refusal(() => tree.runtimes("@example/notes/workload/view", entrypoints)),
+    }).toEqual({
+        authored: ["bun", "browser"],
+        emitted: ["browser"],
+        undeclared: [
+            "BAD_REQUEST",
+            "DEPENDENCY_INVALID",
+            "subpath './workload/view' is invalid: missing export in '@example/notes'",
+        ],
+    });
 });
