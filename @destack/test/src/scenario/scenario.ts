@@ -93,6 +93,9 @@ const BUILD_MILLISECONDS = 60_000;
 /** The time after an image's deadline that lets its build fail with its own error. */
 const BUILD_GRACE_MILLISECONDS = 1_000;
 
+/** The longest a driver's preparation may take before tests start: 120 s for cold CI builds. */
+const PREPARE_MILLISECONDS = 120_000;
+
 /** A driver taking an interaction's steps and reading its observations, after WebDriver. */
 export interface Driver<Step = unknown, Observation = unknown> extends AsyncDisposable {
     /** The simulation the world runs on: its clock, network and telemetry. */
@@ -121,6 +124,8 @@ export interface DriverType<Step = unknown, Observation = unknown, Instance = un
     readonly isBridged: boolean;
     /** The observations it saves to files, by file name such as `markup.html`. */
     readonly files: Readonly<Record<string, Observation>>;
+    /** Prepare driver resources once before checked scenarios run, outside test timeouts. */
+    readonly prepare?: () => Promise<void>;
     /** Start a driver on a scenario in a world at its start, within its test, none for a build. */
     start(
         scenario: Scenario<unknown, Step, Observation, unknown, Instance>,
@@ -404,7 +409,13 @@ export function testScenario(scenario: Scenario, types: readonly DriverType[]): 
         return;
     }
 
-    // build the start's image before the tests
+    // prepare the driver and build the start's image before the tests, outside test timeouts
+    const { prepare } = type;
+    if (prepare !== undefined) {
+        beforeAll(async () => {
+            await prepare();
+        }, PREPARE_MILLISECONDS);
+    }
     const { from } = scenario;
     if (from !== undefined && type.from !== "replay") {
         beforeAll(async () => {
