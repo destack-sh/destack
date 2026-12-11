@@ -5,6 +5,7 @@ import { Format, type FormatToken, schema } from "@destack/schema";
 export const SESSION_FORMAT = new Format("@destack/tunnel", "session", {
     current: 1,
     oldest: 1,
+    first: 1,
     steps: {},
 });
 
