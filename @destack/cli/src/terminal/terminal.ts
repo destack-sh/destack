@@ -114,7 +114,9 @@ export class Terminal implements AsyncDisposable {
         this.isTerminal = running.stdout.isTerminal;
         this.timeZone = place.timeZone;
         this.locale = place.locale;
-        this.localization = Localization.of(LocaleTag.parse(place.locale), []);
+        this.localization = Localization.of(LocaleTag.parse(place.locale), [], {
+            timeZone: place.timeZone,
+        });
         const isColored = this.isTerminal && running.variables["NO_COLOR"] === undefined;
         this.style = isColored
             ? (format, text) => styleText(format, text, { validateStream: false })
