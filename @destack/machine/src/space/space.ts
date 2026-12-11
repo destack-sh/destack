@@ -1100,7 +1100,10 @@ export class Space {
     /** Report an installation serving nothing, once per failure. */
     #reportFailed(
         row: Pick<Installation, "id" | "name">,
-        description: "its server did not load" | "its server did not start",
+        description:
+            | "its build did not open"
+            | "its server did not load"
+            | "its server did not start",
         error: unknown,
     ): void {
         // leave a failure the installation reported last
@@ -1612,8 +1615,15 @@ export class Space {
 
     /** Serve an installed set in this start, recording what it serves, answering the rows left. */
     async #serveInstalled(
-        installed: readonly InstallationBuild[],
-        rows: readonly Installation[],
+        {
+            installed,
+            rows,
+            failed,
+        }: {
+            readonly installed: readonly InstallationBuild[];
+            readonly rows: readonly Installation[];
+            readonly failed: ReadonlyMap<Identifier<"installation">, unknown>;
+        },
         signal: AbortSignal,
     ): Promise<readonly Installation[]> {
         // load the set's servers, reusing this start's, and hand them to the store once the served set changes
@@ -1656,6 +1666,18 @@ export class Space {
         for (const each of left) {
             outcomes.set(each.installation, { reason: each.reason, message: each.error.message });
         }
+
+        // fail each installation whose build refused to open and that serves no other revision
+        for (const [id, error] of failed) {
+            if (!outcomes.has(id)) {
+                const row = present(
+                    rows.find((each) => each.id === id),
+                    `the installation ${id}`,
+                );
+                this.#reportFailed(row, "its build did not open", error);
+                outcomes.set(id, { reason: "LoadFailed", message: Failure.of(error).message });
+            }
+        }
         const refusals = Installation.refusals(followed, outcomes);
         const recorded = await scope.span("destack.space.serve.record", {}, () =>
             Installation.serve(store, this.id, followed, outcomes, signal),
@@ -1688,19 +1710,20 @@ export class Space {
         );
     }
 
-    /** Read the space's installations, and the build each runs at its revision in effect. */
+    /** Read the space's installations, the build each runs, and each refusal to open a build. */
     async installations(
         open: (packageId: PackageId, image: Digest) => Promise<BuildReader | undefined>,
     ): Promise<{
         readonly rows: readonly Installation[];
         readonly installed: InstallationBuild[];
+        readonly failed: ReadonlyMap<Identifier<"installation">, unknown>;
     }> {
         // read no installations of a space before its instantiation gives it main
         const snapshot = this.database.snapshot();
         const spaceId = this.id;
         const main = await Database.mainMaybe(snapshot, spaceId);
         if (main === undefined) {
-            return { rows: [], installed: [] };
+            return { rows: [], installed: [], failed: new Map() };
         }
 
         // read the installations, and their revisions with their bindings and builds
@@ -1715,7 +1738,8 @@ export class Space {
             where: { scope: spaceId, id: { in: revisions.map((entry) => entry.build.id) } },
         });
 
-        // read each revision's build and its declarations, once
+        // read each revision's build and its declarations, once, with each refusal to open one
+        const failed = new Map<Identifier<"installation">, unknown>();
         const declared = new Map(
             await Promise.all(
                 revisions.map(async (revision) => {
@@ -1734,7 +1758,17 @@ export class Space {
                     );
                     const image = new InstallationTarget(installed, this).image(Build.image(built));
                     const reader =
-                        image === undefined ? undefined : await open(installed.packageId, image);
+                        image === undefined
+                            ? undefined
+                            : await open(installed.packageId, image).catch((error: unknown) => {
+                                  // fail this installation alone on a refusal, else the whole pass
+                                  if (!Failure.isRefusal(error)) {
+                                      throw error;
+                                  }
+                                  failed.set(installed.id, error);
+
+                                  return undefined;
+                              });
                     if (image === undefined || reader === undefined) {
                         return [];
                     }
@@ -1791,7 +1825,7 @@ export class Space {
             return hasBindings ? [{ installation: entry, revisionId, image, declarations }] : [];
         });
 
-        return { rows: installations, installed };
+        return { rows: installations, installed, failed };
     }
 
     /** Key an installation's run by everything that changes how it runs. */
@@ -2995,7 +3029,7 @@ export class Space {
             await scope.span("destack.space.serve.root", {}, () =>
                 this.#root(installed.installed, installed.unavailable),
             );
-            const rows = await this.#serveInstalled(installed.installed, installed.rows, signal);
+            const rows = await this.#serveInstalled(installed, signal);
             [status, reason] = Space.#readiness(rows);
         }
 
@@ -3021,6 +3055,7 @@ export class Space {
         readonly rows: readonly Installation[];
         readonly installed: readonly InstallationBuild[];
         readonly unavailable: readonly Digest[];
+        readonly failed: ReadonlyMap<Identifier<"installation">, unknown>;
     }> {
         // open the image each installation runs, noting an unavailable one
         const unavailable: Digest[] = [];
@@ -3060,9 +3095,9 @@ export class Space {
                 });
             }
         };
-        const { rows, installed } = await this.installations(open);
+        const { rows, installed, failed } = await this.installations(open);
 
-        return { rows, installed, unavailable };
+        return { rows, installed, unavailable, failed };
     }
 
     /** Report to the universe that this machine serves the space, unless its placement says so. */
