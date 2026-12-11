@@ -214,6 +214,53 @@ test("uninstall an installation waiting for its channel", async () => {
     expect([causeOf(installation, waiting).reason, left]).toEqual(["WaitingForChannel", []]);
 });
 
+test("answer ready while an installation waits, converged once it leaves", async () => {
+    // install notes following a channel with no release, which leaves them waiting
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
+    const created = await installer.installation.create({
+        scope: ids.space,
+        packageId: ids.package,
+        name: "notes",
+        source: { kind: "channel", channel: "beta" },
+    });
+    await fixture.simulation.idle();
+    const { reason, message } = causeOf(
+        installation,
+        await readInstalled(fixture.database, created.id),
+    );
+
+    // probe the machine's readiness and convergence while the notes wait, then once they leave
+    const probe = async (path: string) => {
+        const answered = present(
+            await fixture.machine.probe(new Request(`http://127.0.0.1${path}`)),
+            `the answer to ${path}`,
+        );
+
+        return [answered.status, await answered.text()];
+    };
+    const waiting = [await probe("/readyz"), await probe("/convergez")];
+    await installer.installation.delete({ scope: ids.space, id: created.id });
+    await fixture.simulation.idle();
+    const left = [await probe("/readyz"), await probe("/convergez")];
+
+    // serve the space throughout, converging once the waiting notes leave
+    expect({ waiting, left }).toEqual({
+        waiting: [
+            [200, "ok\n"],
+            [
+                503,
+                `starting: space ${ids.space}: installation notes does not serve its revision yet: ${reason}, ${message}\n`,
+            ],
+        ],
+        left: [
+            [200, "ok\n"],
+            [200, "ok\n"],
+        ],
+    });
+});
+
 test("record a person's update as its submitter", async () => {
     // publish two releases of notes
     const fixture = await TestSpace.open();
@@ -712,7 +759,7 @@ test("serve around failing installations", async () => {
     expect({
         removed,
         status: settled.status,
-        reason: settled.reason,
+        reason: (await started.convergence()).reason,
         serving: installed.conditions[SERVE_CONDITION]?.reason,
         reported: (await restarted.refused()).attributes["exception.message"],
         answered: [answered.status, answered.headers.get("retry-after")],

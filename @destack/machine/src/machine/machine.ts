@@ -1315,15 +1315,34 @@ export class Machine {
         return hostname === new URL(this.endpoint).hostname || HostAddress.isLoopback(hostname);
     }
 
-    /** Answer the machine's liveness and readiness probes. */
+    /** Answer the machine's liveness, readiness and convergence probes. */
     async probe(request: Request): Promise<Response | undefined> {
-        const isReadiness = new URL(request.url).pathname === "/readyz";
+        // answer each probe with its state, the machine's own for liveness
+        const path = new URL(request.url).pathname;
+        const state =
+            path === "/readyz"
+                ? await this.readiness()
+                : path === "/convergez"
+                  ? await this.convergence()
+                  : this.health.check();
 
-        return Health.probe(request, isReadiness ? await this.#readiness() : this.health.check());
+        return Health.probe(request, state);
     }
 
     /** Read whether the machine serves every space it started. */
-    async #readiness(): Promise<HealthState> {
+    async readiness(): Promise<HealthState> {
+        return await this.#spaces((space) => space.health.check());
+    }
+
+    /** Read whether every space the machine started serves each installation at its revision. */
+    async convergence(): Promise<HealthState> {
+        return await this.#spaces((space) => space.convergence());
+    }
+
+    /** Read the first started space a check does not find up, else the machine's own state. */
+    async #spaces(
+        check: (space: Space) => HealthState | Promise<HealthState>,
+    ): Promise<HealthState> {
         // read the machine's own state, then whether its spaces started
         if (this.health.status !== "up") {
             return this.health.check();
@@ -1348,7 +1367,7 @@ export class Machine {
             const { status, reason } =
                 space === undefined
                     ? { status: "starting" as const, reason: "it starts" }
-                    : await space.readiness();
+                    : await check(space);
             if (status !== "up") {
                 return { status, reason: `space ${id}: ${reason}` };
             }

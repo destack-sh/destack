@@ -53,10 +53,12 @@ On Cloudflare, a `PartitionObject` runs each partition of a machine.
 | `Machine.serve(request, voucher)` | answers a request to any space here                 |
 | `Machine.home()`                  | reads the home space of the machine's account       |
 | `Machine.health.waitUp()`         | waits until the machine serves                      |
+| `Machine.readiness()`             | tells whether every started space serves            |
+| `Machine.convergence()`           | tells whether every space serves each revision      |
 
 ### Spaces
 
-`Space.fetch(request)` answers the `/livez` and `/readyz` probes, else hands a request to the `Gateway`.
+`Space.fetch(request)` answers the `/livez`, `/readyz` and `/convergez` probes, else hands a request to the `Gateway`.
 The gateway routes each call to the deployment whose `Destack-Version` header matches.
 
 ```ts
@@ -64,9 +66,9 @@ import type { Space } from "@destack/machine";
 import { SpaceMount } from "@destack/object";
 import type { Identifier } from "@destack/schema";
 
-/** Ask whether a space is ready, once every installation serves its revision. */
-export async function isReady(space: Space, spaceId: Identifier<"space">) {
-    const url = `${SpaceMount.url("http://127.0.0.1", spaceId)}/readyz`;
+/** Ask whether a space converged, once every installation serves its revision. */
+export async function isConverged(space: Space, spaceId: Identifier<"space">) {
+    const url = `${SpaceMount.url("http://127.0.0.1", spaceId)}/convergez`;
 
     return (await space.fetch(new Request(url))).ok;
 }

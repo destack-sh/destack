@@ -2892,17 +2892,21 @@ export class Space {
         return hibernation.receive(request, this.instance.sockets);
     }
 
-    /** Serve a request to the space: its health's probes, else through its gateway. */
+    /** Serve a request to the space: its probes, else through its gateway. */
     async fetch(request: Request, voucher?: Voucher): Promise<Response> {
-        // answer the space's liveness and readiness, as a server answers its own, while it starts too
+        // answer the space's probes, as a server answers its own, while it starts too
         const mounted = SpaceMount.parse(new URL(request.url).pathname);
-        const probed =
+        const probe =
             mounted === undefined
                 ? undefined
-                : this.health.probe(
-                      new Request(new URL(mounted.path, request.url).href, {
-                          method: request.method,
-                      }),
+                : new Request(new URL(mounted.path, request.url).href, { method: request.method });
+        const isConvergence = mounted?.path === "/convergez";
+        const probed =
+            probe === undefined
+                ? undefined
+                : Health.probe(
+                      probe,
+                      isConvergence ? await this.convergence() : this.health.check(),
                   );
         if (probed !== undefined) {
             return probed;
@@ -3003,23 +3007,22 @@ export class Space {
         await this.machine.retain(this.id, [...images, ...unavailable]);
     }
 
-    /** Apply a primary's installed set in place, then report whether it serves each revision. */
+    /** Apply a primary's installed set in place, then report it up and tell once it converged. */
     async #reconcile(signal: AbortSignal): Promise<void> {
-        // read the start's role, and the status and builds its serving leaves
+        // read the start's role, and the builds its serving leaves
         const serving = present(this.#start, `the serving of ${this.id}`);
         let unavailable: readonly Digest[] = [];
-        let status: "starting" | "up";
-        let reason: string;
+        let isConverged = false;
 
         // report a leaving space up
         if (serving.role === "leaving") {
-            [status, reason] = ["up", "it is leaving this machine"];
+            this.health.set("up", "it is leaving this machine");
         }
         // report a standby up
         else if (serving.role === "standby") {
-            [status, reason] = ["up", "it follows its primary as standby"];
+            this.health.set("up", "it follows its primary as standby");
         }
-        // apply a primary's installed set, then read whether it serves each revision from the rows left
+        // apply a primary's installed set, report it up, and read whether it serves each revision
         else {
             const { scope } = this.machine;
             const installed = await scope.span("destack.space.serve.installed", {}, () =>
@@ -3030,12 +3033,12 @@ export class Space {
                 this.#root(installed.installed, installed.unavailable),
             );
             const rows = await this.#serveInstalled(installed, signal);
-            [status, reason] = Space.#readiness(rows);
+            this.health.set("up", "it serves its installed set");
+            isConverged = Space.#convergence(rows).status === "up";
         }
 
-        // tell the universe once a primary's installations are up
-        this.health.set(status, reason);
-        if (serving.role === "primary" && status === "up") {
+        // tell the universe once a primary serves each installation at its revision
+        if (isConverged) {
             await this.machine.scope.span("destack.space.serve.report", {}, () =>
                 this.#reportServing(),
             );
@@ -3119,12 +3122,19 @@ export class Space {
         });
     }
 
-    /** Read whether the space and its instances serve. */
-    async readiness(): Promise<HealthState> {
-        // read the space's own state first
+    /** Read whether a primary serves each installation at its revision and runs its instances. */
+    async convergence(): Promise<HealthState> {
+        // read the space's own state first, a standby or a leaving space converged once up
         const own = this.health.check();
-        if (own.status !== "up") {
+        if (own.status !== "up" || this.#start?.role !== "primary") {
             return own;
+        }
+
+        // report the first installation that does not serve its revision
+        const rows = await Installation.read(this.database.snapshot(), this.id);
+        const installed = Space.#convergence(rows);
+        if (installed.status !== "up") {
+            return installed;
         }
 
         // report the first starting or failed instance
@@ -3143,11 +3153,11 @@ export class Space {
             return { status: "down", reason: `instance ${failed.id} failed: ${failed.message}` };
         }
 
-        return own;
+        return installed;
     }
 
     /** Decide whether a space serves each installation at its revision, else the lagging one. */
-    static #readiness(rows: readonly Installation[]): ["starting" | "up", string] {
+    static #convergence(rows: readonly Installation[]): HealthState {
         // find an installation not served yet
         const lagging = rows.find(
             (row) => !Installation.isRefused(row) && !Installation.isServed(row),
@@ -3155,7 +3165,7 @@ export class Space {
 
         // wait for a first installation, then for each to serve its revision, with its reason
         if (rows.length === 0) {
-            return ["starting", "no installation is applied yet"];
+            return { status: "starting", reason: "no installation is applied yet" };
         } else if (lagging !== undefined) {
             const installed = lagging.name;
             const condition = installation.cause(lagging)?.condition ?? null;
@@ -3164,7 +3174,10 @@ export class Space {
                     ? ""
                     : `: ${condition.reason}, ${condition.message}`;
 
-            return ["starting", `installation ${installed} does not serve its revision yet${why}`];
+            return {
+                status: "starting",
+                reason: `installation ${installed} does not serve its revision yet${why}`,
+            };
         }
         // serve the rest, listing each refused installation
         else {
@@ -3179,12 +3192,13 @@ export class Space {
                     return `${row.name} (${served.reason}: ${served.message})`;
                 });
 
-            return [
-                "up",
-                failed.length === 0
-                    ? "every installation serves its revision"
-                    : `every installation serves its revision but ${failed.join(", ")}`,
-            ];
+            return {
+                status: "up",
+                reason:
+                    failed.length === 0
+                        ? "every installation serves its revision"
+                        : `every installation serves its revision but ${failed.join(", ")}`,
+            };
         }
     }
 
