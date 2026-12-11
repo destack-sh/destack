@@ -83,7 +83,7 @@ function readText(locale: LocaleTag, environment: BrowserEnvironment): string {
             signal: new AbortController().signal,
             open: noSpace,
         }),
-        localization: Localization.of(locale, CATALOGS),
+        localization: Localization.of(locale, CATALOGS, { timeZone: "UTC" }),
         environment: environment,
     });
     const text = element.textContent;
@@ -185,7 +185,7 @@ test("call declared packages only", async () => {
             open: noSpace,
             packages,
         }),
-        localization: Localization.of(SOURCE_LOCALE, []),
+        localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
         environment: new BrowserSimulation(simulation).environment("view"),
     });
 
@@ -218,7 +218,7 @@ test("call declared packages only", async () => {
                 signal: new AbortController().signal,
                 open: noSpace,
             }),
-            localization: Localization.of(SOURCE_LOCALE, []),
+            localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
             environment: new BrowserSimulation(simulation).environment("view"),
         },
     );
@@ -252,7 +252,7 @@ test("tick the view's clock", async () => {
             signal: new AbortController().signal,
             open: noSpace,
         }),
-        localization: Localization.of(SOURCE_LOCALE, []),
+        localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
         environment: new BrowserSimulation(simulation).environment("view"),
     });
     const first = element.textContent;

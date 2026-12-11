@@ -29,7 +29,7 @@ test("render source or provided locale", () => {
         // read the provider's lazy children, which run inside the provided locale
         const tree = children(() =>
             createComponent(LocaleContext, {
-                value: Localization.of("de", []),
+                value: Localization.of("de", [], { timeZone: "UTC" }),
                 get children() {
                     provided = status();
 

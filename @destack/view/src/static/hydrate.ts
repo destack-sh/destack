@@ -1,6 +1,6 @@
 import { Environment } from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
-import { Localization, SOURCE_LOCALE } from "@destack/locale";
+import { SOURCE_LOCALIZATION } from "@destack/locale";
 import type { JsonObject } from "@destack/schema";
 import type { Keybinding } from "@destack/object";
 import type { DeclarationKey } from "@destack/package/declare";
@@ -64,7 +64,7 @@ export async function hydrateIslands(
     // load every island's component at once, each root with its module and properties
     const telemetry = await startPageTelemetry(view, environment);
     const rendered = Environment.instrument(environment, telemetry);
-    const localization = Localization.of(SOURCE_LOCALE, []);
+    const localization = SOURCE_LOCALIZATION;
     const theme = themeOf(declared.theme);
     const icons = new IconLibrary(declared.icons);
     const roots = [...document.querySelectorAll<HTMLElement>("[data-island]")];

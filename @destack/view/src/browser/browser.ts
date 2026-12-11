@@ -245,9 +245,8 @@ async function attach(
 
     // render the view
     const loaded = await ViewPage.open(view, declared);
-    const [localization, setLocalization] = createSignal(Localization.of(SOURCE_LOCALE, []), {
-        ownedWrite: true,
-    });
+    const first = Localization.of(SOURCE_LOCALE, [], { timeZone: environment.timeZone });
+    const [localization, setLocalization] = createSignal(first, { ownedWrite: true });
     const dispose = render(
         () =>
             loaded.content(opened.mount, {

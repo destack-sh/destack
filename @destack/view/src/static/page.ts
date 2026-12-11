@@ -1,6 +1,6 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import "../styles/styles.ts";
-import { Localization, SOURCE_LOCALE } from "@destack/locale";
+import { SOURCE_LOCALIZATION } from "@destack/locale";
 import type { Theme } from "@destack/theme";
 import { IconLibrary, IconSprite, type IconSpriteTarget } from "@destack/icon";
 import type { PageDeclarations } from "../page/view.ts";
@@ -159,7 +159,7 @@ export class ViewPage {
         return {
             actions: new ActionRegistry({ keys: this.view.keys, hostWait }),
             hostWait,
-            localization: Localization.of(SOURCE_LOCALE, []),
+            localization: SOURCE_LOCALIZATION,
             environment,
             components: () => this.theme.components,
             sprite: new IconSprite(this.icons, target),
