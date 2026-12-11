@@ -105,8 +105,8 @@ export interface OtlpTarget {
     readonly endpoint: string;
     /** Read the headers of each request, such as a current authorization. */
     readonly headers?: () => Record<string, string>;
-    /** Whether a request outlives its page, as a page's exports must when it hides. */
-    readonly isKeepalive?: boolean;
+    /** Read whether a request outlives its page, as one sent while the page hides must. */
+    readonly isKeepalive?: () => boolean;
     /** Send a request: an environment's network fetch, or a local client such as a machine's. */
     readonly fetch: (request: Request) => Promise<Response>;
     /** The clock, randomness and network a refused export waits on before it retries. */
@@ -284,8 +284,8 @@ export class OtlpExporter {
         }
         const bytes = new Uint8Array(buffer, body.byteOffset, body.byteLength);
 
-        // post the request to the signal's path, outliving the page only within the browsers' keepalive quota
-        const isKeepalive = target.isKeepalive === true && bytes.byteLength <= KEEPALIVE_BYTES;
+        // post the request to the signal's path, outliving a hiding page only within the browsers' keepalive quota
+        const isKeepalive = target.isKeepalive?.() === true && bytes.byteLength <= KEEPALIVE_BYTES;
         const send = () =>
             target.fetch(
                 new Request(`${target.endpoint}/v1/${signal}`, {
