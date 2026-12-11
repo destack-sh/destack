@@ -1066,7 +1066,7 @@ export const Installation = {
     },
 
     /** Report whether its space refuses to serve the generation it targets. */
-    isRefused(installed: Installation): boolean {
+    isRefused(installed: Pick<Installation, "conditions" | "generation">): boolean {
         const served = installed.conditions[SERVE_CONDITION];
 
         return served?.observedGeneration === installed.generation && served.status === "false";
@@ -1143,6 +1143,7 @@ export const Installation = {
                           name: installation.table.name,
                           status: installation.table.status,
                           conditions: installation.table.conditions,
+                          generation: installation.table.generation,
                       })
                       .from(installation.table)
                       .where(and(installation.inScope(spaceId), eq(installation.table.id, id)));
@@ -1177,6 +1178,18 @@ export const Installation = {
             throw InstallationError.of(
                 "RELEASE_UNAVAILABLE",
                 `installation '${row.name}' is unavailable: ${deployed.message}`,
+            );
+        }
+        // refuse an installation the space failed to serve, as retryable
+        else if (row !== undefined && Installation.isRefused(row)) {
+            const condition = present(
+                row.conditions[SERVE_CONDITION],
+                "a refused installation's serve condition",
+            );
+            throw InstallationError.of(
+                "INSTALLATION_UNAVAILABLE",
+                `installation '${row.name}' is unavailable: ${condition.message}`,
+                { data: { retryAfter: NOT_SERVED_RETRY_MILLISECONDS } },
             );
         }
         // retry an installation the space does not serve yet
