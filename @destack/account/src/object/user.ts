@@ -57,7 +57,7 @@ export const user = defineObject(
             permissions: {
                 read: union(relation("self"), relation("public")),
                 self: relation("self"),
-                follow: relation("home"),
+                follow: relation("self"),
                 recipient: relation("home"),
                 update: relation("self"),
                 delegate: relation("self"),

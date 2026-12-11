@@ -868,9 +868,10 @@ test("remove delegated grants", async () => {
         calls: [space.call("finalize", { ...space.target(deleting), finalizer: "limit" })],
     });
 
-    // leave the grants to the other space's installation and the person
+    // leave the home's follow grant, and the grants to the other space's installation and the person
     const grants = await owner.client(objectPackage).grant.findMany({ scope: owner.id });
-    expect(grants.map((grant) => grant.delegate)).toEqual(delegates.slice(1));
+    const home = principal.space.reference(Scope.universe.id, owner.home);
+    expect(grants.map((grant) => grant.delegate)).toEqual([home, ...delegates.slice(1)]);
 });
 
 test("replicate drain status", async () => {

@@ -615,11 +615,12 @@ test("revoke sign-in grants at sign-out", async () => {
         decision: "approve-once",
     });
     const granted = async () =>
-        (await fixture.database.select().from(accessGrant)).map((row) => [
-            row.delegateId,
-            row.sessionId === null,
-            row.expiresAt === null,
-        ]);
+        (
+            await fixture.database
+                .select()
+                .from(accessGrant)
+                .where(eq(accessGrant.delegateId, notes.notes.id))
+        ).map((row) => [row.delegateId, row.sessionId === null, row.expiresAt === null]);
     const before = await granted();
 
     // sign the browser out
@@ -1106,12 +1107,18 @@ test("sign up and out by code", async () => {
         { endpoint: "/sign-out", outcome: { kind: "success" } },
     ]);
 
-    // retain the person's personal account and session from the browser's sign-in, beside the system's sending of the mail
+    // retain the person's personal account, the home's follow grant, and the session from the browser's sign-in
     const personal = single(
         await database
             .select({ id: account.table.id })
             .from(account.table)
             .where(eq(account.table.scope, person.id)),
+    );
+    const follow = single(
+        await database
+            .select({ id: accessGrant.id })
+            .from(accessGrant)
+            .where(eq(accessGrant.scope, person.id)),
     );
     const subject = principal.user.reference("universe", person.id);
     expect(
@@ -1133,6 +1140,13 @@ test("sign up and out by code", async () => {
             method: "account.create",
             actor: { subject },
             target: { type: "account", id: personal.id },
+            details: {},
+            outcome: { kind: "success" },
+        },
+        {
+            method: "grant.create",
+            actor: { subject },
+            target: { type: "grant", id: follow.id },
             details: {},
             outcome: { kind: "success" },
         },

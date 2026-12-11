@@ -4,7 +4,7 @@ import { eq } from "@destack/db";
 import { Identifier, present } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, single, test } from "@destack/test";
-import { client, session } from "../object/index.ts";
+import { client, session, user } from "../object/index.ts";
 import accountPackage from "../package.ts";
 import { TestAccount, TestJwt, OWNER_EMAIL, STRANGER_EMAIL } from "../test/index.ts";
 
@@ -70,24 +70,27 @@ test("act under a person's grant", async () => {
 
     // revoke the grant, refusing any new exchange
     const listed = await owner.client(objectPackage).grant.findMany({ scope: owner.id });
-    const grant = present(listed[0], "the owner's grant");
+    const grant = present(
+        listed.find((item) => item.id === granted.id),
+        "the owner's grant",
+    );
     await owner.client(objectPackage).grant.revoke({
         scope: owner.id,
         id: grant.id,
         revision: grant.revision,
     });
     expect({
-        listed: listed.map((item) => [item.id, item.delegate, item.permissions]),
+        listed: listed.map((item) => [item.delegate, item.permissions]),
         forgotten,
         unlinked,
         exchanged: await refusal(exchange()),
     }).toEqual({
         listed: [
             [
-                granted.id,
-                inbox,
-                [{ permission: client.permission("unsubscribe"), scope: owner.id }],
+                principal.space.reference(Scope.universe.id, owner.home),
+                [{ permission: user.permission("follow"), objectId: owner.id }],
             ],
+            [inbox, [{ permission: client.permission("unsubscribe"), scope: owner.id }]],
         ],
         forgotten: [{ push: null }],
         unlinked: [
@@ -222,7 +225,7 @@ test("bind exchanged tokens to the client", async () => {
     });
 });
 
-test("grow a grant without consent within its space or home", async () => {
+test("act within its own space without a grant", async () => {
     // start identities for the owner's home and a shared space, each with an installation
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -275,29 +278,31 @@ test("grow a grant without consent within its space or home", async () => {
             requested: requested(delegate, scope, within),
         });
 
-    // grow within the shared space, refuse reach outside it, and grow nothing for an unbound delegate
+    // act within the shared space
     const within = await asDelegate([inbox, shared.spaceId], shared.spaceId, "space").then(
         () => "exchanged",
     );
+
+    // ask consent outside it, and without a bound session
     const outside = await refusal(asDelegate([inbox, shared.spaceId], owner.id, "account"));
     const unbound = await refusal(
         asDelegate([stranger, shared.spaceId], shared.spaceId, "space", false),
     );
 
-    // refuse the home installation reaching outside as a delegate, and grow it as the person asks
+    // ask consent for the home installation outside the home
     const homeDelegate = await refusal(asDelegate([notes, home.spaceId], owner.id, "account"));
-    const homePerson = await owner
-        .exchange(accountPackage.id, {
+    const homePerson = await refusal(
+        owner.exchange(accountPackage.id, {
             partition: home.spaceId,
             requested: requested(notes, owner.id, "account"),
-        })
-        .then(() => "exchanged");
+        }),
+    );
     const grants = await fixture.storage.database
         .select({ delegate: accessGrant.delegateId, permissions: accessGrant.permissions })
         .from(accessGrant)
         .where(eq(accessGrant.scope, owner.id));
 
-    // grant inbox its space's reach, and notes the person's reach they asked through it
+    // check the outcomes and the stored grants
     const consent = (delegate: typeof notes) => [
         "BAD_REQUEST",
         "CONSENT_REQUIRED",
@@ -308,15 +313,11 @@ test("grow a grant without consent within its space or home", async () => {
         outside: consent(inbox),
         unbound: consent(stranger),
         homeDelegate: consent(notes),
-        homePerson: "exchanged",
+        homePerson: consent(notes),
         grants: [
             {
-                delegate: inbox.id,
-                permissions: [{ permission: client.permission("read"), scope: shared.spaceId }],
-            },
-            {
-                delegate: notes.id,
-                permissions: [{ permission: client.permission("read"), scope: owner.id }],
+                delegate: home.spaceId,
+                permissions: [{ permission: user.permission("follow"), objectId: owner.id }],
             },
         ],
     });

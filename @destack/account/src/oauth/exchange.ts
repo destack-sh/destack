@@ -15,9 +15,7 @@ import { type DatabaseConnection, type Snapshot, Transaction } from "@destack/db
 import { PackageId } from "@destack/package";
 import { type Identifier, nth, schema } from "@destack/schema";
 import { PartitionId, TokenVerifier } from "@destack/access/token";
-import { grant } from "@destack/object";
-import type { ObjectStore } from "@destack/object/server";
-import { RequestId, Scope, Subject } from "@destack/sync";
+import { Scope, Subject } from "@destack/sync";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { account, type Account } from "../object/account.ts";
 import { session } from "../object/session.ts";
@@ -98,8 +96,6 @@ export interface ExchangeOptions {
     readonly database: DatabaseConnection;
     /** The policies expanding memberships. */
     readonly authorizer: Authorizer;
-    /** The account objects, which grow a person's grant within a delegate's space. */
-    readonly objects: Pick<ObjectStore, "mutate">;
     /** The universe's issuer, which the exchanged access tokens include. */
     readonly issuer: string;
     /** The clock tokens are verified at, and the WebCrypto and network verifying them. */
@@ -174,29 +170,36 @@ async function describe(
     const lapses = isAccessToken ? [] : [verified.credential.expiresAt];
     const subject = asked.subject === undefined ? undefined : Subject.read(asked.subject);
 
-    // grow the person's grant by what needs no consent
+    // let a delegate act for a person within its own space
     const [requested] = asked.authorization_details ?? [];
     const parties = partiesOf(verified.caller, subject, requested);
-    if (requested !== undefined && parties !== undefined && asked.grants === undefined) {
-        await growImplicit(options, verified.caller, parties, requested, asked, now);
-    }
+    const isWithin =
+        parties !== undefined &&
+        requested !== undefined &&
+        Delegate.is(verified.caller.subject) &&
+        asked.grants === undefined &&
+        asked.credential !== undefined &&
+        Grant.spaceId(parties.delegate) === asked.partition &&
+        requested.permissions.every((prompt) => prompt.entry.scope === asked.partition);
 
     return options.database.transaction(async (transaction) => {
         // describe a person acting through a delegate under a grant, outside a space toward a universe package
         const isDelegate = Delegate.is(verified.caller.subject);
-        const granted = await readGrants(
-            transaction,
-            verified.caller,
-            {
-                ...(subject === undefined ? {} : { subject }),
-                ...(asked.grants === undefined ? {} : { grants: asked.grants }),
-                ...(asked.authorization_details?.[0] === undefined
-                    ? {}
-                    : { requested: asked.authorization_details[0] }),
-            },
-            isDelegate,
-            now,
-        );
+        const granted = isWithin
+            ? []
+            : await readGrants(
+                  transaction,
+                  verified.caller,
+                  {
+                      ...(subject === undefined ? {} : { subject }),
+                      ...(asked.grants === undefined ? {} : { grants: asked.grants }),
+                      ...(asked.authorization_details?.[0] === undefined
+                          ? {}
+                          : { requested: asked.authorization_details[0] }),
+                  },
+                  isDelegate,
+                  now,
+              );
         const expiries = granted.map((each) => each.expiresAt ?? Number.POSITIVE_INFINITY);
         const boundEnds =
             asked.credential === undefined
@@ -269,6 +272,15 @@ async function describe(
                 authentication: await verification.delegation(
                     verified,
                     granted,
+                    options.authorizer,
+                ),
+                ...lapsing,
+            };
+        } else if (isWithin) {
+            return {
+                authentication: await verification.within(
+                    verified,
+                    parties.delegator,
                     options.authorizer,
                 ),
                 ...lapsing,
@@ -411,15 +423,22 @@ class PartitionVerification {
             chain.map((link) => link.object),
         );
 
-        return expanded
-            .filter(
-                (entry) =>
-                    entry.relation !== undefined &&
-                    entry.packageId === account.typeReference.packageId &&
-                    (entry.scope === accountId ||
-                        (entry.type === account.name && entry.id === accountId)),
-            )
-            .toSorted((left, right) => (Subject.key(left) < Subject.key(right) ? -1 : 1));
+        // vouch the subject's account sets and the scopes containing it
+        const memberships = expanded.filter(
+            (entry) =>
+                entry.relation !== undefined &&
+                entry.packageId === account.typeReference.packageId &&
+                (entry.scope === accountId ||
+                    (entry.type === account.name && entry.id === accountId)),
+        );
+        const contained = await Access.contained(snapshot, subject, authorizer);
+
+        // list each set once
+        const sets = new Map([...memberships, ...contained].map((set) => [Subject.key(set), set]));
+
+        return [...sets.values()].toSorted((left, right) =>
+            Subject.key(left) < Subject.key(right) ? -1 : 1,
+        );
     }
 
     /** Describe a user acting as another user in the space. */
@@ -510,6 +529,21 @@ class PartitionVerification {
                 grants: chain.map((each) => Grant.claim(each)),
             },
             credential: { ...credential, expiresAt: Math.min(credential.expiresAt, lapse) },
+        };
+    }
+
+    /** Describe a delegate acting for a person within its own space. */
+    async within(
+        verified: Authentication,
+        person: Subject,
+        authorizer: Authorizer,
+    ): Promise<Authentication> {
+        // describe the person, with the delegate as actor
+        const represented = await this.authentication(verified, authorizer, person);
+
+        return {
+            caller: { ...represented.caller, actors: [verified.caller.subject], contacts: [] },
+            credential: represented.credential,
         };
     }
 
@@ -666,69 +700,6 @@ function partiesOf(
     }
 
     return undefined;
-}
-
-/** Grow a person's grant by what needs no consent: the delegate's own space, or their home. */
-async function growImplicit(
-    options: ExchangeOptions,
-    caller: Caller,
-    parties: { readonly delegator: Subject; readonly delegate: Subject },
-    requested: GrantRequest,
-    asked: schema.Infer<typeof ExchangeRequest>,
-    now: number,
-): Promise<void> {
-    // require the delegate's space as the partition
-    const { delegator: person, delegate } = parties;
-    const spaceId = Grant.spaceId(delegate);
-    if (!principal.user.is(person) || spaceId === null || asked.partition !== spaceId) {
-        return;
-    }
-
-    // require a person's live credential when the delegate asks
-    const isPerson = Subject.same(caller.subject, person);
-    if (!isPerson && asked.credential === undefined) {
-        return;
-    }
-    if (asked.credential !== undefined) {
-        await credentialEnd(options.database, asked.credential, person, now);
-    }
-
-    // grow within the delegate's space, or for the person's home
-    const snapshot = options.database.snapshot();
-    const found = await snapshot
-        .read(user.table)
-        .findFirst({ where: { id: user.identifier(person.id) } });
-    const isHome = isPerson && found !== undefined && found.home.id === spaceId;
-    const isWithin = requested.permissions.every((prompt) => prompt.entry.scope === spaceId);
-    if (!isHome && !isWithin) {
-        return;
-    }
-
-    // leave a standing grant that covers the request
-    const standing = await Grant.find(snapshot, parties, now);
-    const permissions = requested.permissions.map((prompt) => prompt.entry);
-    if (standing !== undefined && GrantPermission.includes(standing.permissions, permissions)) {
-        return;
-    }
-
-    // grow it as the person, keeping the standing grant's session and expiry
-    const sessionId = standing?.sessionId ?? null;
-    const expiresAt = standing?.expiresAt ?? null;
-    const bound = {
-        ...(sessionId === null ? {} : { sessionId }),
-        ...(expiresAt === null ? {} : { expiresAt }),
-    };
-    await options.objects.mutate(AccessContext.of(Caller.of(person), now), {
-        id: RequestId.create(options.environment),
-        calls: [
-            grant.call("create", {
-                ...grant.in(person.id),
-                delegate,
-                permissions: GrantPermission.merge(standing?.permissions ?? [], permissions),
-                ...bound,
-            }),
-        ],
-    });
 }
 
 /** Read the chain of grants an exchange acts under, from the caller or from a person to it. */

@@ -259,7 +259,9 @@ test("issue and revoke a token client", async () => {
     // grant the token the permissions until its expiry, from the owner in their scope
     const token = principal.client.reference(Scope.universe.id, issued.id);
     const grants = async () =>
-        await owner.client(objectPackage).grant.findMany({ scope: owner.id });
+        (await owner.client(objectPackage).grant.findMany({ scope: owner.id })).filter((grant) =>
+            Subject.same(grant.delegate, token),
+        );
     const [grant] = await grants();
     expect(await grants()).toEqual([
         {
@@ -532,12 +534,17 @@ test("exchange installation tokens", async () => {
         });
     const { credential, ...identity } = TestJwt.claims(await exchange(sibling)).caller;
     const onAccount = account.reference(owner.id, accountId);
+    const onSpace = principal.space.reference(accountId, spaceId);
     expect([identity, credential.kind]).toEqual([
         {
             subject: automation,
             groups: [
+                { ...onAccount, relation: "contained" },
                 { ...onAccount, relation: "editor" },
                 { ...onAccount, relation: "member" },
+                { ...onSpace, relation: "contained" },
+                { ...onSpace, scope: Scope.universe.id, relation: "contained" },
+                { ...owner.subject, relation: "contained" },
             ],
             contacts: [],
         },

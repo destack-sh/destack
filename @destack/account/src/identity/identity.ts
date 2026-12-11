@@ -122,10 +122,14 @@ export class Identity implements Credential, Signer {
     onBehalfOf(caller: ExchangeSubject, requested: GrantRequest): Credential {
         return {
             authorize: async (request, audience, binding) => {
-                // exchange for the caller's token in the call's space
+                // exchange for the caller's token in the call's space, if any
+                const spaceId =
+                    binding.partition ?? SpaceMount.parse(new URL(request.url).pathname)?.spaceId;
                 const token = await this.exchange(audience, {
                     subject: caller.subject,
-                    partition: schema.identifier("space").parse(this.#space(request, binding)),
+                    ...(spaceId === undefined
+                        ? {}
+                        : { partition: schema.identifier("space").parse(spaceId) }),
                     ...(caller.grants.length === 0 ? {} : { grants: caller.grants }),
                     requested,
                 });

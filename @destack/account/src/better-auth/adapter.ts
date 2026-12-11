@@ -6,7 +6,7 @@ import type { BetterAuthPlugin, DBAdapterInstance } from "better-auth";
 import { and, isNull, sql, asc, desc, type SQL, TABLE, Row, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { ObjectStore } from "@destack/object/server";
-import { type ObjectType, CallError } from "@destack/object";
+import { type ObjectType, CallError, grant } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import { AccountHandle } from "../address/handle.ts";
 import { APIError } from "better-auth/api";
@@ -394,7 +394,8 @@ async function createUser(
                 objects.environment,
             ).create(self, User.creation());
 
-            // create its personal account and home as the person
+            // create the account, the home, and the home's follow grant
+            const home = principal.space.reference(Scope.universe.id, Account.home(personal));
             await objects.mutate(
                 caller,
                 {
@@ -406,6 +407,13 @@ async function createUser(
                             handle,
                             name: handle,
                             region: Region.reference(regionId),
+                        }),
+                        grant.call("create", {
+                            ...grant.in(userId),
+                            delegate: home,
+                            permissions: [
+                                { permission: user.permission("follow"), objectId: userId },
+                            ],
                         }),
                     ],
                 },

@@ -616,15 +616,14 @@ test("decide account access", async () => {
     ]);
 });
 
-test("let a home act for people", async () => {
+test("let a home receive for people", async () => {
     // sign a person up, their home on their user row
     await using accounts = await TestAccount.open();
     const person = await accounts.signIn("person@example.com");
     const { authorizer } = accounts.store;
 
-    // decide `follow` and `recipient` on the person as their home and as another space
-    const decide = async (spaceId: string, permission: "follow" | "recipient") => {
-        const subject = principal.space.reference(Scope.universe.id, spaceId);
+    // decide a permission on the person as a subject
+    const decide = async (subject: Subject, permission: "follow" | "recipient") => {
         const context = AccessContext.of(Caller.of(subject), accounts.store.clock.now());
         const snapshot = accounts.database.snapshot();
         const access = await authorizer.resolve(snapshot, "universe", context);
@@ -637,11 +636,17 @@ test("let a home act for people", async () => {
 
         return decision.isAllowed;
     };
-    const other = Identifier.create("space", accounts.environment);
+
+    // allow `follow` to the person alone, and `recipient` to their home alone
+    const home = principal.space.reference(Scope.universe.id, person.home);
+    const other = principal.space.reference(
+        Scope.universe.id,
+        Identifier.create("space", accounts.environment),
+    );
     expect([
-        await decide(person.home, "follow"),
-        await decide(other, "follow"),
-        await decide(person.home, "recipient"),
+        await decide(person.subject, "follow"),
+        await decide(home, "follow"),
+        await decide(home, "recipient"),
         await decide(other, "recipient"),
     ]).toEqual([true, false, true, false]);
 });
