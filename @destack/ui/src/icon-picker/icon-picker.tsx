@@ -1,8 +1,8 @@
 import { field } from "@destack/object";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { Search } from "@destack/db";
 import type { CoreIconName, IconName } from "@destack/icon";
-import type { IconEntry } from "@destack/icon/icons";
+import type { IconCategoryKey, IconEntry } from "@destack/icon/icons";
 import { Icon } from "@destack/ui/icon";
 import { type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -49,79 +49,65 @@ import {
 /** The icons in each row of a picker's grid by default. */
 const COLUMNS = 9;
 
-/** The groups icons are listed under by their first category, people and nature first. */
-const CATEGORIES = [
-    {
-        key: "people",
-        label: t.context("title")`People`,
-        icon: "person-standing",
-        of: ["people", "emoji", "social"],
-    },
-    {
-        key: "nature",
-        label: t`Nature and weather`,
-        icon: "leaf",
-        of: ["animals", "nature", "weather", "sustainability"],
-    },
-    {
-        key: "objects",
-        label: t`Objects and work`,
-        icon: "box",
-        of: ["home", "food-beverage", "shopping", "finance", "tools", "buildings"],
-    },
-    {
-        key: "health",
-        label: t`Health, science and sports`,
-        icon: "heart-pulse",
-        of: ["medical", "science", "sports"],
-    },
-    {
-        key: "travel",
-        label: t`Maps and travel`,
-        icon: "plane",
-        of: ["travel", "transportation", "navigation"],
-    },
-    {
-        key: "activities",
-        label: t`Games and media`,
-        icon: "gamepad",
-        of: ["gaming", "multimedia", "photography"],
-    },
-    {
-        key: "communication",
-        label: t`Communication and design`,
-        icon: "message-circle",
-        of: [
-            "communication",
-            "mail",
-            "notifications",
-            "design",
-            "text",
-            "files",
-            "layout",
-            "shapes",
-            "charts",
-        ],
-    },
-    {
-        key: "technology",
-        label: t`Technology and development`,
-        icon: "code",
-        of: ["development", "devices", "connectivity", "security", "time", "math"],
-    },
-    {
-        key: "symbols",
-        label: t`Arrows and interface`,
-        icon: "move",
-        of: ["interface", "arrows", "cursors"],
-    },
-    {
-        key: "brands",
-        label: t.context("title")`Brands`,
-        icon: "badge",
-        of: ["brands"],
-    },
+/** The sections of an icon picker in the order it lists them, each with its label and icon. */
+const SECTIONS = [
+    { key: "people", label: t.context("title")`People`, icon: "person-standing" },
+    { key: "nature", label: t`Nature and weather`, icon: "leaf" },
+    { key: "objects", label: t`Objects and work`, icon: "box" },
+    { key: "health", label: t`Health, science and sports`, icon: "heart-pulse" },
+    { key: "travel", label: t`Maps and travel`, icon: "plane" },
+    { key: "activities", label: t`Activities and media`, icon: "gamepad" },
+    { key: "communication", label: t`Communication and design`, icon: "message-circle" },
+    { key: "technology", label: t`Technology and development`, icon: "code" },
+    { key: "symbols", label: t`Arrows and interface`, icon: "move" },
+    { key: "brands", label: t.context("title")`Brands`, icon: "badge" },
 ] as const;
+
+/** The section each icon category lists its icons in, by the icon's first category. */
+const SECTION_OF: Record<IconCategoryKey, (typeof SECTIONS)[number]["key"]> = {
+    people: "people",
+    emoji: "people",
+    social: "people",
+    animals: "nature",
+    nature: "nature",
+    weather: "nature",
+    sustainability: "nature",
+    home: "objects",
+    "food-beverage": "objects",
+    shopping: "objects",
+    finance: "objects",
+    tools: "objects",
+    buildings: "objects",
+    medical: "health",
+    science: "health",
+    sports: "health",
+    travel: "travel",
+    transportation: "travel",
+    navigation: "travel",
+    celebrations: "activities",
+    gaming: "activities",
+    multimedia: "activities",
+    photography: "activities",
+    communication: "communication",
+    mail: "communication",
+    notifications: "communication",
+    design: "communication",
+    text: "communication",
+    files: "communication",
+    layout: "communication",
+    shapes: "communication",
+    charts: "communication",
+    development: "technology",
+    devices: "technology",
+    connectivity: "technology",
+    security: "technology",
+    time: "technology",
+    math: "technology",
+    interface: "symbols",
+    arrows: "symbols",
+    cursors: "symbols",
+    brands: "brands",
+};
 
 /** The key of the one section a search lists its icons in, best match first. */
 const RESULTS = "results";
@@ -385,14 +371,14 @@ function ActiveIcon(properties: {
     );
 }
 
-/** Find the icon of a category by its key. */
+/** Find the icon of a section by its key. */
 function iconOf(key: string): IconName {
-    const category = CATEGORIES.find((each) => each.key === key);
-    if (category === undefined) {
-        throw new TypeError(`icon picker category '${key}' is unknown`);
+    const section = SECTIONS.find((each) => each.key === key);
+    if (section === undefined) {
+        throw new TypeError(`icon picker section '${key}' is unknown`);
     }
 
-    return category.icon;
+    return section.icon;
 }
 
 /** Lay out the icons whose name or words match a search by the first category each belongs to. */
@@ -409,11 +395,15 @@ function layOutIcons(
         return [{ key: RESULTS, items: found.map((icon) => icon.name) }];
     }
 
-    return CATEGORIES.map((category) => ({
-        key: category.key,
-        label: locale.render(category.label),
+    return SECTIONS.map((section) => ({
+        key: section.key,
+        label: locale.render(section.label),
         items: found
-            .filter((icon) => category.of.some((each) => each === icon.categories[0]))
+            .filter(
+                (icon) =>
+                    SECTION_OF[present(icon.categories[0], `the category of '${icon.name}'`)] ===
+                    section.key,
+            )
             .map((icon) => icon.name),
     }));
 }
@@ -430,15 +420,7 @@ export function useIconPicker(): IconPickerControl {
 
 /** Load the icons with their categories and the words that find them. */
 async function loadIcons(): Promise<readonly IconEntry[]> {
-    // load the icon set
     const { ICONS } = await import("@destack/icon/icons");
-
-    // require each icon's first category among the listed ones, which group it
-    const listed = new Set<string>(CATEGORIES.flatMap((category) => category.of));
-    const unlisted = ICONS.find((icon) => !listed.has(icon.categories[0] ?? ""));
-    if (unlisted !== undefined) {
-        throw new TypeError(`icon '${unlisted.name}' is in no listed category`);
-    }
 
     return ICONS;
 }
