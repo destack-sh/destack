@@ -32,7 +32,6 @@ const entry = (description: unknown, version: string) => ({
         package: { ...PACKAGE, version },
         symbol: { module: "src/index.ts", name: "declared" },
     },
-    capabilities: [],
 });
 
 test("plan table changes across dialects", () => {
