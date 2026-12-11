@@ -245,7 +245,7 @@ export const Account = {
         const shown = { relation: "public", subject: anyone.reference("*", "*") };
 
         // leave an organization's account to the organization's members
-        const scope = await Scope.object(context, context.scope);
+        const scope = await context.authorizer.chain.object(context, context.scope);
         if (organization.is(scope)) {
             return { relationships: [merchant, home, inside, shown] };
         }

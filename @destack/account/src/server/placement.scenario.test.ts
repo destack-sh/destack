@@ -352,7 +352,13 @@ test("reserve names as the space", async () => {
     const { accountId, laptop, local, peer, outsider } = opened;
     const row = { id: laptop, scope: accountId, name: "notes" };
     const object = { objectId: laptop, owner: accountId };
-    const claimant = await Claimant.of(place, object, row, fixture.database.snapshot());
+    const claimant = await Claimant.of(
+        place,
+        object,
+        row,
+        fixture.database.snapshot(),
+        fixture.store.authorizer.chain,
+    );
     await fixture.startIdentity(laptop, local);
     const reserve = (caller: TestCaller) =>
         refusal(claimNames(caller, fixture.database, claimant, fixture.environment));
@@ -650,7 +656,13 @@ test("publish a tunnel", async () => {
     const { accountId, handle, laptop, local, peer, outsider } = opened;
     const row = { id: laptop, scope: accountId, name: "notes" };
     const object = { objectId: laptop, owner: accountId };
-    const claimant = await Claimant.of(place, object, row, fixture.database.snapshot());
+    const claimant = await Claimant.of(
+        place,
+        object,
+        row,
+        fixture.database.snapshot(),
+        fixture.store.authorizer.chain,
+    );
     await fixture.startIdentity(laptop, local);
     await claimNames(fixture.as(laptop), fixture.database, claimant, fixture.environment);
     const other = principal.installation.reference(

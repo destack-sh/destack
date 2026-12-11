@@ -19,13 +19,22 @@ test("claim a home name", async () => {
     };
     const snapshot = fixture.database.snapshot();
     const object = { objectId: row.id, owner: home.accountId };
-    const claimant = await Claimant.of(place, object, row, snapshot);
+    const claimant = await Claimant.of(
+        place,
+        object,
+        row,
+        snapshot,
+        fixture.store.authorizer.chain,
+    );
     await claimNames(fixture.as(home.spaceId), fixture.database, claimant, fixture.environment);
 
     // read its owner as another account's machine
     const stranger = await fixture.signIn(STRANGER_EMAIL);
     const machine = fixture.as(await fixture.enroll(Account.personal(ids.stranger), stranger));
-    const { index, key } = nth(await Claim.list(place, row, snapshot), 0);
+    const { index, key } = nth(
+        await Claim.list(place, row, snapshot, fixture.store.authorizer.chain),
+        0,
+    );
     expect(await machine.client(accountPackage).claim.owner({ index, key })).toEqual({
         objectId: row.id,
         owner: home.accountId,

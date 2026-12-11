@@ -402,7 +402,7 @@ class PartitionVerification {
     async #sets(authorizer: Authorizer, subject: Subject, accountId: Account["id"]) {
         // expand the subject across the account's scope chain
         const snapshot = this.transaction.snapshot();
-        const chain = await Scope.chain(snapshot, accountId);
+        const chain = await authorizer.chain.of(snapshot, accountId);
         const { subjects: expanded } = await Access.expand(
             snapshot,
             [subject],
@@ -472,7 +472,10 @@ class PartitionVerification {
             (
                 await authorization.check(
                     account.permission("impersonate"),
-                    await Scope.object(this.transaction.snapshot(), accountId),
+                    await authorization.authorizer.chain.object(
+                        this.transaction.snapshot(),
+                        accountId,
+                    ),
                 )
             ).isAllowed;
         if (!isLent && !isAdministered) {

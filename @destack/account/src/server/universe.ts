@@ -87,7 +87,14 @@ const PLATFORM_COMPONENT = "platform";
 /** The store the platform's definition applies through, as the universe. */
 export type PlatformStore = Pick<
     ObjectStore,
-    "database" | "principal" | "as" | "mutate" | "authorize" | "clock" | "environment"
+    | "database"
+    | "principal"
+    | "as"
+    | "mutate"
+    | "authorize"
+    | "clock"
+    | "environment"
+    | "authorizer"
 >;
 
 /** The organization operating the universe as it declares it, with its managed machines. */
@@ -500,12 +507,14 @@ export class Platform {
             const snapshot = transaction.snapshot();
             for (const { handle, recipient } of renaming) {
                 const object = { objectId: recipient.id, owner: Claim.owning(account, recipient) };
-                const before = await Claimant.of(account, object, recipient, snapshot);
+                const { chain } = this.store.authorizer;
+                const before = await Claimant.of(account, object, recipient, snapshot, chain);
                 const after = await Claimant.of(
                     account,
                     object,
                     { ...recipient, handle },
                     snapshot,
+                    chain,
                 );
                 const keyed = [...after.claims, ...before.claims].map(
                     (entry) => [`${entry.index} ${entry.key}`, entry] as const,
@@ -666,7 +675,10 @@ export class Platform {
         await this.#addHostnames(accountId, this.definition.hostnames);
 
         // sell to every region's accounts through the finance installation in the platform's home, which replicates them
-        const owner = await Scope.object(this.store.database.snapshot(), home);
+        const owner = await this.store.authorizer.chain.object(
+            this.store.database.snapshot(),
+            home,
+        );
         const merchantId = await InstallationId.of(
             owner,
             REGION_MERCHANT,

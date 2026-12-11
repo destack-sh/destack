@@ -57,7 +57,13 @@ async function openNotes() {
     const { accountId, handle, spaceId, machine: computer } = await fixture.createSpace(owner);
     const row = { id: spaceId, scope: accountId, name: "notes" };
     const object = { objectId: spaceId, owner: accountId };
-    const claimant = await Claimant.of(place, object, row, fixture.database.snapshot());
+    const claimant = await Claimant.of(
+        place,
+        object,
+        row,
+        fixture.database.snapshot(),
+        fixture.store.authorizer.chain,
+    );
     await fixture.startIdentity(spaceId, computer);
     await claimNames(fixture.as(spaceId), fixture.database, claimant, fixture.environment);
 
