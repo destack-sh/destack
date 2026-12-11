@@ -1,4 +1,4 @@
-import { permission, principal, relation } from "@destack/access";
+import { none, principal, relation } from "@destack/access";
 import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { ResourceId } from "@destack/resource";
@@ -41,19 +41,19 @@ export const snapshot = defineObject(
             },
         },
         access: {
-            permissions: { read: permission("record"), record: relation("space") },
+            permissions: { read: none(), write: relation("space") },
         },
     },
     (method) => ({
-        create: method.create("record", {
+        create: method.create({
             visibility: "package",
             fields: ["space", "resourceId", "recipient"],
         }),
-        update: method.update("record", {
+        update: method.update({
             visibility: "package",
             fields: ["digest", "takenAt", "blobs"],
         }),
-        delete: method.delete("record", { visibility: "package" }),
+        delete: method.delete({ visibility: "package" }),
     }),
 );
 
@@ -130,15 +130,15 @@ export const restore = defineObject(
             },
         },
         access: {
-            permissions: { read: permission("record"), record: relation("space") },
+            permissions: { read: none(), write: relation("space") },
         },
     },
     (method) => ({
-        create: method.create("record", {
+        create: method.create({
             visibility: "package",
             fields: ["space", "resourceId", "source", "sourceEpoch", "fencedAt"],
         }),
-        update: method.update("record", {
+        update: method.update({
             visibility: "package",
             fields: [
                 "digest",

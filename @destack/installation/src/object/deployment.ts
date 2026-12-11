@@ -1,5 +1,5 @@
 import { installation } from "./installation.ts";
-import { principal } from "@destack/access";
+import { none, principal } from "@destack/access";
 import type { SelectRecord, TableCondition } from "@destack/db";
 import { SERVER_RUNTIMES } from "@destack/package/runtime";
 import { type ObjectOf, defineObject, field } from "@destack/object";
@@ -90,14 +90,14 @@ export const deployment = defineObject(
             },
         },
         access: {
-            permissions: ["list", "read", "record"],
+            permissions: { list: none(), read: none(), write: none() },
         },
     },
     (method) => ({
         list: method.list(),
-        create: method.create("record", { visibility: "package" }),
-        update: method.update("record", { visibility: "package" }),
-        delete: method.delete("record", { visibility: "package" }),
+        create: method.create({ visibility: "package" }),
+        update: method.update({ visibility: "package" }),
+        delete: method.delete({ visibility: "package" }),
     }),
 );
 

@@ -1,4 +1,5 @@
 import { Installation, installation } from "./installation.ts";
+import { none } from "@destack/access";
 import { type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { defineObject, field, type ObjectOf } from "@destack/object";
@@ -62,11 +63,11 @@ export const installationRevision = defineObject(
             },
         },
         access: {
-            permissions: ["read", "record"],
+            permissions: { read: none(), create: none() },
         },
     },
     (method) => ({
-        create: method.create("record", {
+        create: method.create({
             visibility: "package",
             fields: [
                 "installation",

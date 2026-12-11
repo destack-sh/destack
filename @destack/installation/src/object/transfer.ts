@@ -79,17 +79,16 @@ export const transfer = defineObject(
             permissions: {
                 read: none(),
                 create: none(),
-                finish: none(),
                 receive: relation("target"),
-                cancel: union(relation("source"), permission("create")),
+                write: union(relation("source"), permission("create")),
             },
             elevated: { create: sudo },
-            moving: ["receive", "cancel"],
+            moving: ["receive", "write"],
         },
-        traits: [fencing({ by: "cancel" })],
+        traits: [fencing({ by: "write" })],
     },
     (method) => ({
-        create: method.create("create", { fields: ["target"], prepared: Placement }),
+        create: method.create({ fields: ["target"], prepared: Placement }),
 
         /** Fence the space against writes as its target, answering where its database stands. */
         fence: method.mutation({
@@ -118,14 +117,14 @@ export const transfer = defineObject(
         /** Cancel the transfer as its source machine or one who may create transfers. */
         cancel: method.mutation({
             title: t.context("action")`Cancel`,
-            permission: "cancel",
+            permission: "write",
             prepared: Placement,
         }),
 
         /** Record as the target a transfer's success once it took the space over. */
         complete: method.mutation({
             title: t.context("action")`Complete`,
-            permission: "finish",
+            permission: "write",
             visibility: "package",
         }),
     }),

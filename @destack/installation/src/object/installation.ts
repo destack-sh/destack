@@ -256,7 +256,7 @@ export const installation = defineObject(
             /** When its checkout last saved a change. */
             savedAt: field.time().optional(),
             /** The targets it selects for its package's declarations. */
-            bindings: field.json(InstallationBindings).default({}).guard({ read: "update" }),
+            bindings: field.json(InstallationBindings).default({}).guard({ read: "write" }),
             /** The space-local address. */
             name: field.string(InstallationName),
             /** Whether the installation should serve requests. */
@@ -269,7 +269,7 @@ export const installation = defineObject(
             directories: field
                 .json(schema.array(DirectoryGrant))
                 .default([])
-                .guard({ read: "update" }),
+                .guard({ read: "write" }),
             /** How it came: installed by someone, or automatically for another that requires it. */
             kind: field.enum(["manual", "automatic"]).default("manual"),
             /** The installation of its space it is browsable below, absent at the top. */
@@ -340,8 +340,8 @@ export const installation = defineObject(
             permissions: {
                 read: union(through("scope", "read"), relation("machine")),
                 list: union(through("scope", "read"), relation("machine")),
-                install: none(),
-                update: none(),
+                create: none(),
+                write: none(),
                 delete: none(),
                 replicate: self(),
                 run: self(),
@@ -353,6 +353,7 @@ export const installation = defineObject(
                 apply: none(),
                 open: none(),
             },
+            descriptions: { open: t.context("option")`Open apps` },
             reserved: ["replicate", "run"],
         },
         traits: [
@@ -363,12 +364,12 @@ export const installation = defineObject(
                 finalizers: [DEPLOY_CONDITION, PLAN_CONDITION],
             }),
             propagated({}),
-            shareable({ by: "update" }),
+            shareable({ by: "write" }),
         ],
     },
     (method) => ({
         list: method.list(),
-        create: method.create("install", {
+        create: method.create({
             fields: [
                 "packageId",
                 "name",
@@ -381,10 +382,10 @@ export const installation = defineObject(
                 "parent",
             ],
         }),
-        update: method.update("update", {
+        update: method.update({
             fields: ["source", "bindings", "status", "compute", "directories", "kind", "parent"],
         }),
-        delete: method.delete("delete"),
+        delete: method.delete(),
 
         /** Allow one of the package's optional capabilities, as the installation asked for it. */
         allow: method.mutation({
@@ -479,7 +480,7 @@ export const installation = defineObject(
         /** Record the image of the host's release it follows now. */
         follow: method.mutation({
             title: t.context("action")`Follow`,
-            permission: "update",
+            permission: "write",
             visibility: "package",
             input: schema.object({
                 /** The image of the host's release of its package. */

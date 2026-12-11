@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { none, principal } from "@destack/access";
 import { and, desc, eq, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { type ObjectOf, defineObject, field } from "@destack/object";
@@ -80,17 +80,17 @@ export const instance = defineObject(
             },
         },
         access: {
-            permissions: ["read", "record"],
+            permissions: { read: none(), write: none() },
         },
     },
     (method) => ({
-        create: method.create("record", { visibility: "package" }),
-        update: method.update("record", { visibility: "package" }),
-        delete: method.delete("record", { visibility: "package" }),
+        create: method.create({ visibility: "package" }),
+        update: method.update({ visibility: "package" }),
+        delete: method.delete({ visibility: "package" }),
         /** Record an instance stopped, as its machine's instance controller decides. */
         stop: method.mutation({
             title: t.context("action")`Stop`,
-            permission: "record",
+            permission: "write",
             visibility: "package",
         }),
     }),

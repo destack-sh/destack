@@ -49,13 +49,13 @@ export const reading = defineObject(
         access: {
             permissions: {
                 read: through("scope", "observe"),
-                append: through("scope", "serve"),
+                create: through("scope", "serve"),
             },
         },
     },
     (method) => ({
         /** Append the readings a machine measured. */
-        append: method.createMany("append", {
+        append: method.createMany({
             visibility: "package",
             fields: ["meter", "installation", "sku", "account", "value", "data"],
         }),

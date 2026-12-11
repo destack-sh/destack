@@ -195,19 +195,18 @@ export const build = defineObject(
             permissions: {
                 read: through("scope", "read"),
                 create: none(),
-                cancel: none(),
-                record: none(),
+                write: none(),
                 push: none(),
             },
         },
     },
     (method) => ({
-        create: method.create("create", {
+        create: method.create({
             fields: ["source", "outputs", "version", "runner"],
             onConflict: { key: "source" },
         }),
-        cancel: method.update("cancel", { fields: [] }),
-        update: method.update("record", { visibility: "package" }),
+        cancel: method.update({ fields: [] }),
+        update: method.update({ visibility: "package" }),
         /** Push the succeeded build's files to the forge of its package's account. */
         push: method.mutation({
             title: t.context("action")`Push`,

@@ -179,10 +179,10 @@ export const route = defineObject(
         traits: [controlled()],
     },
     (method) => ({
-        create: method.create("write"),
+        create: method.create(),
         list: method.list(),
-        update: method.update("write", { fields: ["installation", "rules"] }),
-        delete: method.delete("write"),
+        update: method.update({ fields: ["installation", "rules"] }),
+        delete: method.delete(),
     }),
 );
 

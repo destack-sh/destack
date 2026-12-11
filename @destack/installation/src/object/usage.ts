@@ -59,13 +59,13 @@ export const usage = defineObject(
                     through("space", "read"),
                     through("space", "serve"),
                 ),
-                append: union(through("space", "serve"), through("scope", "serve")),
+                create: union(through("space", "serve"), through("scope", "serve")),
             },
         },
     },
     (method) => ({
         /** Append measured uses. */
-        append: method.createMany("append", {
+        append: method.createMany({
             fields: [
                 "meter",
                 "sku",
