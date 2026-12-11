@@ -13,6 +13,7 @@ export type ViewState =
     | "ungranted"
     | "failed";
 
+// NOTE #Incomplete: an OBJECT_NOT_FOUND for an object other than the addressed one also reads as missing
 /** The reasons a page shows as missing: no screen reads its address, or its object is gone. */
 const MISSING_REASONS: ReadonlySet<string> = new Set(["SCREEN_NOT_FOUND", "OBJECT_NOT_FOUND"]);
 
