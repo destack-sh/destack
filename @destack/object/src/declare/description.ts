@@ -187,16 +187,32 @@ export const PackageDescription = Object.assign(packageDescription, {
         enabled: readonly string[],
         delegator: Delegator,
     ): NonNullable<GrantDeclaration[Delegator]> {
-        // gather the package's declaration and each enabled capability's
-        const declarations: GrantDeclaration[] = [
+        return PackageDescription.declaration(description, enabled)[delegator] ?? {};
+    },
+
+    /** Read what the space approves for a package. */
+    approval(
+        description: Pick<schema.Infer<typeof packageDescription>, "permissions" | "capabilities">,
+        enabled: readonly string[],
+        packageId: string,
+    ): GrantDeclaration {
+        return GrantDeclaration.approval(
+            PackageDescription.declaration(description, enabled),
+            packageId,
+        );
+    },
+
+    /** Merge a package's declaration and its enabled capabilities. */
+    declaration(
+        description: Pick<schema.Infer<typeof packageDescription>, "permissions" | "capabilities">,
+        enabled: readonly string[],
+    ): GrantDeclaration {
+        return GrantDeclaration.merge([
             description.permissions,
             ...Object.entries(description.capabilities)
                 .filter(([name]) => enabled.includes(name))
                 .map(([, capability]) => capability.permissions ?? {}),
-        ];
-
-        // merge them scope by scope, each permission once
-        return GrantDeclaration.merge(declarations)[delegator] ?? {};
+        ]);
     },
 });
 /** A declared package: its API, objects, mounts, views and requested permissions. */

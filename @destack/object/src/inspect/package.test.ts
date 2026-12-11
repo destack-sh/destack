@@ -152,12 +152,114 @@ test("plan new permission grants", () => {
         enabled: [
             {
                 action: "grant",
-                target: `access/space/${PACKAGE.id}/note/write`,
+                target: `access/space/space/${PACKAGE.id}/note/write`,
                 risk: "privileged",
                 detail: "request write on note",
             },
         ],
         disabled: [],
+    });
+});
+
+test("plan lent permissions", () => {
+    // act for each person on notes and tasks
+    const note = new Policy(MODULE.package, {
+        name: "note",
+        permissions: { read: none(), write: none() },
+    });
+    const other = {
+        id: PackageId.parse("package-01996ab0-0000-7000-8000-00000000c002"),
+        name: "@destack/compare-other",
+        version: RELEASE,
+    };
+    const task = new Policy(other, { name: "task", permissions: { read: none(), write: none() } });
+    const earlier = definePackage(
+        {
+            ...testIdentity,
+            access: {
+                permissions: {
+                    user: { space: [note.permission("read"), task.permission("read")] },
+                },
+            },
+        },
+        MODULE,
+    );
+
+    // then write both
+    const later = definePackage(
+        {
+            ...testIdentity,
+            access: {
+                permissions: {
+                    user: {
+                        space: [
+                            note.permission("read"),
+                            note.permission("write"),
+                            task.permission("read"),
+                            task.permission("write"),
+                        ],
+                    },
+                },
+            },
+        },
+        MODULE,
+    );
+
+    // approve writing another package's tasks
+    expect(comparePackage(entry(earlier, "2026.8.0"), entry(later, RELEASE)).steps).toEqual([
+        {
+            action: "grant",
+            target: `access/user/space/${other.id}/task/write`,
+            risk: "privileged",
+            detail: "request write on task for each person",
+        },
+    ]);
+});
+
+test("plan a widened condition", () => {
+    // write this installation's tasks
+    const other = {
+        id: PackageId.parse("package-01996ab0-0000-7000-8000-00000000c003"),
+        name: "@destack/compare-widen",
+        version: RELEASE,
+    };
+    const task = new Policy(other, {
+        name: "task",
+        attributes: { installation: "string" },
+        permissions: { write: none() },
+    });
+    const own = {
+        permission: task.permission("write"),
+        where: { installation: { placeholder: "installation" } },
+    };
+    const earlier = definePackage(
+        { ...testIdentity, access: { permissions: { user: { space: [own] } } } },
+        MODULE,
+    );
+
+    // then write every task
+    const later = definePackage(
+        {
+            ...testIdentity,
+            access: { permissions: { user: { space: [task.permission("write")] } } },
+        },
+        MODULE,
+    );
+
+    // plan a step only for the dropped condition
+    expect({
+        same: comparePackage(entry(earlier, "2026.8.0"), entry(earlier, RELEASE)).steps,
+        widened: comparePackage(entry(earlier, "2026.8.0"), entry(later, RELEASE)).steps,
+    }).toEqual({
+        same: [],
+        widened: [
+            {
+                action: "grant",
+                target: `access/user/space/${other.id}/task/write`,
+                risk: "privileged",
+                detail: "request write on task for each person",
+            },
+        ],
     });
 });
 

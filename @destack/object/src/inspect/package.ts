@@ -3,7 +3,7 @@ import { PackageError } from "@destack/package";
 import { isContractProcedure } from "@orpc/contract";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { Address, Plan, type Comparator, type Step } from "@destack/resource";
-import { PermissionReference, SpaceSet } from "@destack/access";
+import { type GrantDeclaration, PermissionScope, PermissionSet, WILDCARD } from "@destack/access";
 import { Version } from "@destack/schema";
 import { PackageDescription } from "../declare/description.ts";
 import type { ObjectDeclaration } from "../declare/package.ts";
@@ -17,6 +17,16 @@ const MOUNT_TARGET = "mount";
 
 /** The address of the permissions a package asks of the space in its release plans. */
 const ACCESS_TARGET = "access";
+
+/** The delegators a package asks, in plan order. */
+const DELEGATORS = ["space", "user", "optional"] as const;
+
+/** The phrase a plan step uses for each delegator. */
+const ASKED_FOR: Record<(typeof DELEGATORS)[number], string> = {
+    space: "",
+    user: " for each person",
+    optional: " for each person on first use",
+};
 
 /** Describe a package: its objects, mounts and views. */
 export function describePackage(handle: Package & PackageIdentity): PackageDescription {
@@ -102,32 +112,73 @@ export const comparePackage: Comparator = (earlier, later) => {
     // read both releases with the capabilities the installation enables at each
     const before = PackageDescription.parse(earlier.description);
     const after = PackageDescription.parse(later.description);
-    const asked = PackageDescription.asks(before, earlier.capabilities, "space");
-    const asking = PackageDescription.asks(after, later.capabilities, "space");
+    const approved = PackageDescription.approval(
+        before,
+        earlier.capabilities,
+        earlier.symbol.package.id,
+    );
+    const approving = PackageDescription.approval(
+        after,
+        later.capabilities,
+        later.symbol.package.id,
+    );
 
     return Plan.join([
         () => compareSince(before.since, after.since),
         () => compareMounts(before.mounts, after.mounts),
-        () => compareAccess(asked, asking),
+        () => compareAccess(approved, approving),
     ]);
 };
 
-/** Plan granting each permission a release asks of the space that the earlier one did not. */
-function compareAccess(asked: SpaceSet, asking: SpaceSet): Plan {
-    const steps = SpaceSet.keyof().options.flatMap((scope): Step[] => {
-        // take the permissions the earlier release asked for in the scope
-        const earlier = new Set((asked[scope] ?? []).map((each) => PermissionReference.key(each)));
+/** Plan a grant for each new permission a release asks for. */
+function compareAccess(approved: GrantDeclaration, approving: GrantDeclaration): Plan {
+    const steps = DELEGATORS.flatMap((delegator) =>
+        PermissionScope.options.flatMap((scope): Step[] => {
+            // take what each release asks in the scope
+            const before: PermissionSet = approved[delegator] ?? {};
+            const after: PermissionSet = approving[delegator] ?? {};
+            const earlier = before[scope] ?? [];
+            const later = after[scope] ?? [];
+            const target = (...path: string[]) =>
+                Address.join(ACCESS_TARGET, delegator, scope, ...path);
+            const reach = ASKED_FOR[delegator] + (scope === "space" ? "" : ` in its ${scope}`);
 
-        // grant each new one
-        return (asking[scope] ?? [])
-            .filter((each) => !earlier.has(PermissionReference.key(each)))
-            .map((each) => ({
-                action: "grant",
-                target: Address.join(ACCESS_TARGET, scope, each.packageId, each.type, each.name),
-                risk: "privileged",
-                detail: `request ${each.name} on ${each.type}${scope === "space" ? "" : ` in its ${scope}`}`,
-            }));
-    });
+            // grant the wildcard when it is new
+            if (later === WILDCARD) {
+                return earlier === WILDCARD
+                    ? []
+                    : [
+                          {
+                              action: "grant",
+                              target: target(WILDCARD),
+                              risk: "privileged",
+                              detail: `request every permission${reach}`,
+                          },
+                      ];
+            }
+
+            // grant each new permission or condition
+            const asked = new Set(
+                earlier === WILDCARD ? [] : earlier.map((each) => PermissionSet.key(each)),
+            );
+
+            return earlier === WILDCARD
+                ? []
+                : later
+                      .filter((each) => !asked.has(PermissionSet.key(each)))
+                      .map((each) => {
+                          const permission = PermissionSet.permission(each);
+                          const { packageId, type, name } = permission;
+
+                          return {
+                              action: "grant",
+                              target: target(packageId, type, name),
+                              risk: "privileged",
+                              detail: `request ${name} on ${type}${reach}`,
+                          };
+                      });
+        }),
+    );
 
     return { steps };
 }
