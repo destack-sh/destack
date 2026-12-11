@@ -22,7 +22,7 @@ import { Entitlement } from "@destack/finance/object";
 import type { EntitlementUse } from "@destack/account/server";
 import registryPackage from "@destack/registry/package";
 import { Release, packageObject } from "@destack/registry/object";
-import { favourite, review } from "@destack/social/object";
+import { favorite, review } from "@destack/social/object";
 import socialPackage from "@destack/social/package";
 import { RegistryError } from "@destack/registry/error";
 import { RemoteBuildStore } from "@destack/build/store";
@@ -141,7 +141,7 @@ export const UNIVERSE_PACKAGES = [objectPackage, accountPackage, settingPackage,
 const UNIVERSE_CATALOGUE = [registryPackage, socialPackage];
 
 /** The objects the universe follows: entitlements, public packages, reviews and stars. */
-const UNIVERSE_FOLLOWS = [...Entitlement.objects, packageObject, review, favourite];
+const UNIVERSE_FOLLOWS = [...Entitlement.objects, packageObject, review, favorite];
 
 /** A running universe: its packages over one store, each below its mount. */
 export class Universe implements AsyncDisposable {
