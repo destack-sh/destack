@@ -13,7 +13,7 @@ test("offer sign-in actions", async () => {
         cancelSignIn: async () => void ran.push("cancelSignIn"),
         signOut: async () => void ran.push("signOut"),
         switch: async () => void ran.push("switch"),
-        localization: Localization.of(SOURCE_LOCALE, []),
+        localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
     };
     const sections = [
         Desktop.accountEntries({ status: "signedIn", login: LOGIN }, desktop),

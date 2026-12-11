@@ -22,7 +22,7 @@ const STATUS: MenuEntry = { kind: "label", title: "Serving 1 space" };
 
 test("fill menu sections", async () => {
     const { shell, sent } = recordShell();
-    const menu = new Menu(shell, Localization.of(SOURCE_LOCALE, []));
+    const menu = new Menu(shell, Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }));
 
     // fill the account, the update and the serving sections, then empty the update section
     await menu.set("account", [SIGN_IN]);
@@ -66,7 +66,7 @@ test("offer conditional actions", async () => {
 
     // offer it on both windows, then choose the view's
     const { shell, sent } = recordShell();
-    const menu = new Menu(shell, Localization.of(SOURCE_LOCALE, []));
+    const menu = new Menu(shell, Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }));
     const offered = [
         ...(await menu.offer({ action: focus }, objects, view.id)),
         ...(await menu.offer({ action: focus }, objects, palette.id)),
@@ -101,7 +101,7 @@ test("offer conditional actions", async () => {
 test("run items by identity", async () => {
     // show checking for updates, then replace it with restarting before the choice arrives
     const { shell } = recordShell();
-    const menu = new Menu(shell, Localization.of(SOURCE_LOCALE, []));
+    const menu = new Menu(shell, Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }));
     const ran: string[] = [];
     const entry = (id: string): MenuEntry => ({
         kind: "action",

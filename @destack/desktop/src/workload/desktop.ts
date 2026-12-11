@@ -93,7 +93,9 @@ export class Desktop implements AsyncDisposable {
 
         // read the host's language without its extensions
         const locale = new Intl.Locale(environment.locale).baseName;
-        this.localization = Localization.of(LocaleTag.parse(locale), []);
+        this.localization = Localization.of(LocaleTag.parse(locale), [], {
+            timeZone: environment.timeZone,
+        });
 
         // fill the menus, with the update commands and the autostart toggle
         this.menu = new Menu(shell, this.localization);
