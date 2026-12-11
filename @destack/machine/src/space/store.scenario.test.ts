@@ -353,7 +353,7 @@ test("relay the enclosing user", async () => {
                 ? [[change.row["id"], change.concealed]]
                 : [],
         ),
-    ).toEqual([[owner, ["email", "emailVerified", "login", "timeZone", "suspendedAt"]]]);
+    ).toEqual([[owner, ["email", "emailVerified", "login", "suspendedAt"]]]);
 });
 
 /** Serve a space with one installation below its account, next to another space of the account. */
