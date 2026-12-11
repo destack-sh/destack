@@ -8,7 +8,6 @@ import {
     createUniqueId,
     type JSX,
     omit,
-    createEffect,
     Show,
     useContext,
     useLocale,
@@ -22,7 +21,6 @@ import {
     ResizablePanel,
     ResizablePanelGroup,
     type ResizablePanelGroupAttributes,
-    useResizable,
 } from "../resizable/index.ts";
 
 /** The panel's share of the peek when it first opens, in percent. */
@@ -146,18 +144,10 @@ export function PeekContent(
 export function PeekPanel(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLElement>>,
 ): JSX.Element {
-    // read the peek, and its group to give the content the room back on close
+    // read the peek
     const control = usePeek();
-    const group = useResizable();
     const locale = useLocale();
     const rest = omit(properties, "children");
-
-    // give the content its room back on close, an even part replacing its share
-    createEffect(control.isOpen, (isOpen) => {
-        if (!isOpen) {
-            group.panels()[0]?.resize(undefined);
-        }
-    });
 
     return (
         <Show when={control.isOpen()}>

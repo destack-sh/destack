@@ -18,6 +18,7 @@ import {
     useContext,
     useEnvironment,
     useLocale,
+    untrack,
 } from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { Move } from "../interaction/index.ts";
@@ -203,15 +204,11 @@ export class ResizableControl {
         this.#panels.add(panel);
     }
 
-    /** Set the panels' shares to a given layout where it differs from theirs. */
-    follow(layout: readonly number[]): void {
+    /** Report whether the panels lie in a layout. */
+    isLaid(layout: readonly number[]): boolean {
         const current = this.layout();
-        if (
-            layout.length === current.length &&
-            layout.some((share, index) => share !== current[index])
-        ) {
-            this.apply(layout);
-        }
+
+        return layout.every((share, index) => share === current[index]);
     }
 
     /** Add a handle until it unmounts, returning its place, the number of the panel before it. */
@@ -221,28 +218,29 @@ export class ResizableControl {
 
     /** Read a panel's share: its own, else an even part of what the panels with shares leave. */
     sizeOf(panel: ResizablePanelState): number {
-        // take the panel's own share when set
+        // read what the panels with shares take, and how many have none
         const own = panel.size();
-        if (own !== undefined) {
-            return own;
-        }
-
-        // split what the panels with shares leave evenly
         const panels = this.panels();
         const taken = panels.reduce((sum, entry) => sum + (entry.size() ?? 0), 0);
         const open = panels.filter((entry) => entry.size() === undefined).length;
 
-        return (100 - taken) / open;
+        // split what the panels with shares leave evenly among the others
+        if (own === undefined) {
+            return (100 - taken) / open;
+        }
+        // keep its share beside panels without one
+        else if (open > 0) {
+            return own;
+        }
+        // scale the shares to fill the group, as after a panel leaves
+        else {
+            return (own * 100) / taken;
+        }
     }
 
     /** Read every panel's share in order. */
     layout(): number[] {
         return this.panels().map((panel) => this.sizeOf(panel));
-    }
-
-    /** Set every panel's share in order. */
-    apply(layout: readonly number[]): void {
-        this.panels().forEach((panel, index) => panel.resize(layout[index]));
     }
 
     /** Move the boundary after a handle's panel within its neighbours' limits, from a layout. */
@@ -410,13 +408,20 @@ export const ResizablePanelGroup = defineComponent({
         const control = new ResizableControl(() => properties.direction, properties);
         const rest = omit(properties, "direction", "layout", "onLayout", "onLayoutCommit");
 
-        // follow the given layout once the panels are there
+        // follow each given layout once the panels are there, leaving moves in between alone
         createEffect(
-            () => properties.layout,
-            (layout) => {
-                if (layout !== undefined) {
-                    control.follow(layout);
+            () => {
+                // take a layout for the panels there, unless they lie in it
+                const { layout } = properties;
+                const panels = control.panels();
+                if (layout === undefined || layout.length !== panels.length) {
+                    return undefined;
                 }
+
+                return untrack(() => control.isLaid(layout)) ? undefined : { layout, panels };
+            },
+            (followed) => {
+                followed?.panels.forEach((panel, index) => panel.resize(followed.layout[index]));
             },
         );
 
