@@ -727,7 +727,6 @@ test("show a setting's value and move it", async () => {
         packageId: editor.reference.packageId,
         name: editor.reference.name,
         value: "vim",
-        release: editor.package.version,
         edition: 1,
     }).predicted;
     await changed(element, () => element.textContent === "vim device", RENDER_MILLISECONDS);
