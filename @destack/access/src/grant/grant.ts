@@ -166,6 +166,7 @@ export const Grant = {
     /** Grant a delegate some of the caller's authority in its scope, replacing an earlier grant. */
     create(
         scope: ObjectReference,
+        id: Identifier<"grant">,
         input: schema.Infer<typeof grantInputSchema>,
         authorization: Authorization,
     ): Promise<Grant> {
@@ -246,7 +247,7 @@ export const Grant = {
 
             // write the grant
             const grant = Table.complete(accessGrant, {
-                id: Identifier.create("grant", authorization.environment),
+                id,
                 createdAt: context.now,
                 scope: scope.id,
                 delegator: Subject.object(delegator),

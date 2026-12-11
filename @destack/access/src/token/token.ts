@@ -14,6 +14,7 @@ import {
 } from "../context/index.ts";
 import { isPrincipal, principal } from "../declare/index.ts";
 import { AccessError } from "../error/index.ts";
+import { Grant } from "../grant/grant.ts";
 import { TelemetryScope } from "@destack/telemetry";
 
 /** The lifetime of a token whose caller asks for none: a minute. */
@@ -341,8 +342,8 @@ export const TokenIssuerAuthority = {
         // bind each asserted installation to what it runs
         requireRuns(caller, credential, subjects);
 
-        // require an acyclic chain of single principals, a delegate without a grant impersonating
-        requireDelegation(caller);
+        // require an acyclic chain of principals
+        requireDelegation(caller, credential.scope);
     },
 };
 
@@ -411,18 +412,23 @@ function requireRuns(caller: Caller, credential: Credential, subjects: readonly 
     }
 }
 
-/** Require an acyclic chain of principals, an actor without a grant impersonating a person. */
-function requireDelegation(caller: Caller): void {
+/** Require an acyclic chain of principals. */
+function requireDelegation(caller: Caller, scope: string | undefined): void {
     // list the chain from the subject to the sender
     const { actors } = caller;
     const chain = [caller.subject, ...actors];
-    const isImpersonation = caller.grants.length === 0 && actors.length > 0;
+    const [actor, ...others] = actors;
+    const isUngranted = caller.grants.length === 0 && actor !== undefined;
 
-    // refuse other subjects than principals, a repeated one, and an impersonation by other than one person
+    // accept a person, or a delegate of the token's space
+    const isConfined = actor !== undefined && scope !== undefined && Grant.spaceId(actor) === scope;
+    const isAccepted =
+        others.length === 0 && actor !== undefined && (principal.user.is(actor) || isConfined);
+
+    // refuse non-principals, repeats, and other actors without a grant
     if (
-        actors.some((actor) => !isPrincipal(actor)) ||
-        (isImpersonation &&
-            (actors.length > 1 || !actors.every((actor) => principal.user.is(actor)))) ||
+        actors.some((each) => !isPrincipal(each)) ||
+        (isUngranted && !isAccepted) ||
         chain.some((entry, position) =>
             chain.slice(position + 1).some((other) => Subject.same(entry, other)),
         )

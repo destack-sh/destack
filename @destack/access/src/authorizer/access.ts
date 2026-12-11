@@ -288,7 +288,7 @@ export class Access {
             ...identified,
             ...Caller.contacts(context).map((contact) => Contact.subject(contact)),
             ...(context.placement ?? []),
-            ...(await Access.#contained(snapshot, identified, scopes, authorizer)),
+            ...Access.#contained(identified, scopes, authorizer),
         ];
     }
 
@@ -510,13 +510,33 @@ export class Access {
         };
     }
 
-    /** List the containment sets of the principals' scopes. */
-    static async #contained(
+    /** List the containment sets of a principal. */
+    static async contained(
         snapshot: Snapshot,
+        subject: Subject,
+        authorizer: Pick<Authorizer, "schema">,
+    ): Promise<Subject[]> {
+        // skip a global principal
+        if (subject.scope === Scope.universe.id) {
+            return [];
+        }
+
+        // read the chain above the principal's scope
+        const chain = await Scope.chain(snapshot, subject.scope);
+
+        return Access.#contained(
+            [subject],
+            chain.map((link) => link.object),
+            authorizer,
+        );
+    }
+
+    /** List the containment sets of the principals' scopes. */
+    static #contained(
         subjects: readonly Subject[],
         chain: readonly ObjectReference[],
-        authorizer: Authorizer,
-    ): Promise<Subject[]> {
+        authorizer: Pick<Authorizer, "schema">,
+    ): Subject[] {
         const sets: Subject[] = [];
         for (const subject of subjects) {
             // skip subject sets and wildcards
@@ -529,7 +549,7 @@ export class Access {
             const place = chain.findIndex(
                 (scope) => scope.id === subject.id || (!isGlobal && scope.id === subject.scope),
             );
-            const enclosing = await Access.#enclosing(snapshot, subject, chain, place);
+            const enclosing = place === -1 ? [] : chain.slice(place);
 
             // contain a global scope's principal in itself, by its universe reference
             if (isGlobal && authorizer.schema.find(subject)?.definition.scope === true) {
@@ -546,30 +566,6 @@ export class Access {
         }
 
         return sets;
-    }
-
-    /** Read the scopes above a principal. */
-    static async #enclosing(
-        snapshot: Snapshot,
-        subject: Subject,
-        chain: readonly ObjectReference[],
-        place: number,
-    ): Promise<readonly ObjectReference[]> {
-        // read the chain from the principal's scope
-        if (place !== -1) {
-            return chain.slice(place);
-        }
-        // read none for a global principal
-        else if (subject.scope === Scope.universe.id) {
-            return [];
-        }
-
-        // read its stored chain, if any
-        else {
-            const links = (await Scope.chains(snapshot, [subject.scope])).get(subject.scope);
-
-            return links?.map((link) => link.object) ?? [];
-        }
     }
 
     /** Add unseen subjects to an expansion with their sets on enclosed scopes, returning them. */

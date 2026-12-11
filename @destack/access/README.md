@@ -293,6 +293,7 @@ A `Grant` lets a delegate act with what both it and the delegator may do.
 import { Grant, type PermissionReference } from "@destack/access";
 import { type Authorization } from "@destack/access";
 import type { Snapshot } from "@destack/db/database";
+import { Identifier } from "@destack/schema";
 import type { ObjectReference, Subject } from "@destack/sync";
 
 /** Let an agent read for Alice, act once as her, then revoke it. */
@@ -306,6 +307,7 @@ export async function delegateReading(
     // grant the agent Alice's read permission
     const grant = await Grant.create(
         alice,
+        Identifier.create("grant", authorization.environment),
         { delegate: agent, permissions: [{ permission: read }] },
         authorization,
     );
@@ -320,11 +322,11 @@ export async function delegateReading(
 
 `Grant.act` gives the caller acting for a delegator within its grant.
 
-| Verb                                                | What it does                                             |
-| --------------------------------------------------- | -------------------------------------------------------- |
-| `Grant.create(delegator, request, authorization)`   | lets a delegate use some of the delegator's permissions  |
-| `Grant.act(snapshot, { delegator, delegate }, now)` | gives the caller acting for a delegator within its grant |
-| `Grant.revoke(delegator, grant, authorization)`     | revokes a grant                                          |
+| Verb                                                  | What it does                                             |
+| ----------------------------------------------------- | -------------------------------------------------------- |
+| `Grant.create(delegator, id, request, authorization)` | lets a delegate use some of the delegator's permissions  |
+| `Grant.act(snapshot, { delegator, delegate }, now)`   | gives the caller acting for a delegator within its grant |
+| `Grant.revoke(delegator, grant, authorization)`       | revokes a grant                                          |
 
 The wildcard `"*"` asks for every permission the delegator has in a space, home or account.
 A package declares it as `space: "*"`, and the grant gives it as `{ permission: "*", scope }`.

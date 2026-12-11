@@ -43,7 +43,7 @@ import {
     permission,
     universe,
 } from "../index.ts";
-import { Authorizer, type Access, type ResolveOptions } from "../authorizer.ts";
+import { Authorizer, Access, type ResolveOptions } from "../authorizer.ts";
 import {
     account,
     cell,
@@ -727,6 +727,7 @@ databaseTest(
                 (authorization) =>
                     Grant.create(
                         scopeOf(scope),
+                        Identifier.create("grant", environment),
                         {
                             delegate,
                             permissions,
@@ -803,6 +804,7 @@ databaseTest(
                 (authorization) =>
                     Grant.create(
                         scopeOf("alice"),
+                        Identifier.create("grant", environment),
                         { delegate: assistant, permissions: [editing(objectId)], expiresAt: 2000 },
                         authorization,
                     ),
@@ -1161,6 +1163,7 @@ databaseTest("remove a space's delegated grants when the space goes", async ({ f
             (authorization) =>
                 Grant.create(
                     scopeOf("alice"),
+                    Identifier.create("grant", environment),
                     {
                         delegate: principal.installation.reference(spaceId, "assistant"),
                         permissions: [editing("a")],
@@ -1873,7 +1876,7 @@ test("permit contained principals", async () => {
     await database.insert(groupTable).values([{ id: "plot", scope: "near" }]);
     await database.insert(teamTable).values([{ id: "yard", scope: "inside", member: "nobody" }]);
 
-    // decide a principal living in a scope on a row, resolved in the scope of the row, in memory and in SQL
+    // decide a principal on a row, placed in the scopes its universe vouches, in memory and in SQL
     const snapshot = database.snapshot();
     const permits = async (
         target: ObjectReference,
@@ -1881,7 +1884,8 @@ test("permit contained principals", async () => {
         subject = principal.installation.reference(scope, "app"),
         name = "reside",
     ) => {
-        const caller = AccessContext.of(Caller.of(subject), 1000);
+        const groups = await Access.contained(snapshot, subject, authorizer);
+        const caller = AccessContext.of({ ...Caller.of(subject), groups }, 1000);
         const isScope = target.type === realm.name || target.type === district.name;
         const holder = isScope ? target.id : target.scope;
         const access = await authorizer.resolve(snapshot, holder, caller);
@@ -2044,10 +2048,10 @@ test("contain space principals", async () => {
     const snapshot = database.snapshot();
     const target = person.reference("universe", "alice");
     const permits = async (scope: string) => {
-        const caller = AccessContext.of(
-            Caller.of(principal.installation.reference(scope, "app")),
-            1000,
-        );
+        // place the installation in the scopes its universe vouches
+        const installation = principal.installation.reference(scope, "app");
+        const groups = await Access.contained(snapshot, installation, authorizer);
+        const caller = AccessContext.of({ ...Caller.of(installation), groups }, 1000);
         const resolved = await authorizer.resolve(snapshot, "universe", caller);
         const asked = { ...target, name: "contact" };
         const memory = await authorizer.check(snapshot, asked, target, resolved);
