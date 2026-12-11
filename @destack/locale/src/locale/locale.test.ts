@@ -53,8 +53,8 @@ test("parse Accept-Language", () => {
 test("read text direction", () => {
     expect([
         ...["ar-EG", "he", "fa", "de-AT", "sr-Cyrl", "zh-Hant"].map((tag) => Locale.direction(tag)),
-        Localization.of("ar", []).direction,
-        Localization.of("en", [], { direction: "rtl" }).direction,
+        Localization.of("ar", [], { timeZone: "UTC" }).direction,
+        Localization.of("en", [], { timeZone: "UTC", direction: "rtl" }).direction,
     ]).toEqual(["rtl", "rtl", "rtl", "ltr", "ltr", "ltr", "rtl", "rtl"]);
 });
 

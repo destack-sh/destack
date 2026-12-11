@@ -102,8 +102,8 @@ export interface LocalizationOptions {
     readonly direction?: Direction;
     /** Ask for the catalogs of a package whose message renders without any. */
     readonly request?: (packageId: PackageId) => void;
-    /** The time zone instants are written in, the runtime's own when absent. */
-    readonly timeZone?: TimeZone;
+    /** The time zone instants are written in. */
+    readonly timeZone: TimeZone;
 }
 
 /** The language messages are written in when a localization names none. */
@@ -153,12 +153,7 @@ export const Localization = {
     of(
         tag: LocaleTag,
         catalogs: readonly Catalog[],
-        {
-            source = SOURCE_LOCALE,
-            direction,
-            request,
-            timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
-        }: LocalizationOptions = {},
+        { source = SOURCE_LOCALE, direction, request, timeZone }: LocalizationOptions,
     ): Localization {
         // index the translations by package and locale, and walk the fallback chain once
         const translations = new Map(

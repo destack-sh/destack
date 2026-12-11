@@ -23,7 +23,7 @@ const archived = t`Archived ${plural(argument("count"), { one: "# page", other: 
 const tag = Locale.negotiate(Locale.accepted("de-AT,de;q=0.9"), ["en", "de"]) ?? "en";
 
 // render the message, and format a price
-const localization = Localization.of(tag, []);
+const localization = Localization.of(tag, [], { timeZone: "Europe/Vienna" });
 export const text = localization.render(archived, { count: 3 });
 export const price = localization.money(1200, "EUR");
 ```
@@ -119,8 +119,8 @@ A region such as `de-CH` holds only what differs from its language.
 ```ts
 import { Localization } from "@destack/locale";
 
-// format a date and a list for a French reader
-const french = Localization.of("fr", []);
+// format a date and a list for a French reader in Paris
+const french = Localization.of("fr", [], { timeZone: "Europe/Paris" });
 export const due = french.date(Date.UTC(2026, 11, 3), { dateStyle: "long" });
 export const people = french.list(["Ada", "Grace", "Linus"]);
 ```
@@ -217,7 +217,7 @@ export function renderFor(
     const available = ["en", ...catalogs.map((catalog) => catalog.locale)];
     const tag = Locale.negotiate(Locale.accepted(header), available) ?? "en";
 
-    return Localization.of(tag, catalogs).render(message);
+    return Localization.of(tag, catalogs, { timeZone: "UTC" }).render(message);
 }
 ```
 
@@ -263,7 +263,7 @@ import { Localization } from "@destack/locale";
 /** Describe an invoice for a German reader. */
 export function describeInvoice(total: number, due: number, now: number): string {
     // format the amount and the due date, relative to now
-    const german = Localization.of("de", []);
+    const german = Localization.of("de", [], { timeZone: "Europe/Berlin" });
     const amount = german.money(total, "EUR");
 
     return `${amount}, ${german.relative(due, now)}`;
