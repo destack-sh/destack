@@ -1,4 +1,5 @@
 import { Instant, schema } from "@destack/schema";
+import { Denial } from "../declare/permission.ts";
 
 /** The highest authentication assurance level: phishing-resistant factors. */
 export const HIGHEST_ASSURANCE = 3;
@@ -34,6 +35,11 @@ const stepUpSchema = schema.object({
 
 /** The authentication a step-up asks of a refused caller: assurance level and elevation age. */
 export type StepUp = schema.Infer<typeof stepUpSchema>;
+
+/** A call refused until its caller steps up: what it refused, and the step-up it asks. */
+export const AssuranceDenial = Denial.extend(stepUpSchema.shape);
+/** A call refused until its caller steps up. */
+export type AssuranceDenial = schema.Infer<typeof AssuranceDenial>;
 
 /** The authentication a step-up challenge asks of a refused caller. */
 export const StepUp = {

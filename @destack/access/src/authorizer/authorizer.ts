@@ -30,7 +30,7 @@ import {
 import { AccessError } from "../error/index.ts";
 import { Manager } from "../manager/manager.ts";
 import type { Policy } from "../declare/policy.ts";
-import { PermissionReference } from "../declare/permission.ts";
+import { PermissionReference, type RefusedTarget } from "../declare/permission.ts";
 import { type AccessExpression } from "../declare/expression.ts";
 import { accepts } from "../declare/subject.ts";
 import { ACCESS_PACKAGE_ID, anyone } from "../declare/principal.ts";
@@ -852,6 +852,7 @@ export class Authorizer {
     async refusal(
         snapshot: Snapshot,
         permission: PermissionReference,
+        target: RefusedTarget,
         access: Access,
         allows: (access: Access) => Promise<boolean>,
     ): Promise<Error | undefined> {
@@ -861,7 +862,7 @@ export class Authorizer {
             return AccessError.of(
                 "ASSURANCE_UNAUTHENTICATED",
                 "authentication required: authentication assurance is too low",
-                { data: stepUp },
+                { data: { ...PermissionReference.denial(permission, target), ...stepUp } },
             );
         }
         // refuse a caller its suspended scope alone denies
@@ -1169,6 +1170,7 @@ export class Authorizer {
         const refused = await this.refusal(
             snapshot,
             permission,
+            target,
             access,
             async (each) => (await this.check(snapshot, permission, target, each)).isAllowed,
         );

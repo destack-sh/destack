@@ -1,5 +1,5 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
-import { StepUp } from "../context/elevation.ts";
+import { AssuranceDenial } from "../context/elevation.ts";
 import { Denial } from "../declare/permission.ts";
 
 /** The access package's failures, each reason with the call error code it answers. */
@@ -45,7 +45,7 @@ export const AccessError = defineErrorFamily({
         ASSERTION_KEY_UNAUTHENTICATED: {},
         ASSERTION_OUTSIDE_AUTHORITY_UNAUTHENTICATED: {},
         ASSERTION_UNAUTHENTICATED: {},
-        ASSURANCE_UNAUTHENTICATED: { data: StepUp.schema },
+        ASSURANCE_UNAUTHENTICATED: { data: AssuranceDenial },
         AUDIENCE_UNAUTHENTICATED: {},
         BEARER_UNAUTHENTICATED: {},
         CALLER_UNAUTHENTICATED: {},

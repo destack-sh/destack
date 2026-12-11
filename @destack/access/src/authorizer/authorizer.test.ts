@@ -225,7 +225,13 @@ databaseTest("authorize notes, ranges and world entities", async ({ fixture }) =
         [
             "ASSURANCE_UNAUTHENTICATED",
             "authentication required: authentication assurance is too low",
-            { assurance: 2, maxAge: 15 * 60 * 1000 },
+            {
+                permission: entity.permission("write"),
+                scope: "personal",
+                objectId: "a",
+                assurance: 2,
+                maxAge: 15 * 60 * 1000,
+            },
         ],
         [
             "PERMISSION_DENIED",
@@ -3480,7 +3486,8 @@ test("refuse suspended readers", async () => {
     const read = node.permission("read");
     const refuse = async (caller: typeof bob) => {
         const resolved = await authorizer.resolve(snapshot, "suspended", caller);
-        const refused = await authorizer.refusal(snapshot, read, resolved, async (each) =>
+        const target = node.reference("suspended", stored.id);
+        const refused = await authorizer.refusal(snapshot, read, target, resolved, async (each) =>
             (await authorizer.checkRows(snapshot, read, each, [stored])).permitted.has(0),
         );
 
