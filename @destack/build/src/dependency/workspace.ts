@@ -672,23 +672,7 @@ export class Workspace {
             });
         }
 
-        return new WorkspacePackage(ordered, mode, this, await this.#snapshotMembers(ordered));
-    }
-
-    /** Capture source digests and filesystem stamps for each member once at package open. */
-    async #snapshotMembers(
-        members: readonly WorkspaceMember[],
-    ): Promise<ReadonlyMap<string, CheckoutSnapshot>> {
-        const entries = await Promise.all(
-            members.map(async (member) => {
-                const checkout = await this.checkoutOf(member.directory);
-                const snapshot = await checkout.snapshot(member.directory, UNREAD_FILES);
-
-                return [member.directory, snapshot] as const;
-            }),
-        );
-
-        return new Map(entries);
+        return new WorkspacePackage(ordered, mode, this);
     }
 
     /** Read the members' directories by package name. */
@@ -982,27 +966,21 @@ export class WorkspacePackage {
     readonly workspace: Workspace;
     /** The members, by package name. */
     readonly #named: ReadonlyMap<string, WorkspaceMember>;
-    /** Each member's source snapshot captured when the package opened, by directory. */
-    readonly #snapshots: ReadonlyMap<string, CheckoutSnapshot>;
+    /** Each member's source snapshot captured lazily on first build, by directory. */
+    readonly #snapshots = new Map<string, Promise<CheckoutSnapshot>>();
     /** The releases the members require, resolved on first use. */
     #releases: Promise<ReadonlyMap<string, WorkspaceRelease>> | undefined;
     /** The spans and durations of the members' builds and images. */
     readonly #scope: TelemetryScope;
 
     /** Store a closure's members in build order. */
-    constructor(
-        members: readonly WorkspaceMember[],
-        mode: BundleMode,
-        workspace: Workspace,
-        snapshots: ReadonlyMap<string, CheckoutSnapshot> = new Map(),
-    ) {
-        // store the members, the package, its mode, its workspace and its source snapshots
+    constructor(members: readonly WorkspaceMember[], mode: BundleMode, workspace: Workspace) {
+        // store the members, the package, its mode and its workspace
         this.members = members;
         this.root = nth(members, members.length - 1);
         this.mode = mode;
         this.workspace = workspace;
         this.#named = new Map(members.map((member) => [member.name, member]));
-        this.#snapshots = snapshots;
         this.#scope = TelemetryScope.of(
             import.meta.destack.package,
             workspace.compilers.store.environment.telemetry,
@@ -1646,16 +1624,26 @@ export class WorkspacePackage {
         return await this.#store.release(build, { version, destack });
     }
 
-    /** Read a member's captured source snapshot, snapshotting on demand if absent. */
-    async #snapshotOf(member: WorkspaceMember): Promise<CheckoutSnapshot> {
-        // return the captured snapshot if present, else snapshot on demand
+    /** Read a member's source snapshot, capturing and caching it lazily on first build. */
+    #snapshotOf(member: WorkspaceMember): Promise<CheckoutSnapshot> {
+        // reuse the snapshot captured for this member on an earlier build step
         const known = this.#snapshots.get(member.directory);
         if (known !== undefined) {
             return known;
         }
-        const checkout = await this.workspace.checkoutOf(member.directory);
 
-        return await checkout.snapshot(member.directory, UNREAD_FILES);
+        // snapshot from the workspace checkout once, clearing the cache entry if it fails
+        const captured = (async () => {
+            const checkout = await this.workspace.checkoutOf(member.directory);
+
+            return await checkout.snapshot(member.directory, UNREAD_FILES);
+        })().catch((error: unknown) => {
+            this.#snapshots.delete(member.directory);
+            throw error;
+        });
+        this.#snapshots.set(member.directory, captured);
+
+        return captured;
     }
 
     /** Evaluate a member's declarations and keep them, refusing sources that changed. */
