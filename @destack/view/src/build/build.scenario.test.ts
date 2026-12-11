@@ -484,7 +484,7 @@ test("generate a view's mount", async () => {
 
 test("refuse server functions in browsers", async () => {
     // transform a module declaring a server function through the framework plugin
-    const [framework] = flatten(viewPlugins(false));
+    const [framework] = flatten(viewPlugins(false, "release"));
 
     // report the module and the directive's offset
     expect(

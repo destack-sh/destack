@@ -101,7 +101,7 @@ export const viewExtension: BuildExtension = {
         return [
             ...(context.runtime === "browser" ? [pagesPlugin()] : []),
             islandPlugin(context.directory),
-            ...viewPlugins(context.server),
+            ...viewPlugins(context.server, context.mode),
             imagePlugin(context.mode, context.environment, context.cache),
             fontPlugin(context.environment.files),
         ];
@@ -495,7 +495,10 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
             // build the package's device worker with the views' framework and entries
             worker: {
                 format: "es",
-                plugins: () => [...viewPlugins(false), entryPlugin(views, compilation)],
+                plugins: () => [
+                    ...viewPlugins(false, compilation.mode),
+                    entryPlugin(views, compilation),
+                ],
             },
         }),
         resolveId: {

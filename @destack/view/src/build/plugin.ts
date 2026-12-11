@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { present } from "@destack/schema";
 import solid from "@solidjs/vite-plugin";
 import { parseSync, Visitor } from "rolldown/utils";
-import type { Plugin, PluginOption } from "@destack/package/build";
+import type { BundleMode, Plugin, PluginOption } from "@destack/package/build";
 import { ViewError } from "../error/error.ts";
 
 /** The package declaring views, whose installation resolves the framework's generated imports. */
@@ -15,8 +15,8 @@ const RUNTIME_MODULE = `${VIEW_PACKAGE}/runtime`;
 /** The modules of Solid's packages. */
 const SOLID = /^(?:solid-js|@solidjs\/)/u;
 
-/** Return the Solid and framework plugins, in tests too. */
-export function viewPlugins(ssr: boolean): PluginOption[] {
+/** Return the Solid and framework plugins for a runtime and bundle mode, in tests too. */
+export function viewPlugins(ssr: boolean, mode: BundleMode): PluginOption[] {
     return [
         frameworkPlugin(),
         // compile hydratable markup on both runtimes, as any package's components may render in a server-rendered island
@@ -25,7 +25,12 @@ export function viewPlugins(ssr: boolean): PluginOption[] {
             serverFunctions: false,
             // leave out the traces for Chrome's timeline, which take longer than most updates they time
             performanceTracks: false,
-            solid: { moduleName: RUNTIME_MODULE, hydratable: true },
+            // name components, bindings and signals with their source lines in development, which Solid's diagnostics read
+            solid: {
+                moduleName: RUNTIME_MODULE,
+                hydratable: true,
+                sourceNames: mode === "development",
+            },
         }),
     ];
 }
