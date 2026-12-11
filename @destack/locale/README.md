@@ -298,6 +298,95 @@ A person or an agent writes only the `translation`: `destack fix` adds the overv
 }
 ```
 
+## Conventions
+
+### Copy
+
+Every text a person reads speaks in one voice: plain, direct and calm, written to the reader as "you".
+These rules follow Apple's Human Interface Guidelines on writing, the GOV.UK style guide and the Microsoft Writing Style Guide.
+
+| Rule                             | Write                                             | Avoid                                                                                         |
+| -------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Speak to the reader              | "Your changes are saved."                         | "The person's changes were stored."                                                           |
+| Use the active present tense     | "Failed and slow traces are always kept."         | "Failed and slow traces will be retained."                                                    |
+| Use the reader's words           | "app", "space", "sign in"                         | "package", "scope", "authenticate"                                                            |
+| Write sentence case              | "Accent color"                                    | "Accent Color"                                                                                |
+| Say each thing once              | "Contrast", "Make text and lines stand out more." | "Contrast", "Follow the device's contrast or set how far text, lines and graphics stand out." |
+| Leave the default to the control | "Font"                                            | "Font", "Use the theme's font, or another font."                                              |
+
+The engine's nouns stay in code and docs, and the reader sees their own words.
+
+| Engine noun           | Reader's word |
+| --------------------- | ------------- |
+| package, installation | app           |
+| scope                 | space         |
+| principal             | person        |
+| authenticate          | sign in       |
+| authorize, grant      | allow         |
+| telemetry             | usage         |
+
+#### Short messages
+
+The context of a short message sets its shape, siblings share one shape, and none ends with a period.
+
+| Context  | Shape                                                                                   | Write                                     | Avoid                                     |
+| -------- | --------------------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------- |
+| `title`  | a noun phrase of one to three words                                                     | "Keyboard", "Scheduled summary"           | "Manage keyboard shortcuts"               |
+| `label`  | the name of a field, or the action of an icon button                                    | "Time zone", "Search settings"            | "Enter your time zone:"                   |
+| `option` | one word where possible, parallel with its siblings                                     | "System", "Standard", "More"              | "Use the system setting", "High contrast" |
+| `action` | a verb, then its object where the verb alone is unclear, and `…` where it asks for more | "Archive", "Restore defaults", "Move to…" | "Click to archive", "OK", "Yes"           |
+
+#### Sentences
+
+A sentence holds one idea, leads with what the reader decides or learns, and ends with a period.
+It never restates its title in vaguer words.
+
+| Text         | Shape                                                                                       | Write                                                            | Avoid                                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| description  | what you decide or learn first, in about 60 characters, where the title and control need it | "How many successful builds to keep for each app."               | "What the palette searches and remembers."                                                           |
+| empty state  | what is missing, then how to add it                                                         | "No notes yet. Create one with ⌘N."                              | "Nothing."                                                                                           |
+| no results   | what found nothing                                                                          | "No terms match these filters."                                  | "No term meets the view and the filter."                                                             |
+| error        | what happened, then what to do                                                              | "Can't reach your account. Check your connection and try again." | "Cannot reach your account"                                                                          |
+| confirmation | the question, with the thing and what follows, and its verb on the button                   | "Delete “Groceries”? You can't undo this."                       | "Are you sure?"                                                                                      |
+| notification | what happened as the title, the detail as the body                                          | "Ada mentioned you in Groceries"                                 | "New mention notification"                                                                           |
+| summary      | the count first                                                                             | "3 mentions"                                                     | "You have mentions (3)"                                                                              |
+| app          | what you do with it, verb first                                                             | "Keep notes."                                                    | "A note-taking application."                                                                         |
+| scenario     | what it shows, verb first, in one clause                                                    | "Choose a dark appearance from the account menu."                | "Open the account menu from the rail's foot, then choose a dark appearance and another theme in it." |
+
+#### Personality
+
+Personality fits where the reader is not in the middle of a task, and stays to a few plain words.
+Exclamation marks, emoji and jokes stay out of the interface.
+
+| Where                                 | Personality      | Write                                                                                   |
+| ------------------------------------- | ---------------- | --------------------------------------------------------------------------------------- |
+| settings, forms, actions, errors      | none             | "Failed and slow traces are always kept."                                               |
+| empty states, first runs, about pages | a little         | "You're all caught up."                                                                 |
+| docs and READMEs                      | the README voice | "Destack is an open-source software engine, much like what Unreal Engine is for games." |
+
+#### Format
+
+Text follows the reader's locale through `Localization`, and these marks in every source text.
+
+| Mark     | Write                      | Avoid                    |
+| -------- | -------------------------- | ------------------------ |
+| quotes   | “Groceries”                | "Groceries"              |
+| ellipsis | "Move to…"                 | "Move to..."             |
+| numbers  | "3 apps", through `plural` | "three app(s)"           |
+| dates    | `Localization.date`        | "12/11/2026" in the text |
+| keys     | "⌘N", through `Shortcut`   | "Cmd+N" in the text      |
+| emphasis | none in the interface      | "ALL CAPS"               |
+
+#### Spelling
+
+Source texts are in American English, `en-US`, as the source locale is `en`.
+
+| Write      | Avoid       |
+| ---------- | ----------- |
+| "color"    | "colour"    |
+| "favorite" | "favourite" |
+| "canceled" | "cancelled" |
+
 ## Comparison
 
 ### Lingui
@@ -313,3 +402,14 @@ Messages are JSON, rendered by each reader.
 | ICU MessageFormat              | MessageFormat 2                  | Rendered by the `messageformat` library.                        |
 | `locales/<locale>/messages.po` | `locale/<tag>.json`              | JSON, each entry with its source, context, note and locations.  |
 | `i18n.number`, `i18n.date`     | `Localization.number`, `date`, … | Adds `money` in minor units and `relative` in the largest unit. |
+
+### Writing guides
+
+The copy follows the common ground of the public writing guides.
+
+| Guide                         | Ours                                                | Difference                                   |
+| ----------------------------- | --------------------------------------------------- | -------------------------------------------- |
+| Apple HIG, Writing            | sentence case, the reader's words, verbs on buttons | The same.                                    |
+| GOV.UK style guide            | plain words, one idea per sentence                  | The same.                                    |
+| Microsoft Writing Style Guide | "you", the active voice, a little warmth            | Warmth only away from tasks.                 |
+| Material Design, Writing      | a context on each short message                     | The context also tells translators the word. |
