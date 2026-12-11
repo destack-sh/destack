@@ -135,6 +135,20 @@ const ticket = defineTable("controller_ticket", {
     status: text("status").notNull(),
 });
 
+/** A logged report of conditions. */
+const report = defineTable(
+    "controller_report",
+    {
+        /** The report's name. */
+        id: text("id").primaryKey(),
+        /** The space with the report. */
+        scope: text("scope").notNull(),
+        /** The conditions, by controller. */
+        conditions: json("conditions", schema.record(schema.string(), schema.string())).notNull(),
+    },
+    { log: {} },
+);
+
 /** A job waiting for a note its stored condition matches. */
 const waiter = defineTable(
     "controller_waiter",
@@ -939,6 +953,63 @@ test("wake observations selectively", async () => {
         observation: [noted.desired - started.desired, noted.observing - started.observing],
         desired: [counted.desired - noted.desired, counted.observing - noted.observing],
     }).toEqual({ observation: [0, 1], desired: [1, 1] });
+});
+
+test("wake a JSON key watch on its key alone", async () => {
+    // record a job and a report with two conditions
+    await using simulation = testSimulation();
+    const { database } = await openJobs(simulation, [job, report, lock]);
+    await database.transaction((transaction) =>
+        transaction
+            .insert(job)
+            .values({ id: "first", scope: "space", status: "open", dueAt: 0 })
+            .execute(),
+    );
+    await database.transaction((transaction) =>
+        transaction
+            .insert(report)
+            .values({ id: "report", scope: "space", conditions: { plan: "new", serve: "new" } })
+            .execute(),
+    );
+
+    // count the passes of a controller watching the plan condition
+    let passes = 0;
+    const loop = new ControlLoop(database, [
+        {
+            projections: [],
+            controllers: [
+                {
+                    name: "plan",
+                    table: job,
+                    when: { status: "open" },
+                    by: ["scope"],
+                    reads: [{ table: report, fields: ["conditions.plan"], on: { scope: "scope" } }],
+                    reconcile: async () => {
+                        passes += 1;
+                    },
+                },
+            ],
+            cursors: [],
+        },
+    ]);
+    running(loop);
+    await loop.idle();
+    const started = passes;
+
+    // change the serve condition, then the plan condition
+    const write = async (conditions: Record<string, string>) => {
+        await database.transaction((transaction) =>
+            transaction.update(report).set({ conditions }).where(eq(report.id, "report")).execute(),
+        );
+        await loop.idle();
+
+        return passes - started;
+    };
+    const served = await write({ plan: "new", serve: "done" });
+    const planned = await write({ plan: "done", serve: "done" });
+
+    // wake it on the plan condition alone
+    expect({ served, planned }).toEqual({ served: 0, planned: 1 });
 });
 
 test("select own rows again on observations of the fields the condition reads", async () => {

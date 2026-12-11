@@ -13,6 +13,7 @@ import {
     ModelQueryBuilder,
     Namespace,
     JsonKey,
+    type JsonKeyOf,
     Predicate,
     type Relation,
     Scalar,
@@ -134,8 +135,8 @@ export interface Watch<Watched extends Table = Table> {
     readonly isListing?: boolean;
     /** The changed rows that wake keys, every row when absent. */
     readonly where?: Condition;
-    /** The fields the job reads of the watched rows, whose change wakes keys. */
-    readonly fields: readonly (keyof RowImage<Watched> & string)[];
+    /** The fields or JSON keys the job reads, whose changes wake keys. */
+    readonly fields: readonly ((keyof RowImage<Watched> & string) | JsonKeyOf<RowImage<Watched>>)[];
     /** Whether observations of its rows wake keys too, as an owner waits for what it owns. */
     readonly isObserving?: boolean;
 }
@@ -671,7 +672,9 @@ export class ControlLoop {
         const reads = ControlLoop.#isCursor(job) ? [] : (job.reads ?? []);
         for (const read of reads) {
             const logged = read.table[TABLE].logged;
-            const unknown = read.fields.filter((field) => !Object.hasOwn(logged, field));
+            const unknown = read.fields.filter(
+                (field) => !Object.hasOwn(logged, JsonKey.split(field)?.column ?? field),
+            );
             if (read.matches !== undefined && read.path !== undefined) {
                 throw new TypeError(`job '${job.name}' matches stored conditions along a path`);
             } else if (unknown.length > 0) {
@@ -1643,7 +1646,8 @@ export class ControlLoop {
             after !== null &&
             fields.every(
                 (field) =>
-                    canonicalize(before[field] ?? null) === canonicalize(after[field] ?? null),
+                    canonicalize(JsonKey.read(before, field) ?? null) ===
+                    canonicalize(JsonKey.read(after, field) ?? null),
             )
         ) {
             return [];
