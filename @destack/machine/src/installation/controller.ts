@@ -46,7 +46,6 @@ import { changeRequest } from "@destack/object";
 import { setting } from "@destack/setting/object";
 import { Entitlement } from "@destack/finance/object";
 import { Scope } from "@destack/sync";
-import { database } from "@destack/installation/object";
 import type { Space } from "../space/space.ts";
 import type { Binder } from "../resource/binding.ts";
 import {
@@ -235,9 +234,8 @@ export class InstallationController {
                 { table: changeRequest.table, fields: ["state"], on: { id: "parentId" } },
                 // its deployments
                 { table: deployment.table, fields: ["status"], on: { id: "installationId" } },
-                // the space's suspension, main database, settings and approval risk, and the account's plan
+                // the space's suspension, settings and approval risk, and the account's plan
                 { table: Scope.table, fields: ["suspendedAt"], ...sameSpace },
-                { table: database.table, fields: ["appliedStates"], ...sameSpace },
                 { table: setting.table, fields: ["value"], ...sameSpace },
                 { table: space.table, fields: ["approval"], on: { scope: "id" } },
                 ...Entitlement.watches.map(({ table, fields }) => ({
