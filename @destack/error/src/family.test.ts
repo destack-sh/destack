@@ -49,7 +49,7 @@ test("declare a package's reasons", () => {
             NoteError.is(foreign, "NOTE_BLOCKED"),
         ],
         data: NoteError.is(received, "NOTE_BLOCKED") ? received.data : undefined,
-        described: NoteError.describe(),
+        described: NoteError.described({ NOTE_BLOCKED: "Someone else edits the note." }).describe(),
     }).toEqual({
         calls: [
             {
@@ -70,8 +70,18 @@ test("declare a package's reasons", () => {
         is: [true, true, false, false, false, true, false, true, false],
         data: { holder: "ada" },
         described: [
-            { domain: "@destack/note", reason: "NOTE_NOT_FOUND", code: "NOT_FOUND" },
-            { domain: "@destack/note", reason: "NOTE_BLOCKED", code: "PRECONDITION_FAILED" },
+            {
+                domain: "@destack/note",
+                reason: "NOTE_NOT_FOUND",
+                code: "NOT_FOUND",
+                description: null,
+            },
+            {
+                domain: "@destack/note",
+                reason: "NOTE_BLOCKED",
+                code: "PRECONDITION_FAILED",
+                description: "Someone else edits the note.",
+            },
         ],
     });
 });

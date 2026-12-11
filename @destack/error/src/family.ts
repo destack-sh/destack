@@ -106,7 +106,7 @@ export class FamilyError<
 }
 
 /** A package's errors: one declaration of every reason it fails with, read by its manifest. */
-export class ErrorFamily<Reasons extends ReasonDeclarations> {
+export class ErrorFamily<Reasons extends ReasonDeclarations, Description = never> {
     /** The package whose reasons they are. */
     readonly domain: string;
     /** The declared reasons, by name. */
@@ -115,15 +115,23 @@ export class ErrorFamily<Reasons extends ReasonDeclarations> {
     readonly reason: schema.Schema<keyof Reasons & string, keyof Reasons & string>;
     /** Who the family's failures are for. */
     readonly audience: ErrorAudience;
+    /** What people read for each reason, by name, absent for a reason without one. */
+    readonly descriptions: ReasonDescriptions<Reasons, Description>;
     /** The call error code of each reason, read from its condition once. */
     readonly #codes: ReadonlyMap<string, CallErrorCode>;
 
-    /** Create a family of a package's declared reasons, for an audience. */
-    constructor(domain: string, reasons: Reasons, audience: ErrorAudience) {
-        // keep the domain, the reasons, the audience and the schema of the reasons' names
+    /** Create a family of a package's declared reasons, for an audience, with what people read. */
+    constructor(
+        domain: string,
+        reasons: Reasons,
+        audience: ErrorAudience,
+        descriptions: ReasonDescriptions<Reasons, Description>,
+    ) {
+        // keep the domain, the reasons, the audience, the descriptions and the reasons' names
         this.domain = domain;
         this.reasons = reasons;
         this.audience = audience;
+        this.descriptions = descriptions;
         this.reason = schema.enum(
             Object.keys(reasons).filter((name): name is keyof Reasons & string =>
                 Object.hasOwn(reasons, name),
@@ -182,12 +190,20 @@ export class ErrorFamily<Reasons extends ReasonDeclarations> {
         return isData && (reason === undefined || failure.reason === reason);
     }
 
-    /** Describe the family's reasons as the manifest lists them. */
-    describe(): ReasonDescription[] {
+    /** Describe the family's reasons to people, each by its name. */
+    described<const Described>(
+        descriptions: ReasonDescriptions<Reasons, Described>,
+    ): ErrorFamily<Reasons, Described> {
+        return new ErrorFamily(this.domain, this.reasons, this.audience, descriptions);
+    }
+
+    /** Describe the family's reasons as the manifest lists them, with what people read. */
+    describe(): (ReasonDescription & { readonly description: Description | null })[] {
         return Object.keys(this.reasons).map((reason) => ({
             domain: this.domain,
             reason,
             code: ErrorFamily.code(reason),
+            description: this.descriptions[reason] ?? null,
         }));
     }
 
@@ -197,9 +213,14 @@ export class ErrorFamily<Reasons extends ReasonDeclarations> {
     }
 }
 
+/** What people read for a family's reasons, by name, leaving out reasons without one. */
+export type ReasonDescriptions<Reasons extends ReasonDeclarations, Description> = {
+    readonly [Reason in keyof Reasons]?: Description;
+};
+
 /** The reasons a family declares. */
 export type ReasonOf<Family> =
-    Family extends ErrorFamily<infer Reasons> ? keyof Reasons & string : never;
+    Family extends ErrorFamily<infer Reasons, unknown> ? keyof Reasons & string : never;
 
 /** Declare a package's error family: its reasons, each `<NOUN>_<CONDITION>`, with their data. */
 export function defineErrorFamily<const Reasons extends ReasonDeclarations>(
@@ -224,5 +245,6 @@ export function defineErrorFamily<const Reasons extends ReasonDeclarations>(
         module.package.name,
         options.reasons,
         options.audience ?? "caller",
+        {},
     );
 }
