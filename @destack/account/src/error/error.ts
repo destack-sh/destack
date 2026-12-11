@@ -1,4 +1,5 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
+import { t } from "@destack/locale";
 import { RetryAfter } from "@destack/object";
 
 /** The account package's failures, each reason with the call error code it answers. */
@@ -27,10 +28,10 @@ export const AccountError = defineErrorFamily({
         // exists
         DOMAIN_EXISTS: {},
         FACTOR_EXISTS: {},
-        HANDLE_EXISTS: {},
+        HANDLE_EXISTS: { description: t`That handle is taken. Choose another one.` },
 
         // conflict
-        ATTEMPT_CONFLICT: {},
+        ATTEMPT_CONFLICT: { description: t`Another code was checked at the same time. Try again.` },
         EPOCH_CONFLICT: {},
         PLACEMENT_CONFLICT: {},
 
@@ -49,6 +50,7 @@ export const AccountError = defineErrorFamily({
         REGION_INVALID: {},
         SCOPE_UNUSABLE_INVALID: {},
         SELF_SUSPENSION_INVALID: {},
+        SIGN_UP_INVALID: { description: t`Check your name, handle and region, then try again.` },
         SUBJECT_INVALID: {},
         TIME_ZONE_INVALID: {},
         TOKEN_EXPIRY_INVALID: {},
@@ -60,18 +62,22 @@ export const AccountError = defineErrorFamily({
         PERMISSION_SCOPE_REQUIRED: {},
         PUSH_BROWSER_REQUIRED: {},
         QUERY_PARAMETER_REQUIRED: {},
+        SIGN_UP_REQUIRED: {
+            description: t`Nobody signed up with this email yet. Create your Destack first.`,
+        },
         SIGNER_REQUIRED: {},
         SPACE_REQUIRED: {},
 
         // unauthenticated
-        CHALLENGE_UNAUTHENTICATED: {},
+        CHALLENGE_UNAUTHENTICATED: { description: t`This sign-in took too long. Start it again.` },
         CLIENT_KEY_UNAUTHENTICATED: {},
-        CODE_UNAUTHENTICATED: {},
+        CODE_UNAUTHENTICATED: { description: t`That code is not right. Try again.` },
+        EXPIRED_CODE_UNAUTHENTICATED: { description: t`That code expired. Send a new one.` },
         KEY_UNAUTHENTICATED: {},
         OPERATION_UNAUTHENTICATED: {},
         PERSONAL_TOKEN_UNAUTHENTICATED: {},
         SESSION_UNAUTHENTICATED: {},
-        SIGN_IN_UNAUTHENTICATED: {},
+        SIGN_IN_UNAUTHENTICATED: { description: t`Sign in to continue.` },
         TOKEN_UNAUTHENTICATED: {},
 
         // denied
@@ -107,16 +113,17 @@ export const AccountError = defineErrorFamily({
         SPACE_MOVE_BLOCKED: {},
 
         // exhausted
+        CODE_ATTEMPTS_EXHAUSTED: { description: t`That code was tried too often. Send a new one.` },
         CUSTOM_DOMAIN_EXHAUSTED: {},
         ENTITLEMENT_EXHAUSTED: {},
-        FACTOR_EXHAUSTED: {},
+        FACTOR_EXHAUSTED: { description: t`Too many wrong codes. Wait a moment, then try again.` },
         TENANCY_EXHAUSTED: {},
 
         // unavailable
         DNS_LOOKUP_UNAVAILABLE: {},
         DNS_RESOLVER_UNAVAILABLE: {},
         ENTITLEMENTS_UNAVAILABLE: {},
-        MAIL_UNAVAILABLE: {},
+        MAIL_UNAVAILABLE: { description: t`The mail could not be sent. Try again in a moment.` },
         SPACE_UNAVAILABLE: {},
         TOKEN_ENDPOINT_UNAVAILABLE: { data: RetryAfter.partial() },
 

@@ -340,7 +340,7 @@ test("check handles and limit wrong codes", async () => {
         invalid: { handle: "-", availability: "invalid" },
         // answer handle checks freely, and limit wrong codes
         checks: typed.map(() => 200),
-        attempts: [400, 400, 400, 429],
+        attempts: [401, 401, 401, 429],
     });
 });
 
@@ -991,12 +991,12 @@ test("sign up and out by code", async () => {
     expect([status, await answered(replay), await database.select().from(verification)]).toEqual([
         200,
         [
-            400,
+            401,
             {
-                code: "BAD_REQUEST",
-                reason: "INVALID_OTP",
-                domain: "better-auth",
-                message: "Invalid OTP",
+                code: "UNAUTHORIZED",
+                reason: "CODE_UNAUTHENTICATED",
+                domain: "@destack/account",
+                message: "authentication required: the code is wrong",
             },
         ],
         [],
@@ -1227,9 +1227,9 @@ test("send unknown emails to sign-up", async () => {
             400,
             {
                 code: "BAD_REQUEST",
-                domain: "better-auth",
+                domain: "@destack/account",
                 reason: "SIGN_UP_REQUIRED",
-                message: "nobody signed up with this email, so sign up first",
+                message: "sign-up is required: nobody signed up with this email",
             },
         ],
         created: undefined,

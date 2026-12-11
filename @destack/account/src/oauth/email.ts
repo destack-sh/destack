@@ -1,6 +1,7 @@
 import type { UniverseOrigin } from "../address/address.ts";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
+import { Failure } from "@destack/error";
 import type { ObjectStore } from "@destack/object/server";
 import { present, schema } from "@destack/schema";
 import { RequestId } from "@destack/sync";
@@ -8,6 +9,7 @@ import type { AuthContext } from "better-auth";
 import { isAPIError } from "better-auth/api";
 import { OAuthError, SECOND_MILLISECONDS } from "../authentication/token.ts";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
+import { AccountError } from "../error/error.ts";
 import { SignUp } from "../better-auth/sign-up.ts";
 import { Client, client } from "../object/client.ts";
 import { factor } from "../object/factor.ts";
@@ -216,7 +218,8 @@ async function signUp(
         )
         .catch((error: unknown) => {
             // refuse a handle another person or organization has
-            throw isAPIError(error) && error.body?.code === "HANDLE_EXISTS"
+            const refused = isAPIError(error) ? Failure.safeParse(error.body).data : undefined;
+            throw refused?.domain === AccountError.domain && refused.reason === "HANDLE_EXISTS"
                 ? OAuthError.of(
                       "REQUEST_INVALID",
                       `handle '${values.data.handle}' is invalid: taken, so choose another`,
