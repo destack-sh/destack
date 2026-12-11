@@ -1,5 +1,5 @@
 import { CompilerPool, LocalBuildStore, outputsOf, Workspace } from "@destack/build";
-import { Toolchain } from "@destack/check/toolchain";
+import { Toolchain } from "@destack/package/toolchain";
 import { type Environment, FileSystemError } from "@destack/environment";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";

@@ -28,12 +28,12 @@ ls content
 
 ### Generation
 
-`generate` writes the pricing tables, and `generate-check` refuses generated files that differ from what the generators write.
-The generators live in `scripts/`, beside the site's own tests.
+`generate` writes the pricing tables, `icons` generates the site icons, and `check` refuses generated files that differ from what the generator writes.
+The generators live in `scripts/`.
 
 ```sh
 bun run generate
-bun run generate-check
+bun run check
 ```
 
 ### Builds
@@ -42,15 +42,13 @@ bun run generate-check
 
 ```sh
 bun run build
-bun run check
 ```
 
 Each script runs from the package's directory.
 
-| Script           | What it does                                                       |
-| ---------------- | ------------------------------------------------------------------ |
-| `build`          | generates, then prerenders the site into `.output`                 |
-| `generate`       | writes the pricing tables the pages read                           |
-| `generate-check` | refuses generated files that differ from what the generators write |
-| `check`          | checks `build/`, `scripts/` and `content.ts`, tests and builds     |
-| `clean`          | removes the generated files and the build outputs                  |
+| Script     | What it does                                                       |
+| ---------- | ------------------------------------------------------------------ |
+| `build`    | generates, then prerenders the site into `.output`                 |
+| `check`    | refuses generated files that differ from what the generator writes |
+| `generate` | writes the pricing tables the pages read                           |
+| `icons`    | generates the site icons                                           |

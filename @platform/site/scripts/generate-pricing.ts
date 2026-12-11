@@ -1,6 +1,6 @@
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { formatSource, Toolchain } from "@destack/check";
+import { formatSource, Toolchain } from "@destack/package/toolchain";
 import { BunEnvironment } from "@destack/environment/bun";
 import { present } from "@destack/schema";
 import {
