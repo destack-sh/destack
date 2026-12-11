@@ -181,8 +181,13 @@ export class Screen {
 
     /** Find every element a locator matches. */
     locateAll(locator: Locator): HTMLElement[] {
-        // search inside the located scope
+        // search inside the located scope, refusing a framed page, which only a browser driver reaches
         const scope = locator.within === undefined ? this.container : this.locate(locator.within);
+        if (scope instanceof HTMLIFrameElement) {
+            throw new TypeError(
+                `${JSON.stringify(locator)} is invalid: a page's screen searches no framed page, a browser driver does`,
+            );
+        }
         const elements = [...scope.querySelectorAll<HTMLElement>("*")];
 
         // match by role, label, text, test id or CSS
@@ -202,6 +207,11 @@ export class Screen {
             );
         } else if ("testId" in locator) {
             matched = elements.filter((element) => element.dataset["testid"] === locator.testId);
+        } else if ("frame" in locator) {
+            matched = elements.filter(
+                (element) =>
+                    element instanceof HTMLIFrameElement && element.title === locator.frame,
+            );
         } else {
             matched = elements.filter((element) => element.matches(locator.css));
         }

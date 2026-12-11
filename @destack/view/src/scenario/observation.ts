@@ -65,3 +65,15 @@ export const Observation = schema.union([
 ]);
 /** What a UI driver reads after a step. */
 export type Observation = schema.Infer<typeof Observation>;
+
+/** The keys of the observations that read through a locator. */
+export const LOCATED_OBSERVATIONS = [
+    "name",
+    "names",
+    "text",
+    "texts",
+    "value",
+    "of",
+    "visible",
+    "count",
+] as const;

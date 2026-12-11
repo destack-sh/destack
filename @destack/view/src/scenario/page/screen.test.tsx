@@ -18,3 +18,24 @@ test("count only the texts a person sees", () => {
 
     expect(counted).toBe(1);
 });
+
+test("locate a frame by its title and refuse searching its page", () => {
+    // draw two frames beside each other
+    const container = document.createElement("div");
+    container.innerHTML = `<iframe title="Notes"></iframe><iframe title="Tasks"></iframe>`;
+    document.body.append(container);
+    const screen = new Screen(container, async () => {}, { sleep: async () => {} });
+
+    // find the one frame, and refuse a search in its page, which only a browser driver enters
+    const counted = screen.observe({ count: { frame: "Notes" } });
+    const searched = () =>
+        screen.observe({ count: { role: "listitem", within: { frame: "Notes" } } });
+    expect(searched).toThrow(
+        new TypeError(
+            `{"role":"listitem","within":{"frame":"Notes"}} is invalid: a page's screen searches no framed page, a browser driver does`,
+        ),
+    );
+    container.remove();
+
+    expect(counted).toBe(1);
+});
