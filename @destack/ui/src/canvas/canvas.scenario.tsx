@@ -40,14 +40,17 @@ const styles = style.create({
     },
 });
 
+/** The sky over Zurich, the brand's home. */
+const ZURICH = Sky.of("Europe/Zurich");
+
 /** Paint the sky over Zurich in a band and a plate, with the brand over each. */
 function Skies() {
     return (
         <div {...style.attrs(styles.page)}>
-            <Canvas painter={Sky.zurich.strip} xstyle={[Sky.ground, styles.band]}>
+            <Canvas painter={ZURICH.strip} xstyle={[Sky.ground, styles.band]}>
                 <span {...style.attrs(text.xl, styles.brand)}>Destack</span>
             </Canvas>
-            <Canvas painter={Sky.zurich.plate} xstyle={[Sky.ground, styles.plate]}>
+            <Canvas painter={ZURICH.plate} xstyle={[Sky.ground, styles.plate]}>
                 <span {...style.attrs(text.lg, styles.brand)}>
                     <Mark />
                     Destack

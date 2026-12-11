@@ -23,7 +23,7 @@ export interface Painter<Name extends string> {
 
 /** The properties of a canvas. */
 export interface CanvasProperties<Name extends string> {
-    /** What paints it, such as `Sky.zurich.plate`. */
+    /** What paints it, such as `Sky.of(zone).plate`. */
     readonly painter: Painter<Name>;
     /** The content drawn over it. */
     readonly children?: JSX.Element;

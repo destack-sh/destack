@@ -31,7 +31,23 @@ test("turn dark once the sky is darker than mid grey", () => {
         Date.UTC(2026, 11, 8, 14, 30),
         Date.UTC(2026, 11, 8, 14, 50),
         Date.UTC(2026, 11, 8, 15, 46),
-    ].map((time) => Sky.zurich.scheme(time));
+    ].map((time) => Sky.of("Europe/Zurich").scheme(time));
 
     expect(schemes).toEqual(["light", "light", "dark", "dark"]);
+});
+
+test("see each zone's own sky at one moment", () => {
+    // read noon in Tokyo, which is four in the morning in Zurich
+    const at = Date.UTC(2026, 11, 8, 3, 0);
+    const schemes = ["Asia/Tokyo", "Europe/Zurich"].map((zone) => Sky.of(zone).scheme(at));
+
+    expect(schemes).toEqual(["light", "dark"]);
+});
+
+test("place every time zone the runtime knows", () => {
+    // open a sky over each zone, its legacy names and bare offsets included, failing on a zone without a place
+    const zones = Intl.supportedValuesOf("timeZone");
+    const observers = zones.map((zone) => Sky.of(zone).observer);
+
+    expect(observers.length).toBe(zones.length);
 });

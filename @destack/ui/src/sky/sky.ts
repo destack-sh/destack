@@ -3,6 +3,8 @@ import type { ColorScheme } from "@destack/theme";
 import { brand } from "@destack/theme/brand.stylex";
 import { color, shadow } from "@destack/theme/tokens.stylex";
 import { type CanvasSize, fit, type Painter, resolve } from "../canvas/index.ts";
+import { present, schema, type TimeZone } from "@destack/schema";
+import places from "./places.json" with { type: "json" };
 import chart from "./stars.json" with { type: "json" };
 
 /** A body the sky draws where it stands. */
@@ -190,14 +192,21 @@ const styles = style.create({
 });
 
 /**
+ * Each time zone's reference city, as degrees north and east.
+ *
+ * They come from tzdata 2026f's zone.tab, and each legacy name follows its backward link.
+ * A bare offset, such as UTC or Etc/GMT+5, stands on its meridian at the equator.
+ */
+const PLACES = schema
+    .record(schema.string(), schema.tuple([schema.number(), schema.number()]))
+    .parse(places);
+
+/**
  * The sky over an observer: its stars, Sun and bright planets where they stand, and its light.
  *
  * It draws onto a canvas as an observer facing the equator sees it, in the brand's colours.
  */
 export class Sky {
-    /** The sky over Zurich, the brand's home. */
-    static readonly zurich = new Sky({ latitude: 47.37, longitude: 8.54 });
-
     /** The night and light text of content over a sky, before and while it paints. */
     static readonly ground = styles.ground;
 
@@ -215,6 +224,13 @@ export class Sky {
         this.observer = observer;
         this.plate = this.#painter("plate");
         this.strip = this.#painter("strip");
+    }
+
+    /** Open the sky over a time zone's reference city, such as Zurich for Europe/Zurich. */
+    static of(zone: TimeZone): Sky {
+        const [latitude, longitude] = present(PLACES[zone], `the place of time zone '${zone}'`);
+
+        return new Sky({ latitude, longitude });
     }
 
     /** Read the sky at a time in milliseconds since the epoch. */
