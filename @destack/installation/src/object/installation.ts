@@ -15,6 +15,7 @@ import {
     PermissionSet,
 } from "@destack/access";
 import {
+    Expression,
     and,
     Condition,
     eq,
@@ -242,6 +243,15 @@ export const installation = defineObject(
         title: t`${plural(argument("count"), { one: "Installation", other: "Installations" })}`,
         scope: [principal.space],
         key: "name",
+        convert: {
+            2: {
+                trust: Expression.case(
+                    Expression.path(Expression.column("source"), "kind"),
+                    [{ when: "distribution", then: Expression.literal("trusted") }],
+                    Expression.literal("untrusted"),
+                ),
+            },
+        },
         fields: {
             /** The installed package. */
             packageId: field.string(PackageId),

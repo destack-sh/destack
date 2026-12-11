@@ -1,7 +1,8 @@
+import { Expression } from "@destack/db";
 import { expect, test } from "@destack/test";
 import { PackageVersion } from "@destack/package";
-import { schema } from "@destack/schema";
-import { Installation } from "./installation.ts";
+import { present, schema } from "@destack/schema";
+import { Installation, installation } from "./installation.ts";
 
 /** The fixture packages' local names, whose positions number their identifiers. */
 const NAMES = ["tasks", "contacts", "vault", "search", "notes", "left", "right"];
@@ -70,4 +71,14 @@ test("drop unrooted cycles", () => {
 
     // drop both non-roots, as a cycle among them is no root
     expect(unrequired.map((each) => each.name)).toEqual(["left", "right"]);
+});
+
+test("trust stored distribution installations alone", () => {
+    // convert rows stored before trust, each source kind on its own row
+    const trust = present(installation.lifecycle.convert[2]?.["trust"], "the trust conversion");
+    const kinds = ["distribution", "channel", "release", "build", "checkout"];
+    const converted = kinds.map((kind) => Expression.evaluate(trust, { source: { kind } }));
+
+    // trust what the machine ships, and isolate the rest
+    expect(converted).toEqual(["trusted", "untrusted", "untrusted", "untrusted", "untrusted"]);
 });
