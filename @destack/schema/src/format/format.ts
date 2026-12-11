@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { Digest, type DigestCrypto } from "../digest/digest.ts";
+import type { JsonObject } from "../json/json.ts";
 
 /** A package name, such as `@destack/build`: its scope, then its name. */
 const PACKAGE = /^@([a-z0-9][a-z0-9-]*)\/([a-z0-9][a-z0-9-]*)$/u;
@@ -84,6 +85,34 @@ export class Format {
     /** Digest a description of the shape this format covers, beside its tag and oldest number. */
     async describe(shape: unknown, crypto: DigestCrypto): Promise<FormatDescription> {
         return { format: this.tag, oldest: this.oldest, digest: await Digest.json(shape, crypto) };
+    }
+
+    /** Convert a value an older number in the range wrote to the current one, step by step. */
+    upgrade(
+        value: JsonObject,
+        steps: Readonly<Record<number, (value: JsonObject) => JsonObject>>,
+    ): JsonObject {
+        // leave a value outside the range as written, which its field then refuses
+        const tag = value["format"];
+        let number = typeof tag === "string" ? this.#number("/", tag) : undefined;
+        if (number === undefined || number < this.oldest || number > this.current) {
+            return value;
+        }
+
+        // take each step from the number written up to the current one, refusing a missing step
+        let upgraded = value;
+        while (number < this.current) {
+            const step = steps[number];
+            if (step === undefined) {
+                throw new TypeError(
+                    `format '${this.#tag(number)}' is invalid: no step reads it as '${this.#tag(number + 1)}'`,
+                );
+            }
+            number += 1;
+            upgraded = { ...step(upgraded), format: this.#tag(number) };
+        }
+
+        return upgraded;
     }
 
     /** Select the newest offered token in the range, refusing an offer without one. */

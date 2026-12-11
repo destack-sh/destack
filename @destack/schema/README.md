@@ -161,14 +161,18 @@ A format is written in one of two forms, and each transport uses one.
 
 Its verbs write the current number, or read a number in the range.
 
-| Verb                             | What it does                                                       |
-| -------------------------------- | ------------------------------------------------------------------ |
-| `format.tag`, `format.token`     | writes the current number                                          |
-| `format.field()`                 | gives the schema of a field whose tag is in the range              |
-| `format.select(offered)`         | selects the newest offered token in the range                      |
-| `format.describe(shape, crypto)` | digests a shape beside the tag and the oldest number, for its test |
+| Verb                             | What it does                                                         |
+| -------------------------------- | -------------------------------------------------------------------- |
+| `format.tag`, `format.token`     | writes the current number                                            |
+| `format.field()`                 | gives the schema of a field whose tag is in the range                |
+| `format.select(offered)`         | selects the newest offered token in the range                        |
+| `format.describe(shape, crypto)` | digests a shape beside the tag and the oldest number, for its test   |
+| `format.upgrade(value, steps)`   | converts a value of an older number to the current one, step by step |
 
 A field and a selection refuse every other value with one message, which states the range.
+
+A raised number keeps the oldest number its stored values have, and declares a step from each older shape to the next.
+A step writes the next shape exactly, such as an empty list a newer field needs, so a reader reads every value in the range in the current shape.
 
 | What it is given                      | Refusal                                                                                                       |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |

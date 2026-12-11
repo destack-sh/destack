@@ -1,5 +1,6 @@
 import { expect, test } from "@destack/test";
 import * as z from "zod";
+import type { JsonObject } from "../json/json.ts";
 import { toJsonSchema } from "../json/schema.ts";
 import { Format } from "./format.ts";
 
@@ -52,6 +53,37 @@ test("write, describe and select each number of a format's range", () => {
         return JSON.stringify(found) === JSON.stringify(expected) ? [] : [{ found, expected }];
     }).flat();
     expect(mismatched).toEqual([]);
+});
+
+test("upgrade a value step by step to the current number", () => {
+    // declare a note format whose second number adds tags and whose third renames the text
+    const notes = new Format("@example/notes", "note", { current: 3, oldest: 1 });
+    const steps = {
+        1: (note: JsonObject) => ({ ...note, tags: [] }),
+        2: ({ text, ...note }: JsonObject) => ({ ...note, body: text ?? null }),
+    };
+
+    // upgrade notes of each number, then one of another format and one out of the range
+    expect([
+        notes.upgrade({ format: "example.notes.note/1", text: "milk" }, steps),
+        notes.upgrade({ format: "example.notes.note/2", text: "eggs", tags: ["shop"] }, steps),
+        notes.upgrade({ format: "example.notes.note/3", body: "tea", tags: [] }, steps),
+        notes.upgrade({ format: "example.tasks.task/1", text: "call" }, steps),
+        notes.upgrade({ format: "example.notes.note/4", body: "jam" }, steps),
+    ]).toEqual([
+        { format: "example.notes.note/3", body: "milk", tags: [] },
+        { format: "example.notes.note/3", body: "eggs", tags: ["shop"] },
+        { format: "example.notes.note/3", body: "tea", tags: [] },
+        { format: "example.tasks.task/1", text: "call" },
+        { format: "example.notes.note/4", body: "jam" },
+    ]);
+
+    // refuse a number in the range without its step
+    expect(() =>
+        notes.upgrade({ format: "example.notes.note/2", text: "eggs" }, { 1: steps[1] }),
+    ).toThrow(
+        "format 'example.notes.note/2' is invalid: no step reads it as 'example.notes.note/3'",
+    );
 });
 
 test("refuse a value of another format, out of range, malformed or missing", () => {
