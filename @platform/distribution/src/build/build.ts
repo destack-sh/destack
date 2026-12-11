@@ -621,7 +621,7 @@ export class PlatformBuild implements AsyncDisposable {
         return this.bundles
             .filter(
                 (bundle) =>
-                    bundle.below.length === 0 ||
+                    bundle.dependencies.length === 0 ||
                     bundle.images.every((image) => images.includes(image)),
             )
             .map((bundle) => bundle.digest);
