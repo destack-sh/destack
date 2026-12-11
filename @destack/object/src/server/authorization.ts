@@ -22,6 +22,11 @@ const MAX_READABLE_ROWS = 10_000;
 /** The kinds of method a scope with capped storage still runs, since they free storage. */
 const FREEING_KINDS: ReadonlySet<MethodKind> = new Set(["delete", "deleteMany", "purge"]);
 
+/** The rows a filter refuses at each step, from another scope to a refused replica. */
+type FilterRefusals = {
+    readonly [Step in "scope" | "gate" | "chain" | "tree" | "replica"]: number;
+};
+
 /** A caller's authorization in one call's transaction. */
 export class Authorization extends access.Authorization {
     /** The caller's resolved access in the call's scope. */
@@ -189,20 +194,45 @@ export class Authorization extends access.Authorization {
         readonly until?: number;
         readonly below: readonly string[];
     }> {
-        // filter by the permission, then by the required one checked on replicas too
-        const { required, ...deciding } = options;
-        const permitted = await this.#filter(object, permission, rows, deciding, "included");
-        if (required === undefined) {
-            return permitted;
-        }
-        const held = await this.#filter(object, required, permitted.rows, deciding, "checked");
-        const until = earliest([permitted.until, held.until]);
+        return await this.transaction.database.state.scope.span(
+            "destack.authorization.filter",
+            { "destack.object.type": object.name, "destack.access.permission": permission.name },
+            async (span) => {
+                // filter by the permission, then by the required one checked on replicas too
+                const { required, ...deciding } = options;
+                const permitted = await this.#filter(
+                    object,
+                    permission,
+                    rows,
+                    deciding,
+                    "included",
+                );
+                const held =
+                    required === undefined
+                        ? permitted
+                        : await this.#filter(object, required, permitted.rows, deciding, "checked");
 
-        return {
-            rows: held.rows,
-            ...(until === undefined ? {} : { until }),
-            below: [...new Set([...permitted.below, ...held.below])],
-        };
+                // count the rows decided, kept and refused at each step
+                const refused = (step: keyof FilterRefusals) =>
+                    permitted.refused[step] + (held === permitted ? 0 : held.refused[step]);
+                span.setAttributes({
+                    "destack.authorization.rows": rows.length,
+                    "destack.authorization.permitted": held.rows.length,
+                    "destack.authorization.refused.scope": refused("scope"),
+                    "destack.authorization.refused.gate": refused("gate"),
+                    "destack.authorization.refused.chain": refused("chain"),
+                    "destack.authorization.refused.tree": refused("tree"),
+                    "destack.authorization.refused.replica": refused("replica"),
+                });
+                const until = earliest([permitted.until, held.until]);
+
+                return {
+                    rows: held.rows,
+                    ...(until === undefined ? {} : { until }),
+                    below: [...new Set([...permitted.below, ...held.below])],
+                };
+            },
+        );
     }
 
     /** Decide which rows in hand the caller has a permission on: the scope's rows and replicas. */
@@ -216,6 +246,7 @@ export class Authorization extends access.Authorization {
         readonly rows: Filtered[];
         readonly until?: number;
         readonly below: readonly string[];
+        readonly refused: FilterRefusals;
     }> {
         // decide in the call's scope
         const { scope = this.access.scope, reader } = options;
@@ -305,10 +336,19 @@ export class Authorization extends access.Authorization {
                 .map(({ entry }) => entry.position),
         ]);
 
+        // count the refusals: rows of other scopes, rows the check refused, and refused replicas
+        const decided = local.length + outside.length + passed.size;
+        const refused = {
+            scope: rows.length - decided,
+            ...checked.refused,
+            replica: decisions.filter(({ decision }) => !decision.isAllowed).length,
+        };
+
         return {
             rows: rows.filter((_row, position) => permitted.has(position)),
             ...(until === undefined ? {} : { until }),
             below: [...below.keys()],
+            refused,
         };
     }
 
