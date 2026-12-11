@@ -364,6 +364,7 @@ export class Project {
             RESULTS_VARIABLE,
             OPEN_VARIABLE,
             SPACE_VARIABLE,
+            WATCH_VARIABLE,
         } = await import("@destack/test/plan");
         const halved = Math.floor(process.availableParallelism() / 2);
         const workers = Math.max(1, Math.min(MOST_WORKERS, halved));
@@ -398,6 +399,9 @@ export class Project {
                 DESTACK_TEST_RUNTIME: runtime,
                 ...(results === undefined ? {} : { [RESULTS_VARIABLE]: results }),
                 ...(options.mode === "open" ? { [OPEN_VARIABLE]: "1" } : {}),
+                ...(options.mode === "watch" || options.mode === "open"
+                    ? { [WATCH_VARIABLE]: "1" }
+                    : {}),
                 ...(options.observe === undefined
                     ? {}
                     : { [OBSERVE_VARIABLE]: options.observe.join(",") }),
