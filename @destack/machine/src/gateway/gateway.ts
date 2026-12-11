@@ -248,7 +248,7 @@ export class Gateway {
     /** The attribution of each installation's served build, read at its first exception. */
     readonly #attributions = new Map<
         Identifier<"installation">,
-        { readonly manifest: Digest; readonly attribution: Promise<Attribution> }
+        { readonly manifest: Digest; readonly attribution: Promise<Attribution | undefined> }
     >();
 
     /** Serve a space's installations through its machine's runtimes. */
@@ -1548,21 +1548,23 @@ export class Gateway {
         installationId: Identifier<"installation">,
         manifest: Digest | undefined,
     ): Promise<OtlpExport> {
-        // leave an export of no build or an unindexed build as it is
-        if (manifest === undefined || !(await this.#space.builds.isIndexed(manifest))) {
+        // leave an export of no build as it is
+        if (manifest === undefined) {
             return exported;
         }
 
-        return exported.attribute(async (frames) =>
-            (await this.#attribution(installationId, manifest)).frames(frames),
-        );
+        return exported.attribute(async (frames) => {
+            const attribution = await this.#attribution(installationId, manifest);
+
+            return attribution === undefined ? [...frames] : attribution.frames(frames);
+        });
     }
 
     /** Read an installation's served build's attribution once, replacing an earlier one. */
     #attribution(
         installationId: Identifier<"installation">,
         manifest: Digest,
-    ): Promise<Attribution> {
+    ): Promise<Attribution | undefined> {
         // reuse the attribution of the build the installation still serves
         const known = this.#attributions.get(installationId);
         if (known?.manifest === manifest) {
@@ -1571,10 +1573,17 @@ export class Gateway {
 
         // read the build and the graph attached to its manifest, forgetting a failed read
         const packages = this.#space.builds;
-        const attribution = Promise.all([
-            packages.contents(manifest),
-            packages.graph(manifest),
-        ]).then(([reader, modules]) => new Attribution(reader, modules));
+        const attribution = (async (): Promise<Attribution | undefined> => {
+            if (!(await packages.isIndexed(manifest))) {
+                return undefined;
+            }
+            const [reader, modules] = await Promise.all([
+                packages.contents(manifest),
+                packages.graph(manifest),
+            ]);
+
+            return new Attribution(reader, modules);
+        })();
         const entry = { manifest, attribution };
         this.#attributions.set(installationId, entry);
         attribution.catch(() => {
