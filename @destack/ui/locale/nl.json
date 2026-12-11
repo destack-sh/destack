@@ -3741,6 +3741,12 @@
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "De acties van een notitie achter een knop, die de uitgevoerde actie meldt."
         },
+        "2a59gicb2vrmq": {
+            "source": "This device",
+            "context": "option",
+            "locations": ["src/setting-target/setting-target.tsx"],
+            "translation": "Dit apparaat"
+        },
         "2a5ihrw2sou1y": {
             "source": "Show day",
             "context": "action",
@@ -5554,6 +5560,11 @@
             "locations": ["src/data-table/data-table.tsx"],
             "translation": "Weergave"
         },
+        "2x54xw3hzu5vf": {
+            "source": "A person's appearance applying everywhere, with the menu that moves it.",
+            "locations": ["src/setting-target/setting-target.scenario.tsx"],
+            "translation": "De weergave van een persoon, overal geldend, met het menu dat deze verplaatst."
+        },
         "2x7b4xqt7k23d": {
             "source": "A note's tabs, a mark sliding to the selected one.",
             "locations": ["src/tabs/tabs.scenario.tsx"],
@@ -6337,6 +6348,12 @@
             "locations": ["src/action/action-menu.tsx"],
             "translation": "Acties zoeken…"
         },
+        "37sml3xkxrl86": {
+            "source": "Everywhere",
+            "context": "option",
+            "locations": ["src/setting-target/setting-target.tsx"],
+            "translation": "Overal"
+        },
         "37zwm5rexw2jl": {
             "source": "A comment box that grows with what the person writes.",
             "locations": ["src/textarea/textarea.scenario.tsx"],
@@ -6428,6 +6445,7 @@
                 "src/marker/marker.tsx",
                 "src/menu/menu.tsx",
                 "src/select/select.tsx",
+                "src/setting-target/setting-target.tsx",
                 "src/sidebar/sidebar.tsx",
                 "src/switch/switch.tsx",
                 "src/tabs/tabs.tsx",
@@ -8950,6 +8968,11 @@
             ],
             "translation": "Duur"
         },
+        "duc78c6rk3w1": {
+            "source": "Move a person's appearance to this device.",
+            "locations": ["src/setting-target/setting-target.scenario.tsx"],
+            "translation": "De weergave van een persoon naar dit apparaat verplaatsen."
+        },
         "dxor34adi8r6": {
             "source": "A pane's header with the list it shows and a button that adds to it.",
             "locations": ["src/header/header.scenario.tsx"],
@@ -9038,6 +9061,12 @@
             "source": "Whether the sections stack in a column or lie in a row.",
             "locations": ["src/accordion/accordion.tsx"],
             "translation": "Of de secties in een kolom stapelen of in een rij liggen."
+        },
+        "elzfzy8gv5ym": {
+            "source": "This space",
+            "context": "option",
+            "locations": ["src/setting-target/setting-target.tsx"],
+            "translation": "Deze ruimte"
         },
         "er5el5whoxcq": {
             "source": "Delete row",
@@ -9439,6 +9468,12 @@
             "source": "A price range filter with marks at every hundred.",
             "locations": ["src/slider/slider.scenario.tsx"],
             "translation": "Een prijsbereikfilter met markeringen bij elke honderd."
+        },
+        "k8v8zhogzhmr": {
+            "source": "This app",
+            "context": "option",
+            "locations": ["src/setting-target/setting-target.tsx"],
+            "translation": "Deze app"
         },
         "kar6b8zhoy80": {
             "source": "A toggle that turns bold text on and off.",
