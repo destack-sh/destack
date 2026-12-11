@@ -90,6 +90,25 @@ test("report refused writes", async () => {
     // expect each refused write reported by its key
     expect(written).toEqual([
         "cannot record 'tests/@example/notes/latest.json': bucket is unreachable\n",
-        "cannot record 'tests/@example/notes/latest.json': bucket is unreachable\n",
+        "cannot record 'tests/@example/notes/check.json': bucket is unreachable\n",
     ]);
+});
+
+test("read file, check and setup durations together without check overwriting files", async () => {
+    // record files with setup, then check separately
+    const { store } = bucketStore();
+    await store.record("@example/notes", new Map([["a.test.ts", 250]]), 42_000);
+    await store.check("@example/notes", 8_000);
+
+    // expect all three read back cleanly
+    const read = await store.read("@example/notes");
+    expect({
+        files: Object.fromEntries(read.files),
+        check: read.check,
+        setup: read.setup,
+    }).toEqual({
+        files: { "a.test.ts": 250 },
+        check: 8_000,
+        setup: 42_000,
+    });
 });

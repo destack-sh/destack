@@ -14,14 +14,30 @@ const TOKEN_VARIABLE = "DESTACK_CI_STORE_TOKEN";
 /** The region R2 signs every request for. */
 const R2_REGION = "auto";
 
-/** A package's latest durations: each test file's last, and its last check's, in milliseconds. */
+/** A package's latest test durations: each test file's last, and its last setup's, in ms. */
 const LatestRecord = schema.object({
     files: schema.record(schema.string(), schema.number().nonnegative()),
-    check: schema.number().nonnegative().nullable(),
+    check: schema.number().nonnegative().nullable().exactOptional(),
+    setup: schema.number().nonnegative().nullable().exactOptional(),
+});
+
+/** A package's latest check duration, stored apart from test shards so writes never race. */
+const CheckRecord = schema.object({
+    check: schema.number().nonnegative(),
 });
 
 /** A package's latest durations. */
 type LatestRecord = schema.Infer<typeof LatestRecord>;
+
+/** A package's recorded durations: per test file, its check and its test setup. */
+export interface PackageDurations {
+    /** Each test file's last duration in milliseconds. */
+    readonly files: Map<string, number>;
+    /** The last check duration in milliseconds, absent before its first recorded check. */
+    readonly check: number | undefined;
+    /** The last test setup duration in milliseconds, absent before its first recorded run. */
+    readonly setup: number | undefined;
+}
 
 /** The effects the store reads and writes with. */
 export type TestStoreEnvironment = Environment<"files" | "process">;
@@ -84,8 +100,12 @@ export class TestStore {
         }
     }
 
-    /** Record how long test files took, in the bucket. */
-    async record(name: string, durations: ReadonlyMap<string, number>): Promise<void> {
+    /** Record how long test files and their setup took, in the bucket. */
+    async record(
+        name: string,
+        durations: ReadonlyMap<string, number>,
+        setup?: number,
+    ): Promise<void> {
         // merge them into the package's latest durations, when the process names a bucket
         const bucket = this.bucket;
         if (bucket !== undefined && durations.size > 0) {
@@ -96,37 +116,49 @@ export class TestStore {
             await this.#put(bucket, TestStore.#latestKey(name), {
                 ...latest,
                 files: { ...latest.files, ...rounded },
+                ...(setup === undefined ? {} : { setup: Math.round(setup) }),
             });
         }
     }
 
-    /** Record how long a package's check took, in the bucket. */
+    /** Record how long a package's check took, in its own key apart from test shards. */
     async check(name: string, milliseconds: number): Promise<void> {
-        // write the duration into the package's latest durations, when the process names a bucket
+        // write the check duration directly when the process names a bucket
         const bucket = this.bucket;
         if (bucket !== undefined) {
-            const latest = await this.#latest(bucket, name);
-            await this.#put(bucket, TestStore.#latestKey(name), {
-                ...latest,
+            await this.#put(bucket, TestStore.#checkKey(name), {
                 check: Math.round(milliseconds),
             });
         }
     }
 
+    /** Read a package's latest file, check and setup durations in one parallel fetch. */
+    async read(name: string): Promise<PackageDurations> {
+        // return empty durations when no bucket is configured
+        const bucket = this.bucket;
+        if (bucket === undefined) {
+            return { files: new Map(), check: undefined, setup: undefined };
+        }
+        const [latest, checked] = await Promise.all([
+            this.#latest(bucket, name),
+            TestStore.#read(bucket, TestStore.#checkKey(name), CheckRecord),
+        ]);
+
+        return {
+            files: new Map(Object.entries(latest.files)),
+            check: checked?.check ?? latest.check ?? undefined,
+            setup: latest.setup ?? undefined,
+        };
+    }
+
     /** Read how long a package's test files last took. */
     async durations(name: string): Promise<Map<string, number>> {
-        const bucket = this.bucket;
-        const latest = bucket === undefined ? undefined : await this.#latest(bucket, name);
-
-        return new Map(Object.entries(latest?.files ?? {}));
+        return (await this.read(name)).files;
     }
 
     /** Read how long a package's check last took, absent when it never ran with the bucket. */
     async checked(name: string): Promise<number | undefined> {
-        const bucket = this.bucket;
-        const latest = bucket === undefined ? undefined : await this.#latest(bucket, name);
-
-        return latest?.check ?? undefined;
+        return (await this.read(name)).check;
     }
 
     /** Write a record to the bucket, reporting a refusal, since a record only saves later work. */
@@ -158,8 +190,13 @@ export class TestStore {
         return file === null ? undefined : shape.parse(await file.json());
     }
 
-    /** Write the key of a package's latest durations. */
+    /** Write the key of a package's latest test durations. */
     static #latestKey(name: string): string {
         return `tests/${name}/latest.json`;
+    }
+
+    /** Write the key of a package's latest check duration. */
+    static #checkKey(name: string): string {
+        return `tests/${name}/check.json`;
     }
 }

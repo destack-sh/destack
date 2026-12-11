@@ -203,7 +203,7 @@ export class Project {
             return await this.#run(options, hasNode, undefined);
         }
 
-        // run the selected files, then record their durations once the whole run passed
+        // run the selected files, then record their durations and setup time once the whole run passed
         const store = await TestStore.open(this.environment);
         const member = await this.member();
         const named = options.files ?? [];
@@ -211,13 +211,21 @@ export class Project {
             named.length === 0
                 ? this.files(planned, options)
                 : named.map((file) => this.#file(file));
+        const hasScenarios = planned.targets.some((target) => target.tier === "scenario");
+        const isScenarioRun = !hasScenarios || selected.some((file) => /\.scenario\./u.test(file));
         const directory = await this.environment.files.makeTemporaryDirectory(
             BunFileSystem.owned("destack-test-"),
         );
         try {
+            const started = this.environment.clock.now();
             const code = await this.#run({ ...options, files: selected }, hasNode, directory);
             if (code === 0) {
-                await store.record(member, await this.#passes(directory));
+                const { durations, firstStarted } = await this.#passes(directory);
+                const setup =
+                    isScenarioRun && firstStarted !== undefined
+                        ? Math.max(0, firstStarted - started)
+                        : undefined;
+                await store.record(member, durations, setup);
             }
 
             return code;
@@ -299,12 +307,16 @@ export class Project {
         }
     }
 
-    /** Read the files a passing run ran in every project and runtime, with their durations. */
-    async #passes(directory: string): Promise<Map<string, number>> {
+    /** Read the passing files' durations and the earliest test start time across runtimes. */
+    async #passes(directory: string): Promise<{
+        readonly durations: Map<string, number>;
+        readonly firstStarted: number | undefined;
+    }> {
         // sum each file's durations and note any failure, over both runtimes' results
         const { files } = this.environment;
         const durations = new Map<string, number>();
         const failed = new Set<string>();
+        let firstStarted: number | undefined;
         for (const name of ["bun.json", "node.json"]) {
             const path = join(directory, name);
             const text = await files.readTextFile(path).catch(FileSystemError.absent);
@@ -314,6 +326,12 @@ export class Project {
                     const file = relative(this.directory, result.name);
                     const milliseconds = result.endTime - result.startTime;
                     durations.set(file, (durations.get(file) ?? 0) + milliseconds);
+                    if (
+                        name === "bun.json" &&
+                        (firstStarted === undefined || result.startTime < firstStarted)
+                    ) {
+                        firstStarted = result.startTime;
+                    }
                     if (result.status !== "passed") {
                         failed.add(file);
                     }
@@ -326,7 +344,7 @@ export class Project {
             durations.delete(file);
         }
 
-        return durations;
+        return { durations, firstStarted };
     }
 
     /** Read a file argument relative to the package, as the plan lists its files. */
