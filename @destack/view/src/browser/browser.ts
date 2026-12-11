@@ -17,13 +17,7 @@ import { type Endpoint, ObjectConnection, type ObjectReplica } from "@destack/ob
 import { reportToDevtools, startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter, type OtlpSend } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
-import {
-    BUILD_PARAMETER,
-    CONTEXT_ELEMENT,
-    CONTEXT_SCOPES,
-    ScopePath,
-    ViewContext,
-} from "../declare/context.ts";
+import { CONTEXT_ELEMENT, CONTEXT_SCOPES, ScopePath, ViewContext } from "../declare/context.ts";
 import { account, space, user } from "@destack/account/object";
 import { setting } from "@destack/setting/object";
 import { themeOf } from "@destack/theme/declare";
@@ -47,6 +41,7 @@ import { PageAuthorization } from "./authorization.ts";
 import { PaletteOverlay } from "../palette/overlay.ts";
 import { ActionRegistry, palette } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
+import { ReloadStream } from "./reload.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** A view mounted on a page, with its device's tabs and its connections. */
@@ -394,12 +389,9 @@ export async function mount(
 
             // reload a development build once its origin serves another build, as live reload servers do
             if (!Version.isRelease(release)) {
-                reloadOnChange(
-                    `${root}${OriginPath.reload}`,
-                    context.build,
-                    environment,
-                    stopping.signal,
-                ).catch(reportError);
+                new ReloadStream(`${root}${OriginPath.reload}`, context.build, environment)
+                    .follow(stopping.signal)
+                    .catch(reportError);
             }
 
             // hydrate the server's page in the language it rendered, its scopes empty until the device's tabs open
@@ -652,38 +644,6 @@ class PageLocalization {
             request: (packageId) => this.#request(packageId),
             timeZone: this.#timeZone,
         });
-    }
-}
-
-/** Reload the page once its origin's reload stream ends: on another build, or a lost origin. */
-async function reloadOnChange(
-    path: string,
-    build: string,
-    environment: Pick<BrowserEnvironment, "network" | "navigation">,
-    signal: AbortSignal,
-): Promise<void> {
-    // open the stream, a lost origin ending it at once
-    const url = `${path}?${new URLSearchParams({ [BUILD_PARAMETER]: build }).toString()}`;
-    const response = await environment.network.fetch(new Request(url, { signal })).then(
-        (opened) => opened,
-        () => undefined,
-    );
-
-    // refuse a refused stream, which a reload would only meet again
-    if (response !== undefined && !response.ok) {
-        throw ViewError.of(
-            "RESPONSE_INVALID",
-            `reload stream is invalid: its origin answered '${String(response.status)}'`,
-        );
-    }
-
-    // read it to its end, a lost origin ending it too, then reload unless the page stopped it
-    await response?.text().then(
-        () => undefined,
-        () => undefined,
-    );
-    if (!signal.aborted) {
-        environment.navigation.reload();
     }
 }
 
