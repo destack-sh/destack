@@ -625,7 +625,6 @@ test("give the wildcard of a scope", () => {
         GrantPermission.allows(read, { scope: "space-2", id: "page-1", matches: () => true }, [
             wildcard,
         ]),
-        GrantPermission.select(read, "space-1", [wildcard]),
         GrantPermission.allowsMethod(pages, "space-1", "get", [wildcard]),
         GrantPermission.allowsMethod(pages, "space-1", "get", [
             wildcard,
@@ -634,7 +633,7 @@ test("give the wildcard of a scope", () => {
         GrantPermission.allowsOnApproval(read, { scope: "space-1", matches: () => true }, [
             wildcard,
         ]),
-    ]).toEqual([true, false, true, false, "every", true, true, false]);
+    ]).toEqual([true, false, true, false, true, true, false]);
 
     // narrow another grant's permissions to the scope, and keep the wildcard two grants both give
     expect([

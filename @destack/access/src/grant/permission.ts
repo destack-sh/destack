@@ -69,31 +69,6 @@ export const GrantPermission = {
         return entry.where === undefined || object.matches(entry.where);
     },
 
-    /** List the objects grant permissions select for a permission in a scope, or all. */
-    select(
-        permission: PermissionReference,
-        scope: string,
-        permissions: readonly GrantPermission[] | undefined,
-    ): readonly string[] | "every" {
-        // select every object without grant permissions
-        if (permissions === undefined) {
-            return "every";
-        }
-
-        // collect the objects of the entries giving the permission in the scope
-        const selected: string[] = [];
-        for (const entry of permissions) {
-            if (GrantPermission.gives(entry, permission, scope)) {
-                if (entry.objectId === undefined) {
-                    return "every";
-                }
-                selected.push(entry.objectId);
-            }
-        }
-
-        return selected;
-    },
-
     /** Intersect the permissions two grants give, absent when neither limits. */
     intersect(
         left: readonly GrantPermission[] | undefined,
