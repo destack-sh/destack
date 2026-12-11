@@ -245,6 +245,7 @@
             "source": "Views",
             "context": "title",
             "locations": [
+                "src/scope/description.fixture.tsx",
                 "src/scope/query.fixture.tsx",
                 "src/setting/view.ts",
                 "src/static/expired.fixture.tsx"
