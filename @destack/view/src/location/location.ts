@@ -176,7 +176,9 @@ export function useLocation<State extends schema.Object>(
         if (isServer) {
             throw ViewError.of("LOCATION_BROKEN", "a page moves in the browser only");
         }
-        const { href, objects, isSameParameters } = locate(destination);
+
+        // read the address from the location the page has now, as an action reads it once
+        const { href, objects, isSameParameters } = untrack(() => locate(destination));
         const history = options.history ?? (isSameParameters ? "replace" : "push");
         navigation.navigate(href, { history, state: { objects } });
     };
@@ -190,10 +192,10 @@ export function useLocation<State extends schema.Object>(
         if (isServer) {
             throw ViewError.of("LOCATION_BROKEN", "a page moves in the browser only");
         }
-        navigation.navigate(write(path, []), {
-            history: options.history ?? "push",
-            state: { objects },
-        });
+
+        // write the address below the mount the page has now
+        const href = untrack(() => write(path, []));
+        navigation.navigate(href, { history: options.history ?? "push", state: { objects } });
     };
     const navigate = Object.assign(move, {
         href: <Declared extends ScreenParameters>(destination: ViewDestination<State, Declared>) =>

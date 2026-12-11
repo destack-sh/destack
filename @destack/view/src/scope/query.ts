@@ -33,7 +33,7 @@ import {
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { useContext } from "solid-js";
 import { useReplica } from "./replica.ts";
-import { type Accessor, createMemo, createSignal, onCleanup } from "../solid/reactive.ts";
+import { type Accessor, createMemo, createSignal, onCleanup, untrack } from "../solid/reactive.ts";
 import { isServer } from "../solid/component.ts";
 import { useLocale } from "../page/locale.ts";
 
@@ -173,9 +173,12 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
         measure: async (object, read, scope) =>
             (await opened(object)).$source.measure(object, read, scope),
         call: (object, name, input) => {
+            // read the replica open now, as an action reads it once
+            const node = untrack(() => opened(object));
+
             // box the submission, which a promise would otherwise await as the home's answer
-            const called = opened(object).then((node) => ({
-                submission: node.$call(object, name, input),
+            const called = node.then((replica) => ({
+                submission: replica.$call(object, name, input),
             }));
             const answered = called.then(async ({ submission }) => await submission);
 
@@ -189,10 +192,11 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
                 answered,
             );
         },
-        ask: async (object, name, input) => (await opened(object)).$ask(object, name, input),
+        ask: async (object, name, input) =>
+            (await untrack(() => opened(object))).$ask(object, name, input),
         upload: (object, body, input) => {
-            // send it below the page's origin, to the store of the type's scope
-            const mount = mounted();
+            // send it below the page's origin, to the store of the type's scope the mount has now
+            const mount = untrack(mounted);
             const path = ScopePath.package(
                 scopeOf(mount.context, object, options),
                 object.package.id,
