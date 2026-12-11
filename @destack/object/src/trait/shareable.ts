@@ -47,13 +47,13 @@ const ROLES = ["viewer", "commenter", "editor", "owner"] as const;
 /** The permissions the roles grant. */
 const ROLE_PERMISSIONS = ["member", "read", "comment", "write", "manage"] as const;
 
-/** The lowest role granting each permission: membership is having any role. */
-const PERMISSIONS: { readonly [Name in RolePermission]: (typeof ROLES)[number] } = {
-    member: "viewer",
-    read: "viewer",
-    comment: "commenter",
-    write: "editor",
-    manage: "owner",
+/** The roles granting each permission directly, highest first; verb nesting grants the rest. */
+const HOLDERS: { readonly [Name in RolePermission]: readonly (typeof ROLES)[number][] } = {
+    member: ["owner", "editor", "commenter", "viewer"],
+    read: ["commenter", "viewer"],
+    comment: ["owner", "editor", "commenter"],
+    write: ["editor"],
+    manage: ["owner"],
 };
 
 /** The fields relating a subject to an object, apart from its relation or role. */
@@ -303,9 +303,7 @@ export const Roles = {
 
     /** List the relations of the roles granting a permission, highest first. */
     holders(name: RolePermission): readonly AccessExpression[] {
-        return ROLES.slice(ROLES.indexOf(PERMISSIONS[name]))
-            .toReversed()
-            .map((role) => relation(role));
+        return HOLDERS[name].map((role) => relation(role));
     },
 
     /** List the scope types enclosing a definition's objects that share through the roles. */
