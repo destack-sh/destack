@@ -13,7 +13,7 @@ import { defineStatus } from "../status/status.ts";
 import type { Keybinding } from "@destack/object";
 import { FrameChannel } from "./channel.ts";
 import { Frame, FrameRegistry, useFrames } from "./frame.ts";
-import { framedMount } from "./shell.fixture.tsx";
+import { framedMount } from "../test/frame.ts";
 import {
     FRAME_FORMAT,
     type FrameDirection,

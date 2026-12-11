@@ -16,10 +16,17 @@ const reported: unknown[] = [];
 const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
     reported.push(error);
 });
+/** The first line of each error the server logs, such as the render it contains. */
+const contained: string[] = [];
+/** The spy taking the server's logged errors. */
+const log = vi.spyOn(console, "error").mockImplementation((message: unknown) => {
+    contained.push(String(message).split("\n")[0] ?? "");
+});
 /** The page served past its deadline, compiled once before the test. */
-const html = await serveOnServer("src/static/expired.fixture.tsx").finally(() =>
-    report.mockRestore(),
-);
+const html = await serveOnServer("src/static/expired.fixture.tsx").finally(() => {
+    report.mockRestore();
+    log.mockRestore();
+});
 
 test("finish an expired render in the browser", async () => {
     // load the page as the document
@@ -49,10 +56,10 @@ test("finish an expired render in the browser", async () => {
     });
     await changed(document.body, () => text(document.body) === "2 rows", READ_TIME);
 
-    // stream the fallback in a closed document, then read the rows in the browser without misses,
-    //  the sprite and the nodes after it kept
+    // expect the fallback streamed in a closed document, the rows read in the browser,
+    //  the sprite and the later nodes in place, and the expired render contained on the server
     const read = { body: tags(document.body), text: text(document.body) };
-    expect([served, read, warn.mock.calls, reported.map(String)]).toEqual([
+    expect([served, read, warn.mock.calls, reported.map(String), contained]).toEqual([
         {
             body: ["TEMPLATE", "SPAN", "svg", "SCRIPT", "TEMPLATE", "SCRIPT", "SCRIPT"],
             text: "loading",
@@ -62,6 +69,9 @@ test("finish an expired render in the browser", async () => {
         [
             "FamilyError: render of view 'rows' is unavailable: has not ended within 5000 ms",
             "FamilyError: render of view 'rows' is unavailable: its setting 'rows' is not ready after 5000 ms",
+        ],
+        [
+            "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: render of view 'rows' is unavailable: its setting 'rows' is not ready after 5000 ms",
         ],
     ]);
 });

@@ -65,10 +65,17 @@ export function defineConfiguration(
                     : fileURLToPath(new URL("environment.ts", import.meta.url)),
                 // compile the Solid libraries views use through the view's transforms, as an app reaches them only through view
                 server: { deps: { inline: [SOLID_LIBRARIES] } },
-                // give each test its own window
-                ...(isDom
-                    ? { setupFiles: [fileURLToPath(new URL("window.ts", import.meta.url))] }
-                    : {}),
+                // fail a test outside the browser on a warning or error it logs, and give each DOM test its own window
+                ...(isBrowser
+                    ? {}
+                    : {
+                          setupFiles: [
+                              fileURLToPath(new URL("console.ts", import.meta.url)),
+                              ...(isDom
+                                  ? [fileURLToPath(new URL("window.ts", import.meta.url))]
+                                  : []),
+                          ],
+                      }),
                 ...configuration.test,
                 ...(isBrowser
                     ? { globalSetup: [configuration.test?.globalSetup ?? [], setup].flat() }

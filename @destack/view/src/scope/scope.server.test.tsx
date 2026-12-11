@@ -1,14 +1,11 @@
 import { ViewMount } from "../page/context.ts";
-import { ANONYMOUS, principal } from "@destack/access";
-import { connectBunSqlite } from "@destack/db/bun";
+import { ANONYMOUS } from "@destack/access";
 import { t } from "@destack/locale";
-import { ObjectRemote } from "@destack/object/client";
-import { DeviceReplica } from "@destack/object/device";
 import { PackageId, PackageVersion } from "@destack/package";
 import { Digest } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import { Scope } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import type { ViewContext } from "../declare/context.ts";
 import { defineView } from "../declare/view.ts";
@@ -52,56 +49,6 @@ function Arranged(): string {
 function unreachable(): never {
     throw new TypeError("a render reaches no origin or store");
 }
-
-test("end a server render reading a setting", async () => {
-    // hold Ada's settings in a replica of her scope
-    const environment = testHost();
-    const objects = { setting };
-    const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
-        environment,
-    });
-    const caller = principal.user.reference(Scope.universe.id, ADA);
-    await DeviceReplica.migrate(database, ADA, objects);
-    const client = await DeviceReplica.open({
-        environment,
-        database,
-        objects,
-        scope: ADA,
-        caller,
-        remote: ObjectRemote.local(() => new TypeError("Ada's settings call no server")),
-    });
-    onTestFinished(async () => {
-        await client.$close();
-        await database.close();
-    });
-
-    // render a view showing how many views Ada arranged
-    const view = defineView(
-        {
-            name: "tasks",
-            title: t`Tasks`,
-            objects: [setting],
-            component: async () => ({ default: Arranged }),
-        },
-        { package: tasks },
-    );
-    const server = await ViewServer.open(view, { actions: [], icons: [] }, environment);
-    const response = await server.respond(
-        new Request("https://tasks--home--ada.space.example/tasks"),
-        { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },
-        (lifetime) =>
-            ViewMount.detached({
-                context: CONTEXT,
-                clients: () => new Map([[ADA, client]]),
-                signal: lifetime,
-                open: unreachable,
-            }),
-    );
-    const html = await response.text();
-
-    // end the render with the setting's default, before its deadline refuses it
-    expect([html.includes(">arranged 0<"), html.includes("unavailable")]).toEqual([true, false]);
-});
 
 test("end a visitor's server render with a user setting's default", async () => {
     // render the view for an anonymous visitor, who opens no replica

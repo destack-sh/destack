@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { defineScreen, defineView } from "../declare/view.ts";
-import { framedMount } from "../frame/shell.fixture.tsx";
+import { framedMount } from "../test/frame.ts";
 import { FALLBACKS } from "../page/fallback.tsx";
 import { MountRoot } from "../page/mount.ts";
 import { Outlet } from "./outlet.tsx";

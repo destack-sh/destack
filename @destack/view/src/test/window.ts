@@ -32,6 +32,17 @@ export class TestWindow {
             settings: { enableIframePageLoading: true },
         });
 
+        // add the HTML doctype, and derive the mode from the doctype as browsers do
+        const { document } = window;
+        document.insertBefore(
+            document.implementation.createDocumentType("html", "", ""),
+            document.documentElement,
+        );
+        Object.defineProperty(document, "compatMode", {
+            get: () => (document.doctype === null ? "BackCompat" : "CSS1Compat"),
+            configurable: true,
+        });
+
         // give the document the CSS Font Loading API's set of faces, empty as the page declares none
         if (!("fonts" in window.document)) {
             Object.defineProperty(window.document, "fonts", {
