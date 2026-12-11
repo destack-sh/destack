@@ -103,6 +103,7 @@ export const InstallationError = defineErrorFamily({
         INSTANCE_UNAVAILABLE: {},
         RELEASE_UNAVAILABLE: {},
         RESOURCE_UNAVAILABLE: {},
+        SERVING_UNAVAILABLE: { data: RetryAfter },
 
         // unreachable
         REDIRECTS_UNREACHABLE: {},

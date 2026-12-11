@@ -1180,14 +1180,14 @@ export const Installation = {
                 `installation '${row.name}' is unavailable: ${deployed.message}`,
             );
         }
-        // refuse an installation the space failed to serve, as retryable
+        // refuse at once an installation the space failed to serve, which a later pass may serve
         else if (row !== undefined && Installation.isRefused(row)) {
             const condition = present(
                 row.conditions[SERVE_CONDITION],
                 "a refused installation's serve condition",
             );
             throw InstallationError.of(
-                "INSTALLATION_UNAVAILABLE",
+                "SERVING_UNAVAILABLE",
                 `installation '${row.name}' is unavailable: ${condition.message}`,
                 { data: { retryAfter: NOT_SERVED_RETRY_MILLISECONDS } },
             );
