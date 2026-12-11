@@ -5,7 +5,7 @@ import type { JSX } from "../solid/component.ts";
 import type { Address } from "@destack/object";
 import { OpenPath } from "../declare/address.ts";
 import { ComponentDefaultsContext } from "../declare/component.ts";
-import type { ViewCategory } from "@destack/package";
+import { OriginPath, type ViewCategory } from "@destack/package";
 import { CATEGORY_PARAMETER, ViewContext } from "../declare/context.ts";
 import { useActions } from "../page/action.ts";
 import { CONSENT_EVENT, useEnvironment, useMount, type ViewMount } from "../page/context.ts";
@@ -25,7 +25,7 @@ const Launched = schema.object({ session: schema.string().min(1) });
 /** A view origin's answer to a mounting page. */
 const Mounted = schema.object({
     context: ViewContext,
-    module: schema.url(),
+    module: schema.string().min(1),
     stylesheets: schema.array(schema.url()),
 });
 
@@ -149,13 +149,14 @@ export function MountElement(properties: {
             once: true,
         });
 
-        // attach it over a port
+        // attach it over a port, loading its chunks from the page's origin to share its runtime
         const attach = present(mount().attach, "a browser page mounting the view");
+        const chunk = mount().origin(`${OriginPath.chunk}/${module}`).url;
         const { port1, port2 } = new MessageChannel();
         properties.frame.connect(port1, signal);
         const { origin } = new URL(environment.navigation.currentEntry.url);
         await attach(
-            module,
+            chunk,
             {
                 context,
                 root: `${at.origin}${context.base}`,
