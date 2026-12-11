@@ -2504,7 +2504,11 @@ test("serve development scenario pages", async () => {
                 .get("content-security-policy")
                 ?.replace(/\/\/[^ ]*notes[^ ]*/u, "//<notes>"),
         ),
-        loaded: loaded.map((path) => path?.replace(MODULE_PREFIX, "/.destack/module/<build>/")),
+        loaded: loaded.map((path) =>
+            path
+                ?.replace(MODULE_PREFIX, "/.destack/module/<build>/")
+                .replace(ASSET_PREFIX, "/.destack/chunk/asset/<build>/"),
+        ),
         refused: await summary(refused),
     }).toEqual({
         served: [200, SCENARIO_VIEW],
@@ -2515,7 +2519,7 @@ test("serve development scenario pages", async () => {
         ],
         loaded: [
             "data:,",
-            "/.destack/chunk/asset/d1cc8b8eb013262673fbaa02c71e2e6c9d7ddf9749e322599084331dbe3321bd/browser/scenario.css",
+            "/.destack/chunk/asset/<build>/browser/scenario.css",
             "/.destack/chunk/9452eb1c6d4e44aa2cc11d8c52b79c3311b4096897e2c20319404fd647e9daab.js",
         ],
         refused: answered(
@@ -2529,6 +2533,8 @@ test("serve development scenario pages", async () => {
 
 /** The prefix of a module URL. */
 const MODULE_PREFIX = /^\/\.destack\/module\/[0-9a-f]{64}\.[0-9a-f]{16}\//u;
+/** The prefix of a build's copied file, its build's id. */
+const ASSET_PREFIX = /^\/\.destack\/chunk\/asset\/[0-9a-f]{64}\//u;
 
 /** The path of a bundle's chunk at an origin. */
 const CHUNK_PATH = /^\/\.destack\/chunk\/[0-9a-f]{64}\.js$/u;
