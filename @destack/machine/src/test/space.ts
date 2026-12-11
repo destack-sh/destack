@@ -2000,7 +2000,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         }
         await this.simulation.idle();
         const store = await (await this.space).store();
-        await store.waitLive(testSignal());
+        await store.ready(testSignal());
         await this.simulation.idle();
         this.#store = store;
 

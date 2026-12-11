@@ -1619,6 +1619,9 @@ export class Space {
         const start = this.#current();
         const store = await start.store.promise;
         const before = this.#runs?.start === start ? this.#serving() : undefined;
+
+        // wait for the store to serve, as the installations read settings along its scope's chain
+        await store.ready(signal);
         const { scope } = this.machine;
         const { servers, isolates, serving } = await scope.span(
             "destack.space.serve.load",
