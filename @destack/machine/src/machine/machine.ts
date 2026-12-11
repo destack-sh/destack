@@ -60,6 +60,7 @@ import {
     ObjectDescription,
     type ObjectType,
     ObjectTypePool,
+    PackageDescription,
     Shape,
     type MethodInput,
     type Package,
@@ -79,7 +80,13 @@ import {
     type ObjectStore,
     type Voucher,
 } from "@destack/object/server";
-import { Distribution, PackageId, PackageName, PackageRelease } from "@destack/package";
+import {
+    Distribution,
+    type PackageBuild,
+    PackageId,
+    PackageName,
+    PackageRelease,
+} from "@destack/package";
 import { InstallationError } from "@destack/installation/error";
 import {
     TUNNEL_PATH,
@@ -136,6 +143,9 @@ export const MACHINE_IMPORTS = [SERVER_EXPORT, VIEW_EXPORT] as const;
  * A space runs a few images, and a process's spaces mostly share releases, so 64 covers many.
  */
 const DECLARED_IMAGES = 64;
+
+/** The dependency build resolutions kept per machine, least recently used dropped first. */
+const RESOLVED_DEPENDENCIES = 256;
 
 /** The origin this machine calls its own spaces at, through itself, not the network. */
 const OWN_MACHINE = "http://machine.invalid";
@@ -264,6 +274,10 @@ export class Machine {
     readonly #relay = new Once<ProcessRelay | undefined>();
     /** The names of the packages its builtins build, read once. */
     #provides: Promise<ReadonlySet<string>> | undefined;
+    /** The build a space installs for each required build, keyed by immutable manifest digest. */
+    readonly #dependencies: Cache<Promise<PackageBuild | undefined>>;
+    /** The release implementing each protocol package, indexed once from the distribution. */
+    #implementations: Promise<ReadonlyMap<PackageId, PackageBuild>> | undefined;
     /** The object types each image declares, by image and its outside references' releases. */
     readonly #types: Cache<Promise<readonly ObjectType[]>>;
     /** Its universe's identifier, read from the issuer's metadata once. */
@@ -320,6 +334,11 @@ export class Machine {
         this.health.set("starting", "it has not read its enrollment yet");
         this.environment = options.environment;
         this.scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
+        this.#dependencies = new Cache({
+            name: "machine_dependencies",
+            capacity: RESOLVED_DEPENDENCIES,
+            scope: this.scope,
+        });
         this.#types = options.types;
         this.identity = options.identity;
         this.keyring = options.keyring;
@@ -636,6 +655,91 @@ export class Machine {
         });
 
         return this.#provides;
+    }
+
+    /** Resolve the build a space installs for a required build: itself, its server, or none. */
+    dependency(
+        built: PackageBuild,
+        read: () => Promise<BuildReader>,
+    ): Promise<PackageBuild | undefined> {
+        // resolve each immutable manifest once, forgetting a failed read
+        return this.#dependencies.take(built.manifest, () => {
+            const resolving = (async (): Promise<PackageBuild | undefined> => {
+                // read the build's description, declared types and server export
+                const reader = await read();
+                const declared = await PackageDescription.of(reader);
+                const types = await ObjectDescription.read(reader);
+                const isStoring =
+                    declared !== undefined &&
+                    types.some((type) => ObjectDescription.isInSpace(type));
+                if (!isStoring) {
+                    return undefined;
+                }
+                const outputs = await Promise.all(
+                    Object.keys(reader.manifest.outputs).map((name) => reader.output(name)),
+                );
+                const isServing = outputs.some((output) =>
+                    Object.hasOwn(output.exports, SERVER_EXPORT),
+                );
+                if (isServing) {
+                    return built;
+                }
+
+                // resolve a protocol's implementing release from the machine's distribution
+                const indexed = await this.#implement();
+                const found = indexed.get(built.package.id);
+                if (found !== undefined) {
+                    return found;
+                }
+
+                // refuse a protocol no release on this machine implements
+                throw InstallationError.of(
+                    "DEPENDENCY_BLOCKED",
+                    `cannot install protocol '${built.package.id}': this machine's releases do not implement it`,
+                );
+            })();
+            resolving.catch(() => this.#dependencies.delete(built.manifest));
+
+            return resolving;
+        });
+    }
+
+    /** Index the machine's releases by the protocol packages they implement, once. */
+    #implement(): Promise<ReadonlyMap<PackageId, PackageBuild>> {
+        // read every release's protocols once in parallel, keeping the first release per protocol
+        this.#implementations ??= (async () => {
+            // read each release's root build description from the machine's builds
+            const entries = await Promise.all(
+                [...this.distribution.releases.values()].map(async (each) => {
+                    // pull the release root's manifest when absent, then read its declared protocols
+                    const { root } = await this.builds.image(each.image);
+                    if ((await this.builds.find(root)) === undefined) {
+                        await this.pull(each.package.id, { kind: "manifest", digest: root }, []);
+                    }
+                    const described = await PackageDescription.of(await this.builds.contents(root));
+
+                    return {
+                        build: { package: each.package, manifest: root },
+                        protocols: described?.protocols ?? [],
+                    };
+                }),
+            );
+            const indexed = new Map<PackageId, PackageBuild>();
+            for (const { build, protocols } of entries) {
+                for (const protocol of protocols) {
+                    if (!indexed.has(protocol)) {
+                        indexed.set(protocol, build);
+                    }
+                }
+            }
+
+            return indexed;
+        })();
+        this.#implementations.catch(() => {
+            this.#implementations = undefined;
+        });
+
+        return this.#implementations;
     }
 
     /** Declare an image's root types once per outside resolution, absent while one is unknown. */

@@ -22,10 +22,8 @@ import {
     type InstallationBindingState,
     InstallationKind,
     InstallationSource,
-    ObjectDescription,
     ObjectType,
     PackageDescription,
-    SERVER_EXPORT,
     type Decision,
     type MethodCallOf,
     type Report,
@@ -505,63 +503,17 @@ export class InstallationTarget {
                 : [],
         );
 
-        // read each build's description, types and server export
-        const installable = await Promise.all(
-            destack.map(async (built) => {
-                // read whether it stores types in a space and serves them
-                const dependency = await reading.read(built.package.id, built.manifest);
-                const declared = await PackageDescription.of(dependency);
-                const types = await ObjectDescription.read(dependency);
-                const outputs = await Promise.all(
-                    Object.keys(dependency.manifest.outputs).map((name) => dependency.output(name)),
-                );
-                const isServing = outputs.some((output) =>
-                    Object.hasOwn(output.exports, SERVER_EXPORT),
-                );
-                const isStoring =
-                    declared !== undefined &&
-                    types.some((type) => ObjectDescription.isInSpace(type));
-
-                // take one that serves its types
-                if (isStoring && isServing) {
-                    return [built];
-                }
-                // take the build implementing a protocol's types
-                else if (isStoring) {
-                    return [await InstallationTarget.#implement(built.package.id, reading)];
-                }
-                // skip a library
-                else {
-                    return [];
-                }
-            }),
+        // resolve each required build once on the machine, keeping one build per package
+        const resolved = await Promise.all(
+            destack.map((built) =>
+                reading.machine.dependency(built, () =>
+                    reading.read(built.package.id, built.manifest),
+                ),
+            ),
         );
+        const installable = resolved.filter((built) => built !== undefined);
 
-        // keep each build once, as several protocols may share a server
-        return [...new Map(installable.flat().map((built) => [built.package.id, built])).values()];
-    }
-
-    /** Find the machine's release implementing a protocol. */
-    static async #implement(
-        protocol: PackageId,
-        reading: Pick<Space, "machine" | "read">,
-    ): Promise<PackageBuild> {
-        // read each release's description until one implements the protocol
-        const { distribution, builds } = reading.machine;
-        for (const each of distribution.releases.values()) {
-            const { root } = await builds.image(each.image);
-            const described = await PackageDescription.of(
-                await reading.read(each.package.id, root),
-            );
-            if (described?.protocols.includes(protocol) === true) {
-                return { package: each.package, manifest: root };
-            }
-        }
-
-        throw InstallationError.of(
-            "DEPENDENCY_BLOCKED",
-            `cannot install protocol '${protocol}': this machine's releases do not implement it`,
-        );
+        return [...new Map(installable.map((built) => [built.package.id, built])).values()];
     }
 
     /** Read the builds of the packages a build requires, from its image or the machine. */
