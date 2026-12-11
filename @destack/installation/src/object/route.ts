@@ -3,7 +3,7 @@ import { universe } from "@destack/access";
 import { type SelectRecord } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { defineObject, field, Claim, type ClaimLookup, controlled } from "@destack/object";
-import { DeclarationName } from "@destack/package";
+import { DeclarationName, OriginPath } from "@destack/package";
 import { type Identifier, schema } from "@destack/schema";
 import { HostnamePattern, space } from "@destack/account/object";
 import type { ObjectReference } from "@destack/sync";
@@ -160,7 +160,18 @@ export const route = defineObject(
             path: { on: ["hostname", "path", "match"], across: () => universe },
         },
         constraints: {
-            path: { kind: "check", condition: { path: { startsWith: "/" } } },
+            path: {
+                kind: "check",
+                condition: {
+                    path: {
+                        startsWith: "/",
+                        AND: [
+                            { notLike: `%${OriginPath.root}` },
+                            { notLike: `%${OriginPath.root}/%` },
+                        ],
+                    },
+                },
+            },
         },
         access: {
             permissions: ["read", "write"],
@@ -212,16 +223,20 @@ export const Route = {
         return [host, ...wildcards];
     },
 
-    /** List the paths a path matches, most specific first. */
+    /** List the paths a path matches, most specific first, a page's code at its page's path. */
     paths(path: string): readonly (readonly [string, "exact" | "prefix"])[] {
+        // match a path below the reserved root at the path of the page above it
+        const reserved = path.indexOf(`${OriginPath.root}/`);
+        const page = reserved === -1 ? path : path.slice(0, reserved) || "/";
+
         // take each parent path once, ending at the root
-        const segments = path.split("/").slice(1);
+        const segments = page.split("/").slice(1);
         const prefixes = segments.map(
             (_, index) => `/${segments.slice(0, segments.length - index).join("/")}`,
         );
         const parents = [...new Set([...prefixes, "/"])];
 
-        return [[path, "exact"], ...parents.map((parent) => [parent, "prefix"] as const)];
+        return [[page, "exact"], ...parents.map((parent) => [parent, "prefix"] as const)];
     },
 
     /** Select the rule serving a request: the most specific matching one, the first of equals. */
