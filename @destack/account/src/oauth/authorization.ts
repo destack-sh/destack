@@ -515,10 +515,16 @@ export class AuthorizationEndpoint {
 
         // decide what the request still needs
         const isLoginDue = session === undefined || this.#isLoginDue(stored, session);
+        // approve a space's Home asking for itself, as the platform's own client (first-party consent)
+        const isHome =
+            party.registration.kind === "installation" &&
+            stored.grant !== null &&
+            stored.grant.installation === HOME_INSTALLATION;
+
         // ask an origin consent for a grant beyond the standing one, any other client for its scopes
         const isConsentDue =
             party.registration.kind === "installation"
-                ? session !== undefined && !(await this.#isGranted(stored, session))
+                ? !isHome && session !== undefined && !(await this.#isGranted(stored, session))
                 : consent === undefined ||
                   stored.prompts.includes("consent") ||
                   stored.scopes.some((scope) => !consent.scopes.includes(scope));
@@ -556,7 +562,7 @@ export class AuthorizationEndpoint {
         else if (isConsentDue) {
             return found(this.#page(this.#options.consent, stored));
         }
-        // return the code of the standing consent, widening an installation origin's in the same commit
+        // return the code of the standing consent, merging Home's grant and widening an origin's consent in one commit
         else {
             const { database, environment, objects } = this.#options;
             const code = await Credential.create("authorization-code", environment);
@@ -576,6 +582,11 @@ export class AuthorizationEndpoint {
                               transaction,
                           )
                         : consent;
+
+                // merge Home's grant as the person
+                if (isHome && stored.grant !== null) {
+                    await this.#grant(stored.grant, session, false, transaction);
+                }
 
                 return this.#issue(stored, standing, session, code, transaction);
             });
