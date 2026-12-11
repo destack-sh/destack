@@ -25,7 +25,6 @@ import { onTestFinished } from "@destack/test";
 import { HOME } from "@destack/account/test";
 import { workload } from "./build.ts";
 import type { Machine } from "../machine/machine.ts";
-import { trustOf } from "../installation/installation.ts";
 
 /** Open a migrated space database with the space's scope and row, in a world of its own. */
 export async function openSpaceDatabase(declared: Database = spaceDatabase): Promise<{
@@ -113,7 +112,7 @@ export async function insertInstallation(
                         packageId,
                         name,
                         source,
-                        trust: trustOf(source),
+                        trust: Installation.startingTrust({ name, source }),
                         version: version ?? null,
                     }),
                 ),

@@ -92,8 +92,8 @@ export function implementInstallations(options: InstallationOptions) {
                 );
                 const machine = machineOf(call.input.source);
 
-                // trust what the machine ships, and isolate anything else until its owner trusts it
-                const trust = trustOf(call.input.source);
+                // trust Home and what the machine ships, isolating anything else until its owner trusts it
+                const trust = Installation.startingTrust(call.input);
 
                 return await next(
                     call.identify(id).with({ input: { ...call.input, machine, trust } }),
@@ -105,10 +105,10 @@ export function implementInstallations(options: InstallationOptions) {
                 const machine = source === undefined ? {} : { machine: machineOf(source) };
 
                 // trust it once it moves to what the machine ships, and isolate it once it leaves
+                const moved = source === undefined ? call.target : { ...call.target, source };
+                const starting = Installation.startingTrust(moved);
                 const trust =
-                    source !== undefined && trustOf(source) !== trustOf(call.target.source)
-                        ? { trust: trustOf(source) }
-                        : {};
+                    starting !== Installation.startingTrust(call.target) ? { trust: starting } : {};
                 const updated = await next(
                     call.with({ input: { ...call.input, ...machine, ...trust } }),
                 );
@@ -445,11 +445,6 @@ async function resolve(
         "destack.installation.unrequired": resolved.unrequired.map((each) => each.name),
     });
     await reconciliation.mutate([...installs, ...removals]);
-}
-
-/** Read the trust a source starts with: the machine's own distribution trusted, else isolated. */
-export function trustOf(source: InstallationSource): Installation["trust"] {
-    return source.kind === "distribution" ? "trusted" : "untrusted";
 }
 
 /** Refuse uninstalling the space's Home, which only deleting the space removes. */
