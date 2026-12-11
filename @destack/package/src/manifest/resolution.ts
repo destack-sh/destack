@@ -2,6 +2,7 @@ import { Digest, type DigestCrypto, present } from "@destack/schema";
 import { DependencyName } from "../definition/index.ts";
 import { ImportMap, type ModuleImports, type PackageChunk, RELATIVE_SPECIFIER } from "./output.ts";
 import { BuildManifest } from "./manifest.ts";
+import { parseImports } from "./output.ts";
 import type { BuildReader } from "./reader.ts";
 import { PackageModule } from "../definition/metadata.ts";
 import { PackageError } from "../error/index.ts";
@@ -218,10 +219,12 @@ export class ModuleResolution {
 
     /** Rewrite a module's bare imports to module URLs. */
     async rewrite(code: string, url: string): Promise<string> {
+        // locate the module's build, and parse what the module imports
         const located = present(this.locate(url), `module '${url}' of the image`);
         const build = present(this.#builds.get(located.build), "the module's build");
+        const [imports] = await parseImports(code);
 
-        return await ImportMap.apply({ imports: build.imports, scopes: {} }, code, url);
+        return ImportMap.apply({ imports: build.imports, scopes: {} }, code, imports, url);
     }
 
     /** Rewrite a page's module scripts to module URLs. */
@@ -322,15 +325,17 @@ export class ModuleResolution {
             return known;
         }
         const parsing = (async () => {
+            // read the module, absent for one outside the image
             const loaded = this.locate(url) === undefined ? undefined : await load(url);
+            if (loaded === undefined) {
+                return undefined;
+            }
 
-            return loaded === undefined
-                ? undefined
-                : await ImportMap.imports(
-                      { imports: {}, scopes: {} },
-                      await this.rewrite(loaded, url),
-                      url,
-                  );
+            // list the imports of the rewritten code
+            const rewritten = await this.rewrite(loaded, url);
+            const [imports] = await parseImports(rewritten);
+
+            return ImportMap.imports({ imports: {}, scopes: {} }, rewritten, imports, url);
         })();
         this.#imports.set(url, parsing);
 

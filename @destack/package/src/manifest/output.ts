@@ -38,7 +38,12 @@ const output = schema.object({
     /** The views this output mounts, keyed by their declared names. */
     views: schema.record(DeclarationName, ViewDescription),
     /** The scenario page of a browser development build, which its origin serves at its path. */
-    scenario: ViewDescription.pick({ entrypoint: true, stylesheets: true }).exactOptional(),
+    scenario: ViewDescription.pick({ entrypoint: true, stylesheets: true })
+        .extend({
+            /** The fixture apps the scenarios install. */
+            fixtures: schema.array(DependencyName),
+        })
+        .exactOptional(),
     /** The output directory within the build. */
     directory: PackagePath,
     /** Generated entrypoints keyed by their exported names, a list beside a stored manifest. */
@@ -121,12 +126,16 @@ export const ImportMap = Object.assign(importMap, {
     },
 
     /** Rewrite the specifiers a module imports to where the map resolves them, ahead of loading. */
-    async apply(map: ImportMap, code: string, referrer: string): Promise<string> {
+    apply(
+        map: ImportMap,
+        code: string,
+        imports: readonly ImportSpecifier[],
+        referrer: string,
+    ): string {
         // find each literal specifier of a static, re-exporting or dynamic import, the module's scopes read once
-        const [imports] = await parseImports(code);
         const chain = chainOf(map, referrer);
-        const { default: MagicString } = await import("magic-string");
-        const rewritten = new MagicString(code);
+        const parts: string[] = [];
+        let cursor = 0;
         for (const imported of imports) {
             const { specifier } = imported;
             const isLiteral =
@@ -137,17 +146,25 @@ export const ImportMap = Object.assign(importMap, {
             if (resolved !== undefined) {
                 const isQuoted = /["'`]/u.test(code[imported.start] ?? "");
                 const text = isQuoted ? JSON.stringify(resolved) : resolved;
-                rewritten.overwrite(imported.start, imported.end, text);
+                parts.push(code.slice(cursor, imported.start), text);
+                cursor = imported.end;
             }
         }
 
-        return rewritten.toString();
+        // append the code after the last mapped import
+        parts.push(code.slice(cursor));
+
+        return parts.join("");
     },
 
     /** List the modules a module imports as the map and its own path resolve them. */
-    async imports(map: ImportMap, code: string, referrer: string): Promise<ModuleImports> {
+    imports(
+        map: ImportMap,
+        code: string,
+        imports: readonly ImportSpecifier[],
+        referrer: string,
+    ): ModuleImports {
         // resolve each literal specifier through the map, a relative one against the module
-        const [imports] = await parseImports(code);
         const chain = chainOf(map, referrer);
         const modules: string[] = [];
         const statics: string[] = [];
@@ -207,20 +224,6 @@ export const ImportMap = Object.assign(importMap, {
         return merged;
     },
 
-    /** List the builds a map's URLs point into below a URL prefix, its root's own left out. */
-    builds(map: ImportMap, base: string): Set<Digest> {
-        // read the build digest leading each URL below the prefix
-        const urls = [
-            ...Object.values(map.imports),
-            ...Object.values(map.scopes).flatMap((scope) => Object.values(scope)),
-        ];
-        const digests = urls.flatMap((url) =>
-            url.startsWith(base) ? [url.slice(base.length).split("/")[0] ?? ""] : [],
-        );
-
-        return new Set(digests.map((digest) => Digest.parse(digest)));
-    },
-
     /** Read each module some entries import through a map, directly or through others, by path. */
     async modules(
         map: ImportMap,
@@ -256,7 +259,8 @@ export const ImportMap = Object.assign(importMap, {
             // reach each module it imports, or its whole build where it imports by a computed name
             const code = new TextDecoder().decode(await reader.load(path.join("/")));
             read.set(name, code);
-            const imported = await ImportMap.imports(map, code, `${base}${name}`);
+            const [imports] = await parseImports(code);
+            const imported = ImportMap.imports(map, code, imports, `${base}${name}`);
             pending.push(
                 ...imported.modules.map((module) => module.slice(base.length)),
                 ...(imported.isOpen ? names : []),
@@ -264,6 +268,20 @@ export const ImportMap = Object.assign(importMap, {
         }
 
         return read;
+    },
+
+    /** List the builds a map's URLs point into below a URL prefix, except the root's build. */
+    builds(map: ImportMap, base: string): Set<Digest> {
+        // read the build digest leading each URL below the prefix
+        const urls = [
+            ...Object.values(map.imports),
+            ...Object.values(map.scopes).flatMap((scope) => Object.values(scope)),
+        ];
+        const digests = urls.flatMap((url) =>
+            url.startsWith(base) ? [url.slice(base.length).split("/")[0] ?? ""] : [],
+        );
+
+        return new Set(digests.map((digest) => Digest.parse(digest)));
     },
 });
 /** An import map, as browsers read it: module specifiers to URLs, with scopes by URL prefix. */
@@ -334,6 +352,9 @@ function resolveIn(
         return undefined;
     }
 }
+
+/** An import in a module's code, as read by the lexer. */
+export type ImportSpecifier = Awaited<ReturnType<typeof parseImports>>[0][number];
 
 /** Parse a module's imports, loading the lexer only once a caller reads a module. */
 export async function parseImports(
