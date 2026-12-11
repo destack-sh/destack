@@ -1,9 +1,12 @@
+/* order the layers: resets and element defaults, then components, then StyleX */
+@layer base, components;
+
 /* ================================================================================ */
 /* Prose: rendered HTML, styled from theme tokens through its semantic elements     */
 /* ================================================================================ */
 
-/* style the prose in the base layer below every component style */
-@layer base {
+/* style the prose in the components layer, above the reset */
+@layer components {
     /* space blocks apart, with more space above headings than below */
     :where([data-slot="prose"], [data-chunk]) > :where(* + *) {
         margin-block-start: var(--destack-space-2);

@@ -1,5 +1,8 @@
-/* size a switcher's elements in the base layer below every component style */
-@layer base {
+/* order the layers: resets and element defaults, then components, then StyleX */
+@layer base, components;
+
+/* size a switcher's elements in the components layer */
+@layer components {
     /* grow every element to an equal share, and to the full width once the container is narrower than the threshold */
     [data-slot="switcher"] > * {
         flex-grow: 1;

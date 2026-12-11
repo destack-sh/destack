@@ -1,5 +1,8 @@
-/* space a recursive stack's nested elements and split a stack, below every component style */
-@layer base {
+/* order the layers: resets and element defaults, then components, then StyleX */
+@layer base, components;
+
+/* space a recursive stack's nested elements and split a stack in the components layer */
+@layer components {
     /* space every nested element of a recursive stack */
     [data-slot="stack"][data-recursive] * + * {
         margin-block-start: var(--stack-space);
