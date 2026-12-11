@@ -3,7 +3,7 @@ import { type LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { principal } from "@destack/access";
 import { Destination } from "@destack/message/object";
 import type { MethodCall } from "@destack/object";
-import { type Identifier, present, schema } from "@destack/schema";
+import { type Identifier, present, schema, TimeZone } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 
 /** The capability of pushing notifications to people's browsers, which an installation may lack. */
@@ -20,7 +20,7 @@ export class Recipient {
     /** The language the person reads. */
     readonly locale: LocaleTag;
     /** The person's time zone. */
-    readonly timeZone: string;
+    readonly timeZone: TimeZone;
     /** The destinations the person receives messages at: desktops, browsers and email. */
     readonly destinations: readonly RecipientDestination[];
 
@@ -42,19 +42,25 @@ export class Recipient {
         ];
     }
 
-    /** Read the language a principal reads: a person's profile's, else the messages' own. */
-    static async locale(context: Pick<MethodCall, "read">, subject: Subject): Promise<LocaleTag> {
-        // read the messages as authored for a principal without a profile, such as an agent
+    /** Read the language and time zone of a principal. */
+    static async profile(
+        context: Pick<MethodCall, "read">,
+        subject: Subject,
+    ): Promise<Pick<Recipient, "locale" | "timeZone">> {
+        // read the source messages in UTC for a principal without a profile
         if (!principal.user.is(subject)) {
-            return SOURCE_LOCALE;
+            return { locale: SOURCE_LOCALE, timeZone: TimeZone.utc };
         }
 
-        // read a person's language from their public profile, which the space follows for its members
+        // read the person's public profile
         const profile = await context
             .read(accountObject.user)
             .findFirst({ where: { id: accountObject.user.identifier(subject.id) } });
 
-        return present(profile, `the profile of ${subject.id}`).locale;
+        // take the profile's language and time zone
+        const { locale, timeZone } = present(profile, `the profile of ${subject.id}`);
+
+        return { locale, timeZone };
     }
 
     /** Read where a person receives notifications through account's query, acting for the home. */

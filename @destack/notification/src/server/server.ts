@@ -7,7 +7,7 @@ import { notice } from "../object/notice.ts";
 import type { ImplementationInput } from "@destack/object/server";
 import type { PackageId } from "@destack/package";
 import { NotificationError } from "../error/error.ts";
-import { Localization, type LocaleTag } from "@destack/locale";
+import { Localization } from "@destack/locale";
 import { type Duration, fromJsonSchema, type Identifier, schema } from "@destack/schema";
 import {
     NOTIFICATION_KIND,
@@ -101,17 +101,19 @@ export class NotificationServer {
         const { packageId, name } = input;
         const declared = await this.notification(context, packageId, name);
         const localize = async (person: Subject) =>
-            this.localization(context, packageId, await Recipient.locale(context, person));
+            this.localization(context, packageId, await Recipient.profile(context, person));
         await declared.notify(localize, context, input, at);
     }
 
-    /** Bind a locale to the translations of the release a call's space installs. */
+    /** Localize for a person in the catalogs of the space's release. */
     async localization(
         context: Pick<MethodCall, "catalogs">,
         packageId: PackageId,
-        tag: LocaleTag,
+        profile: Pick<Recipient, "locale" | "timeZone">,
     ): Promise<Localization> {
-        return Localization.of(tag, await context.catalogs(packageId));
+        return Localization.of(profile.locale, await context.catalogs(packageId), {
+            timeZone: profile.timeZone,
+        });
     }
 
     /** Define the package's server: its types, their delivery and summaries, and home follows. */
