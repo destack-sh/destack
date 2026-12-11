@@ -378,7 +378,7 @@ const stamp = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", { fields: ["title"] }),
+        create: method.create({ fields: ["title"] }),
         issue: method.mutation({
             title: t`Issue`,
             permission: "write",

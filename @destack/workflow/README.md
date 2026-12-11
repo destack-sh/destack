@@ -86,8 +86,8 @@ const note = defineObject(
         access: { permissions: ["read", "write"] },
     },
     (method) => ({
-        create: method.create("write"),
-        get: method.get("read"),
+        create: method.create(),
+        get: method.get(),
         list: method.list(),
     }),
 );

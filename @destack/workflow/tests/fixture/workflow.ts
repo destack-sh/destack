@@ -86,6 +86,7 @@ export const note = defineObject(
         },
     },
     (method) => ({
+        create: method.create(),
         publish: method.mutation({
             title: t`Publish`,
             permission: "publish",

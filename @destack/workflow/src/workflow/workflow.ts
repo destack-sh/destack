@@ -357,7 +357,8 @@ function declareRun(
             },
         },
         () => ({
-            create: method.create("advance", {
+            create: method.create({
+                permission: "advance",
                 fields: ["input", "key", "wakeAt", "deadline", "actor", "cause"],
                 input: schema.object({
                     /** What a start of a live run's key does. */
@@ -366,9 +367,14 @@ function declareRun(
                 visibility: "package",
             }),
             /** Mark the run's first advance. */
-            begin: method.update("advance", { fields: ["startedAt"], visibility: "package" }),
+            begin: method.update({
+                permission: "advance",
+                fields: ["startedAt"],
+                visibility: "package",
+            }),
             /** Replace a run's input and start time before it first advances. */
-            replace: method.update("advance", {
+            replace: method.update({
+                permission: "advance",
                 fields: ["input", "wakeAt"],
                 visibility: "package",
             }),
@@ -458,12 +464,13 @@ function declareStep(
             traits: [nested({ in: run, add: "advance", delete: "cascade" })],
         },
         () => ({
-            create: method.create("advance", { visibility: "package" }),
-            update: method.update("advance", {
+            create: method.create({ permission: "advance", visibility: "package" }),
+            update: method.update({
+                permission: "advance",
                 fields: ["output", "failure", "wakeAt", "changeRequestId", "completedAt"],
                 visibility: "package",
             }),
-            delete: method.delete("advance", { visibility: "package" }),
+            delete: method.delete({ permission: "advance", visibility: "package" }),
             /** Forward a call as the run's actor for the step's runner, answering it unrecorded. */
             forward: method.mutation({
                 title: t.context("action")`Forward`,
@@ -552,18 +559,20 @@ function declareTrigger(
             },
         },
         () => ({
-            create: method.create("manage", { fields: ["name", "schedule", "input"] }),
+            create: method.create({ permission: "manage", fields: ["name", "schedule", "input"] }),
             /** Record a trigger the workflow's package declares. */
-            declare: method.create("advance", {
+            declare: method.create({
+                permission: "advance",
                 fields: ["name", "kind", "schedule"],
                 visibility: "package",
             }),
-            update: method.update("manage", { fields: ["schedule", "input"] }),
-            delete: method.delete("manage"),
+            update: method.update({ permission: "manage", fields: ["schedule", "input"] }),
+            delete: method.delete({ permission: "manage" }),
             /** Remove a trigger its package no longer declares. */
-            retire: method.delete("advance", { visibility: "package" }),
+            retire: method.delete({ permission: "advance", visibility: "package" }),
             /** Record the occurrences fired and skipped, and a changed declared schedule. */
-            record: method.update("advance", {
+            record: method.update({
+                permission: "advance",
                 fields: ["lastScheduledAt", "nextScheduledAt", "skipped", "lastSkip", "schedule"],
                 visibility: "package",
             }),
