@@ -510,22 +510,26 @@ test("show public and private profiles", async () => {
     const owner = await fixture.signIn("person@example.com");
     const stranger = await fixture.signIn(STRANGER_EMAIL);
 
-    // read the owner as themselves and as a stranger
+    // read the owner as themselves and as a stranger, who sees the language and the time zone
     const self = await owner.client(accountPackage).user.get({ id: owner.id });
     const shown = await stranger.client(accountPackage).user.get({ id: owner.id });
-    const { email, emailVerified, login, timeZone, suspendedAt, ...profile } = self;
+    const { email, emailVerified, login, suspendedAt, ...profile } = self;
     expect({
-        private: { email, emailVerified, login, timeZone, suspendedAt },
+        private: { email, emailVerified, login, suspendedAt },
         shown,
     }).toEqual({
         private: {
             email: "person@example.com",
             emailVerified: true,
             login: null,
-            timeZone: SIGN_UP.timeZone,
             suspendedAt: null,
         },
-        shown: { ...profile, name: "Person", locale: SIGN_UP.locale },
+        shown: {
+            ...profile,
+            name: "Person",
+            locale: SIGN_UP.locale,
+            timeZone: SIGN_UP.timeZone,
+        },
     });
 });
 
