@@ -8,18 +8,24 @@ import { Project } from "./project.ts";
 const MODULES = fileURLToPath(new URL("../../../../node_modules/", import.meta.url));
 
 /** Write a scratch package of files in the workspace, removed after the test. */
-async function scratchPackage(sources: Readonly<Record<string, string>>): Promise<string> {
-    // make the package's directory, linking the workspace's installed packages
+async function scratchPackage(
+    sources: Readonly<Record<string, string>>,
+    options: { readonly engines?: Readonly<Record<string, string>> } = {},
+): Promise<string> {
+    // make the package's directory, linking the workspace's installed packages when off the engine
     const { files } = testHost();
     const directory = await files.makeTemporaryDirectory("project-");
     onTestFinished(() => files.remove(directory, { recursive: true }));
-    await files.symlink(MODULES, join(directory, "node_modules"));
+    if (options.engines === undefined) {
+        await files.symlink(MODULES, join(directory, "node_modules"));
+    }
 
     // write its manifest, definition, README and sources
     const manifest = {
         name: "@example/scratch",
         description: "Check a scratch package.",
         type: "module",
+        ...(options.engines === undefined ? {} : { engines: options.engines }),
     };
     const definition = [
         "{",
@@ -77,4 +83,20 @@ test("format and leave findings", async () => {
         source: await files.readTextFile(join(directory, "src/count.ts")),
         codes: diagnostics.map((each) => each.code),
     }).toEqual({ source: "export const count = 1;\n", codes: ["destack(require-jsdoc)"] });
+});
+
+test("link engine packages before checking an app on the engine", async () => {
+    // configure an app on the engine, then clear its linked packages as on a fresh checkout
+    const { files } = testHost();
+    const directory = await scratchPackage(
+        { "src/count.ts": "/** The count. */\nexport const count = 1;\n" },
+        { engines: { destack: ">=2026.12.0" } },
+    );
+    const project = await Project.open(directory, testHost());
+    await project.configure();
+    await files.remove(join(directory, "node_modules"), { recursive: true });
+
+    // expect the parallel checks to link once and report no findings
+    const { diagnostics } = await project.check();
+    expect(diagnostics).toEqual([]);
 });

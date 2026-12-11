@@ -122,8 +122,11 @@ export class Project {
 
     /** Check formatting, types, the README and lints, then run the package's own check. */
     async check(options: { readonly since?: string } = {}): Promise<CheckResult> {
-        // list changed modules when incremental, then run the independent read-only checks in parallel
+        // link the engine's packages before the parallel checks resolve them
         const started = this.environment.clock.now();
+        await this.link();
+
+        // list changed modules when incremental, then run the independent read-only checks in parallel
         const files =
             options.since === undefined
                 ? undefined
