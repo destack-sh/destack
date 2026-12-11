@@ -164,11 +164,11 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
 
     // frame the declaration in the locale and the direction components read, styled with the theme's variables and the width
     const direction = given.direction === undefined ? {} : { direction: given.direction };
-    const [localized, setLocalized] = createSignal(
-        Localization.of(locale, frame.catalogs ?? [], direction),
-        { ownedWrite: true },
-    );
-    const localization = Localization.follow(localized);
+    const first = Localization.of(locale, frame.catalogs ?? [], direction);
+    const [localized, setLocalized] = createSignal(first, { ownedWrite: true });
+
+    // follow the person's language in a view's frame, which changes, and keep a part's as given
+    const localization = frame.scenario.of instanceof View ? Localization.follow(localized) : first;
 
     // make the frame's element, styled in the locale, direction and theme
     const container = document.createElement("div");
