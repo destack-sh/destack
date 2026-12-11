@@ -8,6 +8,7 @@ import { Identifier, Instant, nth, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { AccessError } from "../error/index.ts";
 import { GrantPermission } from "./permission.ts";
+import { AccessSchema } from "../authorizer/schema.ts";
 import { accessGrant, DELEGATIONS } from "./table.ts";
 
 /** The schema of what a delegator grants: delegate, permissions and lapse. */
@@ -280,12 +281,27 @@ async function write(
     ) {
         throw AccessError.of("PERMISSION_INVALID", "wildcard is invalid: must have a scope");
     }
+    // refuse a condition on a wildcard
+    else if (
+        input.permissions.some(
+            (entry) => entry.permission === WILDCARD && entry.where !== undefined,
+        )
+    ) {
+        throw AccessError.of("PERMISSION_INVALID", "wildcard is invalid: cannot have a condition");
+    }
     // let only a space let its delegate act for the actors whose changes invoke it there
     else if (delegation === "actors" && !principal.space.is(delegator)) {
         throw AccessError.of(
             "AUTHORITY_DENIED",
             "authority is forbidden: only a space lets a delegate act for its actors",
         );
+    }
+
+    // refuse an undeclared attribute
+    for (const { permission, where } of input.permissions) {
+        if (permission !== WILDCARD && where !== undefined) {
+            AccessSchema.validateGrant(where, authorization.authorizer.schema.policy(permission));
+        }
     }
 
     // read the delegator's earlier grant of the delegation to the delegate, live or lapsed

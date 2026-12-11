@@ -1,5 +1,13 @@
 import { Scope, ObjectReference, ObjectTypeReference, type Subject } from "@destack/sync";
-import { Table, Placeholder, Predicate, TABLE, type Row } from "@destack/db";
+import {
+    Condition,
+    type JsonCondition,
+    Table,
+    Placeholder,
+    Predicate,
+    TABLE,
+    type Row,
+} from "@destack/db";
 import { Snapshot } from "@destack/db/database";
 import { PackageId } from "@destack/package";
 import { Identifier, schema } from "@destack/schema";
@@ -1452,8 +1460,45 @@ export class AccessSchema {
         }
     }
 
+    /** Validate a grant's condition against the type's attributes. */
+    static validateGrant(where: JsonCondition, type: Policy): void {
+        // refuse an attribute the type does not declare
+        const undeclared = AccessSchema.#attributes(where).find(
+            (name) => !Object.hasOwn(type.definition.attributes, name),
+        );
+        if (undeclared !== undefined) {
+            throw AccessError.of(
+                "PERMISSION_INVALID",
+                `condition is invalid: '${type.definition.name}' declares no attribute '${undeclared}'`,
+            );
+        }
+
+        // check the values against the attribute types
+        AccessSchema.#validateCondition({ kind: "resource", condition: where }, type, false);
+    }
+
+    /** List the attributes a condition reads. */
+    static #attributes(where: JsonCondition): string[] {
+        return Object.entries(where).flatMap(([name, entry]) => {
+            // read nested conditions
+            if (name === "AND" || name === "OR" || name === "NOT") {
+                const nested: readonly unknown[] = Array.isArray(entry) ? entry : [entry];
+
+                return nested.flatMap((each) =>
+                    AccessSchema.#attributes(Condition.schema.parse(each)),
+                );
+            }
+
+            return [name];
+        });
+    }
+
     /** Require a condition to read declared attributes and compare values of their type. */
-    static #validateCondition(expression: ConditionExpression, type: Policy): void {
+    static #validateCondition(
+        expression: ConditionExpression,
+        type: Policy,
+        isPlaceholding = true,
+    ): void {
         // read the object's or the request's attributes
         const isObject = expression.kind === "resource";
         const definition = type.definition;
@@ -1477,7 +1522,7 @@ export class AccessSchema {
         AccessSchema.#validatePredicate(
             predicate,
             isObject ? definition.attributes : definition.context,
-            isObject ? definition.context : undefined,
+            isObject && isPlaceholding ? definition.context : undefined,
         );
     }
 

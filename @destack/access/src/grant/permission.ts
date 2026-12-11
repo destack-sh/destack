@@ -1,4 +1,5 @@
-import { schema } from "@destack/schema";
+import { Condition, type JsonCondition } from "@destack/db";
+import { canonicalize, schema } from "@destack/schema";
 import { WILDCARD } from "../declare/grant.ts";
 import { PermissionReference } from "../declare/policy.ts";
 
@@ -21,6 +22,8 @@ const grantPermissionSchema = schema
         method: schema.string().min(1).exactOptional(),
         /** How each use runs: at once by default, or once its delegator approves the call. */
         mode: schema.enum(GRANT_MODES).exactOptional(),
+        /** The condition the objects meet, absent for all objects. */
+        where: Condition.schema.exactOptional(),
     })
     .strict();
 /** A permission a grant gives, in the shape of an RFC 9396 authorization detail. */
@@ -42,7 +45,7 @@ export const GrantPermission = {
     /** Report whether grant permissions allow a permission on an object, all when absent. */
     allows(
         permission: PermissionReference,
-        object: { readonly scope: string; readonly id?: string },
+        object: GrantObject,
         permissions: readonly GrantPermission[] | undefined,
     ): boolean {
         return (
@@ -50,8 +53,22 @@ export const GrantPermission = {
             permissions.some(
                 (entry) =>
                     GrantPermission.gives(entry, permission, object.scope) &&
-                    GrantPermission.overlaps(entry.objectId, object.id),
+                    GrantPermission.overlaps(entry.objectId, object.id) &&
+                    GrantPermission.meets(entry, object),
             )
+        );
+    },
+
+    /** Read an entry's condition as canonical JSON. */
+    condition(entry: GrantPermission): string | undefined {
+        return entry.where === undefined ? undefined : canonicalize(entry.where);
+    },
+
+    /** Report whether an object meets an entry's condition. */
+    meets(entry: GrantPermission, object: GrantObject): boolean {
+        return (
+            entry.where === undefined ||
+            (object.matches !== undefined && object.matches(entry.where))
         );
     },
 
@@ -127,12 +144,19 @@ export const GrantPermission = {
         const isOnApproval =
             GrantPermission.isOnApproval(entry) || GrantPermission.isOnApproval(other);
 
+        // intersect both conditions
+        const where =
+            entry.where === undefined || other.where === undefined
+                ? (entry.where ?? other.where)
+                : { AND: [entry.where, other.where] };
+
         return {
             permission,
             ...(scope === undefined ? {} : { scope }),
             ...(objectId === undefined ? {} : { objectId }),
             ...(method === undefined ? {} : { method }),
             ...(isOnApproval ? { mode: "approval" as const } : {}),
+            ...(where === undefined ? {} : { where }),
         };
     },
 
@@ -172,6 +196,10 @@ export const GrantPermission = {
             GrantPermission.spans(entry.scope, other.scope) &&
             GrantPermission.spans(entry.objectId, other.objectId) &&
             GrantPermission.spans(entry.method, other.method) &&
+            GrantPermission.spans(
+                GrantPermission.condition(entry),
+                GrantPermission.condition(other),
+            ) &&
             (!GrantPermission.isOnApproval(entry) || GrantPermission.isOnApproval(other))
         );
     },
@@ -202,14 +230,15 @@ export const GrantPermission = {
     /** Report whether grant permissions give a permission on an object, each use once approved. */
     allowsOnApproval(
         permission: PermissionReference,
-        object: { readonly scope: string; readonly id?: string },
+        object: GrantObject,
         permissions: readonly GrantPermission[] | undefined,
     ): boolean {
         return (permissions ?? []).some(
             (entry) =>
                 GrantPermission.isOnApproval(entry) &&
                 GrantPermission.covers(entry, permission, object.scope) &&
-                GrantPermission.overlaps(entry.objectId, object.id),
+                GrantPermission.overlaps(entry.objectId, object.id) &&
+                GrantPermission.meets(entry, object),
         );
     },
 
@@ -250,3 +279,13 @@ export const GrantPermission = {
         return left === undefined || right === undefined || left === right;
     },
 };
+
+/** An object a grant is decided on. */
+export interface GrantObject {
+    /** The object's scope. */
+    readonly scope: string;
+    /** The object's id, absent for the whole scope. */
+    readonly id?: string;
+    /** Decide a condition on the object, absent for unknown attributes. */
+    readonly matches?: (where: JsonCondition) => boolean;
+}

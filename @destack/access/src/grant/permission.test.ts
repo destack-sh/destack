@@ -79,6 +79,22 @@ const person = new Policy(module1.package, {
     isGlobal: true,
 });
 
+/** Memos with an app attribute. */
+const memo = new Policy(module1.package, {
+    name: "memo",
+    relations: { owner: { subjects: [principal.user] } },
+    attributes: { app: "string" },
+    permissions: { read: relation("owner") },
+});
+
+/** Memos with an app attribute. */
+const memoTable = defineTable("example_memo", {
+    id: text("id").primaryKey(),
+    scope: text("scope").notNull(),
+    owner: text("owner").notNull(),
+    app: text("app").notNull(),
+});
+
 /** Pages, sheets, profiles and people, told apart by the table each lives in. */
 const pageTable = ownedTable("example_page");
 
@@ -630,4 +646,75 @@ test("give the wildcard of a scope", () => {
         GrantPermission.includes([here], [wildcard]),
         GrantPermission.merge([wildcard], [here, other]),
     ]).toEqual([true, false, false, [wildcard, other]]);
+});
+
+test("narrow grants by condition", async () => {
+    await using simulation = testSimulation();
+    const environment = simulation.environment("access");
+    const storage = await TestDatabase.create([memoTable, ...accessTables], {
+        environment,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const database = storage.database;
+    await new TestAccess(database, environment).replicateScope(
+        space.reference(Scope.universe.id, "personal"),
+        space,
+    );
+    const authorizer = new Authorizer(
+        [memo],
+        [{ ...ownerMapping(memo, memoTable), attributes: { app: "app" } }],
+    );
+
+    // write one memo for notes and one for tasks
+    await database.insert(memoTable).values([
+        { id: "noted", scope: "personal", owner: "alice", app: "notes" },
+        { id: "tasked", scope: "personal", owner: "alice", app: "tasks" },
+    ]);
+
+    // grant alice's token the notes memos only
+    const read = memo.permission("read");
+    const context = await delegated(database, environment, "client-1", [
+        { permission: read, scope: "personal", where: { app: "notes" } },
+    ]);
+
+    // check each memo and list them
+    const snapshot = database.snapshot();
+    const access = await authorizer.resolve(snapshot, "personal", context);
+    const checked = await Promise.all(
+        ["noted", "tasked"].map(
+            async (id) =>
+                (await authorizer.check(snapshot, read, memo.reference("personal", id), access))
+                    .isAllowed,
+        ),
+    );
+    const listed = await listRows(authorizer, snapshot, read, access, memoTable);
+
+    // allow only notes' memo
+    const notes = { permission: read, scope: "personal", where: { app: "notes" } };
+    const tasks = { permission: read, scope: "personal", where: { app: "tasks" } };
+    const every = { permission: read, scope: "personal" };
+    expect({
+        checked,
+        listed: listed.map((row) => row["id"]),
+        included: [
+            GrantPermission.includes([every], [notes]),
+            GrantPermission.includes([notes], [every]),
+            GrantPermission.includes([notes], [{ ...notes }]),
+        ],
+        intersected: [
+            GrantPermission.intersect([every], [notes]),
+            GrantPermission.intersect([notes], [tasks]),
+        ],
+        merged: GrantPermission.merge([notes], [notes, tasks]),
+    }).toEqual({
+        checked: [true, false],
+        listed: ["noted"],
+        included: [true, false, true],
+        intersected: [
+            [notes],
+            [{ ...every, where: { AND: [{ app: "notes" }, { app: "tasks" }] } }],
+        ],
+        merged: [notes, tasks],
+    });
 });

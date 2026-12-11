@@ -1,5 +1,6 @@
 import { expect, test } from "@destack/test";
 import { PackageId } from "@destack/package";
+import { AccessError } from "../error/index.ts";
 import { GrantDeclaration, PermissionSet } from "./grant.ts";
 
 /** The package declaring the requested types. */
@@ -25,8 +26,16 @@ test("grant permission sets by scope", () => {
             space: "space-a",
             home: ["user-a", "space-home"],
             account: "account-a",
+            installation: "installation-1",
+            package: "package-1",
         }),
-        PermissionSet.grant(request, { space: "space-a", home: [], account: undefined }),
+        PermissionSet.grant(request, {
+            space: "space-a",
+            home: [],
+            account: undefined,
+            installation: "installation-1",
+            package: "package-1",
+        }),
     ]).toEqual([
         [
             { within: "space", permission: { permission: note, scope: "space-a" } },
@@ -85,7 +94,13 @@ test("ask for the wildcard of a scope", () => {
     });
 
     // grant the space's wildcard, and the home's permission in each home scope
-    const context = { space: "space-a", home: ["user-a"], account: undefined };
+    const context = {
+        space: "space-a",
+        home: ["user-a"],
+        account: undefined,
+        installation: "installation-1",
+        package: "package-1",
+    };
     expect(PermissionSet.grant(declared.user ?? {}, context)).toEqual([
         { within: "space", permission: { permission: "*", scope: "space-a" } },
         { within: "home", permission: { permission: notification, scope: "user-a" } },
@@ -102,4 +117,79 @@ test("ask for the wildcard of a scope", () => {
         (each) => GrantDeclaration.safeParse(each).success,
     );
     expect(refused).toEqual([false, false]);
+});
+
+test("bind condition placeholders", () => {
+    // ask for the app's own drafts and settings
+    const draft = { packageId: NOTES, type: "draft", name: "read" };
+    const setting = { packageId: NOTES, type: "setting", name: "write" };
+    const set = PermissionSet.parse({
+        home: [
+            { permission: draft, where: { installation: { placeholder: "installation" } } },
+            { permission: setting, where: { "package-id": { placeholder: "package" } } },
+        ],
+    });
+    const context = {
+        space: "space-a",
+        home: ["user-a"],
+        account: undefined,
+        installation: "installation-1",
+        package: "package-1",
+    };
+
+    // bind the placeholders, and refuse an unknown one
+    const unknown = PermissionSet.parse({
+        home: [{ permission: draft, where: { installation: { placeholder: "space" } } }],
+    });
+    expect({
+        granted: PermissionSet.grant(set, context),
+        refused: (() => {
+            try {
+                return PermissionSet.grant(unknown, context);
+            } catch (error) {
+                return AccessError.is(error) ? `${error.reason}: ${error.message}` : error;
+            }
+        })(),
+    }).toEqual({
+        granted: [
+            {
+                within: "home",
+                permission: {
+                    permission: draft,
+                    scope: "user-a",
+                    where: { installation: "installation-1" },
+                },
+            },
+            {
+                within: "home",
+                permission: {
+                    permission: setting,
+                    scope: "user-a",
+                    where: { "package-id": "package-1" },
+                },
+            },
+        ],
+        refused:
+            "DECLARATION_BROKEN: placeholder 'space' is invalid: must be 'installation' or 'package'",
+    });
+});
+
+test("approve space and lent permissions", () => {
+    // declare space and person grants
+    const other = PackageId.parse("package-01996ab0-0000-7000-8000-000000000002");
+    const note = { packageId: NOTES, type: "note", name: "read" };
+    const task = { packageId: other, type: "task", name: "read" };
+    const notification = { packageId: other, type: "notification", name: "read" };
+    const declaration = GrantDeclaration.parse({
+        space: { space: [note] },
+        user: { space: [note, task], home: [notification] },
+        optional: { space: "*" },
+    });
+
+    // approve the space set and the person permissions on other packages
+    expect(GrantDeclaration.approval(declaration, NOTES)).toEqual({
+        space: { space: [note] },
+        user: { space: [task] },
+        optional: { space: "*" },
+    });
 });

@@ -1,6 +1,12 @@
 import type { AccessSchema } from "./schema.ts";
 import { type ReplicaRecord, type ScopeLink, Scope, ObjectReference, Subject } from "@destack/sync";
-import type { Row, Select, SelectRecord } from "@destack/db";
+import {
+    type JsonCondition,
+    Predicate,
+    type Row,
+    type Select,
+    type SelectRecord,
+} from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { AccessError } from "../error/index.ts";
 import { PermissionReference } from "../declare/policy.ts";
@@ -11,7 +17,7 @@ import { ACCESS_PACKAGE_ID } from "../declare/principal.ts";
 import * as principal from "../declare/principal.ts";
 import { AccessContext, Caller, Contact } from "../context/context.ts";
 import { Elevation } from "../context/elevation.ts";
-import { GrantPermission } from "../grant/permission.ts";
+import { type GrantObject, GrantPermission } from "../grant/permission.ts";
 import { Grant } from "../grant/grant.ts";
 import { Relationship } from "../relationship/relationship.ts";
 import type { RoleBinding, accessRelationship } from "../relationship/table.ts";
@@ -645,15 +651,53 @@ export class Access {
         row: Row,
         related: Related | undefined,
     ): Gate | undefined {
-        const object = { scope: this.scope, id: TableMapping.text(row, mapping.id) };
+        const object = {
+            scope: this.scope,
+            id: TableMapping.text(row, mapping.id),
+            matches: (where: JsonCondition) => Access.matches(where, mapping, row),
+        };
 
         return this.allows(permission, object, related) ? this.blocked(permission) : "grant";
+    }
+
+    /** Decide a grant's condition on a row. */
+    static matches(where: JsonCondition, mapping: TableMapping, row: Row): boolean {
+        // resolve the condition to the row's columns
+        const predicate = mapping.policy.resolve({ kind: "resource", condition: where });
+        const columns = Predicate.rename(predicate, (name) =>
+            TableMapping.attribute(mapping, name),
+        );
+        const match = Predicate.compile(columns, mapping.table);
+
+        return (
+            match({
+                field: (name) => row[name],
+                placeholder: (name) => {
+                    throw AccessError.of(
+                        "DECLARATION_BROKEN",
+                        `condition is invalid: cannot read request attribute '${name}'`,
+                    );
+                },
+                exists: (via) => {
+                    throw AccessError.of(
+                        "DECLARATION_BROKEN",
+                        `condition is invalid: cannot follow relation '${via}'`,
+                    );
+                },
+                search: () => {
+                    throw AccessError.of(
+                        "DECLARATION_BROKEN",
+                        "condition is invalid: cannot search",
+                    );
+                },
+            }) === true
+        );
     }
 
     /** Decide whether the credential allows a permission on an object, directly or by a source. */
     allows(
         permission: PermissionReference,
-        object: Pick<ObjectReference, "scope" | "id">,
+        object: GrantObject & Pick<ObjectReference, "id">,
         related?: Related,
     ): boolean {
         // allow a permission the grant gives along its scopes
@@ -686,10 +730,7 @@ export class Access {
     }
 
     /** Report whether the grant gives a permission on an object at once, along its scopes. */
-    isGranted(
-        permission: PermissionReference,
-        object: Pick<ObjectReference, "scope" | "id">,
-    ): boolean {
+    isGranted(permission: PermissionReference, object: GrantObject): boolean {
         return this.#isCovered(permission, object, (at) =>
             GrantPermission.allows(permission, at, this.permissions),
         );
@@ -716,10 +757,7 @@ export class Access {
     }
 
     /** Report whether the grant gives a permission on an object once approved, along its scopes. */
-    isGrantedOnApproval(
-        permission: PermissionReference,
-        object: Pick<ObjectReference, "scope" | "id">,
-    ): boolean {
+    isGrantedOnApproval(permission: PermissionReference, object: GrantObject): boolean {
         return this.#isCovered(permission, object, (at) =>
             GrantPermission.allowsOnApproval(permission, at, this.permissions),
         );
@@ -748,8 +786,8 @@ export class Access {
     /** Report whether a scope a permission on an object resolves through passes a test. */
     #isCovered(
         permission: PermissionReference,
-        object: Pick<ObjectReference, "scope" | "id">,
-        passes: (at: { readonly scope: string; readonly id: string }) => boolean,
+        object: GrantObject,
+        passes: (at: GrantObject) => boolean,
     ): boolean {
         // take the scopes the type reads through under a grant, else the object's own
         const isWalked = this.permissions !== undefined && this.scopes[0]?.id === object.scope;
@@ -758,7 +796,7 @@ export class Access {
         return path.some((_, depth) => {
             const scope = depth === 0 ? object.scope : this.scopes[depth]?.id;
 
-            return scope !== undefined && passes({ scope, id: object.id });
+            return scope !== undefined && passes({ ...object, scope });
         });
     }
 

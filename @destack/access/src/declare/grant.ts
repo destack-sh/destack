@@ -1,6 +1,8 @@
-import { schema } from "@destack/schema";
+import { Condition, type JsonCondition } from "@destack/db";
+import { canonicalize, schema } from "@destack/schema";
+import { AccessError } from "../error/index.ts";
 import type { GrantPermission } from "../grant/permission.ts";
-import { Permission } from "./policy.ts";
+import { Permission, PermissionReference } from "./policy.ts";
 
 /** A scope relative to a delegator's context: its space, account, universe, or a user's home. */
 export const PermissionScope = schema.enum(["space", "account", "universe", "home"]);
@@ -10,8 +12,26 @@ export type PermissionScope = schema.Infer<typeof PermissionScope>;
 /** The wildcard for every permission the delegator has. */
 export const WILDCARD = "*";
 
+/** The placeholders a grant condition may read. */
+export const GRANT_PLACEHOLDERS = ["installation", "package"] as const;
+
+/** A permission on the objects that meet a condition. */
+export const ConditionalPermission = schema
+    .object({
+        /** The permission. */
+        permission: Permission,
+        /** The condition. */
+        where: Condition.schema,
+    })
+    .strict();
+/** A permission on the objects that meet a condition. */
+export type ConditionalPermission = schema.Infer<typeof ConditionalPermission>;
+
 /** The permissions a set asks for in one scope: a list, or the wildcard. */
-const ScopePermissions = schema.union([schema.array(Permission), schema.literal(WILDCARD)]);
+const ScopePermissions = schema.union([
+    schema.array(schema.union([Permission, ConditionalPermission])),
+    schema.literal(WILDCARD),
+]);
 /** The permissions a set asks for in one scope. */
 type ScopePermissions = schema.Infer<typeof ScopePermissions>;
 
@@ -50,12 +70,51 @@ export const PermissionSet = Object.assign(permissionSetSchema, {
             return each.flatMap((scope): PermissionEntry[] =>
                 permissions === WILDCARD
                     ? [{ within, permission: { permission: WILDCARD, scope } }]
-                    : permissions.map((permission) => ({
+                    : permissions.map((entry) => ({
                           within,
-                          permission: { permission, scope },
+                          permission: PermissionSet.bind(entry, scope, context),
                       })),
             );
         });
+    },
+
+    /** Read a set entry's key, including its condition. */
+    key(entry: Permission | ConditionalPermission): string {
+        const key = PermissionReference.key(PermissionSet.permission(entry));
+
+        return "where" in entry ? `${key} ${canonicalize(entry.where)}` : key;
+    },
+
+    /** Read a set entry's permission. */
+    permission(entry: Permission | ConditionalPermission): Permission {
+        return "where" in entry ? entry.permission : entry;
+    },
+
+    /** Bind an entry's placeholders to the context. */
+    bind(
+        entry: Permission | ConditionalPermission,
+        scope: string,
+        context: GrantContext,
+    ): GrantPermission {
+        // grant a permission without a condition
+        if (!("where" in entry)) {
+            return { permission: entry, scope };
+        }
+
+        // bind placeholders to the installation and package
+        const where: JsonCondition = Condition.bind(entry.where, (name) => {
+            const isKnown = GRANT_PLACEHOLDERS.some((known) => known === name);
+            if (!isKnown) {
+                throw AccessError.of(
+                    "DECLARATION_BROKEN",
+                    `placeholder '${name}' is invalid: must be 'installation' or 'package'`,
+                );
+            }
+
+            return name === "installation" ? context.installation : context.package;
+        });
+
+        return { permission: entry.permission, scope, where };
     },
 });
 /** Permissions by the scope they apply in. */
@@ -77,10 +136,14 @@ export interface GrantContext {
     readonly home: readonly string[];
     /** The space's account, absent when unknown. */
     readonly account: string | undefined;
+    /** The installation the set is granted to. */
+    readonly installation: string;
+    /** The installation's package. */
+    readonly package: string;
 }
 
 /** What a space grants an installation at install, as lists. */
-export const SpaceSet = schema
+const spaceSet = schema
     .object({
         /** The permissions in the space. */
         space: schema.array(Permission).exactOptional(),
@@ -90,17 +153,14 @@ export const SpaceSet = schema
         universe: schema.array(Permission).exactOptional(),
     })
     .strict();
-/** What a space grants an installation at install. */
-export type SpaceSet = schema.Infer<typeof SpaceSet>;
-
-/** What a package or its capability may be granted by each delegator, at install or on use. */
+/** What a package or capability asks for. */
 const grantDeclaration = schema
     .object({
-        /** What the installation's space grants it at install. */
-        space: SpaceSet.exactOptional(),
-        /** What each user grants it on use, as when they open its view or start its agent. */
+        /** What it asks to act as itself. */
+        space: spaceSet.exactOptional(),
+        /** What it asks to act for each person. */
         user: permissionSetSchema.exactOptional(),
-        /** What each user grants it on a permission's first use (Chrome's optional permissions). */
+        /** What it asks each person for on first use. */
         optional: permissionSetSchema.exactOptional(),
     })
     .strict();
@@ -140,6 +200,28 @@ export const GrantDeclaration = Object.assign(grantDeclaration, {
 
         return grantDeclaration.parse(merged);
     },
+
+    /** Read what the space approves for a package. */
+    approval(declaration: GrantDeclaration, packageId: string): GrantDeclaration {
+        // take the person permissions on other packages' types
+        const lent = (set: PermissionSet | undefined): PermissionSet =>
+            set?.space === undefined
+                ? {}
+                : {
+                      space:
+                          set.space === WILDCARD
+                              ? WILDCARD
+                              : set.space.filter(
+                                    (each) =>
+                                        PermissionSet.permission(each).packageId !== packageId,
+                                ),
+                  };
+
+        return GrantDeclaration.merge([
+            declaration.space === undefined ? {} : { space: declaration.space },
+            { user: lent(declaration.user), optional: lent(declaration.optional) },
+        ]);
+    },
 });
 /** What a package may be granted, by delegator. */
-export type GrantDeclaration = schema.Infer<typeof GrantDeclaration>;
+export type GrantDeclaration = schema.Infer<typeof grantDeclaration>;

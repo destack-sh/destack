@@ -741,6 +741,14 @@ databaseTest(
             outcome(grant(bob, "alice")),
             outcome(grant(alice, "alice", { ...userSubject("carol"), relation: "member" })),
             outcome(grant(alice, "alice", assistant, [{ permission: WILDCARD }])),
+            outcome(
+                grant(alice, "alice", assistant, [
+                    { permission: WILDCARD, scope: "alice", where: { app: "notes" } },
+                ]),
+            ),
+            outcome(
+                grant(alice, "alice", assistant, [{ ...editing("a"), where: { app: "notes" } }]),
+            ),
         ]);
 
         // allow the assistant what its subject may and the grant gives, and its subject's whole authority when impersonated
@@ -760,7 +768,7 @@ databaseTest(
             ["a", "b", "c"],
         );
 
-        // refuse granting another's authority, a grant without a delegate, and an unscoped wildcard
+        // refuse invalid grants
         expect({
             delegateScopes: [forAlice.delegate.scope, forBob.delegate.scope],
             refusals,
@@ -770,6 +778,8 @@ databaseTest(
                 "AUTHORITY_DENIED: authority is forbidden: a principal can grant only its own authority",
                 "DELEGATE_DENIED: grant is forbidden: needs one other principal as delegate",
                 "PERMISSION_INVALID: wildcard is invalid: must have a scope",
+                "PERMISSION_INVALID: wildcard is invalid: cannot have a condition",
+                "PERMISSION_INVALID: condition is invalid: 'node' declares no attribute 'app'",
             ],
         });
     },
