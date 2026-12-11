@@ -202,6 +202,7 @@ test("add dependency rules", async () => {
         destack: "2026.11.0",
         role: "app",
         sideEffects: true,
+        singletons: [],
         package: DEPENDENCY,
     });
 
