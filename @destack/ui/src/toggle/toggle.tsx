@@ -1,5 +1,6 @@
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
+import { surface } from "@destack/theme/surface";
 import {
     mergeProperties,
     type RenderAttributes,
@@ -7,16 +8,7 @@ import {
     renderElement,
 } from "../render/index.ts";
 import { Hint } from "../tooltip/index.ts";
-import {
-    color,
-    motion,
-    radius,
-    shadow,
-    size,
-    space,
-    stroke,
-    weight,
-} from "@destack/theme/tokens.stylex";
+import { color, motion, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { createControllableSignal, type JSX, omit, untrack } from "@destack/view";
 import {
@@ -72,11 +64,6 @@ const styles = style.create({
     // mute one that is off, see-through so it reads on any ground: a card, a page or glass
     off: {
         color: `color-mix(in oklab, ${color.foreground} 68%, transparent)`,
-    },
-    // raise a pressed segment off its track, as a card
-    raised: {
-        backgroundColor: color.card,
-        boxShadow: shadow.raised,
     },
 });
 
@@ -182,7 +169,7 @@ function toggleVariants(look: ToggleLook): style.Styles {
         look.variant === "segmented" && segments[look.size],
         look.variant !== "default" && !look.pressed && styles.off,
         look.pressed && state.on,
-        look.variant === "segmented" && look.pressed && styles.raised,
+        look.variant === "segmented" && look.pressed && surface.segment,
     ];
 }
 

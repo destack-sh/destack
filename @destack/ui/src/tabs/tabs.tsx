@@ -3,6 +3,7 @@ import type { ObjectReference } from "@destack/sync";
 import { t } from "@destack/locale";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
+import { surface } from "@destack/theme/surface";
 import { media } from "@destack/style/media.stylex";
 import {
     color,
@@ -332,10 +333,7 @@ const styles = style.create({
 
 /** The ground of each variant's list. */
 const variants = style.create({
-    default: {
-        borderRadius: radius[4],
-        backgroundColor: color.muted,
-    },
+    default: {},
     line: {},
     card: {
         alignSelf: "stretch",
@@ -367,7 +365,10 @@ const contents = style.create({
 
 /** The look of each variant's tabs. */
 const looks = style.create({
-    default: {},
+    // nest each tab's corners inside the track's
+    default: {
+        borderRadius: radius[2],
+    },
     line: {},
     // filled under the pointer
     card: {
@@ -389,7 +390,11 @@ const looks = style.create({
 
 /** The words of each variant's tabs. */
 const words = style.create({
-    default: {},
+    // fit inside the track's room, so the whole track stands a control tall
+    default: {
+        height: `calc(${size[2]} - 2 * ${stroke.ring})`,
+        borderRadius: radius[2],
+    },
     line: {},
     // stand a step shorter than a control, so a bar's tabs keep air above and below
     card: {
@@ -405,10 +410,7 @@ const words = style.create({
 
 /** The mark of each variant's selected tab: a ground of its own, a line, or both. */
 const marks = style.create({
-    default: {
-        backgroundColor: { default: color.card, [media.forcedColors]: "Highlight" },
-        boxShadow: shadow.raised,
-    },
+    default: {},
     line: {
         backgroundColor: { default: null, [media.forcedColors]: "Highlight" },
         borderRadius: 0,
@@ -429,6 +431,16 @@ const marks = style.create({
         backgroundColor: { default: color.selected, [media.forcedColors]: "Highlight" },
     },
 });
+
+/** Read the styles of a variant's ground: a recessed track by default. */
+function groundOf(variant: TabsVariant): style.Styles {
+    return [variant === "default" && surface.track, variants[variant]];
+}
+
+/** Read the styles of a variant's selected mark: a lifted segment by default. */
+function markOf(variant: TabsVariant): style.Styles {
+    return [variant === "default" && surface.segment, marks[variant]];
+}
 
 /** The direction of each orientation's list above or beside the panels. */
 const orientations = style.create({
@@ -469,7 +481,7 @@ export function tabsListVariants(options: {
     /** The look, tabs on a muted ground by default. */
     readonly variant?: TabsVariant;
 }): style.Styles {
-    return variants[options.variant ?? "default"];
+    return groundOf(options.variant ?? "default");
 }
 
 /** The room and alignment of each orientation's tabs: sharing the row, or set at their start. */
@@ -677,7 +689,7 @@ export const TabsList = defineComponent({
                     omit(properties, "variant", "sizing", "children"),
                     () => [
                         styles.list,
-                        !isBare() && variants[variant()],
+                        !isBare() && groundOf(variant()),
                         lists[control.properties.orientation],
                         isWhole && styles.whole,
                         sizing() !== "fit" && styles.narrow,
@@ -780,7 +792,7 @@ export function TabsItem(properties: TabsItemProperties): JSX.Element {
                         ],
                         isSelected() && [
                             styles.selected,
-                            control.place() === undefined && marks[variant()],
+                            control.place() === undefined && markOf(variant()),
                         ],
                     ],
                     {
@@ -913,7 +925,7 @@ export function TabsIndicator(
 
             return [
                 styles.indicator,
-                marks[variant()],
+                markOf(variant()),
                 place !== undefined &&
                     styles.place(
                         `${String(place.left)}px`,
@@ -1001,7 +1013,7 @@ export const TabsTrigger = defineComponent({
                                 : styles.cut),
                         isSelected() && [
                             item === null && styles.selected,
-                            item === null && control.place() === undefined && marks[variant()],
+                            item === null && control.place() === undefined && markOf(variant()),
                         ],
                     ],
                     {

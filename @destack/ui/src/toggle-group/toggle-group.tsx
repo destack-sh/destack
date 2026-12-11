@@ -1,5 +1,6 @@
 import * as style from "@destack/style";
-import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
+import { surface } from "@destack/theme/surface";
+import { space, stroke } from "@destack/theme/tokens.stylex";
 import { createContext, type JSX, omit, useContext, useLocale } from "@destack/view";
 import { type Render, renderElement } from "../render/index.ts";
 import { SELECTION_OPTIONS, Selection, type SelectionProperties } from "../selection/index.ts";
@@ -23,14 +24,11 @@ const orientations = style.create({
     vertical: { display: "flex", flexDirection: "column", gap: space[1] },
 });
 
-/** The track a segmented group lays its items on. */
+/** The room a segmented group keeps around its items on its track. */
 const variants = style.create({
     segmented: {
         gap: 0,
         padding: stroke.ring,
-        borderRadius: radius[3],
-        // recess the track into whatever it lies on, a card, a page or glass
-        backgroundColor: `color-mix(in oklab, ${color.foreground} 7%, transparent)`,
     },
 });
 
@@ -139,7 +137,7 @@ export const ToggleGroup = defineComponent({
                     rest,
                     () => [
                         orientations[properties.orientation],
-                        properties.variant === "segmented" && variants.segmented,
+                        properties.variant === "segmented" && [surface.track, variants.segmented],
                     ],
                     {
                         get id() {
