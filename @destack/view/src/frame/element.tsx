@@ -74,6 +74,8 @@ export function FrameElement(properties: {
             address={properties.address}
             category={properties.category}
             revision={properties.revision}
+            title={properties.title}
+            xstyle={properties.xstyle}
         >
             {(launched) => (
                 <iframe
@@ -81,7 +83,7 @@ export function FrameElement(properties: {
                     src={launched().location}
                     title={properties.title}
                     allow="clipboard-read; clipboard-write; fullscreen"
-                    {...style.attrs([styles.frame, properties.xstyle])}
+                    {...style.attrs(styles.frame)}
                 />
             )}
         </Launcher>
@@ -174,7 +176,12 @@ export function MountElement(properties: {
     };
 
     return (
-        <Launcher address={properties.address} category={properties.category}>
+        <Launcher
+            address={properties.address}
+            category={properties.category}
+            title={properties.title}
+            xstyle={properties.xstyle}
+        >
             {(launched) => (
                 <Show when={launched()} keyed>
                     {(each) => (
@@ -182,9 +189,7 @@ export function MountElement(properties: {
                             ref={(element) => {
                                 open(element, each).catch(each.fail);
                             }}
-                            role="region"
-                            aria-label={properties.title}
-                            {...style.attrs([styles.frame, properties.xstyle])}
+                            {...style.attrs(styles.frame)}
                         />
                     )}
                 </Show>
@@ -193,7 +198,7 @@ export function MountElement(properties: {
     );
 }
 
-/** Launch a view through the page's origin, showing it or how it failed with a retry. */
+/** Launch a view through the page's origin into one box: the view, or its failure with a retry. */
 function Launcher(properties: {
     /** The address of the view. */
     readonly address: Address;
@@ -201,6 +206,10 @@ function Launcher(properties: {
     readonly category: ViewCategory;
     /** The revision the installation serves, whose change launches the view again. */
     readonly revision?: string | undefined;
+    /** The box's accessible name, such as the installation's title. */
+    readonly title: string;
+    /** Styles beside the box's own, which hold in every state. */
+    readonly xstyle?: style.Styles;
     /** Show the launched view. */
     readonly children: (launched: () => Launch) => JSX.Element;
 }): JSX.Element {
@@ -255,15 +264,21 @@ function Launcher(properties: {
         { signal: closing.signal },
     );
 
-    // show each failure in a fallback of its own, which logs it and schedules its retry once
+    // show the view, or each failure in a fallback of its own, in one box styled in every state
     return (
-        <Show
-            when={failure()}
-            keyed
-            fallback={<Show when={launched()}>{properties.children}</Show>}
+        <div
+            role="region"
+            aria-label={properties.title}
+            {...style.attrs([styles.frame, properties.xstyle])}
         >
-            {(refused) => <ErrorFallback failure={refused} retry={load} />}
-        </Show>
+            <Show
+                when={failure()}
+                keyed
+                fallback={<Show when={launched()}>{properties.children}</Show>}
+            >
+                {(refused) => <ErrorFallback failure={refused} retry={load} />}
+            </Show>
+        </div>
     );
 }
 

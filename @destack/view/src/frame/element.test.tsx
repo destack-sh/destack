@@ -233,14 +233,37 @@ test("ask for a mounted view's grant", async () => {
     consents.dispatchEvent(new Event(CONSENT_EVENT));
     await changed(container, () => calls.length === 2, RENDER_MILLISECONDS);
 
-    // show the ungranted state in the mount's place, launching once per consent
+    // show the ungranted state in the mount's box, launching once per consent
     expect({
-        region: container.querySelector("[role=region]"),
+        shown: container.querySelector("[role=region]")?.firstElementChild?.getAttribute("role"),
         text: container.textContent,
         calls: calls.length,
     }).toEqual({
-        region: null,
+        shown: "alert",
         text: "Allow to continueThis needs your approval.Continue",
         calls: 2,
     });
+});
+
+test("draw a refused view inside its element's box", async () => {
+    // refuse the frame's and the mount's launches alike
+    const refusal = Failure.http("FORBIDDEN", "view 'board' is forbidden");
+    const opened = [FrameElement, MountElement].map((Element) =>
+        openBoard([Response.json(refusal, { status: 403 })], new EventTarget(), Element),
+    );
+    for (const { container } of opened) {
+        await changed(container, () => container.textContent !== "", RENDER_MILLISECONDS);
+    }
+
+    // keep each fallback in the region the element styles, which hides it with the element
+    const placed = opened.map(({ container }) => [
+        container.children.length,
+        container.firstElementChild?.getAttribute("role"),
+        container.firstElementChild?.getAttribute("aria-label"),
+        container.firstElementChild?.firstElementChild?.getAttribute("role"),
+    ]);
+    expect(placed).toEqual([
+        [1, "region", "Tasks", "alert"],
+        [1, "region", "Tasks", "alert"],
+    ]);
 });
