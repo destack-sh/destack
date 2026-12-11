@@ -113,6 +113,7 @@
         "./selection": "./src/selection/index.ts",
         "./separator": "./src/separator/index.ts",
         "./sheet": "./src/sheet/index.ts",
+        "./setting-target": "./src/setting-target/index.ts",
         "./shell": "./src/shell/index.ts",
         "./sidebar": "./src/sidebar/index.ts",
         "./skeleton": "./src/skeleton/index.ts",
