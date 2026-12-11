@@ -694,10 +694,16 @@ export class BuildStore<
     ): Promise<void> {
         return this.scope.span("destack.build.pull", {}, async () => {
             // pull the objects and attachments
-            await this.#pull(source, root, runtimes);
+            const read = await this.#pull(source, root, runtimes);
             if (this.layer.head(root.digest) === undefined) {
                 await this.#pullAttachments(source, root.digest);
             }
+
+            // log the root with the objects read from the source, none for a root stored whole
+            this.scope.log.info("destack.build.pulled", {
+                [`destack.build.${root.kind}`]: root.digest,
+                "destack.build.read.count": read,
+            });
         });
     }
 
@@ -716,12 +722,12 @@ export class BuildStore<
         await this.attach(subject, files);
     }
 
-    /** Read the image, the builds and their lists a round each, then write what runtimes need. */
+    /** Pull a root a round per level, writing what runtimes need, and count the objects read. */
     async #pull(
         source: Pick<BuildStore, "read">,
         root: Pick<BuildObject, "kind" | "digest">,
         runtimes: readonly Runtime[] | "all",
-    ): Promise<void> {
+    ): Promise<number> {
         // pull nothing for a root the store has with every build whole
         if ((await this.#head(root.digest)) !== undefined) {
             const builds =
@@ -738,7 +744,7 @@ export class BuildStore<
                 this.#isLayerMounted(buildManifest.layer),
             );
             if (stored.every((build) => complete.has(build))) {
-                return;
+                return 0;
             }
         }
 
@@ -825,6 +831,8 @@ export class BuildStore<
                 }
             })(),
         );
+
+        return buffers.size + files.length;
     }
 
     /** List the objects the store lacks: unstored files, unrecorded manifests and images. */
