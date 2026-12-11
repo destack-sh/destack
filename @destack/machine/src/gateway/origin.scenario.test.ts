@@ -1912,7 +1912,8 @@ test("serve the tasks board's calls", async () => {
                 message: `'read' on installation '${installation.id}' is forbidden: outside grant '${page.grant.id}'`,
                 data: {
                     permission: stackObject.installation.permission("read"),
-                    object: stackObject.installation.reference(home.spaceId, installation.id),
+                    scope: home.spaceId,
+                    objectId: installation.id,
                     grant: page.grant.id,
                 },
             },
@@ -2167,7 +2168,8 @@ test("scope the start page and bind clients", async () => {
             message: `'revoke' on client '${launching}' is forbidden: outside grant '${page.grant.id}'`,
             data: {
                 permission: accountObject.client.permission("revoke"),
-                object: accountObject.client.reference(owner.id, launching),
+                scope: owner.id,
+                objectId: launching,
                 grant: page.grant.id,
             },
         },
