@@ -6,7 +6,6 @@ import {
     permission,
     principal,
     relation,
-    STANDARD_VERBS,
     through,
     union,
     Explanation,
@@ -302,15 +301,9 @@ export const Roles = {
         );
     },
 
-    /** List the roles granting a permission: a standard verb's own role, else each one above. */
+    /** List the relations of the roles granting a permission, highest first. */
     holders(name: RolePermission): readonly AccessExpression[] {
-        // grant a standard verb to its own role, since the policy nests the verbs above it
-        const lowest = PERMISSIONS[name];
-        if (STANDARD_VERBS.some((verb) => verb === name)) {
-            return [relation(lowest)];
-        }
-
-        return ROLES.slice(ROLES.indexOf(lowest))
+        return ROLES.slice(ROLES.indexOf(PERMISSIONS[name]))
             .toReversed()
             .map((role) => relation(role));
     },

@@ -62,12 +62,16 @@ test("derive inherited role permissions", () => {
         }),
     );
 
-    // derive each standard verb from its own role, the same inherited verb and the verb above it
+    // derive each permission from the roles at or above its lowest role
     const derived = (inherit: (name: string) => ReturnType<typeof through>[]) => ({
         member: union(...holders("owner", "editor", "commenter", "viewer"), ...inherit("member")),
-        read: union(...holders("viewer"), ...inherit("read"), permission("write")),
+        read: union(
+            ...holders("owner", "editor", "commenter", "viewer"),
+            ...inherit("read"),
+            permission("write"),
+        ),
         comment: union(...holders("owner", "editor", "commenter"), ...inherit("comment")),
-        write: union(...holders("editor"), ...inherit("write"), permission("manage")),
+        write: union(...holders("owner", "editor"), ...inherit("write"), permission("manage")),
         manage: union(...holders("owner"), ...inherit("manage")),
         list: permission("read"),
         create: permission("write"),
@@ -89,7 +93,11 @@ test("derive inherited role permissions", () => {
         },
         {
             ...derived(() => []),
-            read: union(...holders("viewer"), relation("auditor"), permission("write")),
+            read: union(
+                ...holders("owner", "editor", "commenter", "viewer"),
+                relation("auditor"),
+                permission("write"),
+            ),
         },
         ["auditor", "commenter", "editor", "owner", "viewer"],
         ["owner", "starred"],
