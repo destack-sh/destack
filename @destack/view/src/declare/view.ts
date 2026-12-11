@@ -1,5 +1,6 @@
 import { GrantDeclaration } from "@destack/access";
-import { account, space, user } from "@destack/account/object";
+import { account, space } from "@destack/account/object";
+import { NORMAL_PERMISSIONS } from "@destack/account/authentication";
 import { setting } from "@destack/setting/object";
 import { DeclarationName, defineKind, ModuleMetadata, type PackageVersion } from "@destack/package";
 import { DeclarationKey, DeclarationReference } from "@destack/package/declare";
@@ -33,18 +34,24 @@ export const VIEW_WORKLOAD = "view";
 /** The export of a server output running its view workload. */
 export const VIEW_EXPORT = `./workload/${VIEW_WORKLOAD}`;
 
+/** The grant's installation. */
+const OWN_INSTALLATION = { placeholder: "installation" };
+
+/** The grant's package. */
+const OWN_PACKAGE = { placeholder: "package" };
+
 /** What every page's runtime reads as its person, granted to each package with views. */
 const PAGE_PERMISSIONS: GrantDeclaration = {
     user: {
-        // read and write the person's settings and drafts, which every page keeps
+        // read settings, and write own settings and drafts
         home: [
-            setting.permission("read"),
-            setting.permission("write"),
-            draft.permission("read"),
-            draft.permission("write"),
+            ...NORMAL_PERMISSIONS.home,
+            { permission: setting.permission("write"), where: { "package-id": OWN_PACKAGE } },
+            { permission: draft.permission("read"), where: { installation: OWN_INSTALLATION } },
+            { permission: draft.permission("write"), where: { installation: OWN_INSTALLATION } },
         ],
         // read the person's profile, whose language every page presents in
-        universe: [user.permission("read")],
+        universe: [...NORMAL_PERMISSIONS.universe],
     },
 };
 
