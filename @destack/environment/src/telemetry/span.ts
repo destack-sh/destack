@@ -80,10 +80,16 @@ export const SpanPath = {
 
     /** Add to totals, such as statements run, of every span running in a context, in one walk. */
     add(context: Context, totals: Readonly<Record<string, number>>): void {
-        const added = Object.entries(totals);
-        for (let entry = innermost(context); entry !== undefined; entry = entry.parent) {
-            for (const [key, value] of added) {
-                entry.totals.set(key, (entry.totals.get(key) ?? 0) + value);
+        let entry = innermost(context);
+        if (entry === undefined) {
+            return;
+        }
+        for (; entry !== undefined; entry = entry.parent) {
+            for (const key in totals) {
+                const value = totals[key];
+                if (value !== undefined) {
+                    entry.totals.set(key, (entry.totals.get(key) ?? 0) + value);
+                }
             }
         }
     },
