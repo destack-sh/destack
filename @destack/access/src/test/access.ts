@@ -66,18 +66,18 @@ export class TestAccess {
             throw AccessError.of("SCOPE_NOT_FOUND", `scope '${scope.scope}' not found`);
         }
 
-        // record the scope below it
-        await this.database.transaction(
+        // record the scope below it through the log, as its home's commit does
+        const row = Table.complete(Scope.table, {
+            scope: scope.id,
+            parent: scope.scope,
+            partition: policy.definition.partition === true ? scope.id : parent.partition,
+            packageId: scope.packageId,
+            type: scope.type,
+            ancestors: scope.scope === Scope.universe.id ? [] : [scope.scope, ...parent.ancestors],
+        });
+        await this.database.commit(
             async (transaction) =>
-                await transaction.insert(Scope.table).values({
-                    scope: scope.id,
-                    parent: scope.scope,
-                    partition: policy.definition.partition === true ? scope.id : parent.partition,
-                    packageId: scope.packageId,
-                    type: scope.type,
-                    ancestors:
-                        scope.scope === Scope.universe.id ? [] : [scope.scope, ...parent.ancestors],
-                }),
+                await transaction.write({ table: Scope.table, before: null, after: row }),
         );
     }
 
