@@ -44,6 +44,11 @@ export class IconLibrary {
         return drawing;
     }
 
+    /** Report whether a sheet's symbols are loaded. */
+    isLoaded(sheet: IconSheetName): boolean {
+        return this.#symbols.has(sheet);
+    }
+
     /** Load a sheet's symbols, once. */
     async load(sheet: IconSheetName): Promise<void> {
         // take a load started before

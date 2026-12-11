@@ -3,33 +3,51 @@ import { IconSheetName } from "./icon.ts";
 import { IconLibrary } from "../library/library.ts";
 import { IconSprite } from "./sprite.ts";
 
-/** Read the ids of a sprite's symbols, and the ids its masks refer to. */
-function ids(markup: string): { readonly symbols: string[]; readonly masks: string[] } {
+/** Read the ids of appended symbols, and the ids their masks refer to. */
+function ids(markup: readonly string[]): { readonly symbols: string[]; readonly masks: string[] } {
+    const joined = markup.join("");
+
     return {
-        symbols: [...markup.matchAll(/<symbol id="([^"]+)"/gu)].map((match) => match[1] ?? ""),
-        masks: [...markup.matchAll(/url\(#([^)]+)\)/gu)].map((match) => match[1] ?? ""),
+        symbols: [...joined.matchAll(/<symbol id="([^"]+)"/gu)].map((match) => match[1] ?? ""),
+        masks: [...joined.matchAll(/url\(#([^)]+)\)/gu)].map((match) => match[1] ?? ""),
     };
 }
 
-test("write each drawn icon's symbol once, its ids prefixed by sheet", async () => {
-    // load every sheet
+test("append each drawn icon's symbol once, its ids prefixed by sheet", async () => {
+    // load every sheet, and hold a page that already has the app icon's symbol
     const library = new IconLibrary([]);
     await Promise.all(IconSheetName.options.map(async (sheet) => await library.load(sheet)));
+    const appended: string[] = [];
+    const sprite = new IconSprite(library, {
+        has: (id) => id === "icon-app-tasks",
+        append: (symbol) => appended.push(symbol),
+    });
 
-    // draw a core icon twice and a filled one, write, then draw an app icon and write again
-    const sprite = new IconSprite(library);
-    const used = [sprite.use("nut"), sprite.use("fill/air-vent"), sprite.use("nut")];
-    const first = ids(sprite.write());
-    sprite.use("app/tasks");
-    const second = ids(sprite.write());
+    // draw a core icon twice, a filled one and the app icon the page holds
+    const used = (["nut", "fill/air-vent", "nut", "app/tasks"] as const).map((icon) =>
+        sprite.use(icon),
+    );
 
-    expect({ used, first, second, third: sprite.write() }).toEqual({
-        used: ["icon-nut", "icon-fill-air-vent", "icon-nut"],
-        first: {
+    expect({ used, appended: ids(appended) }).toEqual({
+        used: ["icon-nut", "icon-fill-air-vent", "icon-nut", "icon-app-tasks"],
+        appended: {
             symbols: ["icon-nut", "icon-fill-air-vent"],
             masks: ["icon-fill-air-vent-cut-air-vent"],
         },
-        second: { symbols: ["icon-app-tasks"], masks: [] },
-        third: "",
     });
+});
+
+test("append a symbol once its sheet loads", async () => {
+    // draw an icon of a sheet not loaded yet, then wait for its sheet
+    const library = new IconLibrary([]);
+    const appended: string[] = [];
+    const sprite = new IconSprite(library, {
+        has: () => false,
+        append: (symbol) => appended.push(symbol),
+    });
+    sprite.use("bell");
+    const before = appended.length;
+    await library.load("core");
+
+    expect({ before, after: ids(appended).symbols }).toEqual({ before: 0, after: ["icon-bell"] });
 });

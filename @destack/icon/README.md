@@ -51,17 +51,20 @@ export const money = ICONS.filter((icon) => icon.categories.includes("finance"))
 ### Sprites
 
 A page draws each named icon as `<use href="#icon-<name>">`, the same on the server and in the browser.
-`IconSprite` notes the icons a page draws and writes their symbols into its document once each, from sheets its `IconLibrary` imports once.
+`IconSprite` appends each symbol a page draws once, to an `IconSpriteTarget`: the page's stream on a server, its document in a browser.
 
 ```ts
 import { IconLibrary, IconSprite } from "@destack/icon";
 
-// draw a bell on a server, then write its symbol into the page
+// draw a bell, appending its symbol once the core sheet loads
 const library = new IconLibrary([]);
-await library.load("core");
-const sprite = new IconSprite(library);
+const symbols: string[] = [];
+const sprite = new IconSprite(library, {
+    has: () => false,
+    append: (symbol) => symbols.push(symbol),
+});
 export const href = `#${sprite.use("bell")}`;
-export const symbols = sprite.write();
+await library.load("core");
 ```
 
 ### Brand icons
