@@ -131,6 +131,11 @@ export class Column<
         return PLAIN_KINDS.has(column.definition.kind);
     }
 
+    /** Report whether null is a value the column stores: JSON null in a NOT NULL JSON column. */
+    get isNullStored(): boolean {
+        return this.definition.kind === "json" && !this.definition.nullable;
+    }
+
     /** Read the log sequence of a position column's values, as the column's index keys it. */
     sequence(dialect: Dialect): SQL {
         const name = sql.identifier(this.definition.name);

@@ -1,4 +1,6 @@
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
+import { testSimulation } from "@destack/test/world";
+import { TestDatabase } from "../test/database.ts";
 import { schema } from "@destack/schema";
 import { defineTable, Table, TABLE } from "./table.ts";
 import {
@@ -35,6 +37,40 @@ const sample = defineTable("row_sample", {
     price: numeric("price"),
     /** An instant. */
     editedAt: integer("edited_at"),
+});
+
+/** Setting values: JSON null among them, and an optional note absent apart from null. */
+const placed = defineTable("row_placed", {
+    /** The setting's name. */
+    id: text("id").primaryKey(),
+    /** The value, any JSON. */
+    value: json("value", schema.json()).notNull(),
+    /** A note, any JSON, absent when unset. */
+    note: json("note", schema.json()),
+});
+
+test("store JSON null apart from an absent value", async () => {
+    // open a database with the setting values
+    const storage = await TestDatabase.create([placed], {
+        environment: testSimulation().environment("test"),
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+
+    // place null, a nested null and a value, with and without a note
+    await database.insert(placed).values([
+        { id: "theme", value: null, note: null },
+        { id: "accent", value: { hue: null }, note: [null] },
+        { id: "density", value: "compact" },
+    ]);
+
+    // read each back as written, the absent note as null
+    expect(await database.select().from(placed).orderBy(placed.id)).toEqual([
+        { id: "accent", value: { hue: null }, note: [null] },
+        { id: "density", value: "compact", note: null },
+        { id: "theme", value: null, note: null },
+    ]);
 });
 
 test("roundtrip column kinds as JSON", () => {
