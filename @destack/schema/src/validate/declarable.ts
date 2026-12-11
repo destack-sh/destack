@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { isJsonCheck, json } from "./json.ts";
 import { canonicalize } from "../json/json.ts";
-import { Pattern } from "../json/pattern/linear.ts";
+import { Pattern } from "#pattern";
 
 /** Zod's built-in guard for string and array length checks. */
 const LENGTH_CHECK = z.minLength(0)._zod.def.when;
@@ -313,9 +313,9 @@ function requireCheck(check: z.core.$ZodCheck): void {
         throw new TypeError("declared regular expressions cannot use global or sticky flags");
     }
 
-    // require a declared pattern to match in linear time, as its readers match it
+    // refuse a declared pattern its readers cannot match: RE2's linear subset on servers
     if (check instanceof z.core.$ZodCheckRegex) {
-        Pattern.compile(check._zod.def.pattern.source);
+        Pattern.require(check._zod.def.pattern.source);
     }
 
     // allow the supported string and hash formats

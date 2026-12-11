@@ -10,4 +10,15 @@ export class Pattern extends RegExp {
             });
         }
     }
+
+    /** Refuse a pattern the browser's engine cannot compile as a Unicode regular expression. */
+    static require(pattern: string): void {
+        try {
+            RegExp(pattern, "u");
+        } catch (error) {
+            throw new TypeError(`json schema pattern '${pattern}' is not declarable`, {
+                cause: error,
+            });
+        }
+    }
 }
