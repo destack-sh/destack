@@ -156,16 +156,18 @@ export function textValues(json: SQLWrapper, name: string): SQL {
 
 /** Read a JSON element's value at a position as a column's type, the element named `wanted`. */
 export function elementValue(column: Column, index: number, dialect: Dialect): SQL {
-    // read a JSON column's element
+    // read a JSON column's element, JSON null as SQL NULL unless the column stores it
     const position = sql.raw(String(index));
     const isJson =
         column.definition.kind === "json" && column.definition.classification !== "sensitive";
-    const element = isJson
-        ? dialectSQL({
-              sqlite: sql`NULLIF(wanted.value -> ${position}, 'null')`,
-              postgresql: sql`NULLIF(wanted.value -> ${position}, 'null'::jsonb)`,
-          })
-        : sql`wanted.value ->> ${position}`;
+    const element = !isJson
+        ? sql`wanted.value ->> ${position}`
+        : column.isNullStored
+          ? sql`wanted.value -> ${position}`
+          : dialectSQL({
+                sqlite: sql`NULLIF(wanted.value -> ${position}, 'null')`,
+                postgresql: sql`NULLIF(wanted.value -> ${position}, 'null'::jsonb)`,
+            });
     const type = column.definition.types.postgresql;
     const isBinary = column.definition.kind === "binary";
 

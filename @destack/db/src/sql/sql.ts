@@ -108,9 +108,9 @@ export class Parameter {
 
     /** Encode the value through its column, encrypting a sensitive column's value. */
     encode(dialect: Dialect, cipher: ColumnCipher | undefined): DriverValue {
-        // take null and a value without a column as they are
+        // take SQL null and a value without a column as they are
         const { encoder, value } = this;
-        if (encoder === undefined || value === null) {
+        if (encoder === undefined || (value === null && !encoder.isNullStored)) {
             return Parameter.#driverValue(value);
         }
 
