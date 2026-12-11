@@ -1,33 +1,31 @@
 import { PackageModule } from "@destack/package";
 import { dirname, extname, join } from "node:path";
 import type { LocalBuildStore } from "@destack/build";
+import { BuildBundle } from "@destack/build/bundle";
 import { type Environment, FileSystemError } from "@destack/environment";
-import type { PackageFile } from "@destack/package/file";
-import {
-    type BuildReader,
-    ImportMap,
-    BuildImage,
-    MODULE_TYPE,
-    ModuleResolution,
-    BuildManifest,
-    ViewDescription,
-} from "@destack/package/manifest";
+import { MediaType, type PackageFile } from "@destack/package/file";
+import { type BuildReader, BuildManifest, ViewDescription } from "@destack/package/manifest";
 import { OriginPath, Sandbox } from "@destack/package";
-import type { Digest } from "@destack/schema";
+import { type Digest, present } from "@destack/schema";
 import { MachineError } from "../error/index.ts";
-import { HEADERS_FILE, StaticHost, AssetIndex } from "@destack/view/static/host";
+import { HEADERS_FILE, StaticHost } from "@destack/view/static/host";
+import { PageHead } from "@destack/view/declare";
+import { Catalog } from "@destack/locale";
 
-/** The headers of an image's modules, which never change. */
-const BUILD_HEADERS = "  Cache-Control: public, max-age=31536000, immutable";
+/** The headers of the bundles' chunks and assets, which never change under their names. */
+const IMMUTABLE_HEADERS = "  Cache-Control: public, max-age=31536000, immutable";
+
+/** The headers of the package module, which keeps its name across releases. */
+const PACKAGE_MODULE_HEADERS = "  ! Cache-Control\n  Cache-Control: no-cache";
 
 /** The files whose text refers to other files of the site: pages and stylesheets. */
 const REFERRING = new Set([".html", ".css"]);
 
 /** A disk path, asset path or module path a page or stylesheet loads. */
 const REFERENCE =
-    /(?:\b(?:href|src)=["']|url\(["']?)(file:\/\/[^"'\s)<>]+|\/\.destack\/(?:asset|module)\/[^"'\s)<>?#]+)/gu;
+    /(?:\b(?:href|src)=["']|url\(["']?)(file:\/\/[^"'\s)<>]+|\/\.destack\/(?:asset|chunk)\/[^"'\s)<>?#]+)/gu;
 
-/** A static view written out as files, as a static host serves them and a machine's origin does. */
+/** A released static view written out as files, as a machine's origin serves it. */
 export class StaticExport {
     /** The directory the files are written below. */
     readonly directory: string;
@@ -53,8 +51,8 @@ export class StaticExport {
         this.#environment = environment;
     }
 
-    /** Write an image's static view: its pages, its assets and the builds they import. */
-    async write(image: Digest, view: string): Promise<void> {
+    /** Write an image's static view: its pages and files, and the bundles its pages load. */
+    async write(image: Digest, view: string, bundle: BuildBundle): Promise<void> {
         // read the view's build, its public files and its static site, refusing a view without one
         const opened = await this.#builds.image(image);
         const reader = await this.#builds.contents(opened.root);
@@ -66,42 +64,40 @@ export class StaticExport {
             throw MachineError.of("VIEW_NOT_FOUND", `static view '${view}' of the build not found`);
         }
 
-        // resolve the pages' modules
-        const prefix = `${OriginPath.build}/`;
-        const map = await BuildImage.imports(opened, "browser", prefix, (digest) =>
-            this.#builds.contents(digest),
-        );
-        const builds = new Set([opened.root, ...ImportMap.builds(map, prefix)]);
-        const resolution = await ModuleResolution.of(
-            map,
-            opened.root,
-            { builds: prefix, modules: `${OriginPath.module}/` },
-            (build) => this.#builds.contents(build),
-            async (build) => build,
-            this.#environment.crypto,
-        );
-        const page = (text: string) => resolution.document(text, "");
+        // inject the view entry's head into each page's placeholder
+        const described = present(ViewDescription.list(reader.manifest)[view], `view '${view}'`);
+        const { name } = BuildManifest.package(reader.manifest);
+        const key = BuildBundle.path(name, described.entrypoint);
+        const head = bundle.head(key, "");
+        const page = async (text: string) => PageHead.inject(text, head);
 
-        // write the public files, then the site's files
-        for (const file of files.values()) {
+        // write the build's own catalogs at their paths, which pages list, then the site's files
+        for (const file of [...files.values()].filter(
+            (each) => Catalog.at(each.path) !== undefined,
+        )) {
             await this.#copy(reader, file, `/${file.path}`);
         }
         for (const { path, file } of [...site.paths(), ...site.configuration()]) {
             await this.#copy(reader, file, path, file.path.endsWith(".html") ? page : undefined);
         }
 
-        // write each build's modules
-        for (const digest of builds) {
-            await this.#copyBuild(digest, resolution);
+        // write what the view's entry loads and every asset the site's bundle publishes
+        const bundles = bundle.stack();
+        const published = [...bundle.assets.keys()].filter((path) =>
+            path.startsWith(BuildBundle.published("")),
+        );
+        for (const path of new Set([...bundle.loads(key), ...published])) {
+            const holder = bundles.find((each) => each.has(path));
+            await this.#take(path, present(holder, `file '${path}' of the bundle`));
         }
 
-        // write each asset the builds emit below the asset path, by its name
-        const assets = await AssetIndex.of(builds, (digest) => this.#builds.contents(digest));
-        for (const [name, asset] of assets.files) {
-            await this.#copy(asset.reader, asset.file, `${OriginPath.asset}/${name}`);
+        // write the package's module beside the chunks, which its chunks import
+        if (await reader.has(PackageModule.path)) {
+            const file = await reader.file(PackageModule.path);
+            await this.#copy(reader, file, `${OriginPath.chunk}/${PackageModule.path}`);
         }
 
-        // refuse a page or stylesheet referring to a disk path, or to an asset or build file the site lacks
+        // refuse a page or stylesheet referring to a disk path, or to a file the site lacks
         for (const [reference, path] of this.#references) {
             if (!this.#paths.has(reference)) {
                 throw MachineError.of(
@@ -111,8 +107,17 @@ export class StaticExport {
             }
         }
 
-        // add the views' permissions, the builds' caching and the media types to the site's headers
+        // add the views' permissions, the bundles' caching and the media types to the site's headers
         await this.#writeHeaders(StaticExport.#policy(reader.manifest));
+    }
+
+    /** Write a bundle's file at its address, once. */
+    async #take(path: string, bundle: BuildBundle): Promise<void> {
+        const pathname = BuildBundle.pathname(path, "");
+        if (!this.#paths.has(pathname)) {
+            const bytes = await present(bundle.file(path), `file '${path}' of the bundle`);
+            await this.#write(pathname, bytes, MediaType.of(path));
+        }
     }
 
     /** Copy one file of a build to a path, rewriting its text if given. */
@@ -122,18 +127,21 @@ export class StaticExport {
         path: string,
         rewrite?: (text: string) => Promise<string>,
     ): Promise<void> {
-        // read the bytes, rewriting a page's or a module's text
+        // read the bytes, rewriting a page's text
         const bytes = await reader.load(file.path);
         const written =
             rewrite === undefined
                 ? bytes
                 : new TextEncoder().encode(await rewrite(new TextDecoder().decode(bytes)));
 
+        await this.#write(path, written, file.mediaType);
+    }
+
+    /** Write a file at a path, noting what it refers to and its media type. */
+    async #write(path: string, bytes: Uint8Array, mediaType: string): Promise<void> {
         // note the addresses a page or stylesheet refers to, by the first file referring to each
         if (REFERRING.has(extname(path))) {
-            for (const [, reference = ""] of new TextDecoder()
-                .decode(written)
-                .matchAll(REFERENCE)) {
+            for (const [, reference = ""] of new TextDecoder().decode(bytes).matchAll(REFERENCE)) {
                 if (!this.#references.has(reference)) {
                     this.#references.set(reference, path);
                 }
@@ -144,37 +152,8 @@ export class StaticExport {
         // write them, recording the media type of the extension
         const target = join(this.directory, path);
         await this.#environment.files.mkdir(dirname(target), { recursive: true });
-        await this.#environment.files.writeFile(target, written);
-        this.#types.set(extname(path), file.mediaType);
-    }
-
-    /** Copy a build's browser files to their module URLs, with its package's module. */
-    async #copyBuild(digest: Digest, resolution: ModuleResolution): Promise<void> {
-        // copy the browser files, rewriting the modules
-        const reader = await this.#builds.contents(digest);
-        for (const file of StaticExport.#browserFiles(reader.manifest, await reader.files())) {
-            const url = resolution.url(digest, file.path);
-            const rewrite =
-                file.mediaType === MODULE_TYPE
-                    ? (text: string) => resolution.rewrite(text, url)
-                    : undefined;
-            await this.#copy(reader, file, url, rewrite);
-        }
-
-        // copy a Destack package's module, which its release has beside its files
-        if (await reader.has(PackageModule.path)) {
-            const file = await reader.file(PackageModule.path);
-            await this.#copy(reader, file, resolution.url(digest, file.path));
-        }
-    }
-
-    /** List the files of a build a browser may load: all but its other runtimes' outputs. */
-    static #browserFiles(manifest: BuildManifest, files: readonly PackageFile[]): PackageFile[] {
-        const others = Object.values(manifest.outputs)
-            .filter((output) => output.runtime !== "browser")
-            .map((output) => `${output.directory}/`);
-
-        return files.filter((file) => !others.some((directory) => file.path.startsWith(directory)));
+        await this.#environment.files.writeFile(target, bytes);
+        this.#types.set(extname(path), mediaType);
     }
 
     /** Compose the browser features the build's views allow, as an installation without grants. */
@@ -197,7 +176,9 @@ export class StaticExport {
             .map(([extension, type]) => `/*${extension}\n  Content-Type: ${type}`);
         const rules = [
             `/*\n  Permissions-Policy: ${policy}`,
-            `${OriginPath.module}/*\n${BUILD_HEADERS}`,
+            `${OriginPath.chunk}/*\n${IMMUTABLE_HEADERS}`,
+            `${OriginPath.asset}/*\n${IMMUTABLE_HEADERS}`,
+            `${OriginPath.chunk}/${PackageModule.path}\n${PACKAGE_MODULE_HEADERS}`,
             ...types,
         ];
         const text = [...(own === undefined ? [] : [own.trimEnd()]), ...rules].join("\n");

@@ -66,6 +66,7 @@ import {
     ViewState,
 } from "@destack/view/declare";
 import viewPackage from "@destack/view/destack.json" with { type: "json" };
+import { HEAD_PLACEHOLDER } from "@destack/view/declare";
 import { LINK_COOKIE, SESSION_COOKIE } from "./origin.ts";
 import { OWNER_EMAIL, TestComputer } from "../computer/test/index.ts";
 import { TestViewBuild } from "./test/view.ts";
@@ -2349,15 +2350,15 @@ test("serve a view's modules and assets", async () => {
     // read the library's font below the asset path, cached for good under its name
     const font = await page.fetch(new Request(new URL("/.destack/asset/type.woff2", address).href));
 
-    // read the view's entry, revalidated, and its hashed chunk, cached for good
-    const cached = async (path: string) => {
+    // read the release's raw entry and hashed chunk, which it does not serve
+    const raw = async (path: string) => {
         const response = await page.fetch(new Request(new URL(path, address).href));
         await response.body?.cancel();
 
         return [response.status, response.headers.get("cache-control")];
     };
-    const entry = await cached("/browser/greeting.js");
-    const chunk = await cached("/browser/chunk/shared-Bq3x9Zk1.js");
+    const entry = await raw("/browser/greeting.js");
+    const chunk = await raw("/browser/chunk/shared-Bq3x9Zk1.js");
 
     // read the entry and preloads
     const document = await (await page.fetch(new Request(address))).text();
@@ -2430,8 +2431,8 @@ test("serve a view's modules and assets", async () => {
         ],
         missing: [404, 404],
         font: [200, "public, max-age=31536000, immutable", "type"],
-        entry: [200, "no-cache"],
-        chunk: [200, "public, max-age=31536000, immutable"],
+        entry: [404, null],
+        chunk: [404, null],
         isMapped: false,
         chunks: [true],
         script: [
@@ -2549,6 +2550,10 @@ const MODULE_PREFIX = /^\/\.destack\/module\/[0-9a-f]{64}\.[0-9a-f]{16}\//u;
 /** The path of a bundle's chunk at an origin. */
 const CHUNK_PATH = /^\/\.destack\/chunk\/[0-9a-f]{64}\.js$/u;
 
+/** The chunk a page's entry script loads at an origin, by digest. */
+const PAGE_SCRIPT =
+    /<script type="module" src="\/\.destack\/chunk\/([0-9a-f]{64})\.js" async><\/script>/u;
+
 /** The resolver the universe reads DNS over HTTPS from, Cloudflare's. */
 const RESOLVER = "cloudflare-dns.com";
 
@@ -2565,14 +2570,13 @@ const SITE_DOMAIN = "example.com";
 function siteBuild(crypto: Crypto, views: readonly string[]): Promise<BuildReader> {
     const encoder = new TextEncoder();
     const files = new Map([
-        ["browser/view/site/index.html", encoder.encode("<head></head><h1>Home</h1>")],
-        ["browser/view/site/blog/hello/index.html", encoder.encode("<h1>Hello</h1>")],
-        ["browser/view/site/assets/site.js", encoder.encode("export {};")],
-        ["browser/view/site/404.html", encoder.encode("<h1>Not found</h1>")],
+        ["browser/view/site/index.html", encoder.encode(`${HEAD_PLACEHOLDER}<h1>Home</h1>`)],
         [
-            "browser/view/site/app/index.html",
-            encoder.encode('<script type="module" src="/browser/assets/hydrate.js"></script>'),
+            "browser/view/site/blog/hello/index.html",
+            encoder.encode(`${HEAD_PLACEHOLDER}<h1>Hello</h1>`),
         ],
+        ["browser/view/site/assets/site.js", encoder.encode("export {};")],
+        ["browser/view/site/404.html", encoder.encode(`${HEAD_PLACEHOLDER}<h1>Not found</h1>`)],
         ["browser/assets/hydrate.js", encoder.encode("export const hydrated = 1;\n")],
         ["browser/asset/type.woff2", encoder.encode("type")],
         [
@@ -2588,7 +2592,10 @@ function siteBuild(crypto: Crypto, views: readonly string[]): Promise<BuildReade
         ["src/server.ts", encoder.encode("export const secret = 1;")],
         ...views.map(
             (view) =>
-                [`browser/view/${view}/index.html`, encoder.encode(`<h1>${view}</h1>`)] as const,
+                [
+                    `browser/view/${view}/index.html`,
+                    encoder.encode(`${HEAD_PLACEHOLDER}<h1>${view}</h1>`),
+                ] as const,
         ),
     ]);
     const site = PackageVersion.parse({
@@ -2748,9 +2755,8 @@ test("serve a released site's scripts and assets from its bundle", async () => {
     });
 
     // read the page, then its script's chunk and an asset its build publishes
-    const [status, page] = await visit("/app/");
-    const chunk = present(/src="\/\.destack\/chunk\/([0-9a-f]{64})\.js"/u.exec(page), "the chunk");
-    const digest = present(chunk[1], "the chunk's digest");
+    const [status, page] = await visit("/");
+    const digest = present(PAGE_SCRIPT.exec(page)?.[1], "the page's chunk");
     expect({
         status,
         page,
@@ -2758,7 +2764,7 @@ test("serve a released site's scripts and assets from its bundle", async () => {
         asset: await visit("/.destack/asset/type.woff2"),
     }).toEqual({
         status: 200,
-        page: `<script type="module" src="/.destack/chunk/${digest}.js"></script>`,
+        page: `<script type="module" src="/.destack/chunk/${digest}.js" async></script><h1>Home</h1>`,
         script: [200, `const e=1;export{e as hydrated};\n//# sourceMappingURL=${digest}.js.map\n`],
         asset: [200, "type"],
     });
@@ -2778,6 +2784,8 @@ test("serve a site on a hostname", async () => {
     const etag = (
         await computer.computer.fetch(new Request(`https://${hostname}/assets/site.js`))
     ).headers.get("etag");
+    const [, root] = await visit("/");
+    const script = present(PAGE_SCRIPT.exec(root)?.[0], "the page's script");
 
     // serve pages and assets as Cloudflare's auto-trailing-slash does, revalidated by ETag, reads only, no source,
     //  the site's headers below the installation's browser features, redirects staying on the origin,
@@ -2810,8 +2818,8 @@ test("serve a site on a hostname", async () => {
         launched: await visit("/?token=forged"),
         linked: await visit(`/?link=${"a".repeat(64)}`),
     }).toEqual({
-        root: [200, "<head></head><h1>Home</h1>"],
-        slashed: [200, "<h1>Hello</h1>"],
+        root: [200, `${script}<h1>Home</h1>`],
+        slashed: [200, `${script}<h1>Hello</h1>`],
         unslashed: [307, "/blog/hello/"],
         index: [307, "/blog/hello/"],
         asset: [200, "export {};"],
@@ -2824,13 +2832,13 @@ test("serve a site on a hostname", async () => {
         installed: [302, "https://download.example/install"],
         moved: [301, "/blog/hello/"],
         escaping: [301, "/evil.example/"],
-        rules: [404, "<h1>Not found</h1>"],
+        rules: [404, `${script}<h1>Not found</h1>`],
         unchanged: [304, ""],
         head: [200, ""],
         posted: [405, ""],
-        missing: [404, "<h1>Not found</h1>"],
-        outside: [404, "<h1>Not found</h1>"],
-        source: [404, "<h1>Not found</h1>"],
+        missing: [404, `${script}<h1>Not found</h1>`],
+        outside: [404, `${script}<h1>Not found</h1>`],
+        source: [404, `${script}<h1>Not found</h1>`],
         launched: answered(
             "FORBIDDEN",
             "INSTALLATION_ORIGIN_DENIED",
@@ -2864,10 +2872,33 @@ test("serve the view a route names", async () => {
         rules: [{ entry: { kind: "view", view: "welcome" } }],
     });
 
-    // serve each route's view at its path
-    expect({ root: await visit("/"), welcome: await visit("/welcome") }).toEqual({
-        root: [200, "<head></head><h1>Home</h1>"],
-        welcome: [200, "<h1>welcome</h1>"],
+    // refuse a route below the reserved root, which serves the pages' code
+    const reserved = await createRoute(served, {
+        hostname,
+        path: "/welcome/.destack",
+        match: "exact",
+        installationId,
+        rules: [{ entry: { kind: "view", view: "welcome" } }],
+    }).catch((error: unknown) => (error instanceof Error ? error.message : error));
+
+    // serve each route's view at its path, linked to the view's entry below the route's path
+    const root = await visit("/");
+    const digest = present(PAGE_SCRIPT.exec(root[1])?.[1], "the page's chunk");
+    const script = (base: string) =>
+        `<script type="module" src="${base}/.destack/chunk/${digest}.js" async></script>`;
+    const code = `const e=1;export{e as hydrated};\n//# sourceMappingURL=${digest}.js.map\n`;
+    expect({
+        root,
+        welcome: await visit("/welcome"),
+        rootScript: await visit(`/.destack/chunk/${digest}.js`),
+        welcomeScript: await visit(`/welcome/.destack/chunk/${digest}.js`),
+        reserved,
+    }).toEqual({
+        root: [200, `${script("")}<h1>Home</h1>`],
+        welcome: [200, `${script("/welcome")}<h1>welcome</h1>`],
+        rootScript: [200, code],
+        welcomeScript: [200, code],
+        reserved: "record is invalid: fails check 'route_path'",
     });
 });
 

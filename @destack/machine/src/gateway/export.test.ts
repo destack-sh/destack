@@ -1,8 +1,9 @@
 import { join } from "node:path";
+import { Linker } from "@destack/build";
+import { BuildBundle } from "@destack/build/bundle";
 import { TestBuildStore } from "@destack/build/test";
 import { PackageVersion, Sandbox } from "@destack/package";
 import { BuildImage } from "@destack/package/manifest";
-import { nth, present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { MachineError } from "../error/index.ts";
@@ -33,7 +34,7 @@ test("export a static view", async () => {
         {
             site: {
                 entrypoint: "browser/assets/hydrate.js",
-                stylesheets: [],
+                stylesheets: ["browser/asset/site.css"],
                 sandbox: {},
                 screens: [],
                 opens: [],
@@ -47,17 +48,26 @@ test("export a static view", async () => {
             files: new Map([
                 [
                     "browser/view/site/index.html",
-                    encoder.encode(
-                        '<head><script type="module" src="/browser/assets/hydrate.js"></script></head><h1>Home</h1>',
-                    ),
+                    encoder.encode("<head><!--destack:head--></head><h1>Home</h1>"),
                 ],
-                ["browser/view/site/blog/index.html", encoder.encode("<h1>Blog</h1>")],
-                ["browser/view/site/404.html", encoder.encode("<h1>Not found</h1>")],
+                [
+                    "browser/view/site/blog/index.html",
+                    encoder.encode("<head><!--destack:head--></head><h1>Blog</h1>"),
+                ],
+                [
+                    "browser/view/site/404.html",
+                    encoder.encode("<head><!--destack:head--></head><h1>Not found</h1>"),
+                ],
                 ["browser/public/_redirects", encoder.encode("/old /blog/ 301\n")],
                 ["browser/public/_headers", encoder.encode("/blog/*\n  X-Robots-Tag: noindex\n")],
                 ["browser/asset/font.woff2", encoder.encode("font")],
+                [
+                    "browser/asset/site.css",
+                    encoder.encode('@font-face { src: url("/.destack/asset/font.woff2"); }\n'),
+                ],
             ]),
             dependencies: [library],
+            assets: { site: ["browser/asset/font.woff2"] },
         },
         host.crypto,
     );
@@ -72,7 +82,8 @@ test("export a static view", async () => {
     // export it below a fresh directory
     const directory = await host.files.makeTemporaryDirectory("destack-export-");
     try {
-        await new StaticExport(directory, store, host).write(image, "site");
+        const bundle = await new Linker(store).link("browser", [image], []);
+        await new StaticExport(directory, store, host).write(image, "site", bundle);
         const paths = (await host.files.readDirectory(directory, { recursive: true }))
             .filter((entry) => entry.kind === "file")
             .map((entry) => entry.name)
@@ -80,77 +91,48 @@ test("export a static view", async () => {
         const index = await host.files.readTextFile(join(directory, "index.html"));
         const headers = await host.files.readTextFile(join(directory, "_headers"));
 
-        // read each build's module prefix
-        const segment = (digest: string) =>
-            nth(
-                present(
-                    paths
-                        .map((path) =>
-                            new RegExp(`^\\.destack/module/(${digest}\\.[0-9a-f]{16})/`, "u").exec(
-                                path,
-                            ),
-                        )
-                        .find((match) => match !== null),
-                    `the module prefix of '${digest}'`,
-                ),
-                1,
-            );
+        // read the page's head and the chunks its script loads
+        const key = BuildBundle.path("@example/site", "browser/assets/hydrate.js");
+        const head = bundle.head(key, "");
+        const preloads = head.preloads.map((href) => `<link rel="modulepreload" href="${href}">`);
+        const chunks = bundle
+            .loads(key)
+            .filter((path) => path.endsWith(".js"))
+            .map((path) => `.destack/chunk/${path}`);
 
-        // expect pages, assets and modules at their paths
-        const built = (path: string, digest?: string) =>
-            `.destack/module/${segment(digest ?? root)}/${path}`;
+        // expect the pages, what the entry loads and what the site's bundle publishes, and no raw build paths
         expect({ paths, index, headers }).toEqual({
             paths: [
+                ...chunks,
                 ".destack/asset/font.woff2",
+                ".destack/asset/site.css",
                 ".destack/asset/type.woff2",
-                built("browser/asset/type.woff2", typeface),
-                built("browser/index.js", typeface),
-                built("destack.package.js", typeface),
-                built("destack.json", typeface),
-                built("package.json", typeface),
-                built("src/index.ts", typeface),
-                built("browser/asset/font.woff2"),
-                built("browser/assets/hydrate.js"),
-                built("browser/index.js"),
-                built("browser/public/_headers"),
-                built("browser/public/_redirects"),
-                built("browser/view/site/404.html"),
-                built("browser/view/site/blog/index.html"),
-                built("browser/view/site/index.html"),
-                built("destack.json"),
-                built("destack.package.js"),
-                built("package.json"),
-                built("src/index.ts"),
+                ".destack/chunk/destack.package.js",
                 "404.html",
                 "_headers",
                 "_redirects",
                 "blog/index.html",
-                "browser/asset/font.woff2",
-                "browser/assets/hydrate.js",
-                "browser/index.js",
-                "browser/view/site/404.html",
-                "browser/public/_headers",
-                "browser/public/_redirects",
-                "browser/view/site/blog/index.html",
-                "browser/view/site/index.html",
                 "index.html",
             ].toSorted(),
-            index: `<head><script type="module" src="/${built("browser/assets/hydrate.js")}"></script></head><h1>Home</h1>`,
+            index: `<head><link rel="stylesheet" href="/.destack/asset/site.css">${preloads.join("")}<script type="module" src="${head.script}" async></script></head><h1>Home</h1>`,
             headers: [
                 "/blog/*",
                 "  X-Robots-Tag: noindex",
                 "/*",
                 `  Permissions-Policy: ${Sandbox.policy(Sandbox.merge({}))}`,
-                "/.destack/module/*",
+                "/.destack/chunk/*",
                 "  Cache-Control: public, max-age=31536000, immutable",
+                "/.destack/asset/*",
+                "  Cache-Control: public, max-age=31536000, immutable",
+                "/.destack/chunk/destack.package.js",
+                "  ! Cache-Control",
+                "  Cache-Control: no-cache",
+                "/*.css",
+                "  Content-Type: text/css",
                 "/*.html",
                 "  Content-Type: text/html",
                 "/*.js",
                 "  Content-Type: text/javascript",
-                "/*.json",
-                "  Content-Type: application/json",
-                "/*.ts",
-                "  Content-Type: application/octet-stream",
                 "/*.woff2",
                 "  Content-Type: font/woff2",
                 "",
@@ -186,13 +168,18 @@ test("refuse unexportable pages", async () => {
                 version,
             }),
             { site: view },
-            { files: new Map([["browser/view/site/index.html", encoder.encode(page)]]) },
+            {
+                files: new Map([
+                    ["browser/view/site/index.html", encoder.encode(`<!--destack:head-->${page}`)],
+                ]),
+            },
             host.crypto,
         );
         const image = await store.putImage(BuildImage.of(await store.put(site)));
         const directory = await host.files.makeTemporaryDirectory("destack-export-");
         try {
-            await new StaticExport(directory, store, host).write(image, "site");
+            const bundle = await new Linker(store).link("browser", [image], []);
+            await new StaticExport(directory, store, host).write(image, "site", bundle);
 
             return "exported";
         } catch (error) {
@@ -220,11 +207,11 @@ test("refuse unexportable pages", async () => {
         written: "exported",
         disk: [
             "SITE_INVALID",
-            "static file '/browser/view/site/index.html' is invalid: refers to 'file:///home/build/tree/asset/type.woff2', which the site does not serve",
+            "static file '/index.html' is invalid: refers to 'file:///home/build/tree/asset/type.woff2', which the site does not serve",
         ],
         missing: [
             "SITE_INVALID",
-            "static file '/browser/view/site/index.html' is invalid: refers to '/.destack/asset/type.woff2', which the site does not serve",
+            "static file '/index.html' is invalid: refers to '/.destack/asset/type.woff2', which the site does not serve",
         ],
     });
 });

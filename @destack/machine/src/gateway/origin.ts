@@ -50,10 +50,8 @@ import accountPackage from "@destack/account/package";
 import {
     type BuildReader,
     ImportMap,
-    MODULE_SCRIPT,
     MODULE_TYPE,
     ModuleResolution,
-    SOURCE_ATTRIBUTE,
     BuildManifest,
     ViewDescription,
     ViewScreen,
@@ -168,16 +166,6 @@ interface BundleFile {
     readonly load: () => Promise<Uint8Array<ArrayBuffer>>;
 }
 
-/** A page's head. */
-interface BundleHead {
-    /** The entry chunk's file. */
-    readonly script: string;
-    /** The statically imported chunks. */
-    readonly preloads: readonly string[];
-    /** The stylesheets it links. */
-    readonly stylesheets: readonly string[];
-}
-
 /** The origins of a space's installations: their views' launch, pages' session and calls. */
 export class InstallationOriginServer {
     /** The space whose installations' origins it serves. */
@@ -188,8 +176,6 @@ export class InstallationOriginServer {
     readonly #sites = new Memo<StaticHost | undefined>();
     /** The build of each revision served so far, which a revision never changes, by revision. */
     readonly #builds = new Memo<Pick<Page, "image" | "reader">>();
-    /** The browser import map of each image served so far, by image and base. */
-    readonly #maps = new Memo<ImportMap>();
     /** The module URLs of each image's builds, by image and base. */
     readonly #resolutions = new Memo<ModuleResolution>();
     /** The builds each image's page loads, its own and its map's, by image and base. */
@@ -198,8 +184,8 @@ export class InstallationOriginServer {
     readonly #assets = new Memo<AssetIndex>();
     /** The bundle files pages load, by image and path. */
     readonly #files = new Memo<BundleFile>();
-    /** The heads of pages, by image and path. */
-    readonly #heads = new Memo<BundleHead>();
+    /** The heads of pages, by image, base and path. */
+    readonly #heads = new Memo<PageHead>();
     /** The catalog paths each build's pages load, by build and base. */
     readonly #catalogs = new Memo<string[]>();
     /** The reader of each build a served page reaches, opened once, by build. */
@@ -1474,8 +1460,11 @@ export class InstallationOriginServer {
                 "permissions-policy": policy,
             });
         }
-        // serve a bundle's file
-        else if (pathname.startsWith(`${OriginPath.chunk}/`)) {
+        // serve a bundle's file, a published asset at the asset path alone
+        else if (
+            pathname.startsWith(`${OriginPath.chunk}/`) &&
+            !pathname.startsWith(`${OriginPath.chunk}/${BuildBundle.published("")}`)
+        ) {
             const path = pathname.slice(`${OriginPath.chunk}/`.length);
             const { file, load } = await this.#describe(page.image, path);
 
@@ -1489,13 +1478,12 @@ export class InstallationOriginServer {
         const { base } = page.mount;
         const isReleased = page.installation.source.kind !== "checkout";
         const prefix = `${base}${OriginPath.build}/`;
-        const map = await this.#maps.read(`${page.image} ${base}`, () =>
-            this.#space.imports(page.image, "browser", prefix),
-        );
+        const map = await this.#space.imports(page.image, "browser", prefix);
         const resolution = await this.#resolutions.read(`${page.image} ${base}`, async () =>
             ModuleResolution.of(
                 map,
                 await reader.digest(),
+                new Set(),
                 { builds: prefix, modules: `${base}${OriginPath.module}/` },
                 (build) => this.#reader(build),
                 async (build) => build,
@@ -1556,21 +1544,15 @@ export class InstallationOriginServer {
             });
         }
 
-        // serve a public file of the build, a browser output's or its catalogs, under the installation's browser features
+        // serve the build's own catalog, which the page's context lists, with the browser features
         const headers = { "cache-control": "no-cache", "permissions-policy": policy };
-        const file = files.get(pathname.slice(1));
+        const own = Catalog.at(pathname.slice(1));
+        const file =
+            own !== undefined && own.dependency === undefined
+                ? files.get(pathname.slice(1))
+                : undefined;
         if (file !== undefined) {
-            // serve a chunk or asset unchanging, as its name has its content's hash
-            const hashed = Object.values(reader.manifest.outputs).flatMap((output) => [
-                `${ViewDescription.chunks(output)}/`,
-                `${ViewDescription.assets(output)}/`,
-            ]);
-            const isHashed = hashed.some((directory) => file.path.startsWith(directory));
-            const cached = isHashed
-                ? { "cache-control": IMMUTABLE, "permissions-policy": policy }
-                : headers;
-
-            return this.#file(request, file, () => reader.load(file.path), cached);
+            return this.#file(request, file, () => reader.load(file.path), headers);
         }
 
         // read the static site's headers for the path
@@ -1639,13 +1621,21 @@ export class InstallationOriginServer {
 
         // answer a checkout's site path live, one its site has or no mounted view serves, as its build's pages go stale
         const resolved = site?.resolve(pathname);
-        const live =
-            found.source.kind === "checkout"
-                ? ViewDescription.site(reader.manifest.outputs, routed)
-                : undefined;
-        if (live !== undefined && (resolved !== undefined || !isMounted)) {
-            return await this.#site(request, url, page, live.name, siteHeaders);
+        const staticView = ViewDescription.site(reader.manifest.outputs, routed);
+        const isLive = found.source.kind === "checkout" && staticView !== undefined;
+        if (isLive && (resolved !== undefined || !isMounted)) {
+            return await this.#site(request, url, page, staticView.name, siteHeaders);
         }
+
+        // link a released site's prerendered page to its view's bundle
+        const linked = async (html: string) => {
+            // read the head of the site view's entry
+            const { name: siteName } = present(staticView, "the site's view");
+            const described = present(views[siteName], `view '${siteName}'`);
+            const head = await this.#head(page.image, described.entrypoint, base);
+
+            return PageHead.inject(html, head);
+        };
 
         // serve the static site's page or asset, or send to its canonical path
         if (resolved?.kind === "file") {
@@ -1654,8 +1644,7 @@ export class InstallationOriginServer {
 
             return asset.path.endsWith(".html")
                 ? this.#file(request, asset, load, siteHeaders, {
-                      rewrite: (html) =>
-                          isReleased ? this.#bundled(html, page) : resolution.document(html, base),
+                      rewrite: linked,
                       version: page.image,
                   })
                 : this.#file(request, asset, load, siteHeaders);
@@ -1684,8 +1673,7 @@ export class InstallationOriginServer {
             const load = () => reader.load(missing.path);
 
             return this.#file(request, missing, load, siteHeaders, {
-                rewrite: (html) =>
-                    isReleased ? this.#bundled(html, page) : resolution.document(html, base),
+                rewrite: linked,
                 version: page.image,
                 status: 404,
             });
@@ -1793,23 +1781,14 @@ export class InstallationOriginServer {
                 : { user: ANONYMOUS }),
         };
         // link the live module or the bundle
-        const chunks = `${base}${OriginPath.chunk}/`;
-        const bundled =
-            found.source.kind === "checkout"
-                ? undefined
-                : await this.#head(page.image, shown.entrypoint);
-        const head =
-            bundled === undefined
-                ? InstallationOriginServer.#live(base, name)
-                : {
-                      script: `${chunks}${bundled.script}`,
-                      stylesheets: bundled.stylesheets.map((path) => `${chunks}${path}`),
-                      preloads: bundled.preloads.map((path) => `${chunks}${path}`),
-                  };
+        const isLive = found.source.kind === "checkout";
+        const head = isLive
+            ? InstallationOriginServer.#live(base, name)
+            : await this.#head(page.image, shown.entrypoint, base);
 
         // answer a mounting page as JSON
         if (request.headers.get("accept") === "application/json") {
-            if (bundled === undefined || shown.module === null) {
+            if (isLive || shown.module === null) {
                 throw MachineError.of(
                     "VIEW_NOT_FOUND",
                     `page of view '${name}' of '${found.name}' not found: only a built view has one`,
@@ -1817,12 +1796,12 @@ export class InstallationOriginServer {
             }
 
             // read the mount module
-            const mounted = await this.#head(page.image, shown.module);
+            const mounted = await this.#head(page.image, shown.module, base);
 
             return Response.json(
                 {
                     context,
-                    module: `${chunks}${mounted.script}`,
+                    module: mounted.script,
                     stylesheets: head.stylesheets.map((path) => new URL(path, url).href),
                 },
                 { headers: { "cache-control": "no-store" } },
@@ -1832,7 +1811,7 @@ export class InstallationOriginServer {
         // render the scenario page on the device
         let rendered: Response;
         if (name === SCENARIO_VIEW) {
-            rendered = ViewContext.document(context, head);
+            rendered = PageHead.document(context, head);
         }
         // render the view on the server as its visitor
         else {
@@ -1955,37 +1934,6 @@ export class InstallationOriginServer {
         return this.#file(request, file, load, headers);
     }
 
-    /** Link a released page's module scripts to their bundle chunks and preloads. */
-    async #bundled(html: string, page: Page): Promise<string> {
-        // walk the page's module scripts
-        const { base } = page.mount;
-        const chunks = `${base}${OriginPath.chunk}/`;
-        const parts: string[] = [];
-        let last = 0;
-        for (const match of html.matchAll(MODULE_SCRIPT)) {
-            // read the script's path below the mount
-            const [whole, attributes = ""] = match;
-            const source = SOURCE_ATTRIBUTE.exec(attributes)?.[1];
-            const isRootPath = source?.startsWith(`${base}/`) === true && !source.startsWith("//");
-
-            // link a root path's chunk after its preloads, leaving another script as it is
-            // TODO #Incomplete: link an inline module script's imports to their chunks
-            let script = whole;
-            if (source !== undefined && isRootPath) {
-                const head = await this.#head(page.image, source.slice(base.length + 1));
-                const preloads = head.preloads.map(
-                    (path) => `<link rel="modulepreload" href="${chunks}${path}">`,
-                );
-                script = [...preloads, whole.replace(source, `${chunks}${head.script}`)].join("");
-            }
-            parts.push(html.slice(last, match.index), script);
-            last = match.index + whole.length;
-        }
-        parts.push(html.slice(last));
-
-        return parts.join("");
-    }
-
     /** Describe a bundle file a page loads, once. */
     #describe(image: Digest, path: string): Promise<BundleFile> {
         return this.#files.read(`${image} ${path}`, async () => {
@@ -2005,21 +1953,15 @@ export class InstallationOriginServer {
         });
     }
 
-    /** Read a page's head from its bundle, once. */
-    #head(image: Digest, path: string): Promise<BundleHead> {
-        return this.#heads.read(`${image} ${path}`, async () => {
+    /** Read a page's head below a base from its bundle, once. */
+    #head(image: Digest, path: string, base: string): Promise<PageHead> {
+        return this.#heads.read(`${image} ${base} ${path}`, async () => {
             // read the page's export over its dependencies
             const { machine } = this.#space;
             const bundle = await machine.bundle(image, "browser");
             const root = await this.#space.builds.get((await machine.builds.image(image)).root);
-            const key = BuildBundle.path(BuildManifest.package(root).name, path);
-            const head = bundle.head(key);
 
-            return {
-                script: `${head.script}.js`,
-                preloads: head.preloads.map((digest) => `${digest}.js`),
-                stylesheets: head.stylesheets,
-            };
+            return bundle.head(BuildBundle.path(BuildManifest.package(root).name, path), base);
         });
     }
 

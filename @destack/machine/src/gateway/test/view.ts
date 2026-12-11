@@ -56,6 +56,8 @@ export const TestViewBuild = {
             readonly declarations?: readonly Omit<graph.Declaration, "moniker" | "symbol">[];
             /** The scenario page of a development build, which its origin serves. */
             readonly scenario?: PackageOutput["scenario"];
+            /** The files each view's code and stylesheets load, by view. */
+            readonly assets?: Readonly<Record<string, readonly string[]>>;
         },
         crypto: Crypto,
     ): Promise<BuildReader> {
@@ -133,7 +135,12 @@ export const TestViewBuild = {
             ".": { path: BROWSER_MAIN, imports, stylesheets: [], assets: [] },
         };
         for (const [name, view] of Object.entries(views)) {
-            exports[`./${name}`] = { path: view.entrypoint, imports, stylesheets: [], assets: [] };
+            exports[`./${name}`] = {
+                path: view.entrypoint,
+                imports,
+                stylesheets: [...view.stylesheets],
+                assets: [...(options.assets?.[name] ?? [])],
+            };
             if (view.render.mode === "client") {
                 const exported = { path: view.render.module, imports, stylesheets: [], assets: [] };
                 exports[`./${name}/module`] = exported;

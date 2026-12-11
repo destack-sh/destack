@@ -1090,9 +1090,10 @@ export class Space {
             return known;
         }
         const mapping = (async () => {
-            const read = await this.builds.image(image);
+            // link the image's builtins, as its tree does
+            const hosted = await this.builds.host(await this.builds.image(image));
 
-            return await BuildImage.imports(read, runtime, base, (digest) =>
+            return await BuildImage.imports(hosted, runtime, base, (digest) =>
                 this.builds.contents(digest),
             );
         })();
