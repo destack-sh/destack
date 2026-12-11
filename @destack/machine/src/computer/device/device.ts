@@ -124,6 +124,7 @@ export type MachineStatus =
 export const DEVICE_FORMAT = new Format("@destack/machine", "device", {
     current: 1,
     oldest: 1,
+    first: 1,
     steps: {},
 });
 

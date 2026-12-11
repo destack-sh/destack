@@ -21,6 +21,7 @@ import type { computer } from "../device/object/index.ts";
 export const ENDPOINT_FORMAT = new Format("@destack/machine", "endpoint", {
     current: 1,
     oldest: 1,
+    first: 1,
     steps: {},
 });
 
