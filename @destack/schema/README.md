@@ -211,12 +211,13 @@ export const NEXT_FORMAT = new Format("@example/notes", "note", {
 
 Each number covers one shape, and the owner's test compares `format.describe(shape)` with the digest it expects.
 
-| Change                                                | What its author does                                                 |
-| ----------------------------------------------------- | -------------------------------------------------------------------- |
-| adds a field that older readers leave out             | keeps the number, and expects the new digest                         |
-| changes or removes a field, or changes a meaning      | raises `current`, and `oldest` to the oldest it reads                |
-| raised `current` in a release every reader now runs   | raises `written` to `current`, and removes the steps down            |
-| changes work derived from it, such as compiled output | raises the cache key of that work, a plain number nothing reads back |
+| Change                                                     | What its author does                                                 |
+| ---------------------------------------------------------- | -------------------------------------------------------------------- |
+| adds a field to a loose shape, which older readers drop    | keeps the number, and expects the new digest                         |
+| adds a field to a strict shape, which older readers refuse | raises `current`, and keeps `written` for the release before         |
+| changes or removes a field, or changes a meaning           | raises `current`, and `oldest` to the oldest it reads                |
+| raised `current` in a release every reader now runs        | raises `written` to `current`, and removes the steps down            |
+| changes work derived from it, such as compiled output      | raises the cache key of that work, a plain number nothing reads back |
 
 ### JSON
 
