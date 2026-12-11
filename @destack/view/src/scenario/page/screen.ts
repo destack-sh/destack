@@ -51,12 +51,15 @@ export class Screen {
         this.#clock = clock;
     }
 
-    /** Read the viewport point on the element a locator matches. */
+    /** Scroll the element a locator matches into view, and read the viewport point on it. */
     async point(
         locator: Locator,
         position?: { readonly x: number; readonly y: number },
     ): Promise<{ readonly x: number; readonly y: number }> {
-        const box = (await this.reach(locator)).getBoundingClientRect();
+        // scroll the element into view as a person does before pointing at it
+        const element = await this.reach(locator);
+        element.scrollIntoView({ block: "nearest", inline: "nearest" });
+        const box = element.getBoundingClientRect();
 
         return {
             x: box.left + (position?.x ?? box.width / 2),

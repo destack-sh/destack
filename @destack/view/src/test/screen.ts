@@ -402,8 +402,17 @@ export class BrowserScreen {
         const from = this.#point;
         const { frame, locator, offset } = await this.#enter(target);
         const point = Point.parse(await this.#call(frame, "screen", "point", [locator, position]));
-        this.#point = { x: offset.x + point.x, y: offset.y + point.y };
-        await this.#pointer.move(from, this.#point);
+        const to = { x: offset.x + point.x, y: offset.y + point.y };
+
+        // refuse a point outside the viewport, where a pointer reaches no element
+        const isShown = to.x >= 0 && to.y >= 0 && to.x < VIEWPORT.width && to.y < VIEWPORT.height;
+        if (!isShown) {
+            throw new TypeError(
+                `pointing at ${JSON.stringify(target)} is invalid: its point '${String(to.x)}', '${String(to.y)}' lies outside the viewport`,
+            );
+        }
+        this.#point = to;
+        await this.#pointer.move(from, to);
     }
 
     /** Focus the element of a locator. */
