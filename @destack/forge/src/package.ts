@@ -26,6 +26,7 @@ export default definePackage({
         {
             name: "mirror",
             reason: t`Call GitHub and the Git remotes your repositories mirror`,
+            on: "install",
             sandbox: { network: { connect: ["*"] } },
         },
     ],
