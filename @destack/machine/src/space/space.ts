@@ -2734,6 +2734,7 @@ export class Space {
             transaction,
             () => AccessContext.of(Caller.of(store.principal), now),
             store.environment,
+            { within: async () => [] },
         );
         await authorization.receive(scope, ancestors);
     }

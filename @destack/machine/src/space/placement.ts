@@ -115,6 +115,7 @@ async function mirrorSuspension(
             transaction,
             () => AccessContext.of(Caller.of(store.principal), now),
             store.environment,
+            { within: async () => [] },
         );
         const reference = space.reference(row.scope, row.id);
         await (row.suspendedAt === null

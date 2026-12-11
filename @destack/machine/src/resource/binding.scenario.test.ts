@@ -119,6 +119,7 @@ test("capture bindings", async () => {
         Transaction.reading(database),
         () => AccessContext.of(Caller.of(workload), fixture.machine.clock.now()),
         fixture.environment,
+        { within: async () => [] },
     );
     const reads = await Promise.all(
         [ledger, archive, spare].map((entry) =>

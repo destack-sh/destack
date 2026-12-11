@@ -528,6 +528,7 @@ export class TestBucket implements AsyncDisposable {
                 transaction,
                 () => AccessContext.of(Caller.of(this.#store.principal), now),
                 this.environment,
+                { within: async () => [] },
             );
             await authorization.receive(space.reference(this.accountId, spaceId), this.#chain());
         });
