@@ -275,8 +275,8 @@ export class Table<
         // store each composite in its columns, refusing null in a column without nulls
         const row = table[TABLE].row(given);
         for (const [property, value] of Object.entries(row)) {
-            const column = table[TABLE].column(property);
-            if (value === null && !column.definition.nullable && !column.isNullStored) {
+            const column = value === null ? table[TABLE].column(property) : undefined;
+            if (column !== undefined && !column.definition.nullable && !column.isNullStored) {
                 throw DatabaseError.of(
                     "RECORD_INVALID",
                     `column '${property}' of '${table[TABLE].name}' is invalid: not nullable`,
