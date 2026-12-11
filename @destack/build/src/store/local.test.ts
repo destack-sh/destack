@@ -8,9 +8,10 @@ import {
     BuildImage,
     BuildManifest,
     BuildListCache,
+    MANIFEST_FORMAT,
     MANIFEST_PATH,
 } from "@destack/package/manifest";
-import { Digest, found, present } from "@destack/schema";
+import { canonicalize, Digest, found, present } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
@@ -37,6 +38,9 @@ const LIBRARY = { id: "package-00000000-0000-7000-8000-00000000a002", name: "@ex
 
 /** The bytes a test stores as a blob. */
 const MARKER = new TextEncoder().encode("stored");
+
+/** The tag of the oldest manifest format stores read, which its steps upgrade. */
+const OLDEST_MANIFEST = `${MANIFEST_FORMAT.tag.slice(0, MANIFEST_FORMAT.tag.lastIndexOf("/"))}/${MANIFEST_FORMAT.oldest}`;
 
 /** Write a build of one module in memory, as a builder writes one, with its requirements. */
 async function written(
@@ -67,8 +71,9 @@ async function written(
         ),
     );
     const { role = "app", ...named } = built;
-    const manifest = await writer.finish({
+    const manifestBytes = await writer.finish({
         destack: "2026.11.0",
+        singletons: [],
         role,
         sideEffects: true,
         package: PackageVersion.parse({ ...named, version: "2026.9.0" }),
@@ -94,7 +99,7 @@ async function written(
     });
 
     return new BuildReader(
-        manifest,
+        manifestBytes,
         async (path) => new Blob([found(bytes, path)]).stream(),
         crypto,
         new BuildListCache(),
@@ -113,7 +118,7 @@ async function writtenDirectory(store: LocalBuildStore, reader: BuildReader): Pr
             await new Response(await reader.stream(file.path)).bytes(),
         );
     }
-    await files.writeFile(join(directory, MANIFEST_PATH), BuildManifest.serialize(reader.manifest));
+    await files.writeFile(join(directory, MANIFEST_PATH), reader.bytes);
 
     return directory;
 }
@@ -575,8 +580,9 @@ test("ship a cloud layer's served files alone", async () => {
         packages: [],
         render: { mode: "static" as const },
     };
-    const manifest = await writer.finish({
+    const manifestBytes = await writer.finish({
         destack: "2026.11.0",
+        singletons: [],
         role: "app",
         sideEffects: true,
         package: PackageVersion.parse({ ...ANSWER, version: "2026.9.0" }),
@@ -594,7 +600,7 @@ test("ship a cloud layer's served files alone", async () => {
         requires: {},
     });
     const reader = new BuildReader(
-        manifest,
+        manifestBytes,
         async (path) => new Blob([found(bytes, path)]).stream(),
         crypto,
         new BuildListCache(),
@@ -672,6 +678,60 @@ test("rewrite a layer's missing blobs alone", async () => {
     });
 });
 
+test("keep a build's manifest bytes through stores, pools and layers", async () => {
+    // write a build in the oldest manifest format, whose bytes its current reading does not give back
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-stores-");
+    const current = await written("export const answer = 42;", crypto);
+    const oldest = { ...current.manifest, format: OLDEST_MANIFEST };
+    const bytes = new TextEncoder().encode(canonicalize(oldest));
+    const build = new BuildReader(bytes, current.stream, crypto, new BuildListCache());
+    const digest = await build.digest();
+
+    // store it, copy it to a second store, and pool it there
+    await using first = await LocalBuildStore.open(join(directory, "first"), environment);
+    await using second = await LocalBuildStore.open(join(directory, "second"), environment);
+    const stored = await first.put(build);
+    const copied = await second.put(await first.contents(stored));
+    const pooled = await second.pool(await second.contents(copied));
+
+    // layer its image, and read it through a store over the layer
+    const image = await imageAlone(second, copied);
+    const distribution = join(directory, "distribution");
+    await second.writeLayer([image], [], distribution, "computer");
+    const path = join(directory, "layered");
+    await using layered = await LocalBuildStore.of({
+        blobs: second.blobs,
+        directory: path,
+        trees: LocalBuildStore.ownedTrees(path),
+        environment,
+        layer: await BuildLayer.open(distribution, environment),
+    });
+    const root = (await layered.image(image)).root;
+    const read = await layered.contents(root);
+
+    // keep the written bytes and their digest at every step, reading the manifest upgraded
+    expect({
+        stored,
+        copied,
+        root,
+        pooled: new Uint8Array(await files.readFile(join(pooled, MANIFEST_PATH))),
+        layered: read.bytes,
+        digest: await read.digest(),
+        manifest: read.manifest,
+    }).toEqual({
+        stored: digest,
+        copied: digest,
+        root: digest,
+        pooled: bytes,
+        layered: bytes,
+        digest,
+        manifest: current.manifest,
+    });
+});
+
 test("read cloud layers by digest", async () => {
     // write a cloud layer of a release whose build has a Bun output
     const simulation = testSimulation();
@@ -743,9 +803,7 @@ test("link closures only", async () => {
         return {
             kind: "destack" as const,
             package: BuildManifest.package(reader.manifest),
-            manifest: isStored
-                ? await store.put(reader)
-                : await BuildStore.digest(reader.manifest, crypto),
+            manifest: isStored ? await store.put(reader) : await reader.digest(),
         };
     };
     const library = await release("library", "package-00000000-0000-7000-8000-00000000a002", true);

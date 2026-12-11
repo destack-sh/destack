@@ -1,5 +1,5 @@
 import { type Environment, type FileSystem, Pipe, waitAborted } from "@destack/environment";
-import { Digest, type DigestCrypto, found, present, schema, type Version } from "@destack/schema";
+import { Digest, found, present, schema, type Version } from "@destack/schema";
 import type { BlobStorage } from "@destack/resource";
 import {
     and,
@@ -118,6 +118,14 @@ export interface BuildStoreOptions<StoreEnvironment, Storage extends BlobStorage
 /** Locate some files: absent unless the store has each, else the layer holding any it lacks. */
 type FileLocator = (files: readonly PackageFile[]) => { readonly layer: Digest | null } | undefined;
 
+/** A build's stored manifest bytes and the manifest read from them. */
+interface StoredManifest {
+    /** The bytes, addressed by the build's digest. */
+    readonly bytes: Uint8Array<ArrayBuffer>;
+    /** The manifest the bytes hold, in the current format. */
+    readonly manifest: BuildManifest;
+}
+
 /** Immutable package builds in a partition's blobs, kept while any of its rows references them. */
 export class BuildStore<
     StoreEnvironment extends Pick<Environment, "crypto" | "clock" | "telemetry"> = Pick<
@@ -138,8 +146,8 @@ export class BuildStore<
     readonly environment: StoreEnvironment;
     /** The lists its readers read, by content, shared with its first source as their content is. */
     readonly lists: BuildListCache;
-    /** The manifest of each build its users read lately, parsed once, by digest. */
-    readonly #manifests: Cache<Promise<BuildManifest>>;
+    /** The manifest bytes of recently read builds, by digest. */
+    readonly #manifests: Cache<Promise<StoredManifest>>;
     /** The source keeping each build of an image read through it, which keeps the image whole. */
     readonly #located = new Map<Digest, BuildStore>();
     /** The images read so far, by digest, as images never change. */
@@ -199,13 +207,6 @@ export class BuildStore<
         return this.blobs.database;
     }
 
-    /** Identify a build by the digest of its manifest, as a store stores it. */
-    static async digest(manifest: BuildManifest, crypto: DigestCrypto): Promise<Digest> {
-        const bytes = BuildManifest.serialize(manifest);
-
-        return Digest.of(bytes, crypto);
-    }
-
     /** Store each missing file of a build, then its manifest, returning the manifest's digest. */
     put(source: BuildReader, signal?: AbortSignal): Promise<Digest> {
         return this.scope.span("destack.build.put", {}, () =>
@@ -262,12 +263,7 @@ export class BuildStore<
     ): Promise<Digest> {
         return (await this.contains(digest))
             ? digest
-            : await this.#storeFiles(
-                  source,
-                  digest,
-                  BuildManifest.serialize(source.manifest),
-                  write,
-              );
+            : await this.#storeFiles(source, digest, source.bytes, write);
     }
 
     /** Store a build's missing files, then its manifest and record. */
@@ -694,10 +690,16 @@ export class BuildStore<
     ): Promise<void> {
         return this.scope.span("destack.build.pull", {}, async () => {
             // pull the objects and attachments
-            await this.#pull(source, root, runtimes);
+            const read = await this.#pull(source, root, runtimes);
             if (this.layer.head(root.digest) === undefined) {
                 await this.#pullAttachments(source, root.digest);
             }
+
+            // log the root with the objects read from the source, none for a root stored whole
+            this.scope.log.info("destack.build.pulled", {
+                [`destack.build.${root.kind}`]: root.digest,
+                "destack.build.read.count": read,
+            });
         });
     }
 
@@ -716,12 +718,12 @@ export class BuildStore<
         await this.attach(subject, files);
     }
 
-    /** Read the image, the builds and their lists a round each, then write what runtimes need. */
+    /** Pull a root a round per level, writing what runtimes need, and count the objects read. */
     async #pull(
         source: Pick<BuildStore, "read">,
         root: Pick<BuildObject, "kind" | "digest">,
         runtimes: readonly Runtime[] | "all",
-    ): Promise<void> {
+    ): Promise<number> {
         // pull nothing for a root the store has with every build whole
         if ((await this.#head(root.digest)) !== undefined) {
             const builds =
@@ -738,7 +740,7 @@ export class BuildStore<
                 this.#isLayerMounted(buildManifest.layer),
             );
             if (stored.every((build) => complete.has(build))) {
-                return;
+                return 0;
             }
         }
 
@@ -825,6 +827,8 @@ export class BuildStore<
                 }
             })(),
         );
+
+        return buffers.size + files.length;
     }
 
     /** List the objects the store lacks: unstored files, unrecorded manifests and images. */
@@ -855,10 +859,11 @@ export class BuildStore<
         return bytes === undefined
             ? await this.contents(build)
             : new BuildReader(
-                  BuildStore.#manifest(build, bytes),
+                  bytes,
                   stream,
                   this.environment.crypto,
                   this.lists,
+                  BuildStore.#manifest(build, bytes),
               );
     }
 
@@ -978,7 +983,7 @@ export class BuildStore<
         return BuildBundle.platform(runtime, this.layer, this.environment.crypto);
     }
 
-    /** Read an image's bundle for a runtime once: an app's over the platform, else as published. */
+    /** Read an image's bundle for a runtime once. */
     bundle(image: Digest, runtime: BuildBundleRuntime): Promise<BuildBundle> {
         return this.#bundle(`${image} ${runtime}`, async () => {
             // take the platform's bundle for a builtin or library
@@ -988,13 +993,24 @@ export class BuildStore<
                 return platform;
             }
 
-            // take the app's bundle over the platform, else the one its publisher linked
+            // take the bundle linked in this store, else the published one
             const linked = await BuildBundle.find(
-                { runtime, images: [image], below: [platform] },
+                { runtime, images: [image], dependencies: [platform] },
                 this,
             );
+            const bundle = linked ?? (await this.#published(image, runtime));
 
-            return linked ?? (await this.#published(image, runtime));
+            // log the bundle and the platform
+            this.scope.log.info("destack.build.bundled", {
+                "destack.build.image": image,
+                "destack.build.runtime": runtime,
+                "destack.build.bundle": bundle.digest,
+                "destack.build.bundle.source": linked === undefined ? "published" : "linked",
+                "destack.build.bundle.dependencies": bundle.dependencies.map((each) => each.digest),
+                "destack.build.platform": platform.digest,
+            });
+
+            return bundle;
         });
     }
 
@@ -1351,14 +1367,12 @@ export class BuildStore<
         }
 
         // store the manifest of the release over the same content
-        const released = new BuildReader(
-            {
+        const released = source.rewrite(
+            () => ({
                 ...manifest,
                 package: { ...manifest.package, version: versions.version },
                 destack: versions.destack,
-            },
-            source.stream,
-            this.environment.crypto,
+            }),
             new BuildListCache(),
         );
         const stored = await this.put(released);
@@ -1415,7 +1429,7 @@ export class BuildStore<
         }
 
         // reuse the manifests read before, and read the others in one batch
-        const manifests = new Map<Digest, Promise<BuildManifest>>();
+        const manifests = new Map<Digest, Promise<StoredManifest>>();
         for (const digest of heads.keys()) {
             const known = this.#manifests.get(digest);
             if (known !== undefined) {
@@ -1425,9 +1439,9 @@ export class BuildStore<
         const unread = [...heads.values()].filter((head) => !manifests.has(head.digest));
         for await (const { file, bytes } of this.batch(unread)) {
             await PackageFile.verify(file, bytes, this.environment.crypto);
-            const manifest = Promise.resolve(BuildManifest.deserialize(bytes));
-            manifests.set(file.digest, manifest);
-            this.#manifests.set(file.digest, manifest);
+            const stored = Promise.resolve({ bytes, manifest: BuildManifest.deserialize(bytes) });
+            manifests.set(file.digest, stored);
+            this.#manifests.set(file.digest, stored);
         }
 
         // locate every list of the builds in one pass
@@ -1437,7 +1451,7 @@ export class BuildStore<
             ),
         );
         const listed = await this.locate(
-            [...read.values()].flatMap((manifest) => BuildStore.#lists(manifest)),
+            [...read.values()].flatMap((stored) => BuildStore.#lists(stored.manifest)),
         );
 
         // open each build, through its layer or source when not recorded here
@@ -1460,9 +1474,12 @@ export class BuildStore<
     async #find(digest: Digest): Promise<BuildReader | undefined> {
         // open a layered build over the manifest and lists the layer parses for every store over it
         const layered = this.layer.manifest(digest);
+        const layeredBytes = this.layer.read(digest);
         const layeredHead = this.layer.head(digest);
-        if (layered !== undefined && layeredHead !== undefined) {
-            return this.#open(await layered, layeredHead, this.layer.lists, new Map());
+        if (layered !== undefined && layeredBytes !== undefined && layeredHead !== undefined) {
+            const stored = { bytes: await layeredBytes, manifest: await layered };
+
+            return this.#open(stored, layeredHead, this.layer.lists, new Map());
         }
 
         // find where the build's manifest lies, forgetting the manifest of a build no longer recorded
@@ -1474,17 +1491,22 @@ export class BuildStore<
         }
 
         // read its manifest once, sharing its source's, and forget a failed read
-        const manifest = this.#manifests.take(digest, () => {
+        const stored = this.#manifests.take(digest, () => {
             const reading =
                 placed.source === undefined
-                    ? this.file(placed.head).then((bytes) => BuildManifest.deserialize(bytes))
-                    : placed.source.get(digest);
+                    ? this.file(placed.head).then((bytes) => ({
+                          bytes,
+                          manifest: BuildManifest.deserialize(bytes),
+                      }))
+                    : placed.source
+                          .contents(digest)
+                          .then((reader) => ({ bytes: reader.bytes, manifest: reader.manifest }));
             reading.catch(() => this.#manifests.delete(digest));
 
             return reading;
         });
 
-        return this.#open(await manifest, placed.head, this.lists, new Map());
+        return this.#open(await stored, placed.head, this.lists, new Map());
     }
 
     /** Find where a build's manifest lies: its image's source, else here, else a source. */
@@ -1520,7 +1542,7 @@ export class BuildStore<
 
     /** Open a build's reader over its manifest's listed files, parsing its lists into a cache. */
     #open(
-        manifest: BuildManifest,
+        { bytes, manifest }: StoredManifest,
         head: PackageFile,
         parsed: BuildListCache,
         listed: ReadonlyMap<Digest, BlobLocation>,
@@ -1538,7 +1560,7 @@ export class BuildStore<
 
         // open the build, streaming each file from where it lies
         const reader: BuildReader = new BuildReader(
-            manifest,
+            bytes,
             async (path, signal) => {
                 // stream a file stored here from its location
                 signal?.throwIfAborted();
@@ -1547,9 +1569,9 @@ export class BuildStore<
                     ? listed.get(file.digest)
                     : (await locate()).get(file.digest);
                 if (location !== undefined) {
-                    const bytes = BuildStore.#readable(this.#bytes(file.digest, location));
+                    const read = BuildStore.#readable(this.#bytes(file.digest, location));
 
-                    return signal ? Pipe.through(bytes, new TransformStream(), signal) : bytes;
+                    return signal ? Pipe.through(read, new TransformStream(), signal) : read;
                 }
 
                 // pull a file no store has, then stream it from the source holding it
@@ -1564,6 +1586,7 @@ export class BuildStore<
             },
             this.environment.crypto,
             parsed,
+            manifest,
         );
 
         return reader;
@@ -2001,7 +2024,7 @@ export class BuildStore<
             const stream = async (path: string) => this.#streamList(buffers, readers, digest, path);
             readers.set(
                 digest,
-                new BuildReader(manifest, stream, this.environment.crypto, this.lists),
+                new BuildReader(bytes, stream, this.environment.crypto, this.lists, manifest),
             );
             sizes.set(digest, bytes.byteLength);
         }

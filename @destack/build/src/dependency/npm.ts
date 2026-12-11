@@ -401,6 +401,7 @@ export class NpmCopy {
             package: { ...this.release.package, integrity },
             role: "library",
             sideEffects: this.sideEffects,
+            singletons: [],
             outputs,
             requires,
         });

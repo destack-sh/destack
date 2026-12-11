@@ -1,7 +1,7 @@
 import { Tarball } from "@destack/package/archive";
 import { Digest, schema } from "@destack/schema";
 import { type PackageFile, PackagePath } from "@destack/package/file";
-import { MANIFEST_PATH } from "@destack/package/manifest";
+import { MANIFEST_FORMAT, MANIFEST_PATH } from "@destack/package/manifest";
 import { CallError } from "@destack/object";
 import type { BuildStore } from "./store.ts";
 import { BuildObject } from "./object.ts";
@@ -9,6 +9,9 @@ import { BuildError } from "../error/index.ts";
 
 /** The path prefix of a build or image. */
 const SUBJECT_PREFIX = /^(?:manifest|image)\//u;
+
+/** The header with a push's manifest format. */
+export const FORMAT_HEADER = "destack-format";
 
 /** How a store endpoint authorizes pulls, and pushes where it takes them, as OCI actions. */
 export interface PackageAccess {
@@ -77,6 +80,7 @@ export class BuildStoreServer {
 
         // tell which of the asked objects the store has complete, so an upload resends incomplete ones
         if (target?.kind === "has" && request.method === "POST") {
+            BuildStoreServer.#requireFormat(request);
             const asked = schema.array(BuildObject.reference).parse(await request.json());
 
             return Response.json(await this.#store.complete(asked));
@@ -89,6 +93,16 @@ export class BuildStoreServer {
         }
 
         return new Response(null, { status: 404 });
+    }
+
+    /** Refuse a push without a manifest format the store reads. */
+    static #requireFormat(request: Request): void {
+        // refuse a missing format, or one outside the range the store reads
+        const read = MANIFEST_FORMAT.field().safeParse(request.headers.get(FORMAT_HEADER));
+        if (!read.success) {
+            const message = read.error.issues.map((issue) => issue.message).join("; ");
+            throw BuildError.of("MANIFEST_FORMAT_UNSUPPORTED", message);
+        }
     }
 
     /** Authorize the containing build before resolving paths or cache conditions. */

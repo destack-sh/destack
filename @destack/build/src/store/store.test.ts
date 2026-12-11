@@ -15,6 +15,7 @@ import {
     BuildImage,
     BuildManifest,
     BuildListCache,
+    MANIFEST_FORMAT,
 } from "@destack/package/manifest";
 import { CallError } from "@destack/object";
 import type { Runtime } from "@destack/package/runtime";
@@ -24,6 +25,7 @@ import {
     BuildStore,
     FileParts,
     BuildStoreServer,
+    FORMAT_HEADER,
     type PackageAccess,
     RemoteBuildStore,
 } from "./index.ts";
@@ -96,16 +98,17 @@ async function written(
     for (const [path, text] of Object.entries(sources)) {
         await writer.write(path, new TextEncoder().encode(text));
     }
-    const manifest = await writer.finish({
+    const manifestBytes = await writer.finish({
         destack: "2026.11.0",
         role: "app",
         sideEffects: true,
+        singletons: [],
         package: built,
         outputs,
     });
 
     return new BuildReader(
-        manifest,
+        manifestBytes,
         async (path) => new Blob([found(bytes, path)]).stream(),
         crypto,
         new BuildListCache(),
@@ -909,7 +912,7 @@ test("push and serve an image's attachments", async () => {
     );
     const bytes = new TextEncoder().encode("{}");
     const file = await PackageFile.describe(
-        "bundle/form.json",
+        "bundle/manifest.json",
         "application/json",
         bytes,
         environment.crypto,
@@ -1036,6 +1039,53 @@ test("push only missing objects", async () => {
         stored: list.map(() => true),
         first: ["POST /packages/has", "POST /packages/write"],
         second: ["POST /packages/has"],
+    });
+});
+
+test("send the manifest format with a push, refusing one the store cannot read", async () => {
+    // store a build's image, and serve another store that accepts uploads, recording each call
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await temporary(environment.files);
+    await using live = await openStore(join(directory, "live"), environment);
+    await using received = await openStore(join(directory, "received"), environment);
+    const digest = await live.store.put(await written(SOURCES, environment.crypto));
+    const image = await live.store.putImage(BuildImage.of(digest));
+    const calls: string[] = [];
+    const serve = async (request: Request) => {
+        calls.push(`${request.method} ${new URL(request.url).pathname}`);
+
+        return await new BuildStoreServer(received.store, MOUNT, PUSHING).fetch(request);
+    };
+
+    // push it as a client of a later release would, offering a format above the range
+    const later = `${MANIFEST_FORMAT.stem}/${MANIFEST_FORMAT.current + 1}`;
+    const offering = async (request: Request) => {
+        const offered = new Request(request);
+        offered.headers.set(FORMAT_HEADER, later);
+
+        return await serve(offered);
+    };
+    const refused = await refusal(
+        new RemoteBuildStore("https://packages.test/packages/", offering).push(live.store, [image]),
+    );
+    const before = calls.splice(0);
+    const isStored = await received.store.contains(digest);
+
+    // push it as this release does
+    await new RemoteBuildStore("https://packages.test/packages/", serve).push(live.store, [image]);
+
+    // refuse the later format at the first call, before anything uploads
+    const range = `this reads '${MANIFEST_FORMAT.stem}/${MANIFEST_FORMAT.oldest}' to '${MANIFEST_FORMAT.stem}/${MANIFEST_FORMAT.current}'`;
+    expect({ refused, before, isStored, after: calls }).toEqual({
+        refused: [
+            "NOT_IMPLEMENTED",
+            "MANIFEST_FORMAT_UNSUPPORTED",
+            `format '${later}' is not supported: ${range}`,
+        ],
+        before: ["POST /packages/has"],
+        isStored: false,
+        after: ["POST /packages/has", "POST /packages/write"],
     });
 });
 
@@ -1247,7 +1297,7 @@ test("refuse manifests outside the schema", async () => {
     expect([shaped.written, garbled.written]).toEqual([
         invalidManifest(
             shaped.digest,
-            "'format: format 'destack.package.manifest/8' is not supported: this reads 'destack.package.manifest/14' to 'destack.package.manifest/14''",
+            "'format: format 'destack.package.manifest/8' is not supported: this reads 'destack.package.manifest/16' to 'destack.package.manifest/16''",
         ),
         invalidManifest(garbled.digest, "not JSON"),
     ]);
