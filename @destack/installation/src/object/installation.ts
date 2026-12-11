@@ -372,6 +372,7 @@ export const installation = defineObject(
                 apply: none(),
                 open: none(),
             },
+            descriptions: { open: t.context("option")`Open apps` },
             reserved: ["replicate", "run"],
         },
         traits: [
