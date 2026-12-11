@@ -32,9 +32,9 @@ export const user = defineObject(
             image: field.string().optional(),
             /** The login the sign-in provider knows the user by. */
             login: field.string().optional().guard({ read: "self" }),
-            /** The time zone the user lives in, the OpenID Connect zoneinfo claim. */
-            timeZone: field.string(TimeZone).guard({ read: "self" }),
-            /** The language and region the user reads, public so spaces write to them in it. */
+            /** The time zone the user lives in, public. */
+            timeZone: field.string(TimeZone),
+            /** The language and region the user reads, public. */
             locale: field.string(LocaleTag),
             /** Whether sign-in requires a second factor. */
             /** When the platform suspended the user, in UTC epoch milliseconds. */
