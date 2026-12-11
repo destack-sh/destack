@@ -98,10 +98,6 @@ import accountPackage from "@destack/account/package";
 
 /** The origin of a request before the package it goes to, never resolving (RFC 2606). */
 const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
-/** The device's answer to a grant Home asks for itself, approved as the platform's own client. */
-const HOME_CONSENT: SessionConsent = {
-    decide: async (request) => (request.installation === HOME_INSTALLATION ? "approve" : "deny"),
-};
 /** The object types a device stores locally. */
 type DeviceObjects = {
     readonly login: typeof native.login;
@@ -849,8 +845,8 @@ export class ComputerDevice<
                 : `${origin}${ViewAddress.path(view)}`,
         );
 
-        // sign the page in with a launch token for Home, approving Home's own grant as the platform's client
-        const signed = await this.#token(session, home, place, [], HOME_CONSENT);
+        // sign the page in to Home with a launch token
+        const signed = await this.#token(session, home, place, [], {});
         url.searchParams.set(TOKEN_PARAMETER, signed.token);
 
         return { url: url.href, space: place.placement.space };

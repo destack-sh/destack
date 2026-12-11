@@ -87,6 +87,8 @@ export const InstallationAccess = {
             space: target.scope,
             home: [],
             account: found.parent,
+            installation: target.id,
+            package: target.packageId,
         })
             .map((entry) => entry.permission)
             .filter((permission) => permission.scope !== target.scope);
@@ -117,7 +119,13 @@ export const InstallationAccess = {
         const { space: asked = [] } = Installation.permissions(target, description, "user");
         const forActors = PermissionSet.grant(
             { space: asked },
-            { space: target.scope, home: [], account: undefined },
+            {
+                space: target.scope,
+                home: [],
+                account: undefined,
+                installation: target.id,
+                package: target.packageId,
+            },
         ).map((entry) => entry.permission);
         const acting = await InstallationAccess.grant(reader, installed, forActors, now, "actors");
 

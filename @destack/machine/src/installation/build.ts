@@ -339,6 +339,7 @@ async function publishRequest(
     return {
         delegate: principal.space.reference(Scope.universe.id, spaceId),
         package: installationPackage.name,
+        packageId: installationPackage.id,
         space: SpaceAddress.of({ space: placed.name, handle: owner.handle }),
         permissions: [
             {

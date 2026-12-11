@@ -23,7 +23,7 @@ import {
     InstallationId,
     PermissionReference,
     PermissionScope,
-    type PermissionSet,
+    PermissionSet,
     principal,
 } from "@destack/access";
 import type { Relation } from "@destack/db";
@@ -567,7 +567,7 @@ function askedOf(
 
                     return listed === WILDCARD ? [] : listed;
                 })
-                .find((each) => PermissionReference.key(each) === key);
+                .find((each) => PermissionReference.key(PermissionSet.permission(each)) === key);
 
             return found === undefined ? [] : [[scope, [found]]];
         }),
@@ -603,7 +603,13 @@ async function requested(
     const placed = await Space.read(context, target.scope);
     const permissions = Installation.describe(
         asked,
-        { space: target.scope, home: [opener.id, homed.id], account: placed.scope },
+        {
+            space: target.scope,
+            home: [opener.id, homed.id],
+            account: placed.scope,
+            installation: target.id,
+            package: target.packageId,
+        },
         [...context.objects, ...options.known],
     );
 

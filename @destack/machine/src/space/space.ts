@@ -1449,6 +1449,7 @@ export class Space {
         return {
             delegate: principal.space.reference(Scope.universe.id, this.id),
             package: installationPackage.name,
+            packageId: installationPackage.id,
             space: SpaceAddress.of({ space: placed.name, handle: owner.handle }),
             permissions: [...permissions],
         };
