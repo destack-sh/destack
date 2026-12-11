@@ -216,6 +216,7 @@ export class Workbench {
         );
         const telemetry = await startTelemetry(
             exporter.options(import.meta.destack.package, {
+                local: undefined,
                 meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
             }),
             desktop.environment,
