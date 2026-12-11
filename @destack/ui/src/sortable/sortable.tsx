@@ -1203,7 +1203,9 @@ export function SortableHandle(properties: SortableHandleProperties): JSX.Elemen
     const handle = mergeProperties(
         {
             type: "button" as const,
-            "aria-label": locale.render(t.context("action")`Move`),
+            get "aria-label"() {
+                return locale.render(t.context("action")`Move`);
+            },
             "data-slot": "sortable-handle",
             get "aria-pressed"(): "true" | "false" {
                 return isDragging() ? "true" : "false";

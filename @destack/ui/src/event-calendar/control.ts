@@ -304,8 +304,6 @@ export class EventCalendarControl {
     readonly today: Accessor<PlainDate | undefined>;
     /** The time zone the days run in. */
     readonly timeZone: Accessor<string>;
-    /** The weeks of the reader's locale. */
-    readonly week: Week;
     /** The working hours of the calendar's zone, which hidden days and shading follow. */
     readonly calendar: Accessor<WorkCalendar>;
     /** The selected events, which move, copy and remove together. */
@@ -326,6 +324,8 @@ export class EventCalendarControl {
     readonly views: Accessor<readonly EventCalendarView[]>;
     /** The columns the day views have room for, without bound until they are measured. */
     readonly #room: Accessor<number>;
+    /** The reader's locale, whose weeks the calendar lays out. */
+    readonly #locale: ReturnType<typeof useLocale>;
     /** Set the columns the day views have room for. */
     readonly setRoom: (columns: number) => void;
     /** The views each mounted view part offers. */
@@ -364,7 +364,7 @@ export class EventCalendarControl {
         // read the calendar's id, the zone and today in it
         this.#id = createUniqueId();
         this.options = options;
-        this.week = locale.week;
+        this.#locale = locale;
         this.timeZone = () => options.timeZone ?? environment.timeZone;
         this.now = () => options.now ?? ticking();
         this.today = createMemo(() => {
@@ -529,6 +529,11 @@ export class EventCalendarControl {
         const room = this.#roomForDays();
 
         return view === "week" && room < this.#weekDays().length ? room : undefined;
+    }
+
+    /** Read the weeks of the reader's locale. */
+    get week(): Week {
+        return this.#locale.week;
     }
 
     /** List the days of the date's week from the locale's first, past its hidden days. */
