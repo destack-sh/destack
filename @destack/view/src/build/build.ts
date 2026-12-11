@@ -622,6 +622,18 @@ function scenarioModule(
         return `    ${JSON.stringify(name)}: { load: ${load} },`;
     });
 
+    // import the object types of each fixture app, by package
+    const ids = new Map([...compilation.packages].map(([id, name]) => [name, id]));
+    const fixtureImports = [...compilation.fixtures].map(
+        (name, index) =>
+            `import { objects as fixture${String(index)} } from ${JSON.stringify(`${name}${OBJECTS_ENTRYPOINT.slice(1)}`)};`,
+    );
+    const fixtures = [...compilation.fixtures].map((name, index) => {
+        const id = present(ids.get(name), `the package of fixture app '${name}'`);
+
+        return `[${JSON.stringify(id)}, Object.values(fixture${String(index)})]`;
+    });
+
     return [
         `import "${VIEW_PACKAGE}/baseline";`,
         ...STYLESHEETS.map((path) => `import ${JSON.stringify(path)};`),
@@ -630,13 +642,15 @@ function scenarioModule(
         `import { ScenarioPage } from "${VIEW_PACKAGE}/scenario/page";`,
         PackageModule.import(compilation.package.id),
         ...objects.imports,
+        ...fixtureImports,
         ``,
         `appendFaces(document, destackFonts);`,
         `const library = {`,
         ...loaders,
         `};`,
         `const objects = [${objects.served.join(", ")}];`,
-        `await ScenarioPage.host(document.body, library, objects, ${declared}, ${JSON.stringify(compilation.package.id)}, BrowserEnvironment.system);`,
+        `const fixtures = new Map([${fixtures.join(", ")}]);`,
+        `await ScenarioPage.host(document.body, library, objects, fixtures, ${declared}, ${JSON.stringify(compilation.package.id)}, BrowserEnvironment.system);`,
         ``,
     ].join("\n");
 }

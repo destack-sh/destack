@@ -18,6 +18,7 @@ import { ResourceContext } from "@destack/resource/context";
 import { present } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
 import { ScopePath } from "../../declare/context.ts";
+import type { MemoryPort } from "./port.ts";
 
 /** The origin a memory space's homes serve at, which no request leaves the page for. */
 const MEMORY_ORIGIN = "https://memory.invalid";
@@ -28,7 +29,7 @@ const SWITCHING_PROTOCOLS = 101;
 /** How long a home's server drains its calls as the page closes it, a tenth of a second. */
 const DRAIN_MILLISECONDS = 100;
 
-/** The machine of a memory space: its homes, served to the person's device over memory sockets. */
+/** The machine of a memory space, which serves the homes over memory sockets. */
 export class MemoryMachine {
     /** The person, whom every socket comes from. */
     readonly #person: Subject;
@@ -39,6 +40,8 @@ export class MemoryMachine {
         string,
         { readonly server: Server; readonly sockets: ObjectConnectionHost }
     >();
+    /** The port to the framing page, which homes the space, or null on that page. */
+    readonly #host: MemoryPort | null;
     /** The device's open sockets, which going offline closes. */
     readonly #open = new Set<ClientSocket>();
     /** Whether the device is offline, refusing new sockets until it joins again. */
@@ -46,10 +49,11 @@ export class MemoryMachine {
     /** Settles at the device's next rejoin, for the waits on its link. */
     #back = Promise.withResolvers<void>();
 
-    /** Create the machine of the person's device's homes in an environment. */
-    constructor(person: Subject, environment: Environment) {
+    /** Create the machine of the person's device, with a port on a framed page. */
+    constructor(person: Subject, environment: Environment, host: MemoryPort | null) {
         this.#person = person;
         this.#environment = environment;
+        this.#host = host;
     }
 
     /** Serve a home at its scopes' paths, as a machine serves the scopes it homes. */
@@ -83,7 +87,7 @@ export class MemoryMachine {
             scope,
             url: ObjectConnection.url(`${MEMORY_ORIGIN}${ScopePath.of(scope)}`),
             homes: (home) => this.connect(home),
-            websocket: (url, protocols) => this.#socket(scope, url, protocols),
+            websocket: (url, protocols) => this.socket(scope, url, protocols),
             environment: this.#environment,
         });
     }
@@ -141,8 +145,8 @@ export class MemoryMachine {
         await Promise.all([...servers].map(async (server) => server.close()));
     }
 
-    /** Open a socket to a scope's home, failing as a lost network does while offline. */
-    #socket(scope: string, url: string, protocols: readonly string[]): ClientSocket {
+    /** Open a socket to the home of a scope, on this page or the framing page. */
+    socket(scope: string, url: string, protocols: readonly string[]): ClientSocket {
         // fail without reaching the home while offline, in a later task as a browser's socket does
         if (this.#isOffline) {
             const failed = new MemoryWebSocket(
@@ -160,6 +164,14 @@ export class MemoryMachine {
             return failed;
         }
 
+        // open the socket on the framing page
+        if (this.#host !== null) {
+            const relayed = this.#host.socket(scope, url, protocols);
+            this.#track(relayed);
+
+            return relayed;
+        }
+
         // confine the upgrade to the scope at its home's connection path, as a machine's gateway does
         const { server, sockets } = present(this.#homes.get(scope), `the home of '${scope}'`);
         const confined = new URL(`${MEMORY_ORIGIN}${ObjectStorePath.connect}`);
@@ -175,11 +187,16 @@ export class MemoryMachine {
             WebSocketUpgrade.to(url, protocols),
         );
 
-        // keep it until it closes, for going offline to close
-        this.#open.add(socket);
-        socket.addEventListener("close", () => this.#open.delete(socket), { once: true });
+        // track the socket
+        this.#track(socket);
 
         return socket;
+    }
+
+    /** Track an open socket until it closes, so that going offline closes it. */
+    #track(socket: ClientSocket): void {
+        this.#open.add(socket);
+        socket.addEventListener("close", () => this.#open.delete(socket), { once: true });
     }
 
     /** Pass on a home's acceptance of a socket, failing with the home's answer otherwise. */

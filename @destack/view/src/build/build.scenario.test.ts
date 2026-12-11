@@ -451,7 +451,8 @@ test("generate a view's mount", async () => {
             `const library = {`,
             `};`,
             `const objects = [module0, module1, ...Object.values(module2)];`,
-            `await ScenarioPage.host(document.body, library, objects, ${mounted}, ${JSON.stringify(owner.id)}, BrowserEnvironment.system);`,
+            `const fixtures = new Map([]);`,
+            `await ScenarioPage.host(document.body, library, objects, fixtures, ${mounted}, ${JSON.stringify(owner.id)}, BrowserEnvironment.system);`,
             ``,
         ],
         {

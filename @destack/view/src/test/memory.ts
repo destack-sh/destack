@@ -30,6 +30,7 @@ import {
     ViewContext,
 } from "../declare/context.ts";
 import { AssetIndex, StaticHost } from "../static/host.ts";
+import { VIEW_PARAMETER } from "../scenario/page/page.ts";
 
 /** The caching of a module, whose address carries its build: a year, never revalidated. */
 const IMMUTABLE = "public, max-age=31536000, immutable";
@@ -37,14 +38,8 @@ const IMMUTABLE = "public, max-age=31536000, immutable";
 /** The space a test scenario page's context names, which no page opens. */
 const SPACE = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
 
-/** The fields of a package.json the scenario server reads: its name and devDependencies. */
-const PackageManifest = schema.looseObject({
-    name: schema.string(),
-    devDependencies: schema.record(schema.string(), schema.string()).exactOptional(),
-});
-
-/** The field of a destack.json the scenario server reads: the package's role. */
-const Role = schema.looseObject({ role: schema.string() });
+/** The field of a package.json the scenario server reads: its name. */
+const PackageManifest = schema.looseObject({ name: schema.string() });
 
 /** Milliseconds per second. */
 const MILLISECONDS_PER_SECOND = 1000;
@@ -70,13 +65,13 @@ export default async function setup(project: TestProject): Promise<() => Promise
     // serve each app the package develops against at its own origin, as installations of the space
     const host = testHost();
     const apps = new Map<string, string>();
-    for (const directory of await ScenarioServer.apps(project.config.root)) {
+    for (const directory of await server.fixtures()) {
         const app = await ScenarioServer.open(directory, store, compilers, serving);
         project.onTestsRerun(async () => app.rebuild());
         const served = host.server.http({
             hostname: "127.0.0.1",
             port: 0,
-            fetch: async (request) => await app.answer(request),
+            fetch: async (request) => ScenarioServer.share(await app.answer(request)),
         });
         started.defer(async () => served.stop(true));
         apps.set(app.installation, served.url.origin);
@@ -182,32 +177,34 @@ class ScenarioServer {
         this.#serving = serving;
     }
 
-    /** List the directories of the apps a package develops against, its app devDependencies. */
-    static async apps(root: string): Promise<readonly string[]> {
-        // read the package's devDependencies, each where its node_modules links it
-        const { files } = testHost();
-        const manifest = PackageManifest.parse(
-            JSON.parse(await files.readTextFile(join(root, "package.json"))),
+    /** List the directories of the fixture apps in the build. */
+    async fixtures(): Promise<readonly string[]> {
+        // read the fixture apps of the scenario page, and fail on a failed build
+        const build = present(this.#build, "the package's build");
+        if (build instanceof Error) {
+            throw build;
+        }
+        const page = present(
+            build.reader.manifest.outputs["browser"]?.scenario,
+            "the package's scenario page",
         );
-        const directories = await Promise.all(
-            Object.keys(manifest.devDependencies ?? {}).map(
-                async (name) => await files.realPath(join(root, "node_modules", name)),
+
+        // resolve each app through node_modules
+        const { files } = testHost();
+
+        return await Promise.all(
+            page.fixtures.map(
+                async (name) => await files.realPath(join(this.#root, "node_modules", name)),
             ),
         );
+    }
 
-        // keep those an app's definition marks
-        const roles = await Promise.all(
-            directories.map(async (directory) => {
-                const path = join(directory, "destack.json");
-                const isDefined = await files.exists(path);
+    /** Allow any origin to read a response, as the gateway does. */
+    static share(answer: Response): Response {
+        const shared = new Response(answer.body, answer);
+        shared.headers.set("access-control-allow-origin", "*");
 
-                return isDefined
-                    ? Role.parse(JSON.parse(await files.readTextFile(path))).role
-                    : undefined;
-            }),
-        );
-
-        return directories.filter((_, index) => roles[index] === "app");
+        return shared;
     }
 
     /** Launch an app the open path asks for at its scenario page, absent for another path. */
@@ -232,10 +229,11 @@ class ScenarioServer {
             );
         }
 
-        // show its first scenario, framed by this page
-        // NOTE #Incomplete: the app shows its first scenario, at that scenario's path, whatever view and path the address asks for
+        // show the first scenario of the address's view at its path, framed by this page
         const location = new URL(`${origin}${OriginPath.scenario}`);
         location.searchParams.set(HOST_PARAMETER, url.origin);
+        location.searchParams.set(VIEW_PARAMETER, parts.view ?? "main");
+        location.searchParams.set("properties", JSON.stringify({ path: parts.path }));
 
         return Response.json({ location: location.href });
     }
