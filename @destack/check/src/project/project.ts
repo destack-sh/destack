@@ -3,7 +3,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { type Environment, FileSystemError } from "@destack/environment";
 import { BunFileSystem } from "@destack/environment/bun";
 import { checkPackage, fixPackage } from "../check/check.ts";
-import { configurePackage, linkPackages } from "../check/configuration.ts";
+import { configurePackage, linkPackages, readSources } from "../check/configuration.ts";
 import { formatPackage } from "../check/format.ts";
 import { type Manifest, readManifest } from "../check/manifest.ts";
 import { runBun, runTool, type ToolResult } from "../check/tool.ts";
@@ -446,10 +446,24 @@ export class Project {
         };
     }
 
-    /** Typecheck the package's sources and tests with its generated settings. */
-    #typecheck(): Promise<ToolResult> {
-        return runBun(
-            ["check", "--no-script", "--project", "tsconfig.json", "--no-pretty"],
+    /** Typecheck the package's own sources and tests, which read its dependencies' types alone. */
+    async #typecheck(): Promise<ToolResult> {
+        // leave the dependencies' modules to their own checks, as tsc -b leaves referenced projects
+        const { modules } = await readSources(this.directory, this.environment.files);
+        if (modules.length === 0) {
+            return { code: 0, stdout: "", stderr: "" };
+        }
+
+        return await runBun(
+            [
+                "check",
+                "--no-script",
+                "--project",
+                "tsconfig.json",
+                "--no-pretty",
+                "--no-follow-imports",
+                ...modules,
+            ],
             "bun check",
             this.directory,
             this.environment,

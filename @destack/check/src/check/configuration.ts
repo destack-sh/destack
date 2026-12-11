@@ -10,7 +10,7 @@ import { CheckError } from "../error/index.ts";
 import { expectationOverrides, readExpectations, workspaceMembers } from "./expectation.ts";
 import { type Manifest, readManifest } from "./manifest.ts";
 import { formatSource } from "./format.ts";
-import { OUTPUT_DIRECTORIES, readSourceLayout } from "./sources.ts";
+import { MODULE_EXTENSIONS, OUTPUT_DIRECTORIES, readSourceLayout } from "./sources.ts";
 import { Toolchain } from "../toolchain/index.ts";
 import { present } from "@destack/schema";
 import { Resolver } from "@destack/package/resolver";
@@ -434,12 +434,12 @@ function runtimeTypes(names: ReadonlySet<string>): string[] {
     }
 }
 
-/** Find the nested packages and TSX modules among a package's sources. */
-async function readSources(directory: string, files: FileSystem) {
+/** Find a package's modules and nested packages, as its compiler includes them. */
+export async function readSources(directory: string, files: FileSystem) {
     // walk the source folders, stopping at each directory with a manifest
     const roots = await readSourceLayout(directory, files);
     const packages = [...roots.packages];
-    let hasViews = roots.modules.some((module) => module.endsWith(".tsx"));
+    const modules = [...roots.modules];
     const pending = [...roots.folders];
     for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
         for (const entry of await files.readDirectory(resolve(directory, path))) {
@@ -451,13 +451,19 @@ async function readSources(directory: string, files: FileSystem) {
                 } else {
                     pending.push(child);
                 }
-            } else if (entry.kind === "file" && entry.name.endsWith(".tsx")) {
-                hasViews = true;
+            } else if (
+                entry.kind === "file" &&
+                MODULE_EXTENSIONS.some((extension) => entry.name.endsWith(extension))
+            ) {
+                modules.push(child);
             }
         }
     }
 
-    return { hasViews, packages: packages.toSorted() };
+    // find the views by their TSX modules
+    const hasViews = modules.some((module) => module.endsWith(".tsx"));
+
+    return { hasViews, modules: modules.toSorted(), packages: packages.toSorted() };
 }
 
 /** Read the standard's AGENTS.md, which this package ships beside its tools. */

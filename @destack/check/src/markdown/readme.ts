@@ -211,7 +211,12 @@ export const Readme = {
             );
         }
 
-        // compile them on the package's tsconfig, as rustdoc compiles doc listings apart from the crate
+        // pass a README without listings, which leaves nothing to compile
+        if (names.length === 0) {
+            return { code: 0, stdout: "", stderr: "" };
+        }
+
+        // compile them alone on the package's tsconfig, as rustdoc compiles doc listings apart from the crate
         const configuration = {
             extends: "../../../../tsconfig.json",
             include: [],
@@ -226,6 +231,7 @@ export const Readme = {
                 "--project",
                 folder,
                 "--no-pretty",
+                "--no-follow-imports",
                 ...names.map((name) => join(folder, name)),
             ],
             "bun check",
