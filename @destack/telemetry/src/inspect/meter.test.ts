@@ -45,12 +45,10 @@ function outcome(aggregation: "sum" | "max", unit: string) {
             {
                 description: counting("sum", "request"),
                 symbol: { package: storage },
-                capabilities: [],
             },
             {
                 description: counting(aggregation, unit),
                 symbol: { package: { ...storage, version: "2026.10.0" } },
-                capabilities: [],
             },
         ).steps;
     } catch (error) {
