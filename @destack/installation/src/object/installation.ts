@@ -524,7 +524,21 @@ export const installation = defineObject(
             output: InstallationView,
         }),
     }),
-);
+).implement({
+    methods: {
+        trust: (call) => {
+            // refuse changing the trust of what the machine ships, which it always trusts
+            if (call.target.source.kind === "distribution") {
+                throw InstallationError.of(
+                    "TRUST_BLOCKED",
+                    `cannot change the trust of '${call.target.name}': the machine ships its code`,
+                );
+            }
+
+            return call.update({ trust: call.input.trust });
+        },
+    },
+});
 
 /** A persisted installation record. */
 export type Installation = SelectRecord<typeof installation.table>;
