@@ -137,6 +137,11 @@ export class Snapshot {
         );
     }
 
+    /** The position its committing transaction started at, absent outside one. */
+    get base(): LogPosition | undefined {
+        return this.#committed?.base ?? undefined;
+    }
+
     /** Whether reads see the live database's rows as they are now: no position and no overlay. */
     get isCurrent(): boolean {
         return this.position === undefined && this.#overlay === undefined;

@@ -632,7 +632,7 @@ export class Transaction {
     /** The identifiers the transaction derived so far, counted from zero in every attempt. */
     #derived = 0;
     /** The committed rows the transaction and its views read by key, each read once. */
-    readonly #committed = new IdentityMap();
+    readonly #committed: IdentityMap;
     /** Whether the commit checks the reads, false once its writes stand apart from them. */
     #isReadChecked = true;
 
@@ -640,6 +640,7 @@ export class Transaction {
     constructor(database: DatabaseConnection, base: LogPosition | null) {
         this.database = database;
         this.#base = base;
+        this.#committed = new IdentityMap(base);
     }
 
     /** Start a transaction at the latest committed position. */
@@ -812,7 +813,7 @@ export class Transaction {
         }
 
         // read the committed row once when the commit checks it, and afresh in a reading transaction
-        const committed = this.isReading ? new IdentityMap() : this.#committed;
+        const committed = this.isReading ? new IdentityMap(null) : this.#committed;
         const [row = null] = await committed.read(this.database, table, [key]);
 
         return row === null ? null : Table.completeRow(table, row);

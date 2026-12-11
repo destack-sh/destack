@@ -5,11 +5,19 @@ import { Key } from "../query/key.ts";
 import { Namespace } from "../query/namespace.ts";
 import { TABLE, type Table } from "../table/table.ts";
 import type { Row } from "../table/row.ts";
+import type { LogPosition } from "./position.ts";
 
 /** The committed rows a transaction read, by primary key, each read once. */
 export class IdentityMap {
+    /** The position its transaction started at, null for reads outside one. */
+    readonly base: LogPosition | null;
     /** The committed rows read so far by key name, null for a missing row. */
     readonly #rows = new Map<string, Row | null>();
+
+    /** Keep the committed rows of a transaction started at a position, or of reads outside one. */
+    constructor(base: LogPosition | null) {
+        this.base = base;
+    }
 
     /** Read the committed rows of some keys, the ones not read before in one statement. */
     async read(
