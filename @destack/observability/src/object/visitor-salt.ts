@@ -32,7 +32,11 @@ export const visitorSalt = defineObject(
     },
     (method) => ({
         /** Create the salt of a new day. */
-        create: method.create("write", { visibility: "package" }),
+        create: method.create({ visibility: "package" }),
+        /** Change a salt. */
+        update: method.update(),
+        /** Delete a salt. */
+        delete: method.delete(),
     }),
 );
 

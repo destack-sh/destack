@@ -46,13 +46,13 @@ export const exception = defineObject(
         access: {
             permissions: {
                 read: through("scope", "observe"),
-                append: through("scope", "serve"),
+                create: through("scope", "serve"),
             },
         },
     },
     (method) => ({
         /** Append the exceptions an export carries. */
-        append: method.createMany("append", {
+        append: method.createMany({
             visibility: "package",
             fields: ["issue", "installation", "person", "data"],
         }),

@@ -241,10 +241,9 @@ export const issue = defineObject(
         },
     },
     (method) => ({
-        create: false,
-        delete: false,
         /** Open an issue for its first exceptions. */
-        open: method.create("detect", {
+        open: method.create({
+            permission: "detect",
             visibility: "package",
             fields: [
                 "installation",
@@ -312,7 +311,7 @@ export const issue = defineObject(
             }),
         }),
         /** Set whom the issue is assigned to. */
-        update: method.update("write", {
+        update: method.update({
             fields: ["assignee"],
         }),
     }),

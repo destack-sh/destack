@@ -93,13 +93,13 @@ export const log = defineObject(
             permissions: {
                 read: union(through("installation", "observe"), through("scope", "observe")),
                 reveal: union(through("installation", "reveal"), through("scope", "reveal")),
-                append: through("scope", "serve"),
+                create: through("scope", "serve"),
             },
         },
     },
     (method) => ({
         /** Append the records an export carries. */
-        append: method.createMany("append", {
+        append: method.createMany({
             visibility: "package",
             fields: [
                 "installation",

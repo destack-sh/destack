@@ -61,12 +61,12 @@ export const silence = defineObject(
         traits: [expiring([{ after: ENDED_RETENTION, from: "endsAt" }])],
     },
     (method) => ({
-        create: method.create("write", {
+        create: method.create({
             fields: ["rule", "matchers", "startsAt", "endsAt", "comment"],
         }),
         /** End a silence early or extend it, and change its comment. */
-        update: method.update("write", { fields: ["endsAt", "comment"] }),
-        delete: method.delete("write"),
+        update: method.update({ fields: ["endsAt", "comment"] }),
+        delete: method.delete(),
     }),
 );
 /** A window in which matching alerts fire without notifying or acting, as its row stores it. */

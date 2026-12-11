@@ -49,13 +49,13 @@ export const session = defineObject(
             permissions: {
                 read: union(through("installation", "analyze"), through("scope", "analyze")),
                 reveal: union(through("installation", "reveal"), through("scope", "reveal")),
-                append: through("scope", "serve"),
+                create: through("scope", "serve"),
             },
         },
     },
     (method) => ({
         /** Append the sessions an export ends. */
-        append: method.createMany("append", {
+        append: method.createMany({
             visibility: "package",
             fields: ["installation", "build", "status", "visitor", "person", "data"],
         }),

@@ -129,11 +129,9 @@ export const alert = defineObject(
         traits: [expiring([{ after: RESOLVED_RETENTION, from: "resolvedAt" }])],
     },
     (method) => ({
-        create: false,
-        update: false,
-        delete: false,
         /** Raise an alert of a rule for a subject, pending until it fires. */
-        open: method.create("detect", {
+        open: method.create({
+            permission: "detect",
             visibility: "package",
             fields: ["rule", "fingerprint", "issue", "value", "title"],
         }),

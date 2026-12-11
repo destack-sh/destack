@@ -32,9 +32,13 @@ export const issuePerson = defineObject(
     },
     (method) => ({
         /** Record the first exception that happened to a person. */
-        create: method.create("detect", { visibility: "package" }),
+        create: method.create({ permission: "detect", visibility: "package" }),
         /** Record a later exception that happened to a person. */
-        update: method.update("detect", { visibility: "package", fields: ["lastSeenAt"] }),
+        update: method.update({
+            permission: "detect",
+            visibility: "package",
+            fields: ["lastSeenAt"],
+        }),
     }),
 );
 /** A person an issue affected, as its table stores it. */

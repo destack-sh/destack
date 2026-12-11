@@ -58,13 +58,13 @@ export const visit = defineObject(
             permissions: {
                 read: union(through("installation", "analyze"), through("scope", "analyze")),
                 reveal: union(through("installation", "reveal"), through("scope", "reveal")),
-                append: through("scope", "serve"),
+                create: through("scope", "serve"),
             },
         },
     },
     (method) => ({
         /** Append the records an export carries. */
-        append: method.createMany("append", {
+        append: method.createMany({
             visibility: "package",
             fields: [
                 "installation",

@@ -205,13 +205,13 @@ export const alertRule = defineObject(
         ],
     },
     (method) => ({
-        create: method.create("write", {
+        create: method.create({
             fields: ["title", "condition", "actions", "interval", "pending", "noData"],
         }),
-        update: method.update("write", {
+        update: method.update({
             fields: ["title", "condition", "actions", "interval", "pending", "noData"],
         }),
-        delete: method.delete("manage"),
+        delete: method.delete({ permission: "manage" }),
     }),
 );
 /** One subject crossing a rule's condition, with the value that crossed. */

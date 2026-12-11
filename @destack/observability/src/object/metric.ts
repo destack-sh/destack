@@ -62,13 +62,13 @@ export const metric = defineObject(
         access: {
             permissions: {
                 read: union(through("installation", "observe"), through("scope", "observe")),
-                append: through("scope", "serve"),
+                create: through("scope", "serve"),
             },
         },
     },
     (method) => ({
         /** Append the records an export carries. */
-        append: method.createMany("append", {
+        append: method.createMany({
             visibility: "package",
             fields: [
                 "installation",
