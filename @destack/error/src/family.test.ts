@@ -8,7 +8,10 @@ const NoteError = defineErrorFamily(
     {
         reasons: {
             NOTE_NOT_FOUND: {},
-            NOTE_BLOCKED: { data: schema.object({ holder: schema.string().min(3) }) },
+            NOTE_BLOCKED: {
+                data: schema.object({ holder: schema.string().min(3) }),
+                description: "Someone else edits the note.",
+            },
         },
     },
     { package: { name: "@destack/note" } },
@@ -50,6 +53,11 @@ test("declare a package's reasons", () => {
         ],
         data: NoteError.is(received, "NOTE_BLOCKED") ? received.data : undefined,
         described: NoteError.describe(),
+        descriptions: [
+            NoteError.description(locked.toCallError()),
+            NoteError.description(missing.toCallError()),
+            PageError.description(locked.toCallError()),
+        ],
     }).toEqual({
         calls: [
             {
@@ -73,6 +81,8 @@ test("declare a package's reasons", () => {
             { domain: "@destack/note", reason: "NOTE_NOT_FOUND", code: "NOT_FOUND" },
             { domain: "@destack/note", reason: "NOTE_BLOCKED", code: "PRECONDITION_FAILED" },
         ],
+        // read the text of a reason with one, none without, and none for another domain
+        descriptions: ["Someone else edits the note.", undefined, undefined],
     });
 });
 

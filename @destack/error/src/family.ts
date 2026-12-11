@@ -6,6 +6,8 @@ import { Failure } from "./failure.ts";
 export interface ReasonDeclaration {
     /** The schema of the structured details the failure carries, none when absent. */
     readonly data?: schema.Schema<JsonValue>;
+    /** The text people read for a refusal of the reason, none when absent. */
+    readonly description?: unknown;
 }
 
 /** The reasons a family declares, by name. */
@@ -182,6 +184,17 @@ export class ErrorFamily<Reasons extends ReasonDeclarations> {
         return isData && (reason === undefined || failure.reason === reason);
     }
 
+    /** Read the text people read for a failure of one of the family's reasons. */
+    description(failure: Failure): DescriptionOf<Reasons> | undefined {
+        // skip another domain's failure and an unknown reason
+        if (failure.domain !== this.domain || !Object.hasOwn(this.reasons, failure.reason)) {
+            return undefined;
+        }
+
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- DescriptionOf reads the same declarations
+        return this.reasons[failure.reason]?.description as DescriptionOf<Reasons> | undefined;
+    }
+
     /** Describe the family's reasons as the manifest lists them. */
     describe(): ReasonDescription[] {
         return Object.keys(this.reasons).map((reason) => ({
@@ -196,6 +209,16 @@ export class ErrorFamily<Reasons extends ReasonDeclarations> {
         return ERROR_CONDITIONS[ErrorCondition.of(reason)];
     }
 }
+
+/** The text people read for the reasons of a family. */
+export type DescriptionOf<Reasons extends ReasonDeclarations> =
+    Reasons[keyof Reasons] extends infer Declared
+        ? Declared extends { readonly description?: infer Description }
+            ? unknown extends Description
+                ? never
+                : Exclude<Description, undefined>
+            : never
+        : never;
 
 /** The reasons a family declares. */
 export type ReasonOf<Family> =
