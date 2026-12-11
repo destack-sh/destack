@@ -1,5 +1,7 @@
 import { type Message, t } from "@destack/locale";
 import { present } from "@destack/schema";
+import * as style from "@destack/style";
+import { space } from "@destack/theme/tokens.stylex";
 import {
     For,
     type JSX,
@@ -26,6 +28,15 @@ const TARGET_LABELS: Readonly<Record<SettingTargetKind, Message>> = {
     device: t.context("option")`This device`,
 };
 
+/** The menu's look. */
+const styles = style.create({
+    // start the trigger's label at the text beside it, past the ghost button's padding
+    trigger: {
+        alignSelf: "flex-start",
+        marginInlineStart: `calc(-1 * ${space[2]})`,
+    },
+});
+
 /** The properties of a menu of where a setting's value applies. */
 export interface SettingTargetMenuProperties {
     /** Where the setting's value applies, and where a person may move it. */
@@ -48,7 +59,9 @@ export function SettingTargetMenu(properties: SettingTargetMenuProperties): JSX.
         <DropdownMenu>
             {/* Current target */}
             <DropdownMenuTrigger
-                render={(attributes) => <Button {...attributes} variant="ghost" size="sm" />}
+                render={(attributes) => (
+                    <Button {...attributes} variant="ghost" size="sm" xstyle={styles.trigger} />
+                )}
             >
                 {locale.render(TARGET_LABELS[properties.target.current()])}
                 <Icon icon="chevron-down" />
