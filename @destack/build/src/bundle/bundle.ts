@@ -28,6 +28,7 @@ const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js(?<map>\.map)?$/u;
 export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", {
     current: 12,
     oldest: 11,
+    first: 1,
     steps: {
         /** Read a form linked before Link exposed only package imports, whose shape is the same. */
         11: (value) => value,
