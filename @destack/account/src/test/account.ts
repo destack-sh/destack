@@ -29,9 +29,8 @@ import {
 } from "@destack/object/test";
 import { PackageVersion, PackageId } from "@destack/package";
 import { TestEntitlement } from "./entitlement.ts";
-import type { BuildReader } from "@destack/package/manifest";
 import { found, Identifier, type JsonValue, present, schema } from "@destack/schema";
-import { CallError, type Fetch, PackageMount, type InstanceOf, tablesOf } from "@destack/object";
+import { type Fetch, PackageMount, type InstanceOf, tablesOf } from "@destack/object";
 import { settingServer } from "@destack/setting/server";
 import settingPackage from "@destack/setting/package";
 import {
@@ -281,8 +280,6 @@ const ACCOUNTS = [{ id: ids.other, handle: "rival", kind: "shared" }] as const;
 
 /** How a test serves the account package. */
 export interface TestAccountOptions {
-    /** Open the release declaring a setting value. */
-    readonly openRelease?: (packageId: PackageId, version: string) => Promise<BuildReader>;
     /** The policies of other packages' types. */
     readonly policies?: readonly Policy[];
     /** The sign-in options the test changes. */
@@ -346,8 +343,6 @@ interface Served {
     readonly served: TestObjectStore;
     /** The machines tests act as, by machine. */
     readonly machines: Map<string, MachineKey>;
-    /** The published releases declaring settings, by package and version. */
-    readonly releases: Map<string, Promise<BuildReader>>;
     /** The email sign-in mailed. */
     readonly mail: LocalTransport;
     /** The accounts' plans the universe decides tenancies and domains by. */
@@ -386,8 +381,6 @@ export class TestAccount implements AsyncDisposable {
     readonly keystore: IdentityKeystore;
     /** The issuer as native clients call it: sign-in, refresh and token exchange. */
     readonly issuer: Issuer;
-    /** The published releases declaring settings, by package and version. */
-    readonly releases: Map<string, Promise<BuildReader>>;
     /** The accounts' plans the universe decides by, which tests allow uses of. */
     readonly entitlement: TestEntitlement;
     /** The platform's account, whose home serves its region. */
@@ -440,7 +433,6 @@ export class TestAccount implements AsyncDisposable {
 
         // store what tests read and change
         this.issuer = served.issuer;
-        this.releases = served.releases;
         this.entitlement = served.entitlement;
         this.platform = state.platform;
         this.homes = state.homes;
@@ -1120,11 +1112,9 @@ export class TestAccount implements AsyncDisposable {
         const { database } = storage;
         const { clock } = options.simulation;
         const environment = options.simulation.environment(WORLD_NODE);
-        const releases = new Map<string, Promise<BuildReader>>();
         const signIn = Promise.withResolvers<BetterAuthAuthenticator>();
         const entitlement = new TestEntitlement();
         const events = await testEvents(database, environment);
-        const opening = options.openRelease ?? TestAccount.#opening(releases);
         const store = new ObjectStore({
             servers: [
                 objectServer,
@@ -1138,9 +1128,6 @@ export class TestAccount implements AsyncDisposable {
                 }),
                 settingServer({ after: [] }),
             ].map((implementation) => testLocal(implementation)),
-            // open the version a value names, as the universe installs no release
-            release: async (_view, _scope, packageId, version) =>
-                version === undefined ? undefined : await opening(packageId, version),
             chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
             principal: Scope.universe,
             partitions: [Scope.universe.id],
@@ -1237,7 +1224,6 @@ export class TestAccount implements AsyncDisposable {
             authenticate,
             served,
             machines,
-            releases,
             mail,
             issuer,
             fetch,
@@ -1311,22 +1297,6 @@ export class TestAccount implements AsyncDisposable {
         keys.identities.set(key, identity);
 
         return identity.granted.token(audience, {});
-    }
-
-    /** Open the releases a test publishes, by package and version, refusing any other. */
-    static #opening(
-        releases: ReadonlyMap<string, Promise<BuildReader>>,
-    ): (packageId: PackageId, version: string) => Promise<BuildReader> {
-        return async (packageId, version) => {
-            const reader = releases.get(`${packageId}@${version}`);
-            if (reader === undefined) {
-                throw CallError.http("NOT_FOUND", {
-                    message: `release '${version}' of this package not found`,
-                });
-            }
-
-            return reader;
-        };
     }
 
     /** Read the platform's account, which the seed stores. */
