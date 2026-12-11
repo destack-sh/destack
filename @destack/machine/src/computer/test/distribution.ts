@@ -285,10 +285,27 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         );
     }
 
-    /** Make this distribution with a newer release of one package, without its current image. */
+    /** Make this distribution with a newer release of one package no other release builds over. */
     async with(packageId: PackageId, version: string): Promise<TestDistribution> {
-        // make the package's release at the version, keeping every other one
+        // refuse a package another release builds over, which a real release would rebuild too
         const { platform } = this;
+        const imageOf = (release: DistributionManifest["releases"][number]) =>
+            present(release.images[platform], `the image of ${release.package.name}`);
+        const target = this.manifest.releases.find(
+            (release) => "id" in release.package && release.package.id === packageId,
+        );
+        const current = present(target, `the release of ${packageId}`);
+        const { root } = await this.#store.image(imageOf(current));
+        for (const release of this.manifest.releases.filter((each) => each !== current)) {
+            const { builds } = await this.#store.image(imageOf(release));
+            if (root in builds) {
+                throw new TypeError(
+                    `package '${current.package.name}' is invalid: '${release.package.name}' builds over it`,
+                );
+            }
+        }
+
+        // make the package's release at the version, keeping every other one
         const releases = await Promise.all(
             this.manifest.releases.map(async (release) => {
                 // keep another package's release as it is
@@ -297,11 +314,11 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 }
 
                 // make this one's image again at the version
-                const image = present(
-                    release.images[platform],
-                    `the image of ${release.package.name}`,
+                const versioned = await TestDistribution.release(
+                    this.#store,
+                    imageOf(release),
+                    version,
                 );
-                const versioned = await TestDistribution.release(this.#store, image, version);
 
                 return {
                     ...release,
