@@ -158,6 +158,7 @@ export const InstallationView = Object.assign(installationView, {
             delegate: principal.installation.reference(scope, found.id),
             installation: view.installation,
             package: opened.package,
+            packageId: found.packageId,
             ...(opened.title === undefined ? {} : { title: opened.title }),
             space: view.space,
             permissions: opened.permissions,
