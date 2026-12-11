@@ -171,7 +171,7 @@ const note = defineObject(
         access: { permissions: { create: none() } },
     },
     (method) => ({
-        create: method.create("create", {
+        create: method.create({
             fields: ["title", "stage", "dueOn", "project"],
             title: t`New note`,
         }),

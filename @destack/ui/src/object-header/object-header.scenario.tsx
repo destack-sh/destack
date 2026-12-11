@@ -24,10 +24,10 @@ const project = defineObject(
                 .optional()
                 .labeled(t.context("label")`Summary`),
         },
-        access: { permissions: { update: none() } },
+        access: { permissions: { write: none() } },
         traits: [presentable({ subtitle: "summary", icon: true, color: true })],
     },
-    (method) => ({ edit: method.update("update") }),
+    (method) => ({ edit: method.update() }),
 );
 
 /** A project's head, its icon, name and summary each set in place. */

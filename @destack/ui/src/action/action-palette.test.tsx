@@ -44,10 +44,10 @@ const card = defineObject(
             owner: field.reference(principal.user).caller(),
             title: field.string(schema.string()),
         },
-        access: { permissions: { read: relation("owner"), edit: relation("owner") } },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
         traits: [searchable({ text: ["title"] })],
     },
-    (method) => ({ list: method.list(), create: method.create("edit") }),
+    (method) => ({ list: method.list(), create: method.create() }),
 );
 
 /** The person at the page. */

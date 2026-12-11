@@ -23,9 +23,9 @@ export const note = defineObject(
         traits: [presentable({ color: true }), searchable({ text: ["title"], sort: ["title"] })],
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write"),
-        delete: method.delete("write"),
+        create: method.create(),
+        update: method.update(),
+        delete: method.delete(),
     }),
 );
 

@@ -46,10 +46,10 @@ const note = defineObject(
                 .optional()
                 .labeled(t.context("label")`Due`),
         },
-        access: { permissions: { update: none() } },
+        access: { permissions: { write: none() } },
     },
     (method) => ({
-        edit: method.update("update", { fields: ["title", "priority", "dueOn"] }),
+        edit: method.update({ fields: ["title", "priority", "dueOn"] }),
     }),
 );
 

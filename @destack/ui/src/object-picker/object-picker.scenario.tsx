@@ -26,10 +26,10 @@ const project = defineObject(
             /** What the project is called. */
             name: field.string(schema.string()).labeled(t.context("label")`Name`),
         },
-        access: { permissions: { update: none() } },
+        access: { permissions: { write: none() } },
         traits: [presentable({ icon: true, color: true })],
     },
-    (method) => ({ edit: method.update("update") }),
+    (method) => ({ edit: method.update() }),
 );
 
 /** A search for a project, its list empty until projects are found. */
