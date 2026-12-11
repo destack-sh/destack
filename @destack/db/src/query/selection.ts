@@ -26,9 +26,8 @@ export type SelectionResult<Fields extends Selection, NullableTables extends str
                 ? Select<Fields[Property]> | null
                 : Select<Fields[Property]>
             : Fields[Property] extends Selection
-              ?
-                    | SelectionResult<Fields[Property], NullableTables>
-                    | NullableSelection<Fields[Property], NullableTables>
+              ? | SelectionResult<Fields[Property], NullableTables>
+                | NullableSelection<Fields[Property], NullableTables>
               : never;
 };
 
