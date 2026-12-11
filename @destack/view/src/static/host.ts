@@ -150,8 +150,6 @@ export class AssetIndex {
 export class StaticHost {
     /** The directory of the site's pages in the build. */
     readonly pages: string;
-    /** The directory of its pages' assets in the browser output. */
-    readonly assets: string;
     /** The directory of the package's public files in the browser output, served at the root. */
     readonly public: string;
     /** The build's public files, by path. */
@@ -162,32 +160,32 @@ export class StaticHost {
     readonly headers: readonly HeadersRule[];
 
     /** Create a site of its pages, redirects and headers. */
-    constructor(
-        fields: Pick<StaticHost, "pages" | "assets" | "public" | "files" | "redirects" | "headers">,
-    ) {
-        // set the pages, their assets, the public files and the configuration
+    constructor(fields: Pick<StaticHost, "pages" | "public" | "files" | "redirects" | "headers">) {
+        // set the pages, the public files and the configuration
         this.pages = fields.pages;
-        this.assets = fields.assets;
         this.public = fields.public;
         this.files = fields.files;
         this.redirects = fields.redirects;
         this.headers = fields.headers;
     }
 
-    /** Index a build's public files by path: its browser outputs' and its own catalogs. */
+    /** Index a build's public files by path: its browser outputs' served files and own catalogs. */
     static publicFiles(
         manifest: BuildManifest,
         files: readonly PackageFile[],
     ): ReadonlyMap<string, PackageFile> {
-        // take the files below a browser output's directory, and the build's own catalogs
-        const directories = Object.values(manifest.outputs)
-            .filter((output) => output.runtime === "browser")
-            .map((output) => `${output.directory}/`);
+        // take the files a browser output serves as they are, and the build's own catalogs
+        const outputs = Object.values(manifest.outputs).filter(
+            (output) => output.runtime === "browser",
+        );
         const shown = files.filter((file) => {
             const catalog = Catalog.at(file.path);
             const isOwnCatalog = catalog !== undefined && catalog.dependency === undefined;
 
-            return isOwnCatalog || directories.some((directory) => file.path.startsWith(directory));
+            return (
+                isOwnCatalog ||
+                outputs.some((output) => ViewDescription.isServed(output, file.path))
+            );
         });
 
         return new Map(shown.map((file) => [file.path, file]));
@@ -205,7 +203,7 @@ export class StaticHost {
         if (site === undefined) {
             return undefined;
         }
-        const { pages, assets } = site;
+        const { pages } = site;
 
         // read each host configuration file the public files have
         const read = async (name: string) => {
@@ -215,13 +213,12 @@ export class StaticHost {
         };
         const [redirects, headers] = await Promise.all([read(REDIRECTS_FILE), read(HEADERS_FILE)]);
 
-        return StaticHost.parse({ pages, assets, public: site.public, files, redirects, headers });
+        return StaticHost.parse({ pages, public: site.public, files, redirects, headers });
     }
 
     /** Read a site from its files and its configuration's texts, refusing an invalid line. */
     static parse(fields: {
         readonly pages: string;
-        readonly assets: string;
         readonly public: string;
         readonly files: ReadonlyMap<string, PackageFile>;
         readonly redirects: string | undefined;
@@ -229,7 +226,6 @@ export class StaticHost {
     }): StaticHost {
         return new StaticHost({
             pages: fields.pages,
-            assets: fields.assets,
             public: fields.public,
             files: fields.files,
             redirects:
@@ -293,12 +289,6 @@ export class StaticHost {
 
                 return this.#file(path) === file ? [{ path, file }] : [];
             }
-            // place an asset below the asset path
-            else if (file.path.startsWith(`${this.assets}/`)) {
-                const path = `${OriginPath.asset}/${file.path.slice(this.assets.length + 1)}`;
-
-                return this.#file(path) === file ? [{ path, file }] : [];
-            }
             // leave the build's other files, which no site path answers
             else {
                 return [];
@@ -315,15 +305,11 @@ export class StaticHost {
         });
     }
 
-    /** Read the file a path answers: a view asset, a page, or a public file. */
+    /** Read the file a path answers: a page, else a public file. */
     #file(path: string): PackageFile | undefined {
         // leave out the host configuration's files
         if (path === `/${REDIRECTS_FILE}` || path === `/${HEADERS_FILE}`) {
             return undefined;
-        }
-        // answer a view asset from the browser output's asset directory
-        else if (path.startsWith(`${OriginPath.asset}/`)) {
-            return this.files.get(`${this.assets}/${path.slice(`${OriginPath.asset}/`.length)}`);
         }
         // answer a page, else a public file
         else {
