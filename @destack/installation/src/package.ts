@@ -61,21 +61,30 @@ export default definePackage({
         defineMount({ name: "push", path: PUSH_PATH, callers: [principal.machine] }),
         defineMount({ name: "hook", path: HOOK_PATH, callers: [principal.installation] }),
     ],
-    access: {
-        permissions: {
-            // install, change and uninstall the space's declared and installed packages, as reconciling them does
-            space: {
-                space: [
-                    installation.permission("create"),
-                    installation.permission("write"),
-                    installation.permission("delete"),
-                    installation.permission("control"),
-                    installation.permission("approve"),
-                ],
+    capabilities: [
+        {
+            name: "main",
+            reason: t`Install, change and uninstall the space's packages`,
+            on: "install",
+            grants: {
+                // install, change and uninstall the space's declared and installed packages, as reconciling them does
+                space: {
+                    space: [
+                        installation.permission("create"),
+                        installation.permission("write"),
+                        installation.permission("delete"),
+                        installation.permission("control"),
+                        installation.permission("approve"),
+                    ],
+                },
             },
-            // publish a person's builds under their account, asked on their first publish
-            optional: { account: [account.permission("publish")] },
         },
-    },
+        {
+            name: "publish",
+            reason: t`Publish your builds under your account`,
+            on: "use",
+            grants: { user: { account: [account.permission("publish")] } },
+        },
+    ],
     errors: InstallationError,
 });

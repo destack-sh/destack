@@ -9,7 +9,6 @@ import {
     self,
     through,
     union,
-    type GrantDeclaration,
     type GrantContext,
     WILDCARD,
     PermissionSet,
@@ -27,10 +26,10 @@ import {
 } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import {
-    changeRequest,
     controlled,
     defineObject,
     FeatureReference,
+    grantRequest,
     field,
     InstallationBindings,
     InstallationName,
@@ -224,7 +223,7 @@ export const InstallationInputs = schema.object({
     machine: InstallationMachine,
     /** What its image reads of the machine's distribution. */
     image: InstallationImage,
-    /** The features its enabled capabilities need. */
+    /** The features its capabilities need. */
     features: schema.array(FeatureReference),
     /** The release of each required package, null for none, by package. */
     requirements: schema.record(schema.string(), schema.string().nullable()),
@@ -263,8 +262,8 @@ export const installation = defineObject(
             status: field.enum(["enabled", "suspended"]).default("enabled"),
             /** Workload compute settings checked against package and machine policy. */
             compute: field.json(schema.record(DeclarationName, ComputeDefinition)).default({}),
-            /** The optional capabilities allowed at the installation's request, once approved. */
-            allowed: field.json(schema.array(DeclarationName)).default([]),
+            /** The digest of the joined plan the installation asks to roll out. */
+            rollout: field.string(Digest).optional(),
             /** The directories granted to the package's `files` ability, each with its access. */
             directories: field
                 .json(schema.array(DirectoryGrant))
@@ -303,7 +302,7 @@ export const installation = defineObject(
             /** The view a shell opens in its sidebar beside the package's tabs, absent for none. */
             navigation: field.string(DeclarationName).optional(),
         },
-        attachments: [changeRequest.attach({ by: "apply" })],
+        attachments: [grantRequest.attach({ by: "control" })],
         constraints: {
             parentInstallation: {
                 kind: "foreignKey",
@@ -336,7 +335,7 @@ export const installation = defineObject(
         },
         access: {
             represents: principal.installation,
-            attributes: { scope: "string" },
+            attributes: { scope: "string", rollout: "string" },
             permissions: {
                 read: union(through("scope", "read"), relation("machine")),
                 list: union(through("scope", "read"), relation("machine")),
@@ -349,7 +348,6 @@ export const installation = defineObject(
                 control: union(self(), relation("machine")),
                 analyze: none(),
                 reveal: none(),
-                allow: none(),
                 apply: none(),
                 open: none(),
             },
@@ -386,19 +384,6 @@ export const installation = defineObject(
             fields: ["source", "bindings", "status", "compute", "directories", "kind", "parent"],
         }),
         delete: method.delete(),
-
-        /** Allow one of the package's optional capabilities, as the installation asked for it. */
-        allow: method.mutation({
-            title: t.context("action")`Allow`,
-            permission: "allow",
-            input: schema.object({ capability: DeclarationName }),
-        }),
-        /** Withdraw an optional capability allowed at the installation's request. */
-        disallow: method.mutation({
-            title: t.context("action")`Disallow`,
-            permission: "allow",
-            input: schema.object({ capability: DeclarationName }),
-        }),
 
         /** Read the resources it manages, owns or binds. */
         resources: method.query({
@@ -581,8 +566,6 @@ export interface PackageRequirement {
     readonly by: Installation;
     /** The required package at the release the requiring build has of it. */
     readonly package: PackageVersion;
-    /** The capability requiring it, absent for a package the build always requires. */
-    readonly capability?: string;
 }
 
 /** The installations of a space: reads, access, relations and releases. */
@@ -632,43 +615,15 @@ export const Installation = {
         return installed.version === null && !trusted.has(image);
     },
 
-    /** List the package's capabilities an installation has: required and allowed optional ones. */
-    enabled(
-        row: Pick<Installation, "allowed">,
-        description: Pick<PackageDescription, "capabilities"> | undefined,
-    ): string[] {
-        return Object.entries(description?.capabilities ?? {})
-            .filter(
-                ([name, capability]) => capability.optional !== true || row.allowed.includes(name),
-            )
-            .map(([name]) => name);
-    },
-
-    /** List the packages an installation requires installed, its enabled capabilities' included. */
+    /** List the packages an installation requires installed: every dependency of its build. */
     requires(
         row: Installation,
         revision: Pick<InstallationRevision, "dependencies">,
-        description: PackageDescription | undefined,
     ): PackageRequirement[] {
-        // leave out the dependencies that only optional capabilities require
-        const optional = new Set(PackageDescription.optionalPackages(description));
-        const required = revision.dependencies
-            .filter((dependency) => !optional.has(dependency.package.id))
-            .map((dependency) => ({ by: row, package: dependency.package }));
-
-        // add the packages each enabled capability requires, which its build depends on
-        const enabled = Installation.enabled(row, description).flatMap((capability) =>
-            (description?.capabilities[capability]?.packages ?? []).map((packageId) => {
-                const dependency = present(
-                    revision.dependencies.find((each) => each.package.id === packageId),
-                    `${row.name}'s build dependency ${packageId}, which capability ${capability} requires`,
-                );
-
-                return { by: row, package: dependency.package, capability };
-            }),
-        );
-
-        return [...required, ...enabled];
+        return revision.dependencies.map((dependency) => ({
+            by: row,
+            package: dependency.package,
+        }));
     },
 
     /**
@@ -744,14 +699,11 @@ export const Installation = {
         return ordered;
     },
 
-    /** Join the sandbox abilities an installation's enabled capabilities unlock. */
-    sandbox(
-        row: Pick<Installation, "allowed">,
-        description: PackageDescription | undefined,
-    ): Sandbox {
+    /** Join the sandbox abilities a package's capabilities unlock. */
+    sandbox(description: PackageDescription | undefined): Sandbox {
         return Sandbox.merge(
-            ...Installation.enabled(row, description).map(
-                (name) => description?.capabilities[name]?.sandbox ?? {},
+            ...Object.values(description?.capabilities ?? {}).map(
+                (capability) => capability.sandbox ?? {},
             ),
         );
     },
@@ -801,22 +753,6 @@ export const Installation = {
                 description: ObjectDescription.describe(description, permission.name),
             };
         });
-    },
-
-    /** Merge what a delegator lends an installation: its package's and capabilities' sets. */
-    permissions<Delegator extends keyof GrantDeclaration>(
-        row: Pick<Installation, "allowed">,
-        description: Pick<PackageDescription, "permissions" | "capabilities"> | undefined,
-        delegator: Delegator,
-    ): NonNullable<GrantDeclaration[Delegator]> {
-        // ask nothing without a package, else what it asks with the installation's capabilities
-        return description === undefined
-            ? {}
-            : PackageDescription.asks(
-                  description,
-                  Installation.enabled(row, description),
-                  delegator,
-              );
     },
 
     /** Read a space's installations. */
