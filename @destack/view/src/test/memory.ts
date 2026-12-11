@@ -2,7 +2,7 @@ import { Caller } from "@destack/access";
 import { CompilerPool, Linker, outputsOf, Workspace } from "@destack/build";
 import { BuildBundle } from "@destack/build/bundle";
 import { testStore } from "@destack/build/test";
-import { Toolchain } from "@destack/check/toolchain";
+import { Toolchain } from "@destack/package/toolchain";
 import { TelemetryScope } from "@destack/telemetry";
 import { Catalog } from "@destack/locale";
 import { join } from "node:path";
@@ -46,6 +46,9 @@ const PackageManifest = schema.looseObject({ name: schema.string() });
 /** Milliseconds per second. */
 const MILLISECONDS_PER_SECOND = 1000;
 
+/** Bun's maximum HTTP idle timeout in seconds, covering a cold first-request scenario build. */
+const MAX_IDLE_SECONDS = 255;
+
 /** The universe a test scenario page's context names, which no page reaches. */
 const UNIVERSE = "http://universe.test";
 
@@ -58,33 +61,63 @@ export default async function setup(project: TestProject): Promise<() => Promise
         await CompilerPool.open(store, async () => Toolchain.workspace()),
     );
     // serve live modules to a run that follows the source, else the bundle a release serves
-    const isFollowing =
-        project.vitest.config.watch || testHost().process.variables[OPEN_VARIABLE] === "1";
-    const serving = isFollowing ? "live" : "bundle";
-    const server = await ScenarioServer.open(project.config.root, store, compilers, serving);
-    project.onTestsRerun(async () => server.rebuild());
-
-    // serve each app the package develops against at its own origin, as installations of the space
     const host = testHost();
+    const isOpen = host.process.variables[OPEN_VARIABLE] === "1";
+    const isFollowing = project.vitest.config.watch || isOpen;
+    const serving = isFollowing ? "live" : "bundle";
+    const server = await ScenarioServer.open(
+        project.config.root,
+        store,
+        compilers,
+        serving,
+        isOpen,
+    );
+
+    // start fixture apps once the package builds, lazily on first request unless open interactively
     const apps = new Map<string, string>();
-    for (const directory of await server.fixtures()) {
-        const app = await ScenarioServer.open(directory, store, compilers, serving);
-        project.onTestsRerun(async () => app.rebuild());
-        const served = host.server.http({
-            hostname: "127.0.0.1",
-            port: 0,
-            fetch: async (request) => ScenarioServer.share(await app.answer(request)),
+    const appServers: ScenarioServer[] = [];
+    let prepared: Promise<void> | undefined;
+    const prepare = async (): Promise<void> => {
+        prepared ??= openFixtures(
+            server,
+            apps,
+            appServers,
+            store,
+            compilers,
+            serving,
+            isOpen,
+            host,
+            started,
+        ).catch((error: unknown) => {
+            prepared = undefined;
+            throw error;
         });
-        started.defer(async () => served.stop(true));
-        apps.set(app.installation, served.url.origin);
+
+        return await prepared;
+    };
+    if (isOpen) {
+        await prepare();
     }
+    project.onTestsRerun(async () => {
+        // rebuild only if the run already built the page
+        if (prepared !== undefined) {
+            await server.rebuild();
+            for (const app of appServers) {
+                await app.rebuild();
+            }
+        }
+    });
 
     // answer the scenario page, the apps' opening, the modules and the package's static site
     const listener = host.server.http({
         hostname: "127.0.0.1",
         port: 0,
-        fetch: async (request) =>
-            (await server.launch(request, apps)) ?? (await server.answer(request)),
+        idleTimeout: MAX_IDLE_SECONDS,
+        fetch: async (request) => {
+            await prepare();
+
+            return (await server.launch(request, apps)) ?? (await server.answer(request));
+        },
     });
     started.defer(async () => listener.stop(true));
 
@@ -98,7 +131,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     });
 
     // tell an open run where the scenarios and the static site answer, live across its reruns
-    if (host.process.variables[OPEN_VARIABLE] === "1") {
+    if (isOpen) {
         const { origin } = listener.url;
         const served = [...apps].map(([name, at]) => `app ${name}: ${at}${OriginPath.scenario}\n`);
         host.process.stderr.writeSync(
@@ -238,12 +271,13 @@ class ScenarioServer {
         return Response.json({ location: location.href });
     }
 
-    /** Build a package's page. */
+    /** Open a package's scenario server, building eagerly when requested. */
     static async open(
         root: string,
         store: Awaited<ReturnType<typeof testStore>>,
         compilers: CompilerPool,
         serving: ScenarioServing,
+        isEager = false,
     ): Promise<ScenarioServer> {
         // call it by its package's local name, as an installation is by default
         const { files } = testHost();
@@ -252,7 +286,9 @@ class ScenarioServer {
         );
         const installation = PackageName.split(manifest.name).local;
         const page = new ScenarioServer(root, installation, store, compilers, serving);
-        await page.rebuild();
+        if (isEager) {
+            await page.rebuild();
+        }
 
         return page;
     }
@@ -290,7 +326,9 @@ class ScenarioServer {
             const reader = await workspace.build({
                 outputs: outputsOf(workspace.root.packageJson),
             });
-            const stored = await store.image(await workspace.image(await reader.digest(), {}));
+            const stored = await store.image(
+                await workspace.image(await reader.digest(), { graph: "none" }),
+            );
 
             // link the builtins the image leaves to its host, as a machine does from its layer
             const host = await workspace.host({});
@@ -584,6 +622,37 @@ class ScenarioServer {
         }
 
         return { body, type };
+    }
+}
+
+/** Build the package when lazy and open a scenario server for each fixture app it declares. */
+async function openFixtures(
+    server: ScenarioServer,
+    apps: Map<string, string>,
+    appServers: ScenarioServer[],
+    store: Awaited<ReturnType<typeof testStore>>,
+    compilers: CompilerPool,
+    serving: ScenarioServing,
+    isOpen: boolean,
+    host: ReturnType<typeof testHost>,
+    started: AsyncDisposableStack,
+): Promise<void> {
+    // build the root package on first lazy request
+    if (!isOpen) {
+        await server.rebuild();
+    }
+
+    // open a scenario server for each fixture app declared in the build
+    for (const directory of await server.fixtures()) {
+        const app = await ScenarioServer.open(directory, store, compilers, serving, true);
+        appServers.push(app);
+        const served = host.server.http({
+            hostname: "127.0.0.1",
+            port: 0,
+            fetch: async (request) => ScenarioServer.share(await app.answer(request)),
+        });
+        started.defer(async () => served.stop(true));
+        apps.set(app.installation, served.url.origin);
     }
 }
 
