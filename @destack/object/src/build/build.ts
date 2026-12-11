@@ -10,6 +10,7 @@ const OBJECTS_MODULE = "virtual:@destack/object/objects";
 
 /** Export each package's object types from one generated entrypoint of its browser output. */
 export const objectExtension: BuildExtension = {
+    entrypoints: { [OBJECTS_ENTRYPOINT]: ["browser"] },
     compile(compilation) {
         // export nothing outside a browser output, or for a package declaring no object types
         const declared = compilation.declarations.filter(
