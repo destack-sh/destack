@@ -514,6 +514,7 @@ export class Space {
 
                 // start serving a primary's applied installations, following the forge's references on a building machine
                 const role = await this.role();
+                this.machine.scope.span.current()?.setAttributes({ "destack.space.role": role });
                 const { installed, unavailable } =
                     role === "primary"
                         ? await this.installed("machine")
