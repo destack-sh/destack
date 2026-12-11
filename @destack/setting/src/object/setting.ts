@@ -1,3 +1,4 @@
+import { waitAborted } from "@destack/environment";
 import { SettingError } from "../error/index.ts";
 import { DeclarationReference } from "@destack/package/declare";
 import { LogPosition, type SelectRecord } from "@destack/db";
@@ -274,7 +275,9 @@ export const SettingValue = {
             };
 
             return {
-                ready: Promise.all(followed.map((live) => live.ready)).then(() => {}),
+                ready: Promise.all([...followed.map((live) => live.ready), node.$ready]).then(
+                    () => {},
+                ),
                 read,
                 watch: (signal) => watchChain(followed, node.$ready, read, signal),
                 close: async () => {
@@ -299,28 +302,25 @@ export const SettingValue = {
     },
 };
 
-/** Yield whether the caller's access rows arrived: at once, then again once they arrive. */
-async function* arrival(ready: Promise<void>): AsyncGenerator<boolean> {
-    yield false;
-    await ready;
-    yield true;
-}
-
-/** Yield a chain's values at each change and as access arrives, at the earliest position. */
+/** Yield a chain's values at each change once the caller's access rows arrive. */
 async function* watchChain(
     followed: readonly Subscription<readonly unknown[]>[],
     ready: Promise<void>,
     read: () => Promise<SettingChain>,
     signal: AbortSignal,
 ): AsyncGenerator<{ readonly value: SettingChain; readonly position: LogPosition }> {
-    // read again at each change of any query, offline too, and once the caller's access rows place the chain
+    // wait for the caller's access rows, or the end of the watch
+    await Promise.race([ready, waitAborted(signal)]);
+    if (signal.aborted) {
+        return;
+    }
+
+    // read again at each change of any query, offline too
     // TODO #Incomplete: follow a chain that changes later, such as a scope moving, once replicas signal access changes
-    const changes = Observable.latest<{ readonly position: LogPosition } | boolean, LogPosition>(
-        [...followed.map((live) => live.watch(signal)), arrival(ready)],
+    const changes = Observable.latest<{ readonly position: LogPosition }, LogPosition>(
+        followed.map((live) => live.watch(signal)),
         (watched) => {
-            const [first, ...rest] = watched
-                .slice(0, followed.length)
-                .flatMap((each) => (typeof each === "boolean" ? [] : [each.position]));
+            const [first, ...rest] = watched.map((each) => each.position);
 
             return LogPosition.earliest(present(first, "the values' position"), ...rest);
         },
