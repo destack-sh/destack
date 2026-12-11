@@ -22,7 +22,7 @@ const exporter = new OtlpExporter(async (signal, body) => {
         process.stdout.write(new TextDecoder().decode(body) + "\\n");
     }
 }, () => {});
-await startTelemetry(exporter.options({ name: "@example/notes", version: "2026.9.0" }, { meters: (resource) => new OtlpMetricExporter(exporter).provider(resource) }), BunEnvironment.system);
+await startTelemetry(exporter.options({ name: "@example/notes", version: "2026.9.0" }, { local: undefined, meters: (resource) => new OtlpMetricExporter(exporter).provider(resource) }), BunEnvironment.system);
 if (process.env.FAILURE === "rejection") {
     void Promise.reject(new TypeError("note sync rejected"));
 } else {
@@ -280,6 +280,7 @@ test("export process CPU time and memory", async () => {
     await using simulation = testSimulation();
     const telemetry = new Telemetry(
         exporter.options(source, {
+            local: undefined,
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         }),
         new AsyncLocalStorageContextManager(),

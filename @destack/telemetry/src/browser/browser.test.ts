@@ -159,6 +159,7 @@ test("export page errors and sessions", async () => {
     );
     const telemetry = await startTelemetry(
         exporter.options(source, {
+            local: undefined,
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         }),
         environment,

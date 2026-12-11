@@ -56,6 +56,7 @@ test("record handler errors", async () => {
     // run a handler that fails
     const handled = withTelemetry(
         exporter.options(source, {
+            local: undefined,
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         }),
         () => {

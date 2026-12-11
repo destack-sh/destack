@@ -74,6 +74,7 @@ test("declare typed metrics", async () => {
     );
     const telemetry = await startTelemetry(
         exporter.options(source, {
+            local: undefined,
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         }),
         environment,
@@ -171,6 +172,7 @@ test("capture handled failures", async () => {
     );
     const telemetry = await startTelemetry(
         exporter.options(source, {
+            local: undefined,
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         }),
         environment,
@@ -317,6 +319,7 @@ test("record visits and actions", async () => {
     );
     const telemetry = await startTelemetry(
         exporter.options(source, {
+            local: undefined,
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         }),
         environment,
