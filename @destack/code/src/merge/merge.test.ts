@@ -17,9 +17,8 @@ test("merge three ways", () => {
 
     expect({
         text: merge.toString({ ours: "fork", base: "1.0", theirs: "2.0" }),
-        resolved: (["ours", "theirs", "both", "base", { text: "4\n" }] as const).map(
-            (resolution) =>
-                conflict === undefined ? "" : merge.resolve(conflict, resolution).toString(),
+        resolved: (["ours", "theirs", "both", "base", { text: "4\n" }] as const).map((resolution) =>
+            conflict === undefined ? "" : merge.resolve(conflict, resolution).toString(),
         ),
     }).toEqual({
         text: "ONE\ntwo\nthree\n<<<<<<< fork\nours\n||||||| 1.0\nfour\n=======\ntheirs\n>>>>>>> 2.0\nfive\nsix\nseven\n",
