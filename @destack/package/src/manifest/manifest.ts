@@ -27,6 +27,7 @@ import type { Runtime } from "../runtime/index.ts";
 export const MANIFEST_FORMAT = new Format("@destack/package", "manifest", {
     current: 16,
     oldest: 14,
+    written: 15,
     steps: {
         /** Give a scenario page the fixture apps it serves, none before the format listed them. */
         14: (value) => {
@@ -53,6 +54,10 @@ export const MANIFEST_FORMAT = new Format("@destack/package", "manifest", {
         },
         /** Give a build the dependencies it shares, none before the format listed them. */
         15: (value) => ({ ...value, shares: [] }),
+    },
+    downs: {
+        /** Leave out the dependencies a build shares, which stores of the release before refuse. */
+        16: ({ shares: _shares, ...value }) => value,
     },
 });
 
@@ -136,9 +141,12 @@ export const BuildManifest = Object.assign(manifest, {
         return value.package;
     },
 
-    /** Serialize a manifest as its canonical bytes, whose digest identifies the build. */
+    /** Serialize a manifest in the written format as the canonical bytes its digest names. */
     serialize(value: BuildManifest): Uint8Array<ArrayBuffer> {
-        return new TextEncoder().encode(canonicalize(value));
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a manifest is JSON
+        const written = MANIFEST_FORMAT.write(value as JsonObject);
+
+        return new TextEncoder().encode(canonicalize(written));
     },
 
     /** Set the package of each table of a tables list to an identity where it is the owner's. */

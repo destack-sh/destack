@@ -223,9 +223,11 @@ export class BuildWriter {
             interface: interfaceDigest,
             outputs,
         };
-        await this.#storage.write(MANIFEST_PATH, BuildManifest.serialize(manifest));
+        const bytes = BuildManifest.serialize(manifest);
+        await this.#storage.write(MANIFEST_PATH, bytes);
 
-        return manifest;
+        // answer the manifest as its readers read it back, in the current format
+        return BuildManifest.deserialize(bytes);
     }
 
     /** Set an identity on the declarations and tables that are the owner's. */

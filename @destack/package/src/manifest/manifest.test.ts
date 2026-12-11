@@ -87,7 +87,7 @@ test("digest the manifest beside its format", async () => {
     // compare the digest beside the tag: a changed shape takes a raised number and a new digest
     const { crypto } = testSimulation().environment("test");
     expect(await MANIFEST_FORMAT.describe(toJsonShape(BuildManifest), crypto)).toEqual({
-        format: "destack.package.manifest/16",
+        format: "destack.package.manifest/15",
         oldest: 14,
         digest: "769e2bea73631146c1c9053adba00f02549b2d21990fa78d3e55f935ef44ea22",
     });
@@ -131,4 +131,29 @@ test("read a manifest stored in format 14 in format 16", () => {
         BuildManifest.parse(BuildManifest.upgrade(stored)),
         BuildManifest.deserialize(bytes),
     ]).toEqual([upgraded, upgraded]);
+});
+
+test("write a manifest in format 15 for stores of the release before", () => {
+    // write a build sharing solid-js in the current shape
+    const { format: _format, ...fields } = FIELDS;
+    const manifest = BuildManifest.parse({
+        ...fields,
+        format: "destack.package.manifest/16",
+        package: {
+            id: "package-01996ab0-0000-7000-8000-0000000000a1",
+            name: "@example/notes",
+            version: "2026.9.0",
+        },
+        shares: ["solid-js"],
+    });
+    const bytes = BuildManifest.serialize(manifest);
+
+    // store format 15 without the shares, and read it back sharing nothing
+    const { shares: _shares, ...stored } = manifest;
+    expect([JSON.parse(new TextDecoder().decode(bytes)), BuildManifest.deserialize(bytes)]).toEqual(
+        [
+            { ...stored, format: "destack.package.manifest/15" },
+            { ...stored, format: "destack.package.manifest/16", shares: [] },
+        ],
+    );
 });
