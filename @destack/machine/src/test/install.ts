@@ -19,7 +19,7 @@ import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { release } from "@destack/registry/object";
 import { type InstallationSource, SYNCED } from "@destack/object";
 import type { PackageId } from "@destack/package";
-import { HOME_INSTALLATION, space } from "@destack/account/object";
+import { account, HOME_INSTALLATION, space } from "@destack/account/object";
 import { ids, spaceDatabase } from "./space.ts";
 import { onTestFinished } from "@destack/test";
 import { HOME } from "@destack/account/test";
@@ -39,8 +39,16 @@ export async function openSpaceDatabase(declared: Database = spaceDatabase): Pro
     const { database } = storage;
     const now = world.clock.now();
 
-    // record the space inside its account
+    // record the account in the universe and the space inside it
     await database.transaction(async (transaction) => {
+        await transaction.insert(Scope.table).values({
+            scope: ids.account,
+            parent: Scope.universe.id,
+            ancestors: [Scope.universe.id],
+            partition: Scope.universe.id,
+            packageId: account.package.id,
+            type: account.name,
+        });
         await transaction.insert(Scope.table).values({
             scope: ids.space,
             parent: ids.account,

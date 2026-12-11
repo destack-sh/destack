@@ -106,10 +106,7 @@ test("hand a database over", async () => {
         await Promise.all([source.close(), target.close(), universe.close()]);
     });
     await openSpace(source.database, world);
-    await new TestAccess(universe.database, world).replicateScope(
-        account.reference(Scope.universe.id, accountId),
-        account.policy,
-    );
+    await recordChain(universe.database, world);
     const registry = await TestDirectory.registry(
         universe.database,
         world,
@@ -250,6 +247,9 @@ test("hand a database over", async () => {
     );
     expect(digest).toEqual(fenced.digest);
 
+    // record the space's chain on the target, as replicating its home's scope rows does
+    await recordChain(target.database, world);
+
     // promote the rows on the target and refuse writes until the space is located there at the next epoch
     const transferId = Identifier.create("transfer", world);
     await TestDirectory.writePlacement(universe.database, placement, clock, {
@@ -286,11 +286,18 @@ test("hand a database over", async () => {
     ]);
 });
 
+/** Record the space's scope inside its account's, as its placement does. */
+async function recordChain(database: DatabaseConnection, environment: Environment): Promise<void> {
+    const access = new TestAccess(database, environment);
+    await access.replicateScope(account.reference(Scope.universe.id, accountId), account.policy);
+    await access.replicateScope(space.reference(accountId, spaceId), space.policy);
+}
+
 /** Record the space as a replica of its home's access has it, with anyone as its reader. */
 async function openSpace(database: DatabaseConnection, environment: Environment): Promise<void> {
-    // record the space's scope
-    const object = space.reference(Scope.universe.id, spaceId);
-    await new TestAccess(database, environment).replicateScope(object, space.policy);
+    // record the space's scope inside its account's
+    await recordChain(database, environment);
+    const object = space.reference(accountId, spaceId);
 
     // relate anyone to the space as its reader
     await database.transaction(

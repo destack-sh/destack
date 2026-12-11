@@ -128,9 +128,12 @@ export function implementBuild(options: BuildOptions) {
                     expireBuilds(
                         store,
                         (space) =>
-                            SettingValue.resolve(store.database.snapshot(), buildRetention, {
-                                scope: space,
-                            }),
+                            SettingValue.resolve(
+                                store.database.snapshot(),
+                                buildRetention,
+                                { scope: space },
+                                store.authorizer.chain,
+                            ),
                         store.clock.now(),
                     ),
             },

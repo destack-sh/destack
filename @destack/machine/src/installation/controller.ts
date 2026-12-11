@@ -698,7 +698,7 @@ export class InstallationController {
         for (const declared of await Setting.list(reader)) {
             const { definition } = declared;
             if (definition.scope === "space" && "required" in definition) {
-                await SettingValue.resolve(call, declared, placed);
+                await SettingValue.resolve(call, declared, placed, call.authorizer.chain);
             }
         }
     }
@@ -1086,10 +1086,12 @@ export class InstallationController {
         const placed = (await Setting.list(build)).filter(
             (declared) => declared.definition.scope === "space",
         );
-        const unset = await SettingValue.missing({ read: (table) => call.read(table) }, placed, {
-            scope: target.scope,
-            installation: target.id,
-        });
+        const unset = await SettingValue.missing(
+            { read: (table) => call.read(table) },
+            placed,
+            { scope: target.scope, installation: target.id },
+            call.authorizer.chain,
+        );
         if (unset.length > 0) {
             const keys = unset.map((declared) => DeclarationReference.key(declared.reference));
             const message = `waiting for settings ${keys.join(", ")}`;

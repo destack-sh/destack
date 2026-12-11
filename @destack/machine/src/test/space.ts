@@ -128,6 +128,7 @@ import {
     exportWorld,
     reportObjects,
     testSimulation,
+    testSignal,
     testSimulationOptions,
     Trace,
 } from "@destack/test/world";
@@ -1999,7 +2000,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         }
         await this.simulation.idle();
         const store = await (await this.space).store();
-        await store.waitLive(new AbortController().signal);
+        await store.waitLive(testSignal());
         await this.simulation.idle();
         this.#store = store;
 

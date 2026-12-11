@@ -33,7 +33,7 @@ export interface MeterOptions {
 /** The store a space's meters read and append through. */
 type MeterStore = Pick<
     ObjectStore,
-    "clock" | "database" | "events" | "mutate" | "principal" | "environment"
+    "clock" | "database" | "events" | "mutate" | "principal" | "environment" | "authorizer"
 >;
 
 /** A space's meter reader, reading a minute into each burst of its activity. */
@@ -139,7 +139,7 @@ export class MeterReader {
     /** Read the space's account in the scope holding it, as the space's chain links it. */
     async #account(space: Identifier<"space">): Promise<ObjectReference> {
         const id = await this.#options.account();
-        const chain = await Scope.chain(this.#store.database.snapshot(), space);
+        const chain = await this.#store.authorizer.chain.of(this.#store.database.snapshot(), space);
 
         return present(
             chain.find((link) => link.object.id === id),

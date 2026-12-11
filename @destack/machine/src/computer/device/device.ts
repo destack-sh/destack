@@ -660,9 +660,12 @@ export class ComputerDevice<
             // wait until the follow holds them, as a query's first answer does, then resolve along the chain
             await settings.setting.findMany({});
 
-            return await SettingValue.resolve(settings.$database.snapshot(), declared, {
-                scope: userScope,
-            });
+            return await SettingValue.resolve(
+                settings.$database.snapshot(),
+                declared,
+                { scope: userScope },
+                settings.$store.authorizer.chain,
+            );
         }
         // read the values this device stores
         else if (scope === "device") {

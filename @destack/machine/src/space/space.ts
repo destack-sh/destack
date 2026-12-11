@@ -2491,8 +2491,11 @@ export class Space {
             throw InstallationError.of("PLACEMENT_NOT_FOUND", `placement of '${space}' not found`);
         }
 
-        // add the account's chain from this space's records
-        const links = await Scope.chain(this.database.snapshot(), placement.scope);
+        // add the account's chain as this space stores it, none for an account it stores no chain of
+        // NOTE #Incomplete: a foreign account takes no place, as neither Placement nor the directory
+        //  carries the account's container, which its subject's key needs
+        const chains = await Scope.chains(this.database.snapshot(), [placement.scope]);
+        const links = chains.get(placement.scope) ?? [];
         const inside = links.flatMap((link) =>
             link.object.id === Scope.universe.id ? [] : [{ ...link.object, relation: CONTAINED }],
         );
