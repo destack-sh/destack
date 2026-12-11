@@ -21,6 +21,8 @@ import { DeclarationReference } from "@destack/package/declare";
 import { schema, type JsonValue, present } from "@destack/schema";
 import { type ActionHandler, ActionHost, type ActionQuestion, ActionRegistry } from "./action.ts";
 import { none, principal, relation } from "@destack/access";
+import { TestAccess } from "@destack/access/test";
+import type { DatabaseConnection } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import type { Environment } from "@destack/environment";
 import { ObjectRemote, Observable } from "@destack/object/client";
@@ -669,6 +671,7 @@ async function openBoard(environment: Environment, scope: string) {
     // keep the cards in a local database whose server never answers
     const storage = await TestDatabase.create(DeviceReplica.tables({ card }), { environment });
     await DeviceReplica.migrate(storage.database, scope, { card });
+    await recordBoard(storage.database, environment, scope);
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,
@@ -683,6 +686,14 @@ async function openBoard(environment: Environment, scope: string) {
     });
 
     return client;
+}
+
+/** Record a board's scope in a device's database. */
+async function recordBoard(database: DatabaseConnection, environment: Environment, scope: string) {
+    await new TestAccess(database, environment).replicateScope(
+        board.reference(Scope.universe.id, scope),
+        board.policy,
+    );
 }
 
 /** Open a page with two boards and some cards on them, answering questions from a list. */
@@ -813,6 +824,7 @@ test("offer the actions the caller may run", async () => {
     const environment = testWorld().simulation.environment("view");
     const storage = await TestDatabase.create(DeviceReplica.tables({ memo }), { environment });
     await DeviceReplica.migrate(storage.database, BOARDS[0], { memo });
+    await recordBoard(storage.database, environment, BOARDS[0]);
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,
@@ -889,6 +901,7 @@ test("ask for the fields the caller may write", async () => {
     const environment = testWorld().simulation.environment("view");
     const storage = await TestDatabase.create(DeviceReplica.tables({ memo }), { environment });
     await DeviceReplica.migrate(storage.database, BOARDS[0], { memo });
+    await recordBoard(storage.database, environment, BOARDS[0]);
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,
@@ -979,6 +992,7 @@ test("offer the next states", async () => {
     const environment = testWorld().simulation.environment("view");
     const storage = await TestDatabase.create(DeviceReplica.tables({ chore }), { environment });
     await DeviceReplica.migrate(storage.database, BOARDS[0], { chore });
+    await recordBoard(storage.database, environment, BOARDS[0]);
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,
