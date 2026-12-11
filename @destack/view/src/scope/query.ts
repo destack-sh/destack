@@ -71,8 +71,9 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
             .catch(reportError);
     };
 
-    // know whether the replica has the query whole, anew for each query the memo builds
-    const [isComplete, setComplete] = createSignal(false, { ownedWrite: true });
+    // know whether the replica has the query whole, anew for each query the memo builds,
+    //  which a server render's single read always has
+    const [isComplete, setComplete] = createSignal(isServer, { ownedWrite: true });
     let latest: Promise<void> | undefined;
     const complete = (ready: Promise<void>) => {
         latest = ready;
@@ -295,9 +296,7 @@ export async function* follow<Value>(
 ): AsyncGenerator<Value> {
     // render one complete snapshot on the server, which ends the page's stream
     if (isServer) {
-        const value = await readOnce(query, view, signal);
-        complete(Promise.resolve());
-        yield value;
+        yield await readOnce(query, view, signal);
     }
     // else follow it live until aborted, counted as the world's work until its first value
     else {
