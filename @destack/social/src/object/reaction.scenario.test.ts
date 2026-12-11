@@ -118,7 +118,7 @@ test("react once per emoji", async () => {
     // take back a reaction only as its author
     expect(
         await refusal(fixture.call("agent", reaction.call("delete", { ...scope, id: thumbs.id }))),
-    ).toEqual(fixture.forbidden("agent", "reaction.write", thumbs.id));
+    ).toEqual(fixture.forbidden("agent", "reaction.delete", thumbs.id));
     await fixture.call("bob", reaction.call("delete", { ...scope, id: thumbs.id }));
     const reactions = (await fixture.list("bob", reaction)).map((row) => [
         row.parent.type,
