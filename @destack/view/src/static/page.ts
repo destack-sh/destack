@@ -1,4 +1,6 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
+import { LineExporter, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
+import { Version } from "@destack/schema";
 import "../styles/styles.ts";
 import { SOURCE_LOCALIZATION } from "@destack/locale";
 import type { Theme } from "@destack/theme";
@@ -9,6 +11,7 @@ import { type Component, createComponent, NoHydration } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { View } from "../declare/view.ts";
 import { HostWait, type ViewMount } from "../page/context.ts";
+import { LOG_PARAMETER } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { ViewRoot, type ViewRootProperties } from "../page/mount.ts";
@@ -69,6 +72,22 @@ export class ViewPage {
                 }));
 
         return new ViewPage(view, component, document, declared);
+    }
+
+    /** Make a development page's console log at its address's level, none for a release. */
+    static log(release: string, address: URL): LineExporter | undefined {
+        // print nothing in a person's console
+        if (Version.isRelease(release)) {
+            return undefined;
+        }
+
+        // print every record of a development build from the level its address asks, info by default
+        const level = address.searchParams.get(LOG_PARAMETER) ?? undefined;
+
+        return new LineExporter(
+            LineExporter.console,
+            LineExporter.options({ [LOG_LEVEL_VARIABLE]: level }),
+        );
     }
 
     /** Render the component under its view root. */

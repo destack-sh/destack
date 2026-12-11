@@ -16,12 +16,8 @@ import {
 } from "playwright";
 import { TEST_GLOBAL } from "../scenario/page/screen.ts";
 import type { ScenarioAddress } from "../scenario/page/page.ts";
-import {
-    type ActionMode,
-    LOG_PARAMETER,
-    type ScreenTime,
-    TIME_PARAMETER,
-} from "../scenario/page/page.ts";
+import { type ActionMode, type ScreenTime, TIME_PARAMETER } from "../scenario/page/page.ts";
+import { LOG_PARAMETER } from "../declare/context.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { TelemetryScope } from "@destack/telemetry";
 import { OtlpExport } from "@destack/telemetry/otlp";

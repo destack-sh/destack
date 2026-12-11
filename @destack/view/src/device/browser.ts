@@ -7,7 +7,8 @@ import { DeviceReplica } from "@destack/object/device";
 import type { ObjectType } from "@destack/object";
 import { OriginPath, type PackageVersion } from "@destack/package";
 import { TelemetryScope } from "@destack/telemetry";
-import { reportToDevtools, startWorkerTelemetry } from "@destack/telemetry/browser";
+import { LineExporter } from "@destack/environment/line";
+import { startWorkerTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { type CaptureScope, TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { ScopePath } from "../declare/context.ts";
@@ -43,10 +44,13 @@ export function serveDevice(
             const replica = Promise.withResolvers<DeviceReplica>();
             const exporter = new OtlpExporter(
                 async (signal, body) => (await replica.promise).$export(signal, body),
-                reportToDevtools,
+                LineExporter.reportToConsole,
             );
             const telemetry = await startWorkerTelemetry(
-                exporter.options(source, { meters: () => TelemetryMeterProvider.none() }),
+                exporter.options(source, {
+                    local: undefined,
+                    meters: () => TelemetryMeterProvider.none(),
+                }),
                 environment,
                 scope,
             );

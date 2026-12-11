@@ -26,9 +26,7 @@ import { Matrix, MatrixAxes } from "./matrix.ts";
 import { MemoryPort, type MemoryPortHost } from "./port.ts";
 import type { MemorySpace } from "./memory.ts";
 import { ViewHost } from "../../page/context.ts";
-
-/** The parameter of a page's address naming the lowest level its console logs, such as `debug`. */
-export const LOG_PARAMETER = "log";
+import { LOG_PARAMETER } from "../../declare/context.ts";
 
 /** The parameter of a page's address with how its time passes, paused when absent. */
 export const TIME_PARAMETER = "time";

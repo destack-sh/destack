@@ -18,7 +18,8 @@ import { BrowserClient } from "@destack/account/browser";
 import type { Subject } from "@destack/sync";
 import { principal } from "@destack/access";
 import { type Endpoint, ObjectConnection, type ObjectReplica } from "@destack/object/client";
-import { reportToDevtools, startTelemetry } from "@destack/telemetry/browser";
+import { LineExporter } from "@destack/environment/line";
+import { startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter, type OtlpSend } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { CONTEXT_ELEMENT, CONTEXT_SCOPES, ScopePath, ViewContext } from "../declare/context.ts";
@@ -315,12 +316,15 @@ export async function mount(
     const sending = Promise.withResolvers<OtlpSend>();
     const exporter = new OtlpExporter(
         async (signal, body, abort) => (await sending.promise)(signal, body, abort),
-        reportToDevtools,
+        LineExporter.reportToConsole,
     );
+
+    // print the page's records to its console too in development, as a server prints its own
+    const local = ViewPage.log(release, new URL(navigation.currentEntry.url));
     const telemetry = await startTelemetry(
         exporter.options(
             { name: view.package.name, version: release },
-            { meters: () => TelemetryMeterProvider.none() },
+            { local, meters: () => TelemetryMeterProvider.none() },
         ),
         environment,
         window,
