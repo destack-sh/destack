@@ -23,9 +23,15 @@ export class BunSqliteDatabaseHost implements DatabaseCluster {
     readonly environment: Environment<"files" | "server">;
     /** The one open connection of each database planned, applied or opened, by reference. */
     readonly #connections = new Map<string, Promise<DatabaseConnection & AsyncDisposable>>();
+    /** The migrated SQLite templates by migration stamp, which empty databases copy. */
+    readonly #images: Map<string, Promise<Uint8Array>>;
 
     /** Store databases below a file directory URL, in the machine's environment. */
-    constructor(root: URL, environment: Environment<"files" | "server">) {
+    constructor(
+        root: URL,
+        environment: Environment<"files" | "server">,
+        images: Map<string, Promise<Uint8Array>> = new Map(),
+    ) {
         // require a directory URL
         if (root.protocol !== "file:" || !root.pathname.endsWith("/")) {
             throw new TypeError(
@@ -34,6 +40,7 @@ export class BunSqliteDatabaseHost implements DatabaseCluster {
         }
         this.root = root;
         this.environment = environment;
+        this.#images = images;
     }
 
     /** Resolve a database's reference below the root to its file's URL. */
@@ -76,7 +83,12 @@ export class BunSqliteDatabaseHost implements DatabaseCluster {
 
     /** Connect to a database's file at its resolved reference, with a schema or some tables. */
     connect(reference: string, tables: DatabaseSchema | readonly Table[]) {
-        return openBunSqlite({ reference: this.resolve(reference) }, tables, this.environment);
+        return openBunSqlite(
+            { reference: this.resolve(reference) },
+            tables,
+            this.environment,
+            this.#images,
+        );
     }
 
     /** List the scopes whose own database file the root keeps, by a prefix of their identifiers. */

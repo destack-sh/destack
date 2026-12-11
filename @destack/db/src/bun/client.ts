@@ -1,9 +1,9 @@
 import { basename } from "node:path";
-import { Clock } from "@destack/environment";
+import { Clock, type Environment } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import type { DatabaseEnvironment } from "../database/connection.ts";
 /// <reference types="bun" />
-import type * as bun from "bun:sqlite";
+import { Database, type SQLQueryBindings, type Statement } from "bun:sqlite";
 import type { DriverValue } from "../table/column.ts";
 import {
     SQLITE_LIMITS,
@@ -11,66 +11,91 @@ import {
     SqliteSavepoint,
     SqliteWorkQueue,
     MEMORY_POOL,
-    type SqliteConnectionClient,
+    type SqliteImageClient,
     type SqliteLocking,
     type SqliteQueryClient,
     type SqliteTurn,
 } from "../sqlite/client.ts";
 import { SqliteScript } from "../sqlite/script.ts";
-import { present } from "@destack/schema";
+import { present, Uuid } from "@destack/schema";
 
 /** The work queue of each database file by its real path: one writer per file in the process. */
 const FILE_QUEUES = new Map<string, SqliteWorkQueue>();
 
-/** A prepared Bun statement. */
-type BunStatement = bun.Statement<unknown, bun.SQLQueryBindings[]>;
+/** A prepared Bun statement and its active safe-integers mode. */
+interface BunStatement {
+    /** The prepared statement. */
+    readonly statement: Statement<unknown, SQLQueryBindings[]>;
+    /** Whether safe integers are currently enabled on the statement. */
+    isSafe: boolean;
+}
 
 /** Statements on one SQLite database, prepared once per text. */
 export class BunQuery implements SqliteQueryClient {
     /** The most values one statement binds, as SQLite binds by default. */
     readonly limits = SQLITE_LIMITS;
-    /** The database. */
-    readonly database: bun.Database;
     /** The prepared statements. */
     readonly statements: SqliteStatementCache<BunStatement>;
     /** The work queue and the environment each turn waits in, absent within a transaction. */
     readonly queue:
         | { readonly work: SqliteWorkQueue; readonly environment: DatabaseEnvironment }
         | undefined;
+    /** The underlying SQLite database handle. */
+    #database: Database;
 
     /** Create the client. */
     constructor(
-        database: bun.Database,
+        database: Database,
         statements: SqliteStatementCache<BunStatement>,
         queue?: { readonly work: SqliteWorkQueue; readonly environment: DatabaseEnvironment },
     ) {
-        this.database = database;
+        this.#database = database;
         this.statements = statements;
         this.queue = queue;
+    }
+
+    /** The database handle. */
+    get database(): Database {
+        return this.#database;
+    }
+
+    /** Replace the underlying database handle after deserializing a template. */
+    protected replaceDatabase(database: Database): void {
+        this.#database = database;
     }
 
     /** Read every row as an array of values, integers exact. */
     values(sql: string, parameters: readonly DriverValue[]): Promise<unknown[][]> {
         return this.#schedule(async () =>
-            this.statements.run(sql, (statement) =>
-                statement.safeIntegers(true).values(...parameters),
-            ),
+            this.statements.run(sql, (cached) => {
+                if (!cached.isSafe) {
+                    cached.statement.safeIntegers(true);
+                    cached.isSafe = true;
+                }
+
+                return cached.statement.values(...parameters);
+            }),
         );
     }
 
     /** Read every row by column name. */
     all(sql: string, parameters: readonly DriverValue[]): Promise<unknown[]> {
         return this.#schedule(async () =>
-            this.statements.run(sql, (statement) =>
-                statement.safeIntegers(false).all(...parameters),
-            ),
+            this.statements.run(sql, (cached) => {
+                if (cached.isSafe) {
+                    cached.statement.safeIntegers(false);
+                    cached.isSafe = false;
+                }
+
+                return cached.statement.all(...parameters);
+            }),
         );
     }
 
     /** Run a statement for its effect, answering how many rows it changed. */
-    async run(sql: string, parameters: readonly DriverValue[]): Promise<number> {
-        return await this.#schedule(async () =>
-            this.statements.run(sql, (statement) => statement.run(...parameters).changes),
+    run(sql: string, parameters: readonly DriverValue[]): Promise<number> {
+        return this.#schedule(async () =>
+            this.statements.run(sql, (cached) => cached.statement.run(...parameters).changes),
         );
     }
 
@@ -100,22 +125,33 @@ export class BunQuery implements SqliteQueryClient {
 }
 
 /** A connection client over one SQLite database, one transaction at a time per file and process. */
-export class BunClient extends BunQuery implements SqliteConnectionClient {
+export class BunClient extends BunQuery implements SqliteImageClient {
     /** The work queue of the database file. */
     readonly #queue: SqliteWorkQueue;
     /** The environment the client's turns wait in. */
     readonly #environment: DatabaseEnvironment;
+    /** Configure a reopened file database's pragmas, absent for memory handles. */
+    readonly #configure: ((database: Database) => void) | undefined;
+    /** Whether the current SQLite handle is open. */
+    #isOpen = true;
 
     /** Create the client, its turns waited for in an environment. */
-    constructor(database: bun.Database, environment: DatabaseEnvironment) {
+    constructor(
+        database: Database,
+        environment: DatabaseEnvironment,
+        configure?: (database: Database) => void,
+    ) {
         // share the file's queue, each turn waited for in the client's environment
         const queue = BunClient.queue(database, environment);
         super(
             database,
-            new SqliteStatementCache(
+            new SqliteStatementCache<BunStatement>(
                 environment,
-                (sql) => database.prepare<unknown, bun.SQLQueryBindings[]>(sql),
-                (statement) => statement.finalize(),
+                (sql) => ({
+                    statement: this.database.prepare<unknown, SQLQueryBindings[]>(sql),
+                    isSafe: false,
+                }),
+                (cached) => cached.statement.finalize(),
             ),
             {
                 work: queue,
@@ -124,10 +160,11 @@ export class BunClient extends BunQuery implements SqliteConnectionClient {
         );
         this.#queue = queue;
         this.#environment = environment;
+        this.#configure = configure;
     }
 
     /** Read the work queue of a database's file by its real path, or a separate one in memory. */
-    static queue(database: bun.Database, environment: DatabaseEnvironment): SqliteWorkQueue {
+    static queue(database: Database, environment: DatabaseEnvironment): SqliteWorkQueue {
         // give each memory database a separate queue
         const file = BunClient.file(database);
         if (file === "") {
@@ -147,7 +184,7 @@ export class BunClient extends BunQuery implements SqliteConnectionClient {
     }
 
     /** Read the real path SQLite resolved for a database's main file, empty in memory. */
-    static file(database: bun.Database): string {
+    static file(database: Database): string {
         const listed = database
             .query<{ name: string; file: string }, []>("PRAGMA database_list")
             .all();
@@ -156,6 +193,78 @@ export class BunClient extends BunQuery implements SqliteConnectionClient {
             listed.find((entry) => entry.name === "main"),
             "the database's main file",
         ).file;
+    }
+
+    /** Open an empty database in memory, enforcing foreign keys. */
+    empty(environment: DatabaseEnvironment): Promise<BunClient> {
+        const database = new Database(":memory:");
+        database.run("PRAGMA foreign_keys = ON");
+
+        return Promise.resolve(new BunClient(database, environment));
+    }
+
+    /** Read the database as one image, after its earlier work. */
+    serialize(): Promise<Uint8Array> {
+        return this.#queue.run(() => Promise.resolve(this.database.serialize()), this.#environment);
+    }
+
+    /** Replace the database with an image, after its earlier work. */
+    async deserialize(image: Uint8Array): Promise<void> {
+        await this.#queue.run(async () => {
+            // finalize the statements prepared over the replaced database
+            this.statements.close();
+            const file = BunClient.file(this.database);
+
+            // replace an in-memory database directly
+            if (file === "") {
+                const replacement = Database.deserialize(image);
+                try {
+                    replacement.run("PRAGMA foreign_keys = ON");
+                } catch (error) {
+                    replacement.close();
+                    throw error;
+                }
+                this.database.close();
+                this.replaceDatabase(replacement);
+                this.#isOpen = true;
+            }
+            // replace a file database atomically via a temporary file, then reopen and configure it
+            else {
+                const files = hasFiles(this.#environment) ? this.#environment.files : undefined;
+                if (files === undefined) {
+                    throw new TypeError(
+                        `cannot deserialize file database '${file}': environment lacks files`,
+                    );
+                }
+                const temporary = `${file}.template-${Uuid.v4(this.#environment.random)}`;
+                await files.writeFile(temporary, image);
+                try {
+                    // close the empty handle, clear its WAL files and move the template into place
+                    this.database.close();
+                    this.#isOpen = false;
+                    for (const suffix of ["-wal", "-shm"]) {
+                        await files.remove(`${file}${suffix}`, { force: true });
+                    }
+                    await files.rename(temporary, file);
+                } catch (error) {
+                    await files.remove(temporary, { force: true });
+                    throw error;
+                }
+                const replacement = new Database(file);
+                try {
+                    if (this.#configure !== undefined) {
+                        this.#configure(replacement);
+                    } else {
+                        replacement.run("PRAGMA foreign_keys = ON");
+                    }
+                } catch (error) {
+                    replacement.close();
+                    throw error;
+                }
+                this.replaceDatabase(replacement);
+                this.#isOpen = true;
+            }
+        }, this.#environment);
     }
 
     /** Close the database after its work. */
@@ -168,11 +277,14 @@ export class BunClient extends BunQuery implements SqliteConnectionClient {
         };
         const close = () =>
             scope.span("destack.database.close", attributes, async (span) => {
-                // finalize the statements, then close the file, recording the milliseconds each blocked the thread
+                // finalize the statements, then close the file if still open
                 const started = Clock.monotonic.now();
                 this.statements.close();
                 const finalized = Clock.monotonic.now();
-                this.database.close();
+                if (this.#isOpen) {
+                    this.database.close();
+                    this.#isOpen = false;
+                }
                 span.setAttribute("destack.database.finalize", finalized - started);
                 span.setAttribute("destack.database.busy", Clock.monotonic.now() - finalized);
             });
@@ -232,4 +344,11 @@ export class BunTurn extends BunQuery implements SqliteTurn {
             );
         }
     }
+}
+
+/** Report whether an environment has files, as replacing a file database needs. */
+function hasFiles(
+    environment: DatabaseEnvironment,
+): environment is DatabaseEnvironment & Environment<"files"> {
+    return "files" in environment;
 }

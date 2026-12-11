@@ -6,7 +6,11 @@ import { present } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import type * as declaration from "../declare/database.ts";
 import type { Table } from "../table/table.ts";
-import { SqliteDatabase, type SqliteConnectOptions } from "../sqlite/database.ts";
+import {
+    SqliteDatabase,
+    type SqliteConnectOptions,
+    type SqliteImageOptions,
+} from "../sqlite/database.ts";
 import { BunClient } from "./client.ts";
 import type { Model } from "../query/model.ts";
 
@@ -42,7 +46,7 @@ export function connectBunSqlite<
 >(
     connection: string | Database,
     tables: declaration.DatabaseSchema<Models> | readonly Table[],
-    options: SqliteConnectOptions,
+    options: SqliteConnectOptions & SqliteImageOptions<BunClient>,
 ): Promise<SqliteDatabase<BunClient, Models>> {
     // trace how a file opened here syncs
     const attributes =
@@ -59,7 +63,7 @@ export function connectBunSqlite<
 async function connect<Models extends Readonly<Record<string, Model>>>(
     connection: string | Database,
     tables: declaration.DatabaseSchema<Models> | readonly Table[],
-    options: SqliteConnectOptions,
+    options: SqliteConnectOptions & SqliteImageOptions<BunClient>,
 ): Promise<SqliteDatabase<BunClient, Models>> {
     // open the file, or take the database given
     const database = typeof connection === "string" ? new Database(connection) : connection;
@@ -75,7 +79,11 @@ async function connect<Models extends Readonly<Record<string, Model>>>(
 
         // connect to the database's other connections on the given channels, or to none as the only writer
         return new SqliteDatabase(
-            new BunClient(database, options.environment),
+            new BunClient(
+                database,
+                options.environment,
+                typeof connection === "string" ? applyPragmas : undefined,
+            ),
             tables,
             "embedded",
             "writer",
@@ -88,6 +96,14 @@ async function connect<Models extends Readonly<Record<string, Model>>>(
         }
 
         throw error;
+    }
+}
+
+/** Apply a file connection's busy timeout and pragmas. */
+function applyPragmas(database: Database): void {
+    database.run(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MILLISECONDS}`);
+    for (const [name, value] of PRAGMAS) {
+        database.run(`PRAGMA ${name} = ${value}`);
     }
 }
 

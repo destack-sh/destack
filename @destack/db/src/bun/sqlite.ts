@@ -40,12 +40,14 @@ export function openBunSqlite<Models extends Readonly<Record<string, Model>>>(
     resource: Pick<ResourceRecord | ResourceBinding, "reference">,
     tables: DatabaseSchema<Models> | readonly Table[],
     environment: Environment<"files" | "server">,
+    images?: Map<string, Promise<Uint8Array>>,
 ): Promise<SqliteDatabase<BunClient, Models>> {
     const path = fileURLToPath(ResourceRecord.reference(resource));
 
     return connectBunSqlite(path, tables, {
         openChannel: (topic) => socketChannel(channelOf(path, topic), environment),
         environment,
+        ...(images === undefined ? {} : { images }),
     });
 }
 

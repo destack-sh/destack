@@ -94,6 +94,7 @@ export class SqliteDatabase<
         if (image === undefined) {
             image = SqliteDatabase.#template(client, migrate, this.state.environment);
             images.set(stamped, image);
+            image.catch(() => images.delete(stamped));
         }
         await client.deserialize(await image);
 
