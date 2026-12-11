@@ -45,3 +45,20 @@ test("read the state and the request of a failure", () => {
         ["unauthorized", undefined],
     ]);
 });
+
+test("show only a missing page or object as missing", () => {
+    // miss the address's screen, the addressed object, then a type and a scope inside the page
+    const failures = [
+        refused("NOT_FOUND", "SCREEN_NOT_FOUND"),
+        refused("NOT_FOUND", "OBJECT_NOT_FOUND"),
+        refused("NOT_FOUND", "TYPE_NOT_FOUND"),
+        refused("NOT_FOUND", "SCOPE_NOT_FOUND"),
+    ];
+
+    expect(failures.map((failure) => ViewState.of(failure))).toEqual([
+        "not-found",
+        "not-found",
+        "failed",
+        "failed",
+    ]);
+});

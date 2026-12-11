@@ -13,6 +13,7 @@ import type { StaticSite, View } from "../declare/view.ts";
 import { CONTEXT_ELEMENT } from "../declare/context.ts";
 import { type PageHead, RENDER_DEADLINE, RenderRequest } from "../declare/render.ts";
 import { type RouteTable, Site } from "../declare/site.ts";
+import { ViewState } from "../declare/state.ts";
 import { ViewError } from "../error/error.ts";
 import { ViewHost, ViewMount } from "../page/context.ts";
 import { ActionHost } from "../page/action.ts";
@@ -208,8 +209,9 @@ export class ViewServer {
                     const met = site.handling === "serialize" ? this.#describe(error) : error;
                     failure ??= { error: met };
 
-                    // record a refusal for the caller at info
-                    if (Failure.isRefusal(met) && Failure.isExposed(met)) {
+                    // record a refusal for the caller at info, unless the page shows it as failed
+                    const isRefused = Failure.isRefusal(met) && Failure.isExposed(met);
+                    if (isRefused && ViewState.of(Failure.of(met)) !== "failed") {
                         instruments.captureException(met, { level: "info" });
                     }
                     // report every other failure

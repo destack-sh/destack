@@ -13,6 +13,9 @@ export type ViewState =
     | "ungranted"
     | "failed";
 
+/** The reasons a page shows as missing: no screen reads its address, or its object is gone. */
+const MISSING_REASONS: ReadonlySet<string> = new Set(["SCREEN_NOT_FOUND", "OBJECT_NOT_FOUND"]);
+
 /** The name of the window a page requests its person's authorization in, and of its message. */
 export const AUTHORIZE_WINDOW = "destack-authorize";
 
@@ -97,13 +100,13 @@ export const ViewState = {
 
     /** Read the state a failure leaves a page in. */
     of(failure: Pick<Failure, "code" | "reason" | "data">): ViewState {
-        // read a grant the person gives first, then the call error code
+        // read a grant the person gives first, then the call error code, missing only for the page itself
         const isRequestable = ViewState.request(failure) !== undefined;
         if (isRequestable && failure.code === "FORBIDDEN") {
             return "ungranted";
         } else if (failure.code === "SERVICE_UNAVAILABLE") {
             return "unavailable";
-        } else if (failure.code === "NOT_FOUND") {
+        } else if (failure.code === "NOT_FOUND" && MISSING_REASONS.has(failure.reason)) {
             return "not-found";
         } else if (failure.code === "FORBIDDEN") {
             return "forbidden";

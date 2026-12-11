@@ -9,13 +9,14 @@ import { changed, render } from "../test/dom.ts";
 import { testWorld } from "../test/browser.ts";
 import type { ErrorFallbackProperties } from "../declare/view.ts";
 import { FALLBACKS } from "./fallback.tsx";
+import { ViewError } from "../error/error.ts";
 
 /** The longest a test waits for a render, far above the few microtasks a local resource takes. */
 const RENDER_MILLISECONDS = 2000;
 
-/** Fail as a missing page does. */
+/** Fail as a page whose address no screen reads does. */
 function Missing(): JSX.Element {
-    throw Failure.error(Failure.http("NOT_FOUND", "page 'x' not found"));
+    throw ViewError.of("SCREEN_NOT_FOUND", "screen of 'x' in view 'own' not found");
 }
 
 /** Fail as a page whose session ended does. */

@@ -409,7 +409,7 @@ test("end a render without a mount at its deadline", async () => {
     ]);
 });
 
-test("show a type the home does not describe as not found", async () => {
+test("show a type the home does not describe as failed", async () => {
     // open the space with notes alone, at a home that describes no cards, keeping the lines the host logs
     const reported = captureReports();
     const host = testHost();
@@ -443,12 +443,12 @@ test("show a type the home does not describe as not found", async () => {
     );
     const html = await response.text();
 
-    // expect the page to say so, the refusal logged at info and none reported
+    // expect the page to fail, the missing type reported and nothing logged at info
     const logged = lines.map((line) => line.split(/\s+/u).slice(1, 5));
-    expect([/<h1[^>]*>([^<]*)<\/h1>/u.exec(html)?.[1], logged, reported]).toEqual([
-        "Nothing here",
-        [["INFO", "exception", "error.type=NOT_FOUND", "destack.error.reason=TYPE_NOT_FOUND"]],
+    expect([/<h1[^>]*>([^<]*)<\/h1>/u.exec(html)?.[1], logged, reported.map(String)]).toEqual([
+        "Something went wrong",
         [],
+        ["FamilyError: object type card of 'tasks' not found"],
     ]);
 });
 
