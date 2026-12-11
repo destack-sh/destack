@@ -1051,6 +1051,13 @@ export class BuildStore<
         return bundle;
     }
 
+    /** Link the builtins an image leaves to its host, from the layer the store ships. */
+    async host(image: BuildImage): Promise<BuildImage> {
+        const host = await this.layer.host();
+
+        return await host.link(image, (digest) => this.get(digest));
+    }
+
     /** Read a stored image's blob once, as images never change, recorded or not. */
     image(digest: Digest): Promise<BuildImage> {
         // take a layered image as the layer parses it for every store over it

@@ -872,11 +872,7 @@ export class LocalBuildStore
     /** Lay out the tree an image runs on a runtime over the layer's builtins, once each. */
     tree(image: BuildImage, runtime: Runtime): Promise<BuildTree> {
         return this.scope.span("destack.build.tree", {}, async () => {
-            // link the builtins the image leaves to its host, from the layer the store ships
-            const host = await (this.layer ?? BuildLayer.empty()).host();
-            const hosted = await host.link(image, (digest) => this.get(digest));
-
-            return await this.#tree(hosted, runtime);
+            return await this.#tree(await this.host(image), runtime);
         });
     }
 
