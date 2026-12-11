@@ -457,6 +457,7 @@ class PartitionVerification {
             reading,
             () => AccessContext.of(verified.caller, now, { credential: verified.credential }),
             this.environment,
+            { within: async () => [] },
         );
         const lent = await authorization.check(
             user.permission("impersonate"),

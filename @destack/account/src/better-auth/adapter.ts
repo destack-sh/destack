@@ -392,6 +392,7 @@ async function createUser(
                 transaction,
                 () => caller,
                 objects.environment,
+                { within: async () => [] },
             ).create(self, User.creation());
 
             // create the account, the home, and the home's follow grant
