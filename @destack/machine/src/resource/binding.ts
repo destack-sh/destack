@@ -747,9 +747,15 @@ export class Binder {
             (entry) => entry.name === MAIN_DATABASE && entry.targetSpaceId === null,
         );
         if (tables !== undefined && !isMainBound) {
-            const main = await Database.main(context, Installation.space(target));
-            if (!Binder.#holds(main, tables)) {
-                unready.push(Binder.#waitFor(database, main.id, Binder.#applied(tables)));
+            // wait for the main database to apply the tables
+            const main = {
+                scope: Installation.space(target),
+                name: MAIN_DATABASE,
+                ...Binder.#applied(tables),
+            };
+            const applied = await context.read(database.table).findFirst({ where: main });
+            if (applied === undefined) {
+                unready.push({ object: database, condition: main });
             }
         }
 
