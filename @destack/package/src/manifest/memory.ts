@@ -28,7 +28,7 @@ export const MemoryBuild = {
     /** Write a build into memory from its files by package path and what its manifest records. */
     async write(
         files: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,
-        contents: Omit<BuildContent, "destack" | "sideEffects"> & {
+        contents: Omit<BuildContent, "destack" | "sideEffects" | "singletons"> & {
             /** Which of its modules run code on import, every one unless given. */
             readonly sideEffects?: BuildContent["sideEffects"];
         },
@@ -59,6 +59,7 @@ export const MemoryBuild = {
         return new BuildReader(
             await writer.finish({
                 sideEffects: true,
+                singletons: [],
                 ...contents,
                 package: identity,
                 destack: import.meta.destack.package.version,
@@ -76,7 +77,7 @@ export const MemoryBuild = {
         crypto: Crypto,
         contents: Omit<
             BuildContent,
-            "package" | "declarations" | "role" | "destack" | "sideEffects"
+            "package" | "declarations" | "role" | "destack" | "sideEffects" | "singletons"
         > & {
             /** What the package is, an app unless given. */
             readonly role?: BuildContent["role"];

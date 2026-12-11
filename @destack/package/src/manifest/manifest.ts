@@ -1,5 +1,4 @@
 import {
-    canonicalize,
     Digest,
     type DigestCrypto,
     Instant,
@@ -8,6 +7,7 @@ import {
     schema,
     Version,
     Format,
+    canonicalize,
 } from "@destack/schema";
 import {
     DeclarationName,
@@ -25,8 +25,8 @@ import type { Runtime } from "../runtime/index.ts";
 
 /** The format of a build's manifest. */
 export const MANIFEST_FORMAT = new Format("@destack/package", "manifest", {
-    current: 14,
-    oldest: 14,
+    current: 16,
+    oldest: 16,
 });
 
 /** The directory of a build's catalogs, which every runtime loads. */
@@ -48,6 +48,8 @@ const manifest = schema.object({
     sideEffects: SideEffects,
     /** The Destack and npm packages it requires, by name, at their declared ranges. */
     requires: schema.record(DependencyName, schema.string().min(1)),
+    /** The packages shared as one instance with the packages importing this package. */
+    singletons: schema.array(DependencyName),
     /** The list files of the build, each read on demand and verified by its digest. */
     lists: schema.object({
         /** The source, executable and asset files. */
@@ -107,11 +109,6 @@ export const BuildManifest = Object.assign(manifest, {
         return value.package;
     },
 
-    /** Serialize a manifest as its canonical bytes, whose digest identifies the build. */
-    serialize(value: BuildManifest): Uint8Array<ArrayBuffer> {
-        return new TextEncoder().encode(canonicalize(value));
-    },
-
     /** Set the package of each table of a tables list to an identity where it is the owner's. */
     identifyTables(tables: JsonObject, owner: PackageVersion, identity: JsonObject): JsonObject {
         return Object.fromEntries(
@@ -128,7 +125,12 @@ export const BuildManifest = Object.assign(manifest, {
         );
     },
 
-    /** Read a manifest's bytes from a store that verified their digest, as its build wrote them. */
+    /** Write a new build's manifest as canonical bytes. */
+    write(value: BuildManifest): Uint8Array<ArrayBuffer> {
+        return new TextEncoder().encode(canonicalize(value));
+    },
+
+    /** Read a manifest's bytes from a store that verified their digest. */
     deserialize(bytes: Uint8Array<ArrayBuffer>): BuildManifest {
         const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 

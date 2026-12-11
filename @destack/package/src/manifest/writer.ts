@@ -60,6 +60,8 @@ export interface BuildContent {
     readonly outputs?: Readonly<Record<string, PackageOutput>>;
     /** The packages it requires, by name, at their declared ranges, none when absent. */
     readonly requires?: Readonly<Record<string, string>>;
+    /** The packages shared as one instance with the packages importing this package. */
+    readonly singletons: readonly string[];
     /** The source maps of generated files, none when absent. */
     readonly sourceMaps?: readonly SourceMapReference[];
     /** The declarations the build's evaluation described, none when absent. */
@@ -140,8 +142,8 @@ export class BuildWriter {
         return file;
     }
 
-    /** Write the lists, then the manifest listing them, and return it. */
-    async finish(contents: BuildContent): Promise<BuildManifest> {
+    /** Write the lists, then the manifest listing them, and return the manifest's bytes. */
+    async finish(contents: BuildContent): Promise<Uint8Array<ArrayBuffer>> {
         // write the lists, with the list of every file before them
         const files = [...this.#files.values()].toSorted((left, right) =>
             left.path < right.path ? -1 : Number(left.path > right.path),
@@ -216,13 +218,15 @@ export class BuildWriter {
             language: "typescript",
             sideEffects: contents.sideEffects,
             requires: contents.requires ?? {},
+            singletons: [...contents.singletons],
             lists: { ...lists, outputs: loads, exports },
             interface: interfaceDigest,
             outputs,
         };
-        await this.#storage.write(MANIFEST_PATH, BuildManifest.serialize(manifest));
+        const bytes = BuildManifest.write(manifest);
+        await this.#storage.write(MANIFEST_PATH, bytes);
 
-        return manifest;
+        return bytes;
     }
 
     /** Set an identity on the declarations and tables that are the owner's. */

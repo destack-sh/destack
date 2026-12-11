@@ -53,6 +53,7 @@ test("read Destack package builds", async () => {
     // read a package's manifest, then an npm unit's
     const destack = BuildManifest.parse({
         ...FIELDS,
+        singletons: [],
         package: {
             id: "package-01996ab0-0000-7000-8000-0000000000a1",
             name: "@example/notes",
@@ -61,6 +62,7 @@ test("read Destack package builds", async () => {
     });
     const npm = BuildManifest.parse({
         ...FIELDS,
+        singletons: [],
         package: { name: "zod", version: "4.6.5", integrity: "sha512-fixture" },
     });
 
@@ -85,8 +87,8 @@ test("digest the manifest beside its format", async () => {
     // compare the digest beside the tag: a changed shape takes a raised number and a new digest
     const { crypto } = testSimulation().environment("test");
     expect(await MANIFEST_FORMAT.describe(toJsonShape(BuildManifest), crypto)).toEqual({
-        format: "destack.package.manifest/14",
-        oldest: 14,
-        digest: "a972c080219b226da5e88d1fedbb408818407998a42eb5f255f251f6f1eeb7c1",
+        format: "destack.package.manifest/16",
+        oldest: 16,
+        digest: "3b09c86609c6729f07eb25e9b5bfb3ebd73df45090647863a4949c377c78bf2b",
     });
 });

@@ -10,7 +10,8 @@ import { PackageModule } from "../definition/metadata.ts";
 import { MODULE_TYPE } from "./resolution.ts";
 import { PackageLocation, BuildManifest } from "./manifest.ts";
 import type { Runtime } from "../runtime/runtime.ts";
-import { PackageExports, type PackageOutput, parseImports } from "./output.ts";
+import { PackageExports, type PackageOutput } from "./output.ts";
+import { parseImports } from "./output.ts";
 import { DependencyName } from "../definition/index.ts";
 
 /** The path of a build's root manifest beside its files, in stores and running workloads. */
@@ -116,7 +117,9 @@ export class BuildListCache {
 
 /** A build's manifest and files, read through a file transport. */
 export class BuildReader {
-    /** Manifest describing the stored package. */
+    /** The manifest's bytes as stored, addressed by the build's digest. */
+    readonly bytes: Uint8Array<ArrayBuffer>;
+    /** The manifest of the stored package, read from the bytes in the newest format. */
     readonly manifest: BuildManifest;
     /** Stream one package file by its relative path, without keeping it whole in memory. */
     readonly stream: (path: string, signal?: AbortSignal) => Promise<ReadableStream<Uint8Array>>;
@@ -139,24 +142,37 @@ export class BuildReader {
         { readonly file: PackageFile; readonly bytes: Uint8Array<ArrayBuffer> } | undefined
     >();
 
-    /** Bind a manifest to file access, verifying with the crypto and sharing parsed lists. */
+    /** Bind a manifest's bytes and its parsed reading to file access. */
     constructor(
-        manifest: BuildManifest,
+        bytes: Uint8Array<ArrayBuffer>,
         stream: BuildReader["stream"],
         crypto: Crypto,
         lists: BuildListCache,
+        manifest: BuildManifest = BuildManifest.deserialize(bytes),
     ) {
-        // keep the build's manifest, its transport, its crypto and its owner's parsed lists
+        // set the manifest bytes and reading, the transport, crypto and parsed lists
+        this.bytes = bytes;
         this.manifest = manifest;
         this.stream = stream;
         this.#crypto = crypto;
         this.#lists = lists;
     }
 
-    /** Take the digest of the build's manifest, its address in every store, once. */
+    /** Digest the manifest bytes once: the build's address in every store. */
     digest(): Promise<Digest> {
-        return this.#digest.get(() =>
-            Digest.of(BuildManifest.serialize(this.manifest), this.#crypto),
+        return this.#digest.get(() => Digest.of(this.bytes, this.#crypto));
+    }
+
+    /** Write a new build over this build's files, its manifest changed. */
+    rewrite(
+        change: (manifest: BuildManifest) => BuildManifest,
+        lists: BuildListCache,
+    ): BuildReader {
+        return new BuildReader(
+            BuildManifest.write(change(this.manifest)),
+            this.stream,
+            this.#crypto,
+            lists,
         );
     }
 
@@ -563,9 +579,8 @@ export class BuildReader {
             await files.writeFile(destination, await this.load(file.path));
         }
 
-        // make the build readable only after every file is written
-        const manifest = BuildManifest.serialize(this.manifest);
-        await files.writeFile(`${directory}/${MANIFEST_PATH}`, manifest, { createNew: true });
+        // write the manifest last, as stored, so the build is readable only once complete
+        await files.writeFile(`${directory}/${MANIFEST_PATH}`, this.bytes, { createNew: true });
     }
 
     /** Open the build a directory keeps, reading the files it lacks from elsewhere when given. */
@@ -587,7 +602,7 @@ export class BuildReader {
                 : missing(path, signal);
         };
 
-        return new BuildReader(manifest, stream, crypto, lists);
+        return new BuildReader(bytes, stream, crypto, lists, manifest);
     }
 
     /** Open an immutable remote package and verify its root manifest. */
@@ -615,12 +630,10 @@ export class BuildReader {
             bytes,
             crypto,
         );
-        const manifest = BuildManifest.parse(
-            JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)),
-        );
+        const manifest = BuildManifest.parse(decode(bytes));
 
         return new BuildReader(
-            manifest,
+            bytes,
             async (path, read) => {
                 const encoded = PackagePath.parse(path)
                     .split("/")
@@ -636,6 +649,7 @@ export class BuildReader {
             },
             crypto,
             lists,
+            manifest,
         );
     }
 

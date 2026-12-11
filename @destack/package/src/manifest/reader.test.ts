@@ -27,7 +27,7 @@ test("refuse mismatched files", async () => {
     );
     const serving = (bytes: Uint8Array<ArrayBuffer>) =>
         new BuildReader(
-            build.manifest,
+            build.bytes,
             (path) =>
                 path === "src/notes.js"
                     ? Promise.resolve(new Blob([bytes]).stream())
@@ -160,7 +160,7 @@ test("read lists once", async () => {
     const loaded: string[] = [];
     let isFailing = true;
     const reader = new BuildReader(
-        build.manifest,
+        build.bytes,
         async (path) => {
             loaded.push(path);
             if (path === build.manifest.lists.files.path && isFailing) {
@@ -210,7 +210,7 @@ test("share frozen parsed lists", async () => {
     const loaded: string[] = [];
     const open = () =>
         new BuildReader(
-            build.manifest,
+            build.bytes,
             async (path) => {
                 loaded.push(path);
 
@@ -248,6 +248,7 @@ test("read a directory build", async () => {
     await writer.write("output/bun/index.js", new TextEncoder().encode("export {};\n"));
     const written = await writer.finish({
         destack: "2026.11.0",
+        singletons: [],
         role: "app",
         sideEffects: true,
         package: PackageVersion.parse({
@@ -265,7 +266,7 @@ test("read a directory build", async () => {
         new BuildListCache(),
     );
     expect({
-        manifest: build.manifest,
+        manifest: build.bytes,
         files: (await build.files()).map((file) => file.path),
         bytes: new TextDecoder().decode(await build.load("output/bun/index.js")),
     }).toEqual({ manifest: written, files: ["output/bun/index.js"], bytes: "export {};\n" });
