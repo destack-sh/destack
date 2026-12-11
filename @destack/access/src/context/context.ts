@@ -6,6 +6,7 @@ import { AccessError } from "../error/index.ts";
 import { ANONYMOUS, principal } from "../declare/principal.ts";
 import { Attribute } from "../declare/expression.ts";
 import { GrantPermission } from "../grant/permission.ts";
+import { AuthenticationAssurance } from "./elevation.ts";
 
 /** The assurance of a principal proven by its server's key: phishing-resistant, as level 3 is. */
 export const KEY_ASSURANCE = 3;
@@ -46,16 +47,6 @@ export const Contact = Object.assign(contactSchema, {
         return principal.contact.reference(Scope.universe.id, Contact.key(contact));
     },
 });
-
-/** How strongly and how recently a caller authenticated. */
-export const AuthenticationAssurance = schema.object({
-    /** The assurance level: 1 for one factor, 2 for several, 3 for phishing-resistant ones. */
-    level: schema.number().int().min(1).max(3),
-    /** The authentication time in UTC epoch milliseconds. */
-    authenticatedAt: Instant,
-});
-/** How strongly and how recently a caller authenticated. */
-export type AuthenticationAssurance = schema.Infer<typeof AuthenticationAssurance>;
 
 /** A verified caller: who the call is for, who acts for them, and what they belong to. */
 export interface Caller {
@@ -399,8 +390,6 @@ export interface AccessContext extends Caller {
     readonly attributes: Readonly<Record<string, Attribute>>;
     /** The request's identifier, for conditions bound to one request. */
     readonly request?: string;
-    /** The subjects who approved the change the call applies, lifting approval-mode permissions. */
-    readonly approvers?: readonly Subject[];
     /** The scopes the caller is in, as its request states. */
     readonly placement?: readonly Subject[];
     /** Trusted time of the decision in UTC epoch milliseconds. */
@@ -420,28 +409,18 @@ export const AccessContext = {
             readonly linkSecrets?: readonly string[];
             /** The request's identifier. */
             readonly request?: string | undefined;
-            /** The subjects who approved the change the call applies. */
-            readonly approvers?: readonly Subject[] | undefined;
         } = {},
     ): AccessContext {
-        const { credential, linkSecrets = [], request, approvers } = presented;
+        const { credential, linkSecrets = [], request } = presented;
 
         return {
             ...caller,
             ...(credential === undefined ? {} : { credential }),
-            ...(approvers === undefined ? {} : { approvers }),
             linkSecrets,
             attributes: credential?.attributes ?? {},
             now,
             ...(request === undefined ? {} : { request }),
         };
-    },
-
-    /** Key a context by its caller and approvers, which decide its approval-gated permissions. */
-    key(context: Pick<AccessContext, "subject" | "actors" | "approvers">): string {
-        const approvers = (context.approvers ?? []).map((approver) => Subject.key(approver));
-
-        return JSON.stringify([Caller.key(context), approvers.toSorted()]);
     },
 
     /** Read how strongly the caller authenticated, a key's strength for a principal's code. */

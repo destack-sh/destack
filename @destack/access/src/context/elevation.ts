@@ -1,8 +1,17 @@
-import { schema } from "@destack/schema";
-import type { AuthenticationAssurance } from "./context.ts";
+import { Instant, schema } from "@destack/schema";
 
 /** The highest authentication assurance level: phishing-resistant factors. */
 export const HIGHEST_ASSURANCE = 3;
+
+/** How strongly and how recently a caller authenticated. */
+export const AuthenticationAssurance = schema.object({
+    /** The assurance level: 1 for one factor, 2 for several, 3 for phishing-resistant ones. */
+    level: schema.number().int().min(1).max(HIGHEST_ASSURANCE),
+    /** The authentication time in UTC epoch milliseconds. */
+    authenticatedAt: Instant,
+});
+/** How strongly and how recently a caller authenticated. */
+export type AuthenticationAssurance = schema.Infer<typeof AuthenticationAssurance>;
 
 /** The schema of an elevation: the assurance level a caller authenticated at, and how recently. */
 const elevationSchema = schema.object({

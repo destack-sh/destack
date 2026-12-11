@@ -6,25 +6,22 @@ import type { Transaction } from "@destack/db/database";
 import { Identifier, type UuidEnvironment, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { Manager } from "../manager/manager.ts";
-import { PermissionReference } from "../declare/permission.ts";
+import { PERMISSION_MODES, PermissionReference } from "../declare/permission.ts";
 import { Relationship } from "../relationship/relationship.ts";
 import { accessRelationship } from "../relationship/table.ts";
 import { accessRole, accessRolePermission, OWNER_ROLE } from "./table.ts";
 
-/** The most approvals a role's permission waits for: ten, as GitHub rulesets allow. */
-const MAX_APPROVALS = 10;
-
-/** The schema of a role permission: a permission, and the approvals its uses wait for. */
+/** The schema of a role permission: a permission, and how its uses run. */
 const rolePermissionSchema = PermissionReference.extend({
-    /** The approvals each use waits for, none to run it at once. */
-    approvals: schema.number().int().min(0).max(MAX_APPROVALS).exactOptional(),
+    /** How each use runs: at once by default, or once the scope's managers approve it. */
+    mode: schema.enum(PERMISSION_MODES).exactOptional(),
 });
-/** A permission a role grants, at once or once a change gathers some approvals. */
+/** A permission a role grants, at once or on approval. */
 export type RolePermission = schema.Infer<typeof rolePermissionSchema>;
 
-/** A permission a role grants, at once or once a change gathers some approvals. */
+/** A permission a role grants, at once or on approval. */
 export const RolePermission = Object.assign(rolePermissionSchema, {
-    /** Refuse a list granting a permission twice, at once and on approvals or at two counts. */
+    /** Refuse a list granting a permission twice, at once and on approval. */
     requireDistinct(permissions: readonly RolePermission[]): void {
         const keys = permissions.map((each) => PermissionReference.key(each));
         const repeated = permissions.find(
@@ -38,9 +35,9 @@ export const RolePermission = Object.assign(rolePermissionSchema, {
         }
     },
 
-    /** Key a role permission by its permission and the approvals its uses wait for. */
+    /** Key a role permission by its permission and how its uses run. */
     key(permission: RolePermission): string {
-        return `${PermissionReference.key(permission)}@${permission.approvals ?? 0}`;
+        return `${PermissionReference.key(permission)}@${permission.mode ?? "allowed"}`;
     },
 });
 
@@ -180,7 +177,7 @@ export const Role = {
                     packageId: permission.packageId,
                     type: permission.type,
                     name: permission.name,
-                    approvals: permission.approvals ?? 0,
+                    mode: permission.mode ?? "allowed",
                 }),
             })),
         );
@@ -289,11 +286,11 @@ export const Role = {
         return Table.complete(accessRelationship, relationship);
     },
 
-    /** Read a role permission from its row, its approvals only when its uses wait for some. */
+    /** Read a role permission from its row, its mode only when its uses wait for approval. */
     permission(row: Select<typeof accessRolePermission>): RolePermission {
-        const { packageId, type, name, approvals } = row;
+        const { packageId, type, name, mode } = row;
 
-        return approvals === 0 ? { packageId, type, name } : { packageId, type, name, approvals };
+        return mode === "approval" ? { packageId, type, name, mode } : { packageId, type, name };
     },
 
     /** Define a role under a free name, granting only permissions the caller has there. */

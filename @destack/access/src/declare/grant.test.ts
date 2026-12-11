@@ -183,13 +183,11 @@ test("approve space and lent permissions", () => {
     const declaration = GrantDeclaration.parse({
         space: { space: [note] },
         user: { space: [note, task], home: [notification] },
-        optional: { space: "*" },
     });
 
     // approve the space set and the person permissions on other packages
     expect(GrantDeclaration.approval(declaration, NOTES)).toEqual({
         space: { space: [note] },
         user: { space: [task] },
-        optional: { space: "*" },
     });
 });

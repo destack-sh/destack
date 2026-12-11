@@ -440,22 +440,21 @@ export class Authorization {
             Manager.requireChangeable(record, this.manager, "role");
         }
 
-        // require the administration with the call's approvals, and each granted permission as held
+        // require the administration, and each granted permission as held
         const access = await this.resolve(scope.id);
         await this.authorizer.require(this.snapshot, [administration], scope, access);
         await this.#requireHeld(scope.id, permissions, scope);
     }
 
-    /** Require the caller to hold each permission at its approvals, apart from any change. */
+    /** Require the caller to hold each permission, at once or on approval as it gives it. */
     async #requireHeld(
         scope: string,
         permissions: readonly RolePermission[],
         object: ObjectReference,
     ): Promise<void> {
-        const { approvers: _approvers, ...unapproved } = this.context();
-        for (const [approvals, held] of Map.groupBy(permissions, (each) => each.approvals ?? 0)) {
-            const access = await this.authorizer.resolve(this.snapshot, scope, unapproved, {
-                assumed: approvals,
+        for (const [mode, held] of Map.groupBy(permissions, (each) => each.mode ?? "allowed")) {
+            const access = await this.authorizer.resolve(this.snapshot, scope, this.context(), {
+                isApproved: mode === "approval",
                 within: this.within,
             });
             await this.authorizer.require(this.snapshot, held, object, access);

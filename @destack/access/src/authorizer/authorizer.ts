@@ -70,8 +70,8 @@ const CACHE_SKIPS = "destack.access.cache.skips";
 export interface ResolveOptions {
     /** The scope's chain, when the caller read it in the same snapshot already. */
     readonly links?: readonly ScopeLink[];
-    /** The approvals the decision assumes, none by default. */
-    readonly assumed?: number;
+    /** Whether the decision assumes an approval, as a probe of what one would lift. */
+    readonly isApproved?: boolean;
     /**
      * Read the scopes the caller sits inside, as reads of the resolution.
      *
@@ -392,7 +392,7 @@ export class Authorizer {
         options: ResolveOptions = {},
     ): Promise<Access> {
         // start the commit watch, which cached accesses need
-        const { links, assumed = 0, within } = options;
+        const { links, isApproved = false, within } = options;
         const { database } = snapshot;
         const { commits } = database.state;
         commits.listen();
@@ -408,7 +408,7 @@ export class Authorizer {
 
         // bind a cached access, refusing stale access replicas
         const cache = this.cache(database);
-        const key = this.#keyOf(scope, context, links, assumed, within !== undefined);
+        const key = this.#keyOf(scope, context, links, isApproved, within !== undefined);
         const answer = await cache.get(key, snapshot, context.now);
         if ("access" in answer) {
             const cached = answer.access;
@@ -441,7 +441,7 @@ export class Authorizer {
         options: ResolveOptions = {},
     ): Promise<Map<string, Access>> {
         // resolve the caller in the scope, recording its reads, which every scope below depends on
-        const { assumed = 0, within } = options;
+        const { isApproved = false, within } = options;
         const { database } = snapshot;
         const { commits } = database.state;
         const tables = new Set<string>();
@@ -463,7 +463,7 @@ export class Authorizer {
         const found = new Map<string, Access>();
         const missing = new Map<string, string>();
         for (const enclosed of new Set(below)) {
-            const key = this.#keyOf(enclosed, context, undefined, assumed, within !== undefined);
+            const key = this.#keyOf(enclosed, context, undefined, isApproved, within !== undefined);
             const answer = await cache.get(key, snapshot, context.now);
             if ("access" in answer) {
                 SpanPath.add(counted, { [CACHE_HITS]: 1 });
@@ -577,7 +577,7 @@ export class Authorizer {
         scope: string,
         context: AccessContext,
         links: readonly ScopeLink[] | undefined,
-        assumed: number,
+        isApproved: boolean,
         isWithin: boolean,
     ): string {
         // write the caller's lists once per list, which every call of a session shares
@@ -593,10 +593,9 @@ export class Authorizer {
             lists,
             credential: credential ?? null,
             attributes,
-            approvers: context.approvers ?? null,
             links: links?.map((link) => ({ ...link, movedTo: link.movedTo ?? null })) ?? null,
             placement: context.placement === undefined ? null : this.#written(context.placement),
-            assumed,
+            isApproved,
             isWithin,
         });
     }
@@ -876,23 +875,21 @@ export class Authorizer {
         return undefined;
     }
 
-    /** Read the fewest approvals letting a denied caller use a permission, absent for none. */
-    async requiredApprovals(
+    /** Report whether an approval would let a denied caller use a permission. */
+    async isApprovable(
         snapshot: Snapshot,
         permission: PermissionReference,
         access: Access,
         allows: (approved: Access) => Promise<boolean>,
-    ): Promise<number | undefined> {
-        // decide again at each count the scope's roles give the permission at, fewest first
-        for (const approvals of access.waiting(permission)) {
-            const { scope, context } = access;
-            const approved = await this.resolve(snapshot, scope, context, { assumed: approvals });
-            if (await allows(approved)) {
-                return approvals;
-            }
+    ): Promise<boolean> {
+        // decide again as approved, where the scope's roles give the permission on approval
+        if (!access.isWaiting(permission)) {
+            return false;
         }
+        const { scope, context } = access;
+        const approved = await this.resolve(snapshot, scope, context, { isApproved: true });
 
-        return undefined;
+        return await allows(approved);
     }
 
     /** List a page of a type's principals with a permission on one object now, by subject key. */

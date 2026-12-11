@@ -1,13 +1,8 @@
 import { Condition, type JsonCondition } from "@destack/db";
-import { canonicalize, schema } from "@destack/schema";
+import { canonicalize, Instant, schema } from "@destack/schema";
+import { AuthenticationAssurance } from "../context/elevation.ts";
 import { WILDCARD } from "../declare/grant.ts";
-import { PermissionReference } from "../declare/permission.ts";
-
-/** How a grant permission's uses run: at once, or each once its delegator approves the call. */
-export const GRANT_MODES = ["allowed", "approval"] as const;
-
-/** How a grant permission's uses run. */
-export type GrantMode = (typeof GRANT_MODES)[number];
+import { PERMISSION_MODES, PermissionReference } from "../declare/permission.ts";
 
 /** The schema of a grant permission: a permission or the wildcard, with what narrows it. */
 const grantPermissionSchema = schema
@@ -21,7 +16,11 @@ const grantPermissionSchema = schema
         /** The one method the permission is used through, absent for every method. */
         method: schema.string().min(1).exactOptional(),
         /** How each use runs: at once by default, or once its delegator approves the call. */
-        mode: schema.enum(GRANT_MODES).exactOptional(),
+        mode: schema.enum(PERMISSION_MODES).exactOptional(),
+        /** When the permission lapses. */
+        until: Instant.exactOptional(),
+        /** How the delegator authenticated when granting it. */
+        assurance: AuthenticationAssurance.exactOptional(),
         /** The condition the objects meet, absent for all objects. */
         where: Condition.schema.exactOptional(),
     })
@@ -57,6 +56,11 @@ export const GrantPermission = {
                     GrantPermission.meets(entry, object),
             )
         );
+    },
+
+    /** Drop the entries lapsed at a time. */
+    live(entries: readonly GrantPermission[], now: number): GrantPermission[] {
+        return entries.filter((entry) => entry.until === undefined || entry.until > now);
     },
 
     /** Read an entry's condition as canonical JSON. */
@@ -115,6 +119,20 @@ export const GrantPermission = {
         const method = entry.method ?? other.method;
         const isOnApproval =
             GrantPermission.isOnApproval(entry) || GrantPermission.isOnApproval(other);
+        const assurance =
+            entry.assurance === undefined || other.assurance === undefined
+                ? undefined
+                : {
+                      level: Math.min(entry.assurance.level, other.assurance.level),
+                      authenticatedAt: Math.min(
+                          entry.assurance.authenticatedAt,
+                          other.assurance.authenticatedAt,
+                      ),
+                  };
+        const until =
+            entry.until === undefined || other.until === undefined
+                ? (entry.until ?? other.until)
+                : Math.min(entry.until, other.until);
 
         // intersect both conditions
         const where =
@@ -128,6 +146,8 @@ export const GrantPermission = {
             ...(objectId === undefined ? {} : { objectId }),
             ...(method === undefined ? {} : { method }),
             ...(isOnApproval ? { mode: "approval" as const } : {}),
+            ...(until === undefined ? {} : { until }),
+            ...(assurance === undefined ? {} : { assurance }),
             ...(where === undefined ? {} : { where }),
         };
     },
@@ -172,7 +192,13 @@ export const GrantPermission = {
                 GrantPermission.condition(entry),
                 GrantPermission.condition(other),
             ) &&
-            (!GrantPermission.isOnApproval(entry) || GrantPermission.isOnApproval(other))
+            (!GrantPermission.isOnApproval(entry) || GrantPermission.isOnApproval(other)) &&
+            (entry.until === undefined ||
+                (other.until !== undefined && entry.until >= other.until)) &&
+            (other.assurance === undefined ||
+                (entry.assurance !== undefined &&
+                    entry.assurance.level >= other.assurance.level &&
+                    entry.assurance.authenticatedAt >= other.assurance.authenticatedAt))
         );
     },
 
@@ -212,13 +238,6 @@ export const GrantPermission = {
                 GrantPermission.overlaps(entry.objectId, object.id) &&
                 GrantPermission.meets(entry, object),
         );
-    },
-
-    /** Drop an entry's approval mode. */
-    approved(entry: GrantPermission): GrantPermission {
-        const { mode: _mode, ...given } = entry;
-
-        return given;
     },
 
     /** Report whether an entry's uses each wait for its delegator's approval. */

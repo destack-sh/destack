@@ -843,65 +843,44 @@ databaseTest(
     },
 );
 
-databaseTest(
-    "give a chain what every grant it carries gives, approval-mode permissions only to a call whose change its delegator approved",
-    async ({ fixture }) => {
-        // let alice's agent edit a and b, share once approved, and its sub-agent edit b and c
-        const { database, alice, environment } = fixture;
-        const agent = principal.installation.reference("personal", "agent");
-        const subagent = principal.installation.reference("personal", "subagent");
-        const sharing = {
-            permission: node.permission("manage"),
-            scope: "personal",
-            mode: "approval" as const,
-        };
-        const access = new TestAccess(database, environment);
-        const agentGives = [editing("a"), editing("b"), sharing];
-        const toAgent = await access.replicateGrant(alice.subject, agent, agentGives, 1);
-        const toSubagent = await access.replicateGrant(
-            agent,
-            subagent,
-            [editing("b"), editing("c")],
-            1,
-        );
-        const caller = (approvers?: readonly Subject[]) =>
-            AccessContext.of(
-                {
-                    ...Caller.of(alice.subject),
-                    actors: [agent, subagent],
-                    grants: [toAgent, toSubagent],
-                },
-                1000,
-                { approvers },
-            );
-        const agentAlone = (approvers: readonly Subject[]) =>
-            AccessContext.of(
-                {
-                    ...Caller.of(alice.subject),
-                    actors: [agent],
-                    grants: [toAgent],
-                },
-                1000,
-                { approvers },
-            );
-        const bob = principal.user.reference("universe", "bob");
+databaseTest("give a chain what every grant it carries gives", async ({ fixture }) => {
+    // let alice's agent edit a and b, and its sub-agent edit b and c
+    const { database, alice, environment } = fixture;
+    const agent = principal.installation.reference("personal", "agent");
+    const subagent = principal.installation.reference("personal", "subagent");
+    const sharing = {
+        permission: node.permission("manage"),
+        scope: "personal",
+        mode: "approval" as const,
+    };
+    const access = new TestAccess(database, environment);
+    const toAgent = await access.replicateGrant(
+        alice.subject,
+        agent,
+        [editing("a"), editing("b"), sharing],
+        1,
+    );
+    const toSubagent = await access.replicateGrant(
+        agent,
+        subagent,
+        [editing("b"), editing("c")],
+        1,
+    );
+    const caller = AccessContext.of(
+        { ...Caller.of(alice.subject), actors: [agent, subagent], grants: [toAgent, toSubagent] },
+        1000,
+    );
+    const agentAlone = AccessContext.of(
+        { ...Caller.of(alice.subject), actors: [agent], grants: [toAgent] },
+        1000,
+    );
 
-        // give the sub-agent what both give, and the agent its sharing once applying an approved change
-        expect([
-            Grant.permissions(caller()),
-            Grant.permissions(agentAlone([alice.subject])),
-            Grant.permissions(agentAlone([bob])),
-        ]).toEqual([
-            [editing("b")],
-            [
-                editing("a"),
-                editing("b"),
-                { permission: node.permission("manage"), scope: "personal" },
-            ],
-            [editing("a"), editing("b"), sharing],
-        ]);
-    },
-);
+    // give the sub-agent what both grants give
+    expect([Grant.permissions(caller), Grant.permissions(agentAlone)]).toEqual([
+        [editing("b")],
+        [editing("a"), editing("b"), sharing],
+    ]);
+});
 
 databaseTest(
     "resolve a caller in the same statements however many other subjects' relationships the scope has",

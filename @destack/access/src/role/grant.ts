@@ -5,7 +5,7 @@ import { Role, type RolePermission } from "./role.ts";
 export interface RoleGrant {
     /** Whether the role is the owner role or includes it, granting all but reserved permissions. */
     readonly isOwner: boolean;
-    /** The permissions the role and the roles it includes grant, at their approvals. */
+    /** The permissions the role and the roles it includes grant, at once or on approval. */
     readonly permissions: readonly RolePermission[];
 }
 
@@ -40,15 +40,12 @@ export const RoleGrant = {
                 }
                 visited.add(next.id);
 
-                // take its permissions at their fewest approvals and follow its inclusions
+                // take its permissions, at once over on approval, and follow its inclusions
                 isOwner ||= next.id === Role.OWNER;
                 for (const permission of next.permissions) {
                     const key = PermissionReference.key(permission);
                     const known = permissions.get(key);
-                    if (
-                        known === undefined ||
-                        (permission.approvals ?? 0) < (known.approvals ?? 0)
-                    ) {
+                    if (known === undefined || known.mode === "approval") {
                         permissions.set(key, permission);
                     }
                 }

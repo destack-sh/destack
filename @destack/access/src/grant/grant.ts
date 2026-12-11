@@ -65,15 +65,11 @@ export const Grant = {
     permissions(context: AccessContext): GrantPermission[] | undefined {
         // intersect what each link's grant gives
         let given: GrantPermission[] | undefined;
-        for (const { grant, delegator } of Caller.links(context)) {
-            // use a link's approval-mode permissions once its delegator approved the call's change
-            const isApproved = (context.approvers ?? []).some((each) =>
-                Subject.same(each, delegator),
+        for (const { grant } of Caller.links(context)) {
+            given = GrantPermission.intersect(
+                given,
+                GrantPermission.live(grant.permissions, context.now),
             );
-            const usable = isApproved
-                ? grant.permissions.map((entry) => GrantPermission.approved(entry))
-                : grant.permissions;
-            given = GrantPermission.intersect(given, usable);
         }
 
         return given;
@@ -97,7 +93,7 @@ export const Grant = {
 
         return grant === undefined || (grant.expiresAt !== null && grant.expiresAt <= now)
             ? undefined
-            : grant;
+            : { ...grant, permissions: GrantPermission.live(grant.permissions, now) };
     },
 
     /** Act for a delegator as its delegate within the delegator's live grant. */
@@ -337,7 +333,10 @@ async function write(
         });
     }
     const permissions = isMerging
-        ? GrantPermission.merge(earlier.permissions, input.permissions)
+        ? GrantPermission.merge(
+              GrantPermission.live(earlier.permissions, context.now),
+              input.permissions,
+          )
         : [...input.permissions];
 
     // write the grant

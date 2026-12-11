@@ -1,4 +1,14 @@
-import { defineTable, identifier, index, integer, text, unique, uniqueIndex } from "@destack/db";
+import {
+    defineTable,
+    identifier,
+    index,
+    integer,
+    text,
+    textEnum,
+    unique,
+    uniqueIndex,
+} from "@destack/db";
+import { PERMISSION_MODES } from "../declare/permission.ts";
 import { schema } from "@destack/schema";
 import { nameCheck } from "../declare/expression.ts";
 import { Manager } from "../manager/manager.ts";
@@ -63,8 +73,8 @@ export const accessRolePermission = defineTable(
         type: text("type").notNull(),
         /** The permission name within the object type. */
         name: text("name").notNull(),
-        /** The approvals each use waits for, none to run it at once. */
-        approvals: integer("approvals").notNull().default(0),
+        /** How each use runs: at once, or once the scope's managers approve it. */
+        mode: textEnum("mode", PERMISSION_MODES).notNull().default("allowed"),
     },
     {
         log: { retention: "history" },

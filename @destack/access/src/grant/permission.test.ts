@@ -560,6 +560,8 @@ test("intersect grants", () => {
     const write = { permission: { ...pageType, name: "write" }, scope: "space-1" };
     const one: GrantPermission[] = [{ ...read, objectId: "page-1" }, write];
     const every: GrantPermission[] = [read];
+    const strong = { level: 3, authenticatedAt: 1000 };
+    const weak = { level: 1, authenticatedAt: 2000 };
 
     expect([
         GrantPermission.intersect(one, every),
@@ -568,6 +570,8 @@ test("intersect grants", () => {
         GrantPermission.intersect([write], [{ ...write, scope: "space-2" }]),
         GrantPermission.intersect([{ ...read, method: "get" }], [{ ...read, method: "list" }]),
         GrantPermission.intersect([{ ...read, method: "get" }], every),
+        GrantPermission.intersect([{ ...read, assurance: strong }], [{ ...read, assurance: weak }]),
+        GrantPermission.intersect([{ ...read, assurance: strong }], every),
     ]).toEqual([
         [{ ...read, objectId: "page-1" }],
         every,
@@ -575,7 +579,35 @@ test("intersect grants", () => {
         [],
         [],
         [{ ...read, method: "get" }],
+        // keep the weaker sign-in of both links, and none when one link has none
+        [{ ...read, assurance: { level: 1, authenticatedAt: 1000 } }],
+        [read],
     ]);
+});
+
+test("lapse grants", () => {
+    const pageType = { packageId: module1.package.id, type: "page" };
+    const write = { permission: { ...pageType, name: "write" }, scope: "space-1" };
+    const hour = { ...write, objectId: "page-1", until: 3_600_000 };
+    const minute = { ...hour, until: 60_000 };
+
+    // drop lapsed entries, and intersect to the earlier lapse
+    expect({
+        early: GrantPermission.live([hour, minute, write], 0),
+        between: GrantPermission.live([hour, minute, write], 60_000),
+        intersected: GrantPermission.intersect([hour], [{ ...write, until: 60_000 }]),
+        contained: [
+            GrantPermission.contains(hour, minute),
+            GrantPermission.contains(minute, hour),
+            GrantPermission.contains(hour, write),
+            GrantPermission.contains(write, hour),
+        ],
+    }).toEqual({
+        early: [hour, minute, write],
+        between: [hour, write],
+        intersected: [{ ...write, objectId: "page-1", until: 60_000 }],
+        contained: [true, false, false, true],
+    });
 });
 
 test("bind grants to methods", () => {

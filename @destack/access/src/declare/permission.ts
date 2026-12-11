@@ -2,6 +2,12 @@ import { schema } from "@destack/schema";
 import { PackageId } from "@destack/package";
 import { AccessName, type ObjectReference, type Subject } from "@destack/sync";
 
+/** How a granted permission's uses run: at once, or each once its delegator approves it. */
+export const PERMISSION_MODES = ["allowed", "approval"] as const;
+
+/** How a granted permission's uses run. */
+export type PermissionMode = (typeof PERMISSION_MODES)[number];
+
 /** A stable reference to a declared permission, independent of a package version. */
 const permissionReference = schema.object({
     /** The package that declares the permission. */

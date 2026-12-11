@@ -72,12 +72,10 @@ export class Access {
     readonly #owning: readonly string[];
     /** The roles bound outside the scope chain, each with the only bindings it grants through. */
     readonly #confined: ReadonlyMap<string, ReadonlySet<string>>;
-    /** The approvals the scope's roles give each permission at, beyond the call's, by key. */
-    readonly #waiting: ReadonlyMap<string, readonly number[]>;
-    /** The approvals the decision assumes, as a probe of what a change would lift does. */
-    readonly #assumed: number;
-    /** The access of each approver of the call's change other than its subject and actors. */
-    readonly #approvers: readonly Access[];
+    /** The permissions the scope's roles give only on approval, by key. */
+    readonly #waiting: ReadonlySet<string>;
+    /** Whether the decision assumes an approval, as a probe of what one would lift. */
+    readonly #isApproved: boolean;
     /** The authorizer whose reserved, elevated and suspended permissions apply. */
     readonly #authorizer: Authorizer;
     /** The scope and every scope enclosing it, nearest first. */
@@ -96,8 +94,7 @@ export class Access {
             readonly links: readonly ScopeLink[];
             readonly grants: ReadonlyMap<string, RoleGrant>;
             readonly confined: ReadonlyMap<string, ReadonlySet<string>>;
-            readonly assumed: number;
-            readonly approvers: readonly Access[];
+            readonly isApproved: boolean;
             readonly bindings: readonly RoleBinding[];
             readonly replicas: readonly ReplicaRecord[];
             readonly until: number | undefined;
@@ -127,7 +124,7 @@ export class Access {
 
         // index the roles by the permissions they give, apart from the owner roles granting everything
         const roles = new Map<string, string[]>();
-        const waiting = new Map<string, number[]>();
+        const waiting = new Set<string>();
         const owning: string[] = [];
         for (const [role, grant] of resolved.grants) {
             // list an owner role apart
@@ -138,19 +135,13 @@ export class Access {
             else {
                 for (const permission of grant.permissions) {
                     const key = PermissionReference.key(permission);
-                    const approved = resolved.approvers.filter((each) => each.has(permission));
-                    // grant once enough approvers approved
-                    const approvals = permission.approvals ?? 0;
-                    if (approvals <= Math.max(approved.length, resolved.assumed)) {
+                    // grant at once, or on approval when the decision assumes one
+                    if (permission.mode !== "approval" || resolved.isApproved) {
                         roles.set(key, [...(roles.get(key) ?? []), role]);
                     }
-                    // wait for its approvals otherwise
+                    // wait for an approval otherwise
                     else {
-                        const counts = new Set([...(waiting.get(key) ?? []), approvals]);
-                        waiting.set(
-                            key,
-                            [...counts].toSorted((left, right) => left - right),
-                        );
+                        waiting.add(key);
                     }
                 }
             }
@@ -159,8 +150,7 @@ export class Access {
         this.#owning = owning;
         this.#confined = resolved.confined;
         this.#waiting = waiting;
-        this.#assumed = resolved.assumed;
-        this.#approvers = resolved.approvers;
+        this.#isApproved = resolved.isApproved;
 
         // list each role under its permission keys, a confined role once per binding it grants through
         const entries = (key: string, role: string) => {
@@ -187,7 +177,7 @@ export class Access {
         options: ResolveOptions = {},
     ): Promise<Access> {
         // reject invalid request time before reading expiring records
-        const { links: known, assumed = 0 } = options;
+        const { links: known, isApproved = false } = options;
         if (!Number.isFinite(context.now)) {
             throw AccessError.of("REQUEST_TIME_INVALID", "request time is invalid: must be finite");
         }
@@ -227,23 +217,9 @@ export class Access {
             Access.#readRoleRows(snapshot, chain, "scope"),
         ]);
 
-        // add the roles bound to the caller outside the chain, and resolve the change's approvers alone
+        // add the roles bound to the caller outside the chain
         const bindings = represented.bindings;
-        const [roles, approvers] = await Promise.all([
-            Access.#readRoles(snapshot, chained, bindings, context),
-            Promise.all(
-                Access.#independent(context).map(
-                    async (approver) =>
-                        await Access.resolve(
-                            snapshot,
-                            scope,
-                            AccessContext.of(Caller.of(approver), context.now),
-                            authorizer,
-                            { links },
-                        ),
-                ),
-            ),
-        ]);
+        const roles = await Access.#readRoles(snapshot, chained, bindings, context);
 
         // take the earliest time a subject set, inclusion or credential's elevation changes
         const until = earliest([
@@ -262,8 +238,7 @@ export class Access {
             links,
             grants: roles.grants,
             confined: roles.confined,
-            assumed,
-            approvers,
+            isApproved,
             bindings,
             replicas,
             until,
@@ -272,13 +247,7 @@ export class Access {
 
     /** Bind the resolved access to another call of the same caller, at its time. */
     at(context: AccessContext): Access {
-        const { now } = context;
-
-        return new Access(this.#authorizer, {
-            ...this.#resolved,
-            context,
-            approvers: this.#approvers.map((approver) => approver.at({ ...approver.context, now })),
-        });
+        return new Access(this.#authorizer, { ...this.#resolved, context });
     }
 
     /** List the caller's represented subjects: itself, its contacts, and their scopes' sets. */
@@ -424,14 +393,6 @@ export class Access {
               )
             : { grants: this.grants, confined: this.#confined, until: undefined };
 
-        // resolve the change's approvers in the scope too
-        const approvers = await Promise.all(
-            this.#approvers.map(
-                async (approver) =>
-                    await approver.#below(snapshot, scope, links, defined, replicas),
-            ),
-        );
-
         return new Access(this.#authorizer, {
             scope,
             context: this.context,
@@ -440,8 +401,7 @@ export class Access {
             links: chain,
             grants: roles.grants,
             confined: roles.confined,
-            assumed: this.#assumed,
-            approvers,
+            isApproved: this.#isApproved,
             bindings,
             replicas: [...this.replicas, ...replicas],
             until: earliest([this.until, roles.until, expanded?.until]),
@@ -816,8 +776,7 @@ export class Access {
             links: this.#links.map((link) => ({ ...link, isSuspended: false })),
             grants: this.grants,
             confined: this.#confined,
-            assumed: this.#assumed,
-            approvers: this.#approvers,
+            isApproved: this.#isApproved,
             bindings: this.bindings,
             replicas: this.replicas,
             until: this.until,
@@ -840,9 +799,9 @@ export class Access {
         return undefined;
     }
 
-    /** List the approvals at which the scope's roles give a permission beyond the call's. */
-    waiting(permission: PermissionReference): readonly number[] {
-        return this.#waiting.get(PermissionReference.key(permission)) ?? [];
+    /** Report whether the scope's roles give a permission only on approval. */
+    isWaiting(permission: PermissionReference): boolean {
+        return this.#waiting.has(PermissionReference.key(permission));
     }
 
     /** Report whether the caller has a permission on every object in the chain. */
@@ -886,7 +845,12 @@ export class Access {
 
         return (
             elevation === undefined ||
-            Elevation.meets(elevation, AccessContext.assurance(this.context), this.context.now)
+            [
+                AccessContext.assurance(this.context),
+                ...(this.permissions ?? [])
+                    .filter((entry) => GrantPermission.matches(entry, permission))
+                    .map((entry) => entry.assurance),
+            ].some((assurance) => Elevation.meets(elevation, assurance, this.context.now))
         );
     }
 
@@ -899,20 +863,6 @@ export class Access {
             this.moved ?? null,
             this.partition ?? null,
         ]);
-    }
-
-    /** List the approvers of a call's change other than its subject and its actors, each once. */
-    static #independent(
-        context: Pick<AccessContext, "subject" | "actors" | "approvers">,
-    ): Subject[] {
-        const parties = [context.subject, ...context.actors];
-        const independent = (context.approvers ?? []).filter(
-            (approver) => !parties.some((party) => Subject.same(party, approver)),
-        );
-
-        return [
-            ...new Map(independent.map((approver) => [Subject.key(approver), approver])).values(),
-        ];
     }
 
     /** Read roles by scope or identifier, with their permissions and relationships. */

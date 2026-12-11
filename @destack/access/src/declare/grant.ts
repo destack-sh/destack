@@ -160,8 +160,6 @@ const grantDeclaration = schema
         space: spaceSet.exactOptional(),
         /** What it asks to act for each person. */
         user: permissionSetSchema.exactOptional(),
-        /** What it asks each person for on first use. */
-        optional: permissionSetSchema.exactOptional(),
     })
     .strict();
 /** What a package may be granted by each delegator, and how declarations of it combine. */
@@ -169,7 +167,7 @@ export const GrantDeclaration = Object.assign(grantDeclaration, {
     /** Combine declarations into one asking for each permission once, per delegator and scope. */
     merge(declarations: readonly GrantDeclaration[]): GrantDeclaration {
         // take the delegators and scopes any declaration names
-        const delegators = ["space", "user", "optional"] as const;
+        const delegators = ["space", "user"] as const;
         const scopes = ["space", "account", "universe", "home"] as const;
         const merged: Record<string, Record<string, ScopePermissions>> = {};
         for (const delegator of delegators) {
@@ -219,7 +217,7 @@ export const GrantDeclaration = Object.assign(grantDeclaration, {
 
         return GrantDeclaration.merge([
             declaration.space === undefined ? {} : { space: declaration.space },
-            { user: lent(declaration.user), optional: lent(declaration.optional) },
+            { user: lent(declaration.user) },
         ]);
     },
 });

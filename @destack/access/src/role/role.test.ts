@@ -1,5 +1,5 @@
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { Scope, type Subject } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { and, asc, eq, ne, Table } from "@destack/db";
 import { Transaction } from "@destack/db/database";
 import { PackageId } from "@destack/package";
@@ -87,7 +87,7 @@ async function openRoleFixture() {
     // define roles granting permissions of the fixture's types
     const defineRole = async (
         number: number,
-        permissions: { packageId: PackageId; type: string; name: string; approvals?: number }[],
+        permissions: { packageId: PackageId; type: string; name: string; mode?: "approval" }[],
         scope = "personal",
     ) => {
         const id = schema
@@ -198,49 +198,35 @@ test("decide other types by role", async () => {
     }).toEqual({ bound: [true, true, true], elsewhere: false, expired: false });
 });
 
-test("grant by approvals", async () => {
+test("grant on approval", async () => {
     const { database, query, defineRole, relate } = await openRoleFixture();
     const reading = node.permission("read");
     const target = node.reference("personal", "b");
-    const erin = principal.user.reference("universe", "erin");
-    const frank = principal.user.reference("universe", "frank");
-    const gina = principal.user.reference("universe", "gina");
-    const decide = async (approvers: readonly Subject[]) => {
-        const snapshot = database.snapshot();
-        const access = await query.resolve(snapshot, "personal", { ...carol, approvers });
 
-        return (await query.check(snapshot, reading, target, access)).isAllowed;
-    };
-
-    // bind a role reading the subtree under "a" once two approvals gathered, and let erin and frank read everywhere
-    const reviewed = await defineRole(1, [{ ...reading, approvals: 2 }]);
+    // bind a role reading under "a" on approval
+    const reviewed = await defineRole(1, [{ ...reading, mode: "approval" }]);
     await relate({
         object: node.reference("personal", "a"),
         role: reviewed,
         subject: carolMembership,
     });
-    const reader = await defineRole(2, [reading], Scope.universe.id);
-    for (const subject of [erin, frank]) {
-        await relate({ object: Scope.universe, role: reader, subject });
-    }
 
-    // refuse the read at once, with one approval, with carol's own or gina's, who cannot read, as the second; allow it with two readers
+    // refuse the read, which an approval lifts
     const snapshot = database.snapshot();
     const access = await query.resolve(snapshot, "personal", carol);
-    const needed = await query.requiredApprovals(
+    const isApprovable = await query.isApprovable(
         snapshot,
         reading,
         access,
         async (approved) => (await query.check(snapshot, reading, target, approved)).isAllowed,
     );
     expect({
-        direct: await decide([]),
-        one: await decide([erin]),
-        own: await decide([erin, carol.subject]),
-        unqualified: await decide([erin, gina]),
-        two: await decide([erin, frank]),
-        needed,
-    }).toEqual({ direct: false, one: false, own: false, unqualified: false, two: true, needed: 2 });
+        direct: (await query.check(snapshot, reading, target, access)).isAllowed,
+        isApprovable,
+    }).toEqual({
+        direct: false,
+        isApprovable: true,
+    });
 });
 
 test("find roles and relationships", async () => {
@@ -498,8 +484,8 @@ test("bind only held permissions", async () => {
         "permission 'cell.write' is forbidden: user 'universe/alice' cannot write node 'personal/a'",
     ]);
 
-    // reject binding a role granting that permission on approvals too
-    const gated = await defineRole(3, [{ ...cell.permission("write"), approvals: 2 }]);
+    // reject binding a role granting that permission on approval too
+    const gated = await defineRole(3, [{ ...cell.permission("write"), mode: "approval" }]);
     expect(
         await refusal(
             Authorization.run(
@@ -1219,10 +1205,10 @@ test("define approval roles", async () => {
     const { database, home, place, bob, defineRole, relate, environment } =
         await openSpaceWithOwner();
 
-    // let bob define roles anywhere in the universe, and read nodes once two others approved
+    // let bob define roles anywhere in the universe, and read nodes on approval
     const reviewed = await defineRole(
         3,
-        [role.permission("create"), { ...node.permission("read"), approvals: 2 }],
+        [role.permission("create"), { ...node.permission("read"), mode: "approval" }],
         Scope.universe.id,
     );
     await relate({
@@ -1231,14 +1217,12 @@ test("define approval roles", async () => {
         subject: bob.subject,
     });
 
-    // define roles reading nodes as bob, at two or three approvals, at none, and at none through a twice approved change
-    const erin = principal.user.reference("universe", "erin");
-    const frank = principal.user.reference("universe", "frank");
-    const define = (name: string, approvals: number, approvers: readonly Subject[] = []) =>
+    // define roles reading nodes as bob, on approval and at once
+    const define = (name: string, mode: "allowed" | "approval") =>
         Authorization.run(
             home,
             database,
-            () => ({ ...bob, approvers }),
+            () => bob,
             environment,
             async (authorization) =>
                 (
@@ -1247,17 +1231,15 @@ test("define approval roles", async () => {
                         {
                             name,
                             description: "Reads nodes",
-                            permissions: [{ ...node.permission("read"), approvals }],
+                            permissions: [{ ...node.permission("read"), mode }],
                         },
                         authorization,
                     )
                 ).name,
         );
     expect([
-        await define("two", 2),
-        await define("three", 3),
-        await refusal(define("none", 0)),
-        await refusal(define("approved", 0, [erin, frank])),
+        await define("reviewed", "approval"),
+        await refusal(define("direct", "allowed")),
         await refusal(
             Authorization.run(
                 home,
@@ -1271,8 +1253,8 @@ test("define approval roles", async () => {
                             name: "twice",
                             description: "Reads nodes twice",
                             permissions: [
-                                { ...node.permission("read"), approvals: 2 },
-                                { ...node.permission("read"), approvals: 3 },
+                                { ...node.permission("read"), mode: "approval" },
+                                { ...node.permission("read"), mode: "approval" },
                             ],
                         },
                         authorization,
@@ -1280,13 +1262,7 @@ test("define approval roles", async () => {
             ),
         ),
     ]).toEqual([
-        "two",
-        "three",
-        [
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            "permission 'node.read' is forbidden: user 'universe/bob' cannot read space 'account-1/personal'",
-        ],
+        "reviewed",
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
