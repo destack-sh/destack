@@ -90,12 +90,21 @@ export class DiscoveryType {
     readonly type: ObjectType;
     /** The actions the installation declares calling the type's methods. */
     readonly actions: readonly Action[];
+    /** The types the reader declared, the type and the types it refers to among them. */
+    readonly known: readonly ObjectType[];
 
-    /** Keep a listed entry with its type and its actions. */
-    constructor(entry: DiscoveryEntry, type: ObjectType, actions: readonly Action[]) {
+    /** Keep a listed entry with its type, its actions and the types the reader declared. */
+    constructor(
+        entry: DiscoveryEntry,
+        type: ObjectType,
+        actions: readonly Action[],
+        known: readonly ObjectType[],
+    ) {
+        // keep the entry, its type and actions, and the declared types
         this.entry = entry;
         this.type = type;
         this.actions = actions;
+        this.known = known;
     }
 
     /** Read the singular word. */
@@ -1064,9 +1073,9 @@ async function* watch(
     signal: AbortSignal,
     context: CommandContext,
 ): AsyncGenerator<readonly JsonObject[]> {
-    // replicate the type's rows in memory as the person signed in
+    // replicate the type's rows in memory as the person signed in, beside the types its relations reach
     const { environment } = await context.device();
-    const objects = ObjectType.keyed([noun.type]);
+    const objects = ObjectType.keyed(noun.known);
     const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
         environment,
     });

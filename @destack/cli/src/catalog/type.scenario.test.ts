@@ -559,3 +559,21 @@ test("watch objects", async () => {
         error: "",
     });
 });
+
+test("watch objects with a rollup over another type", async () => {
+    // watch the issues, whose comment count rolls up the comments on them
+    const terminal = await open();
+    const watching = terminal.start(["--space", "home", "issues", "--watch", "--json"]);
+    await watching.waitLines(1);
+
+    // stop watching as Ctrl-C does
+    watching.interrupt();
+    const { code, output, error } = await watching.printed;
+
+    // print the issues, none yet, and exit as interrupted
+    expect({ code, lines: jsonLines(output), error }).toEqual({
+        code: 130,
+        lines: [[]],
+        error: "",
+    });
+});

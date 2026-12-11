@@ -160,7 +160,10 @@ export class DiscoveryEntry {
         const actions = await current.#description.actions(type);
         const opened = await context.module(() => import("./type.ts"));
 
-        return new opened.DiscoveryType(current, type, actions);
+        // take every type the reader declared, which the type's relations reach
+        const known = [...current.#description.pool.objects.values()];
+
+        return new opened.DiscoveryType(current, type, actions, known);
     }
 
     /** Open a client of the type's objects in the scope the terminal uses for them. */
