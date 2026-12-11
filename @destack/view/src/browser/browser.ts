@@ -371,7 +371,7 @@ export async function mount(
             // send through a tab once they open, else to the origin, failing the exports once they cannot open
             const target = {
                 endpoint: `${context.base}${OriginPath.telemetry}`,
-                isKeepalive: true,
+                isKeepalive: () => document.visibilityState === "hidden",
                 fetch: (request: Request) => network.fetch(request),
                 environment,
             };

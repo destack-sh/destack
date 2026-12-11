@@ -190,7 +190,7 @@ function startPageTelemetry(
             : OtlpExporter.http(
                   {
                       endpoint,
-                      isKeepalive: true,
+                      isKeepalive: () => document.visibilityState === "hidden",
                       fetch: (request) => environment.network.fetch(request),
                       environment,
                   },
