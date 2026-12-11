@@ -877,10 +877,16 @@ export class Space {
                 const pinned = row?.source.kind === "release" ? row.source.version : undefined;
                 const running =
                     row === undefined ? null : (Installation.revision(row) ?? row.desired);
+
+                // take the distribution's release for a distribution package
+                const isDistributed = row === undefined || row.source.kind === "distribution";
+                const distributed = isDistributed
+                    ? this.machine.distribution.release(packageId)?.package.version
+                    : undefined;
                 const release =
-                    row === undefined
-                        ? this.machine.distribution.release(packageId)?.package.version
-                        : (revisions.find((each) => each.id === running?.id)?.release ?? pinned);
+                    revisions.find((each) => each.id === running?.id)?.release ??
+                    pinned ??
+                    distributed;
 
                 return [packageId, release ?? null];
             }),
