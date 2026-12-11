@@ -158,17 +158,6 @@ export function implementInstallations(options: InstallationOptions) {
                 call.update({
                     allowed: call.target.allowed.filter((name) => name !== call.input.capability),
                 }),
-            trust: (call) => {
-                // refuse changing the trust of what the machine ships, which it always trusts
-                if (call.target.source.kind === "distribution") {
-                    throw InstallationError.of(
-                        "TRUST_BLOCKED",
-                        `cannot change the trust of '${call.target.name}': the machine ships its code`,
-                    );
-                }
-
-                return call.update({ trust: call.input.trust });
-            },
             open: async (call) => open(call, call.target, options),
             resources: async (call) => {
                 // read the resources it manages, owns or binds
