@@ -1,7 +1,7 @@
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
 import { space, stroke } from "@destack/theme/tokens.stylex";
-import { createContext, type JSX, omit, useContext, useLocale } from "@destack/view";
+import { createContext, type JSX, omit, untrack, useContext, useLocale } from "@destack/view";
 import { type Render, renderElement } from "../render/index.ts";
 import { SELECTION_OPTIONS, Selection, type SelectionProperties } from "../selection/index.ts";
 import { ListState } from "../focus/index.ts";
@@ -177,7 +177,7 @@ export function ToggleGroupItem(properties: ToggleGroupItemProperties): JSX.Elem
     let element: HTMLElement | undefined;
     const isDisabled = (): boolean => properties.disabled === true || control.properties.disabled;
     control.list.add({
-        key: properties.value,
+        key: untrack(() => properties.value),
         text: () => properties.value,
         isDisabled,
         element: () => element,

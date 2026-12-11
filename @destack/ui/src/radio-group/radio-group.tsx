@@ -330,7 +330,7 @@ export const RadioGroupItem = defineComponent({
         const isChecked = (): boolean => group.selection.isSelected(properties.value);
         let element: HTMLElement | undefined;
         group.list.add({
-            key: properties.value,
+            key: untrack(() => properties.value),
             text: () => properties.value,
             isDisabled,
             element: () => element,
