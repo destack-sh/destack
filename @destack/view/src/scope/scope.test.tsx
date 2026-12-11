@@ -14,7 +14,14 @@ import { renderView } from "../page/mount.ts";
 import { Errored, For } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
 import { createSignal, onSettled } from "../solid/reactive.ts";
-import { useClient, useObject, useQuery, useSetting, useSync } from "./index.ts";
+import {
+    type SettingTarget,
+    useClient,
+    useObject,
+    useQuery,
+    useSetting,
+    useSync,
+} from "./index.ts";
 import { follow } from "./query.ts";
 import { defineSetting } from "@destack/setting/declare";
 import { deviceSetting, setting } from "@destack/setting/object";
@@ -662,20 +669,37 @@ const editor = defineSetting({
 /** The device the settings page runs on. */
 const DEVICE_ID = schema.identifier("device").parse("device-01996ab0-0000-7000-8000-000000000004");
 
-/** Show the person's editor mode. */
-function EditorMode() {
-    const [mode] = useSetting(editor);
+/** Show the person's editor mode and where it applies, passing out where it applies. */
+function EditorMode(properties: { readonly onTarget: (target: SettingTarget) => void }) {
+    const [mode, , target] = useSetting(editor);
+    properties.onTarget(target);
 
-    return <p>{mode()}</p>;
+    return <p>{`${mode()} ${target.current()}`}</p>;
 }
 
-test("show a setting's value", async () => {
+/** Store the person's scope under the universe, as a replica syncs it from the person's space. */
+async function storePerson(database: TestDatabase["database"]): Promise<void> {
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(Scope.table).values({
+                scope: CONTEXT.user.id,
+                parent: Scope.universe.id,
+                partition: Scope.universe.id,
+                packageId: Scope.universe.packageId,
+                type: "user",
+                ancestors: [Scope.universe.id],
+            }),
+    );
+}
+
+test("show a setting's value and move it", async () => {
     // keep the person's settings and the device's own offline
     const { simulation, tab } = testWorld();
     const storage = await TestDatabase.create(DeviceReplica.tables({ setting, deviceSetting }), {
         environment: simulation.environment("view"),
     });
     await DeviceReplica.migrate(storage.database, CONTEXT.user.id, { setting, deviceSetting });
+    await storePerson(storage.database);
     const client = await DeviceReplica.open({
         environment: simulation.environment("view"),
         database: storage.database,
@@ -692,8 +716,9 @@ test("show a setting's value", async () => {
 
     // show the default, then the value the device stores
     const element = document.createElement("main");
+    let target: SettingTarget | undefined;
     onTestFinished(
-        renderView(() => <EditorMode />, element, {
+        renderView(() => <EditorMode onTarget={(each) => (target = each)} />, element, {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             components: () => [],
@@ -713,15 +738,87 @@ test("show a setting's value", async () => {
             environment: tab,
         }),
     );
-    await changed(element, () => element.textContent === "standard", RENDER_MILLISECONDS);
+    await changed(element, () => element.textContent === "standard default", RENDER_MILLISECONDS);
     await client.deviceSetting.set({
         packageId: editor.reference.packageId,
         name: editor.reference.name,
         value: "vim",
-        release: editor.package.version,
         edition: 1,
     }).predicted;
-    await changed(element, () => element.textContent === "vim", RENDER_MILLISECONDS);
+    await changed(element, () => element.textContent === "vim device", RENDER_MILLISECONDS);
+
+    // move the value everywhere, which shows only once the device's value is removed, then back
+    const moving = present(target, "the editor mode's target");
+    expect(moving.options).toEqual(["everywhere", "device"]);
+    await moving.move("everywhere");
+    await changed(element, () => element.textContent === "vim everywhere", RENDER_MILLISECONDS);
+    await moving.move("device");
+    await changed(element, () => element.textContent === "vim device", RENDER_MILLISECONDS);
+});
+
+test("show a setting on a page without a device", async () => {
+    // keep the person's settings offline without the device's, whose type the space refuses
+    const { simulation, tab } = testWorld();
+    const storage = await TestDatabase.create(DeviceReplica.tables({ setting }), {
+        environment: simulation.environment("view"),
+    });
+    await DeviceReplica.migrate(storage.database, CONTEXT.user.id, { setting });
+    await storePerson(storage.database);
+    const client = await DeviceReplica.open({
+        environment: simulation.environment("view"),
+        database: storage.database,
+        objects: { setting },
+        scope: CONTEXT.user.id,
+        caller: CONTEXT.user,
+        remote: {
+            ...ObjectRemote.unanswered(),
+            types: () =>
+                Promise.reject(
+                    ObjectError.of(
+                        "TYPE_NOT_FOUND",
+                        "object type device-setting of 'setting' not found",
+                    ),
+                ),
+        },
+    });
+    onTestFinished(async () => {
+        await client.$close();
+        await storage.close();
+    });
+
+    // show the default, and offer only everywhere
+    const element = document.createElement("main");
+    let target: SettingTarget | undefined;
+    onTestFinished(
+        renderView(
+            () => (
+                <Errored fallback={(error) => <p>{failureMessage(error())}</p>}>
+                    <EditorMode onTarget={(each) => (target = each)} />
+                </Errored>
+            ),
+            element,
+            {
+                package: import.meta.destack.package,
+                actions: new ActionRegistry(),
+                components: () => [],
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+                mount: ViewMount.detached({
+                    context: {
+                        ...CONTEXT,
+                        space: "space-01996ab0-0000-7000-8000-000000000005",
+                        installation: "installation-01996ab0-0000-7000-8000-000000000006",
+                    },
+                    clients: () => new Map([[CONTEXT.user.id, client]]),
+                    signal: new AbortController().signal,
+                    open: noSpace,
+                }),
+                localization: Localization.of(SOURCE_LOCALE, []),
+                environment: tab,
+            },
+        ),
+    );
+    await changed(element, () => element.textContent === "standard default", RENDER_MILLISECONDS);
+    expect(present(target, "the editor mode's target").options).toEqual(["everywhere"]);
 });
 
 /** A space's language, which the space's members share rather than set for themselves. */
