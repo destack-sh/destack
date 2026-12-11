@@ -288,7 +288,7 @@ export class TestForge {
             kind: "release",
             version,
         });
-        const manifest = await BuildStore.digest(reader.manifest, this.environment.crypto);
+        const manifest = await reader.digest();
 
         return { reader, packageId, manifest, image, release };
     }
