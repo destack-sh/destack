@@ -1,3 +1,4 @@
+import type { PackageId } from "@destack/package";
 import { Scope } from "@destack/sync";
 import { principal } from "@destack/access";
 import type { ObjectType } from "@destack/object";
@@ -13,6 +14,7 @@ import { CallStep } from "@destack/object";
 import type { Globals } from "../interaction.ts";
 import { View } from "../../declare/view.ts";
 import { MemorySpace, MemoryView } from "./memory.ts";
+import type { MemoryPort } from "./port.ts";
 import { type JsonObject, present, schema } from "@destack/schema";
 import {
     Accent,
@@ -96,8 +98,12 @@ export interface ScenarioFrame<
     readonly catalogs?: readonly Catalog[];
     /** The object types of the packages its view opens, given on a page that builds them. */
     readonly objects?: readonly ObjectType[];
+    /** The object types of the fixture apps its scenarios install, by package, none when absent. */
+    readonly fixtures?: ReadonlyMap<PackageId, readonly ObjectType[]>;
     /** The declarations of the scenario's package, Destack's theme alone when absent. */
     readonly declared?: PageDeclarations;
+    /** The framing page's space its view joins, a space of its own when absent. */
+    readonly space?: MemoryPort;
 }
 
 /** Read the custom properties of a scenario's frame: the theme's variables, then its paint. */
@@ -249,11 +255,13 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
         return createComponent(MemoryView, {
             view: scenario.of,
             objects,
+            fixtures: frame.fixtures ?? new Map(),
             calls: callsOf(scenario),
             actions: frame.declared?.actions ?? [],
             // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a view's scenario sets its location as its properties
             location: properties,
             opened,
+            space: frame.space ?? null,
             ...(part === undefined ? {} : { render: () => elementOf(part(properties)) }),
         });
     }

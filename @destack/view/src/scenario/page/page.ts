@@ -23,12 +23,18 @@ import { PointerDriver } from "./pointer.ts";
 import { type Frame, renderScenario } from "./frame.ts";
 import type { PageDeclarations } from "../../page/view.ts";
 import { Matrix, MatrixAxes } from "./matrix.ts";
+import { MemoryPort, type MemoryPortHost } from "./port.ts";
+import type { MemorySpace } from "./memory.ts";
+import { ViewHost } from "../../page/context.ts";
 
 /** The parameter of a page's address naming the lowest level its console logs, such as `debug`. */
 export const LOG_PARAMETER = "log";
 
 /** The parameter of a page's address with how its time passes, paused when absent. */
 export const TIME_PARAMETER = "time";
+
+/** The parameter of a page's address with the view whose first scenario it shows. */
+export const VIEW_PARAMETER = "view";
 
 /** How a page's time passes: paused for a world's clock to drive it, or as it does for a person. */
 export const ScreenTime = schema.enum(["paused", "real"]);
@@ -69,6 +75,8 @@ type Wait = <Value>(result: Promise<Value>) => Promise<Value>;
 export class SyntheticScreen {
     /** The page's document, where the steps find their targets and the checks read. */
     readonly screen: Screen;
+    /** The globals it renders with: the page's, then the scenario's own. */
+    readonly globals: Globals;
     /** The rendered declaration. */
     readonly #rendered: Rendered;
     /** The unmounting of the declaration. */
@@ -87,6 +95,7 @@ export class SyntheticScreen {
     /** Create a synthetic screen of a rendered declaration. */
     private constructor(
         container: HTMLElement,
+        globals: Globals,
         rendered: Rendered,
         mounted: DisposableStack,
         frame: Frame,
@@ -97,7 +106,8 @@ export class SyntheticScreen {
         clock: Clock,
         wait: Wait,
     ) {
-        // store the declaration, its unmounting and frame, the pointer and the keyboard
+        // store the globals, the declaration, its unmounting and frame, the pointer and the keyboard
+        this.globals = globals;
         this.#rendered = rendered;
         this.#mounted = mounted;
         this.#frame = frame;
@@ -130,7 +140,9 @@ export class SyntheticScreen {
             readonly catalogs?: readonly Catalog[];
             readonly globals?: Globals;
             readonly objects?: readonly ObjectType[];
+            readonly fixtures?: ReadonlyMap<PackageId, readonly ObjectType[]>;
             readonly declared?: PageDeclarations;
+            readonly space?: MemoryPort;
         } = {},
     ): SyntheticScreen {
         // render over the properties a set step or a host changes: those given, its set steps' and its component's
@@ -181,10 +193,7 @@ export class SyntheticScreen {
         const element = container.ownerDocument.createElement("div");
         container.append(element);
         const own = scenario.globals === undefined ? undefined : Globals.parse(scenario.globals);
-        const globals =
-            page.globals === undefined && own === undefined
-                ? undefined
-                : { ...page.globals, ...own };
+        const globals: Globals = { ...page.globals, ...own };
         const frame = mounted.use(
             renderScenario(
                 element,
@@ -193,8 +202,10 @@ export class SyntheticScreen {
                     properties: reactive,
                     ...(page.catalogs === undefined ? {} : { catalogs: page.catalogs }),
                     ...(page.objects === undefined ? {} : { objects: page.objects }),
-                    ...(globals === undefined ? {} : { globals }),
+                    ...(page.fixtures === undefined ? {} : { fixtures: page.fixtures }),
+                    globals,
                     ...(page.declared === undefined ? {} : { declared: page.declared }),
+                    ...(page.space === undefined ? {} : { space: page.space }),
                 },
                 counted,
             ),
@@ -206,16 +217,22 @@ export class SyntheticScreen {
 
         return new SyntheticScreen(
             container,
+            globals,
             rendered,
             mounted,
             frame,
-            globals?.action ?? "control",
-            new PointerDriver(globals?.pointer ?? "mouse"),
+            globals.action ?? "control",
+            new PointerDriver(globals.pointer ?? "mouse"),
             tasks,
             environment.scheduler,
             environment.clock,
             wait,
         );
+    }
+
+    /** Read the memory space the view opened, failing before it opens or without a view. */
+    memory(): MemorySpace {
+        return this.#frame.memory();
     }
 
     /** Take one step on the page as a person would. */
@@ -395,12 +412,18 @@ export class ScenarioPage {
     readonly catalogs: readonly Catalog[];
     /** The object types of the packages its views open, which its memory spaces store. */
     readonly objects: readonly ObjectType[];
+    /** The object types of the fixture apps its scenarios install, by package. */
+    readonly fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>;
     /** The declarations of the page's package that its views run with. */
     readonly declared: PageDeclarations;
     /** The page's environment. */
     readonly environment: BrowserEnvironment;
+    /** The framing page's space and globals the page joins, null on a page that homes its own. */
+    readonly space: MemoryPort | null;
     /** What it shows now, absent before the first scenario draws. */
     #current: Disposable | undefined;
+    /** What the scenario it rendered last serves the pages it frames, absent before one renders. */
+    #hosted: MemoryPortHost | undefined;
     /** The showing in progress, which the next one waits for. */
     #showing: Promise<unknown>;
 
@@ -408,7 +431,14 @@ export class ScenarioPage {
     private constructor(
         fields: Pick<
             ScenarioPage,
-            "element" | "library" | "catalogs" | "objects" | "declared" | "environment"
+            | "element"
+            | "library"
+            | "catalogs"
+            | "objects"
+            | "fixtures"
+            | "declared"
+            | "environment"
+            | "space"
         >,
     ) {
         // set where it shows and what it shows, showing nothing yet
@@ -416,9 +446,12 @@ export class ScenarioPage {
         this.library = fields.library;
         this.catalogs = fields.catalogs;
         this.objects = fields.objects;
+        this.fixtures = fields.fixtures;
         this.declared = fields.declared;
         this.environment = fields.environment;
+        this.space = fields.space;
         this.#current = undefined;
+        this.#hosted = undefined;
         this.#showing = Promise.resolve();
     }
 
@@ -427,6 +460,7 @@ export class ScenarioPage {
         element: HTMLElement,
         library: Library,
         objects: readonly ObjectType[],
+        fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>,
         declared: PageDeclarations,
         owner: PackageId,
         system: BrowserEnvironment,
@@ -465,20 +499,43 @@ export class ScenarioPage {
         if (isInert) {
             element.ownerDocument.addEventListener("focusin", release, { capture: true });
         }
-        // expose the page to its driver, then show the one its address gives, else the page's first
+        // expose the page to its driver, then show the one its address gives,
+        //  else the first of the view it gives, as a framing page opens a view, else the page's first
+        //  joining the framing page's space and globals on a framed page, else answering each page it frames
+        const framing = ViewHost.read(url);
+        const space =
+            framing?.kind === "frame"
+                ? await MemoryPort.join(globalThis.window, framing.origin)
+                : null;
         const page = new ScenarioPage({
             element,
             library,
             catalogs,
             objects,
+            fixtures,
             declared,
             environment,
+            space,
         });
+        if (space === null) {
+            MemoryPort.host(globalThis.window, () =>
+                present(page.#hosted, "the scenario the page shows"),
+            );
+        }
         TestGlobal.expose("page", page);
-        const [entry] = Object.keys(library);
+        const view = url.searchParams.get(VIEW_PARAMETER);
+        const names = Object.keys(library);
+        const entry = view === null ? names[0] : names.find((name) => name.startsWith(`${view}.`));
         await page.show({
-            name: url.searchParams.get("name") ?? present(entry, "a scenario of the page"),
-            globals: schema.json().parse(JSON.parse(url.searchParams.get("globals") ?? "{}")),
+            name:
+                url.searchParams.get("name") ??
+                present(
+                    entry,
+                    view === null ? "a scenario of the page" : `a scenario of view '${view}'`,
+                ),
+            globals:
+                space?.globals ??
+                schema.json().parse(JSON.parse(url.searchParams.get("globals") ?? "{}")),
             properties: schema
                 .jsonObject()
                 .parse(JSON.parse(url.searchParams.get("properties") ?? "{}")),
@@ -638,10 +695,20 @@ export class ScenarioPage {
                 catalogs: this.catalogs,
                 globals,
                 objects: this.objects,
+                fixtures: this.fixtures,
                 declared: this.declared,
+                ...(this.space === null ? {} : { space: this.space }),
             },
         );
         TestGlobal.expose("synthetic", synthetic);
+
+        // serve the pages it frames with its globals and its view's space
+        this.#hosted = {
+            globals: schema.jsonObject().parse(synthetic.globals),
+            socket: (scope, url, protocols) =>
+                synthetic.memory().machine.socket(scope, url, protocols),
+            find: async (type, text) => await synthetic.memory().find(type, text),
+        };
         TestGlobal.expose("screen", synthetic.screen);
 
         return synthetic;

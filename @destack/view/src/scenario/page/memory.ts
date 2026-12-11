@@ -1,6 +1,7 @@
-import { type Environment, MemoryWebSocket, TaskGroup } from "@destack/environment";
+import { type Environment, TaskGroup } from "@destack/environment";
 import { MemoryMachine } from "./machine.ts";
-import { MemoryNavigation } from "@destack/environment/browser";
+import { MemoryPort } from "./port.ts";
+import { type BrowserEnvironment, MemoryNavigation } from "@destack/environment/browser";
 import { ViewScreen } from "@destack/package/manifest";
 import { AccessContext, Authorization, Caller, type Creation, principal } from "@destack/access";
 import { account, claim, space, User, user } from "@destack/account/object";
@@ -25,8 +26,14 @@ import { SqliteDatabase } from "@destack/db/sqlite";
 import { call, CallKey, CallStep, ObjectType, Package, Published } from "@destack/object";
 import { ObjectConnection, ObjectRemote, ObjectStoreDescription } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import { Digest, type JsonValue, nth, present, type schema } from "@destack/schema";
-import { type ObjectReference, ReplicaSet, Scope, Subject } from "@destack/sync";
+import { Digest, type JsonValue, nth, present, schema } from "@destack/schema";
+import {
+    type ObjectReference,
+    type ObjectTypeReference,
+    ReplicaSet,
+    Scope,
+    Subject,
+} from "@destack/sync";
 import { DeviceRole } from "../../browser/request.ts";
 import { CONTEXT_SCOPES, SCENARIO_ADDRESS, type ViewContext } from "../../declare/context.ts";
 import type { View, ViewProperties } from "../../declare/view.ts";
@@ -38,13 +45,19 @@ import { useContext } from "solid-js";
 import { useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
 import { useLocale } from "../../page/locale.ts";
 import { ViewRoot } from "../../page/mount.ts";
+import { mountPackages } from "../../page/view.ts";
+import type { Endpoint } from "@destack/object/client";
 import { ComponentDefaultsContext } from "../../declare/component.ts";
 import { IconSpriteContext } from "../../declare/icon.ts";
 import { type ActionRegistry, useActions } from "../../page/action.ts";
 import type { ActionDeclaration } from "../../palette/declaration.ts";
+import { PackageId } from "@destack/package";
 
-/** The address of the memory space's packages, which never answer. */
-const OFFLINE = { url: "https://memory.invalid", fetch: () => new Promise<Response>(() => {}) };
+/** The call installing an app in the space, which a machine answers by serving its package. */
+const INSTALL_CALL = "installation.create";
+
+/** The input of an installing call, as far as the space reads it. */
+const InstallInput = schema.looseObject({ packageId: PackageId });
 
 /** The node name of the person's device in a memory space, which steps take offline. */
 const MEMORY_DEVICE = "device";
@@ -55,6 +68,8 @@ interface MemoryViewProperties {
     readonly view: View;
     /** The object types of the packages the view opens, which its scopes' homes serve. */
     readonly objects: readonly ObjectType[];
+    /** The object types of the fixture apps its calls install, by package. */
+    readonly fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>;
     /** The calls made in its scopes once they open, each the person's own local change. */
     readonly calls: readonly CallStep[];
     /** The actions its package declares, offered on the types it opens. */
@@ -65,6 +80,8 @@ interface MemoryViewProperties {
     readonly render?: () => JSX.Element;
     /** Take the memory space once it opens, for the steps that cut its link or call in it. */
     readonly opened: (memory: MemorySpace) => void;
+    /** The framing page's space the view joins, null where the view homes its own. */
+    readonly space: MemoryPort | null;
 }
 
 /** Render a view in a memory space, after the calls its scenario makes. */
@@ -156,12 +173,16 @@ export class MemorySpace {
     readonly device = principal.device.reference(Scope.universe.id, MemorySpace.#device);
     /** The object types of the packages the view opens. */
     readonly objects: readonly ObjectType[];
-    /** The universe's home, which homes the person's scope and creates the others. */
-    readonly universe: ObjectStore;
-    /** The homes of the scopes the view opens, by scope. */
-    readonly homes = new Map<string, ObjectStore>();
+    /** The object types of the fixture apps its calls install, by package. */
+    readonly #fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>;
+    /** The space's homes: on this page around the universe's, else on the page framing it. */
+    readonly #homes: MemoryHomes | MemoryPort;
+    /** The environment the replicas run in. */
+    readonly #environment: Environment;
     /** The person's replicas, by scope. */
     readonly clients = new Map<string, DeviceReplica>();
+    /** The connections of the person's replicas to their homes, by scope. */
+    readonly #remotes = new Map<string, ObjectConnection>();
     /** The machine serving the homes to the person's device. */
     readonly machine: MemoryMachine;
     /** The answers of the scenario's calls, by the names they bind. */
@@ -169,29 +190,40 @@ export class MemorySpace {
     /** What the space opened, closed in reverse as it closes. */
     readonly #lifetime: MemoryLifetime;
 
-    /** Create a memory space around the universe's home. */
+    /** Create a memory space around the universe's home, or the homes of the page framing it. */
     private constructor(
         person: ViewContext["user"],
         objects: readonly ObjectType[],
-        universe: ObjectStore,
+        fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>,
+        homes: MemoryHomes | MemoryPort,
+        environment: Environment,
         lifetime: MemoryLifetime,
     ) {
-        // set the person, the types and the universe's home
+        // set the person, the types and the homes
         this.person = person;
         this.objects = objects;
-        this.universe = universe;
+        this.#fixtures = fixtures;
+        this.#homes = homes;
+        this.#environment = environment;
         this.#lifetime = lifetime;
 
+        // reach the homes through the framing page's machine
+        if (homes instanceof MemoryPort) {
+            this.machine = new MemoryMachine(person, environment, homes);
+        }
         // serve the universe's home to the person's device, for the universe and the person's scope
-        this.machine = new MemoryMachine(person, universe.environment);
-        this.machine.serve(universe, [Scope.universe.id, person.id]);
-        lifetime.resources.defer(async () => this.machine.close());
+        else {
+            this.machine = new MemoryMachine(person, environment, null);
+            this.machine.serve(homes.universe, [Scope.universe.id, person.id]);
+            lifetime.resources.defer(async () => this.machine.close());
+        }
     }
 
     /** Open a memory space with a person's packages and settings until a signal aborts. */
     static async open(
         person: ViewContext["user"],
         objects: readonly ObjectType[],
+        fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>,
         environment: Environment,
         signal: AbortSignal,
     ): Promise<MemorySpace> {
@@ -224,14 +256,46 @@ export class MemorySpace {
             });
 
             // create the person's scope as a person is born, opening it as a browser does on its device
-            const created = new MemorySpace(person, objects, universe, lifetime);
+            const homes = { universe, scopes: new Map<string, ObjectStore>() };
+            const created = new MemorySpace(
+                person,
+                objects,
+                fixtures,
+                homes,
+                environment,
+                lifetime,
+            );
             await created.#create(person, User.creation());
             await created.#signUp();
-            const own = Object.values(DeviceRole.objects([], ["user"]));
-            created.clients.set(person.id, await created.replica(universe, person.id, own));
+            await created.#own();
 
             return created;
         });
+    }
+
+    /** Join the space of the page framing this one, through a port to it, until a signal aborts. */
+    static async join(
+        person: ViewContext["user"],
+        objects: readonly ObjectType[],
+        port: MemoryPort,
+        environment: Environment,
+        signal: AbortSignal,
+    ): Promise<MemorySpace> {
+        // open the person's scope at the framing page's home, as a second page of the same device
+        const lifetime = MemoryLifetime.on(signal);
+
+        return await lifetime.open(async () => {
+            const joined = new MemorySpace(person, objects, new Map(), port, environment, lifetime);
+            await joined.#own();
+
+            return joined;
+        });
+    }
+
+    /** Open the person's own scope, as a browser does on its device. */
+    async #own(): Promise<void> {
+        const own = Object.values(DeviceRole.objects([], ["user"]));
+        this.clients.set(this.person.id, await this.replica(this.person.id, own));
     }
 
     /** Open a memory space with a view's scopes after its scenario's calls, and load the view. */
@@ -239,7 +303,7 @@ export class MemorySpace {
         properties: MemoryViewProperties,
         actions: ActionRegistry,
         host: ViewHost | null,
-        environment: Environment,
+        environment: BrowserEnvironment,
         signal: AbortSignal,
     ): Promise<{ readonly component: Component; readonly mount: ViewMount }> {
         // place the person in the space, opening no objects until the calls made them
@@ -259,24 +323,31 @@ export class MemorySpace {
             user: principal.user.reference(Scope.universe.id, MemorySpace.user),
             device: MemorySpace.#device,
         };
-        const memory = await MemorySpace.open(
-            context.user,
-            properties.objects,
-            environment,
-            signal,
-        );
+        // join the framing page's space, as a framed app opens its host's, else open one of its own
+        const { objects: types, space: joined } = properties;
+        const memory =
+            joined === null
+                ? await MemorySpace.open(
+                      context.user,
+                      types,
+                      properties.fixtures,
+                      environment,
+                      signal,
+                  )
+                : await MemorySpace.join(context.user, types, joined, environment, signal);
 
         // hand the space to the page's steps, which cut its link and make later calls in it
         properties.opened(memory);
 
-        // open each scope the context opens, and make the scenario's calls in them
+        // open each scope the context opens, and make the scenario's calls in them,
+        //  unless the framing page's scenario makes them
         for (const name of CONTEXT_SCOPES) {
             const scope = context[name];
             if (scope !== undefined) {
                 await memory.scope(scope, name === "account" ? account : space);
             }
         }
-        for (const step of properties.calls) {
+        for (const step of joined === null ? properties.calls : []) {
             await memory.call(step);
         }
 
@@ -285,11 +356,7 @@ export class MemorySpace {
         const objects = await ViewScreen.objects(
             view.screens.map((screen) => screen.describe()),
             below,
-            async (type, text) =>
-                await present(memory.homes.get(MemorySpace.space), "the space's home").find(
-                    type,
-                    text,
-                ),
+            async (type, text) => await memory.find(type, text),
         );
         if (objects === null) {
             throw ViewError.of(
@@ -319,8 +386,12 @@ export class MemorySpace {
             signal,
         );
 
-        // mount the declared packages offline beside the scopes
-        const packages = new Map(view.packages.map((handle) => [handle.id, OFFLINE]));
+        // call and connect below the page's origin, as a browser's page does, its packages mounted there
+        const root = new URL(environment.navigation.currentEntry.url).origin;
+        const origin = (path: string): Endpoint => ({
+            url: `${root}${path}`,
+            fetch: async (request) => await environment.network.fetch(request),
+        });
         const { FALLBACKS } = await import("../../page/fallback.tsx");
         const component = await view.load(FALLBACKS);
 
@@ -333,18 +404,12 @@ export class MemorySpace {
                 clients: () => memory.clients,
                 signal,
                 open: async (scope, closing) => await memory.reach(scope, closing),
-                packages,
-                origin: () => OFFLINE,
+                packages: mountPackages(view.packages, context.space, origin),
+                origin,
                 connect: (path, scope) =>
                     ObjectConnection.open({
                         scope,
-                        url: ObjectConnection.url(`${OFFLINE.url}${path}`),
-                        websocket: (url) =>
-                            new MemoryWebSocket(
-                                url,
-                                () => {},
-                                () => {},
-                            ),
+                        url: ObjectConnection.url(`${root}${path}`),
                         environment,
                     }),
                 host,
@@ -361,10 +426,12 @@ export class MemorySpace {
             return undefined;
         }
 
-        // open its home and the person's replica of it
-        const home = await this.#home(scope, lives, opened, this.#lifetime);
-        const client = await this.replica(home, scope, opened);
-        this.homes.set(scope, home);
+        // open its home here, unless the framing page homes it, then the person's replica of it
+        const homes = this.#homes;
+        if (!(homes instanceof MemoryPort)) {
+            homes.scopes.set(scope, await this.#home(homes, scope, lives, opened, this.#lifetime));
+        }
+        const client = await this.replica(scope, opened);
         this.clients.set(scope, client);
 
         return client;
@@ -380,14 +447,17 @@ export class MemorySpace {
                 ...MemorySpace.#universal(this.objects).filter((object) => !object.same(user)),
             ];
 
-            return await this.replica(this.universe, scope, opened, reached);
+            return await this.replica(scope, opened, reached);
         }
-        // open another space
+        // open another space, at a new home unless the framing page homes it
         else {
             const opened = this.objects.filter((object) => object.livesInType(space));
-            const home = await this.#home(scope, space, opened, reached);
+            const homes = this.#homes;
+            if (!(homes instanceof MemoryPort)) {
+                await this.#home(homes, scope, space, opened, reached);
+            }
 
-            return await this.replica(home, scope, opened, reached);
+            return await this.replica(scope, opened, reached);
         }
     }
 
@@ -405,21 +475,25 @@ export class MemorySpace {
 
     /** Make a scenario's call at the home of its type's scope, as the person or the store. */
     async call(step: CallStep): Promise<void> {
+        // refuse a call on a page joining a space, which the framing page's scenario makes
+        const homes = this.#homes;
+        if (homes instanceof MemoryPort) {
+            throw new TypeError(
+                `call '${step.call}' is invalid: the page framing this one homes its space and makes its calls`,
+            );
+        }
+
         // find the home of the scope holding the call's type
         const { type, method } = CallStep.target(step.call);
         const [scope, object] = present(
-            [...this.homes.keys()].flatMap((key) => {
-                const isHeld = this.clients
-                    .get(key)
-                    ?.$objects.value.some((each) => each.name === type);
-                const found =
-                    isHeld === true ? this.objects.find((each) => each.name === type) : undefined;
+            [...homes.scopes].flatMap(([key, home]) => {
+                const found = home.objects.find((each) => each.name === type);
 
                 return found === undefined ? [] : [[key, found] as const];
             })[0],
             `the scope holding '${type}'`,
         );
-        const home = present(this.homes.get(scope), `the home of scope '${scope}'`);
+        const home = present(homes.scopes.get(scope), `the home of scope '${scope}'`);
 
         // call it there as the person, or as the store without one, binding its answer under the step's name
         const { outputs } = this;
@@ -440,11 +514,38 @@ export class MemorySpace {
                 CallStep.output(object, answer),
             ]);
         }
+
+        // serve an installed fixture app's package at the space's home, as a machine serves an installation
+        const installed =
+            step.call === INSTALL_CALL
+                ? this.#fixtures.get(InstallInput.parse(input).packageId)
+                : undefined;
+        if (installed !== undefined) {
+            await this.#serve(
+                present(homes.scopes.get(MemorySpace.space), "the space's home"),
+                installed,
+            );
+        }
     }
 
-    /** Open the person's replica of a home's objects in memory. */
+    /** Serve a package's object types at a running home beside the packages it serves. */
+    async #serve(home: ObjectStore, objects: readonly ObjectType[]): Promise<void> {
+        // migrate the home's database with the package's tables, as a space's home opens with them
+        const served = nth(MemorySpace.#packages(objects), 0);
+        const declared = ObjectStore.declare([served], []);
+        await home.database.migrate(declared.tables, { scope: MemorySpace.space });
+
+        // serve its build beside the home's servers
+        const server: PackageServer = {
+            kind: "builtin",
+            implementation: implementPackage(served, {}),
+            build: await ObjectPackage.build(served, home.environment.crypto),
+        };
+        home.apply([...home.servers, server], home.isolates);
+    }
+
+    /** Open the person's replica of a scope's objects in memory. */
     async replica(
-        home: ObjectStore,
         scope: string,
         objects: readonly ObjectType[],
         lifetime: MemoryLifetime = this.#lifetime,
@@ -452,7 +553,7 @@ export class MemorySpace {
         // open within the lifetime, which closes only once the opening ends
         return await lifetime.open(async () => {
             // keep the replica's database in memory, closed once the replica closes
-            const { environment } = home;
+            const environment = this.#environment;
             const named = ObjectType.keyed(objects);
             const replicated = await WasmClient.memory(environment);
             const local = new SqliteDatabase(
@@ -467,6 +568,8 @@ export class MemorySpace {
             // follow the home until the lifetime ends, then close it, on the machine's link
             const network = this.machine.network(environment.network);
             await DeviceReplica.migrate(local, scope, named);
+            const remote = this.machine.connect(scope);
+            this.#remotes.set(scope, remote);
             const client = await DeviceReplica.open({
                 database: local,
                 objects: named,
@@ -474,7 +577,7 @@ export class MemorySpace {
                 caller: this.person,
                 device: this.device,
                 environment: { ...environment, network },
-                remote: this.machine.connect(scope),
+                remote,
             });
             lifetime.resources.defer(async () => client.$close());
             lifetime.run((running) => client.$run(running));
@@ -485,13 +588,22 @@ export class MemorySpace {
 
     /** Describe the types a scope's replica declared so far, as a browser does. */
     async describe(scope: string): Promise<ObjectStoreDescription> {
-        const home = present(this.homes.get(scope), `the home of scope '${scope}'`);
+        const remote = present(this.#remotes.get(scope), `the connection of scope '${scope}'`);
         const client = present(this.clients.get(scope), `the replica of scope '${scope}'`);
 
-        return await ObjectStoreDescription.read(
-            home.asRemote(Caller.of(this.person)),
-            client.$objects.value,
-        );
+        return await ObjectStoreDescription.read(remote, client.$objects.value);
+    }
+
+    /** Find the object a text names in the space, at its home here or at the framing page's. */
+    async find(type: ObjectTypeReference, text: string): Promise<ObjectReference | undefined> {
+        const homes = this.#homes;
+
+        return homes instanceof MemoryPort
+            ? await homes.find(type, text)
+            : await present(homes.scopes.get(MemorySpace.space), "the space's home").find(
+                  type,
+                  text,
+              );
     }
 
     /** Require the one node of a memory space a step can cut: the person's device. */
@@ -505,6 +617,7 @@ export class MemorySpace {
 
     /** Open the home of a scope born owned by the person, following the universe's home. */
     async #home(
+        homes: MemoryHomes,
         scope: string,
         lives: ObjectType,
         objects: readonly ObjectType[],
@@ -513,7 +626,8 @@ export class MemorySpace {
         // open within the lifetime, which closes only once the opening ends
         return await lifetime.open(async () => {
             // create the scope at the universe's home, owned by the person
-            const { environment } = this.universe;
+            const { universe } = homes;
+            const { environment } = universe;
             const reference = lives.reference(Scope.universe.id, scope);
             await this.#create(reference, { owner: this.person });
 
@@ -529,10 +643,10 @@ export class MemorySpace {
                 ...memory,
                 policies: [account, space],
                 chain: async () => ({ kind: "home", parent: Scope.universe.id }),
-                publisher: () => this.universe.source.publisher(principalOf),
+                publisher: () => universe.source.publisher(principalOf),
                 directory: {
                     claim,
-                    home: RemoteStore.served(this.universe, principalOf, Scope.universe.id),
+                    home: RemoteStore.served(universe, principalOf, Scope.universe.id),
                 },
                 origin: { package: PackageVersion.of(objectPackage) },
                 principal: principalOf,
@@ -542,7 +656,7 @@ export class MemorySpace {
             this.machine.serve(home, [scope]);
 
             // wait until the universe's rows arrive, the person's ownership among them
-            const head = await this.universe.database.log.position();
+            const head = await universe.database.log.position();
             await new ReplicaSet(home.database).wait(Scope.universe.id, head, signal);
 
             return home;
@@ -552,7 +666,7 @@ export class MemorySpace {
     /** Create a scope at the universe's home as the universe's principal, with its first access. */
     async #create(reference: ObjectReference, creation: Creation): Promise<void> {
         // NOTE #Architecture: this seeds access rows as the universe directly, as no caller exists yet to call for them
-        const { universe } = this;
+        const { universe } = this.#homing();
         await universe.database.commit(async (transaction) => {
             const authorization = new Authorization(
                 universe.authorizer,
@@ -578,11 +692,22 @@ export class MemorySpace {
             timeZone: MemorySpace.#timeZone,
             locale: SOURCE_LOCALE,
         };
-        const now = this.universe.environment.clock.now();
-        await this.universe.database.commit(
+        const { universe } = this.#homing();
+        const now = universe.environment.clock.now();
+        await universe.database.commit(
             async (transaction) =>
                 await User.signUp(transaction, person, MemorySpace.#userHome, now),
         );
+    }
+
+    /** Take the homes of the space this page homes, refusing a page joining another's. */
+    #homing(): MemoryHomes {
+        const homes = this.#homes;
+        if (homes instanceof MemoryPort) {
+            throw new TypeError("space is invalid: the page framing this one homes it");
+        }
+
+        return homes;
     }
 
     /** Pick the types the universe holds: its own, any-scope ones, and those published to it. */
@@ -678,6 +803,14 @@ export class MemorySpace {
             ...(ephemeral === undefined ? {} : { ephemeral }),
         };
     }
+}
+
+/** The homes of a space a page homes: the universe's, and each scope's the view opens. */
+interface MemoryHomes {
+    /** The universe's home, which homes the person's scope and creates the others. */
+    readonly universe: ObjectStore;
+    /** The homes of the scopes the view opens, by scope. */
+    readonly scopes: Map<string, ObjectStore>;
 }
 
 /** What a memory space opens: its work, stopped first on close, then its resources. */

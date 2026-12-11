@@ -309,6 +309,7 @@ test("generate a view's mount", async () => {
         exports: {},
         requires: new Set(),
         packages: new Map([[social.id, "@example/social"]]),
+        fixtures: new Set(),
         runtime: "browser",
         mode: "release",
         sandbox: { network: { connect: ["api.github.com"] }, camera: {} },
@@ -450,7 +451,8 @@ test("generate a view's mount", async () => {
             `const library = {`,
             `};`,
             `const objects = [module0, module1, ...Object.values(module2)];`,
-            `await ScenarioPage.host(document.body, library, objects, ${mounted}, ${JSON.stringify(owner.id)}, BrowserEnvironment.system);`,
+            `const fixtures = new Map([]);`,
+            `await ScenarioPage.host(document.body, library, objects, fixtures, ${mounted}, ${JSON.stringify(owner.id)}, BrowserEnvironment.system);`,
             ``,
         ],
         {
