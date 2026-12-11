@@ -77,7 +77,7 @@ interface PackageDefinition {
     /** The modules a host starts beside the bin, such as Worker scripts. */
     entrypoints?: string[];
     /** The packages its programs share with the code they load. */
-    shares?: string[];
+    singletons?: string[];
     /** The build extension for dependent packages, such as `./build#viewExtension`. */
     build?: string;
     /** The packages whose build extensions compile this package. */

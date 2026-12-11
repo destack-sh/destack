@@ -176,6 +176,19 @@ export const PackageJson = Object.assign(packageJson, {
             );
         }
     },
+    /** Refuse a singleton outside the package and its runtime dependencies. */
+    requireSingletons(value: PackageJson): void {
+        // find a singleton outside the package and its runtime dependencies
+        const { name } = value.package;
+        const required = new Set([name, ...PackageJson.runtimeDependencies(value)]);
+        const stray = (value.definition.singletons ?? []).find((each) => !required.has(each));
+        if (stray !== undefined) {
+            throw PackageError.of(
+                "DEFINITION_INVALID",
+                `singleton '${stray}' of '${name}' is invalid: not a runtime dependency`,
+            );
+        }
+    },
     /** Decide whether a package runs without a dependency, an optional one or optional peer. */
     isOptional(value: RuntimeRequirements, name: string): boolean {
         // accept an optional dependency, which overrides a matching dependency

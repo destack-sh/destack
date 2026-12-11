@@ -75,11 +75,11 @@ export class Program {
         directory: string,
         resolver: Resolver,
     ): Promise<ReadonlyMap<string, string>> {
-        // read the program's package and the packages its definition shares
+        // read the program's package and its singletons
         const program = present(await resolver.package(directory), `the package of ${directory}`);
         const definition = await resolver.definition(program.directory);
-        const shares = definition?.shares ?? [];
-        const shared = new Map(shares.map((each) => [each, program.directory]));
+        const singletons = definition?.singletons ?? [];
+        const shared = new Map(singletons.map((each) => [each, program.directory]));
 
         // walk its dependencies through the builtins, which depend only on builtins
         const pending = [program.directory];

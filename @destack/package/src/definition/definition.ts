@@ -114,8 +114,8 @@ const definition = schema.object({
     runtimes: schema.array(Runtime).min(1).exactOptional(),
     /** The modules a host starts beside the bin, such as Worker scripts. */
     entrypoints: schema.array(PackagePath).min(1).exactOptional(),
-    /** The packages the package's programs share with the code they load, beyond the builtins. */
-    shares: schema.array(DependencyName).min(1).exactOptional(),
+    /** The packages shared as one instance with the code the package loads, beyond the builtins. */
+    singletons: schema.array(DependencyName).min(1).exactOptional(),
     /** What the package's workloads and views always use beyond the bare sandbox. */
     sandbox: Sandbox.exactOptional(),
     /** The declaration constructors the build describes, by name. */
@@ -275,6 +275,15 @@ export const PackageDefinition = Object.assign(definition, {
             );
         }
     },
+    /** Report whether the definition declares an export's runtimes. */
+    isDeclared(value: PackageDefinition, name: string): boolean {
+        return (
+            value.exports?.[name] !== undefined ||
+            value.runtimes !== undefined ||
+            PackageDefinition.isTestKit(name)
+        );
+    },
+
     /** List the runtimes an export compiles for: its own, the package's, or none for a test kit. */
     runtimes(value: PackageDefinition, name: string): Runtime[] {
         // compile no test kit, which tests load from source
