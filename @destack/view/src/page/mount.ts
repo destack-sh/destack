@@ -3,6 +3,7 @@ import type { PackageVersion } from "@destack/package";
 import { TelemetryScope } from "@destack/telemetry";
 import { type Component, createComponent } from "solid-js";
 import { type JSX, render } from "@solidjs/web";
+import { Loading } from "../solid/loading.ts";
 import type { Localization } from "@destack/locale";
 import type { ComponentDefaults } from "@destack/theme";
 import type { Accessor } from "solid-js";
@@ -145,7 +146,7 @@ export function MountRoot(properties: {
     });
 }
 
-/** Render a component into an element as a mounted view. */
+/** Render a component into an element as a mounted view, waiting inside a screen's Loading. */
 export function renderView(
     component: Component,
     element: HTMLElement,
@@ -156,7 +157,11 @@ export function renderView(
             createComponent(ViewRoot, {
                 ...root,
                 get children() {
-                    return createComponent(component, {});
+                    return createComponent(Loading, {
+                        get children() {
+                            return createComponent(component, {});
+                        },
+                    });
                 },
             }),
         element,
