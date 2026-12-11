@@ -163,9 +163,9 @@ An expectation names its files, rules and reason.
     "check": {
         "expect": [
             {
-                "files": ["src/browser/devtools.ts"],
+                "files": ["src/telemetry/line.ts"],
                 "rules": ["eslint/no-console"],
-                "reason": "the devtools exporter writes telemetry to the browser console"
+                "reason": "the line exporter writes log records to the runtime's console"
             }
         ]
     }
@@ -203,9 +203,9 @@ await checkPackage({
     "check": {
         "expect": [
             {
-                "files": ["src/browser/devtools.ts"],
+                "files": ["src/telemetry/line.ts"],
                 "rules": ["eslint/no-console"],
-                "reason": "the devtools exporter writes telemetry to the browser console"
+                "reason": "the line exporter writes log records to the runtime's console"
             }
         ]
     }
