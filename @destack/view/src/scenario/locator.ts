@@ -42,9 +42,20 @@ const CssMatch = schema.object({
     css: schema.string().min(1),
 });
 
-/** What a locator matches by: a role first, CSS only as a last resort. */
+/** A locator that matches a frame by its title. */
+const FrameMatch = schema.object({
+    /** The title of the frame, matched exactly. */
+    frame: schema.string().min(1),
+});
+
+/** What a locator matches by: a role first, CSS only as a last resort, or a frame. */
 export type LocatorMatch = schema.Infer<
-    typeof RoleMatch | typeof LabelMatch | typeof TextMatch | typeof TestIdMatch | typeof CssMatch
+    | typeof RoleMatch
+    | typeof LabelMatch
+    | typeof TextMatch
+    | typeof TestIdMatch
+    | typeof CssMatch
+    | typeof FrameMatch
 >;
 
 /** Where a step acts or an observation reads: one element, or each element for a count or texts. */
@@ -70,4 +81,5 @@ export const Locator: schema.Schema<Locator> = schema.union([
     TextMatch.extend(place),
     TestIdMatch.extend(place),
     CssMatch.extend(place),
+    FrameMatch.extend(place),
 ]);

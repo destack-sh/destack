@@ -477,11 +477,7 @@ class ScenarioTab {
             path: "/",
         });
         const loaded = await tab.page.goto(`${host.universe}${OpenPath.of(address)}`);
-        await tab.page.waitForFunction((global) => {
-            const parts: unknown = Reflect.get(globalThis, global);
-
-            return typeof parts === "object" && parts !== null && "screen" in parts;
-        }, TEST_GLOBAL);
+        await BrowserScreen.ready(tab.page);
         tab.load = present(loaded, "the server's answer to the view's page");
 
         return tab;
@@ -558,11 +554,7 @@ class ScenarioTab {
         const loaded = await this.page.goto(
             `${host.origin}${OriginPath.scenario}?${query.toString()}`,
         );
-        await this.page.waitForFunction((global) => {
-            const parts: unknown = Reflect.get(globalThis, global);
-
-            return typeof parts === "object" && parts !== null && "screen" in parts;
-        }, TEST_GLOBAL);
+        await BrowserScreen.ready(this.page);
 
         return present(loaded, "the server's answer to the scenario page");
     }

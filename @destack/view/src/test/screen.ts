@@ -1,11 +1,12 @@
 import { JsonValue, present, schema } from "@destack/schema";
+import { OriginPath } from "@destack/package";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import type { TestContext } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import type { Page, Response } from "playwright";
+import type { Frame, Page, Response } from "playwright";
 import { REACH_INTERVAL, TEST_GLOBAL, type TestTarget } from "../scenario/page/screen.ts";
 import type { ScreenTime } from "../scenario/page/page.ts";
-import type { Locator, Observation, Step } from "../scenario/index.ts";
+import { LOCATED_OBSERVATIONS, Locator, Observation, type Step } from "../scenario/index.ts";
 import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
 
 /** The page's function receiving the causes of its uncaught errors. */
@@ -17,6 +18,9 @@ const report = (thrown) => {
     const stack = thrown instanceof Error ? (thrown.stack ?? "") : "";
     if (thrown instanceof Error && !stack.includes(thrown.message)) {
         void globalThis.${CAUSES_BINDING}("message: " + thrown.message);
+    }
+    if (thrown instanceof Error && "data" in thrown && thrown.data !== undefined) {
+        void globalThis.${CAUSES_BINDING}("data: " + JSON.stringify(thrown.data));
     }
     const causes = [];
     let cause = thrown instanceof Error ? thrown.cause : undefined;
@@ -84,9 +88,13 @@ export class BrowserScreen {
         const { process } = testHost();
         const errors: string[] = [];
         const level = process.variables[LOG_LEVEL_VARIABLE];
-        page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
+        page.on("pageerror", (error) => {
+            // record the stack, or the name and message for an error from a frame without a stack
+            const stack = error.stack ?? "";
+            errors.push(stack === "" ? `${error.name}: ${error.message}` : stack);
+        });
 
-        // keep the causes of each uncaught error, and a message its stack leaves out
+        // record the causes, the message and the data of each uncaught error
         await page.exposeFunction(CAUSES_BINDING, (causes: string) => void errors.push(causes));
         await page.addInitScript({ content: CAUSES_SCRIPT });
 
@@ -164,12 +172,21 @@ export class BrowserScreen {
         });
     }
 
+    /** Wait until a page or frame exposes its screen to the driver. */
+    static async ready(frame: Page | Frame): Promise<void> {
+        await frame.waitForFunction((global) => {
+            const parts: unknown = Reflect.get(globalThis, global);
+
+            return typeof parts === "object" && parts !== null && "screen" in parts;
+        }, TEST_GLOBAL);
+    }
+
     /** Take one input step as a person would, then let the page settle and fail on its errors. */
     async act(step: Step): Promise<void> {
         // focus, point, click or scroll
         const { keyboard } = this.page;
         if ("focus" in step) {
-            await this.call("screen", "focus", step.focus, false);
+            await this.#focus(step.focus, false);
         } else if ("click" in step) {
             await this.#pointerMove(step.click, step.position);
             await this.#pointer.down(this.#point, step.button ?? "primary");
@@ -209,14 +226,14 @@ export class BrowserScreen {
         // press a key, focusing its target first, or type a field's value
         else if ("press" in step) {
             if (step.target !== undefined) {
-                await this.call("screen", "focus", step.target, false);
+                await this.#focus(step.target, false);
             }
             const key = step.press.endsWith(" ") ? `${step.press.slice(0, -1)}Space` : step.press;
             await (SCROLL_KEYS.has(key)
                 ? this.#scroll(() => keyboard.press(key))
                 : keyboard.press(key));
         } else if ("fill" in step) {
-            await this.call("screen", "focus", step.fill, true);
+            await this.#focus(step.fill, true);
             await (step.value === "" ? keyboard.press("Delete") : keyboard.insertText(step.value));
         }
         // refuse a run step, which the page's actions turn into input first
@@ -242,7 +259,15 @@ export class BrowserScreen {
             return `data:image/png;base64,${png.toBase64()}`;
         }
 
-        return await this.call("screen", "observe", observation);
+        // read the other observations in the page of the locator
+        const key = LOCATED_OBSERVATIONS.find((each) => each in observation);
+        if (key === undefined) {
+            return await this.call("screen", "observe", observation);
+        }
+        const { frame, locator } = await this.#enter(Locator.parse(Reflect.get(observation, key)));
+        const entered = Observation.parse({ ...observation, [key]: locator });
+
+        return await this.#call(frame, "screen", "observe", [entered]);
     }
 
     /** Wait for the page's work, then its transitions and animations, to end. */
@@ -252,6 +277,21 @@ export class BrowserScreen {
             this.requireClean();
             throw error;
         });
+
+        // settle each framed scenario page, and skip a frame without an address
+        const framed = this.page
+            .frames()
+            .slice(1)
+            .filter((frame) => URL.parse(frame.url())?.pathname === OriginPath.scenario);
+        for (const frame of framed) {
+            await BrowserScreen.ready(frame);
+            await this.#call(frame, "screen", "settle", []);
+        }
+
+        // settle the page again for messages from the framed pages, such as a title
+        if (framed.length > 0) {
+            await this.call("screen", "settle");
+        }
 
         // wait for every animation that ends, passing a paused page's time as it plays
         const ended = this.page.evaluate(async () => {
@@ -277,8 +317,18 @@ export class BrowserScreen {
 
     /** Call a verb of an object the page exposes, such as its screen. */
     async call(target: TestTarget, verb: string, ...values: unknown[]): Promise<JsonValue> {
+        return await this.#call(this.page.mainFrame(), target, verb, values);
+    }
+
+    /** Call a verb of an object a frame of the page exposes. */
+    async #call(
+        frame: Frame,
+        target: TestTarget,
+        verb: string,
+        values: unknown[],
+    ): Promise<JsonValue> {
         // call the verb on the exposed object
-        const answer = this.page.evaluate(
+        const answer = frame.evaluate(
             async ([global, name, called, given]) => {
                 // find the verb on the exposed object
                 const targets: unknown = Reflect.get(globalThis, global);
@@ -343,11 +393,89 @@ export class BrowserScreen {
         target: Locator,
         position: { readonly x: number; readonly y: number } | undefined,
     ): Promise<void> {
-        // read the point on the element and move there
+        // read the point of the element in the page, add the offset of the frame, and move there
         const from = this.#point;
-        this.#point = Point.parse(await this.call("screen", "point", target, position));
+        const { frame, locator, offset } = await this.#enter(target);
+        const point = Point.parse(await this.#call(frame, "screen", "point", [locator, position]));
+        this.#point = { x: offset.x + point.x, y: offset.y + point.y };
         await this.#pointer.move(from, this.#point);
     }
+
+    /** Focus the element of a locator. */
+    async #focus(target: Locator, isSelecting: boolean): Promise<void> {
+        const { frame, locator } = await this.#enter(target);
+        await this.#call(frame, "screen", "focus", [locator, isSelecting]);
+    }
+
+    /** Enter the frames of a locator, outermost first, and return the frame, locator and offset. */
+    async #enter(
+        locator: Locator,
+        frame = this.page.mainFrame(),
+        offset = { x: 0, y: 0 },
+    ): Promise<{
+        readonly frame: Frame;
+        readonly locator: Locator;
+        readonly offset: ViewportPoint;
+    }> {
+        // find the outermost framed page the locator searches within, the page itself for none
+        const scopes: Locator[] = [];
+        for (let scope = locator.within; scope !== undefined; scope = scope.within) {
+            scopes.push(scope);
+        }
+        const framed = scopes.findLast((scope) => "frame" in scope);
+        if (framed === undefined) {
+            return { frame, locator, offset };
+        }
+
+        // reach the frame element and wait until it shows
+        const reached = frame.evaluateHandle(
+            async ([global, located]) => {
+                // find the screen's reach, then reach the frame
+                const targets: unknown = Reflect.get(globalThis, global);
+                const screen: unknown =
+                    typeof targets === "object" && targets !== null
+                        ? Reflect.get(targets, "screen")
+                        : undefined;
+                const reach: unknown =
+                    typeof screen === "object" && screen !== null
+                        ? Reflect.get(screen, "reach")
+                        : undefined;
+                if (typeof reach !== "function") {
+                    throw new TypeError("the page does not expose a screen");
+                }
+                const element: unknown = await Reflect.apply(reach, screen, [located]);
+                if (!(element instanceof HTMLElement)) {
+                    throw new TypeError("the screen did not reach an element");
+                }
+
+                return element;
+            },
+            [TEST_GLOBAL, framed] as const,
+        );
+        await this.#pass(reached);
+        const element = (await reached).asElement();
+
+        // enter the page of the frame, at the position of the frame
+        const entered = await element?.contentFrame();
+        const box = await element?.boundingBox();
+        if (entered === undefined || entered === null || box === undefined || box === null) {
+            throw new TypeError(
+                `${JSON.stringify(framed)} is invalid: the frame does not show a page`,
+            );
+        }
+        await BrowserScreen.ready(entered);
+
+        return await this.#enter(below(locator, framed), entered, { x: box.x, y: box.y });
+    }
+}
+
+/** Cut a locator below one of its scopes. */
+function below(locator: Locator, scope: Locator): Locator {
+    // drop the scope and the scopes above it
+    const { within, ...match } = locator;
+    const inner = present(within, "the scope a locator searches within");
+
+    return Locator.parse(inner === scope ? match : { ...match, within: below(inner, scope) });
 }
 
 /** A point in the page's viewport. */
