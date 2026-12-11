@@ -114,6 +114,7 @@ export function FrameElement(properties: {
     return (
         <Show
             when={failure()}
+            keyed
             fallback={
                 <Show when={location()}>
                     {(at) => (
@@ -128,7 +129,8 @@ export function FrameElement(properties: {
                 </Show>
             }
         >
-            {(refused) => <ErrorFallback failure={refused()} retry={load} />}
+            {/* Fallback, drawn anew for each failure */}
+            {(refused) => <ErrorFallback failure={refused} retry={load} />}
         </Show>
     );
 }
