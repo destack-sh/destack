@@ -312,7 +312,13 @@ function notesBuild(
                 render: { mode: "client", module: "browser/editor-module.js" },
             },
         },
-        { package: described },
+        {
+            package: described,
+            // give the home module text of its own, apart from every other build's empty modules
+            files: new Map([
+                ["browser/home-module.js", new TextEncoder().encode("export const notes = {};\n")],
+            ]),
+        },
         crypto,
     );
 }
@@ -1427,7 +1433,7 @@ test("serve a mounting page the view's context and module", async () => {
     const opened = await openHome();
     const { computer } = opened;
     const listener = computer.computer;
-    await install(opened, await notesBuild(computer.environment.crypto), "notes");
+    const installed = await install(opened, await notesBuild(computer.environment.crypto), "notes");
     const login = await computer.device.session(opened.login);
     const address = ViewAddress.of({
         space: opened.address,
@@ -1456,28 +1462,40 @@ test("serve a mounting page the view's context and module", async () => {
     const { context, module, stylesheets } = schema
         .object({
             context: ViewContext,
-            module: schema.url(),
+            module: schema.string(),
             stylesheets: schema.array(schema.url()),
         })
         .parse(await described.json());
-    const loaded = await listener.fetch(new Request(module, { headers: authorized }));
 
-    // expect the home view from chunks
+    // load the module's chunk from Home's origin, as Home mounts notes once it trusts them
+    const chunk = `${await originOf(opened, HOME_INSTALLATION)}${OriginPath.chunk}/${module}`;
+    const isolated = await listener.fetch(new Request(chunk));
+    const stack = computer.stack(
+        opened.spaceId,
+        await computer.token(opened.login, opened.spaceId),
+    );
+    await stack.installation.trust({ scope: opened.spaceId, id: installed.id, trust: "trusted" });
+    const trusted = await listener.fetch(new Request(chunk));
+    const own = await listener.fetch(
+        new Request(`${origin}${OriginPath.chunk}/${module}`, { headers: authorized }),
+    );
+
+    // expect the home view from chunks, its module served at Home's origin only once trusted
     expect({
         described: described.status,
         view: context.view,
         user: context.user.id,
-        chunks: [entry, new URL(module).pathname].map((path) => CHUNK_PATH.test(path)),
-        origin: new URL(module).origin,
-        loaded: [loaded.status, await loaded.text()],
+        chunks: [entry, `${OriginPath.chunk}/${module}`].map((path) => CHUNK_PATH.test(path)),
+        isolated: [isolated.status, (await Failure.read(isolated)).reason],
+        trusted: [trusted.status, (await trusted.text()) === (await own.text())],
         stylesheets,
     }).toEqual({
         described: 200,
         view: "home",
         user: computer.world.owner.id,
         chunks: [true, true],
-        origin,
-        loaded: [200, ""],
+        isolated: [404, "VIEW_NOT_FOUND"],
+        trusted: [200, true],
         stylesheets: [],
     });
 });

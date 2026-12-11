@@ -198,6 +198,8 @@ export class InstallationOriginServer {
     readonly #assets = new Memo<AssetIndex>();
     /** The bundle files pages load, by image and path. */
     readonly #files = new Memo<BundleFile>();
+    /** Whether each image's bundles hold a chunk, by image and path. */
+    readonly #held = new Memo<boolean>();
     /** The heads of pages, by image and path. */
     readonly #heads = new Memo<BundleHead>();
     /** The catalog paths each build's pages load, by build and base. */
@@ -1477,7 +1479,7 @@ export class InstallationOriginServer {
         // serve a bundle's file
         else if (pathname.startsWith(`${OriginPath.chunk}/`)) {
             const path = pathname.slice(`${OriginPath.chunk}/`.length);
-            const { file, load } = await this.#describe(page.image, path);
+            const { file, load } = await this.#describe(await this.#chunkImage(page, path), path);
 
             return this.#file(request, file, load, {
                 "cache-control": IMMUTABLE,
@@ -1816,13 +1818,14 @@ export class InstallationOriginServer {
                 );
             }
 
-            // read the mount module, answering it at the view's origin as the stylesheets
+            // read the mount module's chunk, which the mounting page loads from its own origin
+            //  to share its runtime, and the stylesheets at the view's origin
             const mounted = await this.#head(page.image, shown.module);
 
             return Response.json(
                 {
                     context,
-                    module: new URL(`${chunks}${mounted.script}`, url).href,
+                    module: mounted.script,
                     stylesheets: head.stylesheets.map((path) => new URL(path, url).href),
                 },
                 { headers: { "cache-control": "no-store" } },
@@ -1984,6 +1987,32 @@ export class InstallationOriginServer {
         parts.push(html.slice(last));
 
         return parts.join("");
+    }
+
+    /** Find the image holding a page's chunk: its own, else a trusted installation's it mounts. */
+    async #chunkImage(page: Page, path: string): Promise<Digest> {
+        // take the page's own image, which holds nearly all its chunks
+        const { machine, database } = this.#space;
+        const isHeld = (image: Digest) =>
+            this.#held.read(`${image} ${path}`, async () =>
+                (await machine.bundle(image, "browser")).stack().some((bundle) => bundle.has(path)),
+            );
+        if (page.installation.trust !== "trusted" || (await isHeld(page.image))) {
+            return page.image;
+        }
+
+        // else take a trusted installation's image, as a trusted page mounts its views
+        const installed = await Installation.read(database.snapshot(), this.#space.id);
+        for (const each of installed) {
+            if (each.trust === "trusted" && each.current !== null) {
+                const { image } = await this.#image(each);
+                if (await isHeld(image)) {
+                    return image;
+                }
+            }
+        }
+
+        return page.image;
     }
 
     /** Describe a bundle file a page loads, once. */
