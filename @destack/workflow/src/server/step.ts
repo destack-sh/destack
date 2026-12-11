@@ -243,9 +243,9 @@ export class Step<Waits extends ObjectType = ObjectType> {
         }
         // ask the grant's delegator to make the call as themselves, or to allow it from now on
         else if (ObjectError.is(error, "GRANT_DENIED")) {
-            const { permission, object } = error.data;
+            const { permission, scope } = error.data;
             const { packageId, type, name } = permission;
-            const grant = { permission: { packageId, type, name }, scope: object.scope };
+            const grant = { permission: { packageId, type, name }, scope };
 
             return changeRequest.call("create", { ...asked, ...person, grant });
         }
