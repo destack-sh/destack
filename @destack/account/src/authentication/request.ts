@@ -1,9 +1,19 @@
-import { GrantPermission, PermissionScope } from "@destack/access";
+import {
+    GrantPermission,
+    type Permission,
+    PermissionReference,
+    PermissionScope,
+    WILDCARD,
+} from "@destack/access";
 import { Message } from "@destack/locale";
-import { schema } from "@destack/schema";
+import { PackageId } from "@destack/package";
+import { canonicalize, schema } from "@destack/schema";
+import { setting } from "@destack/setting/object";
 import { Subject } from "@destack/sync";
 import { HandleAvailability } from "../address/handle.ts";
+import { HOME_INSTALLATION } from "../object/account.ts";
 import { OAUTH_SCOPES } from "../object/application.ts";
+import { user } from "../object/user.ts";
 
 /** The OAuth providers people sign in with. */
 export const ProviderId = schema.enum(["github", "google", "microsoft"]);
@@ -33,6 +43,14 @@ export const PermissionPrompt = schema.object({
 /** A permission a client asks a person for. */
 export type PermissionPrompt = schema.Infer<typeof PermissionPrompt>;
 
+/** The permissions every page gets without consent. */
+export const NORMAL_PERMISSIONS: Readonly<Record<PermissionScope, readonly Permission[]>> = {
+    space: [],
+    account: [],
+    home: [setting.permission("read")],
+    universe: [user.permission("read")],
+};
+
 /** The schema of a grant an installation asks a person for. */
 const grantRequestSchema = schema.object({
     /** The installation the grant goes to. */
@@ -41,6 +59,8 @@ const grantRequestSchema = schema.object({
     installation: schema.string().min(1).exactOptional(),
     /** The installed package's name, such as @example/notes. */
     package: schema.string().min(1),
+    /** The installed package's identifier. */
+    packageId: PackageId,
     /** The installed package's title, as launchers show it, absent for a package without one. */
     title: Message.exactOptional(),
     /** The address of the installation's space. */
@@ -50,17 +70,55 @@ const grantRequestSchema = schema.object({
 });
 /** The grant an installation asks a person for, signed by its space (RFC 9396). */
 export const GrantRequest = Object.assign(grantRequestSchema, {
-    /** Merge what a person granted a delegate before with what they grant it now. */
-    merge(standing: GrantRequest | null, granted: GrantRequest): GrantRequest {
-        // keep the standing permissions the new grant does not repeat
-        const kept = (standing?.permissions ?? []).filter(
-            (permission) =>
-                !granted.permissions.some((each) =>
-                    GrantPermission.includes([each.entry], [permission.entry]),
-                ),
+    /** Read what a request asks beyond a grant. */
+    remaining(request: GrantRequest, granted: readonly GrantPermission[]): GrantRequest {
+        const permissions = request.permissions.filter(
+            (prompt) => !GrantPermission.includes(granted, [prompt.entry]),
         );
 
-        return { ...granted, permissions: [...kept, ...granted.permissions] };
+        return { ...request, permissions };
+    },
+
+    /** Read what a request needs consent for. */
+    consent(request: GrantRequest): GrantRequest {
+        // approve Home
+        const permissions =
+            request.installation === HOME_INSTALLATION
+                ? []
+                : request.permissions.filter((prompt) => !GrantRequest.isApproved(request, prompt));
+
+        return { ...request, permissions };
+    },
+
+    /** Report whether a prompt needs no consent. */
+    isApproved(request: GrantRequest, prompt: PermissionPrompt): boolean {
+        const { entry } = prompt;
+
+        // approve what the space approved at install
+        if (prompt.within === "space") {
+            return true;
+        }
+        // approve the app's own rows
+        else if (entry.where !== undefined) {
+            const where = canonicalize(entry.where);
+
+            return (
+                where === canonicalize({ installation: request.delegate.id }) ||
+                where === canonicalize({ "package-id": request.packageId })
+            );
+        }
+        // approve the normal permissions
+        else {
+            const { permission } = entry;
+
+            return (
+                permission !== WILDCARD &&
+                NORMAL_PERMISSIONS[prompt.within].some(
+                    (normal) =>
+                        PermissionReference.key(normal) === PermissionReference.key(permission),
+                )
+            );
+        }
     },
 });
 /** The grant an installation asks a person for. */
@@ -90,11 +148,8 @@ export const AuthorizationRequestReview = schema.object({
     scopes: schema.array(schema.enum(OAUTH_SCOPES)),
     /** Whether the person signs in again before deciding. */
     isLoginDue: schema.boolean(),
-    /** The grant it asks for, its permissions marked once granted before, null for none. */
-    grant: GrantRequest.extend({
-        /** The permissions, each marked once the person granted it before. */
-        permissions: schema.array(PermissionPrompt.extend({ isGranted: schema.boolean() })),
-    }).nullable(),
+    /** What the person must consent to, null without a grant. */
+    grant: GrantRequest.nullable(),
 });
 /** A stored authorization request as a consent page reviews it. */
 export type AuthorizationRequestReview = schema.Infer<typeof AuthorizationRequestReview>;

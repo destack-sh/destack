@@ -2,7 +2,8 @@ import { ObjectCollection } from "@destack/object/client";
 import { PackageMount } from "@destack/object";
 import { HOME_INSTALLATION } from "../object/account.ts";
 import { oauthConsent } from "../object/oauth-consent.ts";
-import { accessGrant, principal } from "@destack/access";
+import { accessGrant, type Permission, principal } from "@destack/access";
+import { setting } from "@destack/setting/object";
 import { Identifier, present, schema, type JsonObject, type JsonValue } from "@destack/schema";
 import { PackageId } from "@destack/package";
 import { Subject } from "@destack/sync";
@@ -43,6 +44,9 @@ import { AuditCaller } from "@destack/object";
 import { auditedCalls } from "@destack/object/test";
 import { user } from "../object/user.ts";
 import { Ciphertext } from "@destack/identity";
+
+/** The notes package. */
+const NOTES_PACKAGE = PackageId.parse("package-019f7480-0000-7000-8000-00000000e004");
 
 /** The path of the stored authorization requests below the issuer. */
 const AUTHORIZATION_REQUESTS = "/oauth2/requests/authorization";
@@ -502,8 +506,9 @@ test("grant signed installation requests", async () => {
                 delegate: notes,
                 installation: "notes",
                 package: "@example/notes",
+                packageId: NOTES_PACKAGE,
                 space: `@${owner.handle}`,
-                permissions: [{ entry: asked, within: "home", description, isGranted: false }],
+                permissions: [{ entry: asked, within: "home", description }],
             },
         },
         callback: [`${origin}/.destack/open`, "state-1", true],
@@ -512,10 +517,37 @@ test("grant signed installation requests", async () => {
     });
 });
 
+test("grant normal permissions without consent", async () => {
+    // ask the owner for a normal permission
+    await using fixture = await TestAccount.open();
+    const { owner, browser, notes, origin, asked, consent } = await askGrant(fixture, {
+        permission: setting.permission("read"),
+    });
+    const grants = await fixture.database
+        .select({ permissions: accessGrant.permissions, sessionId: accessGrant.sessionId })
+        .from(accessGrant)
+        .where(eq(accessGrant.delegateId, notes.id));
+    const [recorded] = await browser.objects.oauthConsent.findMany({
+        scope: owner.id,
+        where: { clientId: origin },
+    });
+
+    // return a code and merge the grant
+    expect({
+        returned: [`${consent.origin}${consent.pathname}`, consent.searchParams.has("code")],
+        grants,
+        delegate: recorded?.delegate,
+    }).toEqual({
+        returned: [`${origin}/.destack/open`, true],
+        grants: [{ permissions: [asked], sessionId: null }],
+        delegate: notes,
+    });
+});
+
 test("list and revoke consents", async () => {
     // ask the owner for notes' grant and approve it lastingly
     await using fixture = await TestAccount.open();
-    const { owner, browser, notes, origin, asked, description, consent } = await askGrant(fixture);
+    const { owner, browser, notes, origin, consent } = await askGrant(fixture);
     const requestUri = present(consent.searchParams.get("request_uri"), "the request's reference");
     await browser.fetch(AUTHORIZATION_REQUESTS, { requestUri, decision: "approve" });
     const now = fixture.environment.clock.now();
@@ -524,12 +556,12 @@ test("list and revoke consents", async () => {
     const consents = browser.objects.oauthConsent;
     const shown = async () =>
         (await consents.findMany({ scope: owner.id, orderBy: { clientId: "asc" } })).map(
-            ({ clientId, name, scopes, grantedAt, grant }) => ({
+            ({ clientId, name, scopes, grantedAt, delegate }) => ({
                 clientId,
                 name,
                 scopes,
                 grantedAt,
-                grant,
+                delegate,
             }),
         );
     const listed = await shown();
@@ -550,21 +582,14 @@ test("list and revoke consents", async () => {
         name: "Destack app",
         scopes: ["openid", "profile", "offline_access"],
         grantedAt: now,
-        grant: null,
+        delegate: null,
     };
     const lasting = {
         clientId: origin,
         name: "notes",
         scopes: ["openid", "profile"],
         grantedAt: now,
-        grant: {
-            delegate: notes,
-            installation: "notes",
-            package: "@example/notes",
-            space: `@${owner.handle}`,
-            permissions: [{ entry: asked, within: "home", description }],
-            lifetime: "lasting",
-        },
+        delegate: notes,
     };
     expect({ listed, after, grants }).toEqual({
         listed: [device, lasting].toSorted((first, second) =>
@@ -578,7 +603,7 @@ test("list and revoke consents", async () => {
 test("remove a sign-in grant", async () => {
     // ask the owner for notes' grant and approve it for this sign-in alone
     await using fixture = await TestAccount.open();
-    const { owner, browser, notes, origin, asked, description, consent } = await askGrant(fixture);
+    const { owner, browser, notes, origin, consent } = await askGrant(fixture);
     const requestUri = present(consent.searchParams.get("request_uri"), "the request's reference");
     await browser.fetch(AUTHORIZATION_REQUESTS, { requestUri, decision: "approve-once" });
 
@@ -591,18 +616,8 @@ test("remove a sign-in grant", async () => {
         .from(accessGrant)
         .where(eq(accessGrant.delegateId, notes.id));
 
-    // show its grant until the sign-in ends, and revoke the grant with the consent
-    expect({ listed: listed?.grant, grants }).toEqual({
-        listed: {
-            delegate: notes,
-            installation: "notes",
-            package: "@example/notes",
-            space: `@${owner.handle}`,
-            permissions: [{ entry: asked, within: "home", description }],
-            lifetime: "sign-in",
-        },
-        grants: [],
-    });
+    // revoke the grant with the consent
+    expect({ listed: listed?.delegate, grants }).toEqual({ listed: notes, grants: [] });
 });
 
 test("revoke sign-in grants at sign-out", async () => {
@@ -686,6 +701,8 @@ async function grantAsker(
         readonly at?: string;
         /** The installation the grant names. */
         readonly named?: string;
+        /** The permission it asks for, sessions' read by default. */
+        readonly permission?: Permission;
     } = {},
 ) {
     const { asker = "notes", named = "notes" } = options;
@@ -711,7 +728,7 @@ async function grantAsker(
             DOMAINS.space,
         ),
     );
-    const asked = { permission: session.permission("read"), scope: owner.id };
+    const asked = { permission: options.permission ?? session.permission("read"), scope: owner.id };
     const description = {
         package: accountPackage.id,
         id: "permission.session.read",
@@ -743,6 +760,7 @@ async function grantAsker(
                     delegate: notes,
                     installation: named,
                     package: "@example/notes",
+                    packageId: NOTES_PACKAGE,
                     space: `@${owner.handle}`,
                     permissions: [{ entry: asked, within: "home", description }],
                 },

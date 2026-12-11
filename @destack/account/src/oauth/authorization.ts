@@ -242,13 +242,7 @@ export class AuthorizationEndpoint {
                     name: party.name,
                     userId: session.user.id,
                     scopes: request.scopes,
-                    grant:
-                        request.grant === null
-                            ? undefined
-                            : {
-                                  ...request.grant,
-                                  lifetime: decision === "approve-once" ? "sign-in" : "lasting",
-                              },
+                    delegate: request.grant?.delegate,
                 },
                 now,
                 transaction,
@@ -259,17 +253,6 @@ export class AuthorizationEndpoint {
 
             return this.#issue(request, consent, session, code, transaction);
         });
-    }
-
-    /** Report whether the person's standing grant covers what a request asks, true for none. */
-    async #isGranted(stored: AuthorizationRequest, session: Session): Promise<boolean> {
-        if (stored.grant === null) {
-            return true;
-        }
-        const standing = await this.#standing(session, stored.grant.delegate);
-        const asked = stored.grant.permissions.map((prompt) => prompt.entry);
-
-        return GrantPermission.includes(standing?.permissions ?? [], asked);
     }
 
     /** Read the person's standing grant to a delegate: unexpired, and lasting or this sign-in's. */
@@ -515,16 +498,23 @@ export class AuthorizationEndpoint {
 
         // decide what the request still needs
         const isLoginDue = session === undefined || this.#isLoginDue(stored, session);
-        // approve a space's Home asking for itself, as the platform's own client (first-party consent)
-        const isHome =
-            party.registration.kind === "installation" &&
-            stored.grant !== null &&
-            stored.grant.installation === HOME_INSTALLATION;
 
-        // ask an origin consent for a grant beyond the standing one, any other client for its scopes
+        // read what the standing grant lacks
+        const standing =
+            stored.grant === null || session === undefined
+                ? undefined
+                : await this.#standing(session, stored.grant.delegate);
+        const remaining =
+            stored.grant === null
+                ? null
+                : GrantRequest.remaining(stored.grant, standing?.permissions ?? []);
+
+        // decide whether to ask consent
         const isConsentDue =
             party.registration.kind === "installation"
-                ? !isHome && session !== undefined && !(await this.#isGranted(stored, session))
+                ? session !== undefined &&
+                  remaining !== null &&
+                  GrantRequest.consent(remaining).permissions.length > 0
                 : consent === undefined ||
                   stored.prompts.includes("consent") ||
                   stored.scopes.some((scope) => !consent.scopes.includes(scope));
@@ -562,12 +552,12 @@ export class AuthorizationEndpoint {
         else if (isConsentDue) {
             return found(this.#page(this.#options.consent, stored));
         }
-        // return the code of the standing consent, merging Home's grant and widening an origin's consent in one commit
+        // merge the rest and return the code in one commit
         else {
             const { database, environment, objects } = this.#options;
             const code = await Credential.create("authorization-code", environment);
             const location = await database.commit(async (transaction) => {
-                const standing =
+                const accepted =
                     party.registration.kind === "installation" || consent === undefined
                         ? await OAuthConsent.grant(
                               objects,
@@ -576,19 +566,20 @@ export class AuthorizationEndpoint {
                                   name: party.name,
                                   userId: session.user.id,
                                   scopes: stored.scopes,
-                                  grant: undefined,
+                                  delegate: stored.grant?.delegate,
                               },
                               environment.clock.now(),
                               transaction,
                           )
                         : consent;
 
-                // merge Home's grant as the person
-                if (isHome && stored.grant !== null) {
-                    await this.#grant(stored.grant, session, false, transaction);
+                // merge the rest into the person's grant
+                if (remaining !== null && remaining.permissions.length > 0) {
+                    const isOnce = standing !== undefined && standing.sessionId !== null;
+                    await this.#grant(remaining, session, isOnce, transaction);
                 }
 
-                return this.#issue(stored, standing, session, code, transaction);
+                return this.#issue(stored, accepted, session, code, transaction);
             });
 
             return found(location);
@@ -852,19 +843,13 @@ export class AuthorizationRequestEndpoint {
     /** The origins a decision may come from. */
     readonly #context: Promise<Pick<AuthContext, "isTrustedOrigin">>;
 
-    /** Mark each permission of a reviewed request's grant once the person granted it before. */
-    static #marked(review: AuthorizationReview) {
+    /** Read what a reviewed request needs consent for. */
+    static #due(review: AuthorizationReview): GrantRequest | null {
         const asked = review.request.grant;
 
         return asked === null
             ? null
-            : {
-                  ...asked,
-                  permissions: asked.permissions.map((prompt) => ({
-                      ...prompt,
-                      isGranted: GrantPermission.includes(review.granted, [prompt.entry]),
-                  })),
-              };
+            : GrantRequest.consent(GrantRequest.remaining(asked, review.granted));
     }
 
     /** Answer a consent view through the authorization endpoint. */
@@ -888,7 +873,7 @@ export class AuthorizationRequestEndpoint {
                     client: { id: review.party.clientId, name: review.party.name },
                     scopes: review.request.scopes,
                     isLoginDue: review.isLoginDue,
-                    grant: AuthorizationRequestEndpoint.#marked(review),
+                    grant: AuthorizationRequestEndpoint.#due(review),
                 }),
             );
         }

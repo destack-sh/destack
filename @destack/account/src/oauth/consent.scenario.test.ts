@@ -260,6 +260,7 @@ test("ask consent of every delegate without a grant", async () => {
         delegate,
         installation: "app",
         package: "@example/app",
+        packageId: accountPackage.id,
         space: `@${owner.handle}`,
         permissions: [
             { entry: { permission: client.permission("read"), scope }, within, description },

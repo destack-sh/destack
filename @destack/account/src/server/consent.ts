@@ -9,7 +9,7 @@ export function implementOAuthConsent(): typeof oauthConsent {
     return oauthConsent.implement({ methods: { revoke } });
 }
 
-/** Revoke a consent with the grant it gave its installation, as the person. */
+/** Revoke a consent and the person's grant to its delegate. */
 async function revoke(
     context: MethodCallOf<typeof oauthConsent, "revoke">,
     next: NextOf<typeof oauthConsent, "revoke">,
@@ -18,12 +18,12 @@ async function revoke(
     const consent = context.target;
     const person = principal.user.reference(Scope.universe.id, consent.scope);
     const granted =
-        consent.grant === null
+        consent.delegate === null
             ? undefined
             : await context.read(accessGrant).findFirst({
                   where: {
                       delegator: Subject.object(person),
-                      delegate: Subject.object(consent.grant.delegate),
+                      delegate: Subject.object(consent.delegate),
                   },
               });
 

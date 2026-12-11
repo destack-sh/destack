@@ -22,7 +22,7 @@ import { type Identifier, present, schema } from "@destack/schema";
 import { SpaceAddress, SpaceName } from "../address/address.ts";
 import { AccountError } from "../error/index.ts";
 import type { Subject } from "@destack/sync";
-import { ConsentRequest, type Decision, type GrantRequest } from "../authentication/index.ts";
+import { ConsentRequest, type Decision, GrantRequest } from "../authentication/index.ts";
 import { PlacementEndpoint } from "../object/placement.ts";
 import { Account, account } from "../object/account.ts";
 import { space } from "../object/space.ts";
@@ -252,12 +252,20 @@ export class Session<Principal extends Credential = Credential> {
             return { session: await elevate(stepUp), stepUp };
         }
 
-        // leave a refusal asking no consent, and one the person declines
+        // skip a refusal without a grant
         const [asked] =
             refusal.reason === "CONSENT_REQUIRED"
                 ? ConsentRequest.parse(refusal.data).authorization_details
                 : [];
-        if (asked === undefined || decide === undefined || (await decide(asked)) === "deny") {
+        if (asked === undefined) {
+            return undefined;
+        }
+
+        // ask the person for what needs consent
+        const due = GrantRequest.consent(asked);
+        const isDeclined =
+            due.permissions.length > 0 && (decide === undefined || (await decide(due)) === "deny");
+        if (isDeclined) {
             return undefined;
         }
 

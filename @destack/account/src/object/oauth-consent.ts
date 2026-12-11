@@ -1,20 +1,11 @@
-import { GrantRequest } from "../authentication/request.ts";
 import type { SelectRecord } from "@destack/db";
 import type { Transaction } from "@destack/db/database";
 import { type MethodCall, defineObject, field } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { present, schema } from "@destack/schema";
-import { RequestId } from "@destack/sync";
+import { RequestId, Subject } from "@destack/sync";
 import { user } from "./user.ts";
 import { argument, plural, t } from "@destack/locale";
-
-/** A grant a consent gave an installation, with how long the person let it last. */
-export const ConsentGrant = GrantRequest.extend({
-    /** How long it lasts: until the person removes it, or until the sign-in that gave it ends. */
-    lifetime: schema.enum(["lasting", "sign-in"]),
-});
-/** A grant a consent gave an installation. */
-export type ConsentGrant = schema.Infer<typeof ConsentGrant>;
 
 /** A user's consent to a client's scopes, which every refresh token of the client rests on. */
 export const oauthConsent = defineObject(
@@ -32,8 +23,8 @@ export const oauthConsent = defineObject(
             scopes: field.json(schema.array(schema.string())),
             /** When the user granted the consent, before which no refresh token of it stands. */
             grantedAt: field.time(),
-            /** The grant the consent gave an installation, as the person read it. */
-            grant: field.json(ConsentGrant).optional(),
+            /** The installation granted, absent for other clients. */
+            delegate: field.json(Subject).optional(),
         },
         constraints: {
             clientUser: { kind: "unique", on: ["clientId", "scope"] },
@@ -46,13 +37,13 @@ export const oauthConsent = defineObject(
     (method) => ({
         /** Grant a client the scopes a person approved. */
         create: method.create("grant", {
-            fields: ["clientId", "name", "scopes", "grantedAt", "grant"],
+            fields: ["clientId", "name", "scopes", "grantedAt", "delegate"],
             visibility: "package",
             isPredicted: false,
         }),
-        /** Widen a consent to the further scopes and grant a person approved. */
+        /** Widen a consent to more scopes and a delegate. */
         widen: method.update("grant", {
-            fields: ["name", "scopes", "grant"],
+            fields: ["name", "scopes", "delegate"],
             visibility: "package",
             isPredicted: false,
         }),
@@ -77,8 +68,8 @@ export const OAuthConsent = {
             readonly userId: string;
             /** The scopes the person approved. */
             readonly scopes: readonly string[];
-            /** The grant the person approved, absent for none. */
-            readonly grant: ConsentGrant | undefined;
+            /** The installation granted, absent for none. */
+            readonly delegate: Subject | undefined;
         },
         now: number,
         transaction: Transaction,
@@ -93,20 +84,16 @@ export const OAuthConsent = {
                 .findFirst({ where: { clientId, scope: userId } });
         const standing = await read();
         const scopes = [...new Set([...(standing?.scopes ?? []), ...terms.scopes])];
-        const granted =
-            terms.grant === undefined
-                ? (standing?.grant ?? null)
-                : {
-                      ...GrantRequest.merge(standing?.grant ?? null, terms.grant),
-                      lifetime: terms.grant.lifetime,
-                  };
+        const delegate = terms.delegate ?? standing?.delegate ?? null;
 
-        // leave a consent covering the scopes and the grant as it is
+        // return a consent that already covers the request
         if (
             standing !== undefined &&
             scopes.length === standing.scopes.length &&
             standing.name === terms.name &&
-            terms.grant === undefined
+            (delegate === null
+                ? standing.delegate === null
+                : standing.delegate !== null && Subject.same(delegate, standing.delegate))
         ) {
             return standing;
         }
@@ -120,13 +107,13 @@ export const OAuthConsent = {
                       name: terms.name,
                       scopes,
                       grantedAt: now,
-                      grant: granted,
+                      delegate,
                   })
                 : oauthConsent.call("widen", {
                       ...oauthConsent.target(standing),
                       name: terms.name,
                       scopes,
-                      grant: granted,
+                      delegate,
                   });
         await objects.mutate(
             objects.as(oauthConsent, now),

@@ -151,7 +151,7 @@ export function emailGrant(options: EmailOptions): GrantType {
                     name: party.name,
                     userId,
                     scopes: CODE_SCOPES,
-                    grant: undefined,
+                    delegate: undefined,
                 },
                 now,
                 transaction,
