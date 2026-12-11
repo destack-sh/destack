@@ -198,6 +198,20 @@ test("format numbers and dates", () => {
     ]);
 });
 
+test("write instants in the localization's time zone", () => {
+    // write one instant for a reader in Zurich and one in Tokyo, and one asking for UTC
+    const zurich = Localization.of("en", [], { timeZone: "Europe/Zurich" });
+    const tokyo = Localization.of("en", [], { timeZone: "Asia/Tokyo" });
+    const options = { timeStyle: "short", hourCycle: "h23" } as const;
+
+    expect([
+        zurich.timeZone,
+        zurich.date(NOW, options),
+        tokyo.date(NOW, options),
+        tokyo.date(NOW, { ...options, timeZone: "UTC" }),
+    ]).toEqual(["Europe/Zurich", "14:00", "21:00", "12:00"]);
+});
+
 test("format relative time", () => {
     const [english, german] = [Localization.of("en", []), Localization.of("de", [])];
     expect([

@@ -55,6 +55,8 @@ export interface Localization {
     readonly direction: Direction;
     /** The week of the locale. */
     readonly week: Week;
+    /** The time zone the person reads instants in. */
+    readonly timeZone: TimeZone;
 
     /** Render a message in the nearest locale translating it, and a person's text as written. */
     readonly render: <Names extends string>(
@@ -68,7 +70,7 @@ export interface Localization {
     readonly parseNumber: (text: string, format?: NumberFormat) => number | undefined;
     /** Write an amount in its currency's minor unit, such as 1200 EUR cents as €12.00. */
     readonly money: (amount: number, currency: string) => string;
-    /** Write an instant given in UTC epoch milliseconds. */
+    /** Write an instant given in UTC epoch milliseconds, in the time zone. */
     readonly date: (time: number, options?: Intl.DateTimeFormatOptions) => string;
     /** Write the span between two UTC epoch millisecond instants, sharing their common parts. */
     readonly dateRange: (
@@ -100,6 +102,8 @@ export interface LocalizationOptions {
     readonly direction?: Direction;
     /** Ask for the catalogs of a package whose message renders without any. */
     readonly request?: (packageId: PackageId) => void;
+    /** The time zone instants are written in, the runtime's own when absent. */
+    readonly timeZone?: TimeZone;
 }
 
 /** The language messages are written in when a localization names none. */
@@ -125,6 +129,9 @@ export const Localization = {
             get week() {
                 return current().week;
             },
+            get timeZone() {
+                return current().timeZone;
+            },
             render: <Names extends string>(
                 message: Message<Names> | string,
                 ...rest: RenderArguments<Names>
@@ -146,7 +153,12 @@ export const Localization = {
     of(
         tag: LocaleTag,
         catalogs: readonly Catalog[],
-        { source = SOURCE_LOCALE, direction, request }: LocalizationOptions = {},
+        {
+            source = SOURCE_LOCALE,
+            direction,
+            request,
+            timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }: LocalizationOptions = {},
     ): Localization {
         // index the translations by package and locale, and walk the fallback chain once
         const translations = new Map(
@@ -162,7 +174,8 @@ export const Localization = {
         );
         const parsers = cached((options?: NumberFormat) => new NumberParser(tag, options));
         const dates = cached(
-            (options?: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(tag, options),
+            (options?: Intl.DateTimeFormatOptions) =>
+                new Intl.DateTimeFormat(tag, { timeZone, ...options }),
         );
         const lists = cached(
             (options?: Intl.ListFormatOptions) => new Intl.ListFormat(tag, options),
@@ -185,6 +198,7 @@ export const Localization = {
             tag,
             direction: runs,
             week: Locale.week(tag),
+            timeZone,
             render: function rendered(message, ...[supplied]) {
                 // show a person's text as written
                 if (typeof message === "string") {
