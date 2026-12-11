@@ -32,6 +32,8 @@ export interface RowAccess {
     readonly permitted: ReadonlySet<number>;
     /** The next time the permitted rows may change. */
     readonly until?: number;
+    /** The rows refused, by the first step refusing each: the gate, the chain or the grant tree. */
+    readonly refused: { readonly gate: number; readonly chain: number; readonly tree: number };
 }
 
 /** One scope type on a permission's scope chain and the relations granting the permission there. */

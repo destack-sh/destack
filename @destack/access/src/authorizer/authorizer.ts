@@ -960,21 +960,45 @@ export class Authorizer {
             ),
         ]);
 
-        // allow the rows of the caller's chain that pass the gate with a tree allowing the caller
+        // gate each row by the caller's credential, elevation and suspension
         const gates = await Promise.all(
             decided.map(([[row, evaluated]]) =>
                 this.#gate(snapshot, permission, mapping, row, evaluated),
             ),
         );
-        const permitted = decided.flatMap(([[row, evaluated], tree], position) =>
-            gates[position] === undefined &&
-            Authorizer.#isListed(mapping, row, evaluated) &&
-            Tree.permits(tree, evaluated)
-                ? [position]
-                : [],
-        );
 
-        return { permitted: new Set(permitted), ...(until === undefined ? {} : { until }) };
+        // decide each row at its first refusing step: the gate, the caller's chain, then the grant tree
+        const steps = decided.map(([[row, evaluated], tree], position) => {
+            // refused at the gate
+            if (gates[position] !== undefined) {
+                return "gate";
+            }
+            // outside the caller's chain
+            else if (!Authorizer.#isListed(mapping, row, evaluated)) {
+                return "chain";
+            }
+            // without a tree allowing the caller
+            else if (!Tree.permits(tree, evaluated)) {
+                return "tree";
+            }
+            // permitted
+            else {
+                return "permitted";
+            }
+        });
+
+        // allow the permitted rows, counting the refused ones by step
+        const permitted = steps.flatMap((step, position) =>
+            step === "permitted" ? [position] : [],
+        );
+        const count = (refusing: string) => steps.filter((step) => step === refusing).length;
+        const refused = { gate: count("gate"), chain: count("chain"), tree: count("tree") };
+
+        return {
+            permitted: new Set(permitted),
+            ...(until === undefined ? {} : { until }),
+            refused,
+        };
     }
 
     /** Explain a caller's permission on one object: the gate and each tuple's failure. */
