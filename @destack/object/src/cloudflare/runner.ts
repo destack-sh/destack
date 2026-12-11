@@ -9,7 +9,7 @@ import {
     durableObjectConnector,
     CloudflarePath,
 } from "@destack/db/cloudflare";
-import { BuildListCache, BuildReader, BuildManifest } from "@destack/package/manifest";
+import { BuildListCache, BuildReader } from "@destack/package/manifest";
 import { present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { startTelemetry } from "@destack/telemetry/worker";
@@ -32,8 +32,8 @@ const START_KEY = "start";
 export const DurableObjectStart = schema.object({
     /** The machine's start of the workload. */
     start: WorkloadStart,
-    /** The manifest of the build the workload runs. */
-    manifest: BuildManifest,
+    /** The manifest of the build the workload runs, as stored text. */
+    manifest: schema.string(),
 });
 /** The start the hosting object hands its workload. */
 export type DurableObjectStart = schema.Infer<typeof DurableObjectStart>;
@@ -206,7 +206,7 @@ export class DurableObjectRunner {
         // read the build's files through the object hosting the facet
         const object = this.#object;
         const build = new BuildReader(
-            started.manifest,
+            new TextEncoder().encode(started.manifest),
             async (path) => {
                 const response = await object.fetch(
                     new Request(`https://partition${WorkloadPath.build}/${path}`, {
