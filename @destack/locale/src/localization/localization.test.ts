@@ -62,8 +62,8 @@ const GERMAN: Catalog = {
 
 test("render the nearest translation", () => {
     expect([
-        Localization.of("de-AT", [GERMAN]).render(archived(1)),
-        Localization.of("de", [GERMAN]).render(archived(3)),
+        Localization.of("de-AT", [GERMAN], { timeZone: "UTC" }).render(archived(1)),
+        Localization.of("de", [GERMAN], { timeZone: "UTC" }).render(archived(3)),
     ]).toEqual([
         `1 Notiz in ${OPEN}Trips${CLOSE} archiviert`,
         `3 Notizen in ${OPEN}Trips${CLOSE} archiviert`,
@@ -72,10 +72,10 @@ test("render the nearest translation", () => {
 
 test("follow a changing localization", () => {
     // follow the source language, then German once its catalog arrives
-    let current = Localization.of("en", []);
+    let current = Localization.of("en", [], { timeZone: "UTC" });
     const followed = Localization.follow(() => current);
     const before = [followed.tag, followed.render(archived(1)), followed.number(1234.5)];
-    current = Localization.of("de", [GERMAN]);
+    current = Localization.of("de", [GERMAN], { timeZone: "UTC" });
     const after = [followed.tag, followed.render(archived(1)), followed.number(1234.5)];
 
     expect({ before, after }).toEqual({
@@ -86,9 +86,9 @@ test("follow a changing localization", () => {
 
 test("render untranslated source", () => {
     expect([
-        Localization.of("en-GB", [GERMAN]).render(archived(1)),
-        Localization.of("fr", [GERMAN]).render(archived(2)),
-        Localization.of("de", [GERMAN]).render(t.withModule(NOTES)`Saved`),
+        Localization.of("en-GB", [GERMAN], { timeZone: "UTC" }).render(archived(1)),
+        Localization.of("fr", [GERMAN], { timeZone: "UTC" }).render(archived(2)),
+        Localization.of("de", [GERMAN], { timeZone: "UTC" }).render(t.withModule(NOTES)`Saved`),
     ]).toEqual([
         `Archived 1 note in ${OPEN}Trips${CLOSE}`,
         `Archived 2 notes in ${OPEN}Trips${CLOSE}`,
@@ -100,6 +100,7 @@ test("render a person's text as written", () => {
     // show text a person wrote in every locale, asking for no catalog
     const requested: string[] = [];
     const german = Localization.of("de", [GERMAN], {
+        timeZone: "UTC",
         request: (packageId) => requested.push(packageId),
     });
 
@@ -117,7 +118,7 @@ test("translate per package", () => {
         { package: NOTES.package.id, locale: "de", messages: { [notes.id]: "Schließen" } },
         { package: MAIL.package.id, locale: "de", messages: { [mail.id]: "Zumachen" } },
     ];
-    const german = Localization.of("de", catalogs);
+    const german = Localization.of("de", catalogs, { timeZone: "UTC" });
 
     expect([notes.id === mail.id, german.render(notes), german.render(mail)]).toEqual([
         true,
@@ -135,15 +136,16 @@ test("render nested messages", () => {
         { package: MAIL.package.id, locale: "de", messages: { [title.id]: "{$field} ändern" } },
     ];
 
-    expect(Localization.of("de", catalogs).render(title, { field: label })).toBe(
-        `${OPEN}Priorität${CLOSE} ändern`,
-    );
+    expect(
+        Localization.of("de", catalogs, { timeZone: "UTC" }).render(title, { field: label }),
+    ).toBe(`${OPEN}Priorität${CLOSE} ändern`);
 });
 
 test("request missing catalogs", () => {
     // render a notes message with its catalogs, and a mail message without any
     const requested: string[] = [];
     const german = Localization.of("de", [GERMAN], {
+        timeZone: "UTC",
         request: (packageId) => requested.push(packageId),
     });
     const rendered = [german.render(archived(1)), german.render(t.withModule(MAIL)`Close`)];
@@ -155,7 +157,7 @@ test("request missing catalogs", () => {
 });
 
 test("select variants", () => {
-    const english = Localization.of("en", []);
+    const english = Localization.of("en", [], { timeZone: "UTC" });
     expect([
         english.render(replied("woman")),
         english.render(replied("man")),
@@ -164,7 +166,10 @@ test("select variants", () => {
 });
 
 test("format money", () => {
-    const [english, german] = [Localization.of("en", []), Localization.of("de", [])];
+    const [english, german] = [
+        Localization.of("en", [], { timeZone: "UTC" }),
+        Localization.of("de", [], { timeZone: "UTC" }),
+    ];
     expect([
         english.money(1200, "EUR"),
         german.money(1200, "EUR"),
@@ -176,7 +181,10 @@ test("format money", () => {
 });
 
 test("format numbers and dates", () => {
-    const [english, german] = [Localization.of("en", []), Localization.of("de", [])];
+    const [english, german] = [
+        Localization.of("en", [], { timeZone: "UTC" }),
+        Localization.of("de", [], { timeZone: "UTC" }),
+    ];
     expect([
         english.number(1234.5),
         german.number(1234.5),
@@ -198,8 +206,25 @@ test("format numbers and dates", () => {
     ]);
 });
 
+test("write instants in the localization's time zone", () => {
+    // write an instant for Zurich, Tokyo and UTC
+    const zurich = Localization.of("en", [], { timeZone: "Europe/Zurich" });
+    const tokyo = Localization.of("en", [], { timeZone: "Asia/Tokyo" });
+    const options = { timeStyle: "short", hourCycle: "h23" } as const;
+
+    expect([
+        zurich.timeZone,
+        zurich.date(NOW, options),
+        tokyo.date(NOW, options),
+        tokyo.date(NOW, { ...options, timeZone: "UTC" }),
+    ]).toEqual(["Europe/Zurich", "14:00", "21:00", "12:00"]);
+});
+
 test("format relative time", () => {
-    const [english, german] = [Localization.of("en", []), Localization.of("de", [])];
+    const [english, german] = [
+        Localization.of("en", [], { timeZone: "UTC" }),
+        Localization.of("de", [], { timeZone: "UTC" }),
+    ];
     expect([
         english.relative(NOW - 3 * 24 * HOUR, NOW, { style: "narrow" }),
         english.relative(NOW - 45_000, NOW, { precision: "minute" }),
@@ -226,7 +251,10 @@ test("format relative time", () => {
 });
 
 test("format durations in their largest unit", () => {
-    const [english, german] = [Localization.of("en", []), Localization.of("de", [])];
+    const [english, german] = [
+        Localization.of("en", [], { timeZone: "UTC" }),
+        Localization.of("de", [], { timeZone: "UTC" }),
+    ];
     expect([
         english.duration(0.25),
         english.duration(8.46),
@@ -242,7 +270,7 @@ test("require arguments", () => {
     const shared = t.withModule(
         NOTES,
     )`${argument("author")} shared ${plural(argument("count"), { one: "# note", other: "# notes" })}`;
-    const localization = Localization.of("en", []);
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
     expect(localization.render(shared, { author: "Ada", count: 2 })).toBe(
         `${OPEN}Ada${CLOSE} shared 2 notes`,
     );
@@ -255,7 +283,9 @@ test("require arguments", () => {
 });
 
 test("isolate opposing text", () => {
-    const rendered = ["en", "de", "ar"].map((tag) => Localization.of(tag, []).render(t`Close`));
+    const rendered = ["en", "de", "ar"].map((tag) =>
+        Localization.of(tag, [], { timeZone: "UTC" }).render(t`Close`),
+    );
 
     expect(rendered).toEqual(["Close", "Close", `${OPEN}Close${CLOSE}`]);
 });
