@@ -2220,7 +2220,12 @@ function BoardCards<Item>(properties: {
         </VirtualList>
     ) : (
         <For each={items.each} keyed={(item) => items.itemKey(item)}>
-            {(item) => render(item())}
+            {/* Card, drawn again for a changed item as in the virtual list */}
+            {(item) => (
+                <Show when={item()} keyed>
+                    {render}
+                </Show>
+            )}
         </For>
     );
 }
