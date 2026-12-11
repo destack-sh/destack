@@ -47,7 +47,6 @@ test("store device settings", async () => {
     await settings.setting.create({
         ...focus.reference,
         value: focused,
-        release: focus.package.version,
         edition: 1,
         mode: "set",
     });

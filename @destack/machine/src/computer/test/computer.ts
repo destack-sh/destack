@@ -6,6 +6,7 @@ import { InstallationFollow } from "@destack/installation/client";
 import { vault } from "@destack/vault/object";
 import {
     approval,
+    type CallInput,
     type InstanceOf,
     type ObjectType,
     type Package,
@@ -30,13 +31,14 @@ import { freshHandle } from "@destack/account/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import { SimulatedClock } from "@destack/environment/simulation";
 import { MemoryKeychain } from "@destack/identity";
-import { ObjectCollection } from "@destack/object/client";
-import { type Digest, Identifier, nth, present } from "@destack/schema";
+import { ObjectCollection, ObjectRemote } from "@destack/object/client";
+import { setting } from "@destack/setting/object";
+import { type Digest, Identifier, nth, present, schema } from "@destack/schema";
 import type { PackageId } from "@destack/package";
 import type { HostListening, HostSocketAttachment, SocketRefusal } from "@destack/object/workload";
 import { type BuildReader, BuildManifest } from "@destack/package/manifest";
 import installationPackage from "@destack/installation/package";
-import { Scope } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { inject, onTestFinished } from "@destack/test";
 import { TestComputerImage } from "./image.ts";
 import { TestWorld } from "../../test/world.ts";
@@ -54,6 +56,9 @@ import {
 import { TestDistribution, type TestPublisher } from "./distribution.ts";
 import { Toolchain } from "@destack/check/toolchain";
 import accountPackage from "@destack/account/package";
+
+/** The created installation a mutation answers, by its identifier. */
+const CREATED = schema.looseObject({ id: schema.identifier("installation") });
 
 /** The lines of compiler output a failure shows, enough for a stack trace and its context. */
 const FAILURE_COMPILER_LINES = 40;
@@ -737,12 +742,13 @@ export class TestComputer implements AsyncDisposable {
         return await this.machine.builds.root(shipped.image);
     }
 
-    /** Install a build's bundled or published release in a space as a person, until applied. */
+    /** Install a build's release in a space with its settings as a person, until applied. */
     async install(
         login: Identifier<"login">,
         spaceId: Identifier<"space">,
         build: BuildReader,
         name: string,
+        settings: readonly Omit<CallInput<typeof setting, "create">, "scope" | "packageId">[] = [],
     ): Promise<InstanceOf<typeof installation>> {
         // follow the distribution where this build is the distribution's, else pin its release
         const released = BuildManifest.package(build.manifest);
@@ -754,14 +760,23 @@ export class TestComputer implements AsyncDisposable {
             ? ({ kind: "distribution" } as const)
             : ({ kind: "release", version: released.version } as const);
 
-        // install it as the person, until the space applies it
+        // install it with its settings as one mutation of the person's, checked against the release it installs
+        const session = await this.device.session(login);
+        const host = await this.device.host({ space: spaceId });
+        const connection = session.connection(installationPackage, spaceId, async () => host);
+        const placed = { scope: spaceId, packageId: released.id };
+        const calls = [
+            installation.call("create", { ...placed, source, name }),
+            ...settings.map((value) => setting.call("create", { ...placed, ...value })),
+        ];
+        const { results } = await ObjectRemote.mutate(connection, spaceId, {
+            id: RequestId.create(this.device.environment),
+            calls,
+        }).finally(() => connection.close());
+
+        // wait until the space applies it
+        const created = CREATED.parse(nth(results, 0));
         const service = await this.#objects(login, spaceId);
-        const created = await service.installation.create({
-            scope: spaceId,
-            packageId: released.id,
-            source,
-            name,
-        });
         await this.#waitInstalled(login, spaceId, created.id, name);
 
         return await service.installation.get({ scope: spaceId, id: created.id });

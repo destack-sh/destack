@@ -5,9 +5,9 @@ import {
     SERVE_CONDITION,
 } from "@destack/installation/object";
 import { Plan } from "@destack/resource";
-import { Scope, Subject } from "@destack/sync";
+import { RequestId, Scope, Subject } from "@destack/sync";
 import { testBuild, testIdentity } from "@destack/object/test";
-import { expect, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { eq, TABLE } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
@@ -46,7 +46,7 @@ import {
     causeOf,
 } from "../test/index.ts";
 import installationPackage from "@destack/installation/package";
-import { ObjectCollection } from "@destack/object/client";
+import { ObjectCollection, ObjectRemote } from "@destack/object/client";
 import settingPackage from "@destack/setting/package";
 import * as settingObject from "@destack/setting/object";
 import { TestComputer, TestDistribution } from "../computer/test/index.ts";
@@ -674,12 +674,82 @@ test("wait for a granted type", async () => {
     });
 });
 
+test("install a package with its settings in one mutation", async () => {
+    // open a space of the owner's, and publish the regional fixture, which requires a region
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const regional = await TestComputer.serve(world, world.owner.account, "regional");
+    const { computer: owned, login: ownerLogin, space: regionalSpace } = regional;
+    const regionalBuild = await TestDistribution.fixture("regional");
+    await home.publish(TestDistribution.imageOf("regional"));
+    const released = BuildManifest.package(regionalBuild.manifest);
+    const { device } = owned;
+
+    // connect to the space's store as the owner, pushing each mutation to the space
+    const session = await device.session(ownerLogin.id);
+    const host = await device.host({ space: regionalSpace });
+    const connection = session.connection(installationPackage, regionalSpace, async () => host);
+    onTestFinished(() => connection.close());
+    const installations = async () =>
+        (
+            await session
+                .client(installationPackage, host)
+                .installation.findMany({ scope: regionalSpace })
+        )
+            .filter((each) => each.packageId === released.id)
+            .map((each) => each.name);
+    const mutate = async (calls: Parameters<typeof ObjectRemote.mutate>[2]["calls"]) =>
+        await ObjectRemote.mutate(connection, regionalSpace, {
+            id: RequestId.create(device.environment),
+            calls,
+        });
+    const install = installation.call("create", {
+        scope: regionalSpace,
+        packageId: released.id,
+        source: { kind: "release", version: released.version },
+        name: "regional",
+    });
+    const region = (value: string) =>
+        settingObject.setting.call("create", {
+            scope: regionalSpace,
+            packageId: released.id,
+            name: "region",
+            mode: "set",
+            value,
+            edition: 1,
+        });
+
+    // place a region alone, then install with a region the release refuses, then with one it reads
+    const alone = await refusal(mutate([region("eu")]));
+    const refused = await refusal(mutate([install, region("")]));
+    const refusedInstallations = await installations();
+    await mutate([install, region("eu")]);
+    const installed = await installations();
+
+    // refuse a value for a package the space neither runs nor installs in the same mutation,
+    //  and a value the installing release refuses along with its install
+    expect({ alone, refused, refusedInstallations, installed }).toEqual({
+        alone: [
+            "NOT_FOUND",
+            "INSTALLATION_NOT_FOUND",
+            `release of '${released.id}' in this space not found`,
+        ],
+        refused: [
+            "BAD_REQUEST",
+            "VALUE_INVALID",
+            "setting 'region' value is invalid: 'too small: expected string to have >=1 characters'",
+        ],
+        refusedInstallations: [],
+        installed: ["regional"],
+    });
+});
+
 test("serve around failing installations", async () => {
     // open a home computer
     const world = await TestWorld.open(scenarios.home);
     const home = await world.computer(HOME);
 
-    // place the region the regional fixture requires in a space of the owner's, then install the fixture there
+    // install the regional fixture in a space of the owner's with the region it requires
     const regional = await TestComputer.serve(world, world.owner.account, "regional");
     const { computer: owned, login: ownerLogin, space: regionalSpace } = regional;
     const regionalBuild = await TestDistribution.fixture("regional");
@@ -694,20 +764,17 @@ test("serve around failing installations", async () => {
         ),
         device.environment,
     );
-    const region = await settings.setting.create({
-        scope: regionalSpace,
-        packageId: released.id,
-        name: "region",
-        mode: "set",
-        value: "eu",
-        release: released.version,
-        edition: 1,
-    });
-    await owned.install(ownerLogin.id, regionalSpace, regionalBuild, "regional");
+    await owned.install(ownerLogin.id, regionalSpace, regionalBuild, "regional", [
+        { name: "region", mode: "set", value: "eu", edition: 1 },
+    ]);
 
     // remove the region, which the installation's start then cannot read
+    const [region] = await settings.setting.findMany({
+        scope: regionalSpace,
+        where: { packageId: released.id, name: "region" },
+    });
     await settings.setting.delete({
-        ...settingObject.setting.target(region),
+        ...settingObject.setting.target(present(region, "the placed region")),
     });
 
     // refuse the removed setting at the running computer's next reconcile
