@@ -553,20 +553,15 @@ test("bind only held permissions", async () => {
 test("protect the last owner", async () => {
     const { database, readable, alice, environment } = await openRoleFixture();
 
-    // create the personal space in the universe, carol as owner: she reads every note in it
+    // make carol the owner of the personal space: she reads every note in it
     const universe = new Authorizer(policies, homeMappings, { partition: Scope.universe.id });
     const home = new Authorizer(policies, homeMappings, { partition: "personal" });
-    const place = space.reference("universe", "personal");
-    await database.insert(spaceTable).values({ id: "personal", account: "universe" });
-    await Authorization.run(
-        universe,
-        database,
-        () => carol,
-        environment,
-        (authorization) =>
-            authorization.create(place, {
-                owner: carol.subject,
-            }),
+    const place = space.reference("account-1", "personal");
+    await database.insert(spaceTable).values({ id: "personal", account: "account-1" });
+    await new TestAccess(database, environment, Scope.universe.id).bindOwner(
+        place,
+        carol.subject,
+        carol.now,
     );
     expect(await readable(carol)).toEqual(["a", "b", "c"]);
 
@@ -593,7 +588,7 @@ test("protect the last owner", async () => {
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'space.share' is forbidden: user 'universe/alice' cannot share space 'universe/personal'",
+        "permission 'space.share' is forbidden: user 'universe/alice' cannot share space 'account-1/personal'",
     ]);
     const second = await Authorization.run(
         universe,
@@ -711,10 +706,10 @@ test("inherit account owners", async () => {
         authorizer: Authorizer,
         call: (authorization: Authorization) => Promise<Value>,
     ) => Authorization.run(authorizer, database, () => carol, environment, call);
-    const created = account.reference("universe", "account-1");
-    const place = space.reference("account-1", "shared");
-    await database.insert(accountTable).values({ id: "account-1", scope: "universe" });
-    await database.insert(spaceTable).values({ id: "shared", account: "account-1" });
+    const created = account.reference("universe", "account-carol");
+    const place = space.reference("account-carol", "shared");
+    await database.insert(accountTable).values({ id: "account-carol", scope: "universe" });
+    await database.insert(spaceTable).values({ id: "shared", account: "account-carol" });
     await asCarol(universe, (authorization) =>
         authorization.create(created, { owner: carol.subject }),
     );
@@ -800,7 +795,7 @@ test("list an account's spaces", async () => {
         await scopes.resolve(database.snapshot(), "account-1", carol),
         Scope.table,
     );
-    expect(recorded.map((row) => row["scope"])).toEqual(["space-1", "space-2"]);
+    expect(recorded.map((row) => row["scope"])).toEqual(["personal", "space-1", "space-2", "work"]);
 });
 
 test("refuse stale offers", async () => {
@@ -858,22 +853,17 @@ test("refuse stale offers", async () => {
     ]);
 });
 
-/** Open the role fixture with carol as owner of the personal space, created in the universe. */
+/** Open the role fixture with carol as owner of the personal space. */
 async function openSpaceWithOwner() {
     const fixture = await openRoleFixture();
     const universe = new Authorizer(policies, homeMappings, { partition: Scope.universe.id });
     const home = new Authorizer(policies, homeMappings, { partition: "personal" });
-    const place = space.reference("universe", "personal");
-    await fixture.database.insert(spaceTable).values({ id: "personal", account: "universe" });
-    await Authorization.run(
-        universe,
-        fixture.database,
-        () => carol,
-        fixture.environment,
-        (authorization) =>
-            authorization.create(place, {
-                owner: carol.subject,
-            }),
+    const place = space.reference("account-1", "personal");
+    await fixture.database.insert(spaceTable).values({ id: "personal", account: "account-1" });
+    await new TestAccess(fixture.database, fixture.environment, Scope.universe.id).bindOwner(
+        place,
+        carol.subject,
+        carol.now,
     );
 
     // authorize carol at a time
@@ -1167,7 +1157,7 @@ test("refuse unauthorized role changes", async () => {
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'role.create' is forbidden: user 'universe/alice' cannot create space 'universe/personal'",
+        "permission 'role.create' is forbidden: user 'universe/alice' cannot create space 'account-1/personal'",
     ]);
     expect(
         await refusal(
@@ -1182,7 +1172,7 @@ test("refuse unauthorized role changes", async () => {
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'role.update' is forbidden: user 'universe/alice' cannot update space 'universe/personal'",
+        "permission 'role.update' is forbidden: user 'universe/alice' cannot update space 'account-1/personal'",
     ]);
     expect(
         await refusal(
@@ -1193,7 +1183,7 @@ test("refuse unauthorized role changes", async () => {
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        "permission 'space.share' is forbidden: user 'universe/alice' cannot share space 'universe/personal'",
+        "permission 'space.share' is forbidden: user 'universe/alice' cannot share space 'account-1/personal'",
     ]);
 });
 
@@ -1219,7 +1209,7 @@ test("bind owners at the scope's home", async () => {
         [
             "FORBIDDEN",
             "ACCESS_DENIED",
-            "access of space 'personal' is forbidden: scope 'universe' has its home in another database",
+            "access of space 'personal' is forbidden: scope 'account-1' has its home in another database",
         ],
         undefined,
     ]);
@@ -1295,12 +1285,12 @@ test("define approval roles", async () => {
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'node.read' is forbidden: user 'universe/bob' cannot read space 'universe/personal'",
+            "permission 'node.read' is forbidden: user 'universe/bob' cannot read space 'account-1/personal'",
         ],
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'node.read' is forbidden: user 'universe/bob' cannot read space 'universe/personal'",
+            "permission 'node.read' is forbidden: user 'universe/bob' cannot read space 'account-1/personal'",
         ],
         [
             "BAD_REQUEST",

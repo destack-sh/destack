@@ -2,7 +2,6 @@ import type { AccessSchema } from "./schema.ts";
 import { type ReplicaRecord, type ScopeLink, Scope, ObjectReference, Subject } from "@destack/sync";
 import type { Row, Select, SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { found } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { PermissionReference } from "../declare/policy.ts";
 import type { SubjectType } from "../declare/subject.ts";
@@ -23,6 +22,7 @@ import { Authority } from "./authority.ts";
 import { TupleCondition, type ConditionContext } from "./condition.ts";
 import type { Gate } from "./decision.ts";
 import { Authorizer, type ResolveOptions } from "./authorizer.ts";
+import type { ScopeChain } from "./chain.ts";
 import { type FieldRelation, TableMapping } from "./mapping.ts";
 
 /** The permission key that lists the owner roles, granting every unreserved permission. */
@@ -188,7 +188,7 @@ export class Access {
         }
 
         // read the chain, unless the caller read it in the same snapshot already
-        const links = known ?? (await Scope.chain(snapshot, scope));
+        const links = known ?? (await authorizer.chain.of(snapshot, scope));
         const chain = [scope, ...links.map((link) => link.object.id).filter((id) => id !== scope)];
         const scopes = links.map((link) => link.object);
 
@@ -197,7 +197,9 @@ export class Access {
         const isConfined =
             confined !== undefined &&
             !chain.includes(confined) &&
-            !(await Scope.chain(snapshot, confined)).some((link) => link.object.id === scope);
+            (await authorizer.chain.each(snapshot, [confined]))
+                .get(confined)
+                ?.some((link) => link.object.id === scope) !== true;
         if (isConfined) {
             throw AccessError.of(
                 "CREDENTIAL_UNAUTHENTICATED",
@@ -223,7 +225,7 @@ export class Access {
         // add the roles bound to the caller outside the chain, and resolve the change's approvers alone
         const bindings = represented.bindings;
         const [roles, approvers] = await Promise.all([
-            Access.#readRoles(snapshot, chained, bindings, context),
+            Access.#readRoles(snapshot, chained, bindings, context, authorizer.chain),
             Promise.all(
                 Access.#independent(context).map(
                     async (approver) =>
@@ -286,7 +288,8 @@ export class Access {
         return [
             ...identified,
             ...Caller.contacts(context).map((contact) => Contact.subject(contact)),
-            ...(await Access.#contained(snapshot, identified, scopes, authorizer)),
+            ...(context.placement ?? []),
+            ...(await Access.#contained(snapshot, identified, scopes, authorizer, context)),
         ];
     }
 
@@ -413,6 +416,7 @@ export class Access {
                   ),
                   bindings,
                   this.context,
+                  this.#authorizer.chain,
               )
             : { grants: this.grants, confined: this.#confined, until: undefined };
 
@@ -514,6 +518,7 @@ export class Access {
         subjects: readonly Subject[],
         chain: readonly ObjectReference[],
         authorizer: Authorizer,
+        context: AccessContext,
     ): Promise<Subject[]> {
         const sets: Subject[] = [];
         for (const subject of subjects) {
@@ -527,12 +532,14 @@ export class Access {
             const place = chain.findIndex(
                 (scope) => scope.id === subject.id || (!isGlobal && scope.id === subject.scope),
             );
-            const enclosing =
-                place !== -1
-                    ? chain.slice(place)
-                    : isGlobal
-                      ? []
-                      : (await Scope.chain(snapshot, subject.scope)).map((link) => link.object);
+            const enclosing = await Access.#enclosing(
+                snapshot,
+                subject,
+                chain,
+                place,
+                authorizer,
+                context,
+            );
 
             // contain a global scope's principal in itself, by its universe reference
             if (isGlobal && authorizer.schema.find(subject)?.definition.scope === true) {
@@ -549,6 +556,35 @@ export class Access {
         }
 
         return sets;
+    }
+
+    /** Read a principal's enclosing scopes, refusing an unknown one its request does not place. */
+    static async #enclosing(
+        snapshot: Snapshot,
+        subject: Subject,
+        chain: readonly ObjectReference[],
+        place: number,
+        authorizer: Authorizer,
+        context: AccessContext,
+    ): Promise<readonly ObjectReference[]> {
+        // take the chain from the principal's place in it
+        if (place !== -1) {
+            return chain.slice(place);
+        }
+        // take nothing for a global principal outside the chain
+        else if (subject.scope === Scope.universe.id) {
+            return [];
+        }
+
+        // read the principal's scope chain here, else take the placement its request names
+        const links = (await authorizer.chain.each(snapshot, [subject.scope])).get(subject.scope);
+        if (links !== undefined) {
+            return links.map((link) => link.object);
+        } else if (context.placement !== undefined) {
+            return [];
+        } else {
+            throw AccessError.of("SCOPE_NOT_FOUND", `scope '${subject.scope}' not found`);
+        }
     }
 
     /** Add unseen subjects to an expansion with their sets on enclosed scopes, returning them. */
@@ -912,6 +948,7 @@ export class Access {
         chained: RoleRows,
         bindings: readonly RoleBinding[],
         context: ConditionContext,
+        declared: ScopeChain,
     ): Promise<{
         readonly grants: Map<string, RoleGrant>;
         readonly confined: ReadonlyMap<string, ReadonlySet<string>>;
@@ -926,7 +963,7 @@ export class Access {
             Access.#readRoleRows(snapshot, outside, "id"),
             outside.length === 0
                 ? new Map<string, ScopeLink[]>()
-                : Scope.chains(snapshot, [
+                : declared.each(snapshot, [
                       ...new Set(bindings.map((binding) => binding.object.scope)),
                   ]),
         ]);
@@ -939,9 +976,9 @@ export class Access {
                     binding.roleId === role.id &&
                     (role.scope === binding.object.id ||
                         role.scope === binding.object.scope ||
-                        found(bound, binding.object.scope).some(
-                            (link) => link.object.id === role.scope,
-                        )),
+                        bound
+                            .get(binding.object.scope)
+                            ?.some((link) => link.object.id === role.scope) === true),
             );
             if (allowed.length > 0) {
                 confined.set(role.id, new Set(allowed.map((binding) => binding.id)));

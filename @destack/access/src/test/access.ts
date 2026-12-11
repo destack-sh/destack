@@ -39,6 +39,18 @@ export class TestAccess {
         // TODO #Architecture: rows written here bypass the chain; follow a real universe instead,
         //  a SQLite image with Authorization.create, once it costs at most 5 ms per test
 
+        // keep a scope recorded already, as the fixture records its own
+        const [recorded] = await this.database
+            .select({ parent: Scope.table.parent, type: Scope.table.type })
+            .from(Scope.table)
+            .where(eq(Scope.table.scope, scope.id));
+        if (recorded !== undefined) {
+            if (recorded.parent !== scope.scope || recorded.type !== scope.type) {
+                throw new TypeError(`scope '${scope.id}' is invalid: recorded elsewhere`);
+            }
+            return;
+        }
+
         // read the ancestry and partition of the containing scope
         const [parent] =
             scope.scope === Scope.universe.id

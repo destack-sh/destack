@@ -4,11 +4,14 @@ import {
     ObjectReference,
     ObjectTypeReference,
     type QuerySelection,
+    type ScopeLink,
     Subject,
     replicaKey,
     type Subscription,
 } from "@destack/sync";
-import { Table, Condition, TABLE, Key, type Relation } from "@destack/db";
+import { Identifier } from "@destack/schema";
+import type { Policy } from "../declare/index.ts";
+import { Table, Condition, TABLE, Key, type Relation, type RowImage } from "@destack/db";
 import { type Transaction, Snapshot } from "@destack/db/database";
 import { Replica, Watch } from "@destack/sync/dataflow";
 import type { FamilyError } from "@destack/error";
@@ -38,9 +41,127 @@ export class ScopeChain {
     /** The access model the chains follow. */
     readonly schema: AccessSchema;
 
+    /** The global scope types declared at the universe, such as users, by name. */
+    readonly #universal: ReadonlyMap<string, Policy>;
+
     /** Follow the chains of a compiled access model. */
     constructor(schema: AccessSchema) {
+        // follow the model
         this.schema = schema;
+
+        // take the global scope types declared in the universe alone
+        const universal = new Map<string, Policy>();
+        for (const policy of schema.policies()) {
+            // skip a type that is local, no scope, or in any or another scope
+            const { isGlobal, scope, scopes } = policy.definition;
+            if (isGlobal !== true || scope !== true || scopes?.length !== 0) {
+                continue;
+            }
+
+            // refuse two such types of one name, whose identifiers would match both
+            if (universal.has(policy.name)) {
+                throw AccessError.of(
+                    "DECLARATION_BROKEN",
+                    `global scope type '${policy.name}' is declared twice`,
+                );
+            }
+            universal.set(policy.name, policy);
+        }
+        this.#universal = universal;
+    }
+
+    /** Read a scope's chain, nearest first, ending at the universe, refusing an unknown one. */
+    async of(reader: Pick<Snapshot, "read">, scope: string): Promise<[...ScopeLink[], ScopeLink]> {
+        const chained = (await this.each(reader, [scope])).get(scope);
+        if (chained === undefined) {
+            throw AccessError.of("SCOPE_NOT_FOUND", `scope '${scope}' not found`);
+        }
+
+        return chained;
+    }
+
+    /** Read some scopes' chains from their rows and declarations, absent for an unknown one. */
+    async each(
+        reader: Pick<Snapshot, "read">,
+        scopes: readonly string[],
+    ): Promise<Map<string, [...ScopeLink[], ScopeLink]>> {
+        // read the stored rows, and the declared rows of the scopes and ancestors among them
+        const rows = await Scope.rows(reader, scopes);
+        const ancestors = [...rows.values()].flatMap((row) => row.ancestors);
+        for (const id of new Set([...scopes, ...ancestors])) {
+            const declared = this.#declared(id);
+            if (declared !== undefined) {
+                rows.set(id, ScopeChain.#placed(rows.get(id), declared));
+            }
+        }
+
+        // keep the chains known in full
+        const chains = new Map<string, [...ScopeLink[], ScopeLink]>();
+        for (const scope of scopes) {
+            const linked = Scope.linked(rows, scope);
+            if (linked !== undefined) {
+                chains.set(scope, linked);
+            }
+        }
+
+        return chains;
+    }
+
+    /** Read a scope's object, refusing an unknown scope. */
+    async object(reader: Pick<Snapshot, "read">, scope: string): Promise<ObjectReference> {
+        const [link] = await this.of(reader, scope);
+
+        return link.object;
+    }
+
+    /** Derive the row of a scope its global type declares at the universe, absent for any other. */
+    #declared(scope: string): RowImage<typeof Scope.table> | undefined {
+        // find the global type whose identifiers the scope's matches
+        const policy = [...this.#universal.values()].find(
+            (each) => Identifier.filter(each.name, [scope]).length > 0,
+        );
+        if (policy === undefined) {
+            return undefined;
+        }
+
+        // place it below the universe, in its own partition when its type partitions
+        const { packageId, partition } = policy.definition;
+        const universe = Scope.universe.id;
+
+        return Table.complete(Scope.table, {
+            scope,
+            parent: universe,
+            partition: partition === true ? scope : universe,
+            packageId,
+            type: policy.name,
+            ancestors: [],
+        });
+    }
+
+    /** Take a declared scope's stored row, refusing one its declaration contradicts. */
+    static #placed(
+        stored: RowImage<typeof Scope.table> | undefined,
+        declared: RowImage<typeof Scope.table>,
+    ): RowImage<typeof Scope.table> {
+        // take the declared row while none is stored
+        if (stored === undefined) {
+            return declared;
+        }
+
+        // refuse a row placing the scope elsewhere than its declaration
+        const isPlaced =
+            stored.parent === declared.parent &&
+            stored.partition === declared.partition &&
+            stored.packageId === declared.packageId &&
+            stored.type === declared.type;
+        if (!isPlaced) {
+            throw AccessError.of(
+                "SCOPE_INVALID",
+                `scope '${stored.scope}' is invalid: its row contradicts its declaration`,
+            );
+        }
+
+        return stored;
     }
 
     /** Read the scope deciding an object's access: a scope object itself, else its scope. */

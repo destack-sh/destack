@@ -273,7 +273,7 @@ export class Policy<
             ...(input.scope === true ? { scope: true } : {}),
             ...(input.partition === true ? { partition: true } : {}),
             ...(input.isGlobal === true ? { isGlobal: true } : {}),
-            ...(input.scopes === undefined || input.scopes.length === 0
+            ...(input.scopes === undefined
                 ? {}
                 : {
                       scopes: input.scopes.map((scope) => ({
@@ -508,7 +508,7 @@ interface PolicyFields<Name extends string, Kind extends string> {
     readonly moving?: readonly NoInfer<Name>[];
     /** Whether the type's objects live in the universe, like users. */
     readonly isGlobal?: boolean;
-    /** The scope types the objects live in, any scope when absent. */
+    /** The scope types the objects live in: none for the universe alone, any scope when absent. */
     readonly scopes?: readonly Policy[];
     /** Where the objects also list, decided by their own fields: the universe, or a scope type. */
     readonly publishes?: "universe" | Policy;

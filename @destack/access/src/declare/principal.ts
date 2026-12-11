@@ -16,7 +16,13 @@ export const ACCESS_PACKAGE_ID = OWNER.id;
 /** The kinds of principal: people, machines, clients, devices, software and groups. */
 export const principal = {
     /** A person, identified globally, and the scope with their objects. */
-    user: new Policy(OWNER, { name: "user", permissions: {}, scope: true, isGlobal: true }),
+    user: new Policy(OWNER, {
+        name: "user",
+        permissions: {},
+        scope: true,
+        isGlobal: true,
+        scopes: [],
+    }),
     /** A machine running spaces, identified globally, and the scope of its local operations. */
     machine: new Policy(OWNER, {
         name: "machine",
@@ -34,6 +40,7 @@ export const principal = {
         scope: true,
         isGlobal: true,
         partition: true,
+        scopes: [],
     }),
     /** An application installed into a space: the principal of software. */
     installation: new Policy(OWNER, { name: "installation", permissions: {} }),

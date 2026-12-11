@@ -94,8 +94,10 @@ export class Reader {
     readonly #authorizer: Authorizer;
     /** The database as the tuples are read from it: live, or at a position. */
     readonly #snapshot: Snapshot;
-    /** The chain of each scope read or known so far, nearest first, by scope. */
-    readonly #chains: Map<string, Promise<readonly ObjectReference[]>>;
+    /** The scope chain the tuples are read for, nearest first. */
+    readonly #scopes: readonly ObjectReference[];
+    /** The chain of each scope read or known so far, nearest first, absent if unstored. */
+    readonly #chains: Map<string, Promise<readonly ObjectReference[] | undefined>>;
     /** The read holding each object's relationships, by object key. */
     readonly #read: Map<
         string,
@@ -109,7 +111,7 @@ export class Reader {
     /** Read tuples from a snapshot of a database for rows within a scope chain. */
     constructor(authorizer: Authorizer, snapshot: Snapshot, scopes: readonly ObjectReference[]) {
         // start with empty state
-        this.#chains = new Map<string, Promise<readonly ObjectReference[]>>();
+        this.#chains = new Map<string, Promise<readonly ObjectReference[] | undefined>>();
         this.#read = new Map<
             string,
             Promise<ReadonlyMap<string, SelectRecord<typeof accessRelationship>[]>>
@@ -120,6 +122,7 @@ export class Reader {
         // take the authorizer, the snapshot and the scope chain
         this.#authorizer = authorizer;
         this.#snapshot = snapshot;
+        this.#scopes = scopes;
         this.record(scopes);
     }
 
@@ -204,7 +207,7 @@ export class Reader {
         trail: Trail,
     ): Promise<Tuple[]> {
         // read the scopes of the row's chain, passing each one's owner as itself
-        const chain = await this.#chain(TableMapping.scope(mapping, row));
+        const chain = await this.#rowChain(mapping, TableMapping.scope(mapping, row));
 
         return chain.flatMap((object) => {
             const subject = this.#authorizer.schema.owner(object, permission);
@@ -283,7 +286,7 @@ export class Reader {
             }
             related.push(
                 ...[...new Set([...ids, ...ancestors])].map((id) => typed(id, scope)),
-                ...(await this.#chain(scope)),
+                ...(await this.#rowChain(mapping, scope)),
             );
         }
 
@@ -447,7 +450,7 @@ export class Reader {
         const chain =
             expression.scope === "row"
                 ? [scope]
-                : [scope, ...(await this.#chain(scope)).map((link) => link.id)];
+                : [scope, ...(await this.#rowChain(mapping, scope)).map((link) => link.id)];
 
         // grant to the set in each scope once
         const subjects = [...new Set(chain)].map((at) => ({
@@ -496,7 +499,7 @@ export class Reader {
         // find the scope containing the principals: the row itself for a scope, else the scope it lives in
         const definition = mapping.policy.definition;
         const scope = TableMapping.scope(mapping, row);
-        const [nearest] = await this.#chain(scope);
+        const [nearest] = await this.#rowChain(mapping, scope);
         const object =
             definition.scope === true
                 ? {
@@ -892,7 +895,7 @@ export class Reader {
         trail: Trail,
     ): Promise<Tree> {
         // find the objects of the chain deciding the enclosing scope's permission
-        const chain = await this.#chain(scope);
+        const chain = await this.#rowChain(mapping, scope);
         const steps = this.#authorizer.schema.chainSteps(mapping.policy, expression, chain);
 
         // grant to the containment sets of the chain scopes allowing their principals
@@ -948,7 +951,9 @@ export class Reader {
         const id = Reader.#object(mapping, row).id;
         const bindings = [
             ...(await this.#covering(mapping, row)),
-            ...(await this.#scopeBindings(TableMapping.scope(mapping, row))),
+            ...(await this.#scopeBindings(
+                await this.#rowChain(mapping, TableMapping.scope(mapping, row)),
+            )),
         ].filter((entry) => !Relationship.isInside(entry) || entry.object.id !== id);
 
         // pass each binding's role, which the caller's access decides
@@ -995,7 +1000,7 @@ export class Reader {
 
         // read the bindings of a scope owner and its enclosing scopes by its chain only
         if (this.#authorizer.schema.policy(subject).definition.scope === true) {
-            return await this.#scopeBindings(referred);
+            return await this.#scopeBindings(await this.#chain(referred));
         }
 
         // read any other owner's coverage, none unless stored here, and the bindings of its scope's chain
@@ -1012,7 +1017,9 @@ export class Reader {
         const bindings = await Promise.all(
             owners.map(async (owner) => [
                 ...(await this.#covering(target, owner)),
-                ...(await this.#scopeBindings(TableMapping.scope(target, owner))),
+                ...(await this.#scopeBindings(
+                    await this.#rowChain(target, TableMapping.scope(target, owner)),
+                )),
             ]),
         );
 
@@ -1071,9 +1078,8 @@ export class Reader {
         }
     }
 
-    /** Read the role bindings on a scope's chain. */
-    async #scopeBindings(scope: string): Promise<RoleBinding[]> {
-        const chain = await this.#chain(scope);
+    /** Read the role bindings on a scope chain. */
+    async #scopeBindings(chain: readonly ObjectReference[]): Promise<RoleBinding[]> {
         const bindings = await Promise.all(chain.map((object) => this.#relationships(object)));
 
         return bindings.flat().filter((relationship) => Relationship.isBinding(relationship));
@@ -1096,8 +1102,41 @@ export class Reader {
         });
     }
 
-    /** Read a scope's chain once, nearest first. */
-    #chain(scope: string): Promise<readonly ObjectReference[]> {
+    /** Read a scope's chain, nearest first, refusing a scope stored elsewhere. */
+    async #chain(scope: string): Promise<readonly ObjectReference[]> {
+        const chain = await this.#stored(scope);
+        if (chain === undefined) {
+            throw AccessError.of("SCOPE_NOT_FOUND", `scope '${scope}' not found`);
+        }
+
+        return chain;
+    }
+
+    /** Read the chain of a type's rows' scope: stored here, else where the type publishes. */
+    async #rowChain(mapping: TableMapping, scope: string): Promise<readonly ObjectReference[]> {
+        // take the stored chain, else the published scope's chain the declaration names
+        const chain = await this.#stored(scope);
+        const target = mapping.policy.definition.publishes;
+        const index =
+            target === undefined || target === "universe"
+                ? -1
+                : this.#scopes.findIndex(
+                      (object) =>
+                          object.packageId === target.packageId && object.type === target.type,
+                  );
+        if (chain !== undefined) {
+            return chain;
+        } else if (target === "universe") {
+            return [Scope.universe];
+        } else if (index !== -1) {
+            return this.#scopes.slice(index);
+        } else {
+            throw AccessError.of("SCOPE_NOT_FOUND", `scope '${scope}' not found`);
+        }
+    }
+
+    /** Read a scope's chain once from the scope rows, absent for a scope stored elsewhere. */
+    #stored(scope: string): Promise<readonly ObjectReference[] | undefined> {
         // reuse a chain known or read before
         const known = this.#chains.get(scope);
         if (known !== undefined) {
@@ -1105,9 +1144,9 @@ export class Reader {
         }
 
         // read the chain's objects from the scope rows
-        const read = Scope.chain(this.#snapshot, scope).then((links) =>
-            links.map((link) => link.object),
-        );
+        const read = this.#authorizer.chain
+            .each(this.#snapshot, [scope])
+            .then((chains) => chains.get(scope)?.map((link) => link.object));
         this.#chains.set(scope, read);
 
         return read;

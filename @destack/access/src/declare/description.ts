@@ -85,7 +85,7 @@ export const PolicyDescription = schema.object({
     ),
     /** The permission a caller sees the objects' relationships with, `read` by default. */
     relationships: schema.object({ read: AccessName }).exactOptional(),
-    /** The scope types the objects live in, any scope when absent. */
+    /** The scope types the objects live in: none for the universe alone, any scope when absent. */
     scopes: schema.array(schema.object({ packageId: PackageId, type: AccessName })).exactOptional(),
     /** Where the objects also list, decided by their own fields: the universe, or a scope type. */
     publishes: schema

@@ -364,7 +364,8 @@ export class Authorization {
             creation.owner,
             ...(creation.relationships ?? []).map((each) => each.subject),
         ].filter((subject) => subject?.relation !== undefined);
-        const links = sets.length === 0 ? [] : await Scope.chain(this.snapshot, object.scope);
+        const links =
+            sets.length === 0 ? [] : await this.authorizer.chain.of(this.snapshot, object.scope);
         for (const subject of sets) {
             await this.#requireInChain(
                 object,

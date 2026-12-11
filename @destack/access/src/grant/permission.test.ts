@@ -21,7 +21,7 @@ import {
 import { Authorizer } from "../authorizer.ts";
 import { WILDCARD } from "../declare/grant.ts";
 import { accessTables } from "../replica/replica.ts";
-import { module1 } from "../test/fixture.ts";
+import { module1, space } from "../test/fixture.ts";
 import { TestAccess } from "../test/access.ts";
 import { isListed, listRows } from "../test/listing.ts";
 
@@ -203,6 +203,10 @@ test("allow derived permissions", async () => {
     onTestFinished(() => storage.close());
     const database = storage.database;
     const authorizer = new Authorizer([page, sheet, piece], mappings);
+    await new TestAccess(database, environment).replicateScope(
+        space.reference(Scope.universe.id, "personal"),
+        space,
+    );
 
     // insert two pages and a sheet of alice's, with one piece of text each
     await database.insert(pageTable).values([
@@ -287,6 +291,14 @@ test("allow through other scopes", async () => {
     );
     onTestFinished(() => storage.close());
     const database = storage.database;
+    await new TestAccess(database, environment).replicateScope(
+        space.reference(Scope.universe.id, "personal"),
+        space,
+    );
+    await new TestAccess(database, environment).replicateScope(
+        space.reference(Scope.universe.id, "shared"),
+        space,
+    );
     const authorizer = new Authorizer(
         [page, note, comment],
         [
@@ -360,6 +372,10 @@ test("cap permissions by grant", async () => {
     const storage = await TestDatabase.create(tables, { environment, isMigrated: true });
     onTestFinished(() => storage.close());
     const database = storage.database;
+    await new TestAccess(database, environment).replicateScope(
+        space.reference(Scope.universe.id, "personal"),
+        space,
+    );
     const authorizer = new Authorizer(
         [page, profile, person],
         [
@@ -377,6 +393,12 @@ test("cap permissions by grant", async () => {
         { id: "alice", scope: universe, owner: "alice" },
         { id: "bob", scope: universe, owner: "bob" },
     ]);
+    for (const id of ["alice", "bob"]) {
+        await new TestAccess(database, environment).replicateScope(
+            person.reference(universe, id),
+            person,
+        );
+    }
 
     // lend alice's token reading her pages and, in every scope, reading people
     const alice = principal.user.reference(universe, "alice");
