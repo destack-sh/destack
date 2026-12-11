@@ -9,7 +9,6 @@ import type { ObjectStore } from "@destack/object/server";
 import { type ObjectType, CallError } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import { AccountHandle } from "../address/handle.ts";
-import { APIError } from "better-auth/api";
 import { Account, account } from "../object/account.ts";
 import { Region, RegionCode } from "../object/region.ts";
 import { rateLimit, verification } from "../authentication/table.ts";
@@ -20,6 +19,7 @@ import { challenge } from "../object/challenge.ts";
 import { factor } from "../object/factor.ts";
 import { BetterAuthWhere } from "./where.ts";
 import { AccountError } from "../error/error.ts";
+import { BetterAuthRefusal } from "./refusal.ts";
 
 /** The authentication tables the adapter accepts. */
 const TABLES: Readonly<Record<string, Table>> = {
@@ -417,13 +417,10 @@ async function createUser(
         .catch(handleTaken);
 }
 
-/** Report a taken name as Better Auth reports a taken handle. */
+/** Refuse a taken name as the account's taken handle. */
 function handleTaken(error: unknown): never {
     throw CallError.of(error)?.code === "CONFLICT"
-        ? new APIError("CONFLICT", {
-              code: "HANDLE_EXISTS",
-              message: "the handle is already taken",
-          })
+        ? BetterAuthRefusal.answer(AccountError.of("HANDLE_EXISTS", "handle already exists"))
         : error;
 }
 

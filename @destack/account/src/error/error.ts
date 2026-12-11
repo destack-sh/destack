@@ -49,6 +49,7 @@ export const AccountError = defineErrorFamily({
         REGION_INVALID: {},
         SCOPE_UNUSABLE_INVALID: {},
         SELF_SUSPENSION_INVALID: {},
+        SIGN_UP_INVALID: {},
         SUBJECT_INVALID: {},
         TIME_ZONE_INVALID: {},
         TOKEN_EXPIRY_INVALID: {},
@@ -60,6 +61,7 @@ export const AccountError = defineErrorFamily({
         PERMISSION_SCOPE_REQUIRED: {},
         PUSH_BROWSER_REQUIRED: {},
         QUERY_PARAMETER_REQUIRED: {},
+        SIGN_UP_REQUIRED: {},
         SIGNER_REQUIRED: {},
         SPACE_REQUIRED: {},
 
@@ -67,6 +69,7 @@ export const AccountError = defineErrorFamily({
         CHALLENGE_UNAUTHENTICATED: {},
         CLIENT_KEY_UNAUTHENTICATED: {},
         CODE_UNAUTHENTICATED: {},
+        EXPIRED_CODE_UNAUTHENTICATED: {},
         KEY_UNAUTHENTICATED: {},
         OPERATION_UNAUTHENTICATED: {},
         PERSONAL_TOKEN_UNAUTHENTICATED: {},
@@ -107,6 +110,7 @@ export const AccountError = defineErrorFamily({
         SPACE_MOVE_BLOCKED: {},
 
         // exhausted
+        CODE_ATTEMPTS_EXHAUSTED: {},
         CUSTOM_DOMAIN_EXHAUSTED: {},
         ENTITLEMENT_EXHAUSTED: {},
         FACTOR_EXHAUSTED: {},

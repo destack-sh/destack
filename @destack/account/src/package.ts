@@ -84,7 +84,21 @@ export default definePackage({
         identityKey,
     ],
     mounts: [defineMount({ name: "oauth", path: OAUTH_PATH })],
-    errors: AccountError,
+    errors: AccountError.described({
+        CODE_UNAUTHENTICATED: t`That code is not right. Try again.`,
+        EXPIRED_CODE_UNAUTHENTICATED: t`That code expired. Send a new one.`,
+        CODE_ATTEMPTS_EXHAUSTED: t`That code was tried too often. Send a new one.`,
+        FACTOR_EXHAUSTED: t`Too many wrong codes. Wait a moment, then try again.`,
+        ATTEMPT_CONFLICT: t`Another code was checked at the same time. Try again.`,
+        CHALLENGE_UNAUTHENTICATED: t`This sign-in took too long. Start it again.`,
+        MAIL_UNAVAILABLE: t`The mail could not be sent. Try again in a moment.`,
+
+        SIGN_UP_REQUIRED: t`Nobody signed up with this email yet. Create your Destack first.`,
+        SIGN_UP_INVALID: t`Check your name, handle and region, then try again.`,
+        HANDLE_EXISTS: t`That handle is taken. Choose another one.`,
+
+        SIGN_IN_UNAUTHENTICATED: t`Sign in to continue.`,
+    }),
     // request what the platform's code does in the universe
     access: {
         permissions: {

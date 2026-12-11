@@ -1,5 +1,7 @@
 import type { BetterAuthPlugin } from "better-auth";
-import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/api";
+import { createAuthEndpoint, createAuthMiddleware } from "better-auth/api";
+import { AccountError } from "../error/error.ts";
+import { BetterAuthRefusal } from "./refusal.ts";
 import type { DatabaseConnection } from "@destack/db/database";
 import { claimTable } from "@destack/object";
 import { Locale, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
@@ -72,10 +74,12 @@ export const SignUp = Object.assign(SignUpValues, {
                                 asked.data.email,
                             );
                             if (person === null) {
-                                throw new APIError("BAD_REQUEST", {
-                                    code: "SIGN_UP_REQUIRED",
-                                    message: "nobody signed up with this email, so sign up first",
-                                });
+                                throw BetterAuthRefusal.answer(
+                                    AccountError.of(
+                                        "SIGN_UP_REQUIRED",
+                                        "sign-up is required: nobody signed up with this email",
+                                    ),
+                                );
                             }
                         }),
                     },
@@ -112,19 +116,20 @@ export const SignUp = Object.assign(SignUpValues, {
         // refuse a missing or unknown time zone or locale
         const person = { timeZone: values["timeZone"], locale: values["locale"] };
         if (!SignUpPerson.safeParse(person).success) {
-            throw new APIError("BAD_REQUEST", {
-                code: "INVALID_SIGN_UP",
-                message: "a sign-up needs a known time zone and a locale",
-            });
+            throw BetterAuthRefusal.answer(
+                AccountError.of(
+                    "SIGN_UP_INVALID",
+                    "sign-up is invalid: needs a known time zone and a locale",
+                ),
+            );
         }
 
         // refuse a missing or overlong name
         const name = DisplayName.safeParse(values["name"]);
         if (!name.success) {
-            throw new APIError("BAD_REQUEST", {
-                code: "INVALID_SIGN_UP",
-                message: "a sign-up needs a name",
-            });
+            throw BetterAuthRefusal.answer(
+                AccountError.of("SIGN_UP_INVALID", "sign-up is invalid: needs a name"),
+            );
         }
 
         // refuse a missing or malformed handle or region
@@ -135,10 +140,12 @@ export const SignUp = Object.assign(SignUpValues, {
             regionId: values["regionId"],
         });
         if (!parsed.success) {
-            throw new APIError("BAD_REQUEST", {
-                code: "INVALID_SIGN_UP",
-                message: "a sign-up needs a handle and a region",
-            });
+            throw BetterAuthRefusal.answer(
+                AccountError.of(
+                    "SIGN_UP_INVALID",
+                    "sign-up is invalid: needs a handle and a region",
+                ),
+            );
         }
 
         return parsed.data;
