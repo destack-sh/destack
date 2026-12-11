@@ -170,19 +170,19 @@ export class Health {
         }
     }
 
-    /** Answer liveness and readiness probes, a refused readiness with its reason. */
+    /** Answer the probes, a refused one with its reason, as a server converges once ready. */
     probe(request: Request): Response | undefined {
         return Health.probe(request, this.#state.value);
     }
 
-    /** Report whether a request asks a liveness or readiness probe. */
+    /** Report whether a request asks a liveness, readiness or convergence probe. */
     static isProbe(request: Request): boolean {
         const path = new URL(request.url).pathname;
 
-        return path === "/livez" || path === "/readyz";
+        return path === "/livez" || path === "/readyz" || path === "/convergez";
     }
 
-    /** Answer liveness and readiness probes for a state. */
+    /** Answer liveness, readiness and convergence probes for a state. */
     static probe(request: Request, state: HealthState): Response | undefined {
         // match the probe paths
         const path = new URL(request.url).pathname;
@@ -195,7 +195,7 @@ export class Health {
             return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
         }
 
-        // check liveness or readiness
+        // check liveness, else readiness or convergence
         const { status, reason } = state;
         const ready = path === "/livez" ? status !== "stopped" : status === "up";
         const body = ready ? "ok\n" : `${status}: ${reason}\n`;
