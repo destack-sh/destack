@@ -5,6 +5,7 @@ import {
     build,
     Build,
     database,
+    DEPLOY_CONDITION,
     Database,
     dependency,
     deployment,
@@ -1597,9 +1598,15 @@ export class Space {
             reads: [
                 {
                     table: installation.table,
-                    fields: ["desiredId", "currentId", "conditions", "deletedAt"],
+                    fields: [
+                        "desiredId",
+                        "currentId",
+                        `conditions.${DEPLOY_CONDITION}`,
+                        "deletedAt",
+                    ],
                 },
-                { table: database.table, fields: ["appliedStates"] },
+                // the main database
+                { table: database.table, fields: ["name"], where: { name: MAIN_DATABASE } },
                 { table: deployment.table, fields: ["status"] },
                 { table: accountObject.space.table, fields: ["scope"], where: { id: this.id } },
                 ...Entitlement.watches.map(({ table, fields }) => ({

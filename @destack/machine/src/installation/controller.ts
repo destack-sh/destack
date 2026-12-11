@@ -1,5 +1,6 @@
 import {
     DEPLOY_CONDITION,
+    PLAN_CONDITION,
     installation,
     Build,
     Deployment,
@@ -220,10 +221,14 @@ export class InstallationController {
             when: { scope: served.id },
             reads: [
                 // the plan choosing its revision, its approval, and its removal
-                // NOTE #Performance: its own deploy reports wake it once more, since conditions are one field
                 {
                     table: installation.table,
-                    fields: ["conditions", "desiredId", "approvedPlan", "deletedAt"],
+                    fields: [
+                        `conditions.${PLAN_CONDITION}`,
+                        "desiredId",
+                        "approvedPlan",
+                        "deletedAt",
+                    ],
                 },
                 // the installations of the packages it waits for or requires, as their revisions move
                 {
@@ -235,9 +240,14 @@ export class InstallationController {
                 { table: changeRequest.table, fields: ["state"], on: { id: "parentId" } },
                 // its deployments
                 { table: deployment.table, fields: ["status"], on: { id: "installationId" } },
-                // the space's suspension, main database, settings and approval risk, and the account's plan
+                // the main database state it waits for
+                {
+                    table: database.table,
+                    fields: ["appliedStates"],
+                    matches: InstallationController.#waited(database.table),
+                },
+                // the space's suspension, settings and approval risk, and the account's plan
                 { table: Scope.table, fields: ["suspendedAt"], ...sameSpace },
-                { table: database.table, fields: ["appliedStates"], ...sameSpace },
                 { table: setting.table, fields: ["value"], ...sameSpace },
                 { table: space.table, fields: ["approval"], on: { scope: "id" } },
                 ...Entitlement.watches.map(({ table, fields }) => ({
