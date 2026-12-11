@@ -716,11 +716,12 @@ export class Access {
             if (source.relation === undefined) {
                 return this.allows({ ...permission, name: source.permission }, object, related);
             }
-            // allow a source on the object the row's field relation refers to
+            // allow a source on the related object, failing its conditions
             else if (target !== undefined) {
                 const { packageId, type } = target;
+                const unread = { ...target, matches: () => false };
 
-                return this.allows({ packageId, type, name: source.permission }, target, related);
+                return this.allows({ packageId, type, name: source.permission }, unread, related);
             }
             // refuse a source on an object the row refers to none of
             else {

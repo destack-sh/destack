@@ -66,10 +66,7 @@ export const GrantPermission = {
 
     /** Report whether an object meets an entry's condition. */
     meets(entry: GrantPermission, object: GrantObject): boolean {
-        return (
-            entry.where === undefined ||
-            (object.matches !== undefined && object.matches(entry.where))
-        );
+        return entry.where === undefined || object.matches(entry.where);
     },
 
     /** List the objects grant permissions select for a permission in a scope, or all. */
@@ -286,6 +283,6 @@ export interface GrantObject {
     readonly scope: string;
     /** The object's id, absent for the whole scope. */
     readonly id?: string;
-    /** Decide a condition on the object, absent for unknown attributes. */
-    readonly matches?: (where: JsonCondition) => boolean;
+    /** Decide a condition on the object's row. */
+    readonly matches: (where: JsonCondition) => boolean;
 }

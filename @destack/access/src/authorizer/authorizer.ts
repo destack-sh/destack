@@ -652,12 +652,15 @@ export class Authorizer {
 
     /** Decide whether stated sets grant an ungated permission on an object without its row. */
     #isStated(permission: PermissionReference, target: ObjectReference, access: Access): boolean {
-        // decide declared permissions alone, leaving others to refuse on the row
+        // decide declared permissions only
         const { permissions } = this.schema.policy(permission).definition;
+
+        // fail every condition, as the row is unread
+        const object = { ...target, matches: () => false };
 
         return (
             Object.hasOwn(permissions, permission.name) &&
-            access.allows(permission, target) &&
+            access.allows(permission, object) &&
             access.blocked(permission) === undefined &&
             Authorizer.#states(this.schema.expression(permission), target, access.authority)
         );
