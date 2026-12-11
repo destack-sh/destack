@@ -414,7 +414,7 @@ export class StackPlan {
     /** Write a stack's declared steps into a transaction, planning the ones it waits on. */
     static async open(stack: Stack, now: number, transaction: Transaction): Promise<StackPlan> {
         // refuse a moved scope
-        for (const link of await Scope.chain(transaction.view(), stack.scope)) {
+        for (const link of await stack.authorizer.chain.of(transaction.view(), stack.scope)) {
             if (link.movedTo !== undefined) {
                 throw ObjectError.of(
                     "SCOPE_MOVED",
@@ -574,7 +574,10 @@ export class StackPlan {
     async resolveObject(reference: StackObjectReference | undefined): Promise<ObjectReference> {
         // take the stack's scope
         if (reference === undefined) {
-            return await Scope.object(this.transaction.view(), this.stack.scope);
+            return await this.stack.authorizer.chain.object(
+                this.transaction.view(),
+                this.stack.scope,
+            );
         }
         // take an existing record or principal by its identifier
         else if ("id" in reference) {
@@ -609,7 +612,10 @@ export class StackPlan {
             const scope =
                 declared.scope === "enclosing" ? await this.enclosing() : this.stack.scope;
 
-            return { ...(await Scope.object(this.transaction.view(), scope)), ...relation };
+            return {
+                ...(await this.stack.authorizer.chain.object(this.transaction.view(), scope)),
+                ...relation,
+            };
         }
     }
 
@@ -1062,7 +1068,10 @@ export class StackPlan {
         if (ownerField === undefined) {
             return {};
         }
-        const owner = await Scope.object(this.transaction.view(), await this.enclosing());
+        const owner = await this.stack.authorizer.chain.object(
+            this.transaction.view(),
+            await this.enclosing(),
+        );
 
         return { [ownerField]: owner };
     }

@@ -13,7 +13,7 @@ import {
     Manager,
     isPrincipal,
 } from "@destack/access";
-import type { Authorizer } from "@destack/access/authorizer";
+import type { Authorizer, ScopeChain } from "@destack/access/authorizer";
 import {
     and,
     Condition,
@@ -539,6 +539,7 @@ export class MethodCall<
             this.objects,
             location.store.space,
             transaction.view(),
+            location.store.authorizer.chain,
         );
         await transaction.write(...constrained);
 
@@ -567,15 +568,17 @@ export class MethodCall<
         objects: readonly ObjectType[],
         space: string | undefined,
         view: Pick<Snapshot, "read">,
+        declared: ScopeChain,
     ): Promise<void> {
         // keep the targets in the space, whose scopes chain to it
-        const chains = await sync.Scope.chains(
+        const chains = await declared.each(
             view,
             targets.map(({ scope }) => scope),
         );
         const inSpace = targets.filter(
             ({ scope }) =>
-                scope === space || found(chains, scope).some(({ object }) => object.id === space),
+                scope === space ||
+                chains.get(scope)?.some(({ object }) => object.id === space) === true,
         );
 
         // refuse a target of a type the store lacks, or a stored target its table lacks

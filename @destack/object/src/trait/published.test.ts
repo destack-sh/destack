@@ -10,6 +10,7 @@ import {
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { testCallKey } from "@destack/object/test";
 import { TestDatabase } from "@destack/db/test";
+import { TestAccess } from "@destack/access/test";
 import { Caller, principal, relation, resource, through, union } from "@destack/access";
 import { defineDatabase, eq, TABLE } from "@destack/db";
 import type { Environment } from "@destack/environment";
@@ -242,6 +243,10 @@ test("list published objects from another space", async () => {
         { environment: world, isMigrated: true },
     );
     onTestFinished(() => database.close());
+    await new TestAccess(database.database, world).replicateScope(
+        space.reference(Scope.universe.id, otherSpaceId),
+        space.policy,
+    );
     const reader = await ObjectStore.memory(space.reference(Scope.universe.id, otherSpaceId), {
         chain: async () => undefined,
         environment: world,

@@ -1,3 +1,4 @@
+import { Authorizer } from "@destack/access/authorizer";
 import type { Environment } from "@destack/environment";
 import {
     testSimulation,
@@ -322,7 +323,13 @@ test("claim external writes", async () => {
         const change = nth(changes, position);
         const image = Change.image(change);
         const object = { objectId: schema.string().parse(change.key.id), owner: east.spaceId };
-        const claimant = await Claimant.of(profile, object, image, east.database.snapshot());
+        const claimant = await Claimant.of(
+            profile,
+            object,
+            image,
+            east.database.snapshot(),
+            east.store.authorizer.chain,
+        );
         const { results } = await present(claims.home, "the universe's claims").mutate({
             id: RequestId.create(world),
             calls: [claim.call("replace", claimant)],
@@ -739,7 +746,12 @@ test("key indexes by enclosing scope", async () => {
     const snapshot = storage.database.snapshot();
     const keys = await Promise.all(
         ["folder-1", "folder-2", "folder-3"].map(async (scope, position) =>
-            Claim.list(route, { id: `route-${position}`, scope, path: "/home" }, snapshot),
+            Claim.list(
+                route,
+                { id: `route-${position}`, scope, path: "/home" },
+                snapshot,
+                new Authorizer([route.policy], []).chain,
+            ),
         ),
     );
 
@@ -801,6 +813,7 @@ test("keep trashed names until purge", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     const snapshot = database.snapshot();
+    const { chain } = new Authorizer([tag.policy], []);
 
     // write the tag's row as it stands, sits in the trash, is restored and is purged
     const [first, second] = [Identifier.create("tag", world), Identifier.create("tag", world)];
@@ -811,7 +824,7 @@ test("keep trashed names until purge", async () => {
     const write = async (row: Row & { readonly id: string }) => {
         const object = { objectId: row.id, owner: "space-1" };
 
-        const claimant = await Claimant.of(tag, object, row, snapshot);
+        const claimant = await Claimant.of(tag, object, row, snapshot, chain);
 
         return database.transaction((transaction) => Claim.replace(transaction, claimant, world));
     };
@@ -822,7 +835,7 @@ test("keep trashed names until purge", async () => {
     }
 
     // resolve the name while it stands, retain it in the trash, and free it once purged
-    const refused = nth(await Claim.list(tag, other, snapshot), 0);
+    const refused = nth(await Claim.list(tag, other, snapshot, chain), 0);
     expect(states).toEqual([
         [[], first],
         [[], undefined],
@@ -857,9 +870,10 @@ test("redirect renamed names", async () => {
     onTestFinished(() => storage.close());
     const { database } = storage;
     const snapshot = database.snapshot();
+    const { chain } = new Authorizer([tag.policy], []);
     const write = async (row: Row & { readonly id: string }) => {
         const object = { objectId: row.id, owner: "space-1" };
-        const claimant = await Claimant.of(tag, object, row, snapshot);
+        const claimant = await Claimant.of(tag, object, row, snapshot, chain);
 
         return database.transaction((transaction) => Claim.replace(transaction, claimant, world));
     };

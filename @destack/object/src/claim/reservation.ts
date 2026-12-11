@@ -22,7 +22,7 @@ export const NAME_TAKEN = "NameTaken";
 /** The store a reservation takes names for: its directory, types, database and principal. */
 type ReservingStore = Pick<
     ObjectStore,
-    "directory" | "objects" | "database" | "environment" | "principal"
+    "directory" | "objects" | "database" | "environment" | "principal" | "authorizer"
 >;
 
 /** A store serving object types elsewhere, called as the claiming store. */
@@ -118,7 +118,11 @@ export class Reservation implements Participant {
     async prepare(): Promise<void> {
         // take the rows whose names changed, none for most writes
         const { directory, objects, environment } = this.#store;
-        const claimants = await Claimant.written(this.#transaction, objects);
+        const claimants = await Claimant.written(
+            this.#transaction,
+            objects,
+            this.#store.authorizer.chain,
+        );
         if (directory === undefined || claimants.length === 0) {
             return;
         }
@@ -402,6 +406,7 @@ export class Reservation implements Participant {
                             { objectId: reservation.objectId, owner },
                             row,
                             snapshot,
+                            store.authorizer.chain,
                         );
                     }),
                 );

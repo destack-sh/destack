@@ -125,8 +125,9 @@ async function serveHome(world: Environment) {
         await Promise.all([home.close(), replicating.close()]);
     });
     for (const database of [home.database, replicating.database]) {
-        // store ada's scope and her joining the space, at home and in the space's access replica
+        // store the space's and ada's scopes and her joining the space, at home and in the space's access replica
         const access = new TestAccess(database, world);
+        await access.replicateScope(space, principal.space);
         await access.replicateScope(person.reference(Scope.universe.id, adaId), person.policy);
         await access.replicateRelationship(
             person.reference(Scope.universe.id, adaId),

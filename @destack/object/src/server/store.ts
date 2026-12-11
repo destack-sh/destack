@@ -1839,7 +1839,12 @@ export class ObjectStore {
             ),
             ...(subscriber === undefined
                 ? {}
-                : { ready: (signal, health) => this.#waitReady(signal, health) }),
+                : {
+                      ready: async (signal, health) => {
+                          await this.#waitReady(signal, health);
+                          await this.#waitScoped(signal, health);
+                      },
+                  }),
             router: this.router(routed),
             connections: { store: this.procedures() },
         };
@@ -2092,18 +2097,47 @@ export class ObjectStore {
         }
     }
 
-    /** Wait until each access replica of the store's chain is live. */
+    /** Wait until the store's chain rows are present and each access replica of them is live. */
     async waitLive(signal: AbortSignal): Promise<void> {
         await this.#waitLive(async () => {
-            const chain = (await Scope.chain(this.database.snapshot(), this.scope)).map(
-                (link) => link.object.id,
-            );
+            // wait for the scope's chain rows, then for each access replica along them
+            const links = (
+                await this.authorizer.chain.each(this.database.snapshot(), [this.scope])
+            ).get(this.scope);
+            if (links === undefined) {
+                return `the chain of ${this.scope} has not replicated yet`;
+            }
+            const chain = links.map((link) => link.object.id);
             const stale = await this.authorizer.staleReplica(this.database, chain);
 
             return stale === undefined
                 ? undefined
                 : `the access replica ${stale.name} of ${stale.scope} is stale`;
         }, signal);
+    }
+
+    /** Wait until the store's own chain rows are present, which every call into it resolves. */
+    async #waitScoped(signal: AbortSignal, health?: Health): Promise<void> {
+        // report the wait on the server's health
+        if (health !== undefined) {
+            this.#waiting.add(health);
+        }
+
+        // wait for the scope's own row, which a home writes once its parent's chain arrived
+        try {
+            await this.#waitLive(async () => {
+                const view = this.database.snapshot();
+                const isScoped = (await this.authorizer.chain.each(view, [this.scope])).has(
+                    this.scope,
+                );
+
+                return isScoped ? undefined : `the scope ${this.scope} is not recorded yet`;
+            }, signal);
+        } finally {
+            if (health !== undefined) {
+                this.#waiting.delete(health);
+            }
+        }
     }
 
     /** Wait until each gating replica synced once, as its persisted position states. */
@@ -2114,6 +2148,13 @@ export class ObjectStore {
             const chain = await this.chain(database.snapshot());
             if (chain?.kind === "pending") {
                 return `the chain of ${this.scope} is pending`;
+            }
+
+            // wait for the chain rows that replicate in: a home's above it, a follower's from itself
+            const replicated = chain?.kind === "home" ? chain.parent : this.scope;
+            const view = database.snapshot();
+            if (!(await this.authorizer.chain.each(view, [replicated])).has(replicated)) {
+                return `the chain of ${replicated} has not replicated yet`;
             }
 
             // require each gating replica synced at its current subscription
@@ -2131,11 +2172,13 @@ export class ObjectStore {
         }, signal);
     }
 
-    /** Check now and after each replica record or liveness change, until it passes. */
+    /** Check now and after each replica record, scope row or liveness change, until it passes. */
     async #waitLive(check: () => Promise<string | undefined>, signal: AbortSignal): Promise<void> {
         // check until passed
         const { database } = this;
-        const records = new Set(sync.replicaRecordTables.map((table) => table[TABLE].sqlName));
+        const records = new Set(
+            [...sync.replicaRecordTables, Scope.table].map((table) => table[TABLE].sqlName),
+        );
         while (!signal.aborted) {
             // watch liveness from before the check, so no change passes unseen
             const changed = new AbortController();
@@ -2150,7 +2193,7 @@ export class ObjectStore {
                     health.set("starting", reason);
                 }
 
-                // wait for a replica record commit or a liveness change
+                // wait for a replica record or scope row commit, or a liveness change
                 const waking = AbortSignal.any([signal, changed.signal]);
                 await database.log
                     .waitUntil(
@@ -2965,7 +3008,7 @@ export class ObjectStore {
     /** Allow a mutation's caller in its chain, refusing installation writes to capped spaces. */
     async #authorizeRun(transaction: Transaction, planned: MutationRun): Promise<Authorization> {
         // allow the caller in the scope chain the mutation reads
-        const chain = await Scope.chain(transaction.view(), planned.scope);
+        const chain = await this.authorizer.chain.of(transaction.view(), planned.scope);
         const authorization = await this.authorizeHere(transaction, planned.scope, planned.caller, {
             request: planned.id,
             links: chain,
@@ -3178,7 +3221,7 @@ export class ObjectStore {
 
         // refuse a target this store does not serve, or one outside the published scope's chain
         const { scope, target } = subscription;
-        const chain = await Scope.chain(this.database.snapshot(), scope);
+        const chain = await this.authorizer.chain.of(this.database.snapshot(), scope);
         const reached =
             target === Scope.universe.id
                 ? chain.length
@@ -3318,7 +3361,9 @@ export class ObjectStore {
         const isEnclosing =
             object.propagated !== undefined &&
             scope !== this.scope &&
-            (await Scope.chain(snapshot, this.scope)).some((link) => link.object.id === scope);
+            (await this.authorizer.chain.of(snapshot, this.scope)).some(
+                (link) => link.object.id === scope,
+            );
 
         return (
             isEnclosing ||
@@ -3437,7 +3482,7 @@ export class ObjectStore {
     /** Find the remote of a scope's home outside the store's chain, absent for one inside it. */
     async #home(scope: string): Promise<ObjectRemote | undefined> {
         // leave the store's own scope and its chain to the store's remote
-        const chain = await Scope.chain(this.database.snapshot(), this.scope);
+        const chain = await this.authorizer.chain.of(this.database.snapshot(), this.scope);
         const isInside = scope === this.scope || chain.some((link) => link.object.id === scope);
         const publisher = isInside ? undefined : this.subscriber?.publisher(scope);
 
@@ -3815,13 +3860,14 @@ export class ObjectStore {
         caller: AccessContext,
         options: AuthorizeOptions = {},
     ): Promise<Authorization> {
-        // place the caller inside the scopes given, at the work's time
-        const { request, links } = options;
-        const given = options.within?.map((inside) => ({ ...inside, relation: CONTAINED })) ?? [];
+        // place the caller inside the scopes its request names, at the work's time
+        const { request, links, within } = options;
         const now = options.now ?? this.clock.now();
         const placed: AccessContext = {
             ...caller,
-            groups: [...caller.groups, ...given],
+            ...(within === undefined
+                ? {}
+                : { placement: within.map((inside) => ({ ...inside, relation: CONTAINED })) }),
             now,
             ...(request === undefined ? {} : { request }),
         };
@@ -3830,7 +3876,7 @@ export class ObjectStore {
         const resolve = () =>
             this.authorizer.resolve(transaction.view(), scope, placed, {
                 ...(links === undefined ? {} : { links }),
-                ...(options.within === undefined
+                ...(within === undefined
                     ? { within: (view) => this.source.within(caller.subject, view) }
                     : {}),
             });
@@ -3846,7 +3892,11 @@ export class ObjectStore {
         });
 
         // bind the caller with the scopes the access placed it inside
-        const bind = (): AccessContext => ({ ...placed, groups: access.context.groups });
+        const { placement } = access.context;
+        const bind = (): AccessContext => ({
+            ...placed,
+            ...(placement === undefined ? {} : { placement }),
+        });
 
         return new Authorization(this.authorizer, transaction, bind, this.environment, {
             resolved: access,
@@ -3865,7 +3915,7 @@ export class ObjectStore {
         signal?: AbortSignal,
         known?: readonly ScopeLink[],
     ): Promise<void> {
-        const links = known ?? (await Scope.chain(this.database.snapshot(), scope));
+        const links = known ?? (await this.authorizer.chain.of(this.database.snapshot(), scope));
         const chain = [scope, ...links.map((link) => link.object.id)];
         await this.authorizer.waitLive(this.database, chain, subject, signal);
     }
@@ -3906,7 +3956,7 @@ export class ObjectStore {
                 scope,
                 caller,
                 now === undefined
-                    ? { links: await Scope.chain(transaction.view(), scope) }
+                    ? { links: await this.authorizer.chain.of(transaction.view(), scope) }
                     : { now },
             );
             authorizations.set(key, authorization);
@@ -4005,7 +4055,7 @@ export class ObjectStore {
 
     /** Read a scope and the scopes enclosing it, by identifier. */
     async #chainIds(scope: string): Promise<Set<string>> {
-        const chain = await Scope.chain(this.database.snapshot(), scope);
+        const chain = await this.authorizer.chain.of(this.database.snapshot(), scope);
 
         return new Set([scope, ...chain.map((link) => link.object.id)]);
     }
@@ -4075,7 +4125,7 @@ export class ObjectStore {
 
     /** Read the position of the latest change in a scope's chain, which its readers see. */
     async watermark(scope: string): Promise<Watermark> {
-        const chain = await Scope.chain(this.database.snapshot(), scope);
+        const chain = await this.authorizer.chain.of(this.database.snapshot(), scope);
         const scopes = chain.map((link) => link.object.id);
 
         return { scope, ...(await this.database.log.latest(this.feed.tables, scopes)) };

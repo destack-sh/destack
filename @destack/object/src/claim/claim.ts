@@ -24,6 +24,7 @@ import {
 import type { DatabaseConnection, Snapshot, Transaction } from "@destack/db/database";
 import { canonicalize, Identifier, type UuidEnvironment, present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
+import type { ScopeChain } from "@destack/access/authorizer";
 
 import { ObjectKey, ObjectType, type ObjectIndex } from "../object/object.ts";
 import { ObjectTable } from "../object/table.ts";
@@ -137,7 +138,12 @@ export const Claim = Object.assign(claim, {
     },
 
     /** List the names a row claims in its type's indexes, with enclosing scopes from a snapshot. */
-    async list(type: ObjectType, row: Row, snapshot: Snapshot): Promise<Claim[]> {
+    async list(
+        type: ObjectType,
+        row: Row,
+        snapshot: Snapshot,
+        scopes: ScopeChain,
+    ): Promise<Claim[]> {
         // record the names under the row's owner, or under its scope
         const { scope, id } = ObjectKey.parse(row);
         const owner = Claim.owning(type, row);
@@ -152,7 +158,13 @@ export const Claim = Object.assign(claim, {
             }
 
             // key the values within the scope the index is unique across
-            const within = await Claim.enclosingScope(type, declared.across, scope, snapshot);
+            const within = await Claim.enclosingScope(
+                type,
+                declared.across,
+                scope,
+                snapshot,
+                scopes,
+            );
             claims.push({
                 index: Claim.index(type, name),
                 key: keyOf(declared, within, values),
@@ -522,6 +534,7 @@ export const Claim = Object.assign(claim, {
         across: ObjectIndex["across"],
         scope: string,
         snapshot: Snapshot,
+        scopes: ScopeChain,
     ): Promise<string> {
         // key universe-wide indexes by the universe, and indexes across the object's scope by it
         const enclosingType = across();
@@ -533,7 +546,7 @@ export const Claim = Object.assign(claim, {
 
         // find the enclosing scope of the declared type
         const { packageId, name } = enclosingType.policy.definition;
-        const chain = await Scope.chain(snapshot, scope);
+        const chain = await scopes.of(snapshot, scope);
         const enclosing = chain.find(
             (link) => link.object.packageId === packageId && link.object.type === name,
         );
@@ -600,6 +613,7 @@ export const Claimant = Object.assign(claimant, {
         object: Pick<Claimant, "objectId" | "owner">,
         row: Row | undefined,
         snapshot: Snapshot,
+        scopes: ScopeChain,
     ): Promise<Claimant> {
         const isGone = row === undefined || Claim.isSet(row, "purgedAt");
 
@@ -609,14 +623,18 @@ export const Claimant = Object.assign(claimant, {
                 .filter(([, declared]) => declared.renamed === "former")
                 .map(([name]) => Claim.index(type, name)),
             ...object,
-            claims: isGone ? [] : await Claim.list(type, row, snapshot),
+            claims: isGone ? [] : await Claim.list(type, row, snapshot, scopes),
             state: row !== undefined && Claim.isSet(row, "deletedAt") ? "trashed" : "active",
             isRemoved: isGone,
         };
     },
 
     /** Read the names of each object whose names a transaction changed, by its last image. */
-    async written(transaction: Transaction, types: readonly ObjectType[]): Promise<Claimant[]> {
+    async written(
+        transaction: Transaction,
+        types: readonly ObjectType[],
+        scopes: ScopeChain,
+    ): Promise<Claimant[]> {
         // take the last image of each written object whose names changed
         const indexed = types.filter((type) => Object.keys(type.indexes).length > 0);
         const byTable = new Map(indexed.map((type) => [type.table[TABLE].sqlName, type]));
@@ -637,7 +655,7 @@ export const Claimant = Object.assign(claimant, {
                 objectId: ObjectKey.parse(image).id,
                 owner: Claim.owning(type, image),
             };
-            claimants.push(await Claimant.of(type, object, row, snapshot));
+            claimants.push(await Claimant.of(type, object, row, snapshot, scopes));
         }
 
         return claimants;

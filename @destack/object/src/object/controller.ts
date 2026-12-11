@@ -18,7 +18,7 @@ import type {
 } from "@destack/db/database";
 import { AccessContext } from "@destack/access";
 import { Failure, FailureReason } from "@destack/error";
-import { canonicalize, found, schema } from "@destack/schema";
+import { canonicalize, schema } from "@destack/schema";
 import { waitAborted } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import { PackageName } from "@destack/package";
@@ -391,16 +391,18 @@ export const ObjectController = {
         const snapshot = store.database.snapshot();
         const isMoving = (object.policy.definition.moving ?? []).length > 0;
         const scopes = [...new Set(rows.map((row) => schema.string().parse(row["scope"])))];
-        const chains = await Scope.chains(snapshot, scopes);
+        const chains = await store.authorizer.chain.each(snapshot, scopes);
         const owned = new Set(
             (
                 await Promise.all(
                     scopes.map(async (scope) => {
-                        // own a scope that is placed here, unfenced, active, and no replica
-                        const links = found(chains, scope);
+                        // own a scope that is stored and placed here, unfenced, active, and no replica
+                        const links = chains.get(scope);
+                        if (links === undefined) {
+                            return [];
+                        }
                         const [link] = links;
-                        const isFenced =
-                            link === undefined || (link.movedTo !== undefined && !isMoving);
+                        const isFenced = link.movedTo !== undefined && !isMoving;
                         const isSuspended = links.some((each) => each.isSuspended);
                         const isReplica = await store.isReplica(object, snapshot, scope);
 

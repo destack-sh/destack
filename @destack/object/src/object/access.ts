@@ -267,7 +267,7 @@ export const ObjectPolicy = {
 
     /** Find the scope object of the call's scope. */
     scopeObject(context: MethodCall): Promise<ObjectReference> {
-        return Scope.object(context.snapshot, context.scope);
+        return context.authorizer.chain.object(context.snapshot, context.scope);
     },
 
     /** Read how access maps one of its tables, typed by that table. */
@@ -422,7 +422,9 @@ export const ObjectPolicy = {
 
         return new Policy(represented?.package ?? owner, {
             name: definition.name,
-            scopes: definition.scope === undefined ? [] : ObjectScope.policies(definition.scope),
+            ...(definition.scope === undefined
+                ? {}
+                : { scopes: ObjectScope.policies(definition.scope) }),
             ...(definition.published === undefined
                 ? {}
                 : {

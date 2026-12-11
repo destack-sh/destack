@@ -398,7 +398,9 @@ export class Catalog {
                 ...served.flatMap((each) => each.definition.shapes ?? []),
                 ...objects
                     .filter((object) => Published.is(object))
-                    .flatMap((object) => Published.shapes(object, [...objects, ...replicas])),
+                    .flatMap((object) =>
+                        Published.shapes(object, [...objects, ...replicas], authorizer.chain),
+                    ),
             ],
             external,
             chained,

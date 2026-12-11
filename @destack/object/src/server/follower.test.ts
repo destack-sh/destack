@@ -919,6 +919,10 @@ test("replicate people's profiles", async () => {
                 ),
         }),
     );
+    await new TestAccess(home.database, world).replicateScope(
+        principal.space.reference(Scope.universe.id, spaceId),
+        principal.space,
+    );
     const { tasks } = await followReplicas(replicating, {
         isFollowed: isUniverseKey,
     });
@@ -1330,6 +1334,12 @@ async function follow(
     home: DatabaseConnection,
     spaceStorage: DatabaseConnection,
 ): Promise<void> {
+    // record the space at home, as the universe stores its row
+    await new TestAccess(home, replicating.environment).replicateScope(
+        principal.space.reference(Scope.universe.id, spaceId),
+        principal.space,
+    );
+
     // run the replica controller's key of the universe's rows
     const { tasks } = await followReplicas(replicating, {
         isFollowed: isUniverseKey,

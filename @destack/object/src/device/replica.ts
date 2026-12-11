@@ -1093,6 +1093,15 @@ class Replica<
         id: string,
         permission: PermissionOf<Object>,
     ): Promise<boolean> {
+        // wait for the scope's chain rows, which the access replica brings
+        const isChained = async () =>
+            (await this.$store.authorizer.chain.each(this.$database.snapshot(), [this.$scope])).has(
+                this.$scope,
+            );
+        if (!(await isChained())) {
+            await this.$database.log.waitUntil(isChained, this.#closing.signal);
+        }
+
         // decide in the store over its replica of the caller's access rows, as their home decides
         const caller = await this.$store.callerContext(this.$scope, this.$database);
         const authorization = await this.$store.authorize(
@@ -1602,7 +1611,7 @@ class Replica<
 
     /** Read a scope and the scopes above it, nearest first, from the replica's access rows. */
     async $chain(scope: string): Promise<readonly string[]> {
-        return (await sync.Scope.chain(this.$database.snapshot(), scope)).map(
+        return (await this.$store.authorizer.chain.of(this.$database.snapshot(), scope)).map(
             (link) => link.object.id,
         );
     }

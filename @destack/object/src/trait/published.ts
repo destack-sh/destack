@@ -9,6 +9,7 @@ import {
     Scope,
     type Subscription,
 } from "@destack/sync";
+import type { ScopeChain } from "@destack/access/authorizer";
 import { ObjectError } from "../error/error.ts";
 import { ObjectController } from "../object/controller.ts";
 import type { ObjectType } from "../object/object.ts";
@@ -140,7 +141,11 @@ export const Published = {
     },
 
     /** Follow at the target each object a row references in another scope, while it publishes. */
-    shapes(object: ObjectType, types: readonly ObjectType[]): readonly RowShape[] {
+    shapes(
+        object: ObjectType,
+        types: readonly ObjectType[],
+        scopes: ScopeChain,
+    ): readonly RowShape[] {
         return Published.references(object, types)
             .filter(({ targets }) => targets.length > 0)
             .map(({ property, targets }) =>
@@ -159,7 +164,7 @@ export const Published = {
                         }
 
                         // follow the object where the row publishes
-                        const scope = await Published.target(view, object, named.scope);
+                        const scope = await Published.target(view, object, named.scope, scopes);
                         const query = {
                             object: target.name,
                             package: target.package.id,
@@ -173,7 +178,12 @@ export const Published = {
     },
 
     /** Read the scope a scope's objects publish to: the universe, or the nearest of a type. */
-    async target(view: Snapshot, object: ObjectType, scope: string): Promise<string> {
+    async target(
+        view: Snapshot,
+        object: ObjectType,
+        scope: string,
+        scopes: ScopeChain,
+    ): Promise<string> {
         // publish to the universe
         const { to } = Published.of(object);
         if (to === "universe") {
@@ -181,7 +191,7 @@ export const Published = {
         }
 
         // publish to the nearest scope of the type up the chain
-        const chain = await Scope.chain(view, scope);
+        const chain = await scopes.of(view, scope);
         const link = chain.find(
             (each) => each.object.packageId === to.package.id && each.object.type === to.name,
         );
@@ -326,8 +336,10 @@ export const Published = {
     /** Push an owned scope's rows of a stream's types past the target's position. */
     async push(store: ObjectStore, types: readonly ObjectType[], scope: string): Promise<void> {
         // leave a scope the store only replicates to its own store, as a target takes rows from their chain alone
-        const chain = await Scope.chain(store.database.snapshot(), scope);
-        if (!chain.some((link) => link.object.id === store.principal.id)) {
+        const chains = await store.authorizer.chain.each(store.database.snapshot(), [scope]);
+        const isOwned =
+            chains.get(scope)?.some((link) => link.object.id === store.principal.id) === true;
+        if (!isOwned) {
             return;
         }
 
@@ -347,7 +359,12 @@ export const Published = {
             name: Published.job(types),
             publication: QUERIES_PUBLICATION,
             scope,
-            target: await Published.target(store.database.snapshot(), nth(types, 0), scope),
+            target: await Published.target(
+                store.database.snapshot(),
+                nth(types, 0),
+                scope,
+                store.authorizer.chain,
+            ),
             parameters: { queries: schema.json().parse(Object.fromEntries(queries)) },
             revision: await store.database.log.position(),
         };

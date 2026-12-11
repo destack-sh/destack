@@ -4,7 +4,6 @@ import type { TraitPermission, TraitBehavior } from "./trait.ts";
 import { callableTrait } from "./trait.ts";
 import { schema } from "@destack/schema";
 import type { Table } from "@destack/db";
-import { Scope } from "@destack/sync";
 import { t } from "@destack/locale";
 
 /** The input fencing an object's scope: the machine the scope moves to. */
@@ -86,7 +85,7 @@ export const Fencing = {
             .replace(async (call) => {
                 // fence the scope the object lives in for the machine it moves to
                 const { authorization } = call;
-                const scope = await Scope.object(call.snapshot, call.scope);
+                const scope = await call.authorizer.chain.object(call.snapshot, call.scope);
                 await authorization.fence(scope, call.input.machine);
 
                 return call.target;
@@ -106,7 +105,7 @@ export const Fencing = {
             .replace(async (call) => {
                 // lift the fence of the scope the object lives in
                 const { authorization } = call;
-                const scope = await Scope.object(call.snapshot, call.scope);
+                const scope = await call.authorizer.chain.object(call.snapshot, call.scope);
                 await authorization.unfence(scope);
 
                 return call.target;

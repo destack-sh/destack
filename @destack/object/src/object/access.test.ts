@@ -1,3 +1,4 @@
+import { Authorizer } from "@destack/access/authorizer";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { users, userName } from "../../tests/fixture/user.ts";
@@ -645,7 +646,12 @@ test("map owners in the universe", async () => {
 
     // claim the asset's name under its owner, keyed within the universe
     const row = { id: "asset-1", scope: homeId, holderId, name: "lamp" };
-    const claims = await Claim.list(asset, row, storage.database.snapshot());
+    const claims = await Claim.list(
+        asset,
+        row,
+        storage.database.snapshot(),
+        new Authorizer([asset.policy], []).chain,
+    );
     expect({
         owner: asset.mapping.owner,
         relation: asset.mapping.relations["holder"],
