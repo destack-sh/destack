@@ -1,6 +1,6 @@
 import { BunFileSystem } from "@destack/environment/bun";
 import { SimulationImage, type SimulationImageStore } from "@destack/environment/simulation";
-import type { FileLock, FileSystem } from "@destack/environment";
+import { type FileLock, type FileSystem, FileSystemError } from "@destack/environment";
 import { Digest, schema } from "@destack/schema";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +16,12 @@ const CACHE = join("destack", "images");
 
 /** The hex digits of a checkout root's digest naming its images' directory: 64 bits. */
 const CHECKOUT_DIGITS = 16;
+
+/** The file with a checkout's root path, in the checkout's images directory. */
+const ROOT_FILE = "root";
+
+/** The suffix of the file a run locks shared while it uses an entry. */
+const USE_SUFFIX = ".use";
 
 /** The file every workspace root has, which the checkout's root is found by. */
 const LOCKFILE = "bun.lock";
@@ -51,7 +57,7 @@ declare module "vitest" {
     }
 }
 
-/** A package's image cache: one entry directory per key of the images' inputs. */
+/** A package's simulation images on disk: one entry directory per key of their inputs. */
 export class SimulationImageCache {
     /** The cache's directory. */
     readonly directory: string;
@@ -74,7 +80,7 @@ export class SimulationImageCache {
         // hold the entry shared while in use
         const directory = this.entry(key);
         await this.#files.mkdir(directory, { recursive: true });
-        const using = await this.#files.lock(`${directory}.use`, "shared");
+        const using = await this.#files.lock(`${directory}${USE_SUFFIX}`, "shared");
 
         // evict the other entries, releasing the entry on failure
         try {
@@ -94,7 +100,7 @@ export class SimulationImageCache {
             const isOther = entry.kind === "directory" && entry.name !== key;
             const path = this.entry(entry.name);
             const used = isOther
-                ? await this.#files.tryLock(`${path}.use`, "exclusive")
+                ? await this.#files.tryLock(`${path}${USE_SUFFIX}`, "exclusive")
                 : undefined;
 
             // remove it, leaving its lock file, which a waiting process may have open
@@ -102,6 +108,55 @@ export class SimulationImageCache {
                 await this.#files.remove(path, { recursive: true, force: true });
             }
             await used?.close();
+        }
+    }
+
+    /** Remove the images of deleted checkouts below a directory, unless a run uses them. */
+    static async collect(directory: string, files: FileSystem): Promise<void> {
+        for (const checkout of await files.readDirectory(directory)) {
+            // skip a checkout that exists or has no root file
+            const path = join(directory, checkout.name);
+            const root =
+                checkout.kind === "directory"
+                    ? await files.readTextFile(join(path, ROOT_FILE)).catch(FileSystemError.absent)
+                    : undefined;
+            if (root === undefined || (await files.exists(root))) {
+                continue;
+            }
+
+            // remove its images
+            await SimulationImageCache.#removeIdle(path, files);
+        }
+    }
+
+    /** Remove a checkout's images unless a run uses one of its entries. */
+    static async #removeIdle(directory: string, files: FileSystem): Promise<void> {
+        // lock each entry's use file, and stop at one in use
+        const locks: FileLock[] = [];
+        try {
+            for (const cache of await files.readDirectory(directory)) {
+                const entries =
+                    cache.kind === "directory"
+                        ? await files.readDirectory(join(directory, cache.name))
+                        : [];
+                for (const entry of entries.filter((each) => each.name.endsWith(USE_SUFFIX))) {
+                    const lock = await files.tryLock(
+                        join(directory, cache.name, entry.name),
+                        "exclusive",
+                    );
+                    if (lock === undefined) {
+                        return;
+                    }
+                    locks.push(lock);
+                }
+            }
+
+            // remove the directory
+            await files.remove(directory, { recursive: true, force: true });
+        } finally {
+            for (const lock of locks) {
+                await lock.close();
+            }
         }
     }
 }
@@ -130,12 +185,18 @@ export function testImages(
         );
 
         // place the package's entries in the person's cache, apart per checkout
-        const checkout = (await Digest.json(root, testHost().crypto)).slice(0, CHECKOUT_DIGITS);
-        const name = relative(root, path).replaceAll("/", "_");
-        const directory = join(await testHost().files.cacheDirectory(), CACHE, checkout, name);
+        const { files, crypto } = testHost();
+        const images = join(await files.cacheDirectory(), CACHE);
+        const checkout = join(images, (await Digest.json(root, crypto)).slice(0, CHECKOUT_DIGITS));
+        await files.mkdir(checkout, { recursive: true });
+        await files.writeTextFile(join(checkout, ROOT_FILE), root);
+        const directory = join(checkout, relative(root, path).replaceAll("/", "_"));
+
+        // remove the images of deleted checkouts
+        await SimulationImageCache.collect(images, files);
 
         // open the key's entry while in use, evicting other keys' entries no run uses
-        const cache = new SimulationImageCache(directory, testHost().files);
+        const cache = new SimulationImageCache(directory, files);
         const using = await cache.open(key);
         const record = { directory: cache.entry(key), openedAt: testHost().clock.now() };
         project.provide("images", record);
