@@ -11,6 +11,7 @@ import { StatusEntry } from "../status/status.ts";
 export const FRAME_FORMAT = new Format("@destack/view", "frame", {
     current: 11,
     oldest: 10,
+    first: 1,
     steps: {
         /** Read a message as it was: each icon name 10 listed has the shape 11 checks. */
         10: (message) => message,
