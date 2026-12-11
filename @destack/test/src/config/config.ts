@@ -693,14 +693,19 @@ async function definitions(
     const own = await Resolver.members(start, files);
     const listed = own === undefined ? [start, ...resolver.packages.values()] : [...own.values()];
 
-    // read each package's destack.json and package.json, skipping dependencies and hidden folders
-    const packages: string[] = [];
-    for (const member of listed) {
-        const found = await walk(member, files);
-        packages.push(
-            ...found.filter((file) => ["destack.json", "package.json"].includes(basename(file))),
-        );
-    }
+    // read each member's root destack.json and package.json directly without walking source trees
+    const packages = (
+        await Promise.all(
+            listed.map(async (member) => {
+                const candidates = [join(member, "destack.json"), join(member, "package.json")];
+                const presentFiles = await Promise.all(
+                    candidates.map(async (file) => ((await files.exists(file)) ? [file] : [])),
+                );
+
+                return presentFiles.flat();
+            }),
+        )
+    ).flat();
 
     // read the module transform's sources, its Vite plugin's, and the package module they write
     const transform = dirname(fileURLToPath(import.meta.resolve("@destack/package/transform")));
