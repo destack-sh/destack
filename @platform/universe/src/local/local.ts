@@ -119,7 +119,13 @@ const LOCAL_RUNTIMES = ["bun", "workerd"] as const;
 export type LocalRuntime = (typeof LOCAL_RUNTIMES)[number];
 
 /** The apps a fresh universe publishes from their checkouts in the main universe's directory. */
-const APPS = ["@destack/home", "@destack/tasks"] as const;
+const APPS = ["@destack/home", "@destack/tasks", "@destack/pages"] as const;
+
+/** The apps a fresh universe installs in the operator's space, one trusted and one isolated. */
+const INSTALLED = [
+    { app: "@destack/tasks", trust: "--trusted" },
+    { app: "@destack/pages", trust: "--untrusted" },
+] as const;
 
 /** The invitations the cli's `invited --json` lists, as the operator's login reads them. */
 const Invited = schema.array(
@@ -439,7 +445,7 @@ export class LocalUniverse {
         return stack.move();
     }
 
-    /** Set up a universe without a signed-in device: sign in, seed and publish the apps. */
+    /** Set up a universe without a signed-in device: sign in, seed, publish, install the apps. */
     async #setUp(signal: AbortSignal): Promise<void> {
         // keep a universe someone signed in on, else wait until the regions' machines answer
         if (await this.#isSignedIn()) {
@@ -455,6 +461,12 @@ export class LocalUniverse {
         for (const app of APPS) {
             await this.cli(["publish", main.checkout(`/${app}.git`), "--yes"]);
             this.print("setup", `published ${app}`);
+        }
+
+        // install the apps in the operator's space, so both trust paths run
+        for (const { app, trust } of INSTALLED) {
+            await this.cli(["install", app, trust]);
+            this.print("setup", `installed ${app} ${trust}`);
         }
     }
 
