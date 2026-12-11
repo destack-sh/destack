@@ -134,7 +134,8 @@ export const packageObject = defineObject(
         ],
     },
     (method) => ({
-        create: method.create("publish", {
+        create: method.create({
+            permission: "publish",
             fields: ["account", "name", "visibility", "role"],
             onConflict: { key: "id" },
         }),
@@ -171,11 +172,12 @@ export const packageObject = defineObject(
                 version: Version,
             }),
         }),
-        advance: method.update("publish", {
+        advance: method.update({
+            permission: "publish",
             visibility: "package",
             fields: ["vocabulary", "role", "title", "description", "icon"],
         }),
-        update: method.update("publish", { fields: ["visibility"] }),
+        update: method.update({ permission: "publish", fields: ["visibility"] }),
     }),
 );
 

@@ -28,16 +28,17 @@ export const channel = defineObject(
         traits: [nested({ in: packageObject, add: "publish" })],
     },
     (method) => ({
-        get: method.get("read"),
+        get: method.get(),
         list: method.list(),
         /** Point a channel at a release of its package, moving it once it exists. */
-        create: method.create("publish", {
+        create: method.create({
+            permission: "publish",
             fields: ["name", "release"],
             onConflict: { key: "name", update: ["release"] },
         }),
-        update: method.update("publish", { fields: ["release"] }),
+        update: method.update({ permission: "publish", fields: ["release"] }),
         /** Remove the channel, which latest refuses while any release is left. */
-        delete: method.delete("publish"),
+        delete: method.delete({ permission: "publish" }),
     }),
 );
 

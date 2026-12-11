@@ -66,10 +66,11 @@ export const release = defineObject(
         traits: [nested({ in: packageObject, add: "publish", delete: "restrict" })],
     },
     (method) => ({
-        get: method.get("read"),
+        get: method.get(),
         list: method.list(),
         /** Insert a checked image's release, which only the package's publish calls. */
-        create: method.create("publish", {
+        create: method.create({
+            permission: "publish",
             visibility: "package",
             isPredicted: false,
             fields: [],

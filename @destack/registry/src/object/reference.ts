@@ -52,25 +52,25 @@ export const reference = defineObject(
             },
         },
         access: {
-            permissions: { read: through("parent", "read"), record: through("parent", "record") },
+            permissions: { read: through("parent", "read"), write: through("parent", "index") },
         },
-        traits: [nested({ in: repository, delete: "cascade", add: "record" })],
+        traits: [nested({ in: repository, delete: "cascade", add: "index" })],
     },
     (method) => ({
         list: method.list(),
-        create: method.create("record", {
+        create: method.create({
             visibility: "package",
             fields: ["name", "object", "commit", "observedAt"],
         }),
-        createMany: method.createMany("record", {
+        createMany: method.createMany({
             visibility: "package",
             fields: ["name", "object", "commit", "observedAt"],
         }),
-        update: method.update("record", {
+        update: method.update({
             visibility: "package",
             fields: ["object", "commit", "observedAt", "deletedAt"],
         }),
-        updateMany: method.updateItems("record", {
+        updateMany: method.updateItems({
             visibility: "package",
             fields: ["object", "commit", "observedAt", "deletedAt"],
         }),

@@ -1,13 +1,5 @@
 import { ObjectReference } from "@destack/sync";
-import {
-    permission,
-    principal,
-    relation,
-    resource,
-    through,
-    union,
-    universe,
-} from "@destack/access";
+import { principal, relation, resource, through, union, universe } from "@destack/access";
 import { account, space } from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
@@ -248,16 +240,14 @@ export const repository = defineObject(
                     through("account", "read"),
                 ),
                 write: through("account", "manage"),
-                refresh: through("account", "serve"),
-                report: relation("machine"),
-                record: union(permission("refresh"), permission("report")),
+                index: union(through("account", "serve"), relation("machine")),
                 pull: union(
                     resource({ visibility: { in: ["public", "unlisted"] } }),
                     through("account", "read"),
                 ),
                 push: through("account", "manage"),
             },
-            reserved: ["report"],
+            reserved: ["index"],
         },
         traits: [
             trashable({
@@ -268,7 +258,7 @@ export const repository = defineObject(
         ],
     },
     (method) => ({
-        create: method.create("write", {
+        create: method.create({
             isPredicted: false,
             fields: ["account", "name", "visibility", ...ORIGIN_FIELDS],
             input: schema.object({
@@ -296,16 +286,16 @@ export const repository = defineObject(
         /** Observe the origin's references and default branch. */
         refresh: method.mutation({
             title: t.context("action")`Refresh`,
-            permission: "refresh",
+            permission: "index",
             prepared: GitListing,
         }),
         /** Record the references the repository's machine observed. */
         report: method.mutation({
             title: t.context("action")`Report`,
-            permission: "report",
+            permission: "index",
             input: GitListing,
         }),
-        update: method.update("write", {
+        update: method.update({
             fields: ["name", "visibility", ...MOVABLE_ORIGIN_FIELDS],
             input: schema.object({
                 /** A new credential of a Git remote authenticating by credential, written once. */
