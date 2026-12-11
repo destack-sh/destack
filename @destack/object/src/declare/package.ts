@@ -1,4 +1,4 @@
-import { type ErrorFamily, type ReasonDeclarations, ReasonDescription } from "@destack/error";
+import type { ErrorFamily, ReasonDeclarations, ReasonDescription } from "@destack/error";
 import type { Table } from "@destack/db";
 import {
     DeclarationName,
@@ -81,10 +81,16 @@ export interface PackageOptions {
     /** What its installations can do beyond that, each with its name and what it needs. */
     readonly capabilities?: readonly (Capability & { readonly name: string })[];
     /** The reasons the package fails with, which its manifest lists. */
-    readonly errors?: Pick<ErrorFamily<ReasonDeclarations>, "describe">;
+    readonly errors?: Pick<ErrorFamily<ReasonDeclarations, Message>, "describe">;
     /** The oldest caller release the package serves, every release when absent. */
     readonly since?: Version;
 }
+
+/** A reason a package fails with, as its manifest lists it, with what people read for it. */
+export type PackageReason = ReasonDescription & {
+    /** The text people read for a refusal of the reason, null for a reason without one. */
+    readonly description: Message | null;
+};
 
 /** A package's handle: its identity, what callers address, and what its installations bind. */
 export interface Package<Options extends PackageOptions = PackageOptions> extends PackageVersion {
@@ -114,8 +120,8 @@ export interface Package<Options extends PackageOptions = PackageOptions> extend
     readonly permissions: GrantDeclaration;
     /** What its installations can do beyond that, by name. */
     readonly capabilities: Readonly<Record<string, Capability>>;
-    /** The reasons the package fails with, as its manifest lists them. */
-    readonly errors: readonly ReasonDescription[];
+    /** The reasons the package fails with, with what people read for them. */
+    readonly errors: readonly PackageReason[];
 }
 
 /** A package's declarations of one kind, keyed by their names, none when it lists none. */

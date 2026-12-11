@@ -71,7 +71,8 @@ export function describePackage(handle: Package & PackageIdentity): PackageDescr
         views: Object.keys(handle.views),
         permissions: handle.permissions,
         capabilities: handle.capabilities,
-        errors: handle.errors,
+        // list the reasons without their text, which pages read from the package they bundle
+        errors: handle.errors.map(({ description: _description, ...reason }) => reason),
     });
 }
 

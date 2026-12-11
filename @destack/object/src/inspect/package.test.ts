@@ -187,7 +187,7 @@ test("describe a package", () => {
                     },
                 },
                 { package: MODULE.package },
-            ),
+            ).described({ QUERY_DENIED: t`You cannot query these notes.` }),
         },
         MODULE,
     );
