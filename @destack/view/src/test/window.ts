@@ -32,6 +32,18 @@ export class TestWindow {
             settings: { enableIframePageLoading: true },
         });
 
+        // declare the document as HTML in standards mode, as every page does with its doctype,
+        //  reading the mode from the doctype as browsers do, which happy-dom leaves out
+        const { document } = window;
+        document.insertBefore(
+            document.implementation.createDocumentType("html", "", ""),
+            document.documentElement,
+        );
+        Object.defineProperty(document, "compatMode", {
+            get: () => (document.doctype === null ? "BackCompat" : "CSS1Compat"),
+            configurable: true,
+        });
+
         // give the document the CSS Font Loading API's set of faces, empty as the page declares none
         if (!("fonts" in window.document)) {
             Object.defineProperty(window.document, "fonts", {
