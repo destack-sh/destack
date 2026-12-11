@@ -115,7 +115,7 @@ export const announcement = defineObject(
             output: schema.object({}),
         }),
         post: method.create({ visibility: "package" }),
-        replace: method.update({ visibility: "package" }),
+        replace: method.update({ permission: "create", visibility: "package" }),
         expand: method.mutation({
             title: t.context("action")`Expand`,
             permission: "write",

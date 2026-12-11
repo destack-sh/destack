@@ -113,7 +113,7 @@ export const notice = defineObject(
             output: schema.object({}),
         }),
         post: method.create({ visibility: "package" }),
-        occur: method.update({ visibility: "package" }),
+        occur: method.update({ permission: "create", visibility: "package" }),
         act: method.mutation({
             title: t.context("action")`Act`,
             permission: "read",
