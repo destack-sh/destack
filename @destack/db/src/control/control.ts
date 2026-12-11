@@ -317,6 +317,8 @@ interface Compiled {
     readonly job: Job;
     /** The declared controller. */
     readonly controller: Controller;
+    /** The condition, resolved once against the table's fields for SQL rendering. */
+    readonly resolved: Predicate;
     /** The condition, matched in memory with the loop's time bound. */
     readonly when: Match;
     /** The comparisons to the loop's time. */
@@ -1004,17 +1006,19 @@ export class ControlLoop {
             );
         }
 
+        // resolve the condition once for matching, field listing and SQL rendering
+        const resolved = Condition.resolve(controller.when, Namespace.fields(controller.table));
+
         return {
             job,
             controller,
-            when: ControlLoop.#match(controller.table, controller.when),
+            resolved,
+            when: Predicate.compile(resolved, controller.table),
             terms,
             branches: branches.length === 0 ? [top] : branches,
             times: new Map(terms.map((term) => [term.now.placeholder, term.now])),
             key: controller.by ?? controller.table[TABLE].key,
-            fields: Predicate.fields(
-                Condition.resolve(controller.when, Namespace.fields(controller.table)),
-            ),
+            fields: Predicate.fields(resolved),
         };
     }
 
@@ -1883,32 +1887,64 @@ export class ControlLoop {
         const { controller } = compiled;
         const { table } = controller;
         const at = this.#clock.now();
-        const placeholders = this.#bound(compiled, at);
-        const columns = Object.fromEntries(
-            compiled.key.map((field) => [field, table[TABLE].column(field)]),
-        );
-        const where = Predicate.render(
-            Condition.resolve(controller.when, Namespace.fields(table)),
-            Predicate.bind(table, placeholders),
-        );
-        const rows =
-            compiled.key.length === 0
-                ? await this.#firstMatch(table, where)
-                : await this.database.selectDistinct(columns).from(table).where(where);
-        for (const row of rows) {
-            const key = ControlLoop.#keyOf(compiled, row);
+        job.wake = undefined;
+
+        // check a keyless single-time controller with one earliest-row aggregate
+        const [only] = compiled.terms;
+        const isKeylessSingleTime =
+            compiled.key.length === 0 &&
+            compiled.terms.length === 1 &&
+            only !== undefined &&
+            controller.when["OR"] === undefined;
+        if (isKeylessSingleTime) {
+            const column = table[TABLE].column(only.field);
+            const rest = Predicate.render(
+                compiled.resolved,
+                Predicate.bind(table, this.#bound(compiled, undefined)),
+            );
+            const [oldest] = await this.database
+                .select({ value: min(column) })
+                .from(table)
+                .where(rest);
+            const due = only.now.due(oldest?.value, only.isInclusive);
+            // stop once no row matches, or wake at the earliest future row
+            if (due === undefined) {
+                return;
+            } else if (due > at) {
+                this.#wakeAt(job, due);
+
+                return;
+            }
+            const key = ControlLoop.#keyOf(compiled, {});
             if (!job.failures.has(key)) {
                 this.#enqueue(job, key, at, by);
             }
         }
+        // select every matching key at the loop's time
+        else {
+            const placeholders = this.#bound(compiled, at);
+            const columns = Object.fromEntries(
+                compiled.key.map((field) => [field, table[TABLE].column(field)]),
+            );
+            const where = Predicate.render(compiled.resolved, Predicate.bind(table, placeholders));
+            const rows =
+                compiled.key.length === 0
+                    ? await this.#firstMatch(table, where)
+                    : await this.database.selectDistinct(columns).from(table).where(where);
+            for (const row of rows) {
+                const key = ControlLoop.#keyOf(compiled, row);
+                if (!job.failures.has(key)) {
+                    this.#enqueue(job, key, at, by);
+                }
+            }
+        }
 
         // wake at the earliest row not yet due, one aggregate per time comparison
-        job.wake = undefined;
         for (const term of compiled.terms) {
             const column = table[TABLE].column(term.field);
             const bound = term.now.at({ now: at, timeZone: "UTC" });
             const rest = Predicate.render(
-                Condition.resolve(controller.when, Namespace.fields(table)),
+                compiled.resolved,
                 Predicate.bind(table, this.#bound(compiled, undefined)),
             );
             const [oldest] = await this.database
