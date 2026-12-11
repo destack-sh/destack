@@ -88,8 +88,8 @@ export const Issuer = {
     methods: <Definition extends Table>(
         method: MethodBuilder<Definition, never, "read" | "manage" | "issue">,
     ) => ({
-        create: method.create("manage", { fields: [], isPredicted: false }),
-        delete: method.delete("manage"),
+        create: method.create({ permission: "manage", fields: [], isPredicted: false }),
+        delete: method.delete({ permission: "manage" }),
         /** Issue a token of an installation, narrowed to a grant. */
         issue: method.query({
             title: t.context("action")`Issue`,

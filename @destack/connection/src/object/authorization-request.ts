@@ -73,7 +73,7 @@ export const authorizationRequest = defineObject(
             },
         },
         access: {
-            permissions: { read: through("parent", "read"), record: through("parent", "manage") },
+            permissions: { read: through("parent", "read"), write: through("parent", "manage") },
         },
         traits: [
             nested({ in: connection, delete: "cascade", add: "manage" }),
@@ -82,7 +82,7 @@ export const authorizationRequest = defineObject(
     },
     (method) => ({
         /** Record a started authorization of one kind, as the connection package. */
-        start: method.create("record", {
+        start: method.create({
             visibility: "package",
             fields: ["user", "session"],
             variants: {
@@ -94,9 +94,9 @@ export const authorizationRequest = defineObject(
             },
         }),
         /** Record the seconds between polls the server asks for, as the connection package. */
-        update: method.update("record", { visibility: "package", fields: ["interval"] }),
+        update: method.update({ visibility: "package", fields: ["interval"] }),
         /** Use the authorization once, as the connection package. */
-        delete: method.delete("record", { visibility: "package" }),
+        delete: method.delete({ visibility: "package" }),
     }),
 );
 /** A pending authorization of a connection. */

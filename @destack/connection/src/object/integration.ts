@@ -135,7 +135,8 @@ export const integration = defineObject(
     },
     (method) => ({
         /** Register an integration, storing the secret its client authenticates with. */
-        create: method.create("manage", {
+        create: method.create({
+            permission: "manage",
             fields: ["issuer", "endpoints", "clientId", "authentication", "redirectUris"],
             input: schema.object({
                 /** The client secret or private key as JWK or PEM text, kept by the connections. */
@@ -147,7 +148,8 @@ export const integration = defineObject(
             isPredicted: false,
         }),
         /** Register a client at a resource's authorization server, for a space's connection. */
-        register: method.create("request", {
+        register: method.create({
+            permission: "request",
             fields: [],
             input: schema.object({
                 /** The protected resource whose metadata lists the authorization server. */
@@ -194,8 +196,8 @@ export const integration = defineObject(
             prepared: schema.object({}),
             isAudited: true,
         }),
-        update: method.update("manage", { fields: ["endpoints", "redirectUris"] }),
-        delete: method.delete("manage"),
+        update: method.update({ permission: "manage", fields: ["endpoints", "redirectUris"] }),
+        delete: method.delete({ permission: "manage" }),
     }),
 );
 /** A registered integration. */

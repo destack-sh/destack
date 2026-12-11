@@ -220,7 +220,8 @@ export const connection = defineObject(
     },
     (method) => ({
         /** Declare a connection of a spec, its credential then rotated in or authorized. */
-        create: method.create("declare", {
+        create: method.create({
+            permission: "declare",
             fields: [
                 "name",
                 "definitionPackageId",
@@ -283,7 +284,7 @@ export const connection = defineObject(
             title: t.context("action")`Disconnect`,
             permission: "manage",
         }),
-        delete: method.delete("manage"),
+        delete: method.delete({ permission: "manage" }),
     }),
 );
 /** A persisted connection. */
