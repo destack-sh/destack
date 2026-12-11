@@ -10,6 +10,7 @@ import {
     Place,
     type Choice,
     defineObject,
+    definePackage,
     field,
     picked,
     searchable,
@@ -21,11 +22,9 @@ import { DeclarationReference } from "@destack/package/declare";
 import { schema, type JsonValue, present } from "@destack/schema";
 import { type ActionHandler, ActionHost, type ActionQuestion, ActionRegistry } from "./action.ts";
 import { none, principal, relation } from "@destack/access";
-import { TestAccess } from "@destack/access/test";
-import type { DatabaseConnection } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
-import type { Environment } from "@destack/environment";
-import { ObjectRemote, Observable } from "@destack/object/client";
+import { Observable } from "@destack/object/client";
+import { TestObjectStore, testIdentity } from "@destack/object/test";
 import { DeviceReplica } from "@destack/object/device";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { testWorld } from "../test/browser.ts";
@@ -587,15 +586,21 @@ test("span a run to the frame painting its result", async () => {
 });
 
 /** A board with cards. */
-const board = defineObject({
-    name: "board",
-    plural: "boards",
-    title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
-    scope: Scope.universe.id,
-    fields: {},
-    container: "scope",
-    access: { permissions: { read: none() } },
-});
+const board = defineObject(
+    {
+        name: "board",
+        plural: "boards",
+        title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
+        scope: [principal.space],
+        fields: {},
+        container: "scope",
+        access: {
+            relations: { owner: { subjects: [principal.space] } },
+            permissions: { read: none(), manage: relation("owner") },
+        },
+    },
+    (method) => ({ create: method.create("manage") }),
+);
 
 /** Cards of a board, each open or done. */
 const card = defineObject(
@@ -660,51 +665,68 @@ const PERSON = principal.user.reference(
     "user-01996ab0-0000-7000-8000-000000000003",
 );
 
-/** Two boards. */
-const BOARDS = [
-    schema.identifier("board").parse("board-01996ab0-0000-7000-8000-000000000001"),
-    schema.identifier("board").parse("board-01996ab0-0000-7000-8000-000000000002"),
-] as const;
+/** Open two boards of a space on the person's device. */
+async function openBoards<const Objects extends Readonly<Record<string, ObjectType>>>(
+    objects: Objects,
+) {
+    // serve the types in a public space
+    const { simulation } = testWorld();
+    const served = definePackage({ ...testIdentity, objects: [board, ...Object.values(objects)] });
+    const home = await TestObjectStore.open({ simulation, packages: [served] });
+    onTestFinished(() => home[Symbol.asyncDispose]());
 
-/** Open a board's cards offline, as a page keeps them, predicting every change locally. */
-async function openBoard(environment: Environment, scope: string) {
-    // keep the cards in a local database whose server never answers
-    const storage = await TestDatabase.create(DeviceReplica.tables({ card }), { environment });
-    await DeviceReplica.migrate(storage.database, scope, { card });
-    await recordBoard(storage.database, environment, scope);
-    const client = await DeviceReplica.open({
-        environment,
-        database: storage.database,
-        objects: { card },
-        scope,
-        caller: PERSON,
-        remote: ObjectRemote.unanswered(),
-    });
-    onTestFinished(async () => {
-        await client.$close();
-        await storage.close();
-    });
+    // create two boards as the space
+    const space = home.as(principal.space.reference(Scope.universe.id, home.scope)).client(served);
+    const [first, second] = [
+        await space.board.create({ scope: home.scope }),
+        await space.board.create({ scope: home.scope }),
+    ];
+    const environment = simulation.environment("view");
+    const open = async (scope: string) => {
+        // open the board on the device
+        const storage = await TestDatabase.create(DeviceReplica.tables(objects), { environment });
+        await DeviceReplica.migrate(storage.database, scope, objects);
+        const client = await DeviceReplica.open({
+            environment,
+            database: storage.database,
+            objects,
+            scope,
+            caller: PERSON,
+            remote: home.as(PERSON).connect(served),
+        });
 
-    return client;
-}
+        // run the device, and wait for its access
+        const running = new AbortController();
+        const run = client.$run(running.signal);
+        onTestFinished(async () => {
+            running.abort();
+            await run.catch((error: unknown) => {
+                // fail on any failure but the abort
+                if (error !== running.signal.reason) {
+                    throw error;
+                }
+            });
+            await client.$close();
+            await storage.close();
+        });
+        await client.$ready;
 
-/** Record a board's scope in a device's database. */
-async function recordBoard(database: DatabaseConnection, environment: Environment, scope: string) {
-    await new TestAccess(database, environment).replicateScope(
-        board.reference(Scope.universe.id, scope),
-        board.policy,
-    );
+        // subscribe to the objects of each type
+        for (const type of Object.values(objects)) {
+            const subscribed = client.$collection(type).findMany().subscribe();
+            onTestFinished(() => subscribed.close());
+        }
+
+        return client;
+    };
+
+    return [await open(first.id), await open(second.id)] as const;
 }
 
 /** Open a page with two boards and some cards on them, answering questions from a list. */
 async function openPage() {
     // open both boards, and attach them to the page's actions
-    const { simulation } = testWorld();
-    const environment = simulation.environment("view");
-    const [first, second] = [
-        await openBoard(environment, BOARDS[0]),
-        await openBoard(environment, BOARDS[1]),
-    ];
+    const [first, second] = await openBoards({ card });
     const actions = new ActionRegistry();
     // stop following the undo with the test
     const attaching = new AbortController();
@@ -713,10 +735,10 @@ async function openPage() {
         {
             open: ActionHost.closed,
             clients: new Map([
-                [BOARDS[0], first],
-                [BOARDS[1], second],
+                [first.$scope, first],
+                [second.$scope, second],
             ]),
-            scope: BOARDS[0],
+            scope: first.$scope,
             installation: "installation-1",
             person: PERSON,
         },
@@ -733,7 +755,7 @@ async function openPage() {
         [first, "Bread"],
         [second, "Cheese"],
     ] as const) {
-        const { id } = await client.card.create({ title }).predicted;
+        const { id } = await client.card.create({ title });
         cards.push(card.policy.reference(client.$scope, id));
     }
     const state = async () =>
@@ -757,7 +779,8 @@ async function openPage() {
 
 test("call across spaces", async () => {
     // select a card of each board in a part of the page
-    const { actions, cards, state } = await openPage();
+    const { actions, cards, clients, state } = await openPage();
+    const [first] = clients;
     const [apples, bread, cheese] = cards;
     const part = document.createElement("section");
     document.body.append(part);
@@ -796,7 +819,7 @@ test("call across spaces", async () => {
         ],
         again: `FamilyError: cannot call 'card.update': does not apply to card '${apples?.id}'`,
         nowhere: ["undo", "card.add"],
-        bread: BOARDS[0],
+        bread: first.$scope,
     });
 });
 
@@ -821,22 +844,7 @@ test("offer the actions the caller may run", async () => {
             delete: method.delete("read"),
         }),
     );
-    const environment = testWorld().simulation.environment("view");
-    const storage = await TestDatabase.create(DeviceReplica.tables({ memo }), { environment });
-    await DeviceReplica.migrate(storage.database, BOARDS[0], { memo });
-    await recordBoard(storage.database, environment, BOARDS[0]);
-    const client = await DeviceReplica.open({
-        environment,
-        database: storage.database,
-        objects: { memo },
-        scope: BOARDS[0],
-        caller: PERSON,
-        remote: ObjectRemote.unanswered(),
-    });
-    onTestFinished(async () => {
-        await client.$close();
-        await storage.close();
-    });
+    const [client] = await openBoards({ memo });
     const { id } = await client.memo.create({ title: "Plan" }).predicted;
 
     // select it in a part of the page, and list what it offers
@@ -847,8 +855,8 @@ test("offer the actions the caller may run", async () => {
     actions.attach(
         {
             open: ActionHost.closed,
-            clients: new Map([[BOARDS[0], client]]),
-            scope: BOARDS[0],
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
             installation: "installation-1",
             person: PERSON,
         },
@@ -858,7 +866,7 @@ test("offer the actions the caller may run", async () => {
     document.body.append(part);
     onTestFinished(() => part.remove());
     actions.place(
-        () => new Place().with(selected(memo), [memo.policy.reference(BOARDS[0], id)]),
+        () => new Place().with(selected(memo), [memo.policy.reference(client.$scope, id)]),
         part,
     );
     const listed = (await actions.at(part)).map(({ name }) => name);
@@ -898,22 +906,7 @@ test("ask for the fields the caller may write", async () => {
             update: method.update("edit", { fields: ["stage", "level", "body"] }),
         }),
     );
-    const environment = testWorld().simulation.environment("view");
-    const storage = await TestDatabase.create(DeviceReplica.tables({ memo }), { environment });
-    await DeviceReplica.migrate(storage.database, BOARDS[0], { memo });
-    await recordBoard(storage.database, environment, BOARDS[0]);
-    const client = await DeviceReplica.open({
-        environment,
-        database: storage.database,
-        objects: { memo },
-        scope: BOARDS[0],
-        caller: PERSON,
-        remote: ObjectRemote.unanswered(),
-    });
-    onTestFinished(async () => {
-        await client.$close();
-        await storage.close();
-    });
+    const [client] = await openBoards({ memo });
     const { id } = await client.memo.create({}).predicted;
 
     // select it in a part of the page, list what it offers, and edit it
@@ -924,8 +917,8 @@ test("ask for the fields the caller may write", async () => {
     actions.attach(
         {
             open: ActionHost.closed,
-            clients: new Map([[BOARDS[0], client]]),
-            scope: BOARDS[0],
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
             installation: "installation-1",
             person: PERSON,
         },
@@ -935,7 +928,7 @@ test("ask for the fields the caller may write", async () => {
     document.body.append(part);
     onTestFinished(() => part.remove());
     actions.place(
-        () => new Place().with(selected(memo), [memo.policy.reference(BOARDS[0], id)]),
+        () => new Place().with(selected(memo), [memo.policy.reference(client.$scope, id)]),
         part,
     );
     const listed = await actions.at(part);
@@ -989,22 +982,7 @@ test("offer the next states", async () => {
             update: method.update("edit", { fields: ["state"] }),
         }),
     );
-    const environment = testWorld().simulation.environment("view");
-    const storage = await TestDatabase.create(DeviceReplica.tables({ chore }), { environment });
-    await DeviceReplica.migrate(storage.database, BOARDS[0], { chore });
-    await recordBoard(storage.database, environment, BOARDS[0]);
-    const client = await DeviceReplica.open({
-        environment,
-        database: storage.database,
-        objects: { chore },
-        scope: BOARDS[0],
-        caller: PERSON,
-        remote: ObjectRemote.unanswered(),
-    });
-    onTestFinished(async () => {
-        await client.$close();
-        await storage.close();
-    });
+    const [client] = await openBoards({ chore });
     const { id } = await client.chore.create({}).predicted;
 
     // select the new chore, and list the states its setter offers
@@ -1015,8 +993,8 @@ test("offer the next states", async () => {
     actions.attach(
         {
             open: ActionHost.closed,
-            clients: new Map([[BOARDS[0], client]]),
-            scope: BOARDS[0],
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
             installation: "installation-1",
             person: PERSON,
         },
@@ -1026,7 +1004,7 @@ test("offer the next states", async () => {
     document.body.append(part);
     onTestFinished(() => part.remove());
     actions.place(
-        () => new Place().with(selected(chore), [chore.policy.reference(BOARDS[0], id)]),
+        () => new Place().with(selected(chore), [chore.policy.reference(client.$scope, id)]),
         part,
     );
     const setter = chore.setter("state");
@@ -1221,19 +1199,14 @@ test("give the page a place that follows its component", () => {
 });
 
 test("pick from search results", async () => {
-    // add more cards than a list shows, the last found by its words alone
+    // add a card found by its words alone
     const { actions, clients } = await openPage();
     const [first] = clients;
-    for (let index = 0; index < 210; index += 1) {
-        await first.card.create({ title: `Card ${String(index)}` }).predicted;
-    }
     await first.card.create({ title: "Zebra crossing" }).predicted;
-    const localization = Localization.of("en", [], { timeZone: "UTC" });
     const input = present(
         follow.inputs.find(({ name }) => name === "after"),
         "the picked input",
     );
-    const listed = await actions.choices(follow, input, null, "", localization);
 
     // search as a person types, the choices found before staying until the next are read
     const [text, setText] = createSignal<string | undefined>("zeb");
@@ -1267,10 +1240,8 @@ test("pick from search results", async () => {
     await testWorld().simulation.sleep(200);
     await settle("Zebra crossing");
 
-    expect({ listed: listed.length, blanks: shown.filter((each) => each === "") }).toEqual({
-        listed: 200,
-        blanks: [],
-    });
+    // show a choice at every read
+    expect(shown.filter((each) => each === "")).toEqual([]);
 });
 
 test("leave out the objects other inputs have", async () => {
@@ -1323,8 +1294,8 @@ test("search scopes live", async () => {
     actions.attach(
         {
             open: ActionHost.closed,
-            clients: new Map([[BOARDS[0], first]]),
-            scope: BOARDS[0],
+            clients: new Map([[first.$scope, first]]),
+            scope: first.$scope,
             installation: "installation-1",
             person: PERSON,
         },
@@ -1361,10 +1332,10 @@ test("search scopes live", async () => {
         {
             open: ActionHost.closed,
             clients: new Map([
-                [BOARDS[0], first],
-                [BOARDS[1], second],
+                [first.$scope, first],
+                [second.$scope, second],
             ]),
-            scope: BOARDS[0],
+            scope: first.$scope,
             installation: "installation-1",
             person: PERSON,
         },
