@@ -158,6 +158,22 @@ export function testSimulation(options: TestSimulationOptions = {}): Simulation 
     return simulation;
 }
 
+/**
+ * Read the signal bounding the running work: a test's at its tier, else a setup's.
+ *
+ * A setup, such as a world image's build, runs before any test and hangs at the scenario tier.
+ * A concurrent test throws, as Vitest's current test may be a neighbour.
+ */
+export function testSignal(): AbortSignal {
+    // take the running test's, refusing a concurrent one, whose current test may be a neighbour
+    const current = TestRunner.getCurrentTest();
+    if (current?.concurrent === true) {
+        throw new TypeError("a test signal is invalid: concurrent tests share no current test");
+    }
+
+    return current?.context.signal ?? AbortSignal.timeout(TEST_TIERS.scenario.hang);
+}
+
 /** The objects of a store, summed up as text and whole as JSON. */
 export interface ObjectReport {
     /** The summary tables. */
