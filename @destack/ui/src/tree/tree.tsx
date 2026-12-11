@@ -327,11 +327,12 @@ export function Tree(properties: TreeProperties): JSX.Element {
 
 /** Render an item of a tree, a parent with an expandable group when it has children. */
 export function TreeItem(properties: TreeItemProperties): JSX.Element {
-    // read the tree, the item's depth and whether it is a parent
+    // read the tree, the item's depth, its value for its lifetime and whether it is a parent
     const control = useTree();
     const locale = useLocale();
     const level = useContext(TreeLevelContext);
     const parent = useContext(TreeParentContext);
+    const value = untrack(() => properties.value);
     const rest = omit(
         properties,
         "value",
@@ -348,37 +349,37 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
     });
     const groups = new CollectionBuilder<() => HTMLElement | undefined>((group) => group());
     const isParent = (): boolean => groups.items().length > 0;
-    const isSelected = (): boolean => control.selection.isSelected(properties.value);
+    const isSelected = (): boolean => control.selection.isSelected(value);
     const activate = (): void => {
         // select the item and toggle a parent
-        control.select(properties.value);
+        control.select(value);
         if (isParent()) {
             setExpanded(!isExpanded());
         }
     };
     let element: HTMLLIElement | undefined;
     control.nodes.add({
-        value: properties.value,
+        value,
         parent,
         isExpanded,
         element: () => element,
         activate,
     });
     control.focus.bind(
-        () => properties.value,
+        () => value,
         () => element,
     );
 
     // share the item with its row and group, which labels it and which makes it a parent
     const titleId = createUniqueId();
     const item: TreeItemControl = {
-        value: properties.value,
+        value,
         titleId,
         level,
         isParent,
         isExpanded,
         isSelected,
-        isFocused: () => control.focus.isFocused() && control.focus.isActive(properties.value),
+        isFocused: () => control.focus.isFocused() && control.focus.isActive(value),
         addGroup: (group) => void groups.add(group),
     };
 
@@ -393,7 +394,7 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
             return isSelected() ? "true" : "false";
         },
         get tabindex() {
-            return control.focus.isActive(properties.value) ? 0 : -1;
+            return control.focus.isActive(value) ? 0 : -1;
         },
         get "data-open"() {
             return isParent() && isExpanded() ? "" : undefined;
@@ -402,7 +403,7 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
             return isParent() && !isExpanded() ? "" : undefined;
         },
         get "data-value"() {
-            return properties.value;
+            return value;
         },
         ref: (created) => (element = created),
         onClick: (event) => {
@@ -417,7 +418,7 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
         onFocus: (event) => {
             // follow the focus onto the item's own element
             if (event.target === event.currentTarget) {
-                control.focus.focusIn(properties.value);
+                control.focus.focusIn(value);
             }
         },
         onKeyDown: (event) => {
@@ -426,7 +427,7 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
                 expandOrCollapse(
                     event,
                     control,
-                    properties.value,
+                    value,
                     isExpanded(),
                     setExpanded,
                     locale.direction,
