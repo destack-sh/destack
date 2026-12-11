@@ -65,15 +65,15 @@ const document = defineObject(
             relations: { editor: { subjects: [user] }, viewer: { subjects: [user] } },
             permissions: {
                 read: union(relation("owner"), relation("editor"), relation("viewer")),
-                edit: union(relation("owner"), relation("editor")),
+                write: union(relation("owner"), relation("editor")),
                 manage: relation("owner"),
             },
         },
         traits: [shareable({ by: "manage" })],
     },
     (method) => ({
-        create: method.create("read"),
-        update: method.update("edit"),
+        create: method.create({ permission: "read" }),
+        update: method.update(),
     }),
 );
 
@@ -493,7 +493,7 @@ test("type after a refused edit", async () => {
         refused: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            `permission 'document.edit' is forbidden: user 'universe/${users.bob}' cannot edit document '${spaceId}/${id}'`,
+            `permission 'document.write' is forbidden: user 'universe/${users.bob}' cannot write document '${spaceId}/${id}'`,
         ],
         text: "yes",
     });

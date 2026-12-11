@@ -33,7 +33,7 @@ const entry = defineObject(
         fields: { amount: field.number() },
         traits: [shareable({})],
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
     { package: LEDGER },
 );
 
@@ -47,7 +47,7 @@ const audit = defineObject(
         fields: { note: field.string(schema.string()) },
         traits: [shareable({})],
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
     { package: BOOKS },
 );
 

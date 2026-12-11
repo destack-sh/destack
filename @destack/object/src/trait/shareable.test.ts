@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { permission, principal, relation, through, union } from "@destack/access";
+import { none, permission, principal, relation, through, union } from "@destack/access";
 import { defineObject, field, nested, shareable } from "../index.ts";
 import { space } from "../test/space.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -14,7 +14,7 @@ const board = defineObject(
         fields: { title: field.string() },
         traits: [shareable({})],
     },
-    (method) => ({ update: method.update("write") }),
+    (method) => ({ update: method.update() }),
 );
 
 /** Grant a permission through each of some relations. */
@@ -53,24 +53,25 @@ test("derive inherited role permissions", () => {
             scope: space,
             fields: { starred: field.boolean().default(false) },
             access: {
-                permissions: { star: permission("write") },
+                permissions: { star: none() },
             },
             traits: [nested({ in: board, add: "write" }), shareable({})],
         },
         (method) => ({
-            star: method.update("star", { fields: ["starred"] }),
-            update: false,
+            star: method.update({ permission: "star", fields: ["starred"] }),
         }),
     );
 
-    // derive each permission from the roles at or above it, the same inherited permission and the type's
+    // derive each standard verb from its own role, the same inherited verb and the verb above it
     const derived = (inherit: (name: string) => ReturnType<typeof through>[]) => ({
         member: union(...holders("owner", "editor", "commenter", "viewer"), ...inherit("member")),
-        read: union(...holders("owner", "editor", "commenter", "viewer"), ...inherit("read")),
+        read: union(...holders("viewer"), ...inherit("read"), permission("write")),
         comment: union(...holders("owner", "editor", "commenter"), ...inherit("comment")),
-        write: union(...holders("owner", "editor"), ...inherit("write")),
+        write: union(...holders("editor"), ...inherit("write"), permission("manage")),
         manage: union(...holders("owner"), ...inherit("manage")),
         list: permission("read"),
+        create: permission("write"),
+        delete: permission("write"),
     });
     expect([
         card.policy.definition.permissions,
@@ -80,7 +81,7 @@ test("derive inherited role permissions", () => {
         Object.keys(folder.policy.definition.relations).toSorted(),
         Object.keys(card.fields),
     ]).toEqual([
-        { ...derived((name) => [through("parent", name)]), star: permission("write") },
+        { ...derived((name) => [through("parent", name)]), star: none() },
         derived((name) => [through("folder", name)]),
         {
             subjects: [{ packageId: folder.policy.package.id, type: "folder" }],
@@ -88,7 +89,7 @@ test("derive inherited role permissions", () => {
         },
         {
             ...derived(() => []),
-            read: union(...holders("owner", "editor", "commenter", "viewer"), relation("auditor")),
+            read: union(...holders("viewer"), relation("auditor"), permission("write")),
         },
         ["auditor", "commenter", "editor", "owner", "viewer"],
         ["owner", "starred"],

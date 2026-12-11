@@ -28,7 +28,7 @@ const guide = defineObject(
         },
         traits: [verifiable({ by: "verify", flag: "read" })],
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** Read a guide's verification and flag. */

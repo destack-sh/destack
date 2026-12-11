@@ -229,11 +229,11 @@ test.each(["direct", "forwarded"])("host personal notes through %s requests", as
         attributes: { public: "boolean" },
         relations: {
             owner: { subjects: [principal.user] },
-            reader: { subjects: [principal.user], grantedBy: "share" },
+            reader: { subjects: [principal.user], grantedBy: "manage" },
         },
         permissions: {
             read: union(relation("owner"), relation("reader"), resource({ public: true })),
-            share: relation("owner"),
+            manage: relation("owner"),
         },
     });
     const key = schema.object({ id: schema.string() });

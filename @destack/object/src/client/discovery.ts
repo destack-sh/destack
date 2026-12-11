@@ -36,9 +36,13 @@ export const discovery = defineObject(
     },
     (method) => ({
         /** Set a store's description, replacing the one discovered before. */
-        set: method.create("write", {
+        set: method.create({
             onConflict: { key: "store", update: ["description"] },
             isUndoable: false,
         }),
+        /** Change a store's description. */
+        update: method.update(),
+        /** Forget a store's description. */
+        delete: method.delete(),
     }),
 );

@@ -29,7 +29,7 @@ const label = defineObject(
             permissions: { read: relation("owner"), write: relation("owner") },
         },
     },
-    (method) => ({ create: method.create("write", { fields: [] }) }),
+    (method) => ({ create: method.create({ fields: [] }) }),
 );
 
 /** Notes a marker may not point at. */
@@ -44,7 +44,7 @@ const note = defineObject(
             permissions: { read: relation("owner"), write: relation("owner") },
         },
     },
-    (method) => ({ create: method.create("write", { fields: [] }) }),
+    (method) => ({ create: method.create({ fields: [] }) }),
 );
 
 /** Markers pointing at a label each, by its reference. */
@@ -63,9 +63,7 @@ const marker = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", {
-            fields: ["target"],
-        }),
+        create: method.create({ fields: ["target"] }),
         list: method.list(),
     }),
 );
@@ -157,7 +155,7 @@ test("index references read by access", () => {
             fields: { owner: field.reference(principal.user).caller() },
             access: { permissions: { read: relation("owner"), write: relation("owner") } },
         },
-        (method) => ({ create: method.create("write", { fields: [] }) }),
+        (method) => ({ create: method.create({ fields: [] }) }),
     );
     const task = (name: string, isIndexed: boolean) =>
         defineObject(
@@ -172,7 +170,7 @@ test("index references read by access", () => {
                     : {}),
                 access: { permissions: { read: through("project", "read"), write: none() } },
             },
-            (method) => ({ create: method.create("read", { fields: ["project"] }) }),
+            (method) => ({ create: method.create({ permission: "read", fields: ["project"] }) }),
         );
     // expect one index on the project column in each, the declared one kept alone
     expect({

@@ -35,7 +35,7 @@ const holder = defineObject(
         },
     },
     (method) => ({
-        create: method.create("read", { fields: ["label", "token"] }),
+        create: method.create({ permission: "read", fields: ["label", "token"] }),
         /** Read a holder's token as the holders' package. */
         token: method
             .query({

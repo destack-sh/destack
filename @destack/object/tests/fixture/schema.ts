@@ -35,10 +35,10 @@ export const note = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write"),
-        get: method.get("write"),
-        update: method.update("write", { fields: ["title"] }),
-        delete: method.delete("write"),
+        create: method.create(),
+        get: method.get({ permission: "write" }),
+        update: method.update({ fields: ["title"] }),
+        delete: method.delete(),
     }),
 );
 
@@ -55,10 +55,10 @@ export const label = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write"),
-        get: method.get("write"),
-        update: method.update("write", { fields: ["text"] }),
-        delete: method.delete("write"),
+        create: method.create(),
+        get: method.get({ permission: "write" }),
+        update: method.update({ fields: ["text"] }),
+        delete: method.delete(),
     }),
 );
 
@@ -92,7 +92,7 @@ export const task = defineObject(
                 .integer()
                 .labeled(t`Estimate`)
                 .optional()
-                .guard({ read: "plan", write: "plan" }),
+                .guard({ read: "manage", write: "manage" }),
             origin: field.reference().optional(),
             current: field
                 .reference((): ObjectOf<{ identity: "task-version" }> => taskVersion, {
@@ -117,15 +117,15 @@ export const task = defineObject(
             permissions: {
                 read: union(relation("owner"), relation("viewer"), relation("editor")),
                 write: union(relation("owner"), relation("editor")),
-                plan: relation("owner"),
-                tidy: through("scope", "share"),
+                manage: relation("owner"),
+                tidy: through("scope", "manage"),
             },
         },
         traits: [trashable({ within: { minutes: 1 }, by: "write" }), shareable({ by: "write" })],
     },
     (method) => ({
-        create: method.create("write", { fields: ["title"] }),
-        update: method.update("write", { fields: ["title", "estimate", "current"] }),
+        create: method.create({ fields: ["title"] }),
+        update: method.update({ fields: ["title", "estimate", "current"] }),
         archive: method.mutation({ title: t`Archive`, permission: "write" }),
         export: method.mutation({
             title: t`Export`,
@@ -173,7 +173,7 @@ export const taskVersion = defineObject(
             numbered({ within: "parent" }),
         ],
     },
-    (method) => ({ create: method.create("add") }),
+    (method) => ({ create: method.create({ permission: "add" }) }),
 );
 
 /** Copies of a task's title stored in an external store, which each creation prepares. */
@@ -190,9 +190,7 @@ export const taskCopy = defineObject(
         traits: [nested({ in: task, delete: "cascade", add: "write" })],
     },
     (method) => ({
-        create: method.create("write", {
-            prepared: schema.string(),
-        }),
+        create: method.create({ prepared: schema.string() }),
     }),
 );
 

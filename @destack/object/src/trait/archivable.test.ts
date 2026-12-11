@@ -22,22 +22,25 @@ const project = defineObject(
         traits: [archivable({ by: "manage" }), shareable({})],
     },
     (method) => ({
-        create: method.create("manage"),
-        update: method.update("manage", { fields: ["name"] }),
-        finish: method.updateMany("manage", { fields: ["stage"], match: ["stage"] }),
-        delete: method.delete("manage"),
+        create: method.create({ permission: "manage" }),
+        update: method.update({ permission: "manage", fields: ["name"] }),
+        finish: method.updateMany({ permission: "manage", fields: ["stage"], match: ["stage"] }),
+        delete: method.delete({ permission: "manage" }),
     }),
 );
 
 /** A task of a project, without an archive of its own. */
-const task = defineObject({
-    name: "task",
-    plural: "tasks",
-    title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
-    scope: space,
-    fields: { title: field.string(schema.string().min(1)) },
-    traits: [nested({ in: project, delete: "cascade", add: "manage" }), shareable({})],
-});
+const task = defineObject(
+    {
+        name: "task",
+        plural: "tasks",
+        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        scope: space,
+        fields: { title: field.string(schema.string().min(1)) },
+        traits: [nested({ in: project, delete: "cascade", add: "manage" }), shareable({})],
+    },
+    (method) => ({ create: method.create() }),
+);
 
 /** Projects and their tasks. */
 const projectsPackage = definePackage({

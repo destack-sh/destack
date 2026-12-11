@@ -59,9 +59,9 @@ const note = defineObject(
         traits: [published({ to: "universe", where: { visibility: "shared" } })],
     },
     (method) => ({
-        create: method.create("write", { fields: ["title", "body", "visibility"] }),
-        update: method.update("write", { fields: ["title", "visibility"] }),
-        delete: method.delete("write"),
+        create: method.create({ fields: ["title", "body", "visibility"] }),
+        update: method.update({ fields: ["title", "visibility"] }),
+        delete: method.delete(),
         list: method.list(),
     }),
 );
@@ -100,7 +100,7 @@ const excerpt = defineObject(
         traits: [published({ to: "universe" })],
     },
     (method) => ({
-        create: method.create("write", { fields: ["title", "note"] }),
+        create: method.create({ fields: ["title", "note"] }),
         list: method.list(),
     }),
 );
@@ -134,7 +134,9 @@ const listing = defineObject(
         traits: [published({ to: "universe", where: { visibility: "public" } })],
     },
     (method) => ({
-        create: method.create("write", { fields: ["publisher", "title", "visibility"] }),
+        create: method.create({
+            fields: ["publisher", "title", "visibility"],
+        }),
         list: method.list(),
     }),
 );
@@ -155,7 +157,7 @@ const star = defineObject(
         },
         traits: [published({ to: "universe" })],
     },
-    (method) => ({ create: method.create("write", { fields: ["object"] }) }),
+    (method) => ({ create: method.create({ fields: ["object"] }) }),
 );
 
 test("publish matching objects up as whole rows", async () => {

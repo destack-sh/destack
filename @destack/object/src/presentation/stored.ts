@@ -35,8 +35,8 @@ export const objectView = defineObject(
         ],
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write"),
+        create: method.create(),
+        update: method.update(),
     }),
 ).implement({
     methods: {

@@ -1,11 +1,10 @@
-import { none } from "@destack/access";
 import { Duration } from "@destack/schema";
 import { TABLE, Condition, Now } from "@destack/db";
 import { t } from "@destack/locale";
 import { defineMethod } from "../method/method.ts";
 import { Empty } from "../method/procedure.ts";
 import type { ObjectType } from "../object/object.ts";
-import { type TraitBehavior, callableTrait } from "./trait.ts";
+import { type TraitBehavior, callableTrait, derivePermissions } from "./trait.ts";
 import type { IdAddress } from "../method/builder.ts";
 
 /** The most objects one expiry mutation removes: about a millisecond of deletes. */
@@ -28,9 +27,9 @@ const expiringTrait: TraitBehavior<readonly ExpiryRule[]> = {
     options: (definition) => definition.expiring,
     columns: () => ({}),
     constraints: () => [],
-    // let the code serving the type expire its objects, through its role
+    // let writers delete expired objects, else only the code serving the type, through its role
     policy: (_options, _object, permissions) =>
-        permissions.includes("expire") ? {} : { permissions: { expire: none() } },
+        derivePermissions(permissions, permissions.includes("write") ? [] : ["delete"]),
     methods: () => ({ expire: Expiring.expire }),
     validate: (rules, object) => Expiring.requireRules(object, rules),
     // expire each scope's objects once a rule's window passed
@@ -52,13 +51,13 @@ export const Expiring = {
     /** Remove an expired object at any revision, past the trash. */
     expire: defineMethod<{
         kind: "delete";
-        permission: "expire";
+        permission: "delete";
         mutates: true;
         address: IdAddress;
     }>({
         title: t.context("action")`Expire`,
         kind: "delete",
-        permission: "expire",
+        permission: "delete",
         visibility: "package",
         mutates: true,
         target: "object",

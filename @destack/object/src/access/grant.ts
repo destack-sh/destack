@@ -20,7 +20,7 @@ export const grant = defineObject(
     },
     (method: MethodBuilder<typeof accessGrant>) => ({
         create: method
-            .create("create", { fields: [], input: Grant.input, isPredicted: false })
+            .create({ fields: [], input: Grant.input, isPredicted: false })
             .replace(async (call) =>
                 Grant.create(
                     await ObjectPolicy.scopeObject(call),
@@ -30,7 +30,7 @@ export const grant = defineObject(
                 ),
             ),
         merge: method
-            .create("create", { fields: [], input: Grant.input, isPredicted: false })
+            .create({ fields: [], input: Grant.input, isPredicted: false })
             .replace(async (call) =>
                 Grant.merge(
                     await ObjectPolicy.scopeObject(call),
@@ -39,15 +39,17 @@ export const grant = defineObject(
                     call.authorization,
                 ),
             ),
-        revoke: method.delete("revoke", { isPredicted: false }).replace(async (call) => {
-            // revoke the grant as its delegator
-            await Grant.revoke(
-                await ObjectPolicy.scopeObject(call),
-                call.target.id,
-                call.authorization,
-            );
+        revoke: method
+            .delete({ permission: "revoke", isPredicted: false })
+            .replace(async (call) => {
+                // revoke the grant as its delegator
+                await Grant.revoke(
+                    await ObjectPolicy.scopeObject(call),
+                    call.target.id,
+                    call.authorization,
+                );
 
-            return {};
-        }),
+                return {};
+            }),
     }),
 );

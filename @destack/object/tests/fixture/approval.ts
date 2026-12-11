@@ -79,21 +79,23 @@ export const note = defineObject(
         fields: { owner: field.subject().caller(), title: field.string() },
         attachments: [approval.attach({ by: "approve" }), changeRequest.attach({ by: "approve" })],
         access: {
-            relations: { reviewer: { subjects: [principal.user], grantedBy: "share" } },
+            relations: { reviewer: { subjects: [principal.user], grantedBy: "manage" } },
             permissions: {
                 read: union(relation("owner"), relation("reviewer")),
                 write: relation("owner"),
                 approve: union(relation("owner"), relation("reviewer")),
                 publish: relation("owner"),
                 archive: relation("owner"),
-                share: relation("owner"),
+                manage: relation("owner"),
             },
             elevated: { archive: { assurance: 2, maxAge: ARCHIVE_AGE } },
             contributes: [{ object: () => approval, relation: "approver", members: "reviewer" }],
         },
-        traits: [shareable({ by: "share" })],
+        traits: [shareable({ by: "manage" })],
     },
     (method) => ({
+        create: method.create(),
+        update: method.update(),
         publish: method.mutation({
             title: t`Publish`,
             permission: "publish",

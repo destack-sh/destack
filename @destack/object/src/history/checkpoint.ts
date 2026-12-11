@@ -31,11 +31,15 @@ export const checkpoint = defineObject(
     },
     <Definition extends ObjectTable>(method: MethodBuilder<Definition>) => ({
         create: method
-            .create("checkpoint", { fields: ["title", "description"], isPredicted: false })
+            .create({
+                permission: "checkpoint",
+                fields: ["title", "description"],
+                isPredicted: false,
+            })
             .handle(async (context, next) =>
                 next(context.with({ input: { ...context.input, position: context.base } })),
             ),
-        update: method.update("checkpoint", { fields: ["title", "description"] }),
-        delete: method.delete("checkpoint"),
+        update: method.update({ permission: "checkpoint", fields: ["title", "description"] }),
+        delete: method.delete({ permission: "checkpoint" }),
     }),
 );

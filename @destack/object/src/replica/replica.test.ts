@@ -169,7 +169,7 @@ const document = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write"),
+        create: method.create(),
     }),
 );
 
@@ -2682,7 +2682,7 @@ const card = defineObject(
             permissions: { read: relation("owner"), write: relation("owner") },
         },
     },
-    (method) => ({ create: method.create("write", { fields: [] }) }),
+    (method) => ({ create: method.create({ fields: [] }) }),
 );
 
 /** A room inside the space, a separate partition. */

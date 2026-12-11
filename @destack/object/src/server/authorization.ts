@@ -466,7 +466,7 @@ export class Authorization extends access.Authorization {
         const denial = ObjectError.of(
             "PERMISSION_DENIED",
             access.PermissionReference.forbidden(permission, target, context.caller.subject),
-            { data: access.PermissionReference.denial(permission, target, context.caller.subject) },
+            { data: access.PermissionReference.denial(permission, target) },
         );
         if (!isReadable) {
             throw CallError.conceal(denial, `${object.name} '${id}' not found`);

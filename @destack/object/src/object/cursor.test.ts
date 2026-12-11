@@ -47,11 +47,11 @@ const tick = defineObject(
             data: field.json(schema.object({})),
         },
         access: {
-            permissions: { read: none(), record: none() },
+            permissions: { read: none(), create: none() },
         },
     },
     (method) => ({
-        record: method.createMany("record", { visibility: "package", fields: ["count", "data"] }),
+        record: method.createMany({ visibility: "package", fields: ["count", "data"] }),
     }),
 );
 

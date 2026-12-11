@@ -58,9 +58,9 @@ const photo = defineObject(
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
     (method) => ({
-        get: method.get("read"),
-        create: method.create("write", { fields: ["name", "image"] }),
-        update: method.update("write", { fields: ["name", "image"] }),
+        get: method.get(),
+        create: method.create({ fields: ["name", "image"] }),
+        update: method.update({ fields: ["name", "image"] }),
     }),
 );
 

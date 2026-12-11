@@ -60,9 +60,9 @@ const handle = defineObject(
         },
     },
     (method) => ({
-        create: method.create("create"),
-        claim: method.create("create", { onConflict: { key: "name" } }),
-        adopt: method.create("create", { onConflict: { key: "id" } }),
+        create: method.create(),
+        claim: method.create({ onConflict: { key: "name" } }),
+        adopt: method.create({ onConflict: { key: "id" } }),
     }),
 );
 
@@ -92,7 +92,7 @@ const flag = defineObject(
         },
     },
     (method) => ({
-        create: method.create("create", { onConflict: { key: "live", update: ["color"] } }),
+        create: method.create({ onConflict: { key: "live", update: ["color"] } }),
     }),
 );
 
@@ -238,7 +238,7 @@ const memo = defineObject(
         },
         access: { permissions: { read: relation("reader"), create: relation("author") } },
     },
-    (method) => ({ create: method.create("create") }),
+    (method) => ({ create: method.create() }),
 );
 
 test("refuse creations openly to their readers", async () => {
@@ -301,13 +301,13 @@ const team = defineObject(
             relations: { owner: { subjects: [principal.user], grantedBy: "manage" } },
             permissions: {
                 read: relation("owner"),
-                update: relation("owner"),
+                write: relation("owner"),
                 manage: relation("owner"),
             },
         },
     },
     (method) => ({
-        create: method.create("update", { fields: ["name"], creator: "owner" }),
+        create: method.create({ fields: ["name"], creator: "owner" }),
     }),
 );
 
@@ -447,7 +447,7 @@ test("limit one-method grants", async () => {
         principal.user.reference("universe", users.alice),
         token,
         [
-            { permission: team.permission("update"), scope: spaceId, method: "create" },
+            { permission: team.permission("write"), scope: spaceId, method: "create" },
             { permission: team.permission("read"), scope: spaceId, method: "create" },
         ],
     );
@@ -515,13 +515,13 @@ const contact = defineObject(
             relations: { owner: { subjects: [principal.user], grantedBy: "manage" } },
             permissions: {
                 read: relation("owner"),
-                update: relation("owner"),
+                write: relation("owner"),
                 manage: relation("owner"),
             },
         },
     },
     (method) => ({
-        create: method.create("update", {
+        create: method.create({
             fields: ["label"],
             variants: { kind: { email: ["address"], phone: ["number", "region"] } },
             creator: "owner",
@@ -620,7 +620,7 @@ const ticket = defineObject(
             permissions: { read: none(), write: none() },
         },
     },
-    (method) => ({ create: method.create("write", { filled: ["queue"] }) }),
+    (method) => ({ create: method.create({ filled: ["queue"] }) }),
 );
 
 test("fill a create-filled field", async () => {
@@ -695,7 +695,7 @@ const channel = defineObject(
             permissions: { read: relation("owner"), create: relation("owner") },
         },
     },
-    (method) => ({ create: method.create("create"), get: method.get("read") }),
+    (method) => ({ create: method.create(), get: method.get() }),
 );
 
 /** Posts in a channel, which their author names by the channel's slug. */
@@ -714,7 +714,7 @@ const post = defineObject(
             permissions: { read: relation("owner"), create: relation("owner") },
         },
     },
-    (method) => ({ create: method.create("create") }),
+    (method) => ({ create: method.create() }),
 );
 
 test("create by natural key", async () => {
@@ -810,9 +810,9 @@ const desk = defineObject(
         traits: [trashable({ within: { days: 30 }, by: "write" })],
     },
     (method) => ({
-        create: method.create("write"),
-        get: method.get("read"),
-        update: method.update("write", { fields: ["closedAt"] }),
+        create: method.create(),
+        get: method.get(),
+        update: method.update({ fields: ["closedAt"] }),
     }),
 );
 
@@ -898,7 +898,7 @@ const topic = defineObject(
             permissions: { read: relation("owner"), create: relation("owner") },
         },
     },
-    (method) => ({ create: method.create("create") }),
+    (method) => ({ create: method.create() }),
 );
 
 test("create once per request", async () => {
@@ -978,8 +978,8 @@ const watch = defineObject(
         },
     },
     (method) => ({
-        create: method.create("read"),
-        add: method.create("add", { visibility: "package" }),
+        create: method.create({ permission: "read" }),
+        add: method.create({ permission: "add", visibility: "package" }),
     }),
 );
 
@@ -1112,8 +1112,10 @@ const badge = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", { onConflict: { key: "label", update: ["holder"] } }),
-        update: method.update("write", { fields: ["holder"] }),
+        create: method.create({
+            onConflict: { key: "label", update: ["holder"] },
+        }),
+        update: method.update({ fields: ["holder"] }),
     }),
 );
 
@@ -1184,9 +1186,9 @@ const chore = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", { fields: ["list", "done"] }),
-        finish: method.updateMany("write", { fields: ["done"], match: ["list"] }),
-        claim: method.updateMany("write", { fields: ["assignee"], match: ["list", "assignee"] }),
+        create: method.create({ fields: ["list", "done"] }),
+        finish: method.updateMany({ fields: ["done"], match: ["list"] }),
+        claim: method.updateMany({ fields: ["assignee"], match: ["list", "assignee"] }),
     }),
 );
 
@@ -1291,7 +1293,7 @@ test("refuse bulk guarded updates", () => {
                     },
                 },
                 (method) => ({
-                    finish: method.updateMany("write", { fields: ["done"], match: ["owner"] }),
+                    finish: method.updateMany({ fields: ["done"], match: ["owner"] }),
                 }),
             ),
         ),
@@ -1320,7 +1322,7 @@ const board = defineObject(
             permissions: { read: through("space", "read"), write: relation("author") },
         },
     },
-    (method) => ({ create: method.create("read", { fields: ["title"] }) }),
+    (method) => ({ create: method.create({ permission: "read", fields: ["title"] }) }),
 );
 
 /** A card on a board, which the board's writers create. */
@@ -1336,7 +1338,7 @@ const card = defineObject(
         },
         traits: [nested({ in: board, add: "write" })],
     },
-    (method) => ({ create: method.create("write", { fields: ["label"] }) }),
+    (method) => ({ create: method.create({ fields: ["label"] }) }),
 );
 
 /** A pinboard of the space, whose pin call inserts a card on a board. */
@@ -1474,7 +1476,7 @@ const diary = defineObject(
         fields: { owner: field.reference(principal.user) },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** Pins on any object, which only their owner reads and moves. */
@@ -1488,8 +1490,8 @@ const pin = defineObject(
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write", { fields: ["target"] }),
+        create: method.create(),
+        update: method.update({ fields: ["target"] }),
     }),
 );
 

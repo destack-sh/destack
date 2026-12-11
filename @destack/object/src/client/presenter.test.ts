@@ -21,7 +21,7 @@ const access = {
     permissions: {
         read: through("device", "use"),
         create: through("device", "use"),
-        update: through("device", "use"),
+        write: through("device", "use"),
     },
 };
 
@@ -35,9 +35,9 @@ const list = defineObject(
         storage: "local",
         fields: { name: field.string() },
         access,
-        traits: [orderable({ move: "update" }), trashable({ within: { days: 30 }, by: "update" })],
+        traits: [orderable({ move: "write" }), trashable({ within: { days: 30 }, by: "write" })],
     },
-    (method) => ({ create: method.create("create") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** A device's tasks, each open or done and maybe on a list. */
@@ -56,7 +56,7 @@ const task = defineObject(
         },
         access,
     },
-    (method) => ({ create: method.create("create") }),
+    (method) => ({ create: method.create() }),
 );
 
 test("group by enum", async () => {

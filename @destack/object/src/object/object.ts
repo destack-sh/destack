@@ -191,7 +191,6 @@ import {
 } from "../trait/numbered.ts";
 import { fencing, type FencingMethodMap } from "../trait/fencing.ts";
 import { readable, type ReadableMethodMap } from "../trait/readable.ts";
-import { writable, type WritableMethodMap } from "../trait/writable.ts";
 import { bindable, type BindableMethodMap } from "../trait/bindable.ts";
 import {
     Provisioned,
@@ -4950,7 +4949,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     // add trait methods, but those the definition declares or removes
                     const declared: Readonly<Record<string, Method>> = definition.methods ?? {};
 
-                    // derive trait methods in order, so text derives edit from writable's update
+                    // derive trait methods in order, so later traits read the methods before them
                     const traitMethods: Record<string, Method> = {};
                     for (const { trait } of traits) {
                         const before = { ...declared, ...traitMethods };
@@ -5012,7 +5011,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return [
             record,
             readable,
-            writable,
             nested,
             transitions,
             trashable,
@@ -5315,7 +5313,8 @@ type DefinedPermissions<Definition> =
     | DeclaredPermissions<Definition>
     | RolePermissionsOf<Option<Definition, "shareable">>
     | ProvisionedPermissionOf<Option<Definition, "provisioned">>
-    | TraitPermissionsOf<DefinedTraits<Definition>>;
+    | TraitPermissionsOf<DefinedTraits<Definition>>
+    | ("write" extends DeclaredPermissions<Definition> ? "create" | "delete" : never);
 
 /** The scope identity of a definition's objects. */
 type DefinedScope<Definition> = ScopeIdentityOf<Option<Definition, "scope", ObjectScope>>;
@@ -5394,13 +5393,6 @@ type TableConfiguration<Definition extends ObjectDefinition, Methods> = {
     readonly fields: DefinedFields<Definition>;
     readonly methods: DeclaredMethods<Methods> &
         ReadableMethodMap<Methods, DefinedTable<Definition>> &
-        WritableMethodMap<
-            Methods & KindMethodsOf<Definition, Methods>,
-            DefinedPermissions<Definition>,
-            DefinedTable<Definition>,
-            CreatedField<DefinedFields<Definition>>,
-            Option<Definition, "trashable"> extends undefined ? true : false
-        > &
         KindMethodsOf<Definition, Methods> &
         SeriesMethodMap<StorageKind<Option<Definition, "storage", "durable">>> &
         ManagerMethodMap<Definition, Methods> &
@@ -5463,7 +5455,7 @@ export type TraitPermissionsOf<Traits> =
     | "list"
     | ([TraitOf<Traits, "controlled">] extends [undefined] ? never : "control")
     | (TraitOf<Traits, "controlled"> extends { readonly approval: true } ? "approve" : never)
-    | ([TraitOf<Traits, "expiring">] extends [undefined] ? never : "expire")
+    | ([TraitOf<Traits, "expiring">] extends [undefined] ? never : "delete")
     | ([TraitOf<Traits, "numbered">] extends [undefined] ? never : "assign")
     | ([TraitOf<Traits, "bindable">] extends [undefined] ? never : "bind");
 

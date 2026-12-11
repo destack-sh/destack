@@ -83,25 +83,27 @@ test("describe permissions", () => {
                 read: relation("owner"),
                 manage: relation("owner"),
                 archive: relation("owner"),
-                share: relation("owner"),
+                comment: relation("owner"),
+                publish: relation("owner"),
             },
-            descriptions: { share: t`Share your notes with others` },
+            descriptions: { publish: t`Publish your notes` },
         },
     });
     const described = ObjectDescription.of(cards);
 
-    // read the standard verbs, a custom permission's own name, and the declared message's source
+    // read the standard phrases, a custom permission's own name, and the declared message's source
     expect({
-        sources: ["read", "manage", "archive", "share"].map(
+        sources: ["read", "manage", "comment", "archive", "publish"].map(
             (name) => ObjectDescription.describe(described, name).source,
         ),
         id: ObjectDescription.describe(described, "read").id,
     }).toEqual({
         sources: [
             "See note cards",
-            "Change note cards",
+            "Manage note cards",
+            "Comment on note cards",
             "Archive note cards",
-            "Share your notes with others",
+            "Publish your notes",
         ],
         id: "permission.card.read",
     });
@@ -171,9 +173,9 @@ const sample = defineObject(
             exact: field.bigint(),
             ratio: field.number().sensitive(),
             bytes: field.binary(),
-            done: field.boolean().guard({ read: "audit", write: "edit" }),
+            done: field.boolean().guard({ read: "audit", write: "publish" }),
             due: field.time().personal(),
-            kind: field.enum(["draft", "final"]).guardWrite("edit"),
+            kind: field.enum(["draft", "final"]).guardWrite("publish"),
             meta: field.json(schema.object({ weight: schema.number() })),
             heading: field.message(),
             attachment: field.file({ accept: ["image/*"], size: 1024 }),
@@ -182,7 +184,7 @@ const sample = defineObject(
             status: field.state({
                 initial: "open",
                 final: ["closed"],
-                transitions: { close: { from: ["open"], to: "closed", permission: "edit" } },
+                transitions: { close: { from: ["open"], to: "closed", permission: "publish" } },
             }),
             position: field.fractionalIndex(),
             body: field.text(),
@@ -213,11 +215,11 @@ const sample = defineObject(
             },
         },
         access: {
-            permissions: ["read", "write", "edit", "audit", "tidy"],
+            permissions: ["read", "write", "publish", "audit", "tidy"],
         },
     },
     (method) => ({
-        create: method.create("write", {
+        create: method.create({
             fields: ["title", "kind"],
             variants: { kind: { draft: ["rank"], final: [] } },
             input: schema.object({
@@ -226,9 +228,9 @@ const sample = defineObject(
             }),
             creator: "owner",
         }),
-        update: method.update("write", { fields: ["title"], isPredicted: false }),
-        updateMany: method.updateMany("write", { fields: ["title"], match: ["kind"] }),
-        delete: method.delete("write", { visibility: "package" }),
+        update: method.update({ fields: ["title"], isPredicted: false }),
+        updateMany: method.updateMany({ fields: ["title"], match: ["kind"] }),
+        delete: method.delete({ visibility: "package" }),
         count: method.query({
             title: t`Count`,
             permission: "read",
@@ -271,23 +273,20 @@ const TYPES = [
 ];
 
 /** A mark nested in any object, counted on it. */
-const mark = defineObject(
-    {
-        name: "mark",
-        plural: "marks",
-        title: t`${plural(argument("count"), { one: "Mark", other: "Marks" })}`,
-        scope: space,
-        fields: {
-            /** The mark's label. */
-            label: field.string(),
-        },
-        access: {
-            permissions: { read: through("parent", "read") },
-        },
-        traits: [nested({ in: "any", add: "mark" })],
+const mark = defineObject({
+    name: "mark",
+    plural: "marks",
+    title: t`${plural(argument("count"), { one: "Mark", other: "Marks" })}`,
+    scope: space,
+    fields: {
+        /** The mark's label. */
+        label: field.string(),
     },
-    () => ({ update: false }),
-);
+    access: {
+        permissions: { read: through("parent", "read") },
+    },
+    traits: [nested({ in: "any", add: "mark" })],
+});
 
 /** A host the marks attach to. */
 const host = defineObject({
@@ -368,7 +367,7 @@ test("describe as written calls", () => {
         {
             $field: [
                 { builder: "boolean", arguments: [] },
-                { builder: "guard", arguments: [{ read: "audit", write: "edit" }] },
+                { builder: "guard", arguments: [{ read: "audit", write: "publish" }] },
             ],
         },
         {
@@ -400,7 +399,7 @@ test("describe as written calls", () => {
             $method: [
                 {
                     builder: "update",
-                    arguments: ["write", { fields: ["title"], isPredicted: false }],
+                    arguments: [{ fields: ["title"], isPredicted: false }],
                 },
             ],
         },
@@ -607,9 +606,7 @@ test("refuse unexported handled methods", () => {
             },
         },
         (method) => ({
-            update: method
-                .update("write", { fields: ["title"] })
-                .replace(async (call) => call.target),
+            update: method.update({ fields: ["title"] }).replace(async (call) => call.target),
         }),
     );
 

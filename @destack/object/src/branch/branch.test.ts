@@ -38,7 +38,7 @@ const note = defineObject(
             permissions: ["manage"],
         },
     },
-    (method) => ({ create: method.create("manage") }),
+    (method) => ({ create: method.create({ permission: "manage" }) }),
 );
 
 /** A page of a space, its body written on branches as suggestions. */
@@ -53,7 +53,10 @@ const page = defineObject(
             permissions: ["manage"],
         },
     },
-    (method) => ({ create: method.create("manage"), update: method.update("manage") }),
+    (method) => ({
+        create: method.create({ permission: "manage" }),
+        update: method.update({ permission: "manage" }),
+    }),
 );
 
 /** A ticket of a space, numbered by its store on the main line and when a branch merges. */
@@ -69,7 +72,7 @@ const ticket = defineObject(
         },
         traits: [numbered()],
     },
-    (method) => ({ create: method.create("manage") }),
+    (method) => ({ create: method.create({ permission: "manage" }) }),
 );
 
 /** Object's package with the space's notes and tickets, as this test module belongs to it. */

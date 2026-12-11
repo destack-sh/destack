@@ -78,8 +78,9 @@ export const property = defineObject(
         traits: [orderable({ within: "of", move: "write" }), archivable({ by: "write" })],
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write", { fields: ["name", "field"] }),
+        create: method.create(),
+        update: method.update({ fields: ["name", "field"] }),
+        delete: method.delete(),
     }),
 ).implement({
     methods: {

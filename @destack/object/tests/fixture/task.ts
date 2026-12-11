@@ -34,15 +34,15 @@ export const project = defineObject(
             },
             permissions: {
                 read: union(relation("owner"), relation("member"), relation("viewer")),
-                plan: union(relation("owner"), relation("member")),
+                write: union(relation("owner"), relation("member")),
                 manage: relation("owner"),
             },
         },
         traits: [trashable({ within: { days: 30 }, by: "manage" }), shareable({ by: "manage" })],
     },
     (method) => ({
-        create: method.create("manage"),
-        update: method.update("manage"),
+        create: method.create({ permission: "manage" }),
+        update: method.update({ permission: "manage" }),
     }),
 );
 
@@ -67,7 +67,7 @@ export const task = defineObject(
                 transitions: {
                     start: { from: ["open"], to: "active", permission: "work" },
                     complete: { from: ["open", "active"], to: "done", permission: "work" },
-                    cancel: { from: ["open", "active"], to: "cancelled", permission: "plan" },
+                    cancel: { from: ["open", "active"], to: "cancelled", permission: "write" },
                     reopen: { from: ["done", "cancelled"], to: "open", permission: "work" },
                 },
             }),
@@ -75,17 +75,17 @@ export const task = defineObject(
         access: {
             permissions: {
                 read: union(relation("assignee"), through("parent", "read")),
-                work: union(relation("assignee"), through("parent", "plan")),
-                plan: through("parent", "plan"),
+                work: union(relation("assignee"), through("parent", "write")),
+                write: through("parent", "write"),
                 manage: through("parent", "manage"),
             },
         },
-        traits: [nested({ in: project, delete: "cascade", add: "plan" })],
+        traits: [nested({ in: project, delete: "cascade", add: "write" })],
     },
     (method) => ({
-        create: method.create("plan"),
-        update: method.update("plan"),
-        delete: method.delete("plan"),
+        create: method.create(),
+        update: method.update(),
+        delete: method.delete(),
     }),
 );
 
@@ -101,14 +101,14 @@ export const comment = defineObject(
             text: field.string(schema.string().min(1).max(10_000)),
         },
         access: {
-            permissions: { read: through("parent", "read"), edit: relation("author") },
+            permissions: { read: through("parent", "read"), write: relation("author") },
         },
         traits: [nested({ in: task, delete: "cascade", add: "read" })],
     },
     (method) => ({
-        create: method.create("read"),
-        update: method.update("edit"),
-        delete: method.delete("edit"),
+        create: method.create({ permission: "read" }),
+        update: method.update(),
+        delete: method.delete(),
     }),
 );
 

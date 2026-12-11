@@ -53,6 +53,12 @@ export const BATCH_LIMIT = 1000;
 /** The count of objects a bulk update or deletion changed. */
 export const BatchPayload = schema.object({ count: schema.number().int().nonnegative() });
 
+/** The permission a declared method requires, its kind's standard verb when absent. */
+export interface PermissionOption<Permission extends string> {
+    /** The permission the caller needs, the kind's standard verb when absent. */
+    readonly permission?: Permission;
+}
+
 /** The column sets of a sum type, by discriminating field and then value. */
 export type Variants<Fields extends string = string> = Readonly<
     Record<string, Readonly<Record<string, readonly Fields[]>>>
@@ -176,6 +182,15 @@ export interface RemoveOptions<
     readonly key?: readonly Key[];
     /** The action the deletion offers as people read it, none for none. */
     readonly title?: Message;
+}
+
+/** Read the permission a declaration names, else its kind's standard verb. */
+function permissionOf<Permission extends string>(
+    options: PermissionOption<Permission>,
+    standard: string,
+): Permission {
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the type parameter defaults to the same standard verb
+    return options.permission ?? (standard as Permission);
 }
 
 /** Describe a bulk update of matching objects, or of listed objects at their revisions. */
@@ -449,7 +464,12 @@ export class MethodBuilder<
     Updated extends string = string,
 > {
     /** Read one object. */
-    get<const Permission extends Granted>(permission: Permission) {
+    get<const Permission extends Granted = "read" & Granted>(
+        options: PermissionOption<Permission> = {},
+    ) {
+        // require the read permission unless the declaration names another
+        const permission = permissionOf(options, "read");
+
         return defineMethod<{
             kind: "get";
             target: "object";
@@ -458,7 +478,7 @@ export class MethodBuilder<
             table: Definition;
         }>({
             kind: "get",
-            source: { builder: "get", arguments: [permission] },
+            source: { builder: "get", arguments: [options] },
             permission,
             mutates: false,
             target: "object",
@@ -500,7 +520,7 @@ export class MethodBuilder<
 
     /** Create an object from the fields the caller writes. */
     create<
-        const Permission extends Granted,
+        const Permission extends Granted = "create" & Granted,
         const Fields extends Created = Created,
         Input extends InputObject = never,
         Prepared extends schema.Schema = never,
@@ -509,11 +529,12 @@ export class MethodBuilder<
         const Filled extends Fields = never,
     >(
         this: MethodBuilder<Definition>,
-        permission: Permission,
-        options: CreateOptions<Fields, Input, Prepared, Visibility, Sum, Filled, Created> = {},
+        options: CreateOptions<Fields, Input, Prepared, Visibility, Sum, Filled, Created> &
+            PermissionOption<Permission> = {},
     ) {
         // relate the creation's creator, and answer the object its unique key matches on a conflict
-        const { creator, onConflict, ...declared } = options;
+        const { creator, onConflict, permission: _permission, ...declared } = options;
+        const permission = permissionOf(options, "create");
 
         return defineMethod<{
             kind: "create";
@@ -529,7 +550,7 @@ export class MethodBuilder<
             target: "scope";
         }>({
             kind: "create",
-            source: { builder: "create", arguments: [permission, options] },
+            source: { builder: "create", arguments: [options] },
             permission,
             mutates: true,
             ...declared,
@@ -580,12 +601,13 @@ export class MethodBuilder<
 
     /** Create one object per item from the fields the caller writes. */
     createMany<
-        const Permission extends Granted,
+        const Permission extends Granted = "create" & Granted,
         const Fields extends Created = Created,
         const Visibility extends MethodVisibility = "client",
-    >(permission: Permission, options: CreateManyOptions<Fields, Visibility>) {
+    >(options: CreateManyOptions<Fields, Visibility> & PermissionOption<Permission>) {
         // relate the creation's creator
-        const { creator, ...declared } = options;
+        const { creator, permission: _permission, ...declared } = options;
+        const permission = permissionOf(options, "create");
 
         return defineMethod<{
             kind: "createMany";
@@ -598,7 +620,7 @@ export class MethodBuilder<
             target: "scope";
         }>({
             kind: "createMany",
-            source: { builder: "createMany", arguments: [permission, options] },
+            source: { builder: "createMany", arguments: [options] },
             permission,
             output: BatchIds,
             mutates: true,
@@ -635,16 +657,19 @@ export class MethodBuilder<
 
     /** Update an object's fields written after creation, its states through their transitions. */
     update<
-        const Permission extends Granted,
+        const Permission extends Granted = "write" & Granted,
         const Fields extends Updated = Updated,
         Input extends InputObject = never,
         Prepared extends schema.Schema = never,
         const Visibility extends MethodVisibility = "client",
         const Key extends string = never,
     >(
-        permission: Permission,
-        options: UpdateOptions<Fields, Input, Prepared, Visibility, Key> = {},
+        options: UpdateOptions<Fields, Input, Prepared, Visibility, Key> &
+            PermissionOption<Permission> = {},
     ) {
+        // require the write permission unless the declaration names another
+        const permission = permissionOf(options, "write");
+
         return defineMethod<{
             kind: "update";
             target: "object";
@@ -659,10 +684,10 @@ export class MethodBuilder<
             visibility: NoInfer<Visibility>;
         }>({
             kind: "update",
-            source: { builder: "update", arguments: [permission, options] },
-            permission,
+            source: { builder: "update", arguments: [options] },
             mutates: true,
             ...options,
+            permission,
             target: "object",
             result: "object",
             procedure: (name, schemas) => ({
@@ -681,17 +706,13 @@ export class MethodBuilder<
                 const { fields } = context.object;
                 const input: JsonObject = context.input;
                 const target: Readonly<Record<string, unknown>> = context.target;
-                const patched = JsonValue.entries(input).map(
-                    ([name, value]): [string, JsonValue] =>
-                        fields[name]?.patch === undefined || value === null
-                            ? [name, value]
-                            : [
-                                  name,
-                                  MergePatch.apply(
-                                      schema.json().parse(target[name] ?? null),
-                                      value,
-                                  ),
-                              ],
+                const patched = JsonValue.entries(input).map(([name, value]): [string, JsonValue] =>
+                    fields[name]?.patch === undefined || value === null
+                        ? [name, value]
+                        : [
+                              name,
+                              MergePatch.apply(schema.json().parse(target[name] ?? null), value),
+                          ],
                 );
 
                 // read the written fields from JSON, each reference as one value
@@ -740,11 +761,11 @@ export class MethodBuilder<
 
     /** Update every matching object the caller may change, returning the count. */
     updateMany<
-        const Permission extends Granted,
+        const Permission extends Granted = "write" & Granted,
         const Fields extends Updated = Updated,
         const Match extends string = string,
         const Visibility extends MethodVisibility = "client",
-    >(permission: Permission, options: UpdateManyOptions<Fields, Match, Visibility>) {
+    >(options: UpdateManyOptions<Fields, Match, Visibility> & PermissionOption<Permission>) {
         return defineMethod<{
             kind: "updateMany";
             permission: Permission;
@@ -757,21 +778,21 @@ export class MethodBuilder<
             target: "scope";
             visibility: NoInfer<Visibility>;
         }>(
-            bulkUpdate(permission, options, options.match, false, {
+            bulkUpdate(permissionOf(options, "write"), options, options.match, false, {
                 builder: "updateMany",
-                arguments: [permission, options],
+                arguments: [options],
             }),
         );
     }
 
     /** Update each listed object at its revision, all or none, returning the count. */
     updateItems<
-        const Permission extends Granted,
+        const Permission extends Granted = "write" & Granted,
         const Fields extends Updated = Updated,
         const Visibility extends MethodVisibility = "client",
     >(
-        permission: Permission,
-        options: Omit<UpdateManyOptions<Fields, never, Visibility>, "match">,
+        options: Omit<UpdateManyOptions<Fields, never, Visibility>, "match"> &
+            PermissionOption<Permission>,
     ) {
         return defineMethod<{
             kind: "updateMany";
@@ -785,19 +806,22 @@ export class MethodBuilder<
             target: "scope";
             visibility: NoInfer<Visibility>;
         }>(
-            bulkUpdate(permission, options, undefined, true, {
+            bulkUpdate(permissionOf(options, "write"), options, undefined, true, {
                 builder: "updateItems",
-                arguments: [permission, options],
+                arguments: [options],
             }),
         );
     }
     /** Delete an object. */
     delete<
-        const Permission extends Granted,
+        const Permission extends Granted = "delete" & Granted,
         Prepared extends schema.Schema = never,
         const Visibility extends MethodVisibility = "client",
         const Key extends string = never,
-    >(permission: Permission, options: RemoveOptions<Prepared, Visibility, Key> = {}) {
+    >(options: RemoveOptions<Prepared, Visibility, Key> & PermissionOption<Permission> = {}) {
+        // require the delete permission unless the declaration names another
+        const permission = permissionOf(options, "delete");
+
         return defineMethod<{
             kind: "delete";
             target: "object";
@@ -811,11 +835,11 @@ export class MethodBuilder<
             visibility: NoInfer<Visibility>;
         }>({
             kind: "delete",
-            source: { builder: "delete", arguments: [permission, options] },
-            permission,
+            source: { builder: "delete", arguments: [options] },
             output: Empty,
             mutates: true,
             ...options,
+            permission,
             target: "object",
             result: "value",
             procedure: (name, schemas) => {
@@ -851,10 +875,13 @@ export class MethodBuilder<
     }
 
     /** Delete every matching object the caller may delete, returning the count. */
-    deleteMany<const Permission extends Granted, const Match extends string = string>(
-        permission: Permission,
-        options: DeleteManyOptions<Match>,
-    ) {
+    deleteMany<
+        const Permission extends Granted = "delete" & Granted,
+        const Match extends string = string,
+    >(options: DeleteManyOptions<Match> & PermissionOption<Permission>) {
+        // require the delete permission unless the declaration names another
+        const permission = permissionOf(options, "delete");
+
         return defineMethod<{
             kind: "deleteMany";
             permission: Permission;
@@ -865,7 +892,7 @@ export class MethodBuilder<
             target: "scope";
         }>({
             kind: "deleteMany",
-            source: { builder: "deleteMany", arguments: [permission, options] },
+            source: { builder: "deleteMany", arguments: [options] },
             permission,
             output: BatchPayload,
             mutates: true,

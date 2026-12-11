@@ -33,7 +33,7 @@ const page = defineObject(
         attachments: [term.extend({ by: "write" }), link.attach({ by: "write" })],
         traits: [shareable({}), searchable({ text: ["title"] })],
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** The pages that are terms, by their initial. */

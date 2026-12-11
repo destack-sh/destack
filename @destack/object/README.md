@@ -33,17 +33,20 @@ const project = defineObject({
 });
 
 // declare shareable tasks inside projects
-const task = defineObject({
-    name: "task",
-    plural: "tasks",
-    title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
-    scope: project,
-    fields: {
-        title: field.string(schema.string().max(200)),
-        isDone: field.boolean().default(false),
+const task = defineObject(
+    {
+        name: "task",
+        plural: "tasks",
+        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        scope: project,
+        fields: {
+            title: field.string(schema.string().max(200)),
+            isDone: field.boolean().default(false),
+        },
+        traits: [shareable({})],
     },
-    traits: [shareable({})],
-});
+    (method) => ({ create: method.create(), update: method.update() }),
+);
 
 // declare the package
 const tasks = definePackage({
@@ -571,7 +574,8 @@ export async function start(client: DeviceReplica, id: string, last: string): Pr
 
 ### Methods
 
-Every type has the standard methods of AIP-131 to AIP-135, each with its permission.
+Types declare the standard methods of AIP-131 to AIP-135.
+Every type reads through `get` and `list`, and changes only through the methods it declares.
 
 ```ts
 import { t } from "@destack/locale";
@@ -583,29 +587,38 @@ export const task = defineObject(
         plural: "tasks",
         title: t`Tasks`,
         fields: { title: field.string() },
-        access: { permissions: ["read", "write"] },
+        access: { permissions: ["read", "write", "manage"] },
     },
     (method) => ({
-        get: method.get("read"),
-        list: method.list(),
-        update: method.update("write"),
+        create: method.create({ fields: ["title"] }),
+        update: method.update({ permission: "manage" }),
     }),
 );
 ```
 
-Each standard method takes the permission it requires.
+Each standard method requires its standard verb, unless its options give another `permission`.
 
-| Method        | What it does                                               |
-| ------------- | ---------------------------------------------------------- |
-| `get`         | reads one object                                           |
-| `list`        | reads a page of objects                                    |
-| `create`      | creates one object                                         |
-| `createMany`  | creates one object per item                                |
-| `update`      | changes one object                                         |
-| `updateMany`  | changes every matching object                              |
-| `updateItems` | changes the listed objects at their revisions, all or none |
-| `delete`      | deletes one object                                         |
-| `deleteMany`  | deletes every matching object                              |
+| Method        | What it does                                               | Permission |
+| ------------- | ---------------------------------------------------------- | ---------- |
+| `get`         | reads one object                                           | `read`     |
+| `list`        | reads a page of objects                                    | `list`     |
+| `create`      | creates one object                                         | `create`   |
+| `createMany`  | creates one object per item                                | `create`   |
+| `update`      | changes one object                                         | `write`    |
+| `updateMany`  | changes every matching object                              | `write`    |
+| `updateItems` | changes the listed objects at their revisions, all or none | `write`    |
+| `delete`      | deletes one object                                         | `delete`   |
+| `deleteMany`  | deletes every matching object                              | `delete`   |
+
+Declare permissions as a list to give each one these holders.
+The enclosing object is the parent of a nested type, else the scope.
+
+| Permission           | Holders                                         |
+| -------------------- | ----------------------------------------------- |
+| listed standard verb | the holders of the verb on the enclosing object |
+| listed own verb      | the type's roles                                |
+| undeclared `create`  | the holders of `write`                          |
+| undeclared `delete`  | the holders of `write`                          |
 
 `method.query` and `method.mutation` declare methods of a type's own.
 
@@ -825,7 +838,7 @@ const page = defineObject(
         fields: { title: field.string(), body: field.text(RICH_TEXT) },
         access: { permissions: ["read", "write"] },
     },
-    (method) => ({ get: method.get("read"), update: method.update("write") }),
+    (method) => ({ get: method.get(), update: method.update() }),
 );
 
 /** Type a line into a page's body and bold its first word. */
@@ -1180,8 +1193,8 @@ const board = defineObject(
         traits: [shareable({}), trashable({ within: { days: 30 }, by: "write" })],
     },
     (method) => ({
-        get: method.get("read"),
-        create: method.create("write", { fields: ["name"] }),
+        get: method.get(),
+        create: method.create({ fields: ["name"] }),
     }),
 );
 
@@ -1242,15 +1255,18 @@ const team = defineObject({
 });
 
 // number issues within their team, read live as TRK-214 from the team's current key
-const issue = defineObject({
-    name: "issue",
-    plural: "issues",
-    title: t`${plural(argument("count"), { one: "Issue", other: "Issues" })}`,
-    container: "scope",
-    fields: { team: field.reference(team, { delete: "restrict" }), title: field.string() },
-    access: { permissions: ["read", "write"] },
-    traits: [numbered({ within: "team", identifier: "live" })],
-});
+const issue = defineObject(
+    {
+        name: "issue",
+        plural: "issues",
+        title: t`${plural(argument("count"), { one: "Issue", other: "Issues" })}`,
+        container: "scope",
+        fields: { team: field.reference(team, { delete: "restrict" }), title: field.string() },
+        access: { permissions: ["read", "write"] },
+        traits: [numbered({ within: "team", identifier: "live" })],
+    },
+    (method) => ({ create: method.create() }),
+);
 
 // number invoices once finalized, their identifier printed as INV-ACME-1 for good
 const invoice = defineObject({
@@ -1416,7 +1432,7 @@ export const task = defineObject(
         },
         traits: [nested({ in: "any", once: true, optional: true, add: "write" })],
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** An email, which can be a task. */
@@ -1430,7 +1446,7 @@ export const email = defineObject(
         access: { permissions: ["read", "write"] },
         attachments: [task.extend({ by: "write" })],
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** Make an email a task, and list the emails whose task is open. */
@@ -1466,7 +1482,7 @@ export const task = defineObject(
         fields: { title: field.string() },
         access: { permissions: ["read", "write", "link"] },
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** Make one task block another, then read the blocked one with its backlinks. */
@@ -1539,9 +1555,9 @@ export const site = defineObject(
         traits: [controlled({ conditions: ["deploy"], finalizers: ["deploy"] })],
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write", { fields: ["domain"] }),
-        delete: method.delete("write"),
+        create: method.create(),
+        update: method.update({ fields: ["domain"] }),
+        delete: method.delete(),
     }),
 ).implement({
     controllers: [
@@ -1597,7 +1613,9 @@ const badge = defineObject(
     },
     // update the color when the label exists, like onConflictDoUpdate in Drizzle
     (method) => ({
-        create: method.create("write", { onConflict: { key: "label", update: ["color"] } }),
+        create: method.create({
+            onConflict: { key: "label", update: ["color"] },
+        }),
     }),
 );
 ```
@@ -1708,7 +1726,7 @@ const note = defineObject(
         fields: { title: field.string(), starred: field.boolean().default(false) },
         access: { permissions: ["read", "write"] },
     },
-    (method) => ({ list: method.list(), update: method.update("write") }),
+    (method) => ({ list: method.list(), update: method.update() }),
 );
 
 /** Print the note titles as they change, star a note, and undo it. */
@@ -1798,7 +1816,7 @@ export const photo = defineObject(
         fields: { image: field.file({ accept: ["image/*"], size: 20_000_000 }) },
         access: { permissions: ["read", "write"] },
     },
-    (method) => ({ get: method.get("read"), create: method.create("write") }),
+    (method) => ({ get: method.get(), create: method.create() }),
 );
 
 /** Send a chosen file, printing how far it is, and create a photo of it. */
@@ -1826,14 +1844,17 @@ import { argument, plural, t } from "@destack/locale";
 import { defineAction, defineObject, field, selected, shareable } from "@destack/object";
 
 // declare a task
-const task = defineObject({
-    name: "task",
-    plural: "tasks",
-    title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
-    container: "scope",
-    fields: { status: field.enum(["open", "done"]) },
-    traits: [shareable({})],
-});
+const task = defineObject(
+    {
+        name: "task",
+        plural: "tasks",
+        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        container: "scope",
+        fields: { status: field.enum(["open", "done"]) },
+        traits: [shareable({})],
+    },
+    (method) => ({ update: method.update() }),
+);
 
 // set the status of the selected tasks
 export const setStatus = defineAction({

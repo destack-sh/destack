@@ -20,7 +20,7 @@ const access = {
     permissions: {
         read: through("device", "use"),
         create: through("device", "use"),
-        update: through("device", "use"),
+        write: through("device", "use"),
     },
 };
 
@@ -35,7 +35,7 @@ const task = defineObject(
         fields: { title: field.string() },
         access,
     },
-    (method) => ({ create: method.create("create") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** A device's labels. */
@@ -49,7 +49,7 @@ const label = defineObject(
         fields: { name: field.string() },
         access,
     },
-    (method) => ({ create: method.create("create"), update: method.update("update") }),
+    (method) => ({ create: method.create(), update: method.update() }),
 );
 
 /** The labels on each task, joining tasks and labels to each other. */
@@ -64,7 +64,7 @@ const taskLabel = defineObject(
         fields: { task: field.reference(task), label: field.reference(label) },
         access,
     },
-    (method) => ({ create: method.create("create") }),
+    (method) => ({ create: method.create() }),
 );
 
 test("relate joined types", async () => {

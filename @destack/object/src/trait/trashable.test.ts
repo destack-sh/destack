@@ -62,7 +62,7 @@ const credential = defineObject(
         ],
     },
     (method) => ({
-        create: method.create("write", { fields: ["custodian", "value"] }),
+        create: method.create({ fields: ["custodian", "value"] }),
     }),
 );
 
@@ -240,8 +240,8 @@ const drawer = defineObject(
         traits: [controlled()],
     },
     (method) => ({
-        create: method.create("write", { fields: [] }),
-        delete: method.delete("write"),
+        create: method.create({ fields: [] }),
+        delete: method.delete(),
     }),
 );
 
@@ -262,7 +262,7 @@ const letter = defineObject(
         ],
     },
     (method) => ({
-        create: method.create("write", { fields: ["text"] }),
+        create: method.create({ fields: ["text"] }),
     }),
 );
 
@@ -349,22 +349,25 @@ const folder = defineObject(
         fields: { name: field.string(schema.string().min(1)) },
         traits: [trashable({ within: { days: 30 }, by: "manage", purge: "manage" }), shareable({})],
     },
-    (method) => ({ create: method.create("manage") }),
+    (method) => ({ create: method.create({ permission: "manage" }) }),
 );
 
 /** A page of a folder, going to the trash with its folder. */
-const page = defineObject({
-    name: "page",
-    plural: "pages",
-    title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
-    scope: space,
-    fields: { title: field.string(schema.string().min(1)) },
-    traits: [
-        nested({ in: folder, delete: "trash", add: "manage" }),
-        trashable({ within: { days: 30 }, by: "manage" }),
-        shareable({}),
-    ],
-});
+const page = defineObject(
+    {
+        name: "page",
+        plural: "pages",
+        title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+        scope: space,
+        fields: { title: field.string(schema.string().min(1)) },
+        traits: [
+            nested({ in: folder, delete: "trash", add: "manage" }),
+            trashable({ within: { days: 30 }, by: "manage" }),
+            shareable({}),
+        ],
+    },
+    (method) => ({ create: method.create() }),
+);
 
 /** Folders and their pages. */
 const pagesPackage = definePackage({

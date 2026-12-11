@@ -41,12 +41,12 @@ const reminder = defineObject(
             sentAt: field.time().optional(),
         },
         access: {
-            permissions: { read: relation("owner"), write: relation("owner"), send: none() },
+            permissions: { read: relation("owner"), write: relation("owner"), notify: none() },
         },
     },
     (method) => ({
-        create: method.create("write", { fields: ["topic", "dueAt"] }),
-        send: method.mutation({ title: t`Send`, permission: "send", visibility: "package" }),
+        create: method.create({ fields: ["topic", "dueAt"] }),
+        send: method.mutation({ title: t`Send`, permission: "notify", visibility: "package" }),
     }),
 ).implement({
     methods: { send: (call) => call.update({ sentAt: call.now }) },
@@ -90,8 +90,8 @@ const gate = defineObject(
         traits: [controlled({ conditions: ["sync"] })],
     },
     (method) => ({
-        create: method.create("write", { fields: ["outcome"] }),
-        update: method.update("write", { fields: ["outcome"] }),
+        create: method.create({ fields: ["outcome"] }),
+        update: method.update({ fields: ["outcome"] }),
     }),
 ).implement({
     controllers: [
@@ -146,8 +146,8 @@ const latch = defineObject(
         traits: [controlled({ conditions: ["derive"] })],
     },
     (method) => ({
-        create: method.create("write", { fields: ["outcome"] }),
-        update: method.update("write", { fields: ["outcome"] }),
+        create: method.create({ fields: ["outcome"] }),
+        update: method.update({ fields: ["outcome"] }),
     }),
 ).implement({
     controllers: [
@@ -183,7 +183,7 @@ const toggle = defineObject(
         },
         traits: [controlled({ conditions: ["derive"] })],
     },
-    (method) => ({ create: method.create("write", { fields: [] }) }),
+    (method) => ({ create: method.create({ fields: [] }) }),
 );
 
 /** Levers whose projection fails as their outcome says, reporting Synced on their toggle. */
@@ -203,8 +203,8 @@ const lever = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", { fields: ["toggle", "outcome"] }),
-        update: method.update("write", { fields: ["outcome"] }),
+        create: method.create({ fields: ["toggle", "outcome"] }),
+        update: method.update({ fields: ["outcome"] }),
     }),
 ).implement({
     controllers: [
@@ -535,7 +535,7 @@ test("run controller calls as the space", async () => {
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            `permission 'reminder.send' is forbidden: user 'universe/${users.frank}' cannot send reminder '${spaceId}/${due.id}'`,
+            `permission 'reminder.notify' is forbidden: user 'universe/${users.frank}' cannot notify reminder '${spaceId}/${due.id}'`,
         ],
         ["NOT_FOUND", "NOT_FOUND", `reminder '${due.id}' not found`],
     ]);

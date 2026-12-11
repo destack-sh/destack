@@ -43,8 +43,8 @@ const note = defineObject(
         traits: [searchable({ text: ["title", "status"], sort: ["title"] })],
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write"),
+        create: method.create(),
+        update: method.update(),
         list: method.list(),
     }),
 );
@@ -132,8 +132,8 @@ const document = defineObject(
         traits: [searchable({ text: ["title", "body"] })],
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write"),
+        create: method.create(),
+        update: method.update(),
         list: method.list(),
     }),
 );

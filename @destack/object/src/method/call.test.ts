@@ -37,9 +37,9 @@ const book = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", { fields: ["shelf"] }),
-        update: method.update("write", { fields: ["isTidy"] }),
-        tidy: method.updateMany("write", { fields: ["isTidy"], match: ["shelf"] }),
+        create: method.create({ fields: ["shelf"] }),
+        update: method.update({ fields: ["isTidy"] }),
+        tidy: method.updateMany({ fields: ["isTidy"], match: ["shelf"] }),
     }),
 );
 
@@ -60,8 +60,8 @@ const slip = defineObject(
         },
     },
     (method) => ({
-        issue: method.create("issue", { visibility: "package" }),
-        close: method.update("issue", { visibility: "package" }),
+        issue: method.create({ permission: "issue", visibility: "package" }),
+        close: method.update({ permission: "issue", visibility: "package" }),
     }),
 );
 
@@ -78,7 +78,7 @@ const shelf = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", { fields: ["name"] }),
+        create: method.create({ fields: ["name"] }),
         tidy: method.mutation({
             title: t`Tidy`,
             permission: "write",

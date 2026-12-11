@@ -46,7 +46,7 @@ const folder = defineObject(
             permissions: ["write"],
         },
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** Refer to a folder by its identifier. */
@@ -84,33 +84,39 @@ const page = defineObject(
         ],
     },
     (method) => ({
-        create: method.create("write"),
-        createMany: method.createMany("write", { fields: ["title"] }),
-        update: method.update("write"),
-        deleteMany: method.deleteMany("write", { match: ["status"] }),
+        create: method.create(),
+        createMany: method.createMany({ fields: ["title"] }),
+        update: method.update(),
+        deleteMany: method.deleteMany({ match: ["status"] }),
         announce: method.mutation({ title: t`Announce`, permission: "write" }),
     }),
 );
 
 /** Tallies with an exact count, stored as an exact integer. */
-const tally = defineObject({
-    name: "tally",
-    plural: "tallies",
-    title: t`${plural(argument("count"), { one: "Tally", other: "Tallies" })}`,
-    scope: space,
-    fields: { count: field.bigint(), label: field.string() },
-    traits: [shareable({})],
-});
+const tally = defineObject(
+    {
+        name: "tally",
+        plural: "tallies",
+        title: t`${plural(argument("count"), { one: "Tally", other: "Tallies" })}`,
+        scope: space,
+        fields: { count: field.bigint(), label: field.string() },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+);
 
 /** Stamps with their bytes, stored as binary. */
-const stamp = defineObject({
-    name: "stamp",
-    plural: "stamps",
-    title: t`${plural(argument("count"), { one: "Stamp", other: "Stamps" })}`,
-    scope: space,
-    fields: { bytes: field.binary(), label: field.string() },
-    traits: [shareable({})],
-});
+const stamp = defineObject(
+    {
+        name: "stamp",
+        plural: "stamps",
+        title: t`${plural(argument("count"), { one: "Stamp", other: "Stamps" })}`,
+        scope: space,
+        fields: { bytes: field.binary(), label: field.string() },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+);
 
 /** Badges unique by label, whose creation of a taken label changes that badge's colour. */
 const badge = defineObject(
@@ -124,9 +130,11 @@ const badge = defineObject(
         traits: [shareable({})],
     },
     (method) => ({
-        create: method.create("write", { onConflict: { key: "label", update: ["color"] } }),
-        update: method.update("write"),
-        delete: method.delete("write"),
+        create: method.create({
+            onConflict: { key: "label", update: ["color"] },
+        }),
+        update: method.update(),
+        delete: method.delete(),
     }),
 );
 
@@ -143,10 +151,10 @@ const desk = defineObject(
             color: field.string(),
         },
         constraints: { person: { kind: "unique", on: ["owner", "label"] } },
-        access: { permissions: { read: relation("owner"), own: relation("owner") } },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
     (method) => ({
-        create: method.create("own", { onConflict: { key: "person", update: ["color"] } }),
+        create: method.create({ onConflict: { key: "person", update: ["color"] } }),
     }),
 );
 
@@ -161,9 +169,9 @@ const preference = defineObject(
         access: { permissions: ["write"] },
     },
     (method) => ({
-        create: method.create("write", { isUndoable: false }),
-        update: method.update("write"),
-        delete: method.delete("write", { isUndoable: false }),
+        create: method.create({ isUndoable: false }),
+        update: method.update(),
+        delete: method.delete({ isUndoable: false }),
     }),
 );
 

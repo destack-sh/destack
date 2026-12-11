@@ -62,7 +62,7 @@ const unindexed = defineObject(
             permissions: { read: relation("owner"), manage: relation("owner") },
         },
     },
-    (method) => ({ create: method.create("manage") }),
+    (method) => ({ create: method.create({ permission: "manage" }) }),
 );
 
 /** The package of the profiles as first released. */

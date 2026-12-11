@@ -33,8 +33,8 @@ const card = (
             },
         },
         (method) => ({
-            create: method.create("write"),
-            update: method.update("write"),
+            create: method.create(),
+            update: method.update(),
         }),
     );
 
@@ -132,9 +132,10 @@ test("list a task's stored terms", () => {
         ...Object.fromEntries(
             Object.entries(methods).map(([name, kind]) => [`task/method/${name}`, { kind }]),
         ),
+        "task/permission/create": {},
+        "task/permission/delete": {},
         "task/permission/list": {},
         "task/permission/manage": {},
-        "task/permission/plan": {},
         "task/permission/read": {},
         "task/permission/tidy": {},
         "task/permission/write": {},

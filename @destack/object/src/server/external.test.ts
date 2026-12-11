@@ -66,7 +66,7 @@ const lookup = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write"),
+        create: method.create(),
         /** Read an entry's term from inside a mutation. */
         look: method.mutation({
             title: t`Look`,

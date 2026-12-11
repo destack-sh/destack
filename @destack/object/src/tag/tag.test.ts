@@ -29,7 +29,7 @@ const task = defineObject(
         attachments: [tagging.attach({ by: "write", label: t.context("label")`Tags` })],
         traits: [shareable({})],
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** Notes, which their writers tag too. */
@@ -43,7 +43,7 @@ const note = defineObject(
         attachments: [tagging.attach({ by: "write", label: t.context("label")`Tags` })],
         traits: [shareable({})],
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** What a tag action's call passes to each tagging call: the object, and the tag. */
@@ -242,7 +242,7 @@ test("build the action adding tags", () => {
             },
             attachments: [tagging.attach({ by: "write", label: t.context("label")`Tags` })],
         },
-        (method) => ({ create: method.create("write") }),
+        (method) => ({ create: method.create() }),
     );
 
     // expect the creation of a tagging under the selected issues, and none of a task

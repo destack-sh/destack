@@ -84,11 +84,9 @@ export const approval = defineObject(
         traits: [nested({ in: "any", add: "approve" })],
     },
     (method) => ({
-        create: method.create("request", {
-            fields: ["approver", "stepUp"],
-        }),
+        create: method.create({ permission: "request", fields: ["approver", "stepUp"] }),
         list: method.list(),
-        comment: method.update("decide", { fields: ["comment"] }),
+        comment: method.update({ permission: "decide", fields: ["comment"] }),
     }),
 ).implement({
     methods: {

@@ -36,8 +36,8 @@ export const team = defineObject(
         traits: [shareable({})],
     },
     (method) => ({
-        create: method.create("manage"),
-        update: method.update("manage", { fields: ["key"] }),
+        create: method.create({ permission: "manage" }),
+        update: method.update({ permission: "manage", fields: ["key"] }),
     }),
     { package: TRACKER },
 );
@@ -56,7 +56,10 @@ export const milestone = defineObject(
         },
         traits: [shareable({})],
     },
-    (method) => ({ create: method.create("manage"), update: method.update("manage") }),
+    (method) => ({
+        create: method.create({ permission: "manage" }),
+        update: method.update({ permission: "manage" }),
+    }),
     { package: TRACKER },
 );
 
@@ -73,7 +76,10 @@ export const cycle = defineObject(
         },
         traits: [shareable({})],
     },
-    (method) => ({ create: method.create("manage"), update: method.update("manage") }),
+    (method) => ({
+        create: method.create({ permission: "manage" }),
+        update: method.update({ permission: "manage" }),
+    }),
     { package: TRACKER },
 );
 
@@ -102,8 +108,11 @@ export const issue = defineObject(
         ],
     },
     (method) => ({
-        create: method.create("manage"),
-        update: method.update("manage", { fields: ["team", "milestone", "cycle", "title"] }),
+        create: method.create({ permission: "manage" }),
+        update: method.update({
+            permission: "manage",
+            fields: ["team", "milestone", "cycle", "title"],
+        }),
     }),
     { package: TRACKER },
 );
@@ -118,7 +127,10 @@ export const page = defineObject(
         fields: { title: field.string(), body: field.text() },
         traits: [shareable({})],
     },
-    (method) => ({ create: method.create("manage"), update: method.update("manage") }),
+    (method) => ({
+        create: method.create({ permission: "manage" }),
+        update: method.update({ permission: "manage" }),
+    }),
     { package: TRACKER },
 );
 

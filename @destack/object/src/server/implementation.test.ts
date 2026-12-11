@@ -87,7 +87,7 @@ test("plan a project", async () => {
     ).toEqual([
         "FORBIDDEN",
         "PERMISSION_DENIED",
-        `permission 'task.plan' is forbidden: user 'universe/${users.bob}' cannot plan task '${spaceId}/${announce.id}'`,
+        `permission 'task.write' is forbidden: user 'universe/${users.bob}' cannot write task '${spaceId}/${announce.id}'`,
     ]);
     expect(await refusal(bob.project.get({ scope: spaceId, id: launch.id }))).toEqual([
         "NOT_FOUND",

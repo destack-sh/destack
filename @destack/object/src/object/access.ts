@@ -59,7 +59,7 @@ export const ObjectPolicy = {
         const read = { ...derived, ...permissions };
         const relations = ObjectPolicy.declaredRelations(type, definition, owner, read);
 
-        // register the policy over declared and derived permissions
+        // register the policy, which also lists the derived permissions
         const policy = ObjectPolicy.objectPolicy(owner, definition, {
             relations,
             permissions,
@@ -67,7 +67,7 @@ export const ObjectPolicy = {
             policies,
         });
 
-        return { permissions: [...names, ...Object.keys(derived)], policy };
+        return { permissions: Object.keys(policy.definition.permissions), policy };
     },
 
     /** Map a type's rows for access: its table, relations and attributes. */

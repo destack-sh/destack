@@ -777,11 +777,11 @@ test("refuse foreign local objects", async () => {
                         title: t`${plural(argument("count"), { one: "Remote", other: "Remotes" })}`,
                         fields: { text: field.string() },
                         access: {
-                            permissions: ["edit"],
+                            permissions: ["write"],
                         },
                     },
                     (method) => ({
-                        create: method.create("edit", { isPredicted: false }),
+                        create: method.create({ isPredicted: false }),
                     }),
                 ),
             ),
@@ -1056,15 +1056,20 @@ async function openOwnScope() {
 }
 
 /** Cards of a space, read by whoever reads the space, nested under each other. */
-const card = defineObject({
-    name: "card",
-    plural: "cards",
-    title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
-    scope: space,
-    fields: { title: field.string() },
-    access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
-    traits: [nested({ in: "self", optional: true, add: "write" })],
-});
+const card = defineObject(
+    {
+        name: "card",
+        plural: "cards",
+        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        scope: space,
+        fields: { title: field.string() },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "read") },
+        },
+        traits: [nested({ in: "self", optional: true, add: "write" })],
+    },
+    (method) => ({ create: method.create() }),
+);
 
 /** The package serving the cards. */
 const cardsPackage = definePackage({ ...testIdentity, objects: [card] });
@@ -1081,7 +1086,7 @@ const sheet = defineObject(
             permissions: { read: through("scope", "read"), write: through("scope", "read") },
         },
     },
-    (method) => ({ create: method.create("write"), update: method.update("write") }),
+    (method) => ({ create: method.create(), update: method.update() }),
 );
 
 /** Shelves of a space, which a page of sheets declares later. */
@@ -1329,10 +1334,10 @@ const label = defineObject(
         traits: [trashable({ within: { days: 30 }, by: "write" })],
     },
     (method) => ({
-        create: method.create("write", { fields: ["name", "color"] }),
-        createMany: method.createMany("write", { fields: ["name", "color"] }),
-        deleteMany: method.deleteMany("write", { match: ["color"] }),
-        recolor: method.updateItems("write", { fields: ["color"] }),
+        create: method.create({ fields: ["name", "color"] }),
+        createMany: method.createMany({ fields: ["name", "color"] }),
+        deleteMany: method.deleteMany({ match: ["color"] }),
+        recolor: method.updateItems({ fields: ["color"] }),
     }),
 );
 
@@ -1759,7 +1764,8 @@ const job = defineObject(
         traits: [shareable({})],
     },
     (method) => ({
-        update: method.update("write"),
+        create: method.create(),
+        update: method.update(),
         /** Take the job in the call's transaction, as the same action. */
         grab: method.mutation({ title: t`Grab`, permission: "write" }),
     }),

@@ -205,20 +205,23 @@ test("describe and declare remotely", async () => {
 });
 
 /** A shelf of a space: a separate scope, which bookmarks live in. */
-const shelf = defineObject({
-    name: "shelf",
-    plural: "shelves",
-    title: t`${plural(argument("count"), { one: "Shelf", other: "Shelves" })}`,
-    scope: space,
-    fields: {
-        /** The shelf's name. */
-        name: field.string(),
+const shelf = defineObject(
+    {
+        name: "shelf",
+        plural: "shelves",
+        title: t`${plural(argument("count"), { one: "Shelf", other: "Shelves" })}`,
+        scope: space,
+        fields: {
+            /** The shelf's name. */
+            name: field.string(),
+        },
+        container: "scope",
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "read") },
+        },
     },
-    container: "scope",
-    access: {
-        permissions: { read: through("scope", "read"), write: through("scope", "read") },
-    },
-});
+    (method) => ({ create: method.create() }),
+);
 
 /** A label another package stores, which bookmarks refer to though the store serves no labels. */
 const label = defineObject({
@@ -236,21 +239,24 @@ const label = defineObject({
 });
 
 /** A bookmark stored on a shelf. */
-const bookmark = defineObject({
-    name: "bookmark",
-    plural: "bookmarks",
-    title: t`${plural(argument("count"), { one: "Bookmark", other: "Bookmarks" })}`,
-    scope: shelf,
-    fields: {
-        /** The bookmarked address. */
-        url: field.string(),
-        /** The label of the bookmark, absent for none. */
-        label: field.reference(() => label).optional(),
+const bookmark = defineObject(
+    {
+        name: "bookmark",
+        plural: "bookmarks",
+        title: t`${plural(argument("count"), { one: "Bookmark", other: "Bookmarks" })}`,
+        scope: shelf,
+        fields: {
+            /** The bookmarked address. */
+            url: field.string(),
+            /** The label of the bookmark, absent for none. */
+            label: field.reference(() => label).optional(),
+        },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "read") },
+        },
     },
-    access: {
-        permissions: { read: through("scope", "read"), write: through("scope", "read") },
-    },
-});
+    (method) => ({ create: method.create() }),
+);
 
 test("read within the bound space", async () => {
     // run in a world of its own

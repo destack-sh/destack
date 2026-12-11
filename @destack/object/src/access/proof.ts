@@ -21,14 +21,15 @@ export const proof = defineObject(
             expiresAt: field.time(),
         },
         access: {
-            permissions: { spend: none(), expire: none() },
+            permissions: { spend: none() },
         },
         traits: [expiring([{ after: { milliseconds: 0 }, from: "expiresAt" }])],
     },
     <Definition extends Table>(
         method: MethodBuilder<Definition, "digest" | "expiresAt", "spend">,
     ) => ({
-        create: method.create("spend", {
+        create: method.create({
+            permission: "spend",
             fields: ["digest", "expiresAt"],
             visibility: "installation",
             isPredicted: false,

@@ -27,9 +27,9 @@ const note = defineObject(
     },
     (method) => ({
         list: method.list(),
-        create: method.create("write"),
-        update: method.update("write"),
-        delete: method.delete("write"),
+        create: method.create(),
+        update: method.update(),
+        delete: method.delete(),
     }),
 );
 
@@ -47,7 +47,7 @@ const task = defineObject(
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
         traits: [searchable({ text: ["title"] })],
     },
-    (method) => ({ list: method.list(), create: method.create("write") }),
+    (method) => ({ list: method.list(), create: method.create() }),
 );
 
 /** Pages searched by their title and their rich text. */
@@ -67,8 +67,8 @@ const page = defineObject(
     },
     (method) => ({
         list: method.list(),
-        create: method.create("write"),
-        update: method.update("write"),
+        create: method.create(),
+        update: method.update(),
     }),
 );
 

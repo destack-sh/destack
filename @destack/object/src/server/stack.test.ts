@@ -56,8 +56,8 @@ const sticker = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", { fields: ["name", "color"] }),
-        get: method.get("write"),
+        create: method.create({ fields: ["name", "color"] }),
+        get: method.get({ permission: "write" }),
     }),
 );
 
@@ -75,8 +75,8 @@ const stamp = defineObject(
         traits: [nested({ in: sticker, delete: "restrict", add: "write" })],
     },
     (method) => ({
-        create: method.create("write", { fields: ["mark"] }),
-        get: method.get("write"),
+        create: method.create({ fields: ["mark"] }),
+        get: method.get({ permission: "write" }),
     }),
 );
 
@@ -93,8 +93,8 @@ const marker = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", { fields: ["sticker", "note"] }),
-        get: method.get("write"),
+        create: method.create({ fields: ["sticker", "note"] }),
+        get: method.get({ permission: "write" }),
     }),
 );
 
@@ -114,8 +114,8 @@ const badge = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", { fields: ["holder", "place"] }),
-        get: method.get("write"),
+        create: method.create({ fields: ["holder", "place"] }),
+        get: method.get({ permission: "write" }),
     }),
 );
 
@@ -132,8 +132,8 @@ const seal = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", { fields: ["name"] }),
-        get: method.get("write"),
+        create: method.create({ fields: ["name"] }),
+        get: method.get({ permission: "write" }),
     }),
 ).implement({ declaration: { after: "every" } });
 
@@ -327,7 +327,11 @@ const card = defineObject(
             permissions: { write: relation("owner") },
         },
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({
+        create: method.create(),
+        update: method.update(),
+        delete: method.delete(),
+    }),
 );
 
 /** Serve the declared objects over a database, applying their records. */
@@ -619,7 +623,7 @@ test("complete reference scopes", async () => {
             },
         },
         (method) => ({
-            create: method.create("write", { fields: ["place"] }),
+            create: method.create({ fields: ["place"] }),
             move: method.mutation({
                 title: t`Move`,
                 permission: "write",
@@ -1052,8 +1056,8 @@ const board = defineObject(
         traits: [trashable({ within: { days: 1 }, by: "write" })],
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write", { fields: ["title"] }),
+        create: method.create(),
+        update: method.update({ fields: ["title"] }),
     }),
 );
 
@@ -1071,8 +1075,8 @@ const stackBadge = defineObject(
         traits: [archivable({ by: "write" })],
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write", { fields: ["title"] }),
+        create: method.create(),
+        update: method.update({ fields: ["title"] }),
     }),
 );
 
@@ -1223,8 +1227,8 @@ test("refuse duplicate routes", () => {
                     },
                 },
                 (method) => ({
-                    update: method.update("write", { fields: ["title"] }),
-                    retitle: method.update("write", { fields: ["title"] }),
+                    update: method.update({ fields: ["title"] }),
+                    retitle: method.update({ fields: ["title"] }),
                 }),
             ),
         ),
@@ -1293,8 +1297,8 @@ test("grant all but reserved permissions", () => {
     });
 
     expect([vaulted.permissions, vaulted.grantable]).toEqual([
-        ["read", "write", "consume", "list", "manage"],
-        ["read", "write", "list", "manage"],
+        ["read", "write", "consume", "list", "create", "delete"],
+        ["read", "write", "list", "create", "delete"],
     ]);
 });
 
@@ -1312,9 +1316,9 @@ const wall = defineObject(
         traits: [controlled({ conditions: ["tear"], finalizers: ["tear"] })],
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write", { fields: ["title"] }),
-        delete: method.delete("write"),
+        create: method.create(),
+        update: method.update({ fields: ["title"] }),
+        delete: method.delete(),
     }),
 );
 

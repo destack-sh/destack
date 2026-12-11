@@ -85,14 +85,14 @@ const note = defineObject(
             priority: field.integer().default(0),
         },
         access: {
-            permissions: { read: none(), update: none(), create: none() },
+            permissions: { read: none(), write: none(), create: none() },
         },
     },
     (method) => ({
-        create: method.create("create", { fields: ["title"] }),
+        create: method.create({ fields: ["title"] }),
         open: method.mutation({ title: t`Open`, permission: "read" }),
-        mark: method.update("update", { fields: ["status", "priority"] }),
-        delete: method.delete("update"),
+        mark: method.update({ fields: ["status", "priority"] }),
+        delete: method.delete(),
         restore: method.mutation({
             title: t`Restore`,
             permission: "read",
@@ -103,20 +103,17 @@ const note = defineObject(
 );
 
 /** The drafts of a device, which delete to a trash for 30 days. */
-const draft = defineObject(
-    {
-        name: "draft",
-        plural: "drafts",
-        title: t`${plural(argument("count"), { one: "Draft", other: "Drafts" })}`,
-        scope: device,
-        fields: { title: field.string(schema.string()) },
-        access: {
-            permissions: { update: none() },
-        },
-        traits: [trashable({ within: { days: 30 }, by: "update" })],
+const draft = defineObject({
+    name: "draft",
+    plural: "drafts",
+    title: t`${plural(argument("count"), { one: "Draft", other: "Drafts" })}`,
+    scope: device,
+    fields: { title: field.string(schema.string()) },
+    access: {
+        permissions: { write: none() },
     },
-    () => ({}),
-);
+    traits: [trashable({ within: { days: 30 }, by: "write" })],
+});
 
 /** The jobs of a device, which a controller removes once deleted. */
 const job = defineObject(
@@ -131,7 +128,7 @@ const job = defineObject(
         },
         traits: [controlled()],
     },
-    (method) => ({ delete: method.delete("delete") }),
+    (method) => ({ delete: method.delete() }),
 );
 
 /** The tasks of a device, stored locally, which an action marks. */
@@ -144,12 +141,12 @@ const task = defineObject(
         storage: "local",
         fields: { status: field.enum(["open", "done"]) },
         access: {
-            permissions: { create: none(), update: none() },
+            permissions: { create: none(), write: none() },
         },
     },
     (method) => ({
-        create: method.create("create", { fields: ["status"] }),
-        mark: method.update("update", { fields: ["status"] }),
+        create: method.create({ fields: ["status"] }),
+        mark: method.update({ fields: ["status"] }),
     }),
 );
 
@@ -434,7 +431,7 @@ test("query and call targets", async () => {
     }).toEqual({
         query: {
             where: { AND: [{ id: { in: [open.id] } }, { status: "open" }] },
-            permission: "update",
+            permission: "write",
         },
         before: [true, false],
         after: false,
@@ -599,16 +596,16 @@ test("offer available actions", () => {
                     initial: "todo",
                     final: ["done"],
                     transitions: {
-                        start: { from: ["todo"], to: "started", permission: "update" },
-                        finish: { from: ["started"], to: "done", permission: "update" },
+                        start: { from: ["todo"], to: "started", permission: "write" },
+                        finish: { from: ["started"], to: "done", permission: "write" },
                     },
                 }),
             },
-            access: { permissions: { read: none(), update: none() } },
+            access: { permissions: { read: none(), write: none() } },
         },
         (method) => ({
-            edit: method.update("update", { fields: ["title"] }),
-            delete: method.delete("update"),
+            edit: method.update({ fields: ["title"] }),
+            delete: method.delete(),
             ping: method.mutation({ title: t`Ping`, permission: "read" }),
             sync: method.mutation({ title: t`Sync`, permission: "read", visibility: "package" }),
         }),
@@ -648,17 +645,14 @@ test("offer available actions", () => {
 });
 
 /** The projects of a device. */
-const project = defineObject(
-    {
-        name: "project",
-        plural: "projects",
-        title: t`${plural(argument("count"), { one: "Project", other: "Projects" })}`,
-        scope: device,
-        fields: { title: field.string(schema.string()) },
-        access: { permissions: { update: none() } },
-    },
-    () => ({}),
-);
+const project = defineObject({
+    name: "project",
+    plural: "projects",
+    title: t`${plural(argument("count"), { one: "Project", other: "Projects" })}`,
+    scope: device,
+    fields: { title: field.string(schema.string()) },
+    access: { permissions: { write: none() } },
+});
 
 /** The folders of a device, nested under each other. */
 const folder = defineObject(
@@ -671,7 +665,7 @@ const folder = defineObject(
         access: { permissions: { write: none() } },
         traits: [nested({ in: "self", optional: true, add: "write" })],
     },
-    (method) => ({ create: method.create("write", { title: t`New folder` }) }),
+    (method) => ({ create: method.create({ title: t`New folder` }) }),
 );
 
 /** The issues of a device, each in a project. */
@@ -700,14 +694,14 @@ const issue = defineObject(
                 .optional()
                 .labeled(t`Due`),
         },
-        access: { permissions: { create: none(), update: none() } },
+        access: { permissions: { create: none(), write: none() } },
     },
     (method) => ({
-        create: method.create("create", {
+        create: method.create({
             fields: ["title", "status", "assignee", "project", "dueAt"],
             title: t`New issue`,
         }),
-        edit: method.update("update", {
+        edit: method.update({
             fields: ["title", "status", "assignee", "project", "dueAt"],
         }),
     }),
@@ -803,9 +797,9 @@ const review = defineObject(
         title: t`${plural(argument("count"), { one: "Review", other: "Reviews" })}`,
         scope: device,
         fields: { reviewer: field.reference(principal.user).optional() },
-        access: { permissions: { update: none() } },
+        access: { permissions: { write: none() } },
     },
-    (method) => ({ edit: method.update("update", { fields: ["reviewer"] }) }),
+    (method) => ({ edit: method.update({ fields: ["reviewer"] }) }),
 );
 
 test("give the person", async () => {
@@ -1060,9 +1054,12 @@ const team = defineObject(
             name: field.string(schema.string()),
             status: field.enum(["open", "closed"]).default("open"),
         },
-        access: { permissions: { create: none(), update: none() } },
+        access: { permissions: { create: none(), write: none() } },
     },
-    (method) => ({ create: method.create("create"), edit: method.update("update") }),
+    (method) => ({
+        create: method.create(),
+        edit: method.update(),
+    }),
 );
 
 test("offer field setters", () => {
@@ -1096,10 +1093,10 @@ test("offer icon and cover setters", () => {
             title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
             scope: device,
             fields: { name: field.string(schema.string()) },
-            access: { permissions: { update: none() } },
+            access: { permissions: { write: none() } },
             traits: [presentable({ icon: { accept: ["image/*"] }, color: true, cover: {} })],
         },
-        (method) => ({ edit: method.update("update") }),
+        (method) => ({ edit: method.update() }),
     );
 
     // set the icon and the cover as people set the name and the color
@@ -1219,7 +1216,7 @@ test("offer by object state", () => {
             access: { permissions: { write: none() } },
             traits: [archivable({ by: "write" }), trashable({ within: { days: 30 }, by: "write" })],
         },
-        (method) => ({ update: method.update("write") }),
+        (method) => ({ create: method.create(), update: method.update() }),
     );
     const names = (row: JsonObject) =>
         page.actions([{ id: "page-1", ...row }], [], PERSON).map(({ name }) => name);
@@ -1253,13 +1250,15 @@ test("leave out what setters cover", () => {
                     initial: "todo",
                     final: ["done"],
                     transitions: {
-                        finish: { from: ["todo"], to: "done", permission: "update" },
+                        finish: { from: ["todo"], to: "done", permission: "write" },
                     },
                 }),
             },
-            access: { permissions: { update: none() } },
+            access: { permissions: { write: none() } },
         },
-        (method) => ({ edit: method.update("update", { fields: ["title", "state"] }) }),
+        (method) => ({
+            edit: method.update({ fields: ["title", "state"] }),
+        }),
     );
     const names = step
         .actions([{ id: "step-1", title: "Plan", state: "todo" }], [], PERSON)

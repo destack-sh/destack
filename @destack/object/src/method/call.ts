@@ -2095,7 +2095,7 @@ export class MethodCall<
         const denial = ObjectError.of(
             "PERMISSION_DENIED",
             PermissionReference.forbidden(permission, target, caller),
-            { data: PermissionReference.denial(permission, target, caller) },
+            { data: PermissionReference.denial(permission, target) },
         );
         if (!isReadable) {
             throw CallError.conceal(denial, `${this.object.name} not found`);

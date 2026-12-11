@@ -1,5 +1,4 @@
 import type { Table } from "@destack/db";
-import { permission } from "@destack/access";
 import type { Method } from "../method/method.ts";
 import { method } from "../method/builder.ts";
 import { derivePermissions, type TraitBehavior } from "./trait.ts";
@@ -26,15 +25,10 @@ export const readable: TraitBehavior<{}> = {
     options: () => ({}),
     columns: () => ({}),
     constraints: () => [],
-    policy: (_options, _object, permissions) => ({
-        // derive read from roles, and list from read
-        permissions: {
-            ...derivePermissions(permissions, ["read"]).permissions,
-            ...(permissions.includes("list") ? {} : { list: permission("read") }),
-        },
-    }),
+    // grant read by roles alone, which list defaults to
+    policy: (_options, _object, permissions) => derivePermissions(permissions, ["read"]),
     methods: (_options, declared) => ({
-        ...(Object.hasOwn(declared, "get") ? {} : { get: method.get("read") }),
+        ...(Object.hasOwn(declared, "get") ? {} : { get: method.get() }),
         ...(Object.hasOwn(declared, "list") ? {} : { list: method.list() }),
     }),
 };

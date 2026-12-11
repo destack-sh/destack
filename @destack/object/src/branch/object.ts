@@ -49,14 +49,14 @@ export const branch = defineObject(
                 merge: none(),
                 approve: union(relation("author"), relation("collaborator")),
                 discard: relation("author"),
-                share: relation("author"),
+                manage: relation("author"),
                 rebuild: none(),
             },
         },
-        traits: [shareable({ by: "share" })],
+        traits: [shareable({ by: "manage" })],
     },
     (method) => ({
-        create: method.create("push", { fields: ["title"] }),
+        create: method.create({ permission: "push", fields: ["title"] }),
         /** Append calls to an open branch as the caller's, and put their rows over the branch's. */
         push: method.mutation({
             title: t.context("action")`Push`,
@@ -224,12 +224,12 @@ export const branchEntry = defineObject(
             position: { kind: "unique", on: ["parent", "position"] },
         },
         access: {
-            permissions: { read: through("parent", "read"), record: through("parent", "push") },
+            permissions: { read: through("parent", "read"), write: through("parent", "push") },
         },
         traits: [nested({ in: branch, delete: "cascade", add: "push" })],
     },
     (method) => ({
-        create: method.create("record", {
+        create: method.create({
             visibility: "package",
             fields: [
                 "position",
@@ -242,7 +242,7 @@ export const branchEntry = defineObject(
                 "actors",
             ],
         }),
-        delete: method.delete("record", { visibility: "package" }),
+        delete: method.delete({ visibility: "package" }),
     }),
 );
 
@@ -264,17 +264,17 @@ export const branchChange = defineObject(
             before: field.json(schema.jsonObject()).optional(),
         },
         access: {
-            permissions: { read: through("parent", "read"), record: through("parent", "push") },
+            permissions: { read: through("parent", "read"), write: through("parent", "push") },
         },
         traits: [nested({ in: branch, delete: "cascade", add: "push" })],
     },
     (method) => ({
-        create: method.create("record", {
+        create: method.create({
             visibility: "package",
             fields: ["table", "key", "after", "before"],
         }),
-        update: method.update("record", { visibility: "package", fields: ["after", "before"] }),
-        delete: method.delete("record", { visibility: "package" }),
+        update: method.update({ visibility: "package", fields: ["after", "before"] }),
+        delete: method.delete({ visibility: "package" }),
     }),
 );
 

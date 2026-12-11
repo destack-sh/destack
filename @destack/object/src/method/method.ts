@@ -19,6 +19,7 @@ import type {
     CustomDefinition,
     MethodTarget,
     DeleteManyOptions,
+    PermissionOption,
     RemoveOptions,
     UpdateManyOptions,
     UpdateOptions,
@@ -135,50 +136,50 @@ export type OptionOf<
 
 /** The builder call of a declared method: the builder's name and its arguments as written. */
 export type MethodSource =
-    | { readonly builder: "get"; readonly arguments: readonly [permission: string] }
+    | { readonly builder: "get"; readonly arguments: readonly [options: PermissionOption<string>] }
     | { readonly builder: "list"; readonly arguments: readonly [] }
     | {
           readonly builder: "create";
           readonly arguments: readonly [
-              permission: string,
-              options: CreateOptions<string, InputObject, schema.Schema, MethodVisibility>,
+              options: CreateOptions<string, InputObject, schema.Schema, MethodVisibility> &
+                  PermissionOption<string>,
           ];
       }
     | {
           readonly builder: "createMany";
           readonly arguments: readonly [
-              permission: string,
-              options: CreateManyOptions<string, MethodVisibility>,
+              options: CreateManyOptions<string, MethodVisibility> & PermissionOption<string>,
           ];
       }
     | {
           readonly builder: "update";
           readonly arguments: readonly [
-              permission: string,
-              options: UpdateOptions<string, InputObject, schema.Schema>,
+              options: UpdateOptions<string, InputObject, schema.Schema> & PermissionOption<string>,
           ];
       }
     | {
           readonly builder: "updateMany";
           readonly arguments: readonly [
-              permission: string,
-              options: UpdateManyOptions<string, string>,
+              options: UpdateManyOptions<string, string> & PermissionOption<string>,
           ];
       }
     | {
           readonly builder: "updateItems";
           readonly arguments: readonly [
-              permission: string,
-              options: Omit<UpdateManyOptions<string, never>, "match">,
+              options: Omit<UpdateManyOptions<string, never>, "match"> & PermissionOption<string>,
           ];
       }
     | {
           readonly builder: "delete";
-          readonly arguments: readonly [permission: string, options: RemoveOptions<schema.Schema>];
+          readonly arguments: readonly [
+              options: RemoveOptions<schema.Schema> & PermissionOption<string>,
+          ];
       }
     | {
           readonly builder: "deleteMany";
-          readonly arguments: readonly [permission: string, options: DeleteManyOptions<string>];
+          readonly arguments: readonly [
+              options: DeleteManyOptions<string> & PermissionOption<string>,
+          ];
       }
     | {
           readonly builder: "query" | "mutation";

@@ -25,9 +25,9 @@ export const space = defineObject({
     container: "partition",
     access: {
         relations: { reader: { subjects: [principal.user, anyone.all()] } },
-        permissions: { read: relation("reader"), manage: none(), share: none() },
+        permissions: { read: relation("reader"), write: none(), manage: none() },
     },
-    traits: [shareable({ by: "share" })],
+    traits: [shareable({ by: "manage" })],
 });
 
 /** Reference a space as the principal its server's work runs as. */

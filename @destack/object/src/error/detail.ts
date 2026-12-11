@@ -1,4 +1,4 @@
-import { PermissionReference } from "@destack/access";
+import { Denial } from "@destack/access";
 import type { Clock } from "@destack/environment";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
@@ -131,26 +131,16 @@ export const RetryAfter = Object.assign(
 /** How long until a refused call may be retried. */
 export type RetryAfter = schema.Infer<typeof RetryAfter>;
 
-/** A call a grant denies: the permission, its scope and object, and the grant. */
-export const GrantDenial = schema.object({
-    /** The permission the call needs. */
-    permission: PermissionReference,
-    /** The scope of the call. */
-    scope: schema.string(),
-    /** The object of the call, null for a call on the scope. */
-    objectId: schema.string().nullable(),
+/** A call a grant denies, with the grant. */
+export const GrantDenial = Denial.extend({
     /** The grant that denied it. */
     grant: schema.identifier("grant"),
 });
 /** A call a grant denies. */
 export type GrantDenial = schema.Infer<typeof GrantDenial>;
 
-/** A call denied until approved: the permission, its scope and object, and the approvals. */
-export const ApprovalDenial = schema.object({
-    /** The permission the call needs. */
-    permission: PermissionReference,
-    /** The scope of the call. */
-    scope: schema.string(),
+/** A call denied until approved, with the approvals it needs. */
+export const ApprovalDenial = Denial.extend({
     /** The object of the call. */
     objectId: schema.string(),
     /** The approvals a change applying the call needs: its delegator's one, or a role's count. */

@@ -62,7 +62,7 @@ export const role = defineObject(
             },
         }),
         create: method
-            .create("create", {
+            .create({
                 fields: ["name", "description"],
                 input: RoleRequest.pick({ permissions: true }),
                 isPredicted: false,
@@ -79,7 +79,7 @@ export const role = defineObject(
                 return readRole(call, created.id);
             }),
         update: method
-            .update("update", {
+            .update({
                 fields: ["name", "description"],
                 input: schema.object({
                     permissions: RoleRequest.shape.permissions.exactOptional(),
@@ -105,7 +105,7 @@ export const role = defineObject(
             }),
         declare: defineMethod<{
             kind: "custom";
-            permission: "update";
+            permission: "write";
             input: typeof ManagedRole;
             output: typeof Empty;
             mutates: true;
@@ -114,7 +114,7 @@ export const role = defineObject(
         }>({
             title: t.context("action")`Declare`,
             kind: "custom",
-            permission: "update",
+            permission: "write",
             input: ManagedRole,
             output: Empty,
             mutates: true,
@@ -138,7 +138,7 @@ export const role = defineObject(
                 return {};
             },
         }),
-        delete: method.delete("delete", { isPredicted: false }).replace(async (call) => {
+        delete: method.delete({ isPredicted: false }).replace(async (call) => {
             // delete the unbound role at the loaded revision
             await Role.delete(
                 await ObjectPolicy.scopeObject(call),

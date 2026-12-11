@@ -115,8 +115,8 @@ const preference = defineObject(
         traits: [propagated({})],
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write", { fields: ["value"] }),
+        create: method.create(),
+        update: method.update({ fields: ["value"] }),
     }),
 );
 
@@ -888,8 +888,8 @@ const marker = defineObject(
         traits: [shareable({})],
     },
     (method) => ({
-        create: method.create("manage"),
-        update: method.update("write", { fields: ["label"] }),
+        create: method.create({ permission: "manage" }),
+        update: method.update({ fields: ["label"] }),
     }),
 );
 

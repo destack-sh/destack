@@ -275,7 +275,7 @@ export class Follower implements Audience {
         throw AccessError.of(
             "PERMISSION_DENIED",
             PermissionReference.forbidden(listed.listing, target, caller),
-            { data: PermissionReference.denial(listed.listing, target, caller) },
+            { data: PermissionReference.denial(listed.listing, target) },
         );
     }
 

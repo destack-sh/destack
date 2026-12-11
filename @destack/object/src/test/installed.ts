@@ -30,7 +30,7 @@ export const installation = defineObject(
             permissions: {
                 read: none(),
                 list: none(),
-                install: none(),
+                create: none(),
                 delete: none(),
                 replicate: self(),
                 run: self(),
@@ -42,7 +42,7 @@ export const installation = defineObject(
     },
     (method) => ({
         list: method.list(),
-        create: method.create("install", { fields: ["packageId", "name"] }),
-        delete: method.delete("delete"),
+        create: method.create({ fields: ["packageId", "name"] }),
+        delete: method.delete(),
     }),
 );

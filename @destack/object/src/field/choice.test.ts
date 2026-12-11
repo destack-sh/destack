@@ -33,7 +33,7 @@ const task = defineObject({
     plural: "tasks",
     title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
     scope: space,
-    traits: [orderable({ within: "status", move: "edit" })],
+    traits: [orderable({ within: "status", move: "write" })],
     fields: {
         title: field.string(),
         priority: field.enum({
@@ -49,12 +49,12 @@ const task = defineObject({
                 approved: { title: t`Approved`, color: "green" },
             },
             transitions: {
-                approve: { from: ["asked"], to: "approved", permission: "edit" },
+                approve: { from: ["asked"], to: "approved", permission: "write" },
             },
         }),
         status: field.reference(status),
     },
-    access: { permissions: { edit: none() } },
+    access: { permissions: { write: none() } },
 });
 
 test("list choice values in order", () => {
@@ -135,7 +135,7 @@ test("refuse invalid looks", () => {
             initial: "asked",
             final: ["approved"],
             states: { lost: { title: t`Lost` } },
-            transitions: { approve: { from: ["asked"], to: "approved", permission: "edit" } },
+            transitions: { approve: { from: ["asked"], to: "approved", permission: "write" } },
         }),
     ).toThrow(new TypeError("state 'lost' is invalid: no transition reaches it"));
     expect(() => field.enum({})).toThrow(new TypeError("an enum field needs a value"));

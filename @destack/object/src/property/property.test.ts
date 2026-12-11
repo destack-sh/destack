@@ -34,8 +34,8 @@ const deal = defineObject(
         traits: [shareable({}), customizable(), searchable({ text: ["title"] })],
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write"),
+        create: method.create(),
+        update: method.update(),
     }),
 );
 

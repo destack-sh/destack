@@ -40,8 +40,8 @@ const item = defineObject(
         traits: [nested({ in: "self", optional: true, add: "write", move: "write" }), orderable()],
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write"),
+        create: method.create(),
+        update: method.update(),
     }),
 );
 
@@ -63,8 +63,8 @@ const card = defineObject(
         traits: [orderable({ within: ["owner", "status"], move: "write" })],
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write"),
+        create: method.create(),
+        update: method.update(),
     }),
 );
 

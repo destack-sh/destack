@@ -54,17 +54,20 @@ const visit = defineObject(
             data: field.json(schema.object({ referrer: schema.string().nullable() })),
         },
         access: {
-            permissions: { read: relation("visitor"), record: none(), visit: relation("visitor") },
+            permissions: { read: relation("visitor"), create: none(), visit: relation("visitor") },
         },
     },
     (method) => ({
         list: method.list(),
-        get: method.get("read"),
-        record: method.createMany("record", {
+        get: method.get(),
+        record: method.createMany({
             visibility: "package",
             fields: ["visitor", "page", "duration", "data"],
         }),
-        visit: method.create("visit", { fields: ["visitor", "page", "duration", "data"] }),
+        visit: method.create({
+            permission: "visit",
+            fields: ["visitor", "page", "duration", "data"],
+        }),
     }),
 );
 
@@ -88,11 +91,11 @@ const hit = defineObject(
             data: field.json(schema.object({ referrer: schema.string().nullable() })),
         },
         access: {
-            permissions: { read: through("scope", "read"), record: none() },
+            permissions: { read: through("scope", "read"), create: none() },
         },
     },
     (method) => ({
-        record: method.createMany("record", { visibility: "package", fields: ["page", "data"] }),
+        record: method.createMany({ visibility: "package", fields: ["page", "data"] }),
     }),
 );
 

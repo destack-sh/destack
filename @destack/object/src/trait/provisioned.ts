@@ -310,7 +310,8 @@ const specify = provisionedMethod
 /** Declare the methods every resource takes beside those of its kind. */
 function resourceMethods() {
     return {
-        create: method.create("declare", {
+        create: method.create({
+            permission: "declare",
             visibility: "installation",
             fields: [
                 "name",
@@ -325,11 +326,12 @@ function resourceMethods() {
                 "labels",
             ],
         }),
-        update: method.update("declare", {
+        update: method.update({
+            permission: "declare",
             visibility: "installation",
             fields: ["definitionVersion", "spec", "retention"],
         }),
-        delete: method.delete("declare", { visibility: "installation" }),
+        delete: method.delete({ permission: "declare", visibility: "installation" }),
         restore,
         specify,
     };

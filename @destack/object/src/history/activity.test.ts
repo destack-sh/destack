@@ -45,20 +45,20 @@ const page = defineObject(
             title: field.string(),
             body: field.string(),
         },
-        attachments: [checkpoint.attach({ by: "edit" })],
+        attachments: [checkpoint.attach({ by: "write" })],
         access: {
             relations: { editor: { subjects: [user] } },
             permissions: {
                 read: union(relation("owner"), relation("editor")),
-                edit: union(relation("owner"), relation("editor")),
+                write: union(relation("owner"), relation("editor")),
                 manage: relation("owner"),
             },
         },
-        traits: [shareable({ by: "manage" }), tracked({ by: "edit", activity })],
+        traits: [shareable({ by: "manage" }), tracked({ by: "write", activity })],
     },
     (method) => ({
-        create: method.create("edit"),
-        update: method.update("edit"),
+        create: method.create(),
+        update: method.update(),
     }),
 );
 
@@ -78,15 +78,15 @@ const document = defineObject(
             relations: { editor: { subjects: [user] } },
             permissions: {
                 read: union(relation("owner"), relation("editor")),
-                edit: union(relation("owner"), relation("editor")),
+                write: union(relation("owner"), relation("editor")),
                 manage: relation("owner"),
             },
         },
-        traits: [shareable({ by: "manage" }), tracked({ by: "edit", activity })],
+        traits: [shareable({ by: "manage" }), tracked({ by: "write", activity })],
     },
     (method) => ({
-        create: method.create("edit"),
-        update: method.update("edit"),
+        create: method.create(),
+        update: method.update(),
     }),
 );
 

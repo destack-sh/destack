@@ -53,12 +53,11 @@ export const link = defineObject(
     },
     (method) => ({
         // link an object to another once, and remove the link by both objects and its kind
-        create: method.create("write", {
+        create: method.create({
             onConflict: { key: "once" },
             title: t.context("action")`Link`,
         }),
-        update: false,
-        unlink: method.delete("write", {
+        unlink: method.delete({
             key: ["parent", "kind", "target"],
             title: t.context("action")`Remove link`,
         }),

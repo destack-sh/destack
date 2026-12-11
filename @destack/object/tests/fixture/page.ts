@@ -11,27 +11,30 @@ import { nested, orderable, trashable, shareable } from "../../src/index.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** A page in a tree of pages, shared with its subpages and publishable through links. */
-export const page = defineObject({
-    name: "page",
-    plural: "pages",
-    title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
-    scope: space,
-    fields: {
-        title: field.string(schema.string().max(500)).default(""),
-        icon: field.string(schema.string().max(32)).optional(),
+export const page = defineObject(
+    {
+        name: "page",
+        plural: "pages",
+        title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+        scope: space,
+        fields: {
+            title: field.string(schema.string().max(500)).default(""),
+            icon: field.string(schema.string().max(32)).optional(),
+        },
+        traits: [
+            nested({
+                in: "self",
+                optional: true,
+                add: "write",
+                move: "manage",
+            }),
+            orderable(),
+            trashable({ within: { days: 30 }, by: "manage" }),
+            shareable({ isPublic: true }),
+        ],
     },
-    traits: [
-        nested({
-            in: "self",
-            optional: true,
-            add: "write",
-            move: "manage",
-        }),
-        orderable(),
-        trashable({ within: { days: 30 }, by: "manage" }),
-        shareable({ isPublic: true }),
-    ],
-});
+    (method) => ({ create: method.create(), update: method.update() }),
+);
 
 /** The package of pages, their trees, sharing, links, trash and sync. */
 export const pagesPackage = definePackage({

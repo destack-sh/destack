@@ -111,8 +111,8 @@ const card = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write"),
+        create: method.create(),
+        update: method.update(),
     }),
 );
 

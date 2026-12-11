@@ -44,15 +44,15 @@ const machine = defineObject(
         traits: [controlled({ conditions: ["place", "limit"], finalizers: ["place", "limit"] })],
     },
     (method) => ({
-        create: method.create("write", { fields: ["size"] }),
-        provision: method.create("provision", { visibility: "package" }),
-        update: method.update("write", { fields: ["size"] }),
+        create: method.create({ fields: ["size"] }),
+        provision: method.create({ permission: "provision", visibility: "package" }),
+        update: method.update({ fields: ["size"] }),
         resize: method.mutation({
             title: t`Resize`,
             permission: "write",
             prepared: schema.string(),
         }),
-        delete: method.delete("write"),
+        delete: method.delete(),
     }),
 );
 
@@ -568,7 +568,7 @@ const agent = defineObject(
         },
         traits: [controlled({ conditions: ["reconcile"] })],
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 test("control one's own row", async () => {
@@ -651,9 +651,9 @@ test("control local objects", async () => {
             traits: [controlled({ conditions: ["reconcile"], finalizers: ["reconcile"] })],
         },
         (method) => ({
-            create: method.create("write", { fields: ["color"] }),
-            update: method.update("write", { fields: ["color"] }),
-            delete: method.delete("write"),
+            create: method.create({ fields: ["color"] }),
+            update: method.update({ fields: ["color"] }),
+            delete: method.delete(),
         }),
     );
     const environment = testSimulation().environment("device");

@@ -26,12 +26,11 @@ export const tagging = defineObject(
     },
     (method) => ({
         // put a tag on an object, once, and take it off again by the object and the tag
-        create: method.create("write", {
+        create: method.create({
             onConflict: { key: "once" },
             title: t.context("action")`Add tag`,
         }),
-        update: false,
-        untag: method.delete("write", {
+        untag: method.delete({
             key: ["parent", "tag"],
             title: t.context("action")`Remove tag`,
         }),

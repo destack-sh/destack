@@ -83,14 +83,14 @@ test("check access under a grant", async () => {
         return refused === "done" ? await pending : refused;
     };
     const checks = {
-        aliceShare: await check(alice, alice, "share"),
+        aliceShare: await check(alice, alice, "manage"),
         bobRead: await check(bob, bob, "read"),
-        bobShare: await check(bob, bob, "share"),
+        bobShare: await check(bob, bob, "manage"),
         bobAsksAlice: await check(bob, alice, "read"),
         aliceAsksBob: await check(alice, bob, "read"),
         aliceAsksCarol: await check(alice, carol, "read"),
         tokenRead: await check(alice, alice, "read", true),
-        tokenShare: await check(alice, alice, "share", true),
+        tokenShare: await check(alice, alice, "manage", true),
         tokenAsksBob: await check(alice, bob, "read", true),
         unknown: await check(alice, alice, "edit"),
     };
@@ -99,7 +99,7 @@ test("check access under a grant", async () => {
     const needsShare = [
         "FORBIDDEN",
         "CHECK_DENIED",
-        "access check of space is forbidden: checking another subject's access needs 'share'",
+        "access check of space is forbidden: checking another subject's access needs 'manage'",
     ];
     expect(checks).toEqual({
         aliceShare: { isAllowed: true },
@@ -212,7 +212,7 @@ test("list and revoke relationships", async () => {
         bob: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            "permission 'space.share' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-000000000101' cannot share space 'universe/space-01996ab0-0000-7000-8000-000000000041'",
+            "permission 'space.manage' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-000000000101' cannot manage space 'universe/space-01996ab0-0000-7000-8000-000000000041'",
         ],
         alice: "done",
         after: [["owner", users.alice]],
@@ -462,8 +462,8 @@ test("challenge elevated procedures", async () => {
     const vault = new Policy(module.package, {
         name: "vault",
         relations: { owner: { subjects: [principal.user] } },
-        permissions: { rename: relation("owner") },
-        elevated: { rename: RECENT },
+        permissions: { write: relation("owner") },
+        elevated: { write: RECENT },
     });
     const spacePolicy = new Policy(module.package, { name: "space", permissions: {}, scope: true });
     const vaults = defineTable("vault", {
@@ -514,7 +514,7 @@ test("challenge elevated procedures", async () => {
         rename: Procedure.of({
             package: PackageVersion.of(fixturePackage),
             authentication: "identity",
-            permission: vault.permission("rename"),
+            permission: vault.permission("write"),
             audit: false,
         })
             .route({ method: "POST", path: "/vaults/{id}/rename" })
@@ -627,8 +627,8 @@ const document = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write"),
+        create: method.create(),
+        update: method.update(),
     }),
 );
 
@@ -756,12 +756,12 @@ test("show private spaces to object readers", async () => {
         ["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${missing}' not found`],
     ]);
 
-    // refuse a delegate whose grant does not give list
+    // refuse a delegate whose grant gives delete alone
     const delegate = principal.installation.reference(spaceId, `installation-${Uuid.v7(world)}`);
     const granted = await new TestAccess(storage.database, world).replicateGrant(
         principal.user.reference("universe", users.alice),
         delegate,
-        [{ permission: document.permission("write"), scope: spaceId }],
+        [{ permission: document.permission("delete"), scope: spaceId }],
     );
     context = userContext(users.alice, spaceId, {
         environment: world,

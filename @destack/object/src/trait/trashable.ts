@@ -112,7 +112,7 @@ const trashableTrait: TraitBehavior<TrashableDefinition> = {
     }),
     constraints: () => [],
     methods: (options) => ({
-        delete: method.delete(options.by),
+        delete: method.delete({ permission: options.by }),
         restore: Trashable.restoration("restore", options.by, options),
         purge: Trashable.restoration("purge", options.purge ?? options.by, options),
         ...(options.retain === "record"

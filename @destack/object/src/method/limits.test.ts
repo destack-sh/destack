@@ -30,7 +30,7 @@ const post = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", {
+        create: method.create({
             limits: { rate: { count: 2, every: { minutes: 1 } }, key: "caller" },
         }),
     }),

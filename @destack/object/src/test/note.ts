@@ -39,9 +39,9 @@ export const notebook = defineObject(
         traits: [shareable({}), archivable({ by: "manage" })],
     },
     (method) => ({
-        create: method.create("manage"),
-        update: method.update("manage"),
-        delete: method.delete("manage"),
+        create: method.create({ permission: "manage" }),
+        update: method.update({ permission: "manage" }),
+        delete: method.delete({ permission: "manage" }),
     }),
     { package: NOTES },
 );
@@ -71,7 +71,7 @@ export const note = defineObject(
             shareable({}),
         ],
     },
-    undefined,
+    (method) => ({ create: method.create(), update: method.update() }),
     { package: NOTES },
 );
 
@@ -98,11 +98,11 @@ export const edit = defineObject(
             /** Nothing beyond the keys. */
             data: field.json(schema.object({})),
         },
-        access: { permissions: { read: relation("editor"), record: relation("editor") } },
+        access: { permissions: { read: relation("editor"), create: relation("editor") } },
     },
     (method) => ({
         list: method.list(),
-        record: method.create("record", { fields: ["note", "title", "data"] }),
+        record: method.create({ fields: ["note", "title", "data"] }),
     }),
     { package: NOTES },
 );

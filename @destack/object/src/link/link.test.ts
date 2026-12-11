@@ -18,7 +18,7 @@ const note = defineObject(
         fields: { title: field.string(schema.string().min(1)) },
         traits: [shareable({})],
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** Tasks, which their writers link to other tasks. */
@@ -32,7 +32,7 @@ const task = defineObject(
         attachments: [link.attach({ by: "write", types: { target: ["self"] } })],
         traits: [shareable({})],
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** Tasks beside the platform's own types, links among them. */

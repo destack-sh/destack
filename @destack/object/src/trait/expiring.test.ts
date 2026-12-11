@@ -10,7 +10,7 @@ import {
 import { expect, onTestFinished, test } from "@destack/test";
 import { testCallKey } from "@destack/object/test";
 import { TestDatabase } from "@destack/db/test";
-import { none, principal, relation, universe } from "@destack/access";
+import { none, permission, principal, relation, universe } from "@destack/access";
 import { eq, defineDatabase, Table } from "@destack/db";
 import { schema, Uuid } from "@destack/schema";
 import { Scope, RequestId } from "@destack/sync";
@@ -58,7 +58,9 @@ const alert = defineObject(
         ],
     },
     (method) => ({
-        create: method.create("write", { fields: ["title"] }),
+        create: method.create({ fields: ["title"] }),
+        update: method.update(),
+        delete: method.delete(),
     }),
 );
 
@@ -208,8 +210,8 @@ test("leave replicated expiry to home", async () => {
     expect(left).toEqual([{ title: "Replicated" }]);
 });
 
-test("leave expiry to implementers", () => {
-    // declare one expiring type in spaces and one in the universe alone, neither declaring expire
+test("derive deletion for expiry", () => {
+    // declare one expiring type in spaces and one in the universe alone, neither declaring delete
     const universal = defineObject({
         name: "token",
         plural: "tokens",
@@ -222,11 +224,11 @@ test("leave expiry to implementers", () => {
         traits: [expiring([{ after: { days: 1 }, from: "expiresAt" }])],
     });
 
-    // expect both types' expiry granted to no one
+    // expect deletion by writers where the type declares them, else by no one
     expect([
-        alert.policy.definition.permissions["expire"],
-        universal.policy.definition.permissions["expire"],
-    ]).toEqual([none(), none()]);
+        alert.policy.definition.permissions["delete"],
+        universal.policy.definition.permissions["delete"],
+    ]).toEqual([permission("write"), none()]);
 });
 
 test("expire across scopes", async () => {

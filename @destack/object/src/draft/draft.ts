@@ -42,11 +42,13 @@ export const draft = defineObject(
     },
     (method) => ({
         /** Keep a draft's edits, replacing those kept before under its key. */
-        set: method.create("write", {
+        set: method.create({
             onConflict: { key: "key", update: ["value"] },
             isUndoable: false,
         }),
+        /** Change a draft's edits. */
+        update: method.update(),
         /** Drop a draft once its edits are finished or given up. */
-        delete: method.delete("write", { isUndoable: false }),
+        delete: method.delete({ isUndoable: false }),
     }),
 );

@@ -35,8 +35,8 @@ export const tag = defineObject(
         ],
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write"),
-        delete: method.delete("write"),
+        create: method.create(),
+        update: method.update(),
+        delete: method.delete(),
     }),
 );

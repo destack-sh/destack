@@ -266,19 +266,19 @@ test("plan a widened condition", () => {
 test("describe a package", () => {
     // route the package's query with hooks
     const custom = { ...query({}), hooks: { create: ["authorize"] } };
-    const user = new Policy(MODULE.package, { name: "user", permissions: { recipient: none() } });
+    const user = new Policy(MODULE.package, { name: "user", permissions: { notify: none() } });
     const handle = definePackage(
         {
             ...testIdentity,
             objects: [custom],
             mounts: [defineMount({ name: "npm", path: "/npm" }, MODULE)],
-            access: { permissions: { space: { universe: [user.permission("recipient")] } } },
+            access: { permissions: { space: { universe: [user.permission("notify")] } } },
             capabilities: [
                 {
                     name: "push",
                     reason: t`Drop the browsers push services forgot`,
                     optional: true,
-                    permissions: { user: { home: [user.permission("recipient")] } },
+                    permissions: { user: { home: [user.permission("notify")] } },
                     features: [{ packageId: MODULE.package.id, name: "push" }],
                 },
             ],
@@ -304,7 +304,7 @@ test("describe a package", () => {
         views: [],
         permissions: {
             space: {
-                universe: [{ packageId: MODULE.package.id, type: "user", name: "recipient" }],
+                universe: [{ packageId: MODULE.package.id, type: "user", name: "notify" }],
             },
         },
         capabilities: {
@@ -313,7 +313,7 @@ test("describe a package", () => {
                 optional: true,
                 permissions: {
                     user: {
-                        home: [{ packageId: MODULE.package.id, type: "user", name: "recipient" }],
+                        home: [{ packageId: MODULE.package.id, type: "user", name: "notify" }],
                     },
                 },
                 features: [{ packageId: MODULE.package.id, name: "push" }],
@@ -401,7 +401,7 @@ const named = (name: string, pluralName: string) =>
             traits: [shareable({})],
         },
         (method) => ({
-            create: method.create("manage"),
+            create: method.create({ permission: "manage" }),
         }),
     );
 

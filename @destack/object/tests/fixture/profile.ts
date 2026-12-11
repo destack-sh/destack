@@ -26,9 +26,9 @@ export const profile = defineObject(
         },
     },
     (method) => ({
-        create: method.create("manage"),
-        update: method.update("manage"),
-        delete: method.delete("manage"),
+        create: method.create({ permission: "manage" }),
+        update: method.update({ permission: "manage" }),
+        delete: method.delete({ permission: "manage" }),
     }),
 );
 

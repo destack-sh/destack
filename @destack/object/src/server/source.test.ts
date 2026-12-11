@@ -350,11 +350,11 @@ const mention = defineObject(
         fields: { recipient: field.subject(), text: field.string() },
         access: {
             relations: { recipient: { subjects: [principal.user] } },
-            permissions: { read: relation("recipient"), post: none() },
+            permissions: { read: relation("recipient"), create: none() },
         },
     },
     (method) => ({
-        create: method.create("post", {
+        create: method.create({
             fields: ["recipient", "text"],
         }),
     }),
@@ -701,7 +701,7 @@ test("end streams on newly served types", async () => {
             fields: { text: field.string() },
             access: { permissions: { read: none(), write: none() } },
         },
-        (method) => ({ create: method.create("write", { fields: ["text"] }) }),
+        (method) => ({ create: method.create({ fields: ["text"] }) }),
     );
     const storage = await TestDatabase.create(
         tablesOf({
@@ -856,15 +856,16 @@ test("filter replicated rows by permission", async () => {
                 permissions: {
                     read: union(relation("reader"), relation("consumer")),
                     use: relation("consumer"),
-                    post: none(),
+                    create: none(),
+                    write: none(),
                 },
             },
         },
         (method) => ({
-            create: method.create("post", {
+            create: method.create({
                 fields: ["reader", "consumer", "title"],
             }),
-            update: method.update("post", {
+            update: method.update({
                 fields: ["consumer"],
             }),
         }),
@@ -1221,8 +1222,7 @@ async function openRealms(world: Environment, remote?: ObjectRemote) {
             },
         },
         (method) => ({
-            rename: method.update("write", { fields: ["title"] }),
-            update: false,
+            rename: method.update({ fields: ["title"] }),
             /** Read the realm's title. */
             describe: method.query({
                 title: t`Describe`,
@@ -1244,7 +1244,7 @@ async function openRealms(world: Environment, remote?: ObjectRemote) {
                 permissions: { read: none(), write: none() },
             },
         },
-        (method) => ({ create: method.create("write") }),
+        (method) => ({ create: method.create() }),
     );
     const storage = await TestDatabase.create(
         defineDatabase({
@@ -1708,7 +1708,7 @@ async function openChained() {
                 },
             },
         },
-        (method) => ({ list: method.list(), create: method.create("write") }),
+        (method) => ({ list: method.list(), create: method.create() }),
     );
     const notebook = defineObject(
         {
@@ -1724,7 +1724,7 @@ async function openChained() {
                 },
             },
         },
-        (method) => ({ list: method.list(), create: method.create("write") }),
+        (method) => ({ list: method.list(), create: method.create() }),
     );
 
     // home the universe, and create a space there owned by ada

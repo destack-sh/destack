@@ -64,10 +64,10 @@ const presence = defineObject(
         traits: [nested({ in: "any", add: "present" })],
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write"),
-        delete: method.delete("write"),
-        idle: method.updateMany("write", { fields: ["activity"], match: ["activity"] }),
+        create: method.create(),
+        update: method.update(),
+        delete: method.delete(),
+        idle: method.updateMany({ fields: ["activity"], match: ["activity"] }),
     }),
 );
 
@@ -89,7 +89,7 @@ const board = defineObject(
         },
         traits: [shareable({ by: "manage" })],
     },
-    (method) => ({ create: method.create("manage") }),
+    (method) => ({ create: method.create({ permission: "manage" }) }),
 );
 
 /** The profiles of a board's members. */
@@ -105,7 +105,7 @@ const profile = defineObject(
         },
         traits: [nested({ in: board, add: "manage" })],
     },
-    (method) => ({ create: method.create("manage") }),
+    (method) => ({ create: method.create({ permission: "manage" }) }),
 );
 
 /** The package serving the boards, profiles and presence. */
@@ -130,7 +130,7 @@ test("refuse ephemeral creator relations", () => {
                         permissions: { write: relation("author") },
                     },
                 },
-                (method) => ({ create: method.create("write", { creator: "author" }) }),
+                (method) => ({ create: method.create({ creator: "author" }) }),
             ),
         ),
     ).toThrow(

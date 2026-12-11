@@ -51,7 +51,7 @@ const board = defineObject(
         ],
     },
     (method) => ({
-        create: method.create("write", { fields: ["name", "icon", "color", "cover"] }),
+        create: method.create({ fields: ["name", "icon", "color", "cover"] }),
     }),
 );
 

@@ -16,7 +16,7 @@ import { ObjectStore } from "../server/store.ts";
 /** The public space the labels live in. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000061");
 
-/** Labels their owners write, whose color is chosen once and which are never deleted. */
+/** Labels their owners write, whose color is chosen once. */
 const label = defineObject(
     {
         name: "label",
@@ -32,10 +32,10 @@ const label = defineObject(
             permissions: { read: relation("owner"), write: relation("owner") },
         },
     },
-    () => ({ delete: false }),
+    (declared) => ({ create: declared.create(), update: declared.update() }),
 );
 
-test("derive create and update", async () => {
+test("update a label and refuse a change of its color", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -71,13 +71,11 @@ test("derive create and update", async () => {
         mutate([{ ...rename, input: { ...rename.input, color: "blue" } }]),
     );
 
-    // the type has create, get, list, update, detach and attach, and the label has its first color
+    // the label keeps its first color
     expect({
-        methods: Object.keys(label.methods).toSorted(),
         label: [renamed.name, renamed.color],
         recolored: recolored[0],
     }).toEqual({
-        methods: ["attach", "create", "detach", "get", "list", "update"],
         label: ["Defect", "red"],
         recolored: "BAD_REQUEST",
     });
@@ -107,36 +105,12 @@ function declare(methods: "update" | "delete"): () => unknown {
                     methods === "update"
                         ? {
                               // update the immutable color through the untyped builder, which the typed one refuses
-                              update: method.update("write", { fields: ["name", "color"] }),
+                              update: method.update({ fields: ["name", "color"] }),
                           }
                         : { delete: false },
             ),
         );
 }
-
-test("derive edit from the derived update", () => {
-    // declare a note with a body and no update
-    const note = defineObject(
-        {
-            name: "note",
-            plural: "notes",
-            title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
-            scope: space,
-            fields: { owner: field.reference(principal.user).caller(), body: field.text() },
-            access: { permissions: { read: relation("owner"), write: relation("owner") } },
-        },
-        () => ({}),
-    );
-
-    // edit and contains take the update's permission
-    const { edit, contains, update } = note.methods;
-    expect([update?.permission, edit?.kind, edit?.permission, contains?.kind]).toEqual([
-        "write",
-        "edit",
-        "write",
-        "contains",
-    ]);
-});
 
 test("refuse immutable updates", () => {
     // both declarations throw

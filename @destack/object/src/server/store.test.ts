@@ -88,15 +88,15 @@ const card = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write"),
-        update: method.update("write"),
+        create: method.create(),
+        update: method.update(),
         remark: method.mutation({
             title: t`Remark`,
             permission: "write",
             input: schema.object({ text: schema.string() }),
         }),
-        stamp: method.update("write", { fields: ["name"], visibility: "package" }),
-        mark: method.update("write", { fields: ["name"], visibility: "installation" }),
+        stamp: method.update({ fields: ["name"], visibility: "package" }),
+        mark: method.update({ fields: ["name"], visibility: "installation" }),
     }),
 );
 
@@ -112,7 +112,7 @@ const cardNote = defineObject(
             permissions: { read: relation("owner"), write: relation("owner") },
         },
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** Photos of the platform, each image stored as a file. */
@@ -1028,7 +1028,7 @@ test("list hook phases", () => {
             traits: [controlled()],
         },
         (method) => ({
-            create: method.create("write").handle((context, next) => next(context)),
+            create: method.create().handle((context, next) => next(context)),
         }),
     );
     const implemented = machine.implement({ methods: { observe: { authorize: async () => {} } } });
@@ -1143,7 +1143,7 @@ const label = defineObject(
         fields: { name: field.string(schema.string().min(1)) },
         traits: [shareable({})],
     },
-    (method) => ({ create: method.create("manage") }),
+    (method) => ({ create: method.create({ permission: "manage" }) }),
     { package: LABELS },
 );
 
@@ -1533,7 +1533,7 @@ const privatePage = defineObject(
         fields: { owner: field.reference(principal.user).caller(), title: field.string() },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
-    (method) => ({ create: method.create("write"), list: method.list() }),
+    (method) => ({ create: method.create(), list: method.list() }),
 );
 
 /** A task its owner reads. */
@@ -1546,7 +1546,7 @@ const task = defineObject(
         fields: { owner: field.reference(principal.user).caller(), title: field.string() },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
-    (method) => ({ create: method.create("write"), list: method.list() }),
+    (method) => ({ create: method.create(), list: method.list() }),
 );
 
 /** A bookmark of a page or a task. */
@@ -1563,7 +1563,7 @@ const bookmark = defineObject(
         },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
-    (method) => ({ create: method.create("write"), list: method.list() }),
+    (method) => ({ create: method.create(), list: method.list() }),
 );
 
 /** The package. */
@@ -1714,7 +1714,7 @@ const tag = defineObject(
         fields: NAMED,
         traits: [shareable({})],
     },
-    undefined,
+    (method) => ({ create: method.create() }),
     { package: ADDRESSES },
 );
 
@@ -1729,7 +1729,7 @@ const badge = defineObject(
         fields: NAMED,
         traits: [shareable({})],
     },
-    undefined,
+    (method) => ({ create: method.create() }),
     { package: ADDRESSES },
 );
 
@@ -1743,7 +1743,7 @@ const memo = defineObject(
         fields: { text: field.string() },
         traits: [shareable({})],
     },
-    undefined,
+    (method) => ({ create: method.create() }),
     { package: ADDRESSES },
 );
 

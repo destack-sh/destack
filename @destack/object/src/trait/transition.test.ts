@@ -35,10 +35,10 @@ const task = defineObject(
                     initial: "open",
                     final: ["done", "canceled"],
                     transitions: {
-                        complete: { from: ["open"], to: "done", permission: "update" },
-                        cancel: { from: ["open"], to: "canceled", permission: "update" },
-                        reopen: { from: ["done"], to: "open", permission: "update" },
-                        archive: { from: ["done"], to: "archived", permission: "update" },
+                        complete: { from: ["open"], to: "done", permission: "write" },
+                        cancel: { from: ["open"], to: "canceled", permission: "write" },
+                        reopen: { from: ["done"], to: "open", permission: "write" },
+                        archive: { from: ["done"], to: "archived", permission: "write" },
                     },
                 })
                 .labeled(t`Status`),
@@ -47,13 +47,13 @@ const task = defineObject(
             permissions: {
                 read: through("device", "use"),
                 create: through("device", "use"),
-                update: through("device", "use"),
+                write: through("device", "use"),
             },
         },
     },
     (method) => ({
-        create: method.create("create", { fields: ["title", "status"] }),
-        update: method.update("update"),
+        create: method.create({ fields: ["title", "status"] }),
+        update: method.update(),
     }),
 );
 
@@ -238,22 +238,25 @@ const review = {
 } as const;
 
 test("change state by transitions", () => {
-    const article = defineObject({
-        name: "article",
-        plural: "articles",
-        title: t`${plural(argument("count"), { one: "Article", other: "Articles" })}`,
-        scope: space,
-        fields: { title: field.string(), review: field.state(review).optional() },
-        access: {
-            permissions: ["write", "review"],
+    const article = defineObject(
+        {
+            name: "article",
+            plural: "articles",
+            title: t`${plural(argument("count"), { one: "Article", other: "Articles" })}`,
+            scope: space,
+            fields: { title: field.string(), review: field.state(review).optional() },
+            access: {
+                permissions: ["write", "review"],
+            },
         },
-    });
+        (method) => ({ create: method.create(), update: method.update() }),
+    );
 
     // write the state at creation and after, and add its transition through the modifier
     expect([article.created, article.updated, Object.keys(article.methods).toSorted()]).toEqual([
         ["title", "review"],
         ["title", "review"],
-        ["approve", "attach", "create", "delete", "detach", "get", "list", "update"],
+        ["approve", "attach", "create", "detach", "get", "list", "update"],
     ]);
 });
 
@@ -288,7 +291,7 @@ test("record transition fields", async () => {
                 permissions: ["write", "review"],
             },
         },
-        (method) => ({ create: method.create("write") }),
+        (method) => ({ create: method.create() }),
     );
     const storage = await TestDatabase.create(
         defineDatabase({
@@ -375,7 +378,7 @@ test("require a created state's transition permission", async () => {
                 permissions: { write: through("scope", "read"), review: none() },
             },
         },
-        (method) => ({ create: method.create("write") }),
+        (method) => ({ create: method.create() }),
     );
     const storage = await TestDatabase.create(
         defineDatabase({

@@ -101,7 +101,15 @@ test("find concealed denials", () => {
         "PERMISSION_DENIED",
         "permission 'node.read' is forbidden: user 'universe/user-1' cannot read node 'space-1/node-1'",
         {
-            data: { permission: "note.read", object: "note space-1/note-1", caller: "anonymous" },
+            data: {
+                permission: {
+                    packageId: "package-01996ab0-0000-7000-8000-000000000001",
+                    type: "node",
+                    name: "read",
+                },
+                scope: "space-1",
+                objectId: "node-1",
+            },
         },
     );
     const concealed = ObjectError.of("SCOPE_NOT_FOUND", "scope space-1 not found", {

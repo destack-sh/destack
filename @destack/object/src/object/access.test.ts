@@ -8,6 +8,7 @@ import {
     Caller,
     Grant,
     none,
+    permission,
     Policy,
     principal,
     accessRelationship,
@@ -247,6 +248,40 @@ test("nest foreign tables by mapping", () => {
     ).toThrow(
         new TypeError("object 'role' over a foreign table has no parent relation to nest through"),
     );
+});
+
+test("grant listed permissions by roles alone", () => {
+    // declare boards in spaces with a verb of their own, and cards nested in boards
+    const board = defineObject({
+        name: "board",
+        plural: "boards",
+        title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
+        scope: space,
+        fields: {},
+        access: { permissions: ["read", "write", "publish"] },
+    });
+    const card = defineObject({
+        name: "card",
+        plural: "cards",
+        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        scope: space,
+        fields: {},
+        access: { permissions: ["read", "write"] },
+        traits: [nested({ in: board, add: "write" })],
+    });
+
+    // derive the standard verbs
+    const standard = {
+        list: permission("read"),
+        read: permission("write"),
+        create: permission("write"),
+        write: none(),
+        delete: permission("write"),
+    };
+    expect([board.policy.definition.permissions, card.policy.definition.permissions]).toEqual([
+        { ...standard, publish: none() },
+        standard,
+    ]);
 });
 
 test("guard columns by field", () => {
@@ -526,7 +561,7 @@ test("make principals partitions", () => {
             },
             traits: [shareable({})],
         },
-        (method) => ({ create: method.create("manage") }),
+        (method) => ({ create: method.create({ permission: "manage" }) }),
     );
     const shared = defineObject(
         {
@@ -541,7 +576,7 @@ test("make principals partitions", () => {
             },
             traits: [shareable({})],
         },
-        (method) => ({ create: method.create("manage") }),
+        (method) => ({ create: method.create({ permission: "manage" }) }),
     );
 
     // inherit the partition on the policy and the type, which then shares through its relationships alone, in its type as well
@@ -555,11 +590,7 @@ test("make principals partitions", () => {
         ],
         shared: [shared.policy.definition.partition, shared.isPartition, "grant" in shared.methods],
     }).toEqual({
-        partitioned: [
-            true,
-            true,
-            ["attach", "create", "delete", "detach", "get", "list", "update"],
-        ],
+        partitioned: [true, true, ["attach", "create", "detach", "get", "list"]],
         shared: [undefined, false, true],
     });
 });
@@ -593,7 +624,7 @@ const declared = defineObject(
         },
     },
     (method) => ({
-        create: method.create("manage"),
+        create: method.create({ permission: "manage" }),
         /** Count the owner's assets, checked as on a new asset of the owner in the input. */
         count: method.mutation({
             title: t`Count`,
@@ -809,7 +840,7 @@ const sticker = defineObject(
             permissions: { read: none(), manage: none() },
         },
     },
-    (method) => ({ create: method.create("manage") }),
+    (method) => ({ create: method.create({ permission: "manage" }) }),
 );
 
 /** The database with the assets beside the stickers. */

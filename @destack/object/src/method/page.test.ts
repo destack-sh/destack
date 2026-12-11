@@ -236,7 +236,7 @@ test("share page trees", async () => {
         "authentication required: caller credential is missing",
     ]);
 
-    // explain to the owner why a reader may not write, beside the pages' installations
+    // explain why a reader may not write, directly or as a manager
     const why = await alice.page.explain({
         spaceId,
         id: onboarding.id,
@@ -244,23 +244,29 @@ test("share page trees", async () => {
         subject: principal.user.reference("universe", users.carol),
     });
     const parent = `page write / through parent to page ${handbook.id} / page write-direct`;
+    const manage = "page write / page manage";
+    const managed = `${manage} / through parent to page ${handbook.id} / page manage-direct`;
+    const owner = `role ${Role.OWNER} bound on space ${spaceId}`;
     expect([
         why.isAllowed,
         why.tuples.map((tuple) => [tuple.path.join(" / "), tuple.failure]),
     ]).toEqual([
         false,
         [
-            ["page write / page write-direct / field ownerId holding relation owner", "subject"],
-            [
-                `page write / page write-direct / role ${Role.OWNER} bound on space ${spaceId}`,
-                "subject",
-            ],
+            [`page write / page write-direct / ${owner}`, "subject"],
             ["page write / page write-direct / scope universe universe", "subject"],
-            [`${parent} / field ownerId holding relation owner`, "subject"],
             [`${parent} / relation editor`, "subject"],
-            [`${parent} / role ${Role.OWNER} bound on space ${spaceId}`, "subject"],
+            [`${parent} / ${owner}`, "subject"],
             [`${parent} / scope universe universe`, "subject"],
-            [`page write / role ${Role.OWNER} bound on space ${spaceId}`, "subject"],
+            [`${manage} / page manage-direct / field ownerId holding relation owner`, "subject"],
+            [`${manage} / page manage-direct / ${owner}`, "subject"],
+            [`${manage} / page manage-direct / scope universe universe`, "subject"],
+            [`${managed} / field ownerId holding relation owner`, "subject"],
+            [`${managed} / ${owner}`, "subject"],
+            [`${managed} / scope universe universe`, "subject"],
+            [`${manage} / ${owner}`, "subject"],
+            [`${manage} / scope universe universe`, "subject"],
+            [`page write / ${owner}`, "subject"],
             ["page write / scope universe universe", "subject"],
         ],
     ]);

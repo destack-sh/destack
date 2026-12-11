@@ -40,7 +40,7 @@ const person = defineObject(
         },
     },
     (method) => ({
-        update: method.update("write", { fields: ["name"] }),
+        update: method.update({ fields: ["name"] }),
         greeting: method.query({
             title: t`Greeting`,
             permission: "read",

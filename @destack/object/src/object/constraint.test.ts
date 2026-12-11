@@ -24,9 +24,9 @@ const channel = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write"),
-        rename: method.update("write", { key: ["slug"], fields: ["title"] }),
-        remove: method.delete("write", { key: ["slug"] }),
+        create: method.create(),
+        rename: method.update({ key: ["slug"], fields: ["title"] }),
+        remove: method.delete({ key: ["slug"] }),
     }),
 );
 
@@ -68,7 +68,7 @@ function declareRooms() {
             fields: { title: field.string(schema.string().min(1)) },
             access: { permissions: { write: through("scope", "write") } },
         },
-        (method) => ({ rename: method.update("write", { key: ["title"] }) }),
+        (method) => ({ rename: method.update({ key: ["title"] }) }),
     ).requireValid();
 }
 

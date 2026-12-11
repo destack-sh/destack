@@ -74,11 +74,10 @@ export type StackSubject = schema.Infer<typeof StackSubject>;
 /** The create fields the stack fills for a declaration: its identity, scope and owner. */
 export type StackSuppliedOf<Object extends ObjectType> =
     Object extends ObjectType<infer Configuration>
-        ?
-              | "id"
-              | ScopeField<Object>
-              | (Configuration["owner"] extends string ? Configuration["owner"] : never)
-              | Configuration["supplied"]
+        ? | "id"
+          | ScopeField<Object>
+          | (Configuration["owner"] extends string ? Configuration["owner"] : never)
+          | Configuration["supplied"]
         : never;
 
 /** What a stack document's reference resolves to: one type's records, any object, or a subject. */

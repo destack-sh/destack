@@ -134,7 +134,7 @@ test("derive and describe routes", () => {
 
 test("refuse scoped methods reading past their scope", () => {
     // declare a type whose scoped methods read their scope, their written field, or the stored row
-    type Permission = "read" | "own" | "self";
+    type Permission = "read" | "bump" | "reset";
     const tally = (query: Permission, mutation: Permission) =>
         defineObject(
             {
@@ -146,8 +146,8 @@ test("refuse scoped methods reading past their scope", () => {
                 access: {
                     permissions: {
                         read: through("scope", "read"),
-                        own: relation("owner"),
-                        self: self(),
+                        bump: relation("owner"),
+                        reset: self(),
                     },
                 },
             },
@@ -177,10 +177,10 @@ test("refuse scoped methods reading past their scope", () => {
     };
 
     // allow a query on its scope and a mutation on its written owner, refusing the rest
-    expect([decide("read", "own"), decide("own", "own"), decide("read", "self")]).toEqual([
+    expect([decide("read", "bump"), decide("bump", "bump"), decide("read", "reset")]).toEqual([
         "valid",
-        "TypeError: object 'tally' scoped method permission 'own' is invalid: reads 'relation owner', not only its 'scope'",
-        "TypeError: object 'tally' scoped method permission 'self' is invalid: reads 'self', not only its 'columns'",
+        "TypeError: object 'tally' scoped method permission 'bump' is invalid: reads 'relation owner', not only its 'scope'",
+        "TypeError: object 'tally' scoped method permission 'reset' is invalid: reads 'self', not only its 'columns'",
     ]);
 });
 
@@ -194,12 +194,12 @@ test("route named creations", () => {
             scope: "universe",
             fields: { title: field.string(schema.string().min(1)) },
             access: {
-                permissions: { write: none() },
+                permissions: { create: none() },
             },
         },
         (declared) => ({
-            create: declared.create("write", { fields: ["title"] }),
-            import: declared.create("write", { fields: ["title"] }),
+            create: declared.create({ fields: ["title"] }),
+            import: declared.create({ fields: ["title"] }),
         }),
     );
 
@@ -457,7 +457,7 @@ test("share and narrow agents", async () => {
 
     // challenge an agent whose grant gives too little, and allow what it gives
     const agent = principal.installation.reference(spaceId, "assistant");
-    await delegate(agent, [{ permission: task.permission("write"), scope: spaceId }]);
+    await delegate(agent, [{ permission: task.permission("delete"), scope: spaceId }]);
     await expect(execute("get", { id: created.id })).rejects.toMatchObject({
         code: "FORBIDDEN",
         message: `'read' on task '${created.id}' is forbidden: outside grant '${grantId}'`,
@@ -477,7 +477,7 @@ test("share and narrow agents", async () => {
     ).toEqual([
         "FORBIDDEN",
         "GRANT_DENIED",
-        `'write' on task '${planned}' is forbidden: outside grant '${grantId}'`,
+        `'create' on task '${planned}' is forbidden: outside grant '${grantId}'`,
     ]);
     expect(
         await refusal(
@@ -533,7 +533,7 @@ test("share and narrow agents", async () => {
         refused: [
             "FORBIDDEN",
             "GRANT_DENIED",
-            `'write' on task '${other}' is forbidden: outside grant '${grantId}'`,
+            `'create' on task '${other}' is forbidden: outside grant '${grantId}'`,
         ],
         moved: [
             "FORBIDDEN",
@@ -1541,9 +1541,9 @@ test("suspend and resume scopes", () => {
         fields: {},
         container: "scope",
         access: {
-            permissions: ["read", "update"],
+            permissions: ["read", "manage"],
         },
-        traits: [suspendable({ by: "update" })],
+        traits: [suspendable({ by: "manage" })],
     });
     expect(Object.keys(room.methods).toSorted()).toEqual(["get", "list", "resume", "suspend"]);
 });

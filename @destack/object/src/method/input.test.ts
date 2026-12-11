@@ -33,12 +33,14 @@ const holder = defineObject(
         },
     },
     (method) => ({
-        create: method.create("read", {
+        create: method.create({
+            permission: "read",
             fields: ["label", "token"],
             input: schema.object({ key: ApiKey }),
         }),
         /** Create a holder as the space. */
-        provision: method.create("provision", {
+        provision: method.create({
+            permission: "provision",
             visibility: "package",
             fields: ["label"],
             input: schema.object({ key: ApiKey }),

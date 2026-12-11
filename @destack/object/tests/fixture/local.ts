@@ -1,4 +1,4 @@
-import { principal, through, permission } from "@destack/access";
+import { none, principal, through, permission } from "@destack/access";
 import { schema } from "@destack/schema";
 import { defineObject, definePackage, device, field } from "../../src/index.ts";
 import { testIdentity } from "../../src/test/index.ts";
@@ -13,7 +13,7 @@ export const user = defineObject({
     fields: {},
     access: {
         represents: principal.user,
-        permissions: [],
+        permissions: { read: none(), write: none() },
     },
 });
 
@@ -27,12 +27,12 @@ export const draft = defineObject(
         storage: "local",
         fields: { text: field.string(schema.string().max(1000)) },
         access: {
-            permissions: ["read", "edit"],
+            permissions: ["read", "write"],
         },
     },
     (method) => ({
-        create: method.create("edit"),
-        update: method.update("edit"),
+        create: method.create(),
+        update: method.update(),
     }),
 );
 
@@ -46,12 +46,12 @@ export const panel = defineObject(
         storage: "local",
         fields: { width: field.number() },
         access: {
-            permissions: ["read", "edit"],
+            permissions: ["read", "write"],
         },
     },
     (method) => ({
-        create: method.create("edit"),
-        update: method.update("edit"),
+        create: method.create(),
+        update: method.update(),
     }),
 );
 
@@ -65,12 +65,12 @@ export const sticky = defineObject(
         storage: "local",
         fields: { text: field.string(schema.string().max(1000)) },
         access: {
-            permissions: { use: through("device", "use"), list: permission("use") },
+            permissions: { write: through("device", "use"), list: permission("write") },
         },
     },
     (method) => ({
         list: method.list(),
-        create: method.create("use"),
+        create: method.create(),
     }),
 );
 
@@ -83,11 +83,11 @@ export const memo = defineObject(
         scope: user,
         fields: { text: field.string(schema.string().max(1000)) },
         access: {
-            permissions: ["read", "edit"],
+            permissions: ["read", "write"],
         },
     },
     (method) => ({
-        create: method.create("edit"),
+        create: method.create(),
     }),
 );
 

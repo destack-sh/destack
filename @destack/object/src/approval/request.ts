@@ -105,7 +105,8 @@ export const changeRequest = defineObject(
         traits: [nested({ in: "any", add: "approve", optional: true })],
     },
     (method) => ({
-        create: method.create("open", {
+        create: method.create({
+            permission: "open",
             fields: ["call", "count", "as", "stepUp", "grant"],
             input: schema.object({
                 /** The principals or subject sets asked, the grant delegator when absent. */

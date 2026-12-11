@@ -22,7 +22,7 @@ const project = defineObject(
         fields: { name: field.string(schema.string().min(1)) },
         access,
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** Milestones, each in a project. */
@@ -38,7 +38,7 @@ const milestone = defineObject(
         },
         access,
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** Tasks, whose milestone is one of their project's. */
@@ -58,7 +58,7 @@ const task = defineObject(
         },
         access,
     },
-    (method) => ({ create: method.create("write"), update: method.update("write") }),
+    (method) => ({ create: method.create(), update: method.update() }),
 );
 
 /** Projects, their milestones, and tasks. */
@@ -135,7 +135,7 @@ test("refuse a milestone held within a field its target lacks", () => {
             },
             access,
         },
-        (method) => ({ create: method.create("write") }),
+        (method) => ({ create: method.create() }),
     );
 
     // refuse it once read

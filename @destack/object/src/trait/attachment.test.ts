@@ -61,7 +61,7 @@ const tag = defineObject(
         },
         traits: [nested({ in: "any", add: "tag" })],
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
     { package: TAGS },
 );
 
@@ -78,7 +78,7 @@ const poster = defineObject(
             permissions: { read: relation("owner") },
         },
     },
-    (method) => ({ create: method.create("read") }),
+    (method) => ({ create: method.create({ permission: "read" }) }),
 );
 
 /** Remarks on any object that takes them, readable by whoever reads it. */
@@ -95,8 +95,8 @@ const remark = defineObject(
         traits: [nested({ in: "any", add: "remark" })],
     },
     (method) => ({
-        create: method.create("write"),
-        delete: method.delete("write"),
+        create: method.create(),
+        delete: method.delete(),
         /** Count the remarks on a parent, checked as on a new remark there. */
         count: method.query({
             title: t`Count`,
@@ -121,7 +121,10 @@ const marker = defineObject(
         },
         traits: [nested({ in: "any", delete: "restrict", add: "mark" })],
     },
-    (method) => ({ create: method.create("write"), delete: method.delete("write") }),
+    (method) => ({
+        create: method.create(),
+        delete: method.delete(),
+    }),
 );
 
 /** Articles taking remarks. */
@@ -135,14 +138,14 @@ const article = defineObject(
             owner: field.reference(principal.user).caller(),
             remarkCount: field.rollup("count", "remarks"),
         },
-        attachments: [remark.attach({ by: "edit" })],
+        attachments: [remark.attach({ by: "write" })],
         access: {
-            permissions: { read: relation("owner"), edit: relation("owner") },
+            permissions: { read: relation("owner"), write: relation("owner") },
         },
     },
     (method) => ({
-        create: method.create("edit"),
-        delete: method.delete("edit"),
+        create: method.create(),
+        delete: method.delete(),
     }),
 );
 
@@ -163,8 +166,8 @@ const photo = defineObject(
         },
     },
     (method) => ({
-        create: method.create("read"),
-        delete: method.delete("read"),
+        create: method.create({ permission: "read" }),
+        delete: method.delete({ permission: "read" }),
     }),
 );
 
@@ -180,7 +183,7 @@ const task = defineObject(
             permissions: { read: relation("owner") },
         },
     },
-    (method) => ({ create: method.create("read") }),
+    (method) => ({ create: method.create({ permission: "read" }) }),
 );
 
 /** A reader's private favourite mark, one per object. */
@@ -206,8 +209,8 @@ const favourite = defineObject(
         traits: [nested({ in: "any", add: "favourite" })],
     },
     (method) => ({
-        create: method.create("write"),
-        delete: method.delete("write"),
+        create: method.create(),
+        delete: method.delete(),
     }),
 );
 
@@ -229,7 +232,10 @@ const board = defineObject(
         },
         traits: [shareable({ by: "manage" })],
     },
-    (method) => ({ create: method.create("manage"), delete: method.delete("manage") }),
+    (method) => ({
+        create: method.create({ permission: "manage" }),
+        delete: method.delete({ permission: "manage" }),
+    }),
 );
 
 test("map attached types", async () => {
@@ -567,7 +573,10 @@ const extendingTask = defineObject(
         },
         traits: [nested({ in: "any", once: true, optional: true, add: "write" })],
     },
-    (method) => ({ create: method.create("write"), delete: method.delete("write") }),
+    (method) => ({
+        create: method.create(),
+        delete: method.delete(),
+    }),
 );
 
 /** Emails, which can be tasks. */
@@ -581,7 +590,10 @@ const email = defineObject(
         attachments: [extendingTask.extend({ by: "write" })],
         traits: [shareable({})],
     },
-    (method) => ({ create: method.create("write"), delete: method.delete("write") }),
+    (method) => ({
+        create: method.create(),
+        delete: method.delete(),
+    }),
 );
 
 /** Notes, which can be tasks too. */
@@ -595,7 +607,7 @@ const note = defineObject(
         attachments: [extendingTask.extend({ by: "write" })],
         traits: [shareable({})],
     },
-    (method) => ({ create: method.create("write") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** Emails and notes that can be tasks, beside the platform's own types. */

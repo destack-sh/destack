@@ -39,8 +39,8 @@ const team = defineObject(
         traits: [shareable({})],
     },
     (method) => ({
-        create: method.create("manage"),
-        update: method.update("manage", { fields: ["key"] }),
+        create: method.create({ permission: "manage" }),
+        update: method.update({ permission: "manage", fields: ["key"] }),
     }),
 );
 
@@ -62,9 +62,9 @@ const issue = defineObject(
         ],
     },
     (method) => ({
-        create: method.create("manage"),
-        createMany: method.createMany("manage", { fields: ["team", "title"] }),
-        update: method.update("manage", { fields: ["team", "title"] }),
+        create: method.create({ permission: "manage" }),
+        createMany: method.createMany({ permission: "manage", fields: ["team", "title"] }),
+        update: method.update({ permission: "manage", fields: ["team", "title"] }),
     }),
 );
 
@@ -78,7 +78,7 @@ const order = defineObject(
         fields: { total: field.integer() },
         traits: [numbered({ start: 1001, identifier: "live", prefix: "#" }), shareable({})],
     },
-    (method) => ({ create: method.create("manage") }),
+    (method) => ({ create: method.create({ permission: "manage" }), delete: method.delete() }),
 );
 
 /** A team's invoice, numbered once finalized, its identifier printed as issued. */
@@ -104,9 +104,9 @@ const invoice = defineObject(
         ],
     },
     (method) => ({
-        create: method.create("manage"),
-        update: method.update("manage", { fields: ["team"] }),
-        delete: method.delete("manage"),
+        create: method.create({ permission: "manage" }),
+        update: method.update({ permission: "manage", fields: ["team"] }),
+        delete: method.delete({ permission: "manage" }),
     }),
 );
 
@@ -455,9 +455,10 @@ function declareTicket(within: { optional: boolean }, methods: "update" | "updat
         },
         (method) =>
             methods === "update"
-                ? { update: method.update("manage", { fields: ["team"] }) }
+                ? { update: method.update({ permission: "manage", fields: ["team"] }) }
                 : {
-                      move: method.updateMany("manage", {
+                      move: method.updateMany({
+                          permission: "manage",
                           fields: ["team"],
                           match: ["title"],
                       }),
