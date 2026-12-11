@@ -44,8 +44,8 @@ const ticket = defineObject(
         ],
     },
     (method) => ({
-        edit: method.update("write", { fields: ["title"] }),
-        delete: method.delete("write"),
+        edit: method.update({ fields: ["title"] }),
+        delete: method.delete(),
     }),
 );
 

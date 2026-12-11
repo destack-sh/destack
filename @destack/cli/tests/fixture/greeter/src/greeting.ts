@@ -21,7 +21,7 @@ export const greeting = defineObject(
         },
     },
     (method) => ({
-        create: method.create("manage", { fields: [] }),
+        create: method.create({ permission: "manage", fields: [] }),
         say: method.mutation({
             title: t`Say`,
             permission: "read",

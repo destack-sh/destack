@@ -22,15 +22,15 @@ const task = defineObject(
             status: field.state({
                 initial: "open",
                 final: ["done"],
-                transitions: { complete: { from: ["open"], to: "done", permission: "edit" } },
+                transitions: { complete: { from: ["open"], to: "done", permission: "write" } },
             }),
         },
         access: {
-            permissions: { read: union(relation("assignee")), edit: relation("assignee") },
+            permissions: { read: union(relation("assignee")), write: relation("assignee") },
         },
     },
     (method) => ({
-        create: method.create("edit"),
+        create: method.create(),
     }),
 );
 
@@ -42,9 +42,9 @@ const card = defineObject(
         title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
         scope: space,
         fields: { title: field.string(), owner: field.subject().optional() },
-        access: { permissions: { read: relation("owner"), edit: relation("owner") } },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
-    (method) => ({ create: method.create("edit") }),
+    (method) => ({ create: method.create() }),
 );
 
 /** Tuesday 6 October 2026, 15:00 local time, when the flags are read. */

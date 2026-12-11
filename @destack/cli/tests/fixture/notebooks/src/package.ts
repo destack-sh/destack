@@ -23,7 +23,7 @@ export const notebook = defineObject(
         traits: [tracked({ by: "manage", activity })],
     },
     (method) => ({
-        create: method.create("manage", { fields: ["title"] }),
+        create: method.create({ permission: "manage", fields: ["title"] }),
     }),
 );
 
