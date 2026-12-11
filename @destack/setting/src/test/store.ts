@@ -3,33 +3,32 @@ import { principal } from "@destack/access";
 import { connectBunSqlite } from "@destack/db/bun";
 import { DeviceReplica } from "@destack/object/device";
 import { TestObjectStore } from "@destack/object/test";
+import type { Simulation } from "@destack/environment/simulation";
+import type { PackageId } from "@destack/package";
 import { Identifier } from "@destack/schema";
 import { onTestFinished } from "@destack/test";
-import { Scope } from "@destack/sync";
-import { deviceSetting, setting } from "../../src/object/index.ts";
-import settingPackage from "../../src/package.ts";
-import { alice, aliceUser } from "./value.ts";
-import type { ObjectReference, Subject } from "@destack/sync";
-import { settingServer } from "../../src/server/index.ts";
-import type { PackageId } from "@destack/package";
-import type { Setting } from "../../src/setting/index.ts";
-import { editor, history, lineNumbers, release } from "./setting/index.ts";
+import { type ObjectReference, Scope, type Subject } from "@destack/sync";
+import { deviceSetting, setting } from "../object/index.ts";
+import settingPackage from "../package.ts";
+import { settingServer } from "../server/index.ts";
+import type { Setting } from "../setting/index.ts";
+import { release } from "./release.ts";
 
 /** Serve setting values in a scope, checked against a release declaring some settings. */
-export async function openSettings(
-    options: {
-        /** The scope the values live in. */
-        readonly scope?: ObjectReference;
-        /** The settings the release declares, or a function returning them at each open. */
-        readonly settings?: readonly Setting[] | (() => readonly Setting[]);
-        /** The subjects owning the scope beside itself. */
-        readonly owners?: readonly Subject[];
-        /** The packages and versions the store opened releases of, in order. */
-        readonly opened?: { readonly packageId: PackageId; readonly version?: string }[];
-    } = {},
-): Promise<TestObjectStore> {
+export async function openSettings(options: {
+    /** The settings the release declares, or a function returning them at each open. */
+    readonly settings: readonly Setting[] | (() => readonly Setting[]);
+    /** The scope the values live in, a new space by default. */
+    readonly scope?: ObjectReference;
+    /** The subjects owning the scope beside itself. */
+    readonly owners?: readonly Subject[];
+    /** The packages and versions the store opened releases of, in order. */
+    readonly opened?: { readonly packageId: PackageId; readonly version?: string }[];
+    /** The simulated world the store runs in, a new one by default. */
+    readonly simulation?: Simulation;
+}): Promise<TestObjectStore> {
     // serve the setting package against a release declaring the settings
-    const { scope, settings = [editor, lineNumbers, history], owners = [], opened } = options;
+    const { scope, settings, owners = [], opened, simulation } = options;
 
     return await TestObjectStore.open({
         packages: [settingServer({ after: [] })],
@@ -40,21 +39,24 @@ export async function openSettings(
             return await release(typeof settings === "function" ? settings() : settings);
         },
         ...(scope === undefined ? {} : { scope }),
+        ...(simulation === undefined ? {} : { simulation }),
         owners,
     });
 }
 
-/** Follow a scope's values as Alice into a local replica, beside the device's values. */
+/** Follow a scope's values as a caller on a device, once the access rows arrive. */
 export async function followScope(
     served: TestObjectStore,
     scope: string,
+    caller: ObjectReference,
+    device: Identifier<"device"> = Identifier.create("device", served.environment),
 ): Promise<
     DeviceReplica<{
         readonly setting: typeof setting;
         readonly deviceSetting: typeof deviceSetting;
     }>
 > {
-    // replicate the scope's values into a local database beside the device's own values
+    // replicate the scope's values into a local database beside the device's values
     const local = await connectBunSqlite(
         ":memory:",
         DeviceReplica.tables({ setting, deviceSetting }),
@@ -67,13 +69,12 @@ export async function followScope(
         database: local,
         objects: { setting, deviceSetting },
         scope,
-        caller: aliceUser,
-        device: principal.device.reference(
-            Scope.universe.id,
-            Identifier.create("device", served.environment),
-        ),
-        remote: served.as(alice).connect(settingPackage, { scope }),
+        caller,
+        device: principal.device.reference(Scope.universe.id, device),
+        remote: served.as(caller).connect(settingPackage, { scope }),
     });
+
+    // run the replica until the store closes
     const controller = new AbortController();
     const tasks = new TaskGroup(controller.signal);
     tasks.run((signal) => client.$run(signal));

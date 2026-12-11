@@ -35,9 +35,9 @@ import {
     history,
     keybindings,
     notes,
-    release,
     signature,
 } from "../../tests/fixture/setting/index.ts";
+import { release } from "../test/index.ts";
 
 /** The package whose releases the entries declare. */
 const PACKAGE = {

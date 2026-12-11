@@ -8,21 +8,21 @@ import {
     SettingResolution,
     SettingSelection,
 } from "../setting/index.ts";
-import { editor, lineNumbers, notes } from "../../tests/fixture/setting/index.ts";
+import { editor, lineNumbers, notes, SETTINGS } from "../../tests/fixture/setting/index.ts";
 import settingPackage from "../package.ts";
-import { followScope, openSettings } from "../../tests/fixture/store.ts";
+import { followScope, openSettings } from "../test/index.ts";
 import { alice, aliceUser, deviceSource, named, source } from "../../tests/fixture/value.ts";
 
 test("watch user and space values", async () => {
     // serve Alice's personal scope and a space she reads
-    await using personalStore = await openSettings({ scope: aliceUser });
-    await using spaceStore = await openSettings({ owners: [aliceUser] });
+    await using personalStore = await openSettings({ settings: SETTINGS, scope: aliceUser });
+    await using spaceStore = await openSettings({ settings: SETTINGS, owners: [aliceUser] });
     const spaceId = spaceStore.scope;
 
     // follow the values of both settings in Alice's personal scope and the space
     const [personal, acted] = await Promise.all([
-        followScope(personalStore, alice),
-        followScope(spaceStore, spaceId),
+        followScope(personalStore, alice, aliceUser),
+        followScope(spaceStore, spaceId, aliceUser),
     ]);
     const selection = SettingSelection.parse({ scope: alice, space: spaceId });
     const where = { OR: [editor.condition(selection), lineNumbers.condition(selection)] };
@@ -136,8 +136,8 @@ test("watch user and space values", async () => {
 });
 
 test("prefer device values", async () => {
-    await using served = await openSettings({ scope: aliceUser });
-    const personal = await followScope(served, alice);
+    await using served = await openSettings({ settings: SETTINGS, scope: aliceUser });
+    const personal = await followScope(served, alice, aliceUser);
 
     // set Alice's own value on the server, and store the device's value in its database
     const placed = await served
@@ -191,8 +191,8 @@ test("prefer device values", async () => {
 
 test("follow device values", async () => {
     // store device values for Alice's editor mode and for another setting
-    await using served = await openSettings({ scope: aliceUser });
-    const personal = await followScope(served, alice);
+    await using served = await openSettings({ settings: SETTINGS, scope: aliceUser });
+    const personal = await followScope(served, alice, aliceUser);
     const created = await personal.deviceSetting.set({
         ...named(editor),
         value: "standard",

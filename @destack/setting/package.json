@@ -12,7 +12,8 @@
         "./server": "./src/server/index.ts",
         "./object": "./src/object/index.ts",
         "./package": "./src/package.ts",
-        "./error": "./src/error/index.ts"
+        "./error": "./src/error/index.ts",
+        "./test": "./src/test/index.ts"
     },
     "dependencies": {
         "@destack/access": "workspace:*",

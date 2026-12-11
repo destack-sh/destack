@@ -85,3 +85,6 @@ export const history = defineSetting(
     },
     { package: notes },
 );
+
+/** The settings the fixture's releases declare unless a test names others. */
+export const SETTINGS = [editor, lineNumbers, history];

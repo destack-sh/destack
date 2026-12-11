@@ -8,7 +8,7 @@ import { defineSetting } from "../declare/index.ts";
 import { setting } from "../object/index.ts";
 import type { PackageId } from "@destack/package";
 import { editor, notes } from "../../tests/fixture/setting/index.ts";
-import { openSettings } from "../../tests/fixture/store.ts";
+import { openSettings } from "../test/index.ts";
 
 /** A space-wide template a space selects. */
 const template = defineSetting(
