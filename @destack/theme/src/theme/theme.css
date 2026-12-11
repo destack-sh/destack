@@ -1,3 +1,6 @@
+/* order the layers: resets and element defaults, then components, then StyleX */
+@layer base, components;
+
 /* follow the device's reduced motion when the person's motion setting is system */
 @media (prefers-reduced-motion: reduce) {
     :root {
