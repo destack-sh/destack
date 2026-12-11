@@ -26,7 +26,7 @@ import { defineWorkload, type WorkloadRunnerOptions } from "@destack/object/work
 import { BucketError } from "@destack/bucket";
 import * as stackObject from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
-import { StepUp, principal } from "@destack/access";
+import { StepUp, decisionTables, principal } from "@destack/access";
 import { expect, refusal, test } from "@destack/test";
 import machinePackage from "../package.ts";
 import { OWNER_EMAIL, TestComputer, type TestRegionRelay } from "../computer/test/index.ts";
@@ -925,6 +925,16 @@ test("move a space's tables", async () => {
         await SpaceTransfer.of((await fixture.space).volume, moving, UNKNOWN_MACHINE, []),
     );
 
+    // plan the move with a state that replicates the access tables the space's database has
+    const replicating = DatabaseState.of([pin, ...decisionTables], {
+        replicated: new Set(decisionTables.map((table) => table[TABLE].sqlName)),
+    });
+    const replicated = names(
+        await SpaceTransfer.of((await fixture.space).volume, moving, UNKNOWN_MACHINE, [
+            replicating,
+        ]),
+    );
+
     // read only the applied states while the main database waits to apply its desired ones
     await database.transaction(
         async (transaction) =>
@@ -935,10 +945,11 @@ test("move a space's tables", async () => {
         await SpaceTransfer.of((await fixture.space).volume, moving, UNKNOWN_MACHINE),
     );
 
-    // move the space's own tables and then the pins, a plan waiting or not
-    expect({ states, moved, waiting, pending }).toEqual({
+    // move the space's own tables and then the pins, also beside a state replicating access tables
+    expect({ states, moved, replicated, waiting, pending }).toEqual({
         states: [pinState],
         moved: [...own, "destack__machine__pin"],
+        replicated: [...own, "destack__machine__pin"],
         waiting: [],
         pending: own,
     });
