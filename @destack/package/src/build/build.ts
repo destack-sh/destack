@@ -22,6 +22,8 @@ export interface BuildExtension {
     readonly prerender?: Prerender;
     /** The names of the files a build keeps for its dependents' compilations to read. */
     readonly interface?: readonly string[];
+    /** The entrypoints it emits in the packages using it, with the runtimes each runs on. */
+    readonly entrypoints?: Readonly<Record<string, readonly Runtime[]>>;
 }
 
 /** How an extension renders a package's pages at build, as Astro prerenders on its server build. */
