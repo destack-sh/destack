@@ -125,6 +125,42 @@ test("store forwarded exports", async () => {
     });
 });
 
+test("list exported spans and logs to their reader", async () => {
+    await using fixture = await TestObservability.open();
+    const now = fixture.clock.now();
+
+    // export a span and a log as the machine, then let the member read both
+    await fixture.post(
+        "traces",
+        fixture.emitter.traces([
+            {
+                trace: "1".repeat(32),
+                span: "2".repeat(16),
+                name: "note.save",
+                start: now,
+                end: now + 5,
+            },
+        ]),
+    );
+    await fixture.post(
+        "logs",
+        fixture.emitter.logs([{ time: now, name: "note.saved", severity: 9 }]),
+    );
+    await fixture.allow([span.permission("read"), log.permission("read")]);
+
+    // list both as the member
+    const client = fixture.member.client(observabilityPackage);
+    const spans = await client.span.findMany({ scope: ids.space });
+    const logs = await client.log.findMany({ scope: ids.space });
+    expect({
+        spans: spans.map((each) => ({ name: each.name, trace: each.trace })),
+        logs: logs.map((each) => each.name),
+    }).toEqual({
+        spans: [{ name: "note.save", trace: "1".repeat(32) }],
+        logs: ["note.saved"],
+    });
+});
+
 test("store exports past one append", async () => {
     await using fixture = await TestObservability.open();
     const now = fixture.clock.now();
