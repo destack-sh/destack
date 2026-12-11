@@ -141,6 +141,8 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
 export class MemorySpace {
     /** The space a view opens in. */
     static readonly space = "space-01996ab0-0000-7000-8000-00000000e001";
+    /** Another space of the space's account, which the person can open too. */
+    static readonly #work = "space-01996ab0-0000-7000-8000-00000000e007";
     /** The person's home. */
     static readonly #userHome = "space-01996ab0-0000-7000-8000-00000000e002";
     /** The universe's origin, the platform's own. */
@@ -709,6 +711,28 @@ export class MemorySpace {
         );
     }
 
+    /** Implement the person's user, listing the space the view opens and another of its account. */
+    static #user(): ObjectType {
+        return user.implement({
+            methods: {
+                spaces: async () => ({
+                    items: [
+                        {
+                            address: SCENARIO_ADDRESS,
+                            account: account.identifier(MemorySpace.#account),
+                            id: space.identifier(MemorySpace.space),
+                        },
+                        {
+                            address: `${SCENARIO_ADDRESS}/work`,
+                            account: account.identifier(MemorySpace.#account),
+                            id: space.identifier(MemorySpace.#work),
+                        },
+                    ],
+                }),
+            },
+        });
+    }
+
     /** Group object types into a handle per package declaring them, which a home serves. */
     static #packages(objects: readonly ObjectType[]): ObjectPackage[] {
         const byPackage = Map.groupBy(objects, (object) => object.package.id);
@@ -734,7 +758,10 @@ export class MemorySpace {
         const servers = await Promise.all(
             packages.map(async (each): Promise<PackageServer> => ({
                 kind: "builtin",
-                implementation: implementPackage(each, {}),
+                implementation: implementPackage(
+                    each,
+                    each.id === user.package.id ? { objects: [MemorySpace.#user()] } : {},
+                ),
                 build: await ObjectPackage.build(each, environment.crypto),
             })),
         );
