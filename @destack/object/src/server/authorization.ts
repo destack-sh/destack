@@ -3,8 +3,18 @@ import type { Environment } from "@destack/environment";
 import { type Manager, AccessContext, Caller, type Permission } from "@destack/access";
 import { ObjectError } from "../error/error.ts";
 import * as access from "@destack/access";
-import { earliest, type Authorizer, type Reader, type Access } from "@destack/access/authorizer";
-import { and, Key, listed, or, sql, TABLE, type SQL, type Row } from "@destack/db";
+import { earliest, type Authorizer, type Reader, Access } from "@destack/access/authorizer";
+import {
+    and,
+    type JsonCondition,
+    Key,
+    listed,
+    or,
+    sql,
+    TABLE,
+    type SQL,
+    type Row,
+} from "@destack/db";
 import { Snapshot, type Transaction } from "@destack/db/database";
 import { schema, zip } from "@destack/schema";
 import { CallError } from "../error/index.ts";
@@ -12,6 +22,7 @@ import type { MethodCall } from "../method/call.ts";
 import { EventLog } from "../query/event.ts";
 import type { MethodKind } from "../method/kind.ts";
 import { SCOPE_LIST, SCOPE_READ, ObjectType } from "../object/object.ts";
+import { ObjectPolicy } from "../object/access.ts";
 
 /** How a decision treats replicas of other scopes: passed as included, or checked as local rows. */
 type ReplicaDecision = "included" | "checked";
@@ -538,6 +549,40 @@ export class Authorization extends access.Authorization {
         }
     }
 
+    /** Refuse a written row outside the caller's grant, in either mode. */
+    requireWrittenWithinGrant(permission: Permission, object: ObjectType, row: Row): void {
+        // pass a caller under no grant
+        const grant = this.access.context.grants.at(-1);
+        if (grant === undefined) {
+            return;
+        }
+
+        // require an entry to allow the row
+        const id = schema.string().parse(row["id"]);
+        const mapping = ObjectPolicy.mapping(object);
+        const target = {
+            scope: this.access.scope,
+            id,
+            matches: (where: JsonCondition) => Access.matches(where, mapping, row),
+        };
+        const isAllowed =
+            this.access.isGranted(permission, target) ||
+            this.access.isGrantedOnApproval(permission, target);
+        if (!isAllowed) {
+            throw ObjectError.of(
+                "GRANT_DENIED",
+                `'${permission.name}' on ${object.name} '${id}' is forbidden: outside grant '${grant.id}'`,
+                {
+                    data: {
+                        permission,
+                        object: object.reference(this.access.scope, id),
+                        grant: grant.id,
+                    },
+                },
+            );
+        }
+    }
+
     /** Hide a refusal in a scope the caller cannot see behind the scope's absence. */
     async concealDenial(error: unknown, objects: readonly ObjectType[]): Promise<unknown> {
         // pass on anything but a missing or hidden object and a raw access denial
@@ -727,6 +772,8 @@ export class Authorization extends access.Authorization {
         readonly object: ObjectType;
         readonly name: string;
         readonly id?: string;
+        /** The rows the grant must allow. */
+        readonly rows: readonly Row[];
     }): void {
         // require the grants to allow the method
         this.requireMethods([call]);
@@ -738,14 +785,32 @@ export class Authorization extends access.Authorization {
 
         // require them to give its permission on the target
         const { scope, permissions } = this.access;
-        const target = { scope, ...(call.id === undefined ? {} : { id: call.id }) };
-        if (
-            !access.GrantPermission.allows(
-                call.object.policy.permission(permission),
-                target,
-                permissions,
-            )
-        ) {
+        const mapping = ObjectPolicy.mapping(call.object);
+        const target = {
+            scope,
+            ...(call.id === undefined ? {} : { id: call.id }),
+            matches: (where: JsonCondition) =>
+                call.rows.every((row) => Access.matches(where, mapping, row)),
+        };
+        const reference = call.object.policy.permission(permission);
+        const isGranted = access.GrantPermission.allows(reference, target, permissions);
+
+        // refuse a call on an object
+        if (!isGranted && call.id !== undefined) {
+            throw ObjectError.of(
+                "GRANT_DENIED",
+                `'${permission}' on ${call.object.name} '${call.id}' is forbidden: outside grant '${grant.id}'`,
+                {
+                    data: {
+                        permission: reference,
+                        object: call.object.reference(scope, call.id),
+                        grant: grant.id,
+                    },
+                },
+            );
+        }
+        // refuse a call on the scope
+        else if (!isGranted) {
             throw ObjectError.of(
                 "GRANT_REFUSES_PERMISSION_DENIED",
                 `'${call.object.name}.${permission}' in '${scope}' is forbidden: outside grant '${grant.id}'`,

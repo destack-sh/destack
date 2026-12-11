@@ -1048,8 +1048,21 @@ export class MethodCall<
             this.object.numbering === undefined
                 ? {}
                 : await Numbered.changed(this.object, this.target, changes, this);
-        const row = await this.#patch(this.revised({ ...changes, ...numbered }));
+        const revised = this.revised({ ...changes, ...numbered });
+
+        // require the grant to allow the written row
         const location = this.#location;
+        if (location.kind === "store" && !location.isPredicted) {
+            const written = Row.parse({ ...this.target, ...revised });
+            location.authorization.requireWrittenWithinGrant(
+                this.permission(),
+                this.object,
+                written,
+            );
+        }
+
+        // write the row
+        const row = await this.#patch(revised);
         if (
             numbered["number"] !== undefined &&
             location.kind === "store" &&

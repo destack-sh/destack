@@ -109,6 +109,7 @@ export const task = defineObject(
             }),
         },
         access: {
+            attributes: { title: "string" },
             relations: {
                 viewer: { subjects: [user, principal.installation, team.members("member")] },
                 editor: { subjects: [user] },

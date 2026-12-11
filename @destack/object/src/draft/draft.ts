@@ -36,6 +36,7 @@ export const draft = defineObject(
             key: { kind: "index", on: ["scope", "installation", "key"], unique: true },
         },
         access: {
+            attributes: { installation: "string" },
             permissions: ["read", "write"],
         },
     },

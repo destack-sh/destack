@@ -493,6 +493,54 @@ test("share and narrow agents", async () => {
         "GRANT_DENIED",
         `'write' on task '${created.id}' is forbidden: outside grant '${grantId}'`,
     ]);
+
+    // grant the agent the tasks with one title
+    const titled = { title: "Ship the plan" };
+    await delegate(agent, [
+        { permission: task.permission("read"), scope: spaceId, where: titled },
+        { permission: task.permission("write"), scope: spaceId, where: titled },
+    ]);
+    const other = Identifier.create("task", environment);
+    const matching = Identifier.create("task", environment);
+    const conditioned = {
+        read: (await execute("get", { id: created.id })).title,
+        created: (
+            await execute("create", {
+                requestId: RequestId.create(environment),
+                id: matching,
+                title: "Ship the plan",
+            })
+        ).title,
+        refused: await refusal(
+            execute("create", {
+                requestId: RequestId.create(environment),
+                id: other,
+                title: "Other",
+            }),
+        ),
+        moved: await refusal(
+            execute("update", {
+                id: matching,
+                requestId: RequestId.create(environment),
+                revision: 1,
+                title: "Other",
+            }),
+        ),
+    };
+    expect(conditioned).toEqual({
+        read: "Ship the plan",
+        created: "Ship the plan",
+        refused: [
+            "FORBIDDEN",
+            "GRANT_DENIED",
+            `'write' on task '${other}' is forbidden: outside grant '${grantId}'`,
+        ],
+        moved: [
+            "FORBIDDEN",
+            "GRANT_DENIED",
+            `'write' on task '${matching}' is forbidden: outside grant '${grantId}'`,
+        ],
+    });
     await delegate(undefined, []);
 
     // audit each change once
@@ -502,6 +550,7 @@ test("share and narrow agents", async () => {
         "task.revoke",
         "invitation.create",
         "invitation.accept",
+        "task.create",
     ]);
 });
 

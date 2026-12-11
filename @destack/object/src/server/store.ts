@@ -3373,12 +3373,23 @@ export class ObjectStore {
             caller,
         );
 
-        // require the grants to give the call
+        // read the stored row and the row the call writes
         const id = typeof call.input["id"] === "string" ? call.input["id"] : undefined;
+        const stored =
+            id === undefined
+                ? undefined
+                : await this.database.snapshot().read(object.table).findFirst({ where: { id } });
+        const fields = Object.entries({ ...stored, ...call.input });
+        const written = Row.parse(
+            Object.fromEntries(fields.filter(([, value]) => value !== undefined)),
+        );
+
+        // require the grant to allow both rows
         authorization.requireGranted({
             object,
             name: call.method,
             ...(id === undefined ? {} : { id }),
+            rows: stored === undefined ? [written] : [Row.parse(stored), written],
         });
     }
 
