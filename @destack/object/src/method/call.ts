@@ -2102,7 +2102,16 @@ export class MethodCall<
         }
 
         // refuse a reader waiting for the approvals a grant or a role asks, else deny it
-        throw (await authorization.approvalRefusal(permission, stored, access, allows)) ?? denial;
+        const select = async (each: Access) => ((await allows(each)) ? [row] : []);
+        throw (
+            (await authorization.approvalRefusal(
+                permission,
+                this.object,
+                stored,
+                access,
+                select,
+            )) ?? denial
+        );
     }
 
     /** Delete an object, or request deletion when a trash or controller finishes it. */

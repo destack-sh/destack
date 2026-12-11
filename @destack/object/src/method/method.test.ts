@@ -541,6 +541,26 @@ test("share and narrow agents", async () => {
             `'write' on task '${matching}' is forbidden: outside grant '${grantId}'`,
         ],
     });
+
+    // ask the delegator for a matching task under an approval grant
+    await delegate(agent, [
+        { permission: task.permission("read"), scope: spaceId, where: titled },
+        { permission: task.permission("write"), scope: spaceId, where: titled, mode: "approval" },
+    ]);
+    expect(
+        await refusal(
+            execute("update", {
+                id: matching,
+                requestId: RequestId.create(environment),
+                revision: 1,
+                title: "Ship the plan",
+            }),
+        ),
+    ).toEqual([
+        "FORBIDDEN",
+        "APPROVAL_DENIED",
+        `'write' on task '${matching}' is forbidden: needs the approval of the grant's delegator`,
+    ]);
     await delegate(undefined, []);
 
     // audit each change once

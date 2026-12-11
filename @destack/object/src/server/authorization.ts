@@ -457,8 +457,7 @@ export class Authorization extends access.Authorization {
         }
 
         // refuse a reader waiting for approvals, else deny it
-        const allows = async (each: Access) => (await select(each)).length > 0;
-        throw (await this.approvalRefusal(permission, target, governing, allows)) ?? denial;
+        throw (await this.approvalRefusal(permission, object, target, governing, select)) ?? denial;
     }
 
     /** Select a call's target where an access has a permission on it. */
@@ -475,23 +474,28 @@ export class Authorization extends access.Authorization {
     /** Describe the approvals a denied call waits for as its refusal, absent when none lifts it. */
     async approvalRefusal(
         permission: Permission,
+        object: ObjectType,
         target: ObjectReference,
         governing: Access,
-        allows: (approved: Access) => Promise<boolean>,
+        select: (approved: Access) => Promise<readonly Row[]>,
     ): Promise<Error | undefined> {
-        // wait for the delegator of a grant giving the permission once approved
+        // wait for the delegator of an approval grant on the row
         const { scope, id } = target;
-        const isOnApproval =
-            governing.context.grants.length > 0 &&
-            governing.isGrantedOnApproval(permission, { scope, id });
-        if (isOnApproval) {
+        if (governing.context.grants.length > 0) {
             const { subject } = governing.context;
             const alone = await this.authorizer.resolve(this.snapshot, governing.scope, {
                 ...governing.context,
                 actors: [],
                 grants: [],
             });
-            if (await allows(alone)) {
+            const [row] = await select(alone);
+            const isOnApproval =
+                row !== undefined &&
+                governing.isGrantedOnApproval(
+                    permission,
+                    Authorization.#target(object, scope, row),
+                );
+            if (isOnApproval) {
                 return ObjectError.of(
                     "APPROVAL_DENIED",
                     `'${permission.name}' on ${target.type} '${id}' is forbidden: needs the approval of the grant's delegator`,
@@ -501,6 +505,7 @@ export class Authorization extends access.Authorization {
         }
 
         // wait for the approvals a role gives the permission at
+        const allows = async (each: Access) => (await select(each)).length > 0;
         const approvals = await this.authorizer.requiredApprovals(
             this.snapshot,
             permission,
@@ -538,9 +543,11 @@ export class Authorization extends access.Authorization {
         // refuse a grant giving less than its subject has, unless it gives the permission once approved
         const governingScope = this.authorizer.chain.governingScope(object.reference(scope, id));
         const alone = await this.authorizer.resolve(this.snapshot, governingScope, subject);
-        const isSubjects = (await select(alone)).length > 0;
-        const isOnApproval = governing.isGrantedOnApproval(permission, { scope, id });
-        if (isSubjects && !isOnApproval) {
+        const [row] = await select(alone);
+        const isOnApproval =
+            row !== undefined &&
+            governing.isGrantedOnApproval(permission, Authorization.#target(object, scope, row));
+        if (row !== undefined && !isOnApproval) {
             throw ObjectError.of(
                 "GRANT_DENIED",
                 `'${permission.name}' on ${object.name} '${id}' is forbidden: outside grant '${grant.id}'`,
@@ -558,13 +565,8 @@ export class Authorization extends access.Authorization {
         }
 
         // require an entry to allow the row
-        const id = schema.string().parse(row["id"]);
-        const mapping = ObjectPolicy.mapping(object);
-        const target = {
-            scope: this.access.scope,
-            id,
-            matches: (where: JsonCondition) => Access.matches(where, mapping, row),
-        };
+        const target = Authorization.#target(object, this.access.scope, row);
+        const { id } = target;
         const isAllowed =
             this.access.isGranted(permission, target) ||
             this.access.isGrantedOnApproval(permission, target);
@@ -581,6 +583,21 @@ export class Authorization extends access.Authorization {
                 },
             );
         }
+    }
+
+    /** Read a row as a grant object. */
+    static #target(
+        object: ObjectType,
+        scope: string,
+        row: Row,
+    ): access.GrantObject & { id: string } {
+        const mapping = ObjectPolicy.mapping(object);
+
+        return {
+            scope,
+            id: schema.string().parse(row["id"]),
+            matches: (where: JsonCondition) => Access.matches(where, mapping, row),
+        };
     }
 
     /** Hide a refusal in a scope the caller cannot see behind the scope's absence. */

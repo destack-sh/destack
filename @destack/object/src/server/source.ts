@@ -448,8 +448,9 @@ export class ObjectSource {
         const follow = () => this.store.authorizer.schema.policy(subject).permission(FOLLOW);
 
         // allow the subject, or its delegate with a follow grant
+        const object = { ...subject, matches: () => false };
         const isGranted =
-            permissions === undefined || GrantPermission.allows(follow(), subject, permissions);
+            permissions === undefined || GrantPermission.allows(follow(), object, permissions);
         if (Subject.same(caller.subject, subject) && isGranted) {
             return;
         }
