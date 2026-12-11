@@ -62,7 +62,7 @@ export function implementVault(): typeof vault {
                 // require updating a secret it has
                 else if (found !== undefined) {
                     await call.require(
-                        secret.permission("update"),
+                        secret.permission("write"),
                         secret.reference(target.scope, id),
                     );
                 }

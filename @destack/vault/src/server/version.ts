@@ -26,7 +26,7 @@ export const SecretVersion = {
         // let software bound to the secret, its vault or the selected version read it
         const selected = await SecretVersion.find(context, target.id, number);
         const consumes = await context.check(
-            secret.permission("consume"),
+            secret.permission("use"),
             secret.reference(context.scope, target.id),
         );
         const isConsumer =

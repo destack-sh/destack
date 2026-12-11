@@ -18,10 +18,10 @@ export const vault = defineObject(
         fields: {},
         access: {
             permissions: {
-                consume: relation("consumer"),
+                use: relation("consumer"),
                 declare: through("scope", "provision"),
             },
-            reserved: ["consume"],
+            reserved: ["use"],
             suspended: ["read"],
         },
         traits: [provisioned({ kind: VaultKind })],

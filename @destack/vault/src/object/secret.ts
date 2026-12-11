@@ -101,19 +101,17 @@ export const secret = defineObject(
                 create: through("parent", "write"),
                 read: relation("custodian"),
                 list: none(),
-                update: relation("custodian"),
-                rotate: permission("update"),
+                write: relation("custodian"),
                 reveal: none(),
-                consume: union(relation("consumer"), through("parent", "consume")),
-                access: union(permission("reveal"), permission("consume")),
+                use: union(relation("consumer"), through("parent", "use")),
+                access: union(permission("reveal"), permission("use")),
                 delete: relation("custodian"),
                 purge: relation("custodian"),
-                bind: permission("update"),
                 provision: none(),
             },
             elevated: { reveal: sudo },
-            reserved: ["consume", "access"],
-            suspended: ["create", "read", "list", "update", "rotate", "delete", "purge"],
+            reserved: ["use", "access"],
+            suspended: ["create", "read", "list", "write", "delete", "purge"],
         },
         traits: [
             nested({ in: vault, delete: "trash", add: "write" }),
@@ -124,12 +122,12 @@ export const secret = defineObject(
                 retain: "record",
             }),
             audited({ reads: true }),
-            bindable({ by: "bind" }),
+            bindable({ by: "write" }),
         ],
     },
     (method) => ({
-        create: method.create("create", { fields: ["name"] }),
-        get: method.get("read"),
+        create: method.create({ fields: ["name"] }),
+        get: method.get(),
         list: method.list(),
         access: method.query({
             title: t.context("action")`Access`,
@@ -155,11 +153,11 @@ export const secret = defineObject(
         /** Make a new version current, the previous one readable until its overlap ends. */
         rotate: method.mutation({
             title: t.context("action")`Rotate`,
-            permission: "rotate",
+            permission: "write",
             input: SecretRotation,
         }),
         /** Rename a secret, or point its `current` alias at a readable version. */
-        update: method.update("update", { fields: ["name", "currentVersion"] }),
+        update: method.update({ fields: ["name", "currentVersion"] }),
     }),
 );
 
@@ -201,27 +199,26 @@ export const secretVersion = defineObject(
             permissions: {
                 read: none(),
                 list: none(),
-                rotate: through("parent", "update"),
+                rotate: through("parent", "write"),
                 access: relation("consumer"),
-                disable: none(),
-                enable: none(),
-                destroy: through("parent", "update"),
+                write: none(),
+                delete: through("parent", "write"),
                 erase: through("parent", "purge"),
-                bind: through("parent", "update"),
+                bind: through("parent", "write"),
             },
             reserved: ["access"],
-            suspended: ["read", "list", "disable", "enable", "destroy"],
+            suspended: ["read", "list", "write", "delete"],
         },
         traits: [
-            nested({ in: secret, delete: "cascade", add: "update" }),
+            nested({ in: secret, delete: "cascade", add: "write" }),
             numbered({ within: "parent" }),
             audited({ reads: true }),
             bindable({ by: "bind" }),
         ],
     },
     (method) => ({
-        create: method.create("rotate", { fields: [], input: SecretVersionInput }),
-        get: method.get("read"),
+        create: method.create({ permission: "rotate", fields: [], input: SecretVersionInput }),
+        get: method.get(),
         list: method.list(),
         /** Set when the version's reads end, as a rotation retires it. */
         expire: method.mutation({
@@ -229,9 +226,9 @@ export const secretVersion = defineObject(
             permission: "rotate",
             input: schema.object({ expiresAt: schema.number().int() }),
         }),
-        disable: method.mutation({ title: t.context("action")`Disable`, permission: "disable" }),
-        enable: method.mutation({ title: t.context("action")`Enable`, permission: "enable" }),
-        destroy: method.mutation({ title: t.context("action")`Destroy`, permission: "destroy" }),
+        disable: method.mutation({ title: t.context("action")`Disable`, permission: "write" }),
+        enable: method.mutation({ title: t.context("action")`Enable`, permission: "write" }),
+        destroy: method.mutation({ title: t.context("action")`Destroy`, permission: "delete" }),
         /** Destroy a version's value as its secret's purge does. */
         erase: method.mutation({
             title: t.context("action")`Erase`,
