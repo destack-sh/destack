@@ -30,6 +30,11 @@
             "locations": ["src/form/form.ts"],
             "translation": "Assinale isto para continuar"
         },
+        "169l4dqrut81f": {
+            "source": "Destack is not reachable right now. Try again in a moment.",
+            "locations": ["src/page/refusal.ts"],
+            "translation": "O Destack não está acessível neste momento. Tente novamente daqui a pouco."
+        },
         "1aw6uvkjvfxdg": {
             "source": "Keybindings",
             "context": "title",
@@ -149,10 +154,20 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Inspetor"
         },
+        "2gsa1s8vwgw2j": {
+            "source": "Too many tries. Wait a moment, then try again.",
+            "locations": ["src/page/refusal.ts"],
+            "translation": "Demasiadas tentativas. Aguarde um momento e tente novamente."
+        },
         "2gv50whm2f52v": {
             "source": "Pack controls and content compactly or spaciously, or use the theme's density.",
             "locations": ["src/setting/display.ts"],
             "translation": "Juntar ou espaçar os controlos e o conteúdo, ou usar a densidade do tema."
+        },
+        "2h6b1chxoj8s": {
+            "source": "That did not work. Try again.",
+            "locations": ["src/page/refusal.ts"],
+            "translation": "Não funcionou. Tente novamente."
         },
         "2ljaxg94v0r14": {
             "source": "The key combinations running actions, by action and input values; null unbinds one.",
