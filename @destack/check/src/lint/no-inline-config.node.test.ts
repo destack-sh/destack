@@ -1137,6 +1137,73 @@ tester.run("no-universe-publish", rules["no-universe-publish"], {
     ],
 });
 
+tester.run("permission-name", rules["permission-name"], {
+    valid: [
+        {
+            code: 'defineObject({ access: { permissions: { read: relation("owner"), write: relation("owner"), publish: relation("owner") } } });',
+            filename: SOURCE,
+            settings: SETTINGS,
+        },
+        {
+            code: 'defineObject({ container: "scope", access: { permissions: { manage: relation("owner"), reveal: permission("manage") } } });',
+            filename: SOURCE,
+            settings: SETTINGS,
+        },
+        {
+            code: 'defineObject({ access: { permissions: ["read", "create", "write", "publish"] } });',
+            filename: SOURCE,
+            settings: SETTINGS,
+        },
+    ],
+    invalid: [
+        {
+            code: 'defineObject({ access: { permissions: { read: relation("owner"), own: relation("owner") } } });',
+            filename: SOURCE,
+            settings: SETTINGS,
+            errors: [
+                {
+                    message:
+                        "permission 'own' is invalid: name what its holders do, since relations name who they are",
+                },
+            ],
+        },
+        {
+            code: 'new Policy(owner, { name: "note", permissions: ["read", "update"] });',
+            filename: SOURCE,
+            settings: SETTINGS,
+            errors: [
+                {
+                    message: "permission 'update' is invalid: 'write' covers it",
+                },
+            ],
+        },
+        {
+            code: 'defineObject({ access: { permissions: { write: relation("owner"), rotate: permission("write") } } });',
+            filename: SOURCE,
+            settings: SETTINGS,
+            errors: [
+                {
+                    message:
+                        "permission 'rotate' is invalid: it only repeats 'write', so methods ask for 'write'",
+                },
+            ],
+        },
+        {
+            code: 'const SHARED = { read: none(), update: none() }; const BASE = { edit: none() }; new Policy(owner, { name: "note", permissions: SHARED }); new Policy(owner, { name: "card", permissions: { ...BASE, own: none() } });',
+            filename: SOURCE,
+            settings: SETTINGS,
+            errors: [
+                { message: "permission 'update' is invalid: 'write' covers it" },
+                { message: "permission 'edit' is invalid: 'write' covers it" },
+                {
+                    message:
+                        "permission 'own' is invalid: name what its holders do, since relations name who they are",
+                },
+            ],
+        },
+    ],
+});
+
 tester.run("package-layout", rules["package-layout"], {
     valid: [
         {

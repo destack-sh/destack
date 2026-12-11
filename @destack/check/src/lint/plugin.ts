@@ -23,6 +23,7 @@ import { noSystemEnvironment } from "./no-system-environment.ts";
 import { noTestTimeout } from "./no-test-timeout.ts";
 import { noUniversePublish } from "./no-universe-publish.ts";
 import { paddingBeforeReturn } from "./padding-before-return.ts";
+import { permissionName } from "./permission-name.ts";
 import { preventAbbreviations } from "./prevent-abbreviations.ts";
 import { requireBlockComment } from "./require-block-comment.ts";
 import { requireJsdoc } from "./require-jsdoc.ts";
@@ -72,6 +73,7 @@ export const rules = {
     "no-system-environment": noSystemEnvironment,
     "no-test-timeout": noTestTimeout,
     "no-universe-publish": noUniversePublish,
+    "permission-name": permissionName,
     "padding-before-return": paddingBeforeReturn,
     "package-layout": packageLayout,
     "prevent-abbreviations": preventAbbreviations,
