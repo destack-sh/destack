@@ -515,9 +515,11 @@ export class BunProcess implements Process {
                         rest = rest.subarray(writeSync(descriptor, rest));
                     } catch (error) {
                         // rethrow anything but a full pipe
-                        if (
-                            !(error instanceof Error && "code" in error && error.code === "EAGAIN")
-                        ) {
+                        if (!(
+                            error instanceof Error &&
+                            "code" in error &&
+                            error.code === "EAGAIN"
+                        )) {
                             throw error;
                         }
                         Bun.sleepSync(FULL_PIPE_PAUSE_MILLISECONDS);
