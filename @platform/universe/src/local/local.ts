@@ -458,14 +458,19 @@ export class LocalUniverse {
 
     /** Set up a universe in steps, each resumed after the roll a step before it ships. */
     async #setUp(signal: AbortSignal): Promise<void> {
-        // keep a universe whose apps are installed, else wait until the regions' machines answer
-        if (await this.#isInstalled()) {
+        // wait until a signed-in universe's machines converge, else until the regions' machines answer
+        const isSignedIn = await this.#isSignedIn();
+        if (isSignedIn) {
+            await this.#wait(CONVERGENCE, [...this.#regions(), this.#computer()], signal);
+        } else {
+            await this.#wait(LIVENESS, this.#regions(), signal);
+        }
+
+        // keep a universe whose apps are installed, else sign the operator in once
+        if (isSignedIn && (await this.#isInstalled())) {
             return;
         }
-        await this.#wait(LIVENESS, this.#regions(), signal);
-
-        // sign the operator in once
-        if (!(await this.#isSignedIn())) {
+        if (!isSignedIn) {
             await this.#login();
         }
 
@@ -530,13 +535,8 @@ export class LocalUniverse {
         await this.deployment.seed(device);
     }
 
-    /** Report whether the operator's space installs every app a fresh universe installs. */
+    /** Report whether the signed-in operator's space installs every app of a fresh universe. */
     async #isInstalled(): Promise<boolean> {
-        // take a universe nobody signed in on as not installed
-        if (!(await this.#isSignedIn())) {
-            return false;
-        }
-
         // list the installations of the operator's space by name
         const listed = Installations.parse(JSON.parse(await this.cli(["installations", "--json"])));
         const names = new Set(listed.map((each) => each.name));
