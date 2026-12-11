@@ -1824,8 +1824,6 @@ export class ObjectStore {
         handle: Package,
         routed: readonly ObjectType[],
     ): PackageHandler & { readonly objects: ObjectStore } {
-        const { subscriber } = this;
-
         return {
             objects: this,
             package: handle,
@@ -1837,14 +1835,7 @@ export class ObjectStore {
                     { package: PackageVersion.of(handle), requestId: call.request.requestId },
                 ),
             ),
-            ...(subscriber === undefined
-                ? {}
-                : {
-                      ready: async (signal, health) => {
-                          await this.#waitReady(signal, health);
-                          await this.#waitScoped(signal, health);
-                      },
-                  }),
+            ready: (signal, health) => this.ready(signal, health),
             router: this.router(routed),
             connections: { store: this.procedures() },
         };
@@ -2097,28 +2088,14 @@ export class ObjectStore {
         }
     }
 
-    /** Wait until the store's chain rows are present and each access replica of them is live. */
-    async waitLive(signal: AbortSignal): Promise<void> {
-        await this.#waitLive(async () => {
-            // wait for the scope's chain rows, then for each access replica along them
-            const links = (
-                await this.authorizer.chain.each(this.database.snapshot(), [this.scope])
-            ).get(this.scope);
-            if (links === undefined) {
-                return `the chain of ${this.scope} has not replicated yet`;
-            }
-            const chain = links.map((link) => link.object.id);
-            const stale = await this.authorizer.staleReplica(this.database, chain);
+    /** Wait until the store serves: its gating replicas synced and its scope's row present. */
+    async ready(signal: AbortSignal, health?: Health): Promise<void> {
+        // wait for the replicas a subscriber gates on
+        if (this.subscriber !== undefined) {
+            await this.#waitReady(signal, health);
+        }
 
-            return stale === undefined
-                ? undefined
-                : `the access replica ${stale.name} of ${stale.scope} is stale`;
-        }, signal);
-    }
-
-    /** Wait until the store's own chain rows are present, which every call into it resolves. */
-    async #waitScoped(signal: AbortSignal, health?: Health): Promise<void> {
-        // report the wait on the server's health
+        // report the wait for the scope's row on the server's health
         if (health !== undefined) {
             this.#waiting.add(health);
         }
