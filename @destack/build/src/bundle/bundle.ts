@@ -12,6 +12,7 @@ import {
     Digest,
     type DigestCrypto,
     Format,
+    JsonValue,
     nth,
     present,
     schema,
@@ -26,8 +27,11 @@ const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js(?<map>\.map)?$/u;
 /** The format of a bundle, raised when linking or Rolldown changes. */
 export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", {
     current: 12,
-    oldest: 12,
-    steps: {},
+    oldest: 11,
+    steps: {
+        /** Read a form linked before Link exposed only package imports, whose shape is the same. */
+        11: (value) => value,
+    },
 });
 
 /** The runtimes whose code links into bundles. */
@@ -57,6 +61,12 @@ const CHUNK_BASE = "file:///";
 /** The path of an attached bundle's form in any format, so a form of another format is refused. */
 const ATTACHED_FORM = new RegExp(
     `^${BUNDLES_DIRECTORY}(?:0|[1-9]\\d*)/[0-9a-f]{64}/bundle\\.json$`,
+    "u",
+);
+
+/** The path of a form attached below a bundle in any format, under its first image's package. */
+const BELOW_FORM = new RegExp(
+    `^${BUNDLES_DIRECTORY}(?:0|[1-9]\\d*)/[0-9a-f]{64}/${BELOW_DIRECTORY}(?<packageId>[^/]+)/[0-9a-f]{64}\\.json$`,
     "u",
 );
 
@@ -481,8 +491,11 @@ export class BuildBundle {
 
     /** Parse a bundle's form, refusing one of another format with each issue's path and message. */
     static #parse(digest: Digest, bytes: Uint8Array<ArrayBuffer>): BuildBundleForm {
-        // parse the form
-        const parsed = BuildBundleForm.safeParse(JSON.parse(new TextDecoder().decode(bytes)));
+        // parse the form in the current format
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- JSON text parses to a JSON value
+        const json = JSON.parse(new TextDecoder().decode(bytes)) as JsonValue;
+        const upgraded = JsonValue.isObject(json) ? BUNDLE_FORMAT.upgrade(json) : json;
+        const parsed = BuildBundleForm.safeParse(upgraded);
         if (!parsed.success) {
             const issues = parsed.error.issues.map(
                 (issue) => `${issue.path.join(".")}: ${issue.message}`,
@@ -762,24 +775,33 @@ export class BuildBundle {
     async missing(
         store: BuildStore,
     ): Promise<{ readonly packageId: PackageId; readonly image: Digest }[]> {
-        // list the forms attached below the bundle
-        const directory = await BuildBundle.directory(this, store.environment.crypto);
-        const prefix = `${directory}${BELOW_DIRECTORY}`;
+        // list the packages of the forms attached below the bundle, in any format it was linked at
         const attachments = await store.attachments(present(this.images[0], "an image"));
-        const attached = attachments.filter((file) => file.path.startsWith(prefix));
+        const packages = new Map(
+            attachments.flatMap((file) => {
+                const groups = BELOW_FORM.exec(file.path)?.groups;
 
-        // take each stored bundle below whose image the store lacks, with the package in its path
+                return groups === undefined ? [] : [[file.digest, groups["packageId"]] as const];
+            }),
+        );
+
+        // take each stored bundle below whose image the store lacks with its form attached
         const missing = [];
         for (const bundle of this.stack().slice(1)) {
+            const image = present(bundle.images[0], "an image");
             const isLacking =
                 !store.layer.hasBundle(bundle.digest) &&
-                (await BuildBundle.find(bundle, store)) === undefined;
+                !(await store.attachments(image)).some(
+                    (file) => file.digest === bundle.digest && ATTACHED_FORM.test(file.path),
+                );
             if (isLacking) {
-                const file = attached.find((each) => each.digest === bundle.digest);
-                const path = present(file, `the attached form of '${bundle.digest}'`).path;
-                const [packageId] = path.slice(prefix.length).split("/");
-                const image = present(bundle.images[0], "an image");
-                missing.push({ packageId: PackageId.parse(packageId), image });
+                const packageId = packages.get(bundle.digest);
+                missing.push({
+                    packageId: PackageId.parse(
+                        present(packageId, `the package of '${bundle.digest}'`),
+                    ),
+                    image,
+                });
             }
         }
 

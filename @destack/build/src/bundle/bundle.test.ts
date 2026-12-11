@@ -8,13 +8,15 @@ import {
     type PackageOutput,
     parseImports,
 } from "@destack/package/manifest";
-import { Digest, found, nth, present, toJsonShape } from "@destack/schema";
+import { canonicalize, Digest, found, JsonValue, nth, present, toJsonShape } from "@destack/schema";
+import { MediaType } from "@destack/package/file";
 import { expect, refusal, test } from "@destack/test";
 import { Failure } from "@destack/error";
 import { join } from "node:path";
 import { BuildLayer, type BuildLayerMachine } from "@destack/package/manifest";
 import { LocalBuildStore } from "../store/local.ts";
 import { BuildStore } from "../store/store.ts";
+import { BuildObject } from "../store/object.ts";
 import { TestBuildStore, testSimulation } from "../test/index.ts";
 import { BuildBundle, BUNDLE_FORMAT, BuildBundleForm, type BuildBundleRuntime } from "./bundle.ts";
 import { Linker } from "./link.ts";
@@ -191,6 +193,56 @@ async function platform(
     );
 }
 
+/** Attach a bundle linked in one store to its image in another, as the previous format wrote it. */
+async function previous(
+    bundle: BuildBundle,
+    below: readonly { readonly digest: Digest; readonly packageId: PackageId }[],
+    from: BuildStore,
+    to: BuildStore,
+): Promise<Digest> {
+    // write the form at the previous format over the forms below
+    const { crypto } = to.environment;
+    const form = JsonValue.object(
+        JSON.parse(new TextDecoder().decode(await from.bytes(bundle.digest))),
+    );
+    const tag = `${BUNDLE_FORMAT.stem}/${BUNDLE_FORMAT.current - 1}`;
+    const written = { ...form, format: tag, below: below.map((each) => each.digest) };
+    const bytes = new TextEncoder().encode(canonicalize(written));
+    const digest = await Digest.of(bytes, crypto);
+
+    // copy its chunks and assets, and write the form beside them
+    const files = bundle.files().filter((file) => file.digest !== bundle.digest);
+    const copied = await Promise.all(
+        files.map(async (file) => ({ digest: file.digest, bytes: await from.bytes(file.digest) })),
+    );
+    await to.write(BuildObject.files([...copied, { digest, bytes }]));
+
+    // attach the form, its files and the forms below in its directory of the previous format
+    const directory = `bundle/${String(BUNDLE_FORMAT.current - 1)}/${digest}/`;
+    const listed = [
+        { path: "bundle.json", digest, size: bytes.byteLength },
+        ...files.map((file, index) => ({ ...file, size: nth(copied, index).bytes.byteLength })),
+        ...(await Promise.all(
+            below.map(async (each) => ({
+                path: `below/${each.packageId}/${each.digest}.json`,
+                digest: each.digest,
+                size: (await to.bytes(each.digest)).byteLength,
+            })),
+        )),
+    ];
+    await to.attach(
+        present(bundle.images[0], "an image"),
+        listed.map((file) => ({
+            path: `${directory}${file.path}`,
+            digest: file.digest,
+            size: file.size,
+            mediaType: MediaType.of(file.path),
+        })),
+    );
+
+    return digest;
+}
+
 /** Store an app importing names of the view library and answer its image. */
 async function app(
     store: BuildStore,
@@ -265,8 +317,8 @@ test("digest the bundle's form beside its format", async () => {
     const { crypto } = simulation.environment("test");
     expect(await BUNDLE_FORMAT.describe(toJsonShape(BuildBundleForm), crypto)).toEqual({
         format: "destack.build.bundle/12",
-        oldest: 12,
-        digest: "2d26197db01fe93fed537a74f780231e3a9c52e3b857675c26b56c711116e054",
+        oldest: 11,
+        digest: "dd8ac79a45dd002bd3ae404057f51e375741dfbb1a9e44f21bd866c8df9ac928",
     });
 });
 
@@ -503,9 +555,9 @@ test("refuse an attached bundle of an older format", async () => {
     const form = BuildBundleForm.parse(
         JSON.parse(new TextDecoder().decode(await store.bytes(linked.digest))),
     );
-    const older = `destack.build.bundle/${BUNDLE_FORMAT.current - 1}`;
+    const older = `destack.build.bundle/${BUNDLE_FORMAT.oldest - 1}`;
     const bytes = new TextEncoder().encode(JSON.stringify({ ...form, format: older }));
-    const path = `bundle/${BUNDLE_FORMAT.current - 1}/${linked.digest}/bundle.json`;
+    const path = `bundle/${BUNDLE_FORMAT.oldest - 1}/${linked.digest}/bundle.json`;
     await store.attachBytes(image, [{ path, bytes, mediaType: "application/json" }]);
 
     // expect the format's refusal, where an unread directory would report no bundle
@@ -724,6 +776,65 @@ test("serve an app over the platform it was linked with", async () => {
         below: [first.digest],
         missing: [{ packageId: released.id, image: firstImage }],
         again: [],
+        code: await first.code(view),
+    });
+});
+
+test("serve an app linked at the previous bundle format after the platform rolls", async () => {
+    // link an app over one platform in a store of the previous release, and copy both at its format
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-bundle-previous-");
+    await using linking = await LocalBuildStore.temporary(environment);
+    await using distributor = await LocalBuildStore.temporary(environment);
+    const code = 'import { ViewModule } from "@example/view";\nexport const app = ViewModule;\n';
+    const firstImage = await platform(linking, VIEW, crypto);
+    const appImage = await app(linking, code, firstImage, crypto);
+    const first = await new Linker(linking).link("browser", [firstImage], []);
+    const linked = await new Linker(linking).link("browser", [appImage], [first]);
+    await platform(distributor, VIEW, crypto);
+    await app(distributor, code, firstImage, crypto);
+    const { package: released } = await distributor.get((await distributor.image(firstImage)).root);
+    if (!("id" in released)) {
+        throw new TypeError(`platform image '${firstImage}' is npm release '${released.name}'`);
+    }
+    const platformForm = await previous(first, [], linking, distributor);
+    const below = [{ digest: platformForm, packageId: released.id }];
+    const appForm = await previous(linked, below, linking, distributor);
+
+    // roll the platform: ship a changed one in a layer at the current format
+    const changed = {
+        ...VIEW,
+        "browser/index.js": `${VIEW["browser/index.js"]}export const added = 4;\n`,
+    };
+    const secondImage = await platform(distributor, changed, crypto);
+    const second = await new Linker(distributor).link("browser", [secondImage], []);
+    const shipped = join(directory, "layer");
+    await distributor.writeLayer([secondImage], [second.digest], shipped, "computer");
+
+    // pull the app and its platform into a store over the layer, as a machine does, and read its bundle
+    await using fresh = await TestBuildStore.create(environment);
+    const layered = new BuildStore({
+        blobs: fresh.blobs,
+        environment,
+        layer: await BuildLayer.open(shipped, environment),
+    });
+    await layered.pull(distributor, { kind: "image", digest: appImage }, "all");
+    await layered.pull(distributor, { kind: "image", digest: firstImage }, "all");
+    const bundle = await layered.bundle(appImage, "browser");
+    const view = found(first.exports, "@example/view").chunk;
+
+    // serve the app's published bundle over its own platform
+    expect({
+        bundle: bundle.digest,
+        below: bundle.below.map((each) => each.digest),
+        missing: await bundle.missing(layered),
+        code: await nth(bundle.below, 0).code(view),
+    }).toEqual({
+        bundle: appForm,
+        below: [platformForm],
+        missing: [],
         code: await first.code(view),
     });
 });
