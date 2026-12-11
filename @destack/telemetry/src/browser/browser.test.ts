@@ -1,6 +1,6 @@
 import { testSimulation } from "@destack/test/world";
 import { TelemetryScope } from "../scope/index.ts";
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { OriginPath, PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { OtlpExporter } from "../otlp/index.ts";
@@ -142,6 +142,14 @@ test("export page errors and sessions", async () => {
         };
     };
 
+    // read whether each logs request sets keepalive
+    const requests = vi.spyOn(globalThis, "Request");
+    onTestFinished(() => requests.mockRestore());
+    const outlives = () =>
+        requests.mock.calls
+            .filter(([url]) => typeof url === "string" && url.endsWith("/v1/logs"))
+            .map(([, init]) => init?.keepalive === true);
+
     // start the page's telemetry on its window, in a world
     await using simulation = testSimulation();
     const page = new PageWindow();
@@ -149,7 +157,7 @@ test("export page errors and sessions", async () => {
     const exporter = OtlpExporter.http(
         {
             endpoint: `${ORIGIN}${OriginPath.telemetry}`,
-            isKeepalive: true,
+            isKeepalive: () => page.document.visibilityState === "hidden",
             fetch: send,
             environment,
         },
@@ -190,6 +198,8 @@ test("export page errors and sessions", async () => {
             { key: "service.name", value: { stringValue: "@example/notes" } },
             { key: "service.version", value: { stringValue: "2026.9.0" } },
         ];
+        // send an export with keepalive only while the page hides
+        expect(outlives()).toEqual([false, false, true, true]);
         expect([thrown, rejected, hidden, left]).toEqual([
             {
                 url: `${ORIGIN}/.destack/telemetry/v1/logs`,
