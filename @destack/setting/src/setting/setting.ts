@@ -2,7 +2,7 @@ import { defineKind } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { PackageVersion, DeclarationName } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
-import { canonicalize, fromJsonSchema, nth, Edition, schema, Version } from "@destack/schema";
+import { canonicalize, fromJsonSchema, nth, Edition, schema } from "@destack/schema";
 import { type JsonObject, JsonValue } from "@destack/schema";
 import { Expression, Condition } from "@destack/db";
 import { argument, Message, t } from "@destack/locale";
@@ -107,8 +107,6 @@ export type SettingWrite = Omit<SettingPlacement, "scope"> & {
     readonly mode: SettingMode;
     /** The value. */
     readonly value: JsonValue;
-    /** The release of the setting's package the value was written against. */
-    readonly release: Version;
     /** The edition of the setting the value was written against. */
     readonly edition: number;
 };
@@ -217,7 +215,7 @@ export class Setting<
         return this.definition.schema.parse(settings[key]);
     }
 
-    /** Write a value of the setting at a place, against the release declaring the setting. */
+    /** Write a value of the setting at a place, in this edition of the setting. */
     write(
         value: schema.Infer<Value>,
         place: Omit<SettingPlacement, "scope">,
@@ -229,19 +227,17 @@ export class Setting<
             installation: place.installation ?? null,
             mode: "set",
             value: JsonValue.of(this.requireValue(value)),
-            release: this.package.version,
             edition: this.edition,
         };
     }
 
-    /** Write the device's value of the setting, against the release declaring the setting. */
+    /** Write the device's value of the setting, in this edition of the setting. */
     deviceWrite(
         value: schema.Infer<Value>,
-    ): DeclarationReference & Pick<SettingWrite, "value" | "release" | "edition"> {
+    ): DeclarationReference & Pick<SettingWrite, "value" | "edition"> {
         return {
             ...this.reference,
             value: JsonValue.of(this.requireValue(value)),
-            release: this.package.version,
             edition: this.edition,
         };
     }

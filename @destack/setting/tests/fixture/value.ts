@@ -55,7 +55,6 @@ export const personal: SettingValue = {
     installation: null,
     mode: "set",
     value: "vim",
-    release: "2026.9.0",
     edition: 1,
 };
 
@@ -73,7 +72,6 @@ export const laptop: DeviceSettingValue = {
     scope: schema.identifier("device").parse("device-019f5530-8000-7000-8000-000000000009"),
     ...named(editor),
     value: "standard",
-    release: "2026.9.0",
     edition: 1,
 };
 

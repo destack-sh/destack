@@ -83,7 +83,6 @@ test("watch user and space values", async () => {
         ...SettingPlacement.of({ ...selection, scope: alice }),
         mode: "set",
         value: "vim",
-        release: editor.package.version,
         edition: 1,
     });
     await saved;
@@ -109,7 +108,6 @@ test("watch user and space values", async () => {
             ...named(lineNumbers),
             mode: "recommend",
             value: false,
-            release: lineNumbers.package.version,
             edition: 1,
         });
     const lowered = {
@@ -140,7 +138,6 @@ test("watch user and space values", async () => {
 test("prefer device values", async () => {
     await using served = await openSettings({ scope: aliceUser });
     const personal = await followScope(served, alice);
-    const release = editor.package.version;
 
     // set Alice's own value on the server, and store the device's value in its database
     const placed = await served
@@ -151,13 +148,11 @@ test("prefer device values", async () => {
             ...named(editor),
             mode: "set",
             value: "vim",
-            release,
             edition: 1,
         });
     const local = personal.deviceSetting.set({
         ...named(editor),
         value: "standard",
-        release,
         edition: 1,
     });
     const value = await local.predicted;
@@ -198,17 +193,14 @@ test("follow device values", async () => {
     // store device values for Alice's editor mode and for another setting
     await using served = await openSettings({ scope: aliceUser });
     const personal = await followScope(served, alice);
-    const release = editor.package.version;
     const created = await personal.deviceSetting.set({
         ...named(editor),
         value: "standard",
-        release,
         edition: 1,
     }).predicted;
     await personal.deviceSetting.set({
         ...named(lineNumbers),
         value: false,
-        release: lineNumbers.package.version,
         edition: 1,
     }).predicted;
 

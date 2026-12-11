@@ -1,7 +1,9 @@
 import { Subject } from "@destack/sync";
-import { Duration } from "@destack/schema";
+import { Duration, type JsonObject, JsonValue, schema } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { setting, SettingValue } from "./index.ts";
+import { ObjectDescription, type ObjectType } from "@destack/object";
+import { compareObject } from "@destack/object/inspect";
+import { deviceSetting, setting, SettingValue } from "./index.ts";
 import settingPackage from "../package.ts";
 import {
     alice,
@@ -17,6 +19,59 @@ import { followScope, openSettings } from "../../tests/fixture/store.ts";
 /** The milliseconds in a day. */
 const DAY = Duration.milliseconds({ days: 1 });
 
+/** A type's description before edition 2 dropped the release, after it, or lacking it. */
+type Stage = "released" | "converted" | "unconverted";
+
+/** Give a payload with an edition a release beside it, required where the edition is. */
+function released(payload: JsonObject): JsonObject {
+    // leave a payload without an edition as it is
+    const { properties, required } = payload;
+    if (properties === undefined || !JsonValue.isObject(properties) || !("edition" in properties)) {
+        return payload;
+    }
+
+    // add the release, requiring it beside a required edition
+    const names = schema.array(schema.string()).catch([]).parse(required);
+    const isRequired = names.includes("edition");
+
+    return {
+        ...payload,
+        properties: { ...properties, release: { type: "string" } },
+        ...(isRequired ? { required: [...names, "release"] } : {}),
+    };
+}
+
+/** A release's entry of an object type, described at a stage of dropping its values' release. */
+function entry(type: ObjectType, version: string, stage: Stage) {
+    // describe the type as a release stores it, giving its payloads a release before edition 2
+    const described = ObjectDescription.of(type);
+    const payload = (value: JsonObject) => (stage === "released" ? released(value) : value);
+
+    // drop the edition from every stage but the converted one
+    const methods = Object.entries(described.methods).map(([name, method]) => {
+        const convert = stage === "converted" ? method.convert : {};
+
+        return [
+            name,
+            { ...method, input: payload(method.input), output: payload(method.output), convert },
+        ] as const;
+    });
+    const schemas = Object.entries(described.schemas).map(
+        ([name, each]) => [name, payload(each)] as const,
+    );
+    const description = {
+        ...described,
+        methods: Object.fromEntries(methods),
+        schemas: Object.fromEntries(schemas),
+    };
+
+    return {
+        description: schema.jsonObject().parse(JSON.parse(JSON.stringify(description))),
+        symbol: { package: { ...type.package, version } },
+        capabilities: [],
+    };
+}
+
 test("write declared values", async () => {
     // serve Alice's personal scope, writing as her
     await using served = await openSettings({ scope: aliceUser });
@@ -25,7 +80,6 @@ test("write declared values", async () => {
         scope: alice,
         ...named(editor),
         mode: "set",
-        release: editor.package.version,
         edition: 1,
     } as const;
     const create = (input: Partial<Parameters<typeof values.create>[0]> = {}) =>
@@ -170,7 +224,6 @@ test("resolve along the chain", async () => {
             ...named(editor),
             mode: "set",
             value: "vim",
-            release: editor.package.version,
             edition: 1,
         });
 
@@ -208,7 +261,6 @@ test("resolve for a client", async () => {
         ...named(editor),
         mode: "set",
         value: "vim",
-        release: editor.package.version,
         edition: 1,
     });
 
@@ -242,7 +294,6 @@ test("read retention days", async () => {
             ...named(history),
             mode: "set",
             value: 7,
-            release: history.package.version,
             edition: 1,
         });
 
@@ -284,7 +335,6 @@ test("follow scope values", async () => {
         ...named(editor),
         mode: "set",
         value: "vim",
-        release: editor.package.version,
         edition: 1,
     });
 
@@ -311,4 +361,44 @@ test("follow scope values", async () => {
         [created],
         [changed],
     ]);
+});
+
+test("convert earlier inputs carrying a release", async () => {
+    // compare each type's release before edition 2 with this one, and with one lacking the edition
+    const types = [
+        { type: setting, writes: ["create", "set", "update"] },
+        { type: deviceSetting, writes: ["set", "update"] },
+    ];
+    const compared = types.map(async ({ type }) => {
+        const earlier = entry(type, "2026.9.0", "released");
+        const { steps } = compareObject(earlier, entry(type, "2026.10.0", "converted"));
+        const later = entry(type, "2026.10.0", "unconverted");
+
+        return {
+            converted: steps.filter((step) => step.action === "convert"),
+            unconverted: await refusal(() => compareObject(earlier, later)),
+        };
+    });
+
+    // convert the earlier inputs of each writing method, and refuse the drop without the edition
+    const expected = types.map(({ writes }) => {
+        const targets = writes.map((method) => `method/${method}/input`);
+        const details = targets.map((target) => `${target}: declare a conversion for 2026.10.0`);
+        const detail = "convert values to 2026.10.0";
+
+        return {
+            converted: targets.map((target) => ({
+                action: "convert",
+                target,
+                risk: "fallible",
+                detail,
+            })),
+            unconverted: [
+                "PRECONDITION_FAILED",
+                "PLAN_BLOCKED",
+                `cannot reach the desired state: ${details.join("; ")}`,
+            ],
+        };
+    });
+    expect(await Promise.all(compared)).toEqual(expected);
 });
