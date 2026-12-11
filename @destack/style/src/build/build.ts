@@ -70,8 +70,8 @@ const IMPORT_SOURCE_PATTERN = /@stylexjs\/stylex|@destack\/style/u;
 /** The modules StyleX compiles: JavaScript and TypeScript, with or without JSX. */
 const MODULE_PATTERN = /\.[cm]?[jt]sx?(?:\?|$)/u;
 
-/** The layers StyleX's rules come after: the base layer of the preflight and the themes. */
-const LAYERS = { before: ["base"] };
+/** The layers StyleX's rules come after: resets and element defaults, then global components. */
+const LAYERS = { before: ["base", "components"] };
 
 /**
  * The rules each build keeps, read once per process by its directory.

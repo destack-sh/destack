@@ -126,7 +126,7 @@ test("write rules per build", async () => {
     expect(await stylesheets(environment, "/fixture/entry")).toEqual({
         "page.css": ".page { margin: 0 }\n",
         "stylex.css":
-            "@layer base;\n\n@layer priority1 {\n  .xjjgwud {\n    color: plum;\n  }\n\n  .xy1w8w {\n    color: teal;\n  }\n}\n",
+            "@layer base, components;\n\n@layer priority1 {\n  .xjjgwud {\n    color: plum;\n  }\n\n  .xy1w8w {\n    color: teal;\n  }\n}\n",
     });
 });
 
@@ -138,7 +138,7 @@ test("share a chunk's stylesheet", async () => {
 
     expect(Object.values(sheets).toSorted()).toEqual([
         ".page { margin: 0 }\n",
-        "@layer base;\n\n@layer priority1 {\n  .xjjgwud {\n    color: plum;\n  }\n\n  .xy1w8w {\n    color: teal;\n  }\n}\n",
+        "@layer base, components;\n\n@layer priority1 {\n  .xjjgwud {\n    color: plum;\n  }\n\n  .xy1w8w {\n    color: teal;\n  }\n}\n",
     ]);
 });
 
@@ -219,7 +219,7 @@ test("add dependency rules", async () => {
 
     expect(sheets).toEqual({
         "stylex.css":
-            "@layer base;\n\n@layer priority1 {\n  .xjjgwud {\n    color: plum;\n  }\n\n  .xy1w8w {\n    color: teal;\n  }\n}\n",
+            "@layer base, components;\n\n@layer priority1 {\n  .xjjgwud {\n    color: plum;\n  }\n\n  .xy1w8w {\n    color: teal;\n  }\n}\n",
     });
 });
 
@@ -231,6 +231,7 @@ test("reset between builds", async () => {
     const sheets = await stylesheets(environment, "/fixture/solo");
 
     expect(sheets).toEqual({
-        "stylex.css": "@layer base;\n\n@layer priority1 {\n  .xy1w8w {\n    color: teal;\n  }\n}\n",
+        "stylex.css":
+            "@layer base, components;\n\n@layer priority1 {\n  .xy1w8w {\n    color: teal;\n  }\n}\n",
     });
 });

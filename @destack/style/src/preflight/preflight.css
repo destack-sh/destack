@@ -1,3 +1,6 @@
+/* order the layers: resets and element defaults, then components, then StyleX */
+@layer base, components;
+
 /* reset the browser's element styles in the base layer below every component style */
 @layer base {
     /* size boxes by their border box, and clear margins, padding and borders */
