@@ -12,6 +12,9 @@ import { PackageError } from "../error/error.ts";
 export const IMAGE_FORMAT = new Format("@destack/package", "image", {
     current: 7,
     oldest: 7,
+    // NOTE #Robustness: images below 7 stored in any running universe are unreadable since the bumps
+    //  of 2026-12-08 to 2026-12-11, and the number production holds is an open question (PLAN 33)
+    first: 7,
     steps: {},
 });
 

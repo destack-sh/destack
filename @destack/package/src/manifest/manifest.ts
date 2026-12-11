@@ -26,6 +26,7 @@ import type { Runtime } from "../runtime/index.ts";
 export const MANIFEST_FORMAT = new Format("@destack/package", "manifest", {
     current: 16,
     oldest: 14,
+    first: 1,
     written: 15,
     steps: {
         /** Give a scenario page the fixture apps it serves, none before the format listed them. */
