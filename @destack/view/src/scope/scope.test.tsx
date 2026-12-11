@@ -14,7 +14,14 @@ import { renderView } from "../page/mount.ts";
 import { Errored, For } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
 import { createSignal, onSettled } from "../solid/reactive.ts";
-import { useClient, useObject, useQuery, useSetting, useSync } from "./index.ts";
+import {
+    type SettingTarget,
+    useClient,
+    useObject,
+    useQuery,
+    useSetting,
+    useSync,
+} from "./index.ts";
 import { follow } from "./query.ts";
 import { defineSetting } from "@destack/setting/declare";
 import { deviceSetting, setting } from "@destack/setting/object";
@@ -662,14 +669,15 @@ const editor = defineSetting({
 /** The device the settings page runs on. */
 const DEVICE_ID = schema.identifier("device").parse("device-01996ab0-0000-7000-8000-000000000004");
 
-/** Show the person's editor mode. */
-function EditorMode() {
-    const [mode] = useSetting(editor);
+/** Show the person's editor mode and where it applies, passing out where it applies. */
+function EditorMode(properties: { readonly onTarget: (target: SettingTarget) => void }) {
+    const [mode, , target] = useSetting(editor);
+    properties.onTarget(target);
 
-    return <p>{mode()}</p>;
+    return <p>{`${mode()} ${target.current()}`}</p>;
 }
 
-test("show a setting's value", async () => {
+test("show a setting's value and move it", async () => {
     // keep the person's settings and the device's own offline
     const { simulation, tab } = testWorld();
     const storage = await TestDatabase.create(DeviceReplica.tables({ setting, deviceSetting }), {
@@ -692,8 +700,9 @@ test("show a setting's value", async () => {
 
     // show the default, then the value the device stores
     const element = document.createElement("main");
+    let target: SettingTarget | undefined;
     onTestFinished(
-        renderView(() => <EditorMode />, element, {
+        renderView(() => <EditorMode onTarget={(each) => (target = each)} />, element, {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             components: () => [],
@@ -713,7 +722,7 @@ test("show a setting's value", async () => {
             environment: tab,
         }),
     );
-    await changed(element, () => element.textContent === "standard", RENDER_MILLISECONDS);
+    await changed(element, () => element.textContent === "standard default", RENDER_MILLISECONDS);
     await client.deviceSetting.set({
         packageId: editor.reference.packageId,
         name: editor.reference.name,
@@ -721,7 +730,15 @@ test("show a setting's value", async () => {
         release: editor.package.version,
         edition: 1,
     }).predicted;
-    await changed(element, () => element.textContent === "vim", RENDER_MILLISECONDS);
+    await changed(element, () => element.textContent === "vim device", RENDER_MILLISECONDS);
+
+    // move the value everywhere, which shows only once the device's value is removed, then back
+    const moving = present(target, "the editor mode's target");
+    expect(moving.options).toEqual(["everywhere", "device"]);
+    await moving.move("everywhere");
+    await changed(element, () => element.textContent === "vim everywhere", RENDER_MILLISECONDS);
+    await moving.move("device");
+    await changed(element, () => element.textContent === "vim device", RENDER_MILLISECONDS);
 });
 
 /** A space's language, which the space's members share rather than set for themselves. */
