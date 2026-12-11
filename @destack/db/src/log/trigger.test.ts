@@ -3,7 +3,7 @@ import { expect, testOn } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { declareState } from "../migration/state.ts";
 import { changeTables } from "./test/fixture.ts";
-import { DATABASE_FORMAT } from "./schema.ts";
+import { DATABASE_FORMAT } from "./format.ts";
 import { createLog, logTriggers, logTriggerKey } from "./trigger.ts";
 
 /** Run once, as the test generates both dialects. */

@@ -12,7 +12,7 @@ import {
 import type { Clock, Environment } from "@destack/environment";
 import { STATEMENT_EXECUTION_METRIC, STATEMENT_PREPARE_METRIC } from "@destack/environment";
 import { PreparedQueryCache } from "../query/prepared.ts";
-import { Digest, schema, Version } from "@destack/schema";
+import { Digest, present, schema, Version } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { classifyError, DatabaseError, type NameTable } from "../error/error.ts";
 import { DatabaseDriver } from "./driver.ts";
@@ -30,7 +30,6 @@ import {
     readEmpty,
     readListing,
     requireScope,
-    upgradeOutdated,
     readApplied,
     type AppliedTable,
     readState,
@@ -40,10 +39,8 @@ import {
     unappliedTables,
     type DeclareOptions,
     type TableState,
-    DATABASE_MANAGER,
     readStamp,
     type Stamp,
-    STAMP,
     writeStamp,
 } from "../migration/state.ts";
 import { applyPlan } from "../migration/apply.ts";
@@ -58,7 +55,8 @@ import { Snapshot } from "../log/snapshot.ts";
 import { type Announcer, CommitWatch } from "../log/watch.ts";
 import { LogTail } from "../log/tail.ts";
 import type { SequencedEntry } from "../log/entry.ts";
-import { DATABASE_FORMAT, LOG_TABLES, LOG_TOPIC, LOG_WINDOW_MILLISECONDS } from "../log/schema.ts";
+import { DATABASE_FORMAT, DATABASE_MANAGER, STAMP } from "../log/format.ts";
+import { LOG_TABLES, LOG_TOPIC, LOG_WINDOW_MILLISECONDS } from "../log/schema.ts";
 import { Commit, typedChannel, type Channel } from "../channel/channel.ts";
 import { Tracker, TRACKER_CHANNEL } from "../tracker/tracker.ts";
 import type { Dialect } from "../dialect/dialect.ts";
@@ -603,7 +601,8 @@ export class DatabaseConnection<
         }
 
         // upgrade the state, stamp and checkpoint tables, then list again
-        await upgradeOutdated(this, listing, owner);
+        const step = present(DATABASE_FORMAT.steps[7], "the step from the database's format 7");
+        await step(this, listing, owner);
 
         return await readTables(this);
     }

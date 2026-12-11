@@ -12,14 +12,8 @@ import { defineTable, TABLE, type Table } from "../table/table.ts";
 import type { WriteOperation } from "./connection.ts";
 import { post, remark, section } from "../dependent/test/fixture.ts";
 import { testSimulation } from "@destack/test/world";
-import {
-    localState,
-    readApplied,
-    readTables,
-    readState,
-    STAMP,
-    STATE,
-} from "../migration/state.ts";
+import { localState, readApplied, readTables, readState } from "../migration/state.ts";
+import { STAMP, STATE } from "../log/format.ts";
 import { sql } from "../sql/index.ts";
 import { quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";

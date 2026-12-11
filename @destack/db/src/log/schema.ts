@@ -2,12 +2,9 @@ import { TABLE, type Table } from "../table/table.ts";
 import type { Column } from "../table/column.ts";
 import type { ChangeDescription } from "./description.ts";
 import { DatabaseError } from "../error/error.ts";
-import { Format } from "@destack/schema";
 import { literal, quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";
-
-/** The format of a database on disk: its log's tables. */
-export const DATABASE_FORMAT = new Format("@destack/db", "database", { current: 8, oldest: 7 });
+import { DATABASE_FORMAT } from "./format.ts";
 
 /** How long a database's log keeps windowed changes: a week. */
 export const LOG_WINDOW_MILLISECONDS = 7 * 24 * 60 * 60_000;
