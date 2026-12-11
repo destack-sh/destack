@@ -187,7 +187,8 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
 
     // frame the declaration in the locale and the direction components read, styled with the theme's variables and the width
     const direction = given.direction === undefined ? {} : { direction: given.direction };
-    const first = Localization.of(locale, frame.catalogs ?? [], direction);
+    const { timeZone } = environment;
+    const first = Localization.of(locale, frame.catalogs ?? [], { ...direction, timeZone });
     const [localized, setLocalized] = createSignal(first, { ownedWrite: true });
 
     // follow the language as a page does, so parts that read it once at setup show here
