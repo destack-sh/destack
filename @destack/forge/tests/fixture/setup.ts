@@ -9,7 +9,7 @@ import { FORGE_FIXTURE } from "../../src/test/forge.ts";
 import { nth } from "@destack/schema";
 import { ANSWER_VERSIONS, FIXTURE_VERSION, type FixturePackage, FixtureSource } from "./package.ts";
 import { testHost } from "@destack/test/host";
-import { Toolchain } from "@destack/check/toolchain";
+import { Toolchain } from "@destack/package/toolchain";
 
 /** The test runner with provided values that pass the builds to each test. */
 declare module "vitest" {
