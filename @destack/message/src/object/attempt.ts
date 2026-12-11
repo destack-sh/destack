@@ -18,13 +18,13 @@ export const messageAttempt = defineObject(
             outcome: field.json(Outcome),
         },
         access: {
-            permissions: { read: through("parent", "read"), record: none() },
+            permissions: { read: through("parent", "read"), create: none() },
         },
-        traits: [nested({ in: message, delete: "cascade", add: "send" })],
+        traits: [nested({ in: message, delete: "cascade", add: "create" })],
     },
     (method) => ({
         /** Record a provider's try, as the message controller does. */
-        create: method.create("record", { visibility: "package" }),
+        create: method.create({ visibility: "package" }),
     }),
 );
 /** A message attempt as its table stores it. */

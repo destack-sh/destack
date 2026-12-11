@@ -24,9 +24,9 @@ export default definePackage({
                 // send messages and deliver endpoints in the space, recording each attempt
                 space: [
                     message.permission("read"),
-                    message.permission("send"),
+                    message.permission("create"),
                     message.permission("control"),
-                    messageAttempt.permission("record"),
+                    messageAttempt.permission("create"),
                     endpoint.permission("read"),
                     endpoint.permission("manage"),
                     endpoint.permission("control"),
@@ -41,7 +41,7 @@ export default definePackage({
             sandbox: { network: { connect: ["*"] } },
             permissions: {
                 space: {
-                    universe: [user.permission("recipient"), client.permission("unsubscribe")],
+                    universe: [user.permission("contact"), client.permission("unsubscribe")],
                 },
             },
         },

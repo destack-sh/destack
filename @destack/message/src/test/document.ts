@@ -29,9 +29,9 @@ export const document = defineObject(
         },
     },
     (method) => ({
-        create: method.create("manage"),
-        update: method.update("write", { fields: ["name"] }),
-        delete: method.delete("manage"),
+        create: method.create({ permission: "manage" }),
+        update: method.update({ fields: ["name"] }),
+        delete: method.delete({ permission: "manage" }),
     }),
     { package: DOCUMENTS },
 );

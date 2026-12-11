@@ -179,7 +179,7 @@ export const message = defineObject(
             },
         },
         access: {
-            permissions: ["read", "send"],
+            permissions: ["read", "create"],
         },
         traits: [
             controlled(),
@@ -194,7 +194,7 @@ export const message = defineObject(
     },
     (method) => ({
         /** Send a message through its channel's provider, or show a desktop one at once. */
-        create: method.create("send", {
+        create: method.create({
             fields: ["to", "source", "ciphertext"],
             isPredicted: false,
         }),

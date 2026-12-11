@@ -99,7 +99,7 @@ test("refuse and rotate webhook endpoints", async () => {
 
     // create an endpoint, and refuse a member who may send messages but not manage endpoints posting to it
     const id = await fixture.subscribe({ ...EVENTS, secret: first });
-    const sender = await fixture.member([message.permission("send")]);
+    const sender = await fixture.member([message.permission("create")]);
     const unmanaged = await refusal(
         fixture.space
             .person(sender)

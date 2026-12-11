@@ -52,13 +52,15 @@ export const endpoint = defineObject(
         traits: [controlled()],
     },
     (method) => ({
-        create: method.create("manage", {
+        create: method.create({
+            permission: "manage",
             fields: ["url", "events", "format", "authentication", "secret", "status"],
         }),
-        update: method.update("manage", {
+        update: method.update({
+            permission: "manage",
             fields: ["url", "events", "format", "authentication", "secret", "status"],
         }),
-        delete: method.delete("manage"),
+        delete: method.delete({ permission: "manage" }),
     }),
 );
 /** A persisted endpoint. */
