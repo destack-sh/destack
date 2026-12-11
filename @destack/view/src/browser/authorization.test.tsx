@@ -35,7 +35,12 @@ test("request a missing permission, sign-in or consent", () => {
         name: "write",
     };
     const asks = [
-        refused("GRANT_DENIED", { permission, object: {}, grant: "grant-1" }),
+        refused("GRANT_DENIED", {
+            permission,
+            scope: "space-1",
+            objectId: null,
+            grant: "grant-00000000-0000-7000-8000-000000000001",
+        }),
         refused("ASSURANCE_UNAUTHENTICATED", { assurance: 2, maxAge: 900_000 }),
         refused("VIEW_GRANT_DENIED", { installation: "tasks" }),
         refused("PERMISSION_DENIED"),

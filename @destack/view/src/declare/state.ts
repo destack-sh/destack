@@ -1,7 +1,7 @@
-import { PermissionReference, StepUp } from "@destack/access";
+import { StepUp } from "@destack/access";
 import { Failure } from "@destack/error";
 import { type Message, t } from "@destack/locale";
-import { InstallationName } from "@destack/object";
+import { GrantDenial, InstallationName } from "@destack/object";
 import { schema } from "@destack/schema";
 
 /** The states a page shows when its view cannot draw. */
@@ -16,11 +16,8 @@ export type ViewState =
 /** The name of the window a page requests its person's authorization in, and of its message. */
 export const AUTHORIZE_WINDOW = "destack-authorize";
 
-/** The data of a refusal a grant lifts: the permission the call needs. */
-const GrantRefusal = schema.looseObject({ permission: PermissionReference });
-
-/** The data of a refusal a view's grant lifts: the installation whose view the launch opens. */
-const ViewGrantRefusal = schema.looseObject({ installation: InstallationName });
+/** A launch a view grant denies, read for the installation it opens. */
+const ViewGrantDenial = schema.looseObject({ installation: InstallationName });
 
 /** How each state reads to the person: its title, and what happened or what to do. */
 const STATES: Readonly<
@@ -70,9 +67,9 @@ export const ViewState = {
     /** Write the request that lifts a refusal from the page's person, if any. */
     request(refusal: Pick<Failure, "reason" | "data">): Record<string, string> | undefined {
         // ask for a permission a grant lacks by its package, type and name
-        const grant = GrantRefusal.safeParse(refusal.data);
+        const grant = GrantDenial.safeParse(refusal.data);
         const stepUp = StepUp.schema.safeParse(refusal.data);
-        const view = ViewGrantRefusal.safeParse(refusal.data);
+        const view = ViewGrantDenial.safeParse(refusal.data);
         if (refusal.reason === "GRANT_DENIED" && grant.success) {
             const { packageId, type, name } = grant.data.permission;
 
