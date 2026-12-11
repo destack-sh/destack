@@ -1080,7 +1080,7 @@ test("link a worker and refuse one over the limit", async () => {
     const modules = await small.modules("@example/worker");
     const large = new Linker(store).link(
         "workerd",
-        [await worker(`export const text = "${"x".repeat(10_000_000)}";\n`)],
+        [await worker(`export const text = "${"x".repeat(67_108_864)}";\n`)],
         [],
     );
 
@@ -1091,6 +1091,6 @@ test("link a worker and refuse one over the limit", async () => {
     });
     await expect(large).rejects.toMatchObject({
         message:
-            "workload '@example/worker' is invalid: its code of '10000123' bytes exceeds '10000000'",
+            "workload '@example/worker' is invalid: its code of '67108987' bytes exceeds '67108864'",
     });
 });

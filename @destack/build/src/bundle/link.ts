@@ -41,8 +41,12 @@ const MODULE_SUFFIX = ".mjs";
 /** The suffix of a stylesheet's path. */
 const STYLESHEET_SUFFIX = ".css";
 
-/** Cloudflare's 10 MB limit on a compressed Worker, checked on the uncompressed code. */
-const WORKER_LIMIT = 10_000_000;
+/**
+ * Cloudflare's 64 MiB limit on a Worker's uncompressed code.
+ *
+ * Source: https://developers.cloudflare.com/workers/platform/limits/#worker-size.
+ */
+const WORKER_LIMIT = 67_108_864;
 
 /** The linker of code into bundles. */
 export class Linker {
