@@ -603,9 +603,9 @@ export class Workspace {
             ),
         );
 
-        // start warming compilers for multi-package workspaces before listing git and fingerprinting
-        if (members.size > 1 && compilers.warm !== undefined) {
-            await compilers.warm(workspace, Math.min(WARM_COMPILERS, members.size));
+        // start warming compilers for larger workspaces before listing git and fingerprinting
+        if (members.size > WARM_COMPILERS && compilers.warm !== undefined) {
+            await compilers.warm(workspace, WARM_COMPILERS);
         }
 
         // read the toolchain, checkout, conversion fingerprint and engine resolver in parallel
