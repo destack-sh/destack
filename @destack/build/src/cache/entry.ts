@@ -18,8 +18,8 @@ const entry = schema.discriminatedUnion("kind", [
     schema.object({
         /** A linked bundle. */
         kind: schema.literal("bundle"),
-        /** The digest of the bundle's form. */
-        form: Digest,
+        /** The digest of the bundle's manifest. */
+        manifest: Digest,
         /** The blobs of its chunks, source maps and assets. */
         blobs: schema.array(Digest),
     }),
@@ -35,9 +35,9 @@ export const BuildCacheEntry = Object.assign(entry, {
             // list a transform's file
             case "file":
                 return [value.file.digest];
-            // list a bundle's form and blobs
+            // list a bundle's manifest and blobs
             case "bundle":
-                return [value.form, ...value.blobs];
+                return [value.manifest, ...value.blobs];
         }
     },
 });

@@ -18,7 +18,7 @@ import { children } from "@destack/package/vite";
 import { canonicalize, Digest, found, nth, Ordinal, present } from "@destack/schema";
 import { BuildError } from "../error/index.ts";
 import type { BuildStore } from "../store/store.ts";
-import { BuildBundle, BUNDLE_FORMAT, type BuildBundleRuntime, WHOLE_MODULE } from "./bundle.ts";
+import { BuildBundle, type BuildBundleRuntime, LINK_CACHE_KEY, WHOLE_MODULE } from "./bundle.ts";
 
 /** The URL prefixes of builds and modules. */
 const PREFIXES = { builds: `${OriginPath.build}/`, modules: `${OriginPath.module}/` };
@@ -41,8 +41,12 @@ const MODULE_SUFFIX = ".mjs";
 /** The suffix of a stylesheet's path. */
 const STYLESHEET_SUFFIX = ".css";
 
-/** Cloudflare's 10 MB limit on a compressed Worker, checked on the uncompressed code. */
-const WORKER_LIMIT = 10_000_000;
+/**
+ * Cloudflare's 64 MiB limit on a Worker's uncompressed code.
+ *
+ * Source: https://developers.cloudflare.com/workers/platform/limits/#worker-size.
+ */
+const WORKER_LIMIT = 67_108_864;
 
 /** The linker of code into bundles. */
 export class Linker {
@@ -58,7 +62,7 @@ export class Linker {
     async link(
         runtime: BuildBundleRuntime,
         images: readonly Digest[],
-        below: readonly BuildBundle[],
+        dependencies: readonly BuildBundle[],
     ): Promise<BuildBundle> {
         // take the images in one order, so a bundle's identity is its set of images
         const store = this.#store;
@@ -67,20 +71,20 @@ export class Linker {
 
         return await store.scope.span("destack.build.link", attributes, async (span) => {
             // reuse the images' bundle
-            const attached = await BuildBundle.find({ runtime, images, below }, store);
+            const attached = await BuildBundle.find({ runtime, images, dependencies }, store);
             if (attached !== undefined) {
                 span.setAttributes({ "destack.build.link.cache": "attached" });
 
                 return attached;
             }
 
-            // reuse a bundle of the same code, bound to these images and the bundles below
+            // reuse a bundle of the same code, bound to these images and dependencies
             const link = await store.scope.span("destack.build.link.open", {}, () =>
-                Link.open(runtime, images, below, store),
+                Link.open(runtime, images, dependencies, store),
             );
             const key = await store.scope.span("destack.build.link.key", {}, () => link.key());
             span.setAttributes({ "destack.build.link.key": key });
-            const cached = await BuildBundle.cached(key, { images, below }, store);
+            const cached = await BuildBundle.cached(key, { images, dependencies }, store);
             if (cached !== undefined) {
                 await store.scope.span("destack.build.link.attach", {}, () => cached.attach(store));
                 span.setAttributes({ "destack.build.link.cache": "cached" });
@@ -122,11 +126,11 @@ export class Linker {
         // link the platform, then the apps
         const bundles: BuildBundle[] = [];
         for (const runtime of runtimes) {
-            const below = await this.link(runtime, platform, []);
-            bundles.push(below);
+            const dependencies = await this.link(runtime, platform, []);
+            bundles.push(dependencies);
             for (const [index, image] of images.entries()) {
                 if (BuildBundle.isApp(nth(roots, index), runtime)) {
-                    bundles.push(await this.link(runtime, [image], [below]));
+                    bundles.push(await this.link(runtime, [image], [dependencies]));
                 }
             }
         }
@@ -166,14 +170,16 @@ class Link {
     readonly store: BuildStore;
     /** The images it links. */
     readonly images: readonly Digest[];
-    /** The bundles below. */
-    readonly below: readonly BuildBundle[];
+    /** The bundles it imports from. */
+    readonly dependencies: readonly BuildBundle[];
     /** The roots of the images. */
     readonly roots: readonly BuildManifest[];
     /** The images with modules or pages for the runtime. */
     readonly members: readonly BuildImage[];
     /** Their merged import map. */
     readonly map: ImportMap;
+    /** The resolution of their modules, absent without a member. */
+    readonly resolution: ModuleResolution | undefined;
     /** Each build's id: the digest of its code for the runtime. */
     readonly #ids: ReadonlyMap<Digest, Digest>;
     /** The reader of each build of the images. */
@@ -184,10 +190,11 @@ class Link {
         runtime: BuildBundleRuntime,
         store: BuildStore,
         images: readonly Digest[],
-        below: readonly BuildBundle[],
+        dependencies: readonly BuildBundle[],
         roots: readonly BuildManifest[],
         members: readonly BuildImage[],
         map: ImportMap,
+        resolution: ModuleResolution | undefined,
         ids: ReadonlyMap<Digest, Digest>,
         readers: ReadonlyMap<Digest, BuildReader>,
     ) {
@@ -195,10 +202,11 @@ class Link {
         this.runtime = runtime;
         this.store = store;
         this.images = images;
-        this.below = below;
+        this.dependencies = dependencies;
         this.roots = roots;
         this.members = members;
         this.map = map;
+        this.resolution = resolution;
         this.#ids = ids;
         this.#readers = readers;
     }
@@ -207,7 +215,7 @@ class Link {
     static async open(
         runtime: BuildBundleRuntime,
         images: readonly Digest[],
-        below: readonly BuildBundle[],
+        dependencies: readonly BuildBundle[],
         store: BuildStore,
     ): Promise<Link> {
         // open every build of the images at once
@@ -258,7 +266,33 @@ class Link {
             ),
         );
 
-        return new Link(runtime, store, images, below, roots, members, map, ids, readers);
+        // resolve the modules before any cache answers for the images, refusing two builds of one package
+        const resolution =
+            members.length === 0
+                ? undefined
+                : await store.scope.span("destack.build.link.resolve", {}, () =>
+                      ModuleResolution.of(
+                          map,
+                          present(members[0], `an image with a ${runtime} output`).root,
+                          PREFIXES,
+                          read,
+                          async (build) => found(ids, build),
+                          store.environment.crypto,
+                      ),
+                  );
+
+        return new Link(
+            runtime,
+            store,
+            images,
+            dependencies,
+            roots,
+            members,
+            map,
+            resolution,
+            ids,
+            readers,
+        );
     }
 
     /** Open a build of the link's images. */
@@ -306,7 +340,7 @@ class Link {
         return await Digest.json(code, store.environment.crypto);
     }
 
-    /** Digest what a link reads: roots, import map, and what lies below, each build by its id. */
+    /** Digest what a link reads: roots, import map and dependencies, each build by its id. */
     async key(): Promise<Digest> {
         // rename each build URL to its id before the digest sorts them
         const renamed = (url: string) =>
@@ -328,16 +362,16 @@ class Link {
             ),
         };
 
-        // digest it over what it reads of the bundles below, which their images leave as it is
-        const below = {
-            exports: Object.fromEntries(BuildBundle.exported(this.below)),
-            assets: this.below
+        // digest it over what it reads of the dependencies
+        const dependencies = {
+            exports: Object.fromEntries(BuildBundle.exported(this.dependencies)),
+            assets: this.dependencies
                 .flatMap((bundle) => [...bundle.assets.keys()])
                 .toSorted((left, right) => Ordinal.compare(left, right)),
         };
 
         return await Digest.json(
-            { format: BUNDLE_FORMAT.tag, runtime: this.runtime, below, read },
+            { cacheKey: LINK_CACHE_KEY, runtime: this.runtime, dependencies, read },
             this.store.environment.crypto,
         );
     }
@@ -345,10 +379,9 @@ class Link {
     /** Bundle the images' code. */
     async bundle(): Promise<BuildBundle> {
         // link an empty bundle
-        const { runtime, store, images, below, roots, members, map } = this;
-        const read = (digest: Digest) => this.read(digest);
+        const { runtime, store, images, dependencies, roots, members, map, resolution } = this;
         const { crypto } = store.environment;
-        if (members.length === 0) {
+        if (resolution === undefined) {
             const empty = {
                 chunks: new Map(),
                 exports: new Map(),
@@ -356,20 +389,8 @@ class Link {
                 assets: new Map(),
             };
 
-            return await BuildBundle.of({ runtime, images, below, ...empty }, crypto);
+            return await BuildBundle.of({ runtime, images, dependencies, ...empty }, crypto);
         }
-
-        // resolve the modules
-        const resolution = await store.scope.span("destack.build.link.resolve", {}, () =>
-            ModuleResolution.of(
-                map,
-                present(members[0], `an image with a ${runtime} output`).root,
-                PREFIXES,
-                read,
-                async (build) => this.id(build),
-                crypto,
-            ),
-        );
 
         // export the specifiers and pages
         const entries = new Map(
@@ -381,7 +402,7 @@ class Link {
         );
         const workloads = new Set<string>();
         for (const value of members) {
-            const { manifest: root } = await read(value.root);
+            const { manifest: root } = await this.read(value.root);
             const { name } = BuildManifest.package(root);
             for (const output of BuildManifest.outputs(root, runtime)) {
                 // collect the workloads' exports
@@ -442,10 +463,10 @@ class Link {
         reading: ModuleReading,
     ): Promise<BuildBundle> {
         // leave lower bundles' specifiers external
-        const { images, below, store } = this;
+        const { images, dependencies, store } = this;
         const { scope } = store;
         const { crypto } = store.environment;
-        const exported = BuildBundle.exported(below);
+        const exported = BuildBundle.exported(dependencies);
         const packages = new Set(
             [...exported.keys()].map((specifier) => DependencyName.of(specifier)),
         );
@@ -459,21 +480,29 @@ class Link {
             ) {
                 throw BuildError.of(
                     "LINK_INVALID",
-                    `import '${specifier}' is invalid: the bundles below do not export it`,
+                    `import '${specifier}' is invalid: the dependencies do not export the specifier`,
                 );
             }
 
             return false;
         };
 
-        // expose the platform packages' bare imports
-        const isExposed = async (specifier: string, importer: string) => {
-            if (below.length > 0 || !isBareSpecifier(specifier)) {
+        // expose a platform package's bare imports of packages
+        const isExposed = async (specifier: string, importer: string, resolved: string) => {
+            if (dependencies.length > 0 || !isBareSpecifier(specifier)) {
                 return false;
             }
             const located = present(resolution.locate(importer), `module '${importer}'`);
+            const { manifest } = await this.read(located.build);
+            if (!BuildManifest.isPackage(manifest)) {
+                return false;
+            }
 
-            return BuildManifest.isPackage((await this.read(located.build)).manifest);
+            // read the import's build
+            const target = present(resolution.locate(resolved), `module '${resolved}'`);
+            const imported = (await this.read(target.build)).manifest;
+
+            return BuildManifest.isPackage(imported);
         };
 
         // key npm specifiers by version
@@ -554,7 +583,7 @@ class Link {
                         : [[Link.#url(chunk.facadeModuleId), chunk] as const],
                 ),
             );
-            const provided = new Set(below.flatMap((bundle) => [...bundle.assets.keys()]));
+            const provided = new Set(dependencies.flatMap((bundle) => [...bundle.assets.keys()]));
             const copied = new Map<string, Uint8Array<ArrayBuffer>>();
             const exports = new Map(
                 await scope.span("destack.build.link.styles", {}, () =>
@@ -616,7 +645,7 @@ class Link {
                 {
                     runtime: this.runtime,
                     images,
-                    below,
+                    dependencies,
                     chunks: BuildBundle.chunked(digested),
                     exports,
                     imports,
@@ -833,7 +862,11 @@ class Link {
             readonly runtime: BuildBundleRuntime;
             readonly asset: (build: Digest, path: string) => string;
             readonly isExternal: (specifier: string) => boolean;
-            readonly isExposed: (specifier: string, importer: string) => Promise<boolean>;
+            readonly isExposed: (
+                specifier: string,
+                importer: string,
+                resolved: string,
+            ) => Promise<boolean>;
             readonly key: (specifier: string, resolved: string) => Promise<string>;
             readonly named: ReadonlyMap<string, string>;
             readonly exposures: Map<string, string>;
@@ -886,7 +919,7 @@ class Link {
                 // give exposures an entry chunk
                 const isExposed =
                     resolved !== undefined &&
-                    (await options.isExposed(specifier, Link.#url(importer)));
+                    (await options.isExposed(specifier, Link.#url(importer), resolved));
                 if (isExposed) {
                     const previous = options.exposures.get(key);
                     if (previous !== undefined && previous !== resolved) {

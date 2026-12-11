@@ -23,11 +23,11 @@ import type { BuildStore } from "../store/store.ts";
 /** The file name of a chunk or its source map. */
 const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js(?<map>\.map)?$/u;
 
-/** The format of a bundle, raised when linking or Rolldown changes. */
-export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", {
-    current: 10,
-    oldest: 10,
-});
+/** The format of a bundle's manifest, raised when its shape changes. */
+export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 13, oldest: 13 });
+
+/** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
+export const LINK_CACHE_KEY = 13;
 
 /** The runtimes whose code links into bundles. */
 export const BUNDLE_RUNTIMES = ["browser", "workerd"] as const;
@@ -41,21 +41,27 @@ export const WHOLE_MODULE = "*";
 /** The directory of attached bundles. */
 const BUNDLES_DIRECTORY = "bundle/";
 
-/** The directory of this format's attached bundles. */
-const BUNDLE_DIRECTORY = `${BUNDLES_DIRECTORY}${String(BUNDLE_FORMAT.current)}/`;
+/** The directory of the bundles this code links. */
+const BUNDLE_DIRECTORY = `${BUNDLES_DIRECTORY}${String(LINK_CACHE_KEY)}/`;
 
-/** The form's file name in a bundle directory. */
-const FORM_FILE = "bundle.json";
+/** The manifest's file name in a bundle directory. */
+const MANIFEST_FILE = "manifest.json";
 
-/** The directory of the forms below a bundle, each under the package of its first image. */
-export const BELOW_DIRECTORY = "below/";
+/** The directory of a bundle's dependency manifests, each under the package of its first image. */
+export const DEPENDENCIES_DIRECTORY = "dependencies/";
 
 /** The base URL of chunk imports. */
 const CHUNK_BASE = "file:///";
 
-/** The path of an attached bundle's form in any format, so a form of another format is refused. */
-const ATTACHED_FORM = new RegExp(
-    `^${BUNDLES_DIRECTORY}(?:0|[1-9]\\d*)/[0-9a-f]{64}/bundle\\.json$`,
+/** The path of an attached bundle's manifest at any link cache key. */
+const ATTACHED_MANIFEST = new RegExp(
+    `^${BUNDLES_DIRECTORY}(?:0|[1-9]\\d*)/[0-9a-f]{64}/manifest\\.json$`,
+    "u",
+);
+
+/** The path of an attached dependency manifest at any link cache key, under its package. */
+const DEPENDENCY_MANIFEST = new RegExp(
+    `^${BUNDLES_DIRECTORY}(?:0|[1-9]\\d*)/[0-9a-f]{64}/${DEPENDENCIES_DIRECTORY}(?<packageId>[^/]+)/[0-9a-f]{64}\\.json$`,
     "u",
 );
 
@@ -76,16 +82,16 @@ const entry = schema.object({
     names: schema.array(schema.string()),
 });
 
-/** A bundle's stored form. */
-export const BuildBundleForm = schema.object({
-    /** The form's format. */
+/** A bundle's manifest. */
+export const BuildBundleManifest = schema.object({
+    /** The manifest's format. */
     format: BUNDLE_FORMAT.field(),
     /** The runtime of its code. */
     runtime: schema.enum(BUNDLE_RUNTIMES),
     /** The images it links. */
     images: schema.array(Digest).min(1),
-    /** The bundles below. */
-    below: schema.array(Digest),
+    /** The bundles it imports from. */
+    dependencies: schema.array(Digest),
     /** The blobs of each chunk's code and source map, and the chunks it imports. */
     chunks: schema.record(
         Digest,
@@ -101,14 +107,14 @@ export const BuildBundleForm = schema.object({
         schema.string(),
         entry.extend({ stylesheets: schema.array(schema.string()) }),
     ),
-    /** Each import of a specifier below. */
+    /** Each import of a specifier from a dependency. */
     imports: schema.record(schema.string(), entry),
     /** The blob of each asset, by path. */
     assets: schema.record(schema.string(), Digest),
 });
 
-/** A bundle's stored form. */
-export type BuildBundleForm = schema.Infer<typeof BuildBundleForm>;
+/** A bundle's manifest. */
+export type BuildBundleManifest = schema.Infer<typeof BuildBundleManifest>;
 
 /** A runtime whose code links into bundles. */
 export type BuildBundleRuntime = (typeof BUNDLE_RUNTIMES)[number];
@@ -120,7 +126,7 @@ export interface BuildBundleContent {
     /** The images it links. */
     readonly images: readonly Digest[];
     /** The bundles its imports resolve to. */
-    readonly below: readonly BuildBundle[];
+    readonly dependencies: readonly BuildBundle[];
     /** The chunks' code, source maps and imported chunks by digest. */
     readonly chunks: ReadonlyMap<Digest, ChunkContent>;
     /** The exports by key. */
@@ -132,7 +138,14 @@ export interface BuildBundleContent {
 }
 
 /** The fields of a bundle its digest covers. */
-type BundleField = "runtime" | "images" | "below" | "chunks" | "exports" | "imports" | "assets";
+type BundleField =
+    | "runtime"
+    | "images"
+    | "dependencies"
+    | "chunks"
+    | "exports"
+    | "imports"
+    | "assets";
 
 /** Where a bundle's blobs lie: in a link's memory, a layer or a store, verified on read. */
 type BundleBlobs =
@@ -159,14 +172,14 @@ type BundleBlobs =
 
 /** The linked code of some images for one runtime. */
 export class BuildBundle {
-    /** The digest of the stored form. */
+    /** The digest of its manifest. */
     readonly digest: Digest;
     /** The runtime of its code. */
     readonly runtime: BuildBundleRuntime;
     /** The images it links. */
     readonly images: readonly Digest[];
     /** The bundles its imports resolve to. */
-    readonly below: readonly BuildBundle[];
+    readonly dependencies: readonly BuildBundle[];
     /** The blobs of each chunk's code and source map, and its imported chunks, by digest. */
     readonly chunks: ReadonlyMap<Digest, ChunkBlobs>;
     /** The exports by key. */
@@ -188,42 +201,42 @@ export class BuildBundle {
     /** Where the blobs lie. */
     readonly #blobs: BundleBlobs;
 
-    /** Make a bundle of its digest, its form, where its blobs lie and the bundles below. */
+    /** Make a bundle of its digest, its manifest, where its blobs lie and its dependencies. */
     private constructor(
         digest: Digest,
-        form: BuildBundleForm,
+        manifest: BuildBundleManifest,
         blobs: BundleBlobs,
-        below: readonly BuildBundle[],
+        dependencies: readonly BuildBundle[],
     ) {
-        // refuse bundles below other than the form's
-        const digests = below.map((each) => each.digest);
-        if (digests.join() !== form.below.join()) {
+        // refuse dependencies other than the manifest's
+        const digests = dependencies.map((each) => each.digest);
+        if (digests.join() !== manifest.dependencies.join()) {
             throw BuildError.of(
                 "LINK_INVALID",
-                `bundle '${digest}' is invalid: it links over '${form.below.join("', '")}', not '${digests.join("', '")}'`,
+                `bundle '${digest}' is invalid: the manifest lists dependencies '${manifest.dependencies.join("', '")}', not '${digests.join("', '")}'`,
             );
         }
 
-        // name each chunk by one string, its key here or below, as parsing copies a digest per mention
+        // name each chunk by one string, as parsing copies a digest per mention
         const keys = new Map<string, Digest>();
-        for (const bundle of below.flatMap((each) => each.stack())) {
+        for (const bundle of dependencies.flatMap((each) => each.stack())) {
             for (const chunk of bundle.chunks.keys()) {
                 keys.set(chunk, chunk);
             }
         }
-        for (const chunk of Object.keys(form.chunks)) {
+        for (const chunk of Object.keys(manifest.chunks)) {
             keys.set(chunk, Digest.parse(chunk));
         }
         const key = (chunk: Digest) =>
             present(keys.get(chunk), `chunk '${chunk}' of bundle '${digest}'`);
 
-        // take the form's fields as maps
+        // take the manifest's fields as maps
         this.digest = digest;
-        this.runtime = form.runtime;
-        this.images = form.images;
-        this.below = below;
+        this.runtime = manifest.runtime;
+        this.images = manifest.images;
+        this.dependencies = dependencies;
         this.chunks = new Map(
-            Object.entries(form.chunks).map(([chunk, each]) => [
+            Object.entries(manifest.chunks).map(([chunk, each]) => [
                 key(Digest.parse(chunk)),
                 {
                     code: each.code,
@@ -234,18 +247,18 @@ export class BuildBundle {
             ]),
         );
         this.exports = new Map(
-            Object.entries(form.exports).map(([name, each]) => [
+            Object.entries(manifest.exports).map(([name, each]) => [
                 name,
                 { ...each, chunk: key(each.chunk) },
             ]),
         );
         this.imports = new Map(
-            Object.entries(form.imports).map(([name, each]) => [
+            Object.entries(manifest.imports).map(([name, each]) => [
                 name,
                 { ...each, chunk: key(each.chunk) },
             ]),
         );
-        this.assets = new Map(Object.entries(form.assets));
+        this.assets = new Map(Object.entries(manifest.assets));
         this.#blobs = blobs;
     }
 
@@ -271,23 +284,23 @@ export class BuildBundle {
             assets.set(path, await blob(value));
         }
 
-        // digest the form over the blobs
-        const form = BuildBundle.#form({ ...content, chunks, assets });
-        const digest = await Digest.json(form, crypto);
+        // digest the manifest over the blobs
+        const manifest = BuildBundle.#manifest({ ...content, chunks, assets });
+        const digest = await Digest.json(manifest, crypto);
 
-        return new BuildBundle(digest, form, { kind: "linked", bytes }, content.below);
+        return new BuildBundle(digest, manifest, { kind: "linked", bytes }, content.dependencies);
     }
 
     /** Read a bundle's attachment directory. */
     static async directory(
-        fields: Pick<BuildBundle, "runtime" | "images" | "below">,
+        fields: Pick<BuildBundle, "runtime" | "images" | "dependencies">,
         crypto: DigestCrypto,
     ): Promise<string> {
-        // digest the fields, the bundles below by their digests
+        // digest the fields, the dependencies by their digests
         const { runtime, images } = fields;
-        const below = fields.below.map((each) => each.digest);
+        const dependencies = fields.dependencies.map((each) => each.digest);
         const digest = await Digest.json(
-            { format: BUNDLE_FORMAT.tag, runtime, images, below },
+            { cacheKey: LINK_CACHE_KEY, runtime, images, dependencies },
             crypto,
         );
 
@@ -333,17 +346,17 @@ export class BuildBundle {
 
     /** Find the bundle of some images for a runtime. */
     static async find(
-        fields: Pick<BuildBundle, "runtime" | "images" | "below">,
+        fields: Pick<BuildBundle, "runtime" | "images" | "dependencies">,
         store: BuildStore,
     ): Promise<BuildBundle | undefined> {
         // read the first image's bundle
         const { runtime, images } = fields;
-        const below = fields.below.map((each) => each.digest);
+        const dependencies = fields.dependencies.map((each) => each.digest);
         const directory = await BuildBundle.directory(fields, store.environment.crypto);
         const [first] = images;
         const attached = await store.attachment(
             present(first, "an image"),
-            `${directory}${FORM_FILE}`,
+            `${directory}${MANIFEST_FILE}`,
         );
         if (attached !== undefined) {
             return await BuildBundle.read(attached.digest, store);
@@ -354,19 +367,19 @@ export class BuildBundle {
             (each) =>
                 each.runtime === runtime &&
                 each.images.join() === images.join() &&
-                each.below.join() === below.join(),
+                each.dependencies.join() === dependencies.join(),
         );
 
         return shipped === undefined ? undefined : await BuildBundle.read(shipped.digest, store);
     }
 
-    /** Read the bundle a link key caches, bound to images and bundles below, absent on a miss. */
+    /** Read the bundle a link key caches, bound to images and dependencies, absent on a miss. */
     static async cached(
         key: Digest,
-        fields: Pick<BuildBundle, "images" | "below">,
+        fields: Pick<BuildBundle, "images" | "dependencies">,
         store: BuildStore,
     ): Promise<BuildBundle | undefined> {
-        // read the cached form
+        // read the cached manifest
         const stored = await store.cache.get(key);
         if (stored === undefined) {
             return undefined;
@@ -377,25 +390,25 @@ export class BuildBundle {
             );
         }
 
-        // bind its form to the images and the bundles below, over the same blobs
-        const cached = await BuildBundle.read(stored.form, store);
-        const { images, below } = fields;
-        const form = {
-            ...BuildBundle.#form(cached),
+        // bind its manifest to the images and dependencies, over the same blobs
+        const cached = await BuildBundle.read(stored.manifest, store);
+        const { images, dependencies } = fields;
+        const manifest = {
+            ...BuildBundle.#manifest(cached),
             images: [...images],
-            below: below.map((each) => each.digest),
+            dependencies: dependencies.map((each) => each.digest),
         };
-        const digest = await Digest.json(form, store.environment.crypto);
+        const digest = await Digest.json(manifest, store.environment.crypto);
 
-        return new BuildBundle(digest, form, cached.#blobs, below);
+        return new BuildBundle(digest, manifest, cached.#blobs, dependencies);
     }
 
     /** List an image's bundles. */
     static async attached(image: Digest, store: BuildStore): Promise<BuildBundle[]> {
         const files = await store.attachments(image);
-        const forms = files.filter((file) => ATTACHED_FORM.test(file.path));
+        const manifests = files.filter((file) => ATTACHED_MANIFEST.test(file.path));
 
-        return await Promise.all(forms.map((file) => BuildBundle.read(file.digest, store)));
+        return await Promise.all(manifests.map((file) => BuildBundle.read(file.digest, store)));
     }
 
     /** Take the bundle runtimes among a machine's targets. */
@@ -405,7 +418,7 @@ export class BuildBundle {
 
     /** Take the runtimes a layer bundles its platform for. */
     static bundled(layer: BuildLayer): BuildBundleRuntime[] {
-        const platforms = layer.bundles.filter((bundle) => bundle.below.length === 0);
+        const platforms = layer.bundles.filter((bundle) => bundle.dependencies.length === 0);
 
         return BuildBundle.runtimes(platforms.map((bundle) => bundle.runtime));
     }
@@ -418,7 +431,7 @@ export class BuildBundle {
     ): Promise<BuildBundle> {
         // find the layer's base bundle by its link, parsing only it
         const platforms = layer.bundles.filter(
-            (bundle) => bundle.runtime === runtime && bundle.below.length === 0,
+            (bundle) => bundle.runtime === runtime && bundle.dependencies.length === 0,
         );
         const [platform] = platforms;
         if (platform === undefined || platforms.length > 1) {
@@ -431,7 +444,7 @@ export class BuildBundle {
         return await BuildBundle.#layered(platform.digest, layer, crypto);
     }
 
-    /** Read a bundle and the bundles below it, a layered one once per layer, its blobs as asked. */
+    /** Read a bundle and its dependencies, a layered one once per layer. */
     static async read(digest: Digest, store: BuildStore): Promise<BuildBundle> {
         // take a layered bundle from the layer
         const { layer, environment } = store;
@@ -439,13 +452,15 @@ export class BuildBundle {
             return await BuildBundle.#layered(digest, layer, environment.crypto);
         }
 
-        // read the form, refusing bytes of another digest
+        // read the manifest, refusing bytes of another digest
         const bytes = await store.bytes(digest);
         await BuildBundle.#verify(digest, bytes, digest, store.environment.crypto);
-        const form = BuildBundle.#parse(digest, bytes);
-        const below = await Promise.all(form.below.map((each) => BuildBundle.read(each, store)));
+        const manifest = BuildBundle.#parse(digest, bytes);
+        const dependencies = await Promise.all(
+            manifest.dependencies.map((each) => BuildBundle.read(each, store)),
+        );
 
-        return new BuildBundle(digest, form, { kind: "stored", store }, below);
+        return new BuildBundle(digest, manifest, { kind: "stored", store }, dependencies);
     }
 
     /** Read a layered bundle once per layer. */
@@ -458,7 +473,7 @@ export class BuildBundle {
         );
     }
 
-    /** Derive a layered bundle from its form's bytes, refusing bytes of another digest. */
+    /** Derive a layered bundle from its manifest's bytes, refusing bytes of another digest. */
     static readonly #derive = async (
         bytes: Uint8Array<ArrayBuffer>,
         context: {
@@ -467,21 +482,21 @@ export class BuildBundle {
             readonly crypto: DigestCrypto;
         },
     ): Promise<BuildBundle> => {
-        // verify the form's bytes, then parse it
+        // verify the manifest's bytes, then parse it
         const { digest, layer, crypto } = context;
         await BuildBundle.#verify(digest, bytes, digest, crypto);
-        const form = BuildBundle.#parse(digest, bytes);
-        const below = await Promise.all(
-            form.below.map((each) => BuildBundle.#layered(each, layer, crypto)),
+        const manifest = BuildBundle.#parse(digest, bytes);
+        const dependencies = await Promise.all(
+            manifest.dependencies.map((each) => BuildBundle.#layered(each, layer, crypto)),
         );
 
-        return new BuildBundle(digest, form, { kind: "layered", layer, crypto }, below);
+        return new BuildBundle(digest, manifest, { kind: "layered", layer, crypto }, dependencies);
     };
 
-    /** Parse a bundle's form, refusing one of another format with each issue's path and message. */
-    static #parse(digest: Digest, bytes: Uint8Array<ArrayBuffer>): BuildBundleForm {
-        // parse the form
-        const parsed = BuildBundleForm.safeParse(JSON.parse(new TextDecoder().decode(bytes)));
+    /** Parse a bundle's manifest, refusing another format with each issue's path and message. */
+    static #parse(digest: Digest, bytes: Uint8Array<ArrayBuffer>): BuildBundleManifest {
+        // parse the manifest
+        const parsed = BuildBundleManifest.safeParse(JSON.parse(new TextDecoder().decode(bytes)));
         if (!parsed.success) {
             const issues = parsed.error.issues.map(
                 (issue) => `${issue.path.join(".")}: ${issue.message}`,
@@ -560,7 +575,7 @@ export class BuildBundle {
         return {
             runtime: this.runtime,
             images: this.images,
-            below: this.below,
+            dependencies: this.dependencies,
             chunks,
             exports: this.exports,
             imports: this.imports,
@@ -661,11 +676,11 @@ export class BuildBundle {
         return modules;
     }
 
-    /** List the bundle and every bundle below it, once each. */
+    /** List the bundle and all its dependencies, once each. */
     stack(): BuildBundle[] {
         const stack = new Map<Digest, BuildBundle>([[this.digest, this]]);
         for (const [, bundle] of stack) {
-            for (const each of bundle.below) {
+            for (const each of bundle.dependencies) {
                 stack.set(each.digest, each);
             }
         }
@@ -675,7 +690,7 @@ export class BuildBundle {
 
     /** List a chunk and the chunks it imports, each with its bundle. */
     #imported(chunk: Digest, imports: "static" | "all"): Map<Digest, BuildBundle> {
-        // find a chunk in this bundle or one below
+        // find a chunk in this bundle or a dependency
         const bundles = this.stack();
         const bundleOf = (digest: Digest) =>
             present(
@@ -705,7 +720,7 @@ export class BuildBundle {
     async cache(key: Digest, store: BuildStore): Promise<void> {
         await store.cache.set(key, {
             kind: "bundle",
-            form: this.digest,
+            manifest: this.digest,
             blobs: [...this.chunks.values()]
                 .flatMap((chunk) =>
                     chunk.map === undefined ? [chunk.code] : [chunk.code, chunk.map],
@@ -714,17 +729,17 @@ export class BuildBundle {
         });
     }
 
-    /** Store the files the store lacks, then attach them and the forms below to the first image. */
+    /** Store the files the store lacks, then attach them and the dependency manifests. */
     async attach(store: BuildStore): Promise<void> {
-        // find the package of each bundle below, from its first image
-        const below = this.stack().slice(1);
-        const packages = await Promise.all(below.map((each) => each.#package(store)));
+        // find the package of each dependency, from its first image
+        const dependencies = this.stack().slice(1);
+        const packages = await Promise.all(dependencies.map((each) => each.#package(store)));
 
-        // list its files and the form of each bundle below under that package
+        // list its files and each dependency's manifest under its package
         const listed = [
             ...this.files().map((file) => ({ ...file, read: () => this.#bytes(file.digest) })),
-            ...below.map((each, index) => ({
-                path: `${BELOW_DIRECTORY}${nth(packages, index)}/${each.digest}.json`,
+            ...dependencies.map((each, index) => ({
+                path: `${DEPENDENCIES_DIRECTORY}${nth(packages, index)}/${each.digest}.json`,
                 digest: each.digest,
                 read: () => each.#bytes(each.digest),
             })),
@@ -757,38 +772,47 @@ export class BuildBundle {
         await store.attach(present(this.images[0], "an image"), attached);
     }
 
-    /** List the first images of the bundles below that a store lacks, with their packages. */
+    /** List the first images of the dependencies that a store lacks, with their packages. */
     async missing(
         store: BuildStore,
     ): Promise<{ readonly packageId: PackageId; readonly image: Digest }[]> {
-        // list the forms attached below the bundle
-        const directory = await BuildBundle.directory(this, store.environment.crypto);
-        const prefix = `${directory}${BELOW_DIRECTORY}`;
+        // list the packages of the attached dependency manifests
         const attachments = await store.attachments(present(this.images[0], "an image"));
-        const attached = attachments.filter((file) => file.path.startsWith(prefix));
+        const packages = new Map(
+            attachments.flatMap((file) => {
+                const groups = DEPENDENCY_MANIFEST.exec(file.path)?.groups;
 
-        // take each stored bundle below whose image the store lacks, with the package in its path
+                return groups === undefined ? [] : [[file.digest, groups["packageId"]] as const];
+            }),
+        );
+
+        // take each stored dependency whose image the store lacks
         const missing = [];
         for (const bundle of this.stack().slice(1)) {
+            const image = present(bundle.images[0], "an image");
             const isLacking =
                 !store.layer.hasBundle(bundle.digest) &&
-                (await BuildBundle.find(bundle, store)) === undefined;
+                !(await store.attachments(image)).some(
+                    (file) => file.digest === bundle.digest && ATTACHED_MANIFEST.test(file.path),
+                );
             if (isLacking) {
-                const file = attached.find((each) => each.digest === bundle.digest);
-                const path = present(file, `the attached form of '${bundle.digest}'`).path;
-                const [packageId] = path.slice(prefix.length).split("/");
-                const image = present(bundle.images[0], "an image");
-                missing.push({ packageId: PackageId.parse(packageId), image });
+                const packageId = packages.get(bundle.digest);
+                missing.push({
+                    packageId: PackageId.parse(
+                        present(packageId, `the package of '${bundle.digest}'`),
+                    ),
+                    image,
+                });
             }
         }
 
         return missing;
     }
 
-    /** List the files by path and digest: the form, each chunk's code and map, and each asset. */
+    /** List the files by path and digest: the manifest, each chunk's code and map, each asset. */
     files(): { readonly path: string; readonly digest: Digest }[] {
         return [
-            { path: FORM_FILE, digest: this.digest },
+            { path: MANIFEST_FILE, digest: this.digest },
             ...[...this.chunks].flatMap(([digest, chunk]) => [
                 { path: `${digest}.js`, digest: chunk.code },
                 ...(chunk.map === undefined
@@ -799,10 +823,10 @@ export class BuildBundle {
         ];
     }
 
-    /** Read a file's bytes by its digest: the form's canonical bytes, else a blob. */
+    /** Read a file's bytes by its digest: the manifest's canonical bytes, else a blob. */
     async #bytes(digest: Digest): Promise<Uint8Array<ArrayBuffer>> {
         return digest === this.digest
-            ? new TextEncoder().encode(canonicalize(BuildBundle.#form(this)))
+            ? new TextEncoder().encode(canonicalize(BuildBundle.#manifest(this)))
             : await this.#blob(digest);
     }
 
@@ -813,18 +837,18 @@ export class BuildBundle {
 
     /** Collect the lower bundles' exports. */
     static exported(
-        below: readonly BuildBundle[],
+        dependencies: readonly BuildBundle[],
     ): Map<string, { readonly chunk: Digest; readonly names: readonly string[] }> {
         const exported = new Map<
             string,
             { readonly chunk: Digest; readonly names: readonly string[] }
         >();
-        for (const bundle of below) {
+        for (const bundle of dependencies) {
             for (const [specifier, each] of bundle.exports) {
                 if (exported.has(specifier)) {
                     throw BuildError.of(
                         "LINK_INVALID",
-                        `import '${specifier}' is invalid: two bundles below export it`,
+                        `import '${specifier}' is invalid: two dependencies export the specifier`,
                     );
                 }
                 exported.set(specifier, each);
@@ -849,7 +873,7 @@ export class BuildBundle {
         if (target === undefined) {
             throw BuildError.of(
                 "LINK_INVALID",
-                `bundle of image '${image}' is invalid: the bundles below do not export '${specifier}'`,
+                `bundle of image '${image}' is invalid: the dependencies do not export '${specifier}'`,
             );
         }
 
@@ -990,13 +1014,13 @@ export class BuildBundle {
         return digested;
     }
 
-    /** Make the stored form of a bundle's fields. */
-    static #form(bundle: Pick<BuildBundle, BundleField>): BuildBundleForm {
+    /** Make the manifest of a bundle's fields. */
+    static #manifest(bundle: Pick<BuildBundle, BundleField>): BuildBundleManifest {
         return {
             format: BUNDLE_FORMAT.tag,
             runtime: bundle.runtime,
             images: [...bundle.images],
-            below: bundle.below.map((each) => each.digest),
+            dependencies: bundle.dependencies.map((each) => each.digest),
             chunks: Object.fromEntries(
                 [...bundle.chunks].map(([digest, each]) => [
                     digest,
@@ -1035,9 +1059,9 @@ export interface Chunk<Value extends string> {
     readonly code: Value;
     /** Its source map, absent for an empty chunk. */
     readonly map: Value | undefined;
-    /** The chunks it imports statically, here or below. */
+    /** The chunks it imports statically, here or in a dependency. */
     readonly imports: readonly Digest[];
-    /** The chunks it imports dynamically, here or below. */
+    /** The chunks it imports dynamically, here or in a dependency. */
     readonly dynamicImports: readonly Digest[];
 }
 
