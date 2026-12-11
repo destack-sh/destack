@@ -229,7 +229,11 @@ function Launcher(properties: {
         launching = new AbortController();
         const signal = AbortSignal.any([closing.signal, launching.signal]);
         const fail = (error: unknown) => {
+            // show it in the view's place, reporting an undeclared one, unless a later launch ended this one
             if (!signal.aborted) {
+                if (!Failure.isDeclared(error)) {
+                    globalThis.reportError(error);
+                }
                 setLaunched(undefined);
                 setFailure(Failure.of(error));
             }
