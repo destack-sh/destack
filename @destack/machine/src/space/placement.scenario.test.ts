@@ -1,7 +1,6 @@
 import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
 import { HOME_INSTALLATION } from "@destack/account/object";
-import { BuildStore } from "@destack/build/store";
 import { eq } from "@destack/db";
 import { expect, test } from "@destack/test";
 import { fixtureBuild, ids, TestSpace } from "../test/index.ts";
@@ -18,7 +17,7 @@ test("delete a space", async () => {
     const reader = await fixtureBuild(ids.package, "2026.9.0", fixture.environment.crypto);
     await fixture.install(reader);
     await fixture.recordBuild(reader);
-    const manifest = await BuildStore.digest(reader.manifest, fixture.environment.crypto);
+    const manifest = await reader.digest();
 
     // request the deletion at the universe as the owner stepped up, and settle the space removing itself
     const builds = await fixture.builds();

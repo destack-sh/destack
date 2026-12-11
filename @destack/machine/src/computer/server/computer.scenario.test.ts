@@ -26,7 +26,8 @@ import installationPackage from "@destack/installation/package";
 import machinePackage from "../../package.ts";
 import { ComputerServer } from "./computer.ts";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
-import { OWNER_EMAIL, TestComputer } from "../test/index.ts";
+import { OWNER_EMAIL, TestComputer, TestDistribution } from "../test/index.ts";
+import boardPackage from "../../../tests/fixture/board/src/package.ts";
 import { testHost } from "@destack/test/host";
 import { join } from "node:path";
 import { Install, Release, Profile } from "@destack/update";
@@ -857,6 +858,37 @@ test("follow the distribution on restart", async () => {
         ),
     );
     expect(await release()).toBe("2099.1.0");
+});
+
+test("serve a pinned release after a platform update drops its image, pulling it from the forge", async () => {
+    // publish the board from a forge whose computer ships it, as a platform publish does
+    const world = await TestWorld.open(scenarios.home);
+    const image = TestDistribution.imageOf("board");
+    const shipping = await world.distribution.shipping(image);
+    const home = await (await world.computer(HOME)).restart({ bundle: shipping });
+    await home.ready(world.owner.home);
+    await home.publish(image);
+
+    // install it on a computer shipping it too, pinned to its release
+    const build = await TestDistribution.fixture("board");
+    const served = await TestComputer.serve(world, world.publisher, "board", { bundle: shipping });
+    const { computer, login, space } = served;
+    await computer.install(login.id, space, build, "board");
+    await computer.update(login.id, space, "board", build);
+
+    // update both onto the world's distribution, which lacks the board's image
+    await home.restart({ bundle: world.distribution });
+    const updated = await computer.restart({ bundle: world.distribution });
+    await updated.ready(space);
+
+    // serve the board from the image the updated computer pulled from the forge for its targets
+    const { builds, targets } = updated.machine;
+    const { instance } = await updated.machine.space(space);
+    expect({
+        isLayered: builds.layer.image(image) !== undefined,
+        isPulled: await builds.isPulled({ kind: "image", digest: image }, targets),
+        isServed: instance.packages.some((each) => each.id === boardPackage.id),
+    }).toEqual({ isLayered: false, isPulled: true, isServed: true });
 });
 
 test("wait to mutate over a stale access replica, then refuse past the lag", async () => {

@@ -2451,7 +2451,11 @@ test("serve development scenario pages", async () => {
         },
         {
             files: new Map([["browser/scenario.css", new TextEncoder().encode(".scenario {}\n")]]),
-            scenario: { entrypoint: "browser/scenario.js", stylesheets: ["browser/scenario.css"] },
+            scenario: {
+                entrypoint: "browser/scenario.js",
+                stylesheets: ["browser/scenario.css"],
+                fixtures: [],
+            },
         },
         crypto,
     );

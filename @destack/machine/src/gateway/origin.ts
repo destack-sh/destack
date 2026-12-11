@@ -2008,7 +2008,7 @@ export class InstallationOriginServer {
     /** Read a page's head from its bundle, once. */
     #head(image: Digest, path: string): Promise<BundleHead> {
         return this.#heads.read(`${image} ${path}`, async () => {
-            // read the page's export over the bundles below it
+            // read the page's export over its dependencies
             const { machine } = this.#space;
             const bundle = await machine.bundle(image, "browser");
             const root = await this.#space.builds.get((await machine.builds.image(image)).root);

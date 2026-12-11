@@ -105,8 +105,9 @@ async function startEcho(
         { role: "app", package: ECHO_PACKAGE },
         crypto,
     );
+    const manifest = new TextDecoder().decode(build.bytes);
     const started: DurableObjectInstanceStart = {
-        workload: { start: workload, manifest: build.manifest },
+        workload: { start: workload, manifest },
         space: SPACE,
         main: MODULE,
     };

@@ -212,14 +212,8 @@ export async function imageBuild(
 }
 
 /** Compute the digest of the image of a build that runs alone. */
-export async function imageOf(
-    build: Pick<BuildReader, "manifest">,
-    crypto: Crypto,
-): Promise<Digest> {
-    return await BuildImage.digest(
-        BuildImage.of(await BuildStore.digest(build.manifest, crypto)),
-        crypto,
-    );
+export async function imageOf(build: BuildReader, crypto: Crypto): Promise<Digest> {
+    return await BuildImage.digest(BuildImage.of(await build.digest()), crypto);
 }
 
 /** The action every fixture build declares. */

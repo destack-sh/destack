@@ -698,7 +698,7 @@ export class Machine {
         return declared.filter((type) => type.package.id === root.id);
     }
 
-    /** Read an image's bundle for a runtime, pulling the images of the bundles below it lacks. */
+    /** Read an image's bundle for a runtime, pulling missing dependency images. */
     async bundle(image: Digest, runtime: BuildBundleRuntime): Promise<BuildBundle> {
         // read the bundle, then pull each missing image below it from its package's forge
         const bundle = await this.builds.bundle(image, runtime);
