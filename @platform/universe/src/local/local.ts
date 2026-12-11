@@ -157,10 +157,10 @@ const MACHINE_POLL_MILLISECONDS = 100;
 /** The machine's liveness probe, which answers once it runs. */
 const LIVENESS = "/livez";
 
-/** The machine's readiness probe, which answers once it serves every space. */
-const READINESS = "/readyz";
+/** The machine's convergence probe, which answers once each space serves every revision. */
+const CONVERGENCE = "/convergez";
 
-/** How long the universe's machines may take to serve every space. */
+/** How long the universe's machines may take to converge. */
 const READY_MILLISECONDS = 60_000;
 
 /** How long a started managed machine may take to replicate its enabled status, in milliseconds. */
@@ -404,9 +404,9 @@ export class LocalUniverse {
             // start the universe on the distribution
             await using started = await this.#start(definition, custody, mail);
 
-            // set a fresh universe up, then wait until every machine serves
+            // set a fresh universe up, then wait until every machine converges
             await this.#setUp(signal);
-            await this.#wait(READINESS, [...this.#regions(), this.#computer()], signal);
+            await this.#wait(CONVERGENCE, [...this.#regions(), this.#computer()], signal);
             if (signal.aborted) {
                 break;
             }
