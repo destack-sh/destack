@@ -1,14 +1,11 @@
 import { TABLE } from "@destack/db";
-import { Localization } from "@destack/locale";
+import { SOURCE_LOCALIZATION } from "@destack/locale";
 import { activity, ObjectAppearance, type ObjectReconciliation } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { announcement } from "../object/announcement.ts";
 import { changed } from "../object/change.ts";
 import { subscription } from "../object/subscription.ts";
-
-/** The locale of the source messages, which a change notice's fallback titles render in. */
-const SOURCE_LOCALE = "en";
 
 /** Subscribe a session's caller to its object, and announce the session to the subscribers. */
 export async function announceChange(
@@ -44,7 +41,7 @@ export async function announceChange(
     const title = ObjectAppearance.title(
         type,
         type.table[TABLE].encode(row),
-        Localization.of(SOURCE_LOCALE, []),
+        SOURCE_LOCALIZATION,
         undefined,
     );
     const earlier = await view.read(activity.table).findFirst({
