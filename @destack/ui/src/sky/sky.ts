@@ -258,12 +258,13 @@ export class Sky {
     }
 
     /**
-     * Write the script a static page runs to paint its sky canvases, then once each minute.
+     * Write the script a static page runs to paint the sky over its viewer, then once each minute.
      *
+     * It stands at the reference city of the time zone the viewer's browser reports.
      * A page whose root has `data-sky-scheme` turns light by day and dark by night.
      * A page held in the other scheme than the sky's gets `data-sky-against` on its root.
      */
-    script(): string {
+    static script(): string {
         const arguments_ = [
             fit.toString(),
             resolve.toString(),
@@ -274,7 +275,7 @@ export class Sky {
             JSON.stringify(chart),
             JSON.stringify(LOOK),
             JSON.stringify(ORBITS),
-            JSON.stringify(this.observer),
+            JSON.stringify(PLACES),
             JSON.stringify(color.mutedForeground),
             SKY_INTERVAL,
         ];
@@ -713,7 +714,7 @@ function paintSky(
     }
 }
 
-/** Paint every sky canvas of a page once it loads, then once an interval and on each resize. */
+/** Paint the sky over the viewer on every sky canvas once loaded, then each interval and resize. */
 function runScript(
     fitCanvas: typeof fit,
     resolveColors: typeof resolve,
@@ -724,11 +725,19 @@ function runScript(
     sky: SkyChart,
     look: SkyLook,
     orbits: Readonly<Record<Orbiter, Orbit>>,
-    observer: Observer,
+    cities: Readonly<Record<string, readonly [number, number]>>,
     tint: string,
     interval: number,
     clock: { now: () => number; setInterval: (handler: () => void, delay: number) => unknown },
 ): void {
+    // stand at the reference city of the viewer's time zone
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const place = cities[zone];
+    if (place === undefined) {
+        throw new TypeError(`the place of time zone '${zone}' is missing`);
+    }
+    const observer = { latitude: place[0], longitude: place[1] };
+
     // fit each canvas a sky painter marked, then paint it in the painter's view
     const tick = () => {
         // read the sky now
