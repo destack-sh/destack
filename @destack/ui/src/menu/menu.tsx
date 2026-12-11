@@ -1591,6 +1591,9 @@ export function MenuValue(properties: {
         return typeof value === "string" || typeof value === "number" ? String(value) : "";
     };
 
+    // show the text the person types over the shared value
+    const [draft, setDraft] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+
     // run the action with the value, then close every menu
     const take = (value: JsonValue) => {
         own.start(value);
@@ -1614,7 +1617,8 @@ export function MenuValue(properties: {
                 <Input
                     aria-label={input.title(locale)}
                     type={input.value.kind === "number" ? "number" : "text"}
-                    value={written()}
+                    value={draft() ?? written()}
+                    onInput={(event) => setDraft(event.currentTarget.value)}
                     onKeyDown={enter}
                 />
             }

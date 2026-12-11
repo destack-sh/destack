@@ -41,6 +41,7 @@ export function TagsInput(
             <For each={entries()} keyed={false}>
                 {(entry, index) => (
                     <div {...style.attrs(valueStyles.row)}>
+                        {/* NOTE #Robustness: a write from elsewhere while the person types replaces the typed text */}
                         <Input
                             aria-label={locale.render(t.context("label")`Tag`)}
                             disabled={properties.disabled}

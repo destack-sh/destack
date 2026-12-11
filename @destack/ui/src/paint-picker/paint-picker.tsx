@@ -864,6 +864,7 @@ function ImageParts(properties: {
     return (
         <>
             {/* Address */}
+            {/* NOTE #Robustness: a write from elsewhere while the person types replaces the typed text */}
             <Input
                 type="url"
                 aria-label={locale.render(t.context("label")`Address`)}
