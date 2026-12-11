@@ -1,10 +1,10 @@
 import { join, resolve } from "node:path";
-import { CompilerPool, Workspace } from "@destack/build";
+import { CompilerPool, Linker, Workspace } from "@destack/build";
 import { Toolchain } from "@destack/check/toolchain";
 import type { Environment, HostCapability } from "@destack/environment";
 import { StaticExport } from "@destack/machine";
 import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";
-import { type Digest, found } from "@destack/schema";
+import { type Digest, found, present } from "@destack/schema";
 import { PlatformBuild } from "@platform/distribution";
 import { ACCOUNT_ID, CloudflareCredentials } from "../cloudflare/credential.ts";
 import { ROOT, Root, WRANGLER_VARIABLES } from "../deployment/root.ts";
@@ -67,11 +67,20 @@ async function writeSite(environment: Environment<HostCapability>): Promise<stri
     const { store } = platform;
     const image = await siteImage(platform);
 
-    // export the site's view into a fresh directory, as a machine's origin serves it
+    // link the site's pages over the platform's browser bundle, as its publisher links a release
+    const platformBundle = present(
+        platform.bundles.find(
+            (bundle) => bundle.runtime === "browser" && bundle.dependencies.length === 0,
+        ),
+        "the platform's browser bundle",
+    );
+    const bundle = await new Linker(store).link("browser", [image], [platformBundle]);
+
+    // export the site's view into a fresh directory, as a machine's origin serves a release
     const directory = resolve(ROOT, ".wrangler", "site");
     const assets = join(directory, "public");
     await environment.files.remove(directory, { recursive: true, force: true });
-    await new StaticExport(assets, store, environment).write(image, VIEW);
+    await new StaticExport(assets, store, environment).write(image, VIEW, bundle);
 
     // configure the files as the site's Worker, which serves its pages as the site's host configuration has them
     const configuration = {
