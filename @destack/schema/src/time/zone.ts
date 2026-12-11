@@ -32,6 +32,9 @@ export type TimeZone = schema.Infer<typeof timeZoneSchema>;
 
 /** An IANA time zone name, such as Europe/Zurich. */
 export const TimeZone = Object.assign(timeZoneSchema, {
+    /** Coordinated Universal Time, the zone of instants written for no one's clock. */
+    utc: "UTC" satisfies TimeZone,
+
     /** Require a time zone this runtime knows, its aliases included. */
     require(zone: TimeZone): void {
         formatter(zone);
