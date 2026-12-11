@@ -1164,7 +1164,7 @@ export class WorkspacePackage {
         // start every member's build and store the npm packages
         const started = this.#startEach(shared, this.members);
         const installed = this.#storeInstalled();
-        const graph = shared.graph ?? "none";
+        const graph = shared.graph ?? "root";
 
         // make each member's image once its closure is built
         const imaged = this.members.map(async (member) => {
