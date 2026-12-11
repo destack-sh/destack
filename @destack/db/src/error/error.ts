@@ -159,10 +159,17 @@ export function classifyError(error: unknown, declared: NameTable): unknown {
 
 /** Read the name of the check a failure violates, from SQLite's message or PostgreSQL's field. */
 function checkOf(error: Error): string {
+    // read SQLite's message, else PostgreSQL's constraint name
     const failed = /^CHECK constraint failed: (.+)$/u.exec(error.message)?.[1];
-    const constraint = "constraint" in error ? error.constraint : undefined;
+    const constraint = "constraint_name" in error ? error.constraint_name : undefined;
+    const name = failed ?? constraint;
+    if (typeof name !== "string") {
+        throw new TypeError(`check failure is invalid: missing the check name: ${error.message}`, {
+            cause: error,
+        });
+    }
 
-    return failed ?? (typeof constraint === "string" ? constraint : error.message);
+    return name;
 }
 
 /** Read a driver failure's code, absent for a failure without one. */
