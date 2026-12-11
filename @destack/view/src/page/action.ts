@@ -1539,7 +1539,7 @@ export class ActionRegistry {
         given: Partial<ValuesOf<Inputs>> = {},
     ): void {
         void this.run(action, element, given).catch((error: unknown) =>
-            this.fail(ActionRegistry.#change(action), error),
+            this.fail(ActionRegistry.change(action), error),
         );
     }
 
@@ -1767,7 +1767,7 @@ export class ActionRegistry {
         // tell of a refusal after the prediction, whose own failure the caller takes
         const submission = client.$perform(action, resolved);
         const { predicted } = submission;
-        const refuse = (error: unknown): void => this.refuse(ActionRegistry.#change(action), error);
+        const refuse = (error: unknown): void => this.refuse(ActionRegistry.change(action), error);
         void predicted.then(
             () => Promise.resolve(submission).catch(refuse),
             () => undefined,
@@ -1808,7 +1808,7 @@ export class ActionRegistry {
     }
 
     /** Read an action as the change it makes. */
-    static #change(action: Action): Omit<ActionFailure, "reason"> {
+    static change(action: Action): Omit<ActionFailure, "reason"> {
         return { key: `action-${action.package.id}/${action.name}`, title: action.title };
     }
 
