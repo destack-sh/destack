@@ -31,7 +31,7 @@ test("write, describe and select each number of a format's range", () => {
                 (value: JsonObject) => value,
             ]),
         );
-        const format = new Format(domain, name, { current, oldest, steps });
+        const format = new Format(domain, name, { current, oldest, first: oldest, steps });
         const { stem } = format;
         const numbers = Array.from({ length: current - oldest + 1 }, (_, index) => oldest + index);
         const read = numbers.map((number) => [
@@ -67,7 +67,7 @@ test("upgrade a value step by step to the current number", () => {
         1: (note: JsonObject) => ({ ...note, tags: [] }),
         2: ({ text, ...note }: JsonObject) => ({ ...note, body: text ?? null }),
     };
-    const notes = new Format("@example/notes", "note", { current: 3, oldest: 1, steps });
+    const notes = new Format("@example/notes", "note", { current: 3, oldest: 1, first: 1, steps });
 
     // upgrade notes of each number, then one of another format and one out of the range
     expect([
@@ -91,6 +91,7 @@ test("upgrade a value step by step to the current number", () => {
                 new Format("@example/notes", "note", {
                     current: 3,
                     oldest: 1,
+                    first: 1,
                     steps: { 1: steps[1] },
                 }),
         ),
@@ -99,6 +100,7 @@ test("upgrade a value step by step to the current number", () => {
                 new Format("@example/notes", "note", {
                     current: 1,
                     oldest: 1,
+                    first: 1,
                     steps: { 1: steps[1] },
                 }),
         ),
@@ -118,6 +120,7 @@ test("write a value step by step down to the written number", () => {
     const notes = new Format("@example/notes", "note", {
         current: 3,
         oldest: 1,
+        first: 1,
         written: 2,
         steps,
         downs,
@@ -136,7 +139,13 @@ test("write a value step by step down to the written number", () => {
     const declare = (numbers: { readonly written: number; readonly downs: typeof downs | {} }) =>
         refusal(
             () =>
-                new Format("@example/notes", "note", { current: 3, oldest: 1, steps, ...numbers }),
+                new Format("@example/notes", "note", {
+                    current: 3,
+                    oldest: 1,
+                    first: 1,
+                    steps,
+                    ...numbers,
+                }),
         );
     expect([
         ...declare({ written: 0, downs }),
@@ -149,11 +158,19 @@ test("write a value step by step down to the written number", () => {
     ]);
 });
 
+test("read the number the release before writes, past the first", () => {
+    // refuse reading the third number alone past the first, and accept the second, or a first third
+    expect([...declared(3, 1), ...declared(2, 1), ...declared(3, 3)]).toEqual([
+        "format 'example.notes.note/3' is invalid: it reads 'example.notes.note/3' and up, not 'example.notes.note/2', which the release before writes",
+    ]);
+});
+
 test("refuse a value of another format, out of range, malformed or missing", () => {
     // read tags and tokens as a manifest format reading 8 to 10
     const format = new Format("@destack/package", "manifest", {
         current: 10,
         oldest: 8,
+        first: 8,
         steps: { 8: (value: JsonObject) => value, 9: (value: JsonObject) => value },
     });
     const artifact = z.strictObject({ format: format.field() });
@@ -233,6 +250,16 @@ test("refuse a value of another format, out of range, malformed or missing", () 
         },
     });
 });
+
+/** List the refusal of a note format writing its third number, reading from a number. */
+function declared(oldest: number, first: number): string[] {
+    const numbers = Array.from({ length: 3 - oldest }, (_, index) => oldest + index);
+    const steps = Object.fromEntries(numbers.map((number) => [number, (note: JsonObject) => note]));
+
+    return refusal(
+        () => new Format("@example/notes", "note", { current: 3, oldest, first, steps }),
+    );
+}
 
 /** List the message a reading refuses with, none for an accepted one. */
 function refusal(accept: () => unknown): string[] {

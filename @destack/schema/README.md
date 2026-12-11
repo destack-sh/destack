@@ -147,6 +147,7 @@ import { Format, schema } from "@destack/schema";
 export const NOTE_FORMAT = new Format("@example/notes", "note", {
     current: 2,
     oldest: 1,
+    first: 1,
     steps: { 1: (note) => ({ ...note, tags: [] }) },
 });
 export const StoredNote = schema.object({
@@ -200,6 +201,7 @@ import { Format, type JsonObject } from "@destack/schema";
 export const NEXT_FORMAT = new Format("@example/notes", "note", {
     current: 3,
     oldest: 1,
+    first: 1,
     written: 2,
     steps: {
         1: (note: JsonObject) => ({ ...note, tags: [] }),
@@ -208,6 +210,8 @@ export const NEXT_FORMAT = new Format("@example/notes", "note", {
     downs: { 3: ({ body, ...note }: JsonObject) => ({ ...note, text: body ?? null }) },
 });
 ```
+
+Past `first`, the number the format was first released at, a format refuses to construct unless it reads `written - 1`, which the release before writes.
 
 Each number covers one shape, and the owner's test compares `format.describe(shape)` with the digest it expects.
 
@@ -397,6 +401,7 @@ import { testSimulation } from "@destack/test/world";
 export const NOTE_FORMAT = new Format("@example/notes", "note", {
     current: 1,
     oldest: 1,
+    first: 1,
     steps: {},
 });
 export const StoredNote = schema.object({ format: NOTE_FORMAT.field(), text: schema.string() });

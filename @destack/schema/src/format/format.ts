@@ -41,6 +41,8 @@ export class Format<Step = FormatStep> {
     readonly current: number;
     /** The oldest number this code reads. */
     readonly oldest: number;
+    /** The number the format was first released at, which no release before it wrote. */
+    readonly first: number;
     /** The number this code writes, below the current one while older readers catch up. */
     readonly written: number;
     /** The step from each older number in the range to the next, by the number it reads. */
@@ -50,13 +52,14 @@ export class Format<Step = FormatStep> {
     /** The tag and the token before their number, such as `destack.build.bundle`. */
     readonly stem: `${string}.${string}.${string}`;
 
-    /** Declare a format: the newest and oldest numbers it reads, the one it writes, and steps. */
+    /** Declare a format: the numbers it reads, was first released at and writes, and steps. */
     constructor(
         domain: string,
         name: string,
         numbers: {
             readonly current: number;
             readonly oldest: number;
+            readonly first: number;
             readonly steps: Readonly<Record<number, Step>>;
             readonly written?: number;
             readonly downs?: Readonly<Record<number, FormatStep>>;
@@ -75,6 +78,7 @@ export class Format<Step = FormatStep> {
         this.name = name;
         this.current = numbers.current;
         this.oldest = numbers.oldest;
+        this.first = numbers.first;
         this.written = numbers.written ?? numbers.current;
         this.steps = numbers.steps;
         this.downs = numbers.downs ?? {};
@@ -100,6 +104,13 @@ export class Format<Step = FormatStep> {
         if (this.written < this.oldest || this.written > this.current) {
             throw new TypeError(
                 `format '${this.#tag(this.written)}' is invalid: it writes outside the range '${this.oldest}' to '${this.current}'`,
+            );
+        }
+
+        // refuse a written number past the first that leaves the number the release before writes unread
+        if (this.written > this.first && this.oldest > this.written - 1) {
+            throw new TypeError(
+                `format '${this.#tag(this.written)}' is invalid: it reads '${this.#tag(this.oldest)}' and up, not '${this.#tag(this.written - 1)}', which the release before writes`,
             );
         }
 
