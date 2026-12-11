@@ -357,5 +357,5 @@ test("count statements and wakes", () => {
 async function playthrough(scenario: Scenario, tier: "scenario" | "bench"): Promise<Playthrough> {
     await using driver = await Driver.start(scenario, TallyDriver);
 
-    return await Driver.play(driver, scenario, { tier, files: {} });
+    return await Driver.play(driver, scenario, { tier, files: {}, context: undefined });
 }

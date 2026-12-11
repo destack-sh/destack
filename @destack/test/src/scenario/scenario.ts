@@ -41,6 +41,8 @@ import { testImageStore } from "./image.ts";
 import type { TestTier } from "../config/tier.ts";
 import { Matrix } from "./matrix.ts";
 import { Recording } from "./recording.ts";
+import { STEP_ARTIFACT, STEP_LIMIT } from "../config/step.ts";
+import { recordArtifact } from "vitest";
 
 /** The variable naming a run's baseline, the commit by default. */
 const BASELINE_VARIABLE = "DESTACK_BENCH_BASELINE";
@@ -106,6 +108,8 @@ export interface Driver<Step = unknown, Observation = unknown> extends AsyncDisp
     observe(observation: Observation): JsonValue | Promise<JsonValue>;
     /** Read the fingerprint of what the world did, equal across plays of one seed. */
     readonly fingerprint: () => number;
+    /** Stop a step past its limit, writing where it ran, for work outside the worker. */
+    readonly halt?: () => Promise<string>;
 }
 
 /** The drivers of one interaction. */
@@ -322,11 +326,13 @@ export const Driver = {
             readonly until?: number;
             /** The observations the driver saves to files, by file name. */
             readonly files: Readonly<Record<string, unknown>>;
+            /** The running test, which tells the watchdog of each step, none outside a test. */
+            readonly context: TestContext | undefined;
         },
     ): Promise<Playthrough> {
         // take each step up to the last asked for, measuring operations and checking observations
         const { process } = testHost();
-        const { tier, until, files } = options;
+        const { tier, until, files, context } = options;
         const resolved = resolve(scenario, tier);
         const when = resolved.when.slice(0, until);
         const then = until === undefined ? resolved.then : [];
@@ -337,23 +343,41 @@ export const Driver = {
         const watched = new Watch(Watch.listed(), files);
         await watched.read(driver, scenario, 0);
         let cost = await Driver.cost(driver);
+        let isBroken = false;
         for (const [index, entry] of when.entries()) {
-            // take the step
+            // tell the watchdog of the step and its limit, the step limit for each take, then take it
             const failed = failures.length;
+            const { times = 1, warmup = 0 } = Operation.of(entry);
+            const limit = STEP_LIMIT * (times + warmup);
+            if (context !== undefined) {
+                await recordArtifact(context.task, {
+                    type: STEP_ARTIFACT,
+                    label: labelOf(entry),
+                    limit,
+                });
+            }
             try {
-                if (Operation.is(entry)) {
-                    const measurement = await measure(driver, entry, process.usage, tier);
+                // take the step within its limit, halting the driver once the step runs past it
+                const taken = await within(take(driver, entry, process.usage, tier), limit);
+                if (taken === undefined) {
+                    const halted = (await driver.halt?.()) ?? "";
                     failures.push(
-                        ...measurement.failures,
-                        ...(await observe(driver, entry.then ?? [], labelOf(entry))),
+                        `${labelOf(entry)}: did not finish within ${limit} ms\n${halted}`,
                     );
-                    measurements.push(measurement);
-                } else {
-                    await act(driver, Reference.repeat(entry, 0));
+                    failures.push(...(await Driver.saveFailure(driver, scenario, index, files)));
+                    isBroken = true;
+                    break;
+                }
+
+                // keep its failed checks and its measurement
+                failures.push(...taken.failures);
+                if (taken.measurement !== undefined) {
+                    measurements.push(taken.measurement);
                 }
             } catch (error) {
                 failures.push(`${labelOf(entry)}: ${Failure.of(error).message}`);
                 failures.push(...(await Driver.saveFailure(driver, scenario, index, files)));
+                isBroken = true;
                 break;
             }
             cost = await Driver.measure(driver, scenario, labelOf(entry), cost);
@@ -366,10 +390,10 @@ export const Driver = {
             fingerprints.push(driver.fingerprint());
         }
 
-        // check the end and the play's telemetry, then read the error records
+        // check the end of a play that took every step, and the play's telemetry, then read the error records
         const played = (await Recording.read(driver.simulation.telemetry)).since(start);
         failures.push(
-            ...(await observe(driver, then, "the end")),
+            ...(isBroken ? [] : await observe(driver, then, "the end")),
             ...played.failures("the play", 1, then),
         );
         const declared = [
@@ -607,6 +631,7 @@ async function play(
     const played = await Driver.play(driver, scenario, {
         tier: "scenario",
         files: type.files,
+        context: undefined,
     });
     if (played.failures.length > 0) {
         throw new TypeError(`scenario '${scenario.name}' failed: '${played.failures.join("; ")}'`);
@@ -631,7 +656,7 @@ async function playthrough(
     await using driver = await type.start(scenario, simulation, testContext);
     Driver.report(scenario, "start", started);
 
-    return await Driver.play(driver, scenario, { tier, files: type.files });
+    return await Driver.play(driver, scenario, { tier, files: type.files, context: testContext });
 }
 
 /** Resolve a scenario's parameters for a tier. */
@@ -866,6 +891,55 @@ function quantile(sorted: readonly number[], fraction: number): number {
     const rank = Math.min(sorted.length - 1, Math.ceil(fraction * sorted.length) - 1);
 
     return present(sorted[Math.max(0, rank)], "a measured repetition");
+}
+
+/** Take a step: act once, or measure an operation and check what it promises. */
+async function take(
+    driver: Driver,
+    entry: unknown,
+    usage: () => { readonly user: number; readonly system: number },
+    tier: TestTier,
+): Promise<{ readonly failures: string[]; readonly measurement: Measurement | undefined }> {
+    // measure an operation, then check it
+    if (Operation.is(entry)) {
+        const measurement = await measure(driver, entry, usage, tier);
+        const failed = await observe(driver, entry.then ?? [], labelOf(entry));
+
+        return { failures: [...measurement.failures, ...failed], measurement };
+    }
+    // else act once
+    else {
+        await act(driver, Reference.repeat(entry, 0));
+
+        return { failures: [], measurement: undefined };
+    }
+}
+
+/** Wait for some work within a limit, none once the limit passes first. */
+async function within<Value>(work: Promise<Value>, limit: number): Promise<Value | undefined> {
+    // wait for the work or the limit, ending the limit's wait once either comes
+    const deadline = new AbortController();
+    const late = testHost()
+        .clock.sleep(limit, deadline.signal)
+        .then(
+            (): undefined => undefined,
+            (error: unknown): undefined => {
+                // end quietly once the work came first, which aborts the wait
+                if (!deadline.signal.aborted) {
+                    throw error;
+                }
+
+                return undefined;
+            },
+        );
+
+    // observe the failure of work the limit passed, which the driver's halt explains
+    work.catch(() => undefined);
+    try {
+        return await Promise.race([work, late]);
+    } finally {
+        deadline.abort();
+    }
 }
 
 /** Measure an operation's repetitions. */

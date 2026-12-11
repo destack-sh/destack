@@ -17,10 +17,11 @@ import { BunFileSystem } from "@destack/environment/bun";
 import { Digest, present, schema, Version } from "@destack/schema";
 import type { TestMatrix } from "../project/index.ts";
 import { TEST_TIERS, type TestTier } from "./tier.ts";
-import { Trace } from "./trace.ts";
+import { STEP_ARTIFACT } from "./step.ts";
 import { RESULTS_VARIABLE, TIERS_VARIABLE } from "./variable.ts";
 import type { WorldSummary } from "../world/world.ts";
 import type { Reporter, TestCase, TestModule } from "vitest/node";
+import type { TestArtifact } from "vitest";
 
 /** The milliseconds in a second. */
 const MILLISECONDS_PER_SECOND = 1000;
@@ -131,7 +132,7 @@ class Watchdog {
                     const now = clock.now();
                     this.#running.set(module.id, {
                         file: module.relativeModuleId,
-                        test: undefined,
+                        tests: undefined,
                         limit,
                         at: now,
                         queuedAt: now,
@@ -140,8 +141,15 @@ class Watchdog {
                 }
             },
             onTestModuleStart: (module: TestModule) => this.#progress(module),
-            onTestCaseReady: (test: TestCase) => this.#progress(test.module, test),
-            onTestCaseResult: (test: TestCase) => this.#progress(test.module, test),
+            onTestCaseReady: (test: TestCase) => this.#progress(test.module, { began: test }),
+            onTestCaseResult: (test: TestCase) => this.#progress(test.module, { ended: test }),
+            onTestCaseArtifactRecord: (test: TestCase, artifact: TestArtifact) => {
+                // follow a test into its step
+                if (artifact.type === STEP_ARTIFACT) {
+                    const step = { label: artifact.label, at: clock.now(), limit: artifact.limit };
+                    this.#progress(test.module, { stepped: test, step });
+                }
+            },
             onTestModuleEnd: (module: TestModule) => {
                 this.#running.delete(module.id);
             },
@@ -169,7 +177,7 @@ class Watchdog {
                 this.#last = { id, at };
                 this.#loading.delete(id);
                 for (const [module, file] of this.#running) {
-                    if (file.test === undefined) {
+                    if (file.tests === undefined) {
                         this.#running.set(module, { ...file, at });
                     }
                 }
@@ -177,25 +185,47 @@ class Watchdog {
         };
     }
 
-    /** Note progress on a file's every report, and the test it began. */
-    #progress(module: TestModule, test?: TestCase): void {
+    /** Note progress on a file's every report, and the test it began, ended or stepped in. */
+    #progress(module: TestModule, change?: TestChange): void {
+        // follow the tests it runs now and their steps, past its setup once one begins
         const known = this.#running.get(module.id);
         if (known !== undefined) {
-            this.#running.set(module.id, {
-                ...known,
-                ...(test === undefined ? {} : { test }),
-                at: this.#environment.clock.now(),
-            });
+            const changed =
+                change === undefined ? known.tests : Watchdog.#changed(known.tests ?? [], change);
+            const at = this.#environment.clock.now();
+            this.#running.set(module.id, { ...known, tests: changed, at });
+        }
+    }
+
+    /** Change the tests a file runs: one began, ended, or stepped. */
+    static #changed(tests: readonly RunningTest[], change: TestChange): readonly RunningTest[] {
+        // add a test that began
+        if ("began" in change) {
+            return [...tests, { test: change.began, step: undefined }];
+        }
+        // drop a test that ended
+        else if ("ended" in change) {
+            return tests.filter(({ test }) => test.id !== change.ended.id);
+        }
+        // move a test into its step
+        else {
+            return tests.map((each) =>
+                each.test.id === change.stepped.id ? { ...each, step: change.step } : each,
+            );
         }
     }
 
     /** Fail the run once a file makes no progress past its limit and grace, ending the workers. */
     async #check(): Promise<void> {
-        // find a file past its limit
+        // find a file past its limit, or with a test past its step's limit, which a blocked worker misses
         const { clock, process } = this.#environment;
         const now = clock.now();
+        const isStepLate = (file: TestFile) =>
+            (file.tests ?? []).some(
+                ({ step }) => step !== undefined && now - step.at > step.limit + HANG_GRACE,
+            );
         const hung = [...this.#running.values()].find(
-            (file) => now - file.at > file.limit + HANG_GRACE,
+            (file) => now - file.at > file.limit + HANG_GRACE || isStepLate(file),
         );
         if (hung === undefined) {
             return;
@@ -206,21 +236,28 @@ class Watchdog {
 
         // measure the stall
         const stalled = `no progress for ${now - hung.at} ms, past its ${hung.limit} ms limit`;
-        const { test } = hung;
+        const { tests } = hung;
 
         // say what a hung setup transformed
-        if (test === undefined) {
+        if (tests === undefined) {
             const detail = this.#describeSetup(hung, now);
             process.stderr.writeSync(
-                `test '${hung.file} > its setup' hung: ${stalled}; ${detail}\n`,
+                `test '${hung.file} > its setup' hung with ${stalled}; ${detail}\n`,
             );
         }
-        // say where a hung test's traces are
+        // say which tests hung, and where
         else {
-            const traces = new Trace(process.workingDirectory, test.name).path("*", "otlp.jsonl");
-            process.stderr.writeSync(
-                `test '${hung.file} > ${test.fullName}' hung: ${stalled}; its traces are at '${traces}'\n`,
-            );
+            const names = tests.map(({ test, step }) => {
+                // say how long its step ran, else how long the file stalled
+                const how =
+                    step === undefined
+                        ? stalled
+                        : `in step ${step.label} for ${now - step.at} ms, past its ${step.limit} ms limit`;
+
+                return `test '${hung.file} > ${test.fullName}' hung ${how}`;
+            });
+            const between = `tests of '${hung.file}' hung between tests with ${stalled}`;
+            process.stderr.writeSync(`${names.length === 0 ? between : names.join("\n")}\n`);
         }
 
         // say whether each worker spins or waits, then end them
@@ -289,8 +326,8 @@ class Watchdog {
 interface TestFile {
     /** The file, relative to its project. */
     readonly file: string;
-    /** The last test it began, absent during its setup. */
-    readonly test: Pick<TestCase, "name" | "fullName"> | undefined;
+    /** The tests it runs now, absent during its setup. */
+    readonly tests: readonly RunningTest[] | undefined;
     /** Its project's hang limit, in milliseconds. */
     readonly limit: number;
     /** When it last made progress. */
@@ -300,6 +337,22 @@ interface TestFile {
     /** The modules the server had transformed when its setup began. */
     readonly transformed: number;
 }
+
+/** A test a file runs now, with the scenario step it is in. */
+interface RunningTest {
+    /** The test. */
+    readonly test: Pick<TestCase, "id" | "name" | "fullName">;
+    /** The step it is in, when the step began and its limit, absent outside a step. */
+    readonly step:
+        | { readonly label: string; readonly at: number; readonly limit: number }
+        | undefined;
+}
+
+/** A change to the tests a file runs: one began, ended, or stepped. */
+type TestChange =
+    | { readonly began: TestCase }
+    | { readonly ended: TestCase }
+    | { readonly stepped: TestCase; readonly step: RunningTest["step"] };
 
 /** Read a `ps` CPU time, `[DD-][HH:]MM:SS[.CC]`, in whole seconds. */
 function cpuSeconds(time: string): number {
