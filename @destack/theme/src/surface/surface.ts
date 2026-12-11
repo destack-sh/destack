@@ -1,8 +1,23 @@
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import { color, radius, shadow, stroke } from "../token/tokens.stylex.ts";
 
 /** The surfaces every component draws the same way, after shadcn/ui. */
 export const surface = style.create({
+    /** A track recessed into whatever it lies on, a card, a page or glass, as segments sit in. */
+    track: {
+        borderRadius: radius[3],
+        backgroundColor: `color-mix(in oklab, ${color.foreground} 7%, transparent)`,
+    },
+    /** The chosen segment of a track, lifted: a card in light, a lighter step in dark. */
+    segment: {
+        borderRadius: radius[2],
+        backgroundColor: {
+            default: `light-dark(${color.card}, color-mix(in oklab, ${color.foreground} 12%, ${color.card}))`,
+            [media.forcedColors]: "Highlight",
+        },
+        boxShadow: `0px 1px 2px 0px ${shadow.cast}`,
+    },
     /** A layer over the page, such as a menu, a popover or a dialog. */
     overlay: {
         borderStyle: "solid",
