@@ -89,7 +89,7 @@ test("give each filled icon its own mask", async () => {
     expect(new Set(pairs.map(([id]) => id)).size).toBe(2);
 });
 
-test("draw a named icon's symbol from the page's sprite", () => {
+test("draw a named icon's symbol from the page's sprite", async () => {
     // draw a core, a filled and an app icon, each from its sheet
     const names = ["nut", "fill/nut", "app/tasks"] as const;
     const ids = ["icon-nut", "icon-fill-nut", "icon-app-tasks"];
@@ -102,6 +102,8 @@ test("draw a named icon's symbol from the page's sprite", () => {
         return container.innerHTML;
     });
 
+    // wait for the document to hold each symbol, appended once its sheet loads
+    await expect.poll(() => ids.filter((id) => document.getElementById(id) !== null)).toEqual(ids);
     expect(drawn).toEqual(
         ids.map((id) =>
             svg('width="1em" height="1em" aria-hidden="true"', `<use href="#${id}"></use>`),

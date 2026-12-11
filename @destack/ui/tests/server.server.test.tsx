@@ -1,4 +1,5 @@
 import { IconLibrary, IconSprite } from "@destack/icon";
+import { IconSpriteStream } from "@destack/view";
 import { principal } from "@destack/access";
 import typescript from "@destack/code/grammar/typescript";
 import { testSimulation } from "@destack/test/world";
@@ -116,7 +117,7 @@ test("render long code to strings", async () => {
         <PageRoot
             environment={server}
             actions={new ActionRegistry()}
-            sprite={new IconSprite(new IconLibrary([]))}
+            sprite={new IconSprite(new IconLibrary([]), new IconSpriteStream())}
         >
             <CodeBlockContent code={lines.join("")} grammar={typescript} />
             <Diff
@@ -148,7 +149,7 @@ test("render sidebar and toaster", async () => {
         <PageRoot
             environment={server}
             actions={new ActionRegistry()}
-            sprite={new IconSprite(new IconLibrary([]))}
+            sprite={new IconSprite(new IconLibrary([]), new IconSpriteStream())}
         >
             <SidebarProvider>
                 <Sidebar>
@@ -231,7 +232,7 @@ test.each(RENDERED)("render %s to a string", async (_exported, scenario) => {
         <PageRoot
             environment={server}
             actions={actions}
-            sprite={new IconSprite(new IconLibrary([]))}
+            sprite={new IconSprite(new IconLibrary([]), new IconSpriteStream())}
         >
             {scenario.render?.(Scenario.properties(scenario))}
         </PageRoot>
