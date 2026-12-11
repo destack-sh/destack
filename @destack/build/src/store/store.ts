@@ -998,8 +998,19 @@ export class BuildStore<
                 { runtime, images: [image], below: [platform] },
                 this,
             );
+            const bundle = linked ?? (await this.#published(image, runtime));
 
-            return linked ?? (await this.#published(image, runtime));
+            // log which bundle serves the image, and the platform it runs over
+            this.scope.log.info("destack.build.bundled", {
+                "destack.build.image": image,
+                "destack.build.runtime": runtime,
+                "destack.build.bundle": bundle.digest,
+                "destack.build.bundle.source": linked === undefined ? "published" : "linked",
+                "destack.build.bundle.below": bundle.below.map((below) => below.digest),
+                "destack.build.platform": platform.digest,
+            });
+
+            return bundle;
         });
     }
 
