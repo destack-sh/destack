@@ -21,6 +21,7 @@ export const ObjectError = defineErrorFamily({
         BUILD_NOT_FOUND: {},
         CONNECTION_NOT_FOUND: {},
         EPHEMERAL_STORAGE_NOT_FOUND: {},
+        FILE_NOT_FOUND: {},
         HOME_OR_REPLICA_NOT_FOUND: {},
         HANDLER_NOT_FOUND: {},
         HOOK_SESSION_NOT_FOUND: {},

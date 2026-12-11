@@ -318,7 +318,7 @@ export class ObjectFileServer {
 
     /** Describe a file that is not there, or is not the caller's to read. */
     static #missing(key: string, id: string, name: string): Error {
-        return ObjectError.of("OBJECT_NOT_FOUND", `file '${name}' of ${key} '${id}' not found`);
+        return ObjectError.of("FILE_NOT_FOUND", `file '${name}' of ${key} '${id}' not found`);
     }
 }
 
