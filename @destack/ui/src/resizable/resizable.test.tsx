@@ -126,6 +126,37 @@ test("follow a given layout and commit moves", () => {
     });
 });
 
+test("fill the group when a panel leaves, and share it again when it returns", () => {
+    // step a two panel group once, close the second panel, then open it again
+    const [isOpen, setOpen] = createSignal(true);
+    const { container } = render(() => (
+        <ResizablePanelGroup>
+            <ResizablePanel>Notes</ResizablePanel>
+            <Show when={isOpen()}>
+                <ResizableHandle />
+                <ResizablePanel defaultSize={30}>Peek</ResizablePanel>
+            </Show>
+        </ResizablePanelGroup>
+    ));
+    flush();
+    const opened = shares(container);
+    press(container, "ArrowLeft");
+    const stepped = shares(container);
+    setOpen(false);
+    flush();
+    const closed = shares(container);
+    setOpen(true);
+    flush();
+
+    // weigh the stepped share against the default of the returning panel
+    expect({ opened, stepped, closed, reopened: shares(container) }).toEqual({
+        opened: ["70", "30"],
+        stepped: ["60", "40"],
+        closed: ["100"],
+        reopened: ["66.66666666666667", "33.333333333333336"],
+    });
+});
+
 test("retain panel content", () => {
     let built = 0;
     const Count = (): JSX.Element => {
