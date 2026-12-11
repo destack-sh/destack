@@ -1,6 +1,6 @@
 import type { ObjectReference } from "@destack/sync";
-import { TABLE } from "@destack/db";
-import { ReadSet, type Snapshot } from "@destack/db/database";
+import { type LogPosition, TABLE, type Table } from "@destack/db";
+import { type DatabaseConnection, ReadSet, type Snapshot } from "@destack/db/database";
 import { nth, zip } from "@destack/schema";
 import { accessRelationship } from "../relationship/table.ts";
 import type { Access } from "./access.ts";
@@ -13,16 +13,18 @@ const CACHED_ACCESSES = 4096;
 /** The SQL name of the relationship table, whose version the cached bindings follow. */
 const RELATIONSHIPS = accessRelationship[TABLE].sqlName;
 
-/** A resolved access with what its resolution read, current while those tables stay unchanged. */
+/** A resolved access with what its resolution read, current while no change touches those reads. */
 interface AccessEntry {
     /** The access, bound again to each later call. */
     readonly access: Access;
     /** The SQL names of the tables its resolution read. */
     readonly tables: readonly string[];
-    /** The commit version of each table when it resolved. */
+    /** The commit version of each table at the latest position it is current at. */
     readonly versions: readonly number[];
     /** The rows and scans its resolution read, added to each later call's reads. */
     readonly reads: ReadSet;
+    /** The earliest and latest positions it is current at, absent while the watch knew none. */
+    readonly positions: readonly [from: LogPosition, through: LogPosition] | undefined;
 }
 
 /** Why a resolution read its access again instead of taking a cached one, with a changed table. */
@@ -30,9 +32,9 @@ export type CacheMiss =
     | { readonly kind: "position" | "incomplete" | "absent" | "expired" | "touched" }
     | { readonly kind: "version"; readonly table: string };
 
-/** Why a resolution kept no access: a commit meanwhile, a written row, or an unversioned table. */
+/** Why a resolution kept no access: a position, a commit, a written row or an unversioned table. */
 export type CacheSkip =
-    | { readonly kind: "generation" | "touched" }
+    | { readonly kind: "position" | "generation" | "touched" }
     | { readonly kind: "unversioned"; readonly table: string };
 
 /** A cache's answer: a current access, else why it has none. */
@@ -55,7 +57,7 @@ export class AuthorizerCache {
     /** The objects each authority's role bindings sit on, by authority. */
     readonly #bindings = new WeakMap<Authority, BindingsEntry>();
 
-    /** Read a cached access no commit or write changed, before its expiry, adding its reads. */
+    /** Read a cached access current at the snapshot, before its expiry, adding its reads. */
     async get(key: string, snapshot: Snapshot, now: number): Promise<CacheAnswer> {
         // find the access, else miss it
         const known = this.#accesses.get(key);
@@ -63,40 +65,60 @@ export class AuthorizerCache {
             return { miss: { kind: "absent" } };
         }
 
-        // miss one past its expiry, one whose tables a commit changed, and one whose rows the snapshot wrote
-        const { commits } = snapshot.database.state;
-        const changed = zip(known.tables, zip(commits.versions(known.tables), known.versions)).find(
-            ([, [version, read]]) => version !== read,
-        );
+        // miss one past its expiry, before reading the log for it
         if (
             !Number.isFinite(now) ||
             (known.access.until !== undefined && now >= known.access.until)
         ) {
             return { miss: { kind: "expired" } };
-        } else if (changed !== undefined) {
-            return { miss: { kind: "version", table: changed[0] } };
+        }
+
+        // miss one a change touched up to the snapshot, and one whose rows the snapshot wrote
+        const current = await this.#current(known, snapshot);
+        if ("miss" in current) {
+            return current;
         } else if ((await snapshot.touched(known.reads)) !== undefined) {
             return { miss: { kind: "touched" } };
         }
 
-        // add the reads it stands for
+        // keep the positions it is current at, and add the reads it stands for
+        this.#accesses.set(key, current);
         snapshot.reads?.add(known.reads);
 
         return { access: known.access };
     }
 
-    /** Cache a resolved access with what it read, dropping the oldest past the limit. */
-    put(
+    /** Cache a resolved access current up to the head, dropping the oldest, else refuse it. */
+    async put(
         key: string,
         access: Access,
         tables: readonly string[],
         reads: ReadSet,
         snapshot: Snapshot,
-    ): void {
-        // record it as the newest, at its tables' current versions
-        const { commits } = snapshot.database.state;
+    ): Promise<boolean> {
+        // take the head and versions before reading the log, and the earliest position the reads may date from
+        const { database } = snapshot;
+        const { commits } = database.state;
+        const head = commits.position;
+        const versions = commits.versions(tables);
+        const from = snapshot.position ?? snapshot.base;
+
+        // keep one read at the head there, and one read earlier once no change since touches its reads
+        const isCurrent =
+            from === undefined ||
+            (head !== undefined &&
+                (await AuthorizerCache.#isUntouched(reads, reads.tables, from, head, database)));
+        if (!isCurrent) {
+            return false;
+        }
         this.#accesses.delete(key);
-        this.#accesses.set(key, { access, tables, versions: commits.versions(tables), reads });
+        this.#accesses.set(key, {
+            access,
+            tables,
+            versions,
+            reads,
+            positions: head === undefined ? undefined : [from ?? head, head],
+        });
 
         // drop the oldest past the limit
         for (const oldest of this.#accesses.keys()) {
@@ -105,6 +127,116 @@ export class AuthorizerCache {
             }
             this.#accesses.delete(oldest);
         }
+
+        return true;
+    }
+
+    /** Widen an access's positions to a snapshot's, missing it once a change touches its reads. */
+    async #current(
+        known: AccessEntry,
+        snapshot: Snapshot,
+    ): Promise<AccessEntry | { readonly miss: CacheMiss }> {
+        // take the head and the tables a commit changed since the latest position, before reading the log
+        const { database } = snapshot;
+        const { commits, unlogged } = database.state;
+        const head = commits.position;
+        const versions = commits.versions(known.tables);
+        const changed = zip(known.tables, zip(versions, known.versions))
+            .filter(([, [version, read]]) => version !== read)
+            .map(([table]) => table);
+
+        // compare positions in one log epoch, with every changed table read and logged
+        const target = snapshot.position ?? head;
+        const { positions, reads } = known;
+        const read = new Set(reads.tables.map((table) => table[TABLE].sqlName));
+        const isComparable =
+            target !== undefined &&
+            positions !== undefined &&
+            target.log === positions[0].log &&
+            target.epoch === positions[0].epoch &&
+            changed.every((table) => read.has(table) && !unlogged.has(table));
+
+        // take one at the head no commit changed as it is
+        if (snapshot.position === undefined && changed.length === 0) {
+            return known;
+        }
+        // miss one at the head without comparable positions
+        else if (!isComparable && snapshot.position === undefined) {
+            return { miss: { kind: "version", table: nth(changed, 0) } };
+        }
+        // miss one at a position without comparable positions
+        else if (!isComparable) {
+            return { miss: { kind: "position" } };
+        }
+        // take one inside its positions as it is
+        else if (
+            target.sequence >= positions[0].sequence &&
+            target.sequence <= positions[1].sequence
+        ) {
+            return known;
+        }
+        // miss one at a position before its positions
+        else if (target.sequence < positions[0].sequence) {
+            return { miss: { kind: "position" } };
+        }
+        // widen one forward to the head no change since touched in a changed table, at the head's versions
+        else if (snapshot.position === undefined) {
+            const tables = reads.tables.filter((table) => changed.includes(table[TABLE].sqlName));
+            const isUntouched = await AuthorizerCache.#isUntouched(
+                reads,
+                tables,
+                positions[1],
+                target,
+                database,
+            );
+
+            return isUntouched
+                ? { ...known, versions, positions: [positions[0], target] }
+                : { miss: { kind: "version", table: nth(changed, 0) } };
+        }
+        // take one at a later position no change since touched in a changed table
+        else {
+            const tables = reads.tables.filter((table) => changed.includes(table[TABLE].sqlName));
+            const isUntouched = await AuthorizerCache.#isUntouched(
+                reads,
+                tables,
+                positions[1],
+                target,
+                database,
+            );
+
+            return isUntouched ? known : { miss: { kind: "position" } };
+        }
+    }
+
+    /** Report whether no logged change to some tables between two positions touches reads. */
+    static async #isUntouched(
+        reads: ReadSet,
+        tables: readonly Table[],
+        after: LogPosition,
+        through: LogPosition,
+        database: DatabaseConnection,
+    ): Promise<boolean> {
+        // refuse positions in other log epochs, and tables the log lacks
+        const { unlogged } = database.state;
+        if (
+            after.log !== through.log ||
+            after.epoch !== through.epoch ||
+            tables.some((table) => unlogged.has(table[TABLE].sqlName))
+        ) {
+            return false;
+        }
+
+        // read the changes between, unless there is nothing to read
+        if (tables.length === 0 || after.sequence >= through.sequence) {
+            return true;
+        }
+        const changes = await database.log.range(
+            { tables, after: after.sequence },
+            through.sequence,
+        );
+
+        return !changes.some((change) => reads.touches(change));
     }
 
     /** Read the objects this database's bindings to an authority sit on, cached until a commit. */

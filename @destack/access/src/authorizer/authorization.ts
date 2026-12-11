@@ -15,7 +15,7 @@ import { Role, type RolePermission } from "../role/role.ts";
 import { accessRole, accessRolePermission } from "../role/table.ts";
 
 import type { Access } from "./access.ts";
-import type { Authorizer } from "./authorizer.ts";
+import type { Authorizer, ResolveOptions } from "./authorizer.ts";
 import type { RowAccess } from "./schema.ts";
 import type { Decision } from "./decision.ts";
 import type { Reader } from "./tuple.ts";
@@ -79,12 +79,10 @@ export class Authorization {
     readonly environment: AuthorizationEnvironment;
     /** Read the verified caller at the time it acts. */
     readonly #context: () => AccessContext;
-    /** The caller's access resolved in each scope during this call, until renewed. */
-    readonly #resolved: Map<string, Promise<Access>>;
-    /** The caller's access in the scopes below each scope until renewed, absent outside it. */
-    readonly #below: Map<string, Map<string, Access | undefined>>;
-    /** The transaction's writes to the deciding tables when the resolved access was read. */
-    #writes: number;
+    /** Read the scopes the caller sits inside, none when its context places it. */
+    readonly within: NonNullable<ResolveOptions["within"]>;
+    /** The access it answers its scope from as resolved, until its owner authorizes again. */
+    readonly held: Access | undefined;
     /** Whether the caller's grants limit its decisions, false for checks a granted call implies. */
     readonly isGranted: boolean;
 
@@ -95,34 +93,32 @@ export class Authorization {
         context: () => AccessContext,
         environment: AuthorizationEnvironment,
         options: {
-            /** The caller's access already resolved in one scope. */
-            readonly resolved?: Access;
             /** The applied declaration writing the rows. */
             readonly manager?: Manager;
             /** Whether the caller's grants limit its decisions, true by default. */
             readonly isGranted?: boolean;
-        } = {},
+            /** Read the scopes the caller sits inside, none when its context places it. */
+            readonly within: NonNullable<ResolveOptions["within"]>;
+            /** The access to answer its scope from as resolved, absent to resolve it each time. */
+            readonly held?: Access;
+        },
     ) {
-        // start with empty state
-        const { resolved, manager = null, isGranted = true } = options;
+        // take the declaration, the grants' limit and the environment
+        const { manager = null, isGranted = true, within } = options;
         this.isGranted = isGranted;
-        this.#resolved = new Map<string, Promise<Access>>();
-        this.#below = new Map<string, Map<string, Access | undefined>>();
         this.manager = manager;
         this.environment = environment;
-        this.#writes = transaction.changes.writes(authorizer.schema.decidingTables);
 
-        // take the caller, reusing the access resolved in one scope
+        // take the caller in the transaction's view
         this.authorizer = authorizer;
         this.transaction = transaction;
         this.snapshot = transaction.view();
         this.#context = context;
-        if (resolved !== undefined) {
-            this.#resolved.set(resolved.scope, Promise.resolve(resolved));
-        }
+        this.within = within;
+        this.held = options.held;
     }
 
-    /** Run a call with one caller's authorization in a database transaction until commit. */
+    /** Run a call with the authorization of one caller its context places, until commit. */
     static run<Value>(
         authorizer: Authorizer,
         database: DatabaseConnection,
@@ -131,7 +127,11 @@ export class Authorization {
         call: (authorization: Authorization) => Promise<Value>,
     ): Promise<Value> {
         return database.commit((transaction) =>
-            call(new Authorization(authorizer, transaction, context, environment)),
+            call(
+                new Authorization(authorizer, transaction, context, environment, {
+                    within: async () => [],
+                }),
+            ),
         );
     }
 
@@ -145,6 +145,7 @@ export class Authorization {
             {
                 manager,
                 isGranted: this.isGranted,
+                within: this.within,
             },
         );
     }
@@ -161,36 +162,23 @@ export class Authorization {
         return this.#context();
     }
 
-    /** Resolve the caller's access in a scope once per call: subject sets, roles, scope chain. */
-    in(scope: string): Promise<Access> {
-        // resolve each scope once, until renewed or the deciding tables change
-        this.#renewChanged();
-        const known = this.#resolved.get(scope);
-        if (known !== undefined) {
-            return known;
-        }
-        const resolved = this.authorizer
-            .resolve(this.snapshot, scope, this.context())
-            .then((access) => (this.isGranted ? access : access.subject()));
-        this.#resolved.set(scope, resolved);
+    /** Resolve the caller's access in a scope as the transaction sees it, through the cache. */
+    async in(scope: string): Promise<Access> {
+        const access = await this.resolve(scope);
 
-        return resolved;
+        return this.isGranted ? access : access.subject();
     }
 
-    /** Forget every resolved scope so the next decision reads current access. */
-    renew(): void {
-        this.#resolved.clear();
-        this.#below.clear();
-        this.#writes = this.transaction.changes.writes(this.authorizer.schema.decidingTables);
-    }
-
-    /** Renew the resolved access once the transaction wrote to the tables deciding it. */
-    #renewChanged(): void {
-        if (
-            this.transaction.changes.writes(this.authorizer.schema.decidingTables) !== this.#writes
-        ) {
-            this.renew();
+    /** Resolve the caller in a scope at a snapshot, inside the scopes its reader places it. */
+    async resolve(scope: string, snapshot = this.snapshot): Promise<Access> {
+        // answer the held scope as the transaction sees it, else resolve it
+        if (this.held?.scope === scope && snapshot === this.snapshot) {
+            return this.held;
         }
+
+        return await this.authorizer.resolve(snapshot, scope, this.context(), {
+            within: this.within,
+        });
     }
 
     /** Decide whether the caller has a permission on one object and until when. */
@@ -230,28 +218,18 @@ export class Authorization {
 
     /** Resolve the caller's access in a scope's enclosed scopes, in reads shared by all. */
     async descend(scope: string, below: readonly string[]): Promise<Map<string, Access>> {
-        // resolve the scopes not resolved before together
-        this.#renewChanged();
-        const known = this.#below.get(scope) ?? new Map<string, Access | undefined>();
-        this.#below.set(scope, known);
-        const missing = [...new Set(below)].filter((enclosed) => !known.has(enclosed));
-        if (missing.length > 0) {
-            const resolved = await (await this.in(scope)).descend(this.snapshot, missing);
-            for (const enclosed of missing) {
-                known.set(enclosed, resolved.get(enclosed));
-            }
-        }
+        // descend from the caller's own access, limiting each below as its grants limit this one
+        const descended = await this.authorizer.descend(
+            this.snapshot,
+            scope,
+            below,
+            this.context(),
+            { within: this.within },
+        );
 
-        // collect the scopes the scope encloses
-        const enclosing = new Map<string, Access>();
-        for (const enclosed of below) {
-            const access = known.get(enclosed);
-            if (access !== undefined) {
-                enclosing.set(enclosed, access);
-            }
-        }
-
-        return enclosing;
+        return this.isGranted
+            ? descended
+            : new Map([...descended].map(([enclosed, each]) => [enclosed, each.subject()]));
     }
 
     /** Record a new object's access beside its row, before it has relationships. */
@@ -463,7 +441,7 @@ export class Authorization {
         }
 
         // require the administration with the call's approvals, and each granted permission as held
-        const access = await this.authorizer.resolve(this.snapshot, scope.id, this.context());
+        const access = await this.resolve(scope.id);
         await this.authorizer.require(this.snapshot, [administration], scope, access);
         await this.#requireHeld(scope.id, permissions, scope);
     }
@@ -478,6 +456,7 @@ export class Authorization {
         for (const [approvals, held] of Map.groupBy(permissions, (each) => each.approvals ?? 0)) {
             const access = await this.authorizer.resolve(this.snapshot, scope, unapproved, {
                 assumed: approvals,
+                within: this.within,
             });
             await this.authorizer.require(this.snapshot, held, object, access);
         }
@@ -508,7 +487,7 @@ export class Authorization {
 
         // require the relation's grant permission to grant it
         const scope = this.authorizer.chain.governingScope(request.object);
-        const access = await this.authorizer.resolve(this.snapshot, scope, this.context());
+        const access = await this.resolve(scope);
         const role = "role" in request ? request.role : undefined;
 
         // refuse a subject set outside the object's scope chain, unless its rows live at this home
@@ -556,7 +535,7 @@ export class Authorization {
     /** Require the permission granting a relation, or binding roles, on an object. */
     async requireGrant(object: ObjectReference, relation: string | undefined): Promise<void> {
         const scope = this.authorizer.chain.governingScope(object);
-        const access = await this.authorizer.resolve(this.snapshot, scope, this.context());
+        const access = await this.resolve(scope);
         await this.authorizer.require(
             this.snapshot,
             [this.#grantPermission(object, relation)],

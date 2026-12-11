@@ -1009,6 +1009,56 @@ databaseTest("count cache hits, misses and skips of each resolution", async ({ f
     ]);
 });
 
+databaseTest("keep a cached access past commits that miss its reads", async ({ fixture }) => {
+    const { database, authorizer, bob, simulation } = fixture;
+    const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
+    const insert = async (id: string, subject: Subject) =>
+        await database.commit(
+            async (transaction) =>
+                await transaction.write({
+                    table: accessRelationship,
+                    before: null,
+                    after: Table.complete(accessRelationship, {
+                        ...Relationship.encode({
+                            id: Identifier.create("relationship", fixture.environment),
+                            object: node.reference("personal", id),
+                            relation: "editor",
+                            subject,
+                            createdAt: bob.now,
+                            expiresAt: null,
+                        }),
+                        ...Manager.values(null),
+                    }),
+                }),
+        );
+    const resolve = async () =>
+        await scope.span("test.resolve", {}, async () => {
+            await authorizer.resolve(database.snapshot(), "personal", bob);
+        });
+
+    // learn the log's head, then resolve before and after a stranger's relationship and bob's
+    const stranger = userSubject("stranger");
+    await insert("a", stranger);
+    await resolve();
+    await insert("b", stranger);
+    await resolve();
+    await insert("c", bob.subject);
+    await resolve();
+
+    // miss the first, hit past the stranger's commit, and miss once bob's touched its reads
+    const counted = simulation.telemetry.spans
+        .filter((span) => span.name === "test.resolve")
+        .map((span) => [
+            span.attributes["destack.access.cache.hits"] ?? 0,
+            span.attributes["destack.access.cache.misses"] ?? "",
+        ]);
+    expect(counted).toEqual([
+        [0, "1 absent"],
+        [1, ""],
+        [0, "1 version destack__access__relationship"],
+    ]);
+});
+
 databaseTest("drop a cached access once the caller moves out of a scope", async ({ fixture }) => {
     const { database, authorizer, bob, simulation } = fixture;
     const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
@@ -1053,6 +1103,74 @@ databaseTest("drop a cached access once the caller moves out of a scope", async 
         ],
     });
 });
+
+databaseTest("keep no access a transaction read behind a commit", async ({ fixture }) => {
+    const { database, authorizer, bob } = fixture;
+    const crew = { id: "crew", scope: "personal", member: bob.subject.id };
+    const write = async (before: Row | null, after: Row) =>
+        await database.commit(
+            async (transaction) => await transaction.write({ table: teamTable, before, after }),
+        );
+    const within = async (snapshot: Snapshot) => {
+        const row = await snapshot.read(teamTable).findFirst({ where: { id: crew.id } });
+
+        return row?.member === bob.subject.id
+            ? [{ ...group.reference(row.scope, row.id), relation: CONTAINED }]
+            : [];
+    };
+    const placed = async (snapshot: Snapshot) =>
+        (
+            (await authorizer.resolve(snapshot, "personal", bob, { within })).context.placement ??
+            []
+        ).map((each) => each.id);
+
+    // resolve in a transaction, which keeps the crew's row, move its member in another commit, then resolve in both
+    await write(null, crew);
+    const transaction = await Transaction.open(database);
+    const opened = await placed(transaction.view());
+    await write(crew, { ...crew, member: "nobody" });
+    const behind = await placed(transaction.view());
+    const head = await placed(database.snapshot());
+
+    // expect the moved crew at the head, whatever the transaction saw
+    expect({ opened, behind, head }).toEqual({
+        opened: ["crew"],
+        behind: ["crew"],
+        head: [],
+    });
+});
+
+databaseTest(
+    "forget an enclosed scope's access once the parent's relationship goes",
+    async ({ fixture }) => {
+        // place a space below an account, and bind bob to a reader role in the account
+        const { database, authorizer, bob, environment } = fixture;
+        const access = new TestAccess(database, environment);
+        const near = account.reference("universe", "near");
+        await access.replicateScope(near, account);
+        await access.replicateScope(space.reference("near", "plain"), space);
+        const reader = { name: "reader", description: "", permissions: [node.permission("read")] };
+        const role = await access.replicateRole(near, reader, bob.subject, 1);
+        const roles = async () => {
+            const below = await authorizer.descend(database.snapshot(), "near", ["plain"], bob);
+
+            return present(below.get("plain"), "plain").bindings.map((binding) => binding.roleId);
+        };
+
+        // descend twice, then once the account's binding went
+        const bound = [await roles(), await roles()];
+        await database.transaction(
+            async (transaction) =>
+                await transaction
+                    .delete(accessRelationship)
+                    .where(eq(accessRelationship.roleId, schema.identifier("role").parse(role))),
+        );
+        const unbound = await roles();
+
+        // bind the role in the space while bound, and forget it once unbound
+        expect({ bound, unbound }).toEqual({ bound: [[role], [role]], unbound: [] });
+    },
+);
 
 databaseTest(
     "keep accesses that read the caller's scopes apart from given ones",
@@ -1848,6 +1966,7 @@ test("allow remarks by parent access", async () => {
         await Transaction.open(database),
         () => alice,
         environment,
+        { within: async () => [] },
     );
     const decided = [];
     for (const id of ["r1", "r2", "r3", "r4"]) {

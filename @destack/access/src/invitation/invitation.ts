@@ -439,6 +439,7 @@ async function requireInviter(
         authorization.transaction,
         () => AccessContext.of(Caller.of(inviter), now),
         authorization.environment,
+        { within: async () => [] },
     );
     await inviting.authorizeGrant(invitation.relationship);
 }

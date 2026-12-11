@@ -19,7 +19,14 @@ import {
     ReadSet,
 } from "@destack/db/database";
 import { PackageId } from "@destack/package";
-import { canonicalize, Identifier, type UuidEnvironment, schema, zip } from "@destack/schema";
+import {
+    canonicalize,
+    Identifier,
+    present,
+    type UuidEnvironment,
+    schema,
+    zip,
+} from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { Manager } from "../manager/manager.ts";
 import { PermissionReference, type Policy } from "../declare/policy.ts";
@@ -389,11 +396,10 @@ export class Authorizer {
         const { commits } = database.state;
         commits.listen();
 
-        // resolve at a position, or while the watch misses commits, every time
+        // resolve while the watch misses commits every time
         const counted = database.state.environment.telemetry.context.active();
-        if (snapshot.position !== undefined || !commits.isComplete) {
-            const kind = snapshot.position === undefined ? "incomplete" : "position";
-            Authorizer.#count(counted, CACHE_MISSES, { kind });
+        if (!commits.isComplete) {
+            Authorizer.#count(counted, CACHE_MISSES, { kind: "incomplete" });
             const inside = await Authorizer.#inside(snapshot, context, within);
 
             return Access.resolve(snapshot, scope, inside, this, options);
@@ -413,30 +419,125 @@ export class Authorizer {
         }
         Authorizer.#count(counted, CACHE_MISSES, answer.miss);
 
-        // resolve recording its tables and reads, adding the reads to the snapshot's
+        // resolve recording its tables and reads, then cache it
         const tables = new Set<string>();
         const reads = new ReadSet();
         const generation = commits.generation;
         const recorded = snapshot.tracking(tables).recording(reads);
         const inside = await Authorizer.#inside(recorded, context, within);
         const access = await Access.resolve(recorded, scope, inside, this, options);
+        await this.#keep(snapshot, { tables, reads, generation }, [[key, access]], counted);
+
+        return access;
+    }
+
+    /** Resolve a caller in the scopes a scope encloses, reading the uncached ones together. */
+    async descend(
+        snapshot: Snapshot,
+        scope: string,
+        below: readonly string[],
+        context: AccessContext,
+        options: ResolveOptions = {},
+    ): Promise<Map<string, Access>> {
+        // resolve the caller in the scope, recording its reads, which every scope below depends on
+        const { assumed = 0, within } = options;
+        const { database } = snapshot;
+        const { commits } = database.state;
+        const tables = new Set<string>();
+        const reads = new ReadSet();
+        const generation = commits.generation;
+        const recorded = snapshot.tracking(tables).recording(reads);
+        const access = await this.resolve(recorded, scope, context, options);
+
+        // descend every time while the watch misses commits
+        if (!commits.isComplete) {
+            snapshot.reads?.add(reads);
+
+            return await access.descend(snapshot, below);
+        }
+
+        // take each scope's cached access, keyed as a resolution of the same caller there
+        const counted = database.state.environment.telemetry.context.active();
+        const cache = this.cache(database);
+        const found = new Map<string, Access>();
+        const missing = new Map<string, string>();
+        for (const enclosed of new Set(below)) {
+            const key = this.#keyOf(enclosed, context, undefined, assumed, within !== undefined);
+            const answer = await cache.get(key, snapshot, context.now);
+            if ("access" in answer) {
+                SpanPath.add(counted, { [CACHE_HITS]: 1 });
+                this.#requireLive(database, answer.access.replicas, context.subject);
+                found.set(enclosed, answer.access.at(access.context));
+            } else {
+                Authorizer.#count(counted, CACHE_MISSES, answer.miss);
+                missing.set(enclosed, key);
+            }
+        }
+
+        // descend to the others with the scope's reads and the caller's scopes, then cache each by key
+        if (missing.size > 0) {
+            await Authorizer.#inside(recorded, context, within);
+            const descended = await access.descend(recorded, [...missing.keys()]);
+            const keyed = [...descended].map(
+                ([enclosed, each]) =>
+                    [present(missing.get(enclosed), `the key of ${enclosed}`), each] as const,
+            );
+            await this.#keep(snapshot, { tables, reads, generation }, keyed, counted);
+            for (const [enclosed, each] of descended) {
+                found.set(enclosed, each);
+            }
+        }
+        // add the scope's reads alone when every scope below was cached
+        else {
+            snapshot.reads?.add(reads);
+        }
+
+        return found;
+    }
+
+    /** Cache accesses by key, unless read at a position, past a commit, unversioned or written. */
+    async #keep(
+        snapshot: Snapshot,
+        recorded: {
+            /** The SQL names of the tables read. */
+            readonly tables: ReadonlySet<string>;
+            /** The rows and scans read. */
+            readonly reads: ReadSet;
+            /** The commit watch's generation before the reads. */
+            readonly generation: number;
+        },
+        accesses: readonly (readonly [string, Access])[],
+        counted: Context,
+    ): Promise<void> {
+        // add the reads to the snapshot's
+        const { tables, reads, generation } = recorded;
         snapshot.reads?.add(reads);
 
-        // cache it once no commit came meanwhile, every table it read is versioned, and the snapshot
-        //  wrote none of the rows it read, else count why it skipped
-        const read = [...tables, ...REPLICA_TABLES];
+        // keep them, else count why not: a position reads no commit or write since
+        const { commits } = snapshot.database.state;
+        const read = [
+            ...new Set([
+                ...tables,
+                ...reads.tables.map((table) => table[TABLE].sqlName),
+                ...REPLICA_TABLES,
+            ]),
+        ];
         const unversioned = read.find((table) => !commits.isVersioned(table));
-        if (generation !== commits.generation) {
+        const isPositioned = snapshot.position !== undefined;
+        if (!isPositioned && generation !== commits.generation) {
             Authorizer.#count(counted, CACHE_SKIPS, { kind: "generation" });
         } else if (unversioned !== undefined) {
             Authorizer.#count(counted, CACHE_SKIPS, { kind: "unversioned", table: unversioned });
-        } else if ((await snapshot.touched(reads)) !== undefined) {
+        } else if (!isPositioned && (await snapshot.touched(reads)) !== undefined) {
             Authorizer.#count(counted, CACHE_SKIPS, { kind: "touched" });
         } else {
-            cache.put(key, access, read, reads, snapshot);
+            const cache = this.cache(snapshot.database);
+            for (const [key, access] of accesses) {
+                if (!(await cache.put(key, access, read, reads, snapshot))) {
+                    Authorizer.#count(counted, CACHE_SKIPS, { kind: "position" });
+                }
+            }
         }
-
-        return access;
     }
 
     /** Count a cache miss or skip on the span running, by its kind and table: `version note`. */
