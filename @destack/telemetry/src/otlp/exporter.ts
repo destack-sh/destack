@@ -352,8 +352,8 @@ export class OtlpExporter {
             /** Make the application's meter provider, an exporting one on a server. */
             readonly meters: (resource: Resource) => TelemetryMeterProvider;
             readonly ratio?: number;
-            /** The process's own log, printing every record beside the export. */
-            readonly local?: LineExporter;
+            /** The runtime's log printing every record beside the export, if any. */
+            readonly local: LineExporter | undefined;
             /** How long spans and records batch before an export, in milliseconds, else 5 s. */
             readonly delay?: number;
         },

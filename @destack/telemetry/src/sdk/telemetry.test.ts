@@ -59,6 +59,7 @@ function options() {
     );
 
     return exporter.options(source, {
+        local: undefined,
         meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
     });
 }
@@ -114,6 +115,7 @@ test("log SDK warnings and report SDK failures", async () => {
         );
         const telemetry = await startTelemetry(
             exporter.options(source, {
+                local: undefined,
                 meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
             }),
             environment,
@@ -191,6 +193,7 @@ test("flush per request", async () => {
     );
     const telemetry = await startTelemetry(
         exporter.options(source, {
+            local: undefined,
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         }),
         environment,
@@ -225,6 +228,7 @@ test("join pending flushes", async () => {
     );
     const telemetry = await startTelemetry(
         exporter.options(source, {
+            local: undefined,
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         }),
         environment,
