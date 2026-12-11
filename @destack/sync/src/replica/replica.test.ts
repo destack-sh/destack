@@ -336,8 +336,8 @@ test("replicate several scopes", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     // store the inbox's and the archive's rows with their scope rows, and a note of the drafts
     const tables = [Scope.table, ...TABLES];
-    const source = await open({ simulation, tables: tables });
-    const local = await openReplica({ simulation, tables: tables });
+    const source = await open({ simulation, tables });
+    const local = await openReplica({ simulation, tables });
     const scopes = ["inbox", "archive"];
     await source.transaction(
         async (transaction) =>
@@ -428,8 +428,8 @@ test("promote replicated scope rows", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     // follow the inbox's scope row and notes into a local replica
     const tables = [Scope.table, ...TABLES];
-    const source = await open({ simulation, tables: tables });
-    const local = await openReplica({ simulation, tables: tables });
+    const source = await open({ simulation, tables });
+    const local = await openReplica({ simulation, tables });
     await source.transaction(
         async (transaction) =>
             await transaction.insert(Scope.table).values({
@@ -477,6 +477,62 @@ test("promote replicated scope rows", async () => {
         before: [true, true],
         within: [false, false],
         after: [false, false],
+    });
+});
+
+test("keep promoted rows when another replica drops", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    // follow the inbox's scope row and notes into a local replica through two replicas
+    const tables = [Scope.table, ...TABLES];
+    const source = await open({ simulation, tables });
+    const local = await openReplica({ simulation, tables });
+    await source.transaction(
+        async (transaction) =>
+            await transaction.insert(Scope.table).values({
+                scope: "inbox",
+                parent: Scope.universe.id,
+                partition: Scope.universe.id,
+                packageId: Scope.universe.packageId,
+                type: "folder",
+            }),
+    );
+    await source.transaction(async (transaction) => await transaction.insert(note).values(first));
+    const moved = new Replica({ name: "moved", scope: "inbox", tables: [Scope.table, note] });
+    const chain = new Replica({ name: "chain", scope: "inbox", tables: [Scope.table, note] });
+    const feed = new Feed(source, [Scope.table, note, replicaPosition]);
+    for (const replica of [moved, chain]) {
+        const controller = new AbortController();
+        const following = replica.follow(
+            local,
+            (from, signal) => feed.subscribe(replica.queries, from.after, signal),
+            controller.signal,
+            { network: simulation.network.of("replica"), synced: () => {} },
+        );
+        await replica.wait(local, await source.log.position(), AbortSignal.timeout(5000));
+        controller.abort();
+        await simulation.wait(following);
+    }
+
+    // promote one replica's rows, then drop the other replica
+    const keys = async () =>
+        (await local.select({ name: replicaKey.name }).from(replicaKey)).map((row) => row.name);
+    const before = (await keys()).toSorted();
+    await local.commit((transaction) => moved.promote(transaction));
+    await Replica.drop(local, chain);
+
+    // expect the promoted scope row and note, which no replica keys
+    expect({
+        before,
+        after: await keys(),
+        scopes: (await local.select({ scope: Scope.table.scope }).from(Scope.table)).map(
+            (row) => row.scope,
+        ),
+        notes: (await local.select().from(note)).map((row) => [row.id, row.scope]),
+    }).toEqual({
+        before: ["chain", "chain", "moved", "moved"],
+        after: [],
+        scopes: ["inbox"],
+        notes: [[first.id, first.scope]],
     });
 });
 
@@ -823,7 +879,7 @@ test("resnapshot on column changes", async () => {
 test("resnapshot rekeyed rows", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const tables = [label, project, ...replicaTables];
-    const source = await open({ simulation, tables: tables });
+    const source = await open({ simulation, tables });
     const local = await openReplica({
         simulation,
         tables: defineDatabase({
@@ -870,7 +926,7 @@ test("resnapshot rekeyed rows", async () => {
 test("replicate swapped names", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const tables = [label, ...replicaTables];
-    const source = await open({ simulation, tables: tables });
+    const source = await open({ simulation, tables });
     const local = await openReplica({
         simulation,
         tables: defineDatabase({ name: "replica", tables: replicaTables, replicated: [label] }),
@@ -2591,8 +2647,8 @@ test("include two-step links", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     // chain a scope's links, beside one more step and a spare
     const tables = [link, ...replicaTables];
-    const source = await open({ simulation, tables: tables });
-    const local = await openReplica({ simulation, tables: tables });
+    const source = await open({ simulation, tables });
+    const local = await openReplica({ simulation, tables });
     await source.transaction(
         async (transaction) =>
             await transaction.insert(link).values([
