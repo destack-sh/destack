@@ -138,8 +138,8 @@ export class Focus<Key> {
 
     /** Focus a key without moving the DOM focus there unless the collection has it. */
     focus(key: Key): void {
-        // tell the owner only of a key other than the focused one
-        const current = this.current();
+        // tell the owner only of a key other than the one focused now
+        const current = untrack(() => this.current());
         const isChanged = current === undefined || this.#text(current) !== this.#text(key);
         this.#setFocused({ kind: "focused", key });
         if (isChanged) {
