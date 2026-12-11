@@ -528,8 +528,7 @@ function ActionConfirm(properties: {
     const target = action.call?.target;
     const given = target === undefined ? undefined : values[target];
     const count = Array.isArray(given) ? given.length : 1;
-    const title = locale.render(action.title);
-    const sentence = actions.sentence(action, element, locale, values);
+    const sentence = () => actions.sentence(action, element, locale, values);
 
     return (
         <AlertDialog
@@ -542,7 +541,7 @@ function ActionConfirm(properties: {
         >
             <AlertDialogContent>
                 <AlertDialogHeader>
-                    <AlertDialogTitle>{locale.render(t`${sentence}?`)}</AlertDialogTitle>
+                    <AlertDialogTitle>{locale.render(t`${sentence()}?`)}</AlertDialogTitle>
                     <AlertDialogDescription>
                         {locale.render(
                             t`${plural(count, { one: "This cannot be undone.", other: "This affects # items and cannot be undone." })}`,
@@ -557,7 +556,7 @@ function ActionConfirm(properties: {
                         variant="destructive"
                         onClick={() => answer({ values: {}, isAgain: false })}
                     >
-                        {title}
+                        {locale.render(action.title)}
                     </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
