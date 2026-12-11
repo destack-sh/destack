@@ -190,8 +190,8 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     const first = Localization.of(locale, frame.catalogs ?? [], direction);
     const [localized, setLocalized] = createSignal(first, { ownedWrite: true });
 
-    // follow the person's language in a view's frame, which changes, and keep a part's as given
-    const localization = frame.scenario.of instanceof View ? Localization.follow(localized) : first;
+    // follow the language as a page does, so parts that read it once at setup show here
+    const localization = Localization.follow(localized);
 
     // make the frame's element, styled in the locale, direction and theme
     const container = document.createElement("div");
