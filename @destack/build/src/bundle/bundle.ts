@@ -1,4 +1,4 @@
-import { PackageId, PackageRole } from "@destack/package";
+import { OriginPath, PackageId, PackageRole } from "@destack/package";
 import { MediaType } from "@destack/package/file";
 import type { Runtime } from "@destack/package/runtime";
 import {
@@ -24,16 +24,19 @@ import type { BuildStore } from "../store/store.ts";
 const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js(?<map>\.map)?$/u;
 
 /** The format of a bundle's manifest, raised when its shape changes. */
-export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 13, oldest: 13 });
+export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 15, oldest: 15 });
 
 /** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
-export const LINK_CACHE_KEY = 13;
+export const LINK_CACHE_KEY = 15;
 
 /** The runtimes whose code links into bundles. */
 export const BUNDLE_RUNTIMES = ["browser", "workerd"] as const;
 
 /** The directory of a bundle's assets that origins publish by name below their asset path. */
 const PUBLISHED_DIRECTORY = "published";
+
+/** The URL of the published assets relative to a chunk, as origins serve both below their root. */
+export const PUBLISHED_URL = `../${OriginPath.asset.slice(OriginPath.root.length + 1)}/`;
 
 /** The name of a whole-module import. */
 export const WHOLE_MODULE = "*";
@@ -100,12 +103,16 @@ export const BuildBundleManifest = schema.object({
             map: Digest.nullable(),
             imports: schema.array(Digest),
             dynamicImports: schema.array(Digest),
+            assets: schema.array(schema.string()),
         }),
     ),
     /** The exports. */
     exports: schema.record(
         schema.string(),
-        entry.extend({ stylesheets: schema.array(schema.string()) }),
+        entry.extend({
+            stylesheets: schema.array(schema.string()),
+            assets: schema.array(schema.string()),
+        }),
     ),
     /** Each import of a specifier from a dependency. */
     imports: schema.record(schema.string(), entry),
@@ -189,6 +196,7 @@ export class BuildBundle {
             readonly chunk: Digest;
             readonly names: readonly string[];
             readonly stylesheets: readonly string[];
+            readonly assets: readonly string[];
         }
     >;
     /** The imports from lower bundles. */
@@ -243,6 +251,7 @@ export class BuildBundle {
                     map: each.map ?? undefined,
                     imports: each.imports.map(key),
                     dynamicImports: each.dynamicImports.map(key),
+                    assets: each.assets,
                 },
             ]),
         );
@@ -337,6 +346,15 @@ export class BuildBundle {
     /** Read the path of an asset an origin publishes by name below its asset path. */
     static published(name: string): string {
         return `${PUBLISHED_DIRECTORY}/${name}`;
+    }
+
+    /** Read the address of a bundle path below a base, a published asset below the asset path. */
+    static pathname(path: string, base: string): string {
+        const published = BuildBundle.published("");
+
+        return path.startsWith(published)
+            ? `${base}${OriginPath.asset}/${path.slice(published.length)}`
+            : `${base}${OriginPath.chunk}/${path}`;
     }
 
     /** Read the export key of a package file. */
@@ -648,20 +666,38 @@ export class BuildBundle {
         }
     }
 
-    /** Read a page's head. */
-    head(key: string): {
-        readonly script: Digest;
-        readonly preloads: readonly Digest[];
+    /** Read a page's head below a base: its entry, preloads and stylesheets at their addresses. */
+    head(
+        key: string,
+        base: string,
+    ): {
+        readonly script: string;
+        readonly preloads: readonly string[];
         readonly stylesheets: readonly string[];
     } {
+        // read the export's chunk and the chunks it imports statically
         const exported = present(this.exports.get(key), `export '${key}' of '${this.digest}'`);
         const reached = this.#imported(exported.chunk, "static");
+        const chunk = (digest: Digest) => BuildBundle.pathname(`${digest}.js`, base);
 
         return {
-            script: exported.chunk,
-            preloads: [...reached.keys()].filter((digest) => digest !== exported.chunk),
-            stylesheets: exported.stylesheets,
+            script: chunk(exported.chunk),
+            preloads: [...reached.keys()]
+                .filter((digest) => digest !== exported.chunk)
+                .map((digest) => chunk(digest)),
+            stylesheets: exported.stylesheets.map((path) => BuildBundle.pathname(path, base)),
         };
+    }
+
+    /** List the files an export loads: its chunks and their assets, its stylesheets and assets. */
+    loads(key: string): string[] {
+        const exported = present(this.exports.get(key), `export '${key}' of '${this.digest}'`);
+        const chunks = [...this.#imported(exported.chunk, "all")].flatMap(([digest, bundle]) => [
+            `${digest}.js`,
+            ...present(bundle.chunks.get(digest), `chunk '${digest}'`).assets,
+        ]);
+
+        return [...new Set([...chunks, ...exported.stylesheets, ...exported.assets])];
     }
 
     /** Read an export's chunks by file name. */
@@ -940,7 +976,8 @@ export class BuildBundle {
                     }
                 }
 
-                // find the own chunks its URLs load
+                // find the own chunks its URLs load, and the files, a published asset by its name
+                const assets: string[] = [];
                 for (const loaded of code.matchAll(FILE_URL)) {
                     const literal = present(loaded.groups?.["path"], "the URL's path");
                     const path = join(file.fileName, literal);
@@ -948,6 +985,10 @@ export class BuildBundle {
                     if (own.has(path)) {
                         const end = start + literal.length + 2;
                         spans.push({ start, end, isQuoted: true, load: "url", target: { path } });
+                    } else if (literal.startsWith(PUBLISHED_URL)) {
+                        assets.push(BuildBundle.published(literal.slice(PUBLISHED_URL.length)));
+                    } else {
+                        assets.push(path);
                     }
                 }
 
@@ -958,7 +999,7 @@ export class BuildBundle {
                         : JSON.stringify(`./${span.target.digest}.js`),
                 );
 
-                return { file, code, spans, digest: await Digest.of(written, crypto) };
+                return { file, code, spans, assets, digest: await Digest.of(written, crypto) };
             }),
         );
         const byPath = new Map(read.map((each) => [each.file.fileName, each]));
@@ -1008,6 +1049,7 @@ export class BuildBundle {
                 map: each.file.map,
                 imports: imported("static"),
                 dynamicImports: imported("dynamic"),
+                assets: [...new Set(each.assets)].toSorted(),
             });
         }
 
@@ -1029,6 +1071,7 @@ export class BuildBundle {
                         map: each.map ?? null,
                         imports: [...each.imports],
                         dynamicImports: [...each.dynamicImports],
+                        assets: [...each.assets],
                     },
                 ]),
             ),
@@ -1039,6 +1082,7 @@ export class BuildBundle {
                         chunk: each.chunk,
                         names: [...each.names],
                         stylesheets: [...each.stylesheets],
+                        assets: [...each.assets],
                     },
                 ]),
             ),
@@ -1063,6 +1107,8 @@ export interface Chunk<Value extends string> {
     readonly imports: readonly Digest[];
     /** The chunks it imports dynamically, here or in a dependency. */
     readonly dynamicImports: readonly Digest[];
+    /** The bundle paths of the files its code loads by URL: copied files and published assets. */
+    readonly assets: readonly string[];
 }
 
 /** A chunk's code and source map as text. */

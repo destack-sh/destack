@@ -621,11 +621,11 @@ test("ship a cloud layer's served files alone", async () => {
         ),
     );
 
-    // ship the page, the stylesheet and the public file, and drop the module and the asset
+    // ship the page and the public file, and drop the module and the published files
     expect(read).toEqual([
         "output file 'browser/view-site.js' not found: layer of machine 'cloud' drops it",
         "<h1>Site</h1>",
-        "h1 { color: red; }",
+        "output file 'browser/asset/site.css' not found: layer of machine 'cloud' drops it",
         "output file 'browser/asset/type.woff2' not found: layer of machine 'cloud' drops it",
         "allow",
     ]);

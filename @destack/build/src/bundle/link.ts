@@ -18,7 +18,13 @@ import { children } from "@destack/package/vite";
 import { canonicalize, Digest, found, nth, Ordinal, present } from "@destack/schema";
 import { BuildError } from "../error/index.ts";
 import type { BuildStore } from "../store/store.ts";
-import { BuildBundle, type BuildBundleRuntime, LINK_CACHE_KEY, WHOLE_MODULE } from "./bundle.ts";
+import {
+    BuildBundle,
+    type BuildBundleRuntime,
+    LINK_CACHE_KEY,
+    PUBLISHED_URL,
+    WHOLE_MODULE,
+} from "./bundle.ts";
 
 /** The URL prefixes of builds and modules. */
 const PREFIXES = { builds: `${OriginPath.build}/`, modules: `${OriginPath.module}/` };
@@ -274,6 +280,7 @@ class Link {
                       ModuleResolution.of(
                           map,
                           present(members[0], `an image with a ${runtime} output`).root,
+                          new Set(BuildBundle.exported(dependencies).keys()),
                           PREFIXES,
                           read,
                           async (build) => found(ids, build),
@@ -308,6 +315,20 @@ class Link {
     /** Read the bundle path of a build's copied file. */
     asset(build: Digest, path: string): string {
         return `${ASSET_DIRECTORY}/${this.id(build)}/${path}`;
+    }
+
+    /** Read the name a browser link publishes a build's file by, absent for another file. */
+    async published(build: Digest, path: string): Promise<string | undefined> {
+        // publish the browser outputs' assets alone
+        if (this.runtime !== "browser") {
+            return undefined;
+        }
+        const reader = await this.read(build);
+        const directory = BuildManifest.outputs(reader.manifest, this.runtime)
+            .map((output) => `${ViewDescription.assets(output)}/`)
+            .find((each) => path.startsWith(each));
+
+        return directory === undefined ? undefined : path.slice(directory.length);
     }
 
     /** Digest a build's code for a runtime. */
@@ -474,7 +495,7 @@ class Link {
             if (installed.has(specifier) || exported.has(specifier)) {
                 return true;
             } else if (
-                isBareSpecifier(specifier) &&
+                ImportMap.isBare(specifier) &&
                 !PackageModule.isSpecifier(specifier) &&
                 packages.has(DependencyName.of(specifier))
             ) {
@@ -489,7 +510,7 @@ class Link {
 
         // expose a platform package's bare imports of packages
         const isExposed = async (specifier: string, importer: string, resolved: string) => {
-            if (dependencies.length > 0 || !isBareSpecifier(specifier)) {
+            if (dependencies.length > 0 || !ImportMap.isBare(specifier)) {
                 return false;
             }
             const located = present(resolution.locate(importer), `module '${importer}'`);
@@ -536,6 +557,7 @@ class Link {
                 Link.#plugin(resolution, reading, {
                     runtime: this.runtime,
                     asset: (owner, path) => this.asset(owner, path),
+                    published: async (owner, path) => await this.published(owner, path),
                     isExternal,
                     isExposed,
                     key: keyOf,
@@ -589,13 +611,13 @@ class Link {
                 await scope.span("destack.build.link.styles", {}, () =>
                     Promise.all(
                         [...entries, ...exposures].map(async ([key, url]) => {
-                            // take the chunk and stylesheets
+                            // take the chunk, its stylesheets and assets
                             const chunk = present(byModule.get(url), `the entry chunk of '${key}'`);
                             const digest = present(
                                 digested.get(chunk.fileName),
                                 `chunk '${chunk.fileName}'`,
                             ).digest;
-                            const stylesheets = await this.#styles(
+                            const files = await this.#files(
                                 url,
                                 resolution,
                                 reading,
@@ -605,7 +627,7 @@ class Link {
 
                             return [
                                 key,
-                                { chunk: digest, names: chunk.exports.toSorted(), stylesheets },
+                                { chunk: digest, names: chunk.exports.toSorted(), ...files },
                             ] as const;
                         }),
                     ),
@@ -693,58 +715,71 @@ class Link {
         return new Map([...published].map(([path, each]) => [path, each.bytes]));
     }
 
-    /** List an entry's stylesheets. */
-    async #styles(
+    /** List the stylesheets an entry applies and the assets they and its chunks load. */
+    async #files(
         url: string,
         resolution: ModuleResolution,
         reading: ModuleReading,
         provided: ReadonlySet<string>,
         copied: Map<string, Uint8Array<ArrayBuffer>>,
-    ): Promise<string[]> {
-        // leave stylesheets to pages
+    ): Promise<{ readonly stylesheets: string[]; readonly assets: string[] }> {
+        // leave stylesheets and assets to pages
         if (this.runtime !== "browser") {
-            return [];
+            return { stylesheets: [], assets: [] };
         }
 
-        // take the entry's stylesheets
+        // take the entry's own stylesheets and assets
         const { build, path } = present(resolution.locate(url), `module '${url}'`);
         const outputs = await (await this.read(build)).outputs("browser");
-        const own = path.endsWith(STYLESHEET_SUFFIX)
+        const exported = outputs.flatMap((output) =>
+            Object.values(output.exports).filter((each) => each.path === path),
+        );
+        const pages = outputs.flatMap((output) =>
+            [
+                ...Object.values(output.views),
+                ...(output.scenario === undefined ? [] : [output.scenario]),
+            ].filter((page) => page.entrypoint === path),
+        );
+        const ownStylesheets = path.endsWith(STYLESHEET_SUFFIX)
             ? [path]
-            : outputs.flatMap((output) => [
-                  ...Object.values(output.exports)
-                      .filter((exported) => exported.path === path)
-                      .flatMap((exported) => exported.stylesheets),
-                  ...[
-                      ...Object.values(output.views),
-                      ...(output.scenario === undefined ? [] : [output.scenario]),
-                  ]
-                      .filter((page) => page.entrypoint === path)
-                      .flatMap((page) => page.stylesheets),
-              ]);
+            : [...exported, ...pages].flatMap((each) => each.stylesheets);
+        const ownAssets = exported.flatMap((each) => each.assets);
 
-        // add the reached builds' stylesheets
-        // TODO #Incomplete: resolve a stylesheet's `@import` of a bare specifier to its copy
+        // add the reached builds' stylesheets and assets
         const links = await resolution.links(url, reading.load);
-        const stylesheets = [
-            ...new Set([...own.map((each) => resolution.url(build, each)), ...links.stylesheets]),
-        ];
-        const paths: string[] = [];
-        for (const file of [...stylesheets, ...links.assets]) {
-            // copy files the lower bundles lack
+        const own = (paths: readonly string[]) => paths.map((each) => resolution.url(build, each));
+        const stylesheets = [...new Set([...own(ownStylesheets), ...links.stylesheets])];
+        const assets = [...new Set([...own(ownAssets), ...links.assets])];
+        const listed: { readonly stylesheets: string[]; readonly assets: string[] } = {
+            stylesheets: [],
+            assets: [],
+        };
+        for (const file of [...stylesheets, ...assets]) {
+            // find the file's published name, if any
             const located = present(resolution.locate(file), `file '${file}'`);
-            const copy = this.asset(located.build, located.path);
-            if (!provided.has(copy) && !copied.has(copy)) {
-                copied.set(copy, present(await reading.asset(file), `file '${file}'`));
+            const name = await this.published(located.build, located.path);
+
+            // take a published file by its name, which the bundle publishes
+            let bundled: string;
+            if (name !== undefined) {
+                bundled = BuildBundle.published(name);
+            }
+            // copy another file the lower bundles lack
+            else {
+                bundled = this.asset(located.build, located.path);
+                if (!provided.has(bundled) && !copied.has(bundled)) {
+                    copied.set(bundled, present(await reading.asset(file), `file '${file}'`));
+                }
             }
 
-            // list each stylesheet
-            if (stylesheets.includes(file)) {
-                paths.push(copy);
+            // list it once as a stylesheet or an asset, as two builds may publish one file
+            const list = stylesheets.includes(file) ? listed.stylesheets : listed.assets;
+            if (!list.includes(bundled)) {
+                list.push(bundled);
             }
         }
 
-        return paths;
+        return listed;
     }
 
     /** Collect the names imported from lower bundles. */
@@ -861,6 +896,7 @@ class Link {
         options: {
             readonly runtime: BuildBundleRuntime;
             readonly asset: (build: Digest, path: string) => string;
+            readonly published: (build: Digest, path: string) => Promise<string | undefined>;
             readonly isExternal: (specifier: string) => boolean;
             readonly isExposed: (
                 specifier: string,
@@ -909,7 +945,7 @@ class Link {
 
                 // keep a lower npm release external
                 const key =
-                    resolved !== undefined && isBareSpecifier(specifier)
+                    resolved !== undefined && ImportMap.isBare(specifier)
                         ? await options.key(specifier, resolved)
                         : specifier;
                 if (key !== specifier && options.isExternal(key)) {
@@ -959,7 +995,7 @@ class Link {
                 return { code, moduleType: "js", ...(map === undefined ? {} : { map }) };
             },
             async transform(code, loaded) {
-                // emit referenced files once
+                // address referenced files once, as URL expressions
                 const emit = async (url: string) => {
                     // tell modules from files
                     const isModule =
@@ -970,20 +1006,35 @@ class Link {
                             emitted.get(url) ?? this.emitFile({ type: "chunk", id: Link.#id(url) });
                         emitted.set(url, reference);
 
-                        return reference;
+                        return `import.meta.ROLLUP_FILE_URL_${reference}`;
                     }
 
-                    // copy a file with its directory
+                    // address a published asset by its name, beside the chunks
+                    const located = resolution.locate(url);
+                    const name =
+                        located === undefined
+                            ? undefined
+                            : await options.published(located.build, located.path);
+                    if (name !== undefined) {
+                        const path = JSON.stringify(`${PUBLISHED_URL}${name}`);
+
+                        return `new URL(${path}, import.meta.url).href`;
+                    }
+
+                    // copy another file with its directory
                     for (const file of await reading.directory(url)) {
                         const source = emitted.has(file) ? undefined : await reading.asset(file);
                         if (source !== undefined) {
-                            const located = present(resolution.locate(file), `file '${file}'`);
-                            const fileName = options.asset(located.build, located.path);
+                            const copied = present(resolution.locate(file), `file '${file}'`);
+                            const fileName = options.asset(copied.build, copied.path);
                             emitted.set(file, this.emitFile({ type: "asset", fileName, source }));
                         }
                     }
+                    const reference = emitted.get(url);
 
-                    return emitted.get(url);
+                    return reference === undefined
+                        ? undefined
+                        : `import.meta.ROLLUP_FILE_URL_${reference}`;
                 };
 
                 return await relocated(code, Link.#url(loaded), emit);
@@ -1120,9 +1171,8 @@ async function relocated(
     // emit files, rewrite URLs
     const edited = new MagicString(code);
     for (const each of named) {
-        const reference = await emit(each.target);
-        if (reference !== undefined) {
-            const located = `import.meta.ROLLUP_FILE_URL_${reference}`;
+        const located = await emit(each.target);
+        if (located !== undefined) {
             edited.overwrite(
                 each.start,
                 each.end,
@@ -1132,11 +1182,6 @@ async function relocated(
     }
 
     return { code: edited.toString(), map: edited.generateMap({ hires: true }) };
-}
-
-/** Report whether a specifier names a package, not a path. */
-function isBareSpecifier(specifier: string): boolean {
-    return !specifier.startsWith(".") && !specifier.startsWith("/");
 }
 
 /** Read the name an import or export clause gives. */

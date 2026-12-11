@@ -270,9 +270,9 @@ test("digest the bundle's manifest beside its format", async () => {
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
     expect(await BUNDLE_FORMAT.describe(toJsonShape(BuildBundleManifest), crypto)).toEqual({
-        format: "destack.build.bundle/13",
-        oldest: 13,
-        digest: "c703632608aa1eaff393b8cd4f092ee2da0bb9ec887b2d1e3b3767a2846e07a8",
+        format: "destack.build.bundle/15",
+        oldest: 15,
+        digest: "4261c65c8afda8ee2dfca90edcf8739d71ef893c85f236dc14fb453b81717240",
     });
 });
 
@@ -931,27 +931,28 @@ test("serve an app's page over the platform", async () => {
         [await app(store, code, platformImage, crypto)],
         [base],
     );
-    const head = linked.head("@example/app");
+    const head = linked.head("@example/app", "/base");
 
-    // expect the app's chunk, preloads and stylesheet
+    // expect the app's chunk, preloads and stylesheet at their addresses below the base
     const view = found(base.exports, "@example/view");
     const reactive = found(base.exports, "@example/reactive");
+    const entry = found(linked.exports, "@example/app").chunk;
     const stylesheet = present(view.stylesheets[0], "the view's stylesheet");
     const content = await linked.content();
     expect({
         head,
-        code: await text(linked.file(`${head.script}.js`)),
-        map: await text(linked.file(`${head.script}.js.map`)),
+        code: await text(linked.file(`${entry}.js`)),
+        map: await text(linked.file(`${entry}.js.map`)),
         stylesheet: [await text(linked.file(stylesheet)), await text(base.file(stylesheet))],
         other: linked.file(`${view.chunk}.js`),
     }).toEqual({
         head: {
-            script: found(linked.exports, "@example/app").chunk,
-            preloads: [view.chunk, reactive.chunk],
-            stylesheets: [stylesheet],
+            script: `/base/.destack/chunk/${entry}.js`,
+            preloads: [view.chunk, reactive.chunk].map((each) => `/base/.destack/chunk/${each}.js`),
+            stylesheets: [BuildBundle.pathname(stylesheet, "/base")],
         },
-        code: found(content.chunks, head.script).code,
-        map: found(content.chunks, head.script).map,
+        code: found(content.chunks, entry).code,
+        map: found(content.chunks, entry).map,
         stylesheet: [undefined, ".view { color: red; }\n"],
         other: undefined,
     });
@@ -998,13 +999,21 @@ test("link the files Vite preloads before a dynamic import", async () => {
     });
     const linked = await new Linker(store).link("browser", [image], [base]);
 
-    // expect the preloaded path to load the stylesheet from the bundle
+    // expect the preloaded path to load the stylesheet the bundle publishes, as the chunk records
     const entry = found(linked.exports, "@example/app").chunk;
     const urls = (await linked.code(entry)).matchAll(/new URL\(`(?<path>[^`]+)`/gu);
-    const loaded = await Promise.all(
-        [...urls].map((url) => text(linked.file(url.groups?.["path"] ?? ""))),
-    );
-    expect(loaded).toEqual([".style { color: red; }\n"]);
+    const published = BuildBundle.published("style-B1.css");
+    expect({
+        urls: [...urls].map((url) => url.groups?.["path"]),
+        assets: found(linked.chunks, entry).assets,
+        loads: linked.loads("@example/app"),
+        stylesheet: await text(linked.file(published)),
+    }).toEqual({
+        urls: ["../asset/style-B1.css"],
+        assets: [published],
+        loads: [`${entry}.js`, published],
+        stylesheet: ".style { color: red; }\n",
+    });
 });
 
 test("leave a stylesheet off a page importing an empty module", async () => {
@@ -1022,7 +1031,7 @@ test("leave a stylesheet off a page importing an empty module", async () => {
     );
 
     // expect no stylesheet
-    const head = linked.head("@example/app");
+    const head = linked.head("@example/app", "");
     expect(head.stylesheets).toEqual([]);
 });
 
