@@ -63,6 +63,9 @@ import { ObjectFileClient } from "../file/client.ts";
 export const STORE_FORMAT = new Format("@destack/object", "store", {
     current: 2,
     oldest: 2,
+    // NOTE #Robustness: the reader of 1 is gone, so peers of the release before are refused
+    //  at the handshake until they update
+    first: 2,
     steps: {},
 });
 

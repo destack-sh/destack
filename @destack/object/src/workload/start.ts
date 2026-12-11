@@ -7,6 +7,7 @@ import { Format, schema } from "@destack/schema";
 export const WORKLOAD_FORMAT = new Format("@destack/object", "workload", {
     current: 1,
     oldest: 1,
+    first: 1,
     steps: {},
 });
 

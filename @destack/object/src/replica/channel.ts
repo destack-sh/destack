@@ -275,6 +275,9 @@ const PARTIES = "parties";
 export const CHANNEL_FORMAT = new Format("@destack/object", "channel", {
     current: 2,
     oldest: 2,
+    // NOTE #Robustness: the reader of 1 is gone, so tabs and workers of the release before
+    //  are refused at the handshake until they update
+    first: 2,
     steps: {},
 });
 
