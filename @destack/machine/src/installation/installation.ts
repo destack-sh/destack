@@ -37,6 +37,7 @@ import {
     type ObjectType,
     type ObjectWatch,
     PackageDescription,
+    Report,
     type ResourceType,
     type ResultOf,
     claimTable,
@@ -363,16 +364,20 @@ async function planOne(
     reconciliation: ObjectReconciliation<typeof installation>,
     options: InstallationOptions,
 ): Promise<Error | undefined> {
-    // target its revision in one call, spanned by its space and installation
+    // target its revision and record the plan in one mutation
     const { scope: telemetry } = options.space.machine;
     const { attributes } = new InstallationTarget(target, options.space);
+    const planned: Report = { decision: { status: "true", reason: SYNCED, message: "" } };
+    const observe = Report.isRecorded(target, planned, PLAN_CONDITION)
+        ? []
+        : [Report.call(installation, target, planned, PLAN_CONDITION)];
     try {
         await telemetry.span("destack.installation.plan", attributes, () =>
-            reconciliation.mutate([installation.call("reconcile", installation.target(target))]),
+            reconciliation.mutate([
+                installation.call("reconcile", installation.target(target)),
+                ...observe,
+            ]),
         );
-        await InstallationController.observe(target, reconciliation, () => ({
-            decision: { status: "true", reason: SYNCED, message: "" },
-        }));
 
         // release an uninstall
         if (target.deletedAt !== null) {

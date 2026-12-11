@@ -570,6 +570,30 @@ test("deploy across linked packages", async () => {
     });
 });
 
+test("deploy each installation once at space start", async () => {
+    // open the home computer and record its telemetry
+    const world = await TestWorld.open(scenarios.universe);
+    await world.open(HOME);
+    const recording = await Recording.read(world.simulation.telemetry);
+
+    // deploy each installation once
+    const deploys = recording.spans
+        .filter((span) => span.name === "destack.space.apply.deploy")
+        .map((span) => span.attributes["destack.installation.stale"]);
+    expect([...new Set(deploys)]).toEqual(["unapplied"]);
+
+    // plan without lost races on the main database
+    const spans = new Map(recording.spans.map((span) => [span.spanContext().spanId, span]));
+    const isPlanning = (span: (typeof recording.spans)[number] | undefined): boolean =>
+        span !== undefined &&
+        (span.name === "destack.installation.plan" ||
+            isPlanning(spans.get(span.parentSpanContext?.spanId ?? "")));
+    const lost = recording.spans
+        .filter((span) => span.attributes["destack.conflict.table"] === "database")
+        .filter((span) => isPlanning(span));
+    expect(lost).toEqual([]);
+});
+
 test("observe databases from their provisioner alone", async () => {
     // install the pins and record the telemetry
     const { fixture, builds } = await openLinked(pinsPackage);
