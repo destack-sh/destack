@@ -213,7 +213,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
             return made;
         } catch (error) {
             // open a grant request, which suspends the run
-            const failed = await this.#open(name, error, call).catch((refused: unknown) => refused);
+            const failed = await this.#open(name, error).catch((refused: unknown) => refused);
 
             // record a final refusal as the call's answer, and let anything else retry the advance
             if (CallError.refusal(failed) !== undefined) {
@@ -227,7 +227,6 @@ export class Step<Waits extends ObjectType = ObjectType> {
     /** Build the grant request for a refused call. */
     #requestOf(
         error: unknown,
-        call: sync.Call,
     ): ObjectCall<typeof grantRequest, { readonly id: string }> | undefined {
         // ask for the sender of the run's calls
         const delegate = Subject.object(Caller.sender(this.#caller));
@@ -266,20 +265,15 @@ export class Step<Waits extends ObjectType = ObjectType> {
         }
         // ask the person to sign in again
         else if (AccessError.is(error, "ASSURANCE_UNAUTHENTICATED")) {
-            const type = present(
-                ObjectType.find(this.#store.objects, call),
-                `the type of ${call.method}`,
-            );
-            const permission = type.permission(type.method(call.method).permission);
-            const objectId = call.input["id"];
+            const { permission, scope, objectId, ...stepUp } = error.data;
 
             return grantRequest.call("create", {
                 ...ask(this.#caller.subject.id, {
                     permission,
-                    scope: this.#run.row.scope,
-                    ...(typeof objectId === "string" ? { objectId } : {}),
+                    scope,
+                    ...(objectId === null ? {} : { objectId }),
                 }),
-                stepUp: error.data,
+                stepUp,
             });
         } else {
             return undefined;
@@ -287,9 +281,9 @@ export class Step<Waits extends ObjectType = ObjectType> {
     }
 
     /** Open a grant request for a refusal and suspend. */
-    async #open(name: string, error: unknown, call: sync.Call): Promise<unknown> {
+    async #open(name: string, error: unknown): Promise<unknown> {
         // return other refusals
-        const opening = this.#requestOf(error, call);
+        const opening = this.#requestOf(error);
         if (opening === undefined) {
             return error;
         }
