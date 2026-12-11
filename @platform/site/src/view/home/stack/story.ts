@@ -12,18 +12,16 @@ const SHORT: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
 /** The time the story stands at on its Monday, after the morning's mail and messages. */
 const NOW = PlainTime.parse("10:36");
 
-/** The days the books trail the week, so early in a month the receipts are the month before's. */
-const BOOKS_LAG = 10;
-
 /** The welcome page, in Markdown: what Destack is, where it runs, what it holds, then moving in. */
 export const welcome = `> [!NOTE]
 > Destack is an **open-source software engine** for building and deploying general purpose applications, much like what Unreal Engine is for games.
 
 Think **GitHub + NPM + Convex + Vercel + Sentry in one**, with all the boring decisions already made: auth, migrations, services, multiplayer, workflows, telemetry, testing, and hosting.
 
-Destack **standardises software production and deployment**:
+Basically, Destack is everything you need for **your personal, portable Claude Artifacts** style suite of horizontal and vertical software, premade and custom.
+To unify software, Destack **standardises software production and deployment**:
 
-1. **Build first-class custom software** with your AI, in a standardised pipeline.
+1. **Build first-class custom software** with your AI in a standardised pipeline.
 2. **Integrate every app and agent**: one account, one database, no walls.
 3. **Control your whole stack**: your data, context and code, on any machine you choose.
 
@@ -65,18 +63,6 @@ Set up my Destack: https://destack.me
 - [ ] Move my clients in
 `;
 
-/** This morning's receipt from Figma, in Markdown. */
-export const receipt = `Thanks for your payment.
-
-| Item | Amount |
-| :-- | --: |
-| Professional plan, 1 editor | $15.00 |
-| Tax | $0.00 |
-| **Total** | **$15.00** |
-
-Paid with the card ending 4242.
-`;
-
 /** A task's state, from not started to done. */
 export type TaskState = "todo" | "started" | "review" | "done";
 
@@ -91,15 +77,19 @@ export type Task = readonly [
     project: string | null,
 ];
 
-/** A message in the books channel: who wrote it, when, and what they said. */
-export type Message = readonly [author: "Florian" | "Agent" | "Mia", time: string, text: string];
+/** A message in the move-in channel: who wrote it, when, and what they said. */
+export type Message = readonly [author: "Florian" | "Claude", time: string, text: string];
 
-/** The messages in the books channel you share with Mia, your accountant. */
+/** The messages in the channel you move in with your agent. */
 export const messages: readonly Message[] = [
-    ["Mia", "09:12", "Could you send last month's receipts before Friday?"],
-    ["Agent", "09:13", "Matched 14 of 16 to the bank. Figma's and a **$19** charge are missing."],
-    ["Agent", "09:40", "The $19 is a Notion add-on. Filed it under software."],
-    ["Florian", "10:02", "Thanks. Figma's should come in by mail today."],
+    ["Claude", "09:12", "Your Linear tasks are in Tasks, with their projects and states."],
+    ["Claude", "09:13", "Your Notion pages are next, then the databases."],
+    ["Florian", "09:40", "Leave the archive in Notion, I'll export it myself."],
+    ["Claude", "09:41", "Ok, I'll skip the archive."],
+    ["Florian", "10:02", "What do the three people I invited cost?"],
+    ["Claude", "10:02", "Nothing. Your space bills compute, storage and requests, not seats."],
+    ["Florian", "10:03", "And getting my data out again?"],
+    ["Claude", "10:03", "Also free. Data in and out costs nothing."],
 ];
 
 /** A block of your week: its day, start and end hours, title, and whether it is bookable. */
@@ -114,25 +104,20 @@ export type WeekBlock = readonly [
 /** Your week, Monday to Friday. */
 export const week: readonly WeekBlock[] = [
     [0, 9, 11, "Focus", false],
-    [0, 11.5, 12, "Call · Kai", false],
     [0, 12.5, 13.5, "Run", false],
-    [0, 14, 15, "Booking fix · #12", false],
+    [0, 14, 15, "Notes · #3", false],
     [0, 15.5, 16.5, "Bookable", true],
     [1, 9, 11, "Focus", false],
-    [1, 11.5, 12.5, "Lunch · Jonas", false],
-    [1, 14, 15.5, "Estimate · #14", false],
+    [1, 14, 15.5, "First app · #5", false],
     [1, 15.5, 16.5, "Bookable", true],
     [2, 9, 11, "Focus", false],
-    [2, 11, 12, "Booking review", false],
     [2, 13, 14, "Bookable", true],
-    [2, 15, 16, "Receipts · #16", false],
-    [3, 8.5, 9.5, "Passport · #17", false],
+    [2, 15, 16, "Clients · #6", false],
     [3, 10, 12, "Focus", false],
     [3, 12.5, 13.5, "Run", false],
     [3, 16, 17, "Bookable", true],
-    [4, 9, 10, "Invoices · #13", false],
+    [4, 9, 11, "Focus", false],
     [4, 11, 12, "Bookable", true],
-    [4, 13, 14, "Accounts · Mia", false],
     [4, 16, 17, "Weekly review", false],
 ];
 
@@ -197,13 +182,13 @@ export class Story {
     readonly zone: string;
     /** The instant the story stands at: the Monday at 10:36. */
     readonly now: number;
-    /** The month the books close, such as October. */
-    readonly month: string;
 
     /** Your tasks, yours and your agent's. */
     readonly tasks: readonly Task[];
     /** The mail in the inbox, newest first. */
     readonly mails: readonly Mail[];
+    /** The mail the tools you moved off send once your agent cancels them, newest first. */
+    readonly cancellations: readonly Mail[];
     /** Your week as calendar events, the free times your booking page offers in the background. */
     readonly events: readonly CalendarEvent[];
 
@@ -214,88 +199,100 @@ export class Story {
         this.zone = zone;
         this.now = this.at(0, NOW);
 
-        // date the tasks within the week, the receipts and invoices in the month the books close
-        this.month = this.monthName(-BOOKS_LAG);
-        const { month } = this;
+        // date the moving in within the week, as the welcome page lists it
         this.tasks = [
-            ["#12", "Ship the booking fix", "done", "F", "cyan", 0, "Booking"],
-            ["#14", "Estimate the booking app's phase 2", "started", "F", "cyan", 2, "Booking"],
-            ["#16", `Match ${month}'s receipts`, "review", "A", "purple", 3, "Books"],
-            ["#13", `Invoice ${month}`, "todo", "F", "cyan", 4, "Books"],
-            ["#15", "Draft the reply to Jonas", "todo", "A", "purple", 1, null],
-            ["#17", "Renew my passport", "todo", "F", "cyan", 3, null],
-            ["#18", "Find out what the £19 charge is", "todo", "A", "purple", 4, "Books"],
-            ["#19", "Cancel the subscriptions I don't use", "todo", "F", "cyan", 7, null],
+            ["#1", "Bring my mail", "done", "F", "cyan", -1, "Move in"],
+            ["#2", "Import my tasks", "done", "A", "purple", 0, "Move in"],
+            ["#3", "Move my notes from Notion", "started", "A", "purple", 1, "Move in"],
+            ["#4", "Connect my agent", "done", "F", "cyan", 0, "Move in"],
+            ["#5", "Make my first app", "review", "F", "cyan", 2, "Move in"],
+            ["#6", "Move my clients in", "todo", "F", "cyan", 3, "Move in"],
+            ["#7", "Cancel the tools I moved off", "todo", "A", "purple", 4, null],
         ];
 
         // date the inbox: this morning's mail by its time, older mail by its day
-        const ticket = this.label(5, { weekday: "long", day: "numeric", month: "long" }, "en-GB");
         this.mails = [
             [
-                "Figma",
-                "Your receipt from Figma",
-                "Professional plan, 1 editor, monthly",
-                "10:14",
+                "Destack",
+                "3 people joined your space",
+                "No seats to buy: you pay for what your apps run.",
+                "09:58",
                 true,
             ],
             [
-                "Jonas Weber",
-                "Saturday?",
-                "Are you in? We'd leave at 8 and be back by dinner.",
-                "09:31",
+                "Destack",
+                "Welcome to your Destack",
+                "Your space is ready at destack.app/@florian.",
+                "09:02",
                 true,
             ],
             [
-                "Mia Sørensen",
-                `${month} receipts`,
-                "Could you send them before Friday? I'll file the return next week.",
-                "08:52",
+                "Destack",
+                "Your mail moved in",
+                "Every folder and label is in Mail now.",
+                "08:58",
+                true,
+            ],
+            [
+                "Linear",
+                "Your export is ready",
+                "Download your workspace export.",
+                this.label(-3),
                 false,
             ],
             [
-                "GitHub",
-                "[booking] Fix double booking (#48)",
-                "Merged into main by florian",
-                this.label(0),
+                "Notion",
+                "Your export is ready",
+                "Download your workspace export.",
+                this.label(-3),
                 false,
             ],
             [
-                "Stripe",
-                "Your payout is on its way",
-                `It arrives in your account on ${this.label(1)}`,
-                this.label(0),
-                false,
-            ],
-            [
-                "Kai Brandt",
-                "Onboarding sketch",
-                "No rush, but I'd love your take before I build it.",
-                this.label(-1),
+                "Anthropic",
+                "Your Claude Max plan renewed",
+                "Thanks for your payment.",
+                this.label(-4),
                 false,
             ],
             [
                 "Hetzner",
                 `Invoice for ${this.monthName(0, -1)}`,
                 "Your invoice is ready to download",
-                this.label(-3),
+                this.label(-4),
                 false,
             ],
             [
-                "Vercel",
-                "Failed production deployment",
-                "booking: the build failed on main",
-                this.label(-3),
+                "OpenAI",
+                "Your ChatGPT Plus plan renewed",
+                "Thanks for your payment.",
+                this.label(-5),
                 false,
             ],
-            ["Notion", "Your receipt from Notion", "Plus plan, monthly", this.label(-4), false],
-            ["Trainline", "Your e-ticket", `Return, ${ticket}, 08:04`, this.label(-5), false],
+            [
+                "OpenCode",
+                "Your subscription renewed",
+                "Thanks for your payment.",
+                this.label(-6),
+                false,
+            ],
+        ];
+        this.cancellations = [
+            ["Vercel", "Your subscription is cancelled", "Pro plan", "10:35", true],
+            ["Zapier", "Your subscription is cancelled", "Professional plan", "10:35", true],
+            ["Airtable", "Your subscription is cancelled", "Team plan", "10:35", true],
+            ["Calendly", "Your subscription is cancelled", "Teams plan", "10:35", true],
+            ["Superhuman", "Your subscription is cancelled", "Business plan", "10:35", true],
+            ["Slack", "Your subscription is cancelled", "Pro plan", "10:34", true],
+            ["Miro", "Your subscription is cancelled", "Business plan", "10:34", true],
+            ["Linear", "Your subscription is cancelled", "Business plan", "10:34", true],
+            ["Notion", "Your subscription is cancelled", "Business plan", "10:34", true],
         ];
 
         // put the week's blocks on the calendar, the bookable ones behind the rest
         this.events = [
             {
-                key: "books",
-                title: "Books close Friday",
+                key: "move",
+                title: "Move in",
                 start: monday,
                 end: this.date(4),
                 color: "yellow",

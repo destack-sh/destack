@@ -46,9 +46,9 @@ export function Stack() {
     const moment = () => scene.at(isReduced() ? undefined : played());
     const { look, choose } = createAssistantTurn("Claude", played, () => scene.length);
 
-    // show the app the reader chose, else Mail, which your agent changes
+    // show the app the reader chose, else Pages, and the cancellations in Mail once they come
     const isChanged = () => moment().items.some((item) => item.kind === "app");
-    const shown = () => chosen() ?? appOf("Mail");
+    const shown = () => chosen() ?? appOf("Pages");
 
     return (
         <section
@@ -64,7 +64,7 @@ export function Stack() {
                     <SpaceBrowser shown={shown()} isChanged={isChanged()} onShow={setChosen} />
                 </div>
                 <div {...style.attrs(lattice.cell, lattice.figureCell, styles.key)}>
-                    <AgentChat title="Receipts in my books" moment={moment()} />
+                    <AgentChat title="Cancel what I moved off" moment={moment()} />
                 </div>
                 <div {...style.attrs(lattice.cell, lattice.dock)}>
                     <Dock open={look()} destack={stage()} onChoose={choose}>

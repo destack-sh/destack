@@ -29,7 +29,7 @@ function Figure() {
         <StoryContext value={() => story}>
             <div ref={setFigure} {...style.attrs(styles.figure)}>
                 <AssistantContext value={shown}>
-                    <AgentChat title="Receipts in my books" moment={scene.at(undefined)} />
+                    <AgentChat title="Cancel what I moved off" moment={scene.at(undefined)} />
                     <Dock open={shown()} destack={figure()} onChoose={choose}>
                         <DockDivider />
                         <AssistantItems open={shown()} />

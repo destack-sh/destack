@@ -62,7 +62,7 @@ export const apps: readonly App[] = [
     {
         name: "Chat",
         icon: "app/chat",
-        path: "/chat/books",
+        path: "/chat/move-in",
         view: Chat,
     },
     {
