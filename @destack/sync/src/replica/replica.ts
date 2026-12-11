@@ -904,35 +904,43 @@ export class Replica {
         database: DatabaseConnection,
         { name, scope, tables }: Pick<Replica, "name" | "scope" | "tables">,
     ): Promise<void> {
+        // drop it in one serialized transaction, in its span
         const dropped = new Replica({ name, scope, tables });
-        await database.state.serialize(() =>
-            database.transaction(
-                async (transaction) => {
-                    await transaction.log.asReplica(async () => {
-                        // take every included row out, those of recorded tables it stopped replicating first
-                        const record = await dropped.#record(transaction);
-                        await dropped.#excludeAll(
-                            transaction,
-                            dropped.#retired(transaction, record),
-                        );
-                        await dropped.#excludeAll(transaction, tables);
+        const attributes = { "destack.replica.name": name, "destack.replica.scope": scope };
+        await dropped.#scope(database).span("destack.replica.drop", attributes, () =>
+            database.state.serialize(() =>
+                database.transaction(
+                    async (transaction) => {
+                        await transaction.log.asReplica(async () => {
+                            // take every included row out, those of recorded tables it stopped replicating first
+                            const record = await dropped.#record(transaction);
+                            await dropped.#excludeAll(
+                                transaction,
+                                dropped.#retired(transaction, record),
+                            );
+                            await dropped.#excludeAll(transaction, tables);
 
-                        // forget the groups, staged pages and record
-                        await transaction
-                            .delete(replicaResult)
-                            .where(dropped.#match(replicaResult));
-                        await transaction.delete(replicaPage).where(dropped.#match(replicaPage));
-                        await transaction
-                            .delete(replicaPosition)
-                            .where(dropped.#match(replicaPosition));
-                        await transaction
-                            .delete(replicaSubscription)
-                            .where(dropped.#match(replicaSubscription));
-                        await transaction.delete(replicaScope).where(dropped.#match(replicaScope));
-                        await transaction.delete(replica).where(dropped.#match(replica));
-                    });
-                },
-                { constraints: "deferred" },
+                            // forget the groups, staged pages and record
+                            await transaction
+                                .delete(replicaResult)
+                                .where(dropped.#match(replicaResult));
+                            await transaction
+                                .delete(replicaPage)
+                                .where(dropped.#match(replicaPage));
+                            await transaction
+                                .delete(replicaPosition)
+                                .where(dropped.#match(replicaPosition));
+                            await transaction
+                                .delete(replicaSubscription)
+                                .where(dropped.#match(replicaSubscription));
+                            await transaction
+                                .delete(replicaScope)
+                                .where(dropped.#match(replicaScope));
+                            await transaction.delete(replica).where(dropped.#match(replica));
+                        });
+                    },
+                    { constraints: "deferred" },
+                ),
             ),
         );
 
