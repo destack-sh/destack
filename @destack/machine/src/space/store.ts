@@ -161,17 +161,18 @@ export function openStore(
         // open the release the space runs, or the version a value names
         release: (view, scope, packageId, version) =>
             space.release(view, schema.identifier("space").parse(scope), packageId, version),
-        // root the chain above the space by its placement, as primary or move target
+        // root the chain above the space where its placement places it or moves it here
         chain: async (view) => {
             // read where the space is placed, and whether it moves here
             const served = schema.identifier("space").parse(space.principal.id);
             const row = await view
                 .read(accountObject.placement.table)
                 .findFirst({ where: { space: { id: served } } });
-            const isFollowing = start.role === "primary" || row?.target?.id === space.machine.id;
+            const isHere =
+                row?.machine.id === space.machine.id || row?.target?.id === space.machine.id;
 
-            // root the chain at the placement, wait for a primary's, and follow none elsewhere
-            if (row !== undefined && isFollowing) {
+            // root the chain at a placement here, wait for a primary's, and follow none elsewhere
+            if (row !== undefined && isHere) {
                 return { kind: "home", parent: row.scope };
             } else if (row === undefined && start.role === "primary") {
                 return { kind: "pending" };
