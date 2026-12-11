@@ -169,7 +169,7 @@ test("operate a machine", async () => {
         [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            `permission 'machine.rename' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-000000000011' cannot rename machine '${accountId}/${enrolled.machineId}'`,
+            `permission 'machine.write' is forbidden: user 'universe/user-01996ab0-0000-7000-8000-000000000011' cannot write machine '${accountId}/${enrolled.machineId}'`,
         ],
         ["NOT_FOUND", "NOT_FOUND", `machine '${enrolled.machineId}' not found`],
     ]);
@@ -263,7 +263,7 @@ test("refuse machine self-sharing", async () => {
         shared: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            `permission 'machine.share' is forbidden: machine 'universe/${enrolled.machineId}' cannot share machine '${accountId}/${enrolled.machineId}'`,
+            `permission 'machine.manage' is forbidden: machine 'universe/${enrolled.machineId}' cannot manage machine '${accountId}/${enrolled.machineId}'`,
         ],
         revealed: { isAllowed: false },
     });
