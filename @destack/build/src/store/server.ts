@@ -1,7 +1,7 @@
 import { Tarball } from "@destack/package/archive";
 import { Digest, schema } from "@destack/schema";
 import { type PackageFile, PackagePath } from "@destack/package/file";
-import { MANIFEST_PATH } from "@destack/package/manifest";
+import { MANIFEST_FORMAT, MANIFEST_PATH } from "@destack/package/manifest";
 import { CallError } from "@destack/object";
 import type { BuildStore } from "./store.ts";
 import { BuildObject } from "./object.ts";
@@ -9,6 +9,9 @@ import { BuildError } from "../error/index.ts";
 
 /** The path prefix of a build or image. */
 const SUBJECT_PREFIX = /^(?:manifest|image)\//u;
+
+/** The header a push offers its manifests' format in, which a store echoes once it reads it. */
+export const FORMAT_HEADER = "destack-format";
 
 /** How a store endpoint authorizes pulls, and pushes where it takes them, as OCI actions. */
 export interface PackageAccess {
@@ -77,9 +80,12 @@ export class BuildStoreServer {
 
         // tell which of the asked objects the store has complete, so an upload resends incomplete ones
         if (target?.kind === "has" && request.method === "POST") {
+            const offered = BuildStoreServer.#offered(request);
             const asked = schema.array(BuildObject.reference).parse(await request.json());
+            const headers: Record<string, string> =
+                offered === undefined ? {} : { [FORMAT_HEADER]: offered };
 
-            return Response.json(await this.#store.complete(asked));
+            return Response.json(await this.#store.complete(asked), { headers });
         }
         // write a tarball of objects, files first
         else if (target?.kind === "write" && request.method === "POST" && request.body !== null) {
@@ -89,6 +95,24 @@ export class BuildStoreServer {
         }
 
         return new Response(null, { status: 404 });
+    }
+
+    /** Read the manifest format a push offers, refusing one the store cannot read. */
+    static #offered(request: Request): string | undefined {
+        // TODO #Cleanup: require the offer in the next release, once every pushing client sends it
+        const offered = request.headers.get(FORMAT_HEADER);
+        if (offered === null) {
+            return undefined;
+        }
+
+        // refuse a format outside the range the store reads
+        const read = MANIFEST_FORMAT.field().safeParse(offered);
+        if (!read.success) {
+            const message = read.error.issues.map((issue) => issue.message).join("; ");
+            throw BuildError.of("MANIFEST_FORMAT_UNSUPPORTED", message);
+        }
+
+        return read.data;
     }
 
     /** Authorize the containing build before resolving paths or cache conditions. */

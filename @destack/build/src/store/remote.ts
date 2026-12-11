@@ -3,10 +3,16 @@ import { Digest, type DigestCrypto, found, present, schema } from "@destack/sche
 import { CallError } from "@destack/object";
 import type { Environment } from "@destack/environment";
 import { PackageFile } from "@destack/package/file";
-import { BuildImage, BuildListCache, BuildReader } from "@destack/package/manifest";
+import {
+    BuildImage,
+    BuildListCache,
+    BuildReader,
+    MANIFEST_FORMAT,
+} from "@destack/package/manifest";
 import { BuildError } from "../error/index.ts";
 import { type BuildStore, FileParts, MAX_WRITE_BYTES, PACK_BYTES } from "./store.ts";
 import { BuildAttachment, BuildObject } from "./object.ts";
+import { FORMAT_HEADER } from "./server.ts";
 
 /** A build store another host serves over HTTP: has, read and write below a scope. */
 export class RemoteBuildStore {
@@ -51,11 +57,17 @@ export class RemoteBuildStore {
         if (objects.length === 0) {
             return [];
         }
+
+        // ask, offering the format this code writes manifests in, which a store refuses unless it reads it
+        // TODO #Cleanup: refuse an answer without the echoed format in the next release, once every store reads the offer
         const asked = objects.map(({ kind, digest }) => ({ kind, digest }));
         const response = await this.#send(
             new Request(`${this.url}has`, {
                 method: "POST",
-                headers: { "content-type": "application/json" },
+                headers: {
+                    "content-type": "application/json",
+                    [FORMAT_HEADER]: MANIFEST_FORMAT.tag,
+                },
                 body: JSON.stringify(asked),
             }),
         );

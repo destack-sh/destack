@@ -58,6 +58,9 @@ export const BuildError = defineErrorFamily({
         RUNTIME_MODULE_INVALID: {},
         TIMEOUT_INVALID: {},
 
+        // unsupported
+        MANIFEST_FORMAT_UNSUPPORTED: {},
+
         // unreachable
         COMPILER_UNREACHABLE: {},
         STORE_UNREACHABLE: {},
