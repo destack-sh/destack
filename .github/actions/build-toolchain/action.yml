@@ -26,6 +26,10 @@ runs:
         - name: Build the base layer
           if: steps.base.outputs.cache-hit != 'true'
           shell: bash
+          env:
+              # the pinned actionlint release and its archive's SHA-256 from the release's checksums
+              ACTIONLINT_VERSION: 1.7.12
+              ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
           run: |
               # stage the tools under /opt/destack and the system packages' files under their paths
               stage="$(mktemp -d)"
@@ -34,6 +38,13 @@ runs:
               ln -s bun "$stage/opt/destack/bin/bunx"
               cp -r "$(dirname "$(dirname "$(command -v node)")")" "$stage/opt/destack/node"
               "$GITHUB_ACTION_PATH/stage.sh" "$stage" bubblewrap socat ripgrep zsh age
+
+              # stage actionlint in /opt/destack/bin so repository checks never download it per run
+              archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+              curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
+              echo "${ACTIONLINT_SHA256}  ${archive}" | sha256sum --check --strict
+              tar -xzf "${archive}" -C "$stage/opt/destack/bin" actionlint
+              rm -f "${archive}"
 
               # pack the system files and the workspace's dependencies apart, as they unpack to different roots
               (cd "$stage" && tar --create -- *) | zstd -T0 -3 -o ~/.cache/toolchain/base/system.tar.zst

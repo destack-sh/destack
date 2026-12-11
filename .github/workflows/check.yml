@@ -36,17 +36,6 @@ jobs:
                   filter: tree:0
             - name: Build the toolchain the runners unpack
               uses: ./.github/actions/build-toolchain
-            - name: Install actionlint
-              env:
-                  # the pinned release and its archive's SHA-256 from the release's checksums
-                  VERSION: 1.7.12
-                  SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
-              run: |
-                  archive="actionlint_${VERSION}_linux_amd64.tar.gz"
-                  curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/${archive}"
-                  echo "${SHA256}  ${archive}" | sha256sum --check --strict
-                  tar -xzf "${archive}" actionlint
-                  sudo install actionlint /usr/local/bin/actionlint
             - name: Check the workflows, the repository's documents and the shared settings
               run: just check-repository
             - name: Divide every package across the runners

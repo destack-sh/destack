@@ -26,9 +26,13 @@ runs:
         - name: Unpack the base layer
           shell: bash
           run: |
-              # unpack the system files and the workspace's dependencies, then put the tools on the path
-              zstd -T0 -d --stdout ~/.cache/toolchain/base/system.tar.zst | sudo tar --extract --directory / --no-same-owner --no-overwrite-dir --keep-directory-symlink
-              zstd -T0 -d --stdout ~/.cache/toolchain/base/modules.tar.zst | tar --extract
+              # unpack the system files and the workspace's dependencies in parallel, then put the tools on the path
+              zstd -T0 -d --stdout ~/.cache/toolchain/base/system.tar.zst | sudo tar --extract --directory / --no-same-owner --no-overwrite-dir --keep-directory-symlink &
+              system_pid=$!
+              zstd -T0 -d --stdout ~/.cache/toolchain/base/modules.tar.zst | tar --extract &
+              modules_pid=$!
+              wait "$system_pid"
+              wait "$modules_pid"
               echo /opt/destack/bin >> "$GITHUB_PATH"
               echo /opt/destack/node/bin >> "$GITHUB_PATH"
               sudo ldconfig
