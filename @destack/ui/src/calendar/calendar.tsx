@@ -314,7 +314,11 @@ export class CalendarControl {
 
     /** Focus a day within the allowed days, bringing its month into view. */
     moveTo(day: PlainDate): void {
-        this.focus.focus(PlainDate.clamp(day, this.properties.min, this.properties.max));
+        // read the limits the calendar has now, then focus
+        const target = untrack(() =>
+            PlainDate.clamp(day, this.properties.min, this.properties.max),
+        );
+        this.focus.focus(target);
     }
 
     /** Move the months shown and the focus with them. */
@@ -332,13 +336,18 @@ export class CalendarControl {
 
     /** Move the months shown when a focused day leaves them. */
     #show(day: PlainDate): void {
+        // read the months shown now
         const month = PlainDate.with(day, { day: 1 });
-        if (PlainDate.compare(month, this.first()) < 0) {
+        const first = untrack(this.first);
+        const count = untrack(() => this.count());
+
+        // move them back to the month before them
+        if (PlainDate.compare(month, first) < 0) {
             this.#setFirst(month);
-        } else if (
-            PlainDate.compare(month, PlainDate.add(this.first(), { months: this.count() - 1 })) > 0
-        ) {
-            this.#setFirst(PlainDate.add(month, { months: 1 - this.count() }));
+        }
+        // move them on to the month after them
+        else if (PlainDate.compare(month, PlainDate.add(first, { months: count - 1 })) > 0) {
+            this.#setFirst(PlainDate.add(month, { months: 1 - count }));
         }
     }
 }

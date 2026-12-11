@@ -49,7 +49,7 @@ export function useGlyphInput(properties: GlyphInputProperties): GlyphInputState
     const lookup = useContext(ObjectLookupContext);
     const form = useContext(FormContext);
     const files = useContext(FilesContext);
-    const { type } = properties;
+    const type = untrack(() => properties.type);
     const isImage = type.kind === "json" && SchemaReference.root(type.schema) === "object.icon";
     const [preview, setPreview] = createSignal<string | undefined>(undefined, {
         ownedWrite: true,
