@@ -487,7 +487,7 @@ class Link {
             return false;
         };
 
-        // expose a platform package's bare imports of packages, and of the npm releases it shares
+        // expose a platform package's bare imports of packages
         const isExposed = async (specifier: string, importer: string, resolved: string) => {
             if (below.length > 0 || !isBareSpecifier(specifier)) {
                 return false;
@@ -502,10 +502,7 @@ class Link {
             const target = present(resolution.locate(resolved), `module '${resolved}'`);
             const imported = (await this.read(target.build)).manifest;
 
-            return (
-                BuildManifest.isPackage(imported) ||
-                manifest.shares.includes(DependencyName.of(specifier))
-            );
+            return BuildManifest.isPackage(imported);
         };
 
         // key npm specifiers by version
