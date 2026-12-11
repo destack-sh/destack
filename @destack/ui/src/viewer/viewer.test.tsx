@@ -248,15 +248,26 @@ test("wait for pointer or Tab", () => {
 });
 
 test("pause the previous item", async () => {
-    const viewer = new ViewerControl<string>({
-        items: () => ["Film", "Lake"],
-        key: (name) => name,
+    // make the viewer inside the render, which disposes it
+    let made: ViewerControl<string> | undefined;
+    const { container } = render(() => {
+        const control = new ViewerControl<string>({
+            items: () => ["Film", "Lake"],
+            key: (name) => name,
+        });
+        made = control;
+
+        return (
+            <Viewer control={control}>
+                {() => (
+                    <ViewerStage control={control}>
+                        {(name) => <video title={name()} />}
+                    </ViewerStage>
+                )}
+            </Viewer>
+        );
     });
-    const { container } = render(() => (
-        <Viewer control={viewer}>
-            {() => <ViewerStage control={viewer}>{(name) => <video title={name()} />}</ViewerStage>}
-        </Viewer>
-    ));
+    const viewer = present(made, "the viewer");
     viewer.open("Film");
     flush();
     await Promise.resolve();
