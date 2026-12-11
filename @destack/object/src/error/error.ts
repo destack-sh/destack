@@ -1,8 +1,8 @@
 import { defineErrorFamily, type FamilyError, type ReasonOf } from "@destack/error";
 import { ValidationError, type SchemaIssue } from "@orpc/contract";
 import {
-    ApprovalRefusal,
-    GrantRefusal,
+    ApprovalDenial,
+    GrantDenial,
     Issues,
     PartitionRoute,
     RetryAfter,
@@ -134,7 +134,7 @@ export const ObjectError = defineErrorFamily({
 
         // denied
         MOUNT_REFUSES_CALLER_DENIED: {},
-        APPROVAL_DENIED: { data: ApprovalRefusal },
+        APPROVAL_DENIED: { data: ApprovalDenial },
         CALLER_KIND_DENIED: {},
         WRITE_DENIED: {},
         CHAIN_REPLICAS_DENIED: {},
@@ -145,7 +145,7 @@ export const ObjectError = defineErrorFamily({
         FIELD_DENIED: {},
         FOLLOWER_DENIED: {},
         FOLLOWER_OUTSIDE_TARGET_DENIED: {},
-        GRANT_DENIED: { data: GrantRefusal },
+        GRANT_DENIED: { data: GrantDenial },
         GRANT_REFUSES_METHOD_DENIED: {},
         GRANT_REFUSES_PERMISSION_DENIED: {},
         HOOK_CALLER_DENIED: {},

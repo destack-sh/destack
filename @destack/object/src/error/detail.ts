@@ -132,7 +132,7 @@ export const RetryAfter = Object.assign(
 export type RetryAfter = schema.Infer<typeof RetryAfter>;
 
 /** A grant's refusal of a permission on an object: approval or a wider grant is required. */
-export const GrantRefusal = schema.object({
+export const GrantDenial = schema.object({
     /** The permission the call needs. */
     permission: PermissionReference,
     /** The object the permission applies to. */
@@ -141,10 +141,10 @@ export const GrantRefusal = schema.object({
     grant: schema.identifier("grant"),
 });
 /** A grant's refusal of a permission on an object. */
-export type GrantRefusal = schema.Infer<typeof GrantRefusal>;
+export type GrantDenial = schema.Infer<typeof GrantDenial>;
 
 /** A call waiting for approvals: the permission, the object, and the approvals it needs. */
-export const ApprovalRefusal = schema.object({
+export const ApprovalDenial = schema.object({
     /** The permission the call needs. */
     permission: PermissionReference,
     /** The object the permission applies to. */
@@ -155,7 +155,7 @@ export const ApprovalRefusal = schema.object({
     approvers: schema.array(ObjectReference),
 });
 /** A call waiting for approvals. */
-export type ApprovalRefusal = schema.Infer<typeof ApprovalRefusal>;
+export type ApprovalDenial = schema.Infer<typeof ApprovalDenial>;
 
 /** The issues a schema finds in an input or output, each with its message and path. */
 export const Issues = Object.assign(
