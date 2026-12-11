@@ -72,6 +72,8 @@ interface Fixture {
     readonly imports: readonly string[];
     /** The stylesheets its main export loads. */
     readonly stylesheets: readonly string[];
+    /** The dependencies it shares with the code that loads it, none when absent. */
+    readonly shares?: readonly string[];
 }
 
 /** Store a fixture's build. */
@@ -131,6 +133,7 @@ async function stored(
                   : { name: fixture.name, version: fixture.version, integrity: "sha512-test" },
         outputs: { [runtime]: output },
         requires: Object.fromEntries(fixture.imports.map((name) => [name, "^1.0.0"])),
+        shares: fixture.shares ?? [],
     });
 
     // store it from memory
@@ -264,9 +267,9 @@ test("digest the bundle's form beside its format", async () => {
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
     expect(await BUNDLE_FORMAT.describe(toJsonShape(BuildBundleForm), crypto)).toEqual({
-        format: "destack.build.bundle/10",
-        oldest: 10,
-        digest: "5fbc47c07a54a4744e756919fdb2a7f427b1e6bab83c051d0e251652a77e7103",
+        format: "destack.build.bundle/11",
+        oldest: 11,
+        digest: "4716f3d5446ca5ec669a0df2215eefc70cadda05baebae62a14be216ba0fe8fe",
     });
 });
 
@@ -631,6 +634,7 @@ test("share an npm release only at the same version", async () => {
             exports: { ".": "browser/index.js" },
             imports: ["signals"],
             stylesheets: [],
+            shares: ["signals"],
         },
         "library",
         crypto,
@@ -683,7 +687,62 @@ test("share an npm release only at the same version", async () => {
     });
 });
 
-test("expose the bare imports of the platform's own packages alone", async () => {
+test("expose the npm releases a platform package shares", async () => {
+    // link a view over signals over ticker
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const ticker = await stored(
+        store,
+        {
+            name: "ticker",
+            version: "1.0.0",
+            modules: { "browser/index.js": "export const beat = 1;\n" },
+            exports: { ".": "browser/index.js" },
+            imports: [],
+            stylesheets: [],
+        },
+        "library",
+        crypto,
+    );
+    const signalsBuild = await stored(
+        store,
+        {
+            ...signals("1.0.0"),
+            modules: { "browser/index.js": 'export { beat as tick } from "ticker";\n' },
+            imports: ["ticker"],
+        },
+        "library",
+        crypto,
+    );
+    const view = await stored(
+        store,
+        {
+            name: "@example/view",
+            version: "2026.12.0",
+            modules: { "browser/index.js": 'export { tick as both } from "signals";\n' },
+            exports: { ".": "browser/index.js" },
+            imports: ["signals"],
+            stylesheets: [],
+            shares: ["signals"],
+        },
+        "library",
+        crypto,
+    );
+    const image = await store.putImage(
+        BuildImage.of(view, {
+            [view]: { signals: signalsBuild },
+            [signalsBuild]: { ticker },
+            [ticker]: {},
+        }),
+    );
+    const base = await new Linker(store).link("browser", [image], []);
+
+    // expect signals exposed, ticker bundled
+    expect([...base.exports.keys()].toSorted()).toEqual(["@example/view", "signals@1.0.0"]);
+});
+
+test("bundle an npm import the platform does not share", async () => {
     // link a view over signals over ticker
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
@@ -733,8 +792,8 @@ test("expose the bare imports of the platform's own packages alone", async () =>
     );
     const base = await new Linker(store).link("browser", [image], []);
 
-    // expect signals exposed, ticker bundled
-    expect([...base.exports.keys()].toSorted()).toEqual(["@example/view", "signals@1.0.0"]);
+    // expect signals and ticker bundled
+    expect([...base.exports.keys()].toSorted()).toEqual(["@example/view"]);
 });
 
 test("serve an app over the platform it was linked with", async () => {

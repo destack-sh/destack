@@ -487,14 +487,25 @@ class Link {
             return false;
         };
 
-        // expose the platform packages' bare imports
-        const isExposed = async (specifier: string, importer: string) => {
+        // expose a platform package's bare imports of packages, and of the npm releases it shares
+        const isExposed = async (specifier: string, importer: string, resolved: string) => {
             if (below.length > 0 || !isBareSpecifier(specifier)) {
                 return false;
             }
             const located = present(resolution.locate(importer), `module '${importer}'`);
+            const { manifest } = await this.read(located.build);
+            if (!BuildManifest.isPackage(manifest)) {
+                return false;
+            }
 
-            return BuildManifest.isPackage((await this.read(located.build)).manifest);
+            // read the import's build
+            const target = present(resolution.locate(resolved), `module '${resolved}'`);
+            const imported = (await this.read(target.build)).manifest;
+
+            return (
+                BuildManifest.isPackage(imported) ||
+                manifest.shares.includes(DependencyName.of(specifier))
+            );
         };
 
         // key npm specifiers by version
@@ -854,7 +865,11 @@ class Link {
             readonly runtime: BuildBundleRuntime;
             readonly asset: (build: Digest, path: string) => string;
             readonly isExternal: (specifier: string) => boolean;
-            readonly isExposed: (specifier: string, importer: string) => Promise<boolean>;
+            readonly isExposed: (
+                specifier: string,
+                importer: string,
+                resolved: string,
+            ) => Promise<boolean>;
             readonly key: (specifier: string, resolved: string) => Promise<string>;
             readonly named: ReadonlyMap<string, string>;
             readonly exposures: Map<string, string>;
@@ -907,7 +922,7 @@ class Link {
                 // give exposures an entry chunk
                 const isExposed =
                     resolved !== undefined &&
-                    (await options.isExposed(specifier, Link.#url(importer)));
+                    (await options.isExposed(specifier, Link.#url(importer), resolved));
                 if (isExposed) {
                     const previous = options.exposures.get(key);
                     if (previous !== undefined && previous !== resolved) {

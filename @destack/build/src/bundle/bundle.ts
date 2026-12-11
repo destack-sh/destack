@@ -25,8 +25,8 @@ const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js(?<map>\.map)?$/u;
 
 /** The format of a bundle, raised when linking or Rolldown changes. */
 export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", {
-    current: 10,
-    oldest: 10,
+    current: 11,
+    oldest: 11,
     steps: {},
 });
 

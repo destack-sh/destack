@@ -500,6 +500,7 @@ export class CompilerWorker implements AsyncDisposable {
                 [...compiled.outputs].map(([name, { output }]) => [name, output]),
             ),
             requires,
+            shares: opened.packageJson.definition.shares ?? [],
             sourceMaps: compiled.sourceMaps,
             declarations: described.list(),
             relationships: described.relationships(),
