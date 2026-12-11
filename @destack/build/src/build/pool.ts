@@ -1,7 +1,7 @@
 import { resolve, sep } from "node:path";
-import { locateWorkspace } from "@destack/check/workspace";
+import { locateWorkspace } from "@destack/package/bun";
 import { type Digest, nth, present } from "@destack/schema";
-import type { Toolchain } from "@destack/check/toolchain";
+import type { Toolchain } from "@destack/package/toolchain";
 import { Once } from "@destack/environment";
 import { Compiler } from "./compiler.ts";
 import type { LocalBuildStore } from "../store/local.ts";
@@ -168,9 +168,30 @@ export class CompilerPool implements AsyncDisposable {
         return this.store.environment.process.availableParallelism();
     }
 
+    /** Read the most compilers the pool keeps running at once, leaving one core for the host. */
+    #limit(): number {
+        return Math.max(1, this.#parallelism() - 1);
+    }
+
     /** Read the toolchain the compilers run, once it is first needed. */
     toolchain(): Promise<Toolchain> {
         return this.#toolchain.get(this.#read);
+    }
+
+    /** Start idle compilers for a workspace up to a count, overlapping boot with prep work. */
+    async warm(directory: string, count = 1): Promise<void> {
+        // resolve the workspace once, then start idle compilers below the pool cap
+        const { files } = this.store.environment;
+        const resolved = await files.realPath(resolve(directory));
+        const workspace = await files.realPath(await locateWorkspace(resolved, files));
+        const cap = this.#limit();
+        const limit = Math.min(count, cap);
+        const existing = this.#warm.filter((each) => each.workspace === workspace).length;
+        const running = this.#warm.length + this.#closing.size;
+        const needed = Math.min(limit - existing, cap - running);
+        for (let index = 0; index < needed; index += 1) {
+            this.#start(workspace, resolved);
+        }
     }
 
     /** Run work with a package's compiler, taken for the package alone until the work settles. */
@@ -280,7 +301,7 @@ export class CompilerPool implements AsyncDisposable {
         const shared = idle.find((warm) => warm.workspace === waiter.workspace);
         const other = idle.find((warm) => warm.workspace !== waiter.workspace);
         const running = this.#warm.length + this.#closing.size;
-        const isFull = running >= Math.max(1, this.#parallelism() - 1);
+        const isFull = running >= this.#limit();
 
         // take the package's compiler once idle, whose state is warm
         if (matching !== undefined) {

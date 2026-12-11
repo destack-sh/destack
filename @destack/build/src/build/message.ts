@@ -23,8 +23,6 @@ export const BuildResult = schema.discriminatedUnion("kind", [
     }),
     schema.object({
         kind: schema.literal("index"),
-        /** The graph file of each module of the indexed package. */
-        modules: schema.array(graph.Module),
     }),
     schema.object({
         /** The server stopped. */
@@ -96,6 +94,8 @@ export const RequestedBuild = schema.object({
     dependencies: schema.record(schema.string(), DependencyRelease).readonly(),
     /** Whether the build develops the package, with scenario pages, or releases it. */
     mode: schema.enum(["release", "development"]),
+    /** Whether the compiler keeps warm file-watching bundles across rebuilds. */
+    isWarm: schema.boolean().exactOptional(),
     /** The versions the build releases its source packages at, by package name. */
     versions: schema.record(PackageName, Version).readonly().exactOptional(),
     /** The workspace members among the dependencies, free to import internal exports. */
@@ -147,6 +147,8 @@ export const BuildRequest = schema.discriminatedUnion("kind", [
     }),
     schema.object({
         kind: schema.literal("index"),
+        /** The file path the index writes its graph JSON into. */
+        destination: schema.string(),
         /** The indexed source. */
         options: RequestedSource,
         /** The declarations, members and relationships the indexed build recorded. */

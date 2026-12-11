@@ -436,6 +436,87 @@ test("place fixture apps in development builds alone", async () => {
     });
 });
 
+test("walk a package's Destack peers and leave its npm peers to the host", async () => {
+    // write a package depending on a member and an npm package, with a peer of each kind
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const root = await files.realPath(await files.makeTemporaryDirectory("destack-build-peer-"));
+    const workspaces = {
+        application: { name: "@fixture/application" },
+        library: { name: "@fixture/library" },
+        platform: { name: "@fixture/platform" },
+    };
+    await files.writeTextFile(
+        join(root, "bun.lock"),
+        JSON.stringify({ lockfileVersion: 2, workspaces, packages: {} }),
+    );
+    await files.writeTextFile(join(root, ".gitignore"), "node_modules/\n");
+    const members = [
+        ["library", "package-01a10a00-0000-7000-8000-000000000043"],
+        ["platform", "package-01a10a00-0000-7000-8000-000000000044"],
+    ] as const;
+    for (const [name, id] of members) {
+        await writePackage(
+            join(root, name),
+            { name: `@fixture/${name}`, exports: { ".": "./src/index.ts" } },
+            { id, runtimes: ["browser"] },
+            `export const ${name} = 1;\n`,
+            files,
+        );
+    }
+    for (const name of ["parser", "bundler"]) {
+        await files.mkdir(join(root, "npm", name), { recursive: true });
+        await files.writeTextFile(
+            join(root, "npm", name, "package.json"),
+            JSON.stringify({ name, version: "1.0.0", main: "index.js" }),
+        );
+        await files.writeTextFile(join(root, "npm", name, "index.js"), "export default 1;\n");
+    }
+    const directory = join(root, "application");
+    await writePackage(
+        directory,
+        {
+            name: "@fixture/application",
+            exports: { ".": "./src/index.ts" },
+            dependencies: { "@fixture/library": "link:../library", parser: "1.0.0" },
+            peerDependencies: { "@fixture/platform": "link:../platform", bundler: "1.0.0" },
+        },
+        { id: "package-01a10a00-0000-7000-8000-000000000045", runtimes: ["browser"] },
+        "export const application = true;\n",
+        files,
+    );
+
+    // link all four into the package's installs
+    const installs = join(directory, "node_modules");
+    await files.mkdir(join(installs, "@fixture"), { recursive: true });
+    for (const [name] of members) {
+        await files.symlink(join(root, name), join(installs, "@fixture", name));
+    }
+    for (const name of ["parser", "bundler"]) {
+        await files.symlink(join(root, "npm", name), join(installs, name));
+    }
+    expect((await environment.process.spawn(["git", "init", "--quiet", root]).output()).code).toBe(
+        0,
+    );
+
+    // read its members for a release
+    await using store = await LocalBuildStore.temporary(environment);
+    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const release = await (
+        await Workspace.open(directory, compilers)
+    ).package(directory, "release");
+
+    // compile both members, and install its npm dependency alone
+    expect(
+        release.members.map((member) => ({ name: member.name, npm: [...member.npm.keys()] })),
+    ).toEqual([
+        { name: "@fixture/library", npm: [] },
+        { name: "@fixture/platform", npm: [] },
+        { name: "@fixture/application", npm: ["parser"] },
+    ]);
+});
+
 test("stamp the toolchain's version only within its closure", async () => {
     // write a package outside the toolchain's closure
     await using simulation = testSimulation();

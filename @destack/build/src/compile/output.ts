@@ -1,7 +1,7 @@
 import { PackageModule } from "@destack/package";
 import { TelemetryScope } from "@destack/telemetry";
-import { isAbsolute, posix, resolve } from "node:path";
-import { build, type InlineConfig, type Plugin, type PluginOption } from "vite";
+import { isAbsolute, posix, relative, resolve } from "node:path";
+import type { InlineConfig, Plugin, PluginOption } from "vite";
 import { rolldown } from "rolldown";
 import { dynamicImportVarsPlugin, importGlobPlugin } from "rolldown/experimental";
 import type {
@@ -50,7 +50,7 @@ import { type SourceMapReference } from "@destack/package/source";
 import { baselinePlugin, contextPlugin, modulePlugin } from "@destack/package/vite";
 import type { ModuleTransformer } from "@destack/package/transform";
 import { type Runtime } from "@destack/package/runtime";
-import { type Project } from "../source/index.ts";
+import { Project } from "../source/index.ts";
 import { relativePath } from "../source/dependency.ts";
 import type { DeclarationExport } from "../declaration/index.ts";
 import type { BuildDirectory } from "../build/directory.ts";
@@ -81,9 +81,6 @@ const STYLESHEET = /\.css(?:\?.*)?$/u;
 
 /** An import with a query, which a build plugin transforms and no runtime loads from a release. */
 const QUERY = /\?/u;
-
-/** A test module's path: a test file, or a module of a test directory or test kit. */
-const TEST_MODULE = /(?:\.test\.tsx?$|[\\/]tests?[\\/])/u;
 
 /** The Rolldown warning that plugins took a large share of a build, a timing report. */
 const PLUGIN_TIMINGS = "PLUGIN_TIMINGS";
@@ -163,6 +160,8 @@ export class ModuleOutput implements Compilation {
     readonly options: ModuleOptions;
     /** How the output bundles. */
     readonly mode: BundleMode;
+    /** Whether the output keeps a file-watching warm bundle across rebuilds. */
+    readonly isWarm: boolean;
     /** The opened package source. */
     readonly project: Project;
     /** The package's declarations. */
@@ -199,11 +198,13 @@ export class ModuleOutput implements Compilation {
         extensions: readonly BuildExtension[],
         cache: TransformCache,
         transformer: ModuleTransformer,
+        isWarm = false,
     ) {
         // store the output's settings, package and inspection
         this.name = name;
         this.options = options;
         this.mode = mode;
+        this.isWarm = isWarm;
         this.project = project;
         this.declarations = declarations.map((declaration) => declaration.description);
         this.#exported = new Map(
@@ -313,11 +314,10 @@ export class ModuleOutput implements Compilation {
             return compiled;
         }
 
-        // bundle once for a release, and on the warm bundle in development
-        const bundled =
-            this.mode === "release"
-                ? await this.#compileOnce(dependencies, files, compiled, entries)
-                : await this.#compileWarm(dependencies, files, compiled, entries);
+        // bundle once by default, and on the warm bundle when kept warm
+        const bundled = this.isWarm
+            ? await this.#compileWarm(dependencies, files, compiled, entries)
+            : await this.#compileOnce(dependencies, files, compiled, entries);
 
         // copy a browser output's public files unchanged below its public directory, as Vite's `publicDir`
         if (this.runtime === "browser") {
@@ -1179,7 +1179,7 @@ export class ModuleOutput implements Compilation {
                 {
                     name: packageJson.package.name,
                     role: packageJson.definition.role,
-                    isTest: TEST_MODULE.test(modulePath(importer)),
+                    isTest: Project.isTest(relative(this.project.directory, modulePath(importer))),
                 },
                 { name: dependency, role },
                 entry,
@@ -1406,6 +1406,7 @@ async function runVite(
     directory: string,
 ): Promise<(OutputChunk | OutputAsset)[]> {
     // report a bundler failure as a build failure
+    const { build } = await import("vite");
     const generated = await build(configuration).catch((error: unknown) => {
         throw bundleFailureOf(error, directory);
     });

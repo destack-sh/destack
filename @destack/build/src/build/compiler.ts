@@ -1,16 +1,16 @@
-import type { DeclarationDescription, graph } from "@destack/package";
+import { type DeclarationDescription, graph } from "@destack/package";
 import { dirname, join, relative, resolve } from "node:path";
 import { type Environment, Telemetry } from "@destack/environment";
 import { fileURLToPath } from "node:url";
 import { Sandbox } from "@destack/sandbox";
-import { Toolchain } from "@destack/check/toolchain";
+import { Toolchain } from "@destack/package/toolchain";
 import { Install } from "@destack/update";
 import { Release } from "@destack/update/release";
 import { FamilyError } from "@destack/error";
 import type { DeclarationExport } from "../declaration/index.ts";
 import { BuildError } from "../error/index.ts";
-import { locateWorkspace } from "@destack/check/workspace";
-import { Digest, present } from "@destack/schema";
+import { locateWorkspace } from "@destack/package/bun";
+import { Digest, present, schema } from "@destack/schema";
 import type { LocalBuildStore } from "../store/local.ts";
 import type { PackageBuildOptions } from "./build.ts";
 import { BuildTree } from "../dependency/tree.ts";
@@ -676,18 +676,27 @@ export class Compiler implements AsyncDisposable {
     ): Promise<graph.Module[]> {
         return this.#scope.span("destack.compiler.index", {}, () =>
             this.#serially(async () => {
-                // send the index request at the real directory, the dependencies materialized
-                const request = {
-                    kind: "index",
-                    options: await this.#sourced(options),
-                    declared,
-                } as const;
-                const response = await this.#request(request, signal);
-                if (response.kind !== "index") {
-                    throw Compiler.mismatched(request.kind, response.kind);
-                }
+                // write the index to a temporary file on disk instead of piping it through stdout IPC
+                const { files } = this.store.environment;
+                const destination = join(this.#temporary, "indexes", `${this.#builds++}.json`);
+                await files.mkdir(dirname(destination), { recursive: true });
+                try {
+                    const request = {
+                        kind: "index",
+                        destination,
+                        options: await this.#sourced(options),
+                        declared,
+                    } as const;
+                    const response = await this.#request(request, signal);
+                    if (response.kind !== "index") {
+                        throw Compiler.mismatched(request.kind, response.kind);
+                    }
+                    const text = await files.readTextFile(destination);
 
-                return response.modules;
+                    return schema.array(graph.Module).parse(JSON.parse(text));
+                } finally {
+                    await files.remove(destination, { force: true });
+                }
             }),
         );
     }

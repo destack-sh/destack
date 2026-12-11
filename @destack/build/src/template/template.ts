@@ -1,6 +1,5 @@
 import type { FileSystem } from "@destack/environment";
-import { formatSource } from "@destack/check";
-import type { Toolchain } from "@destack/check/toolchain";
+import { formatSource, type Toolchain } from "@destack/package/toolchain";
 import { dirname, join, resolve } from "node:path";
 import {
     DependencyName,

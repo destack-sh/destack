@@ -15,7 +15,6 @@ import {
     TEST_EXPORT,
 } from "@destack/package";
 import { Digest, found, type JsonObject, JsonValue, present, schema } from "@destack/schema";
-import { ObjectDescription } from "@destack/object";
 import type {
     BuildExtension,
     BundleMode,
@@ -26,7 +25,7 @@ import { type SourceMapReference } from "@destack/package/source";
 import { BuildListCache, BuildReader, MANIFEST_PATH } from "@destack/package/manifest";
 import { Resolver } from "@destack/package/resolver";
 import { BuildEngine } from "./engine.ts";
-import type { Toolchain } from "@destack/check/toolchain";
+import type { Toolchain } from "@destack/package/toolchain";
 import {
     ConstructorCatalog,
     Evaluation,
@@ -45,14 +44,7 @@ import type { BuildWatch } from "../compile/watch.ts";
 import { loadExtensions } from "../compile/extension.ts";
 import { resolutionPlugin } from "../compile/dependency.ts";
 import { DependencyName, DevelopmentPath, OriginPath, PackageModule } from "@destack/package";
-import {
-    createServer,
-    type EnvironmentOptions,
-    type Logger,
-    type Plugin,
-    type PluginOption,
-    type ViteDevServer,
-} from "vite";
+import type { EnvironmentOptions, Logger, Plugin, PluginOption, ViteDevServer } from "vite";
 import { modulePlugin } from "@destack/package/vite";
 import { checkInputs } from "../compile/runtime.ts";
 import { Template } from "../template/index.ts";
@@ -151,6 +143,8 @@ interface CompileContext {
     readonly transformer: ModuleTransformer;
     /** How the build's outputs bundle. */
     readonly mode: BundleMode;
+    /** Whether the build keeps file-watching bundles warm across rebuilds. */
+    readonly isWarm: boolean;
 }
 
 /** The compiler inside the sandbox, retaining the last package's state across requests. */
@@ -415,14 +409,14 @@ export class CompilerWorker implements AsyncDisposable {
             }),
         );
 
-        // evaluate each export entry in the first project with it, on warm bundles in development
+        // evaluate each export entry in the first project with it, on warm bundles when kept warm
         const catalog = await this.#catalog(options);
         const evaluated = new Set([opened.primary, ...opened.projects.values()]);
-        const mode = await this.#mode(options);
+        const { isWarm } = await this.#mode(options);
 
         return await Evaluation.evaluate([...evaluated.values()], catalog, {
             transformer: opened.transformer,
-            ...(mode === "release" ? {} : { watches: this.#evaluations }),
+            ...(isWarm ? { watches: this.#evaluations } : {}),
         });
     }
 
@@ -453,6 +447,7 @@ export class CompilerWorker implements AsyncDisposable {
         const opened = await this.#open(options, declarations);
         const files = new BuildDirectory(destination, this.environment);
         await retain(opened.primary, files);
+        const { mode, isWarm } = await this.#mode(options);
         const compiled = await this.#compile(
             options,
             opened.planned,
@@ -462,7 +457,8 @@ export class CompilerWorker implements AsyncDisposable {
             files,
             cache,
             opened.transformer,
-            await this.#mode(options),
+            mode,
+            isWarm,
         );
 
         // render the extensions' pages from the compiled outputs into the build, distributing no prerender output
@@ -544,6 +540,7 @@ export class CompilerWorker implements AsyncDisposable {
             cache,
             opened.transformer,
             "development",
+            true,
         );
 
         // serve each output as an environment through its own plugins
@@ -631,7 +628,13 @@ export class CompilerWorker implements AsyncDisposable {
         declarations: readonly graph.Declaration[],
         tree: Readonly<Record<string, string>>,
     ): Promise<JsonObject> {
+        // skip loading @destack/object for a package with no declarations
+        if (declarations.length === 0) {
+            return {};
+        }
+
         // describe no tables for a package declaring no object types
+        const { ObjectDescription } = await import("@destack/object");
         const own = ObjectDescription.installed(declarations);
         if (own.length === 0) {
             return {};
@@ -666,10 +669,13 @@ export class CompilerWorker implements AsyncDisposable {
         return ObjectDescription.tables([...depended.flat(), ...own], [source.id]).tables;
     }
 
-    /** Read how a build bundles, dropping the warm outputs and bundles of other inputs. */
-    async #mode(options: RequestedBuild): Promise<BundleMode> {
-        // build in the requested mode, a development build keyed by the inputs the bundles start from
-        const isDevelopment = options.mode === "development";
+    /** Read how a build bundles and whether it stays warm, dropping warm state of other inputs. */
+    async #mode(options: RequestedBuild): Promise<{
+        readonly mode: BundleMode;
+        readonly isWarm: boolean;
+    }> {
+        // retain warm bundles only when requested, keyed by the inputs they start from
+        const isWarm = options.isWarm === true;
         const inputs = JSON.stringify([
             options.directory,
             options.dependencies,
@@ -677,7 +683,7 @@ export class CompilerWorker implements AsyncDisposable {
             options.versions ?? {},
             options.members ?? [],
         ]);
-        const warm = isDevelopment ? inputs : undefined;
+        const warm = isWarm ? inputs : undefined;
 
         // drop the warm outputs and bundles of other inputs
         if (this.#warm !== undefined && this.#warm !== warm) {
@@ -685,7 +691,7 @@ export class CompilerWorker implements AsyncDisposable {
         }
         this.#warm = warm;
 
-        return isDevelopment ? "development" : "release";
+        return { mode: options.mode, isWarm };
     }
 
     /** Stop the warm bundles and outputs, forgetting them. */
@@ -868,6 +874,7 @@ export class CompilerWorker implements AsyncDisposable {
         cache: TransformCache,
         transformer: ModuleTransformer,
         mode: BundleMode,
+        isWarm: boolean,
     ): CompileContext {
         // read the package's scenarios once, when an extension first asks for them
         const primary = found(projects, CompilerWorker.#primary(planned));
@@ -895,6 +902,7 @@ export class CompilerWorker implements AsyncDisposable {
             cache,
             transformer,
             mode,
+            isWarm,
         };
     }
 
@@ -909,6 +917,7 @@ export class CompilerWorker implements AsyncDisposable {
         cache: TransformCache,
         transformer: ModuleTransformer,
         mode: BundleMode,
+        isWarm: boolean,
     ): Promise<{
         outputs: Map<
             string,
@@ -927,6 +936,7 @@ export class CompilerWorker implements AsyncDisposable {
             cache,
             transformer,
             mode,
+            isWarm,
         );
         const compiled = await Promise.all(
             [...planned].map(async ([name, output]) => {
@@ -1008,12 +1018,11 @@ export class CompilerWorker implements AsyncDisposable {
     ): Promise<
         Pick<OutputBuild, "output" | "inspection" | "destack" | "npm" | "effectful" | "sourceMaps">
     > {
-        // compile the output, kept warm in development, and write its files
+        // compile the output, kept warm when requested, and write its files
         const { options, files } = context;
-        const compilation =
-            context.mode === "release"
-                ? createOutput(name, output, context)
-                : await this.#warmOutput(name, output, context);
+        const compilation = context.isWarm
+            ? await this.#warmOutput(name, output, context)
+            : createOutput(name, output, context);
         const compiled = await compilation.compile(options.dependencies, files);
         await writeFiles(compiled.files, files);
         // check the runtime of each module a shipped output loads, as the prerender output ships none
@@ -1184,13 +1193,17 @@ export class CompilerWorker implements AsyncDisposable {
                     traces: traces(),
                 };
             }
-            // index the package's code
+            // index the package's code and write its graph to disk
             else if (request.kind === "index") {
                 const modules = await compiler.index(request.options, request.declared);
+                await compiler.environment.files.writeTextFile(
+                    request.destination,
+                    JSON.stringify(modules),
+                );
 
                 return {
                     kind: "result",
-                    result: { kind: "index", modules },
+                    result: { kind: "index" },
                     traces: traces(),
                 };
             }
@@ -1298,6 +1311,7 @@ function createOutput(name: string, output: ModuleOptions, context: CompileConte
         context.extensions,
         context.cache,
         context.transformer,
+        context.isWarm,
     );
 }
 
@@ -1453,6 +1467,7 @@ async function startVite(
     }
 
     // serve the package's sources through them, with hot updates
+    const { createServer } = await import("vite");
     const vite = await createServer({
         root: directory,
         base: BASE,

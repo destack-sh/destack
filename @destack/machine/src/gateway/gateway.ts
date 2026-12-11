@@ -195,7 +195,10 @@ export type GatewaySpace = Pick<
     /** The space's workload, which tells the protocols its packages implement. */
     readonly instance: Pick<WorkloadInstance, "implements">;
     /** The space's builds, reading through to its machine's builds. */
-    readonly builds: Pick<BuildStore, "contents" | "attachment" | "graph" | "file" | "get">;
+    readonly builds: Pick<
+        BuildStore,
+        "contents" | "attachment" | "graph" | "isIndexed" | "file" | "get"
+    >;
     /** The keystore signing as the space and deriving its secrets. */
     readonly keystore: Pick<IdentityKeystore, "issuer" | "deriver">;
     /** The machine serving the space: its clock, runtimes, network, directory and traffic. */
@@ -1545,8 +1548,8 @@ export class Gateway {
         installationId: Identifier<"installation">,
         manifest: Digest | undefined,
     ): Promise<OtlpExport> {
-        // leave an export of no build as it is
-        if (manifest === undefined) {
+        // leave an export of no build or an unindexed build as it is
+        if (manifest === undefined || !(await this.#space.builds.isIndexed(manifest))) {
             return exported;
         }
 

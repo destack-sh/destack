@@ -2,7 +2,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { type FileSystem, FileSystemError } from "@destack/environment";
 import { BuildError } from "../error/index.ts";
 import { DependencyName, NpmRelease, PackageJson } from "@destack/package";
-import { BunLockfile, type LockedRelease } from "@destack/check/bun";
+import { BunLockfile, type LockedRelease } from "@destack/package/bun";
 import type { PackageLocation, Resolver } from "@destack/package/resolver";
 import { schema } from "@destack/schema";
 

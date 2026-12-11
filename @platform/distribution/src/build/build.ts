@@ -39,7 +39,7 @@ import type { MethodInput } from "@destack/object";
 import { packageObject, Release } from "@destack/registry/object";
 import { NpmTarball } from "@destack/registry/npm";
 import registryPackage from "@destack/registry/package";
-import { Toolchain } from "@destack/check/toolchain";
+import { Toolchain } from "@destack/package/toolchain";
 import accountPackage from "@destack/account/package";
 
 /** The prefix of a layer written beside the asset layers before it moves under its digest. */
@@ -196,7 +196,7 @@ export class PlatformBuild implements AsyncDisposable {
         // build them at once, then read each root build
         const releases = new Map<string, BuildReader>();
         const images = new Map<string, Digest>();
-        const imaged = await Promise.all(packages.map((each) => each.images({})));
+        const imaged = await Promise.all(packages.map((each) => each.images({ graph: "root" })));
         for (const [name, { image }] of imaged.flatMap((made) => [...made])) {
             releases.set(name, await store.root(image));
             images.set(name, image);

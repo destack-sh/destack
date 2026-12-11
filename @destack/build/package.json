@@ -23,9 +23,7 @@
         "@destack/schema": "workspace:*"
     },
     "peerDependencies": {
-        "@cloudflare/workers-types": "5.20260917.1",
         "@destack/bucket": "workspace:*",
-        "@destack/check": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",
         "@destack/locale": "workspace:*",
@@ -41,13 +39,7 @@
         "vite": "8.4.1"
     },
     "peerDependenciesMeta": {
-        "@cloudflare/workers-types": {
-            "optional": true
-        },
         "@destack/bucket": {
-            "optional": true
-        },
-        "@destack/check": {
             "optional": true
         },
         "@destack/environment": {

@@ -115,6 +115,7 @@ export function openGateway(
                 contents: refuse("read builds"),
                 attachment: refuse("read graphs"),
                 graph: refuse("read graphs"),
+                isIndexed: refuse("read graphs"),
                 file: refuse("read graphs"),
                 get: refuse("read builds"),
             },

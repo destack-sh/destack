@@ -1,4 +1,4 @@
-import { dirname, join, resolve, isAbsolute, sep } from "node:path";
+import { dirname, join, relative, resolve, isAbsolute, sep } from "node:path";
 import type { Program } from "@destack/package/bun";
 import type { Environment, FileSystem } from "@destack/environment";
 import { runtimeConditions, TYPESCRIPT_CONFIGURATION } from "@destack/package/build";
@@ -20,6 +20,9 @@ import { type ESTree, parseSync, Visitor } from "rolldown/utils";
 
 /** The directories of a package that hold its modules and tests. */
 const MODULE_DIRECTORIES = ["src", "test", "tests"];
+
+/** A test module's path within its package: a test file, or a module of a test directory. */
+const TEST_MODULE = /(?:^|[\\/])tests?[\\/]|\.test\.[cm]?[jt]sx?$/u;
 
 /** The module extensions a package's own sources use. */
 const SOURCE_EXTENSION = /\.(?:[cm]?ts|tsx)$/u;
@@ -173,9 +176,10 @@ export const Project = {
             return {};
         }
 
-        // read each module's bare specifiers, keeping the engine's packages
+        // read each shipped module's bare specifiers, keeping the engine's packages
         const imported: Record<string, string> = {};
-        for (const path of await Project.files(directory, files)) {
+        const modules = await Project.files(directory, files);
+        for (const path of modules.filter((each) => !Project.isTest(relative(directory, each)))) {
             for (const specifier of moduleImports(path, await files.readTextFile(path))) {
                 const name = DependencyName.of(specifier);
                 if (engine.has(name)) {
@@ -185,6 +189,11 @@ export const Project = {
         }
 
         return imported;
+    },
+
+    /** Report whether a module of a package, by its path within it, belongs to its tests. */
+    isTest(path: string): boolean {
+        return TEST_MODULE.test(path);
     },
 
     /** Report whether a file declares types for a module another file implements. */

@@ -102,14 +102,18 @@ test("expand pattern exports", async () => {
 });
 
 test("depend on the engine packages an app imports and refuse listed ones", async () => {
-    // write an app on the engine importing two of its packages, one by a subpath and lazily
+    // write an app on the engine importing two of its packages, one by a subpath and lazily,
+    //  and tests importing a third
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");
     const directory = await writePackage([], files);
     const module =
         'import { View } from "@destack/view";\nexport const ui = import("@destack/ui/button");\n';
-    await files.mkdir(join(directory, "src"), { recursive: true });
+    const tested = 'import { Store } from "@destack/object";\n';
+    await files.mkdir(join(directory, "src/test"), { recursive: true });
     await files.writeTextFile(join(directory, "src/index.ts"), module);
+    await files.writeTextFile(join(directory, "src/index.test.ts"), tested);
+    await files.writeTextFile(join(directory, "src/test/kit.ts"), tested);
     const onEngine = {
         name: "@example/source",
         version: "2026.9.0",
@@ -126,8 +130,8 @@ test("depend on the engine packages an app imports and refuse listed ones", asyn
     const listed = { ...onEngine, dependencies: { "@destack/ui": "2026.9.0" } };
     await files.writeTextFile(join(directory, "package.json"), JSON.stringify(listed));
 
-    // expect no dependency, the imported engine packages at the engine's range, a read without the engine refused,
-    //  and the listed one refused
+    // expect no dependency, the engine packages its shipped modules import at the engine's range,
+    //  a read without the engine refused, and the listed one refused
     expect({
         dependencies: read.dependencies,
         imports: await Project.imports(directory, read, engine, files),

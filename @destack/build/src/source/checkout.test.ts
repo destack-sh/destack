@@ -5,7 +5,7 @@ import type { Environment, FileSystem } from "@destack/environment";
 import { join } from "node:path";
 import { Digest } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
-import { Checkout } from "./checkout.ts";
+import { Checkout } from "./index.ts";
 
 /** The start of every checkout test's world: 2026-10-24 at midnight UTC. */
 const START = Date.UTC(2026, 9, 24);

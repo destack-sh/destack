@@ -51,7 +51,7 @@ export async function main(): Promise<void> {
     }
 
     // load the tools on disk: a checked-out toolchain, or a workspace's packages
-    const { Toolchain } = await import("@destack/check/toolchain");
+    const { Toolchain } = await import("@destack/package/toolchain");
 
     // select the named toolchain, else the workspace's
     const toolchain = directory === undefined ? Toolchain.workspace() : Toolchain.at(directory);

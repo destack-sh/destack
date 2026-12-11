@@ -258,12 +258,7 @@ test("place stored and layered files", async () => {
     };
     await layered.place([
         {
-            file: {
-                path: "stored",
-                digest: marker,
-                size: MARKER.byteLength,
-                mediaType: "text/plain",
-            },
+            file: { path: "stored", digest: marker },
             destination: placed.stored,
         },
         { file: module, destination: placed.layered },

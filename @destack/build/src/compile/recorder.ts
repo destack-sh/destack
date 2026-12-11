@@ -1,18 +1,16 @@
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import type { FileSystem } from "@destack/environment";
 import { present } from "@destack/schema";
 import type { OutputBundle, OutputChunk } from "rolldown";
 import type { Plugin } from "vite";
 import { BuildError } from "../error/index.ts";
+import { Project } from "../source/index.ts";
 
 /** The stylesheet modules Vite's CSS plugin compiles, its own `CSS_LANGS_RE`. */
 const STYLESHEET = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)/u;
 
-/** The directories of a package without sources of its bundle: installs, outputs, tests. */
-const OUTSIDE = new Set(["node_modules", "output", "target", "tests"]);
-
-/** The test modules a package places beside its sources, which its bundle never reads. */
-const TEST_MODULE = /\.test\.[cm]?[jt]sx?$/u;
+/** The directories of a package without sources of its bundle: installs and outputs. */
+const OUTSIDE = new Set(["node_modules", "output", "target"]);
 
 /** The stylesheets and other assets a chunk imports, as Vite records them. */
 export interface ChunkFiles {
@@ -294,7 +292,7 @@ export class BundleRecorder {
 
     /** Read the package's source files, each at its size and modification time, by path. */
     async #scan(): Promise<Map<string, string>> {
-        // walk the source directories, skipping installs, outputs, tests and hidden directories
+        // walk the source directories, skipping installs, outputs and hidden directories
         const files = new Map<string, string>();
         const pending = [this.#directory];
         for (let directory = pending.pop(); directory !== undefined; directory = pending.pop()) {
@@ -306,9 +304,11 @@ export class BundleRecorder {
                 }
             }
 
-            // stamp each file of the directory but its tests
+            // stamp each file of the directory but its tests, which its bundle never reads
             const sources = entries.filter(
-                (entry) => entry.kind === "file" && !TEST_MODULE.test(entry.name),
+                (entry) =>
+                    entry.kind === "file" &&
+                    !Project.isTest(relative(this.#directory, join(directory, entry.name))),
             );
             const stamped = await Promise.all(
                 sources.map(async (entry) => {

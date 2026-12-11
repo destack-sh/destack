@@ -1757,7 +1757,7 @@ export class BuildStore<
 
     /** Clone a layered file to a path from its layer, refusing one it lacks. */
     protected async placeLayered(
-        file: PackageFile,
+        file: Pick<PackageFile, "path" | "digest">,
         destination: string,
         files: FileSystem,
     ): Promise<void> {

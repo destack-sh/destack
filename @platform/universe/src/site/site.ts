@@ -1,6 +1,6 @@
 import { join, resolve } from "node:path";
 import { CompilerPool, Linker, Workspace } from "@destack/build";
-import { Toolchain } from "@destack/check/toolchain";
+import { Toolchain } from "@destack/package/toolchain";
 import type { Environment, HostCapability } from "@destack/environment";
 import { StaticExport } from "@destack/machine";
 import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";

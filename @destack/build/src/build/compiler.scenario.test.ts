@@ -240,6 +240,7 @@ test("rebuild warm in development", async () => {
         ...request,
         directory: source,
         mode: "development",
+        isWarm: true,
         versions: { [name]: import.meta.destack.package.version },
     } satisfies PackageBuildOptions;
     await using store = await LocalBuildStore.temporary(environment);
@@ -293,6 +294,7 @@ test("rebuild warm after a failed build", async () => {
         ...request,
         directory: source,
         mode: "development",
+        isWarm: true,
         versions: { [name]: import.meta.destack.package.version },
     } satisfies PackageBuildOptions;
     await using store = await LocalBuildStore.temporary(environment);
@@ -349,6 +351,7 @@ test("rebuild warm after a missing export", async () => {
         outputs: { library: { kind: "module", runtime: "browser" } },
         directory: source,
         mode: "development",
+        isWarm: true,
         versions: { [name]: import.meta.destack.package.version },
     };
     await using store = await LocalBuildStore.temporary(environment);
@@ -533,6 +536,7 @@ test("write warm assets", async () => {
         engine: await testEngine(),
         outputs: { library: { ...request.outputs.library, runtime: "browser" } },
         mode: "development",
+        isWarm: true,
         versions: { [name]: import.meta.destack.package.version },
     } as const;
     await using store = await LocalBuildStore.temporary(environment);
@@ -782,6 +786,7 @@ test("close a compiler with warm bundles", async () => {
         ...request,
         directory: source,
         mode: "development",
+        isWarm: true,
         versions: { "@example/build-library": import.meta.destack.package.version },
     } satisfies PackageBuildOptions;
     await using store = await LocalBuildStore.temporary(environment);

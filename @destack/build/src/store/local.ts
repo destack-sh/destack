@@ -119,8 +119,8 @@ export interface LocalBuildStoreOptions {
 
 /** A file a store writes to a path. */
 export interface FilePlacement {
-    /** The file. */
-    readonly file: PackageFile;
+    /** The file, by its path and digest. */
+    readonly file: Pick<PackageFile, "path" | "digest">;
     /** The path it is written to. */
     readonly destination: string;
 }
@@ -742,22 +742,25 @@ export class LocalBuildStore
             }
         }
 
-        // write each missing manifest and file under a partial name, then move it into place
-        const place = async (digest: Digest, bytes: Uint8Array<ArrayBuffer>) => {
-            const partial = join(blobs, `${digest}.${String(process.id)}.partial`);
-            await files.writeFile(partial, bytes);
-            await files.rename(partial, join(blobs, digest));
-        };
+        // write each missing manifest under a partial name, then move it into place
+        const partial = (digest: Digest) => join(blobs, `${digest}.${String(process.id)}.partial`);
         for (const [digest, manifest] of manifests) {
             if (!written.has(digest)) {
-                await place(digest, manifest);
+                await files.writeFile(partial(digest), manifest);
+                await files.rename(partial(digest), join(blobs, digest));
             }
         }
 
-        // read the missing files in batches
+        // clone each missing file from the store under a partial name, then move it into place
         const missing = [...needed.keys()].filter((digest) => !written.has(digest));
-        for await (const { digest, bytes } of this.#blobsOf(missing)) {
-            await place(digest, bytes);
+        await this.place(
+            missing.map((digest) => ({
+                file: { path: `${LAYER_BLOBS}/${digest}`, digest },
+                destination: partial(digest),
+            })),
+        );
+        for (const digest of missing) {
+            await files.rename(partial(digest), join(blobs, digest));
         }
 
         // write the index

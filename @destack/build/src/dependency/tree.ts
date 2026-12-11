@@ -21,8 +21,7 @@ import type { PackageFile } from "@destack/package/file";
 import { HOST_RUNTIME, Runtime } from "@destack/package/runtime";
 import { runtimeConditions } from "@destack/package/build";
 import { Digest, present, schema } from "@destack/schema";
-import { BunLockfile } from "@destack/check/bun";
-import { locateWorkspace } from "@destack/check/workspace";
+import { BunLockfile, locateWorkspace } from "@destack/package/bun";
 import { BuildError } from "../error/index.ts";
 import type { LocalBuildStore } from "../store/local.ts";
 

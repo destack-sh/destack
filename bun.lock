@@ -33,6 +33,8 @@
     "@destack/account": {
       "name": "@destack/account",
       "dependencies": {
+        "@better-auth/core": "1.7.25",
+        "@better-auth/passkey": "1.7.25",
         "@destack/access": "workspace:*",
         "@destack/db": "workspace:*",
         "@destack/environment": "workspace:*",
@@ -58,17 +60,11 @@
         "@types/node": "26.6.1",
       },
       "peerDependencies": {
-        "@better-auth/core": "1.7.25",
-        "@better-auth/passkey": "1.7.25",
-        "@destack/bucket": "workspace:*",
         "@destack/event": "workspace:*",
         "@destack/mail": "workspace:*",
         "@destack/test": "workspace:*",
       },
       "optionalPeers": [
-        "@better-auth/core",
-        "@better-auth/passkey",
-        "@destack/bucket",
         "@destack/event",
         "@destack/mail",
         "@destack/test",
@@ -132,9 +128,7 @@
         "vite": "8.4.1",
       },
       "peerDependencies": {
-        "@cloudflare/workers-types": "5.20260917.1",
         "@destack/bucket": "workspace:*",
-        "@destack/check": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",
         "@destack/locale": "workspace:*",
@@ -150,9 +144,7 @@
         "vite": "8.4.1",
       },
       "optionalPeers": [
-        "@cloudflare/workers-types",
         "@destack/bucket",
-        "@destack/check",
         "@destack/environment",
         "@destack/error",
         "@destack/locale",
@@ -345,23 +337,21 @@
         "@destack/schema": "workspace:*",
         "@destack/telemetry": "workspace:*",
         "@noble/ciphers": "2.4.0",
+        "@sqlite.org/sqlite-wasm": "3.53.4-build1",
         "postgres": "3.4.9",
       },
       "devDependencies": {
         "@destack/locale": "workspace:*",
         "@destack/test": "workspace:*",
-        "@sqlite.org/sqlite-wasm": "3.53.4-build1",
         "@types/bun": "1.4.4",
         "miniflare": "4.20260730.0",
         "rolldown": "1.3.4",
       },
       "peerDependencies": {
         "@destack/test": "workspace:*",
-        "@sqlite.org/sqlite-wasm": "3.53.4-build1",
       },
       "optionalPeers": [
         "@destack/test",
-        "@sqlite.org/sqlite-wasm",
       ],
     },
     "@destack/desktop": {
@@ -489,7 +479,6 @@
         "@types/bun": "1.4.4",
       },
       "peerDependencies": {
-        "@destack/bucket": "workspace:*",
         "@destack/build": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/forge": "workspace:*",
@@ -498,7 +487,6 @@
         "@destack/resource": "workspace:*",
       },
       "optionalPeers": [
-        "@destack/bucket",
         "@destack/build",
         "@destack/environment",
         "@destack/forge",
@@ -540,13 +528,11 @@
         "@destack/installation": "workspace:*",
         "@destack/resource": "workspace:*",
         "@destack/sync": "workspace:*",
-        "@destack/telemetry": "workspace:*",
       },
       "optionalPeers": [
         "@destack/installation",
         "@destack/resource",
         "@destack/sync",
-        "@destack/telemetry",
       ],
     },
     "@destack/git": {
@@ -643,26 +629,6 @@
         "oxfmt": "0.82.0",
         "rolldown": "1.3.4",
       },
-      "peerDependencies": {
-        "@destack/environment": "workspace:*",
-        "@destack/event": "workspace:*",
-        "@destack/identity": "workspace:*",
-        "@destack/sandbox": "workspace:*",
-        "@destack/test": "workspace:*",
-        "magic-string": "1.4.1",
-        "oxfmt": "0.82.0",
-        "rolldown": "1.3.4",
-      },
-      "optionalPeers": [
-        "@destack/environment",
-        "@destack/event",
-        "@destack/identity",
-        "@destack/sandbox",
-        "@destack/test",
-        "magic-string",
-        "oxfmt",
-        "rolldown",
-      ],
     },
     "@destack/locale": {
       "name": "@destack/locale",
@@ -685,7 +651,6 @@
         "@destack/account": "workspace:*",
         "@destack/bucket": "workspace:*",
         "@destack/build": "workspace:*",
-        "@destack/check": "workspace:*",
         "@destack/connection": "workspace:*",
         "@destack/db": "workspace:*",
         "@destack/environment": "workspace:*",
@@ -712,11 +677,10 @@
         "@destack/update": "workspace:*",
         "@destack/view": "workspace:*",
         "@destack/workflow": "workspace:*",
-        "magic-string": "1.4.1",
-        "oxfmt": "0.82.0",
       },
       "devDependencies": {
         "@cloudflare/workers-types": "5.20260917.1",
+        "@destack/check": "workspace:*",
         "@destack/forge": "workspace:*",
         "@destack/message": "workspace:*",
         "@destack/notification": "workspace:*",
@@ -914,17 +878,13 @@
       },
       "peerDependencies": {
         "@destack/environment": "workspace:*",
-        "@destack/identity": "workspace:*",
         "@destack/mail": "workspace:*",
         "@destack/test": "workspace:*",
-        "@destack/workflow": "workspace:*",
       },
       "optionalPeers": [
         "@destack/environment",
-        "@destack/identity",
         "@destack/mail",
         "@destack/test",
-        "@destack/workflow",
       ],
     },
     "@destack/object": {
@@ -994,16 +954,6 @@
         "@jridgewell/trace-mapping": "0.3.31",
         "@types/node": "26.6.1",
       },
-      "peerDependencies": {
-        "@destack/bucket": "workspace:*",
-        "@destack/resource": "workspace:*",
-        "@jridgewell/trace-mapping": "0.3.31",
-      },
-      "optionalPeers": [
-        "@destack/bucket",
-        "@destack/resource",
-        "@jridgewell/trace-mapping",
-      ],
     },
     "@destack/package": {
       "name": "@destack/package",
@@ -1024,12 +974,10 @@
         "vite": "8.4.1",
       },
       "peerDependencies": {
-        "lightningcss": "1.33.0",
         "rolldown": "1.3.4",
         "vite": "8.4.1",
       },
       "optionalPeers": [
-        "lightningcss",
         "rolldown",
         "vite",
       ],
@@ -1333,14 +1281,8 @@
         "@vitest/ui": "5.1.0",
       },
       "peerDependencies": {
-        "@vitest/coverage-v8": "5.0.1",
-        "@vitest/ui": "5.1.0",
         "vite": "8.4.1",
       },
-      "optionalPeers": [
-        "@vitest/coverage-v8",
-        "@vitest/ui",
-      ],
     },
     "@destack/theme": {
       "name": "@destack/theme",
@@ -1404,16 +1346,6 @@
         "rolldown": "1.3.4",
         "vite": "8.4.1",
       },
-      "peerDependencies": {
-        "@types/hast": "3.0.5",
-        "rolldown": "1.3.4",
-        "vite": "8.4.1",
-      },
-      "optionalPeers": [
-        "@types/hast",
-        "rolldown",
-        "vite",
-      ],
     },
     "@destack/universe": {
       "name": "@destack/universe",
@@ -1451,7 +1383,6 @@
     "@destack/update": {
       "name": "@destack/update",
       "dependencies": {
-        "@destack/check": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",
         "@destack/package": "workspace:*",
@@ -1550,6 +1481,7 @@
         "@solidjs/meta": "2.0.0",
         "@solidjs/signals": "2.0.3",
         "@solidjs/web": "2.0.3",
+        "dom-accessibility-api": "0.7.1",
         "solid-js": "2.0.3",
       },
       "devDependencies": {
@@ -1560,7 +1492,6 @@
         "@destack/resource": "workspace:*",
         "@destack/test": "workspace:*",
         "@solidjs/vite-plugin": "3.0.1",
-        "dom-accessibility-api": "0.7.1",
         "happy-dom": "21.0.4",
         "playwright": "1.65.1",
         "rolldown": "1.3.4",
@@ -1574,7 +1505,6 @@
         "@destack/resource": "workspace:*",
         "@destack/test": "workspace:*",
         "@solidjs/vite-plugin": "3.0.1",
-        "dom-accessibility-api": "0.7.1",
         "happy-dom": "21.0.4",
         "playwright": "1.65.1",
         "rolldown": "1.3.4",
@@ -1588,7 +1518,6 @@
         "@destack/resource",
         "@destack/test",
         "@solidjs/vite-plugin",
-        "dom-accessibility-api",
         "happy-dom",
         "playwright",
         "rolldown",
@@ -1624,12 +1553,6 @@
         "@destack/test": "workspace:*",
         "@types/bun": "1.4.4",
       },
-      "peerDependencies": {
-        "@destack/identity": "workspace:*",
-      },
-      "optionalPeers": [
-        "@destack/identity",
-      ],
     },
     "@platform/brand": {
       "name": "@platform/brand",

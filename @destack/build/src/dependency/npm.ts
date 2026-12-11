@@ -1,4 +1,4 @@
-import { BunLockfile } from "@destack/check/bun";
+import { BunLockfile } from "@destack/package/bun";
 import { join } from "node:path";
 import { type Environment, type FileSystem, Once } from "@destack/environment";
 import {

@@ -70,6 +70,7 @@ export const BuildError = defineErrorFamily({
 
         // broken
         BUNDLE_BROKEN: {},
+        CHECKOUT_BROKEN: {},
         COMPILER_BROKEN: {},
         INVARIANT_BROKEN: {},
     },

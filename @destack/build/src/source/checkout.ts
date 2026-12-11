@@ -1,8 +1,7 @@
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { type Environment, FileSystemError } from "@destack/environment";
-import { TelemetryScope } from "@destack/telemetry";
 import { Digest, schema } from "@destack/schema";
-import { CheckError } from "../error/index.ts";
+import { BuildError } from "../error/index.ts";
 
 /** The mode git stores a symbolic link with, whose blob stores the link's target path. */
 const LINK_MODE = "120000";
@@ -16,6 +15,24 @@ const OBJECT_ALGORITHMS = { sha1: "SHA-1", sha256: "SHA-256" } as const;
 /** The most bytes a checkout's listing may print, 64 MiB: a million paths of 64 bytes. */
 const LISTING_BYTES = 64 * 1024 * 1024;
 
+/** A file's size and modification time, absent when the path is missing. */
+export interface FileStamp {
+    /** The file's byte length. */
+    readonly size: number;
+    /** When the file last changed, in UTC epoch milliseconds. */
+    readonly modifiedAt: number;
+}
+
+/** A directory's identified sources and the filesystem stamps taken when it was listed. */
+export interface CheckoutSnapshot {
+    /** The source digest. */
+    readonly digest: Digest;
+    /** Each read file's stamp by absolute path, absent for deleted files. */
+    readonly files: ReadonlyMap<string, FileStamp | undefined>;
+    /** Each parent directory's modification time by absolute path. */
+    readonly directories: ReadonlyMap<string, number | undefined>;
+}
+
 /** The files of a git checkout: its tracked files and the untracked files git does not ignore. */
 export class Checkout {
     /** The checkout's top-level directory. */
@@ -26,8 +43,6 @@ export class Checkout {
     readonly #format: schema.Infer<typeof ObjectFormat>;
     /** The files and process the checkout reads through. */
     readonly #environment: Environment<"files" | "process">;
-    /** The spans and durations of the checkout's verbs. */
-    readonly #scope: TelemetryScope;
 
     /** Store a checkout's root, its listed files and its object format. */
     private constructor(
@@ -41,34 +56,20 @@ export class Checkout {
         this.files = files;
         this.#format = format;
         this.#environment = environment;
-        this.#scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     }
 
     /** List the files of the git checkout enclosing a directory: all of them, or those below it. */
-    static list(
+    static async list(
         directory: string,
         environment: Environment<"files" | "process">,
         scope: "checkout" | "directory" = "checkout",
-    ): Promise<Checkout> {
-        return TelemetryScope.of(import.meta.destack.package, environment.telemetry).span(
-            "destack.checkout.list",
-            {},
-            () => Checkout.#list(directory, environment, scope),
-        );
-    }
-
-    /** Ask git for the checkout's root and format, then its stored and changed files. */
-    static async #list(
-        directory: string,
-        environment: Environment<"files" | "process">,
-        scope: "checkout" | "directory",
     ): Promise<Checkout> {
         // find the checkout's top-level directory and object format
         const revision = ["rev-parse", "--show-toplevel", "--show-object-format"];
         const listed = await Checkout.#git(revision, directory, environment);
         const [root, format] = listed.split("\n");
         if (root === undefined || root === "") {
-            throw CheckError.of("CHECKOUT_BROKEN", `'${directory}' is not a git checkout`);
+            throw BuildError.of("CHECKOUT_BROKEN", `'${directory}' is not a git checkout`);
         }
 
         // list the stored blobs
@@ -95,14 +96,103 @@ export class Checkout {
     }
 
     /** Digest the files below a directory by path and git blob id, leaving out some paths. */
-    identify(directory: string, unread: readonly RegExp[] = []): Promise<Digest> {
-        return this.#scope.span("destack.checkout.identify", {}, () =>
-            this.#identify(directory, unread),
+    async identify(directory: string, unread: readonly RegExp[] = []): Promise<Digest> {
+        // select the read files below the directory
+        const { prefix, selected } = this.#select(directory, unread);
+
+        // key each file a build can read by its stored blob, else by the blob of its bytes, in path order
+        const blobs = await Promise.all(
+            selected.map(async ([path, blob]) => [
+                path,
+                blob ?? (await this.#hash(join(this.root, prefix, path))),
+            ]),
         );
+
+        return await Digest.json(blobs, this.#environment.crypto);
     }
 
-    /** Key each read file below a directory by its blob, hashing those git stores none for. */
-    async #identify(directory: string, unread: readonly RegExp[]): Promise<Digest> {
+    /** Digest a directory's read files and record their filesystem stamps. */
+    async snapshot(directory: string, unread: readonly RegExp[] = []): Promise<CheckoutSnapshot> {
+        // select the read files and their enclosing directories below the canonical package root
+        const { prefix, selected } = this.#select(directory, unread);
+        const root = join(this.root, prefix);
+        const directories = new Set<string>([root]);
+        const absolutePaths = selected.map(([path]) => {
+            const full = join(root, path);
+            for (
+                let current = dirname(full);
+                current.startsWith(root);
+                current = dirname(current)
+            ) {
+                directories.add(current);
+                if (current === root || dirname(current) === current) {
+                    break;
+                }
+            }
+
+            return full;
+        });
+
+        // compute the digest and stat every read file and enclosing directory in parallel
+        const [blobs, fileStamps, directoryStamps] = await Promise.all([
+            Promise.all(
+                selected.map(async ([path, blob]) => [
+                    path,
+                    blob ?? (await this.#hash(join(root, path))),
+                ]),
+            ),
+            Promise.all(
+                absolutePaths.map(async (path) => [path, await this.#stamp(path)] as const),
+            ),
+            Promise.all(
+                [...directories].map(
+                    async (path) => [path, (await this.#stamp(path))?.modifiedAt] as const,
+                ),
+            ),
+        ]);
+
+        return {
+            digest: await Digest.json(blobs, this.#environment.crypto),
+            files: new Map(fileStamps),
+            directories: new Map(directoryStamps),
+        };
+    }
+
+    /** Report whether every stamped file and directory still has the same size and mtime. */
+    async isUnchanged(snapshot: CheckoutSnapshot): Promise<boolean> {
+        // check directories and files in parallel
+        const [directories, files] = await Promise.all([
+            Promise.all(
+                [...snapshot.directories].map(
+                    async ([path, modifiedAt]) =>
+                        (await this.#stamp(path))?.modifiedAt === modifiedAt,
+                ),
+            ),
+            Promise.all(
+                [...snapshot.files].map(async ([path, expected]) => {
+                    const current = await this.#stamp(path);
+                    if (expected === undefined || current === undefined) {
+                        return expected === current;
+                    }
+
+                    return (
+                        current.size === expected.size && current.modifiedAt === expected.modifiedAt
+                    );
+                }),
+            ),
+        ]);
+
+        return directories.every(Boolean) && files.every(Boolean);
+    }
+
+    /** Select the sorted read files below a directory, refusing one without a listed manifest. */
+    #select(
+        directory: string,
+        unread: readonly RegExp[],
+    ): {
+        readonly prefix: string;
+        readonly selected: readonly (readonly [string, string | undefined])[];
+    } {
         // take the files below the directory
         const below = relativePath(this.root, directory);
         const prefix = below === "" ? "" : `${below}/`;
@@ -112,21 +202,24 @@ export class Checkout {
 
         // refuse a package outside the checkout or ignored by it, whose listing lacks its manifest
         if (!files.some(([path]) => path === "package.json")) {
-            throw CheckError.of("CHECKOUT_BROKEN", `git lists no package.json in '${directory}'`);
+            throw BuildError.of("CHECKOUT_BROKEN", `git lists no package.json in '${directory}'`);
         }
 
-        // key each file a build can read by its stored blob, else by the blob of its bytes, in path order
-        const blobs = await Promise.all(
-            files
-                .filter(([path]) => !unread.some((pattern) => pattern.test(path)))
-                .toSorted(([left], [right]) => (left < right ? -1 : 1))
-                .map(async ([path, blob]) => [
-                    path,
-                    blob ?? (await this.#hash(join(this.root, prefix, path))),
-                ]),
-        );
+        // filter out unread paths and sort deterministically
+        const selected = files
+            .filter(([path]) => !unread.some((pattern) => pattern.test(path)))
+            .toSorted(([left], [right]) => (left < right ? -1 : 1));
 
-        return await Digest.json(blobs, this.#environment.crypto);
+        return { prefix, selected };
+    }
+
+    /** Read a path's size and modification time, absent when missing. */
+    async #stamp(path: string): Promise<FileStamp | undefined> {
+        const status = await this.#environment.files.stat(path).catch(FileSystemError.absent);
+
+        return status === undefined
+            ? undefined
+            : { size: status.size, modifiedAt: status.modifiedAt };
     }
 
     /** Hash a file's bytes through its links as git hashes a blob, null for a deleted file. */
@@ -137,7 +230,7 @@ export class Checkout {
             if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
                 return null;
             } else if ((await files.stat(path).catch(() => undefined))?.kind === "directory") {
-                throw CheckError.of("CHECKOUT_BROKEN", `git lists the linked directory '${path}'`);
+                throw BuildError.of("CHECKOUT_BROKEN", `git lists the linked directory '${path}'`);
             }
             throw error;
         });
@@ -184,12 +277,12 @@ export class Checkout {
         // refuse a failed run with git's diagnostics, and an output past the bound
         if (code !== 0) {
             const reason = diagnostics.trim();
-            throw CheckError.of(
+            throw BuildError.of(
                 "CHECKOUT_BROKEN",
                 `git '${command[0]}' failed in '${directory}': '${reason}'`,
             );
         } else if (output === undefined) {
-            throw CheckError.of(
+            throw BuildError.of(
                 "CHECKOUT_BROKEN",
                 `git '${command[0]}' printed over 64 MiB in '${directory}'`,
             );
