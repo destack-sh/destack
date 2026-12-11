@@ -18,7 +18,7 @@ import {
 import { Authorizer } from "../authorizer.ts";
 import { ACCESS_MAPPINGS } from "../replica/replica.ts";
 import { account, accountTable, homeMappings, mappings, node, policies } from "../test/fixture.ts";
-import { openFixture, sessionCredential } from "../test/database.ts";
+import { openDatabase, openFixture, sessionCredential } from "../test/database.ts";
 import { listRows } from "../test/listing.ts";
 
 test("show relationships to readers", async () => {
@@ -275,7 +275,7 @@ test("touch relationships once", async () => {
 
 test("keep required relationships", async () => {
     // create account-1 with alice as its root, and make bob a root too
-    const fixture = await openFixture();
+    const fixture = await openDatabase();
     onTestFinished(() => fixture.close());
     const authorizer = new Authorizer(policies, homeMappings, { partition: Scope.universe.id });
     const object = account.reference("universe", "account-1");

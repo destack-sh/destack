@@ -3,7 +3,7 @@ import { TEST_START, testSimulation } from "@destack/test/world";
 import { SimulatedClock } from "@destack/environment/simulation";
 import { ChainParameters } from "./schema.ts";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
-import { asc, eq, Table, and } from "@destack/db";
+import { asc, eq, Key, Table, TABLE, and } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import {
     ObjectTypeReference,
@@ -11,6 +11,7 @@ import {
     type Subject,
     ObjectReference,
     type Subscription,
+    replicaKey,
 } from "@destack/sync";
 import { Replica, Feed } from "@destack/sync/dataflow";
 import {
@@ -46,7 +47,7 @@ import {
     mappings,
 } from "../test/fixture.ts";
 import { TestAccess } from "../test/access.ts";
-import { homePositions, openDatabase, openFixture, userSubject } from "../test/database.ts";
+import { homePositions, openDatabase, userSubject } from "../test/database.ts";
 import { Identifier, nth } from "@destack/schema";
 import { TestDatabase } from "@destack/db/test";
 import { principal } from "../declare/principal.ts";
@@ -91,7 +92,7 @@ const OWN = { via: [], between: [] } as const;
 test("replicate a chain in one replica", async () => {
     // insert an account and its space, both of alice, in the home database
     const home = await openDatabase();
-    const app = await openFixture();
+    const app = await openDatabase();
     onTestFinished(async () => {
         await Promise.all([home.close(), app.close()]);
     });
@@ -167,6 +168,63 @@ test("replicate a chain in one replica", async () => {
     );
     await follow(app.database, followed, feed);
     expect(await replicated(app.database)).toEqual(await replicated(home.database));
+});
+
+test("leave a home's own scope row out of its chain", async () => {
+    // insert an account and its space, both of alice, in the universe's database
+    const home = await openDatabase();
+    const app = await openDatabase();
+    onTestFinished(async () => {
+        await Promise.all([home.close(), app.close()]);
+    });
+    const authorizer = new Authorizer(policies, homeMappings, { partition: Scope.universe.id });
+    const owner = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
+        Authorization.run(
+            authorizer,
+            home.database,
+            () => ({ ...home.alice, now: TEST_START }),
+            app.environment,
+            call,
+        );
+    await home.database.insert(accountTable).values({ id: "account-1", scope: "universe" });
+    await owner((authorization) =>
+        authorization.create(account.reference("universe", "account-1"), {
+            owner: userSubject("alice"),
+        }),
+    );
+    await home.database.insert(spaceTable).values({ id: "personal", account: "account-1" });
+    await owner((authorization) =>
+        authorization.create(space.reference("account-1", "personal"), {
+            owner: userSubject("alice"),
+        }),
+    );
+
+    // follow the space's chain above it as its home, then record the home's own row and follow again
+    const feed = new Feed(home.database, accessTables, {});
+    const chain = ["personal", "account-1", "universe"];
+    const followed = chainOf(app.authorizer, authorizer, "account-1", "personal", chain, [], OWN, [
+        "account-1",
+        "universe",
+    ]);
+    await follow(app.database, followed, feed);
+    await new TestAccess(app.database, app.environment).replicateScope(
+        space.reference("account-1", "personal"),
+        space,
+    );
+    await follow(app.database, followed, feed);
+
+    // replicate the scopes above the home, leaving its own row to it
+    const keys = await app.database
+        .select({ table: replicaKey.table, key: replicaKey.key })
+        .from(replicaKey)
+        .where(eq(replicaKey.table, Scope.table[TABLE].sqlName));
+    expect({
+        scopes: (await app.database.select().from(Scope.table)).map((row) => row.scope).toSorted(),
+        keys: keys.map((row) => row.key).toSorted(),
+    }).toEqual({
+        scopes: ["account-1", "personal"],
+        keys: [Key.name(Scope.table, { scope: "account-1" })],
+    });
 });
 
 test("replicate a chain's relationships and grants", () => {
@@ -249,7 +307,7 @@ test("replicate every role permission", () => {
 test("replicate outside chains and drop one", async () => {
     // open the home and app databases
     const home = await openDatabase();
-    const app = await openFixture();
+    const app = await openDatabase();
     onTestFinished(async () => {
         await Promise.all([home.close(), app.close()]);
     });
@@ -762,7 +820,7 @@ async function relationships(database: DatabaseConnection, subject: Subject): Pr
 
 test("record scopes by partition", async () => {
     // create an account in the universe and a partitioning space in it
-    const home = await openFixture();
+    const home = await openDatabase();
     onTestFinished(() => home.close());
     const owner = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
         Authorization.run(
@@ -799,7 +857,7 @@ test("record scopes by partition", async () => {
 
 test("store space access at home", async () => {
     // open the universe's partition, with an account and a space alice owns created in it
-    const universe = await openFixture();
+    const universe = await openDatabase();
     onTestFinished(() => universe.close());
     const owner = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
         Authorization.run(
@@ -820,7 +878,7 @@ test("store space access at home", async () => {
     await owner((authorization) => authorization.create(personal, { owner: userSubject("alice") }));
 
     // bear the space in its partition below its replicated account
-    const partition = await openFixture();
+    const partition = await openDatabase();
     onTestFinished(() => partition.close());
     await new TestAccess(partition.database, partition.environment).replicateScope(
         account.reference("universe", "account-1"),
@@ -879,7 +937,7 @@ test("store space access at home", async () => {
 
 test("forget removed scopes", async () => {
     // store an account of alice with a role bound to bob and an invitation for carol
-    const universe = await openFixture();
+    const universe = await openDatabase();
     onTestFinished(() => universe.close());
     const owner = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
         Authorization.run(

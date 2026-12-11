@@ -39,6 +39,18 @@ export class TestAccess {
         // TODO #Architecture: rows written here bypass the chain; follow a real universe instead,
         //  a SQLite image with Authorization.create, once it costs at most 5 ms per test
 
+        // skip a scope the fixture recorded already
+        const [recorded] = await this.database
+            .select({ parent: Scope.table.parent, type: Scope.table.type })
+            .from(Scope.table)
+            .where(eq(Scope.table.scope, scope.id));
+        if (recorded !== undefined) {
+            if (recorded.parent !== scope.scope || recorded.type !== scope.type) {
+                throw new TypeError(`scope '${scope.id}' is invalid: recorded elsewhere`);
+            }
+            return;
+        }
+
         // read the ancestry and partition of the containing scope
         const [parent] =
             scope.scope === Scope.universe.id
@@ -54,18 +66,18 @@ export class TestAccess {
             throw AccessError.of("SCOPE_NOT_FOUND", `scope '${scope.scope}' not found`);
         }
 
-        // record the scope below it
-        await this.database.transaction(
+        // record the scope below it through the log, as its home's commit does
+        const row = Table.complete(Scope.table, {
+            scope: scope.id,
+            parent: scope.scope,
+            partition: policy.definition.partition === true ? scope.id : parent.partition,
+            packageId: scope.packageId,
+            type: scope.type,
+            ancestors: scope.scope === Scope.universe.id ? [] : [scope.scope, ...parent.ancestors],
+        });
+        await this.database.commit(
             async (transaction) =>
-                await transaction.insert(Scope.table).values({
-                    scope: scope.id,
-                    parent: scope.scope,
-                    partition: policy.definition.partition === true ? scope.id : parent.partition,
-                    packageId: scope.packageId,
-                    type: scope.type,
-                    ancestors:
-                        scope.scope === Scope.universe.id ? [] : [scope.scope, ...parent.ancestors],
-                }),
+                await transaction.write({ table: Scope.table, before: null, after: row }),
         );
     }
 

@@ -4,7 +4,17 @@ import type { Simulation } from "@destack/environment/simulation";
 import { TestDatabase } from "@destack/db/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { LogPosition } from "@destack/db";
-import { fixtureDatabase, item, mappings, node, policies, rows } from "./fixture.ts";
+import {
+    account,
+    fixtureDatabase,
+    item,
+    mappings,
+    node,
+    policies,
+    rows,
+    space,
+} from "./fixture.ts";
+import { TestAccess } from "./access.ts";
 import {
     ACCESS_PACKAGE_ID,
     principal,
@@ -71,9 +81,13 @@ export async function openFixture(
     partition: string = Scope.universe.id,
     simulation: Simulation = testSimulation(),
 ) {
-    // populate the database in its world and grant bob one note
+    // record the account and the spaces with the notes, then grant bob one note
     const opened = await openDatabase(partition, simulation);
     const { database, environment, authorizer, alice } = opened;
+    const scopes = new TestAccess(database, environment, partition);
+    await scopes.replicateScope(account.reference(Scope.universe.id, "account-1"), account);
+    await scopes.replicateScope(space.reference("account-1", "personal"), space);
+    await scopes.replicateScope(space.reference("account-1", "work"), space);
     await database.transaction(async (transaction) => await transaction.insert(item).values(rows));
     await Authorization.run(
         authorizer,

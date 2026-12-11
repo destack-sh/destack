@@ -301,8 +301,13 @@ test("decide like permission queries", async () => {
                         ? [
                               scopeRow("org", Scope.universe.id, [], suspendedAt("org")),
                               scopeRow("personal", "org", ["org"], suspendedAt("personal")),
+                              scopeRow("work", Scope.universe.id, [], null),
                           ]
-                        : [scopeRow("personal", Scope.universe.id, [], suspendedAt("personal"))],
+                        : [
+                              scopeRow("org", Scope.universe.id, [], suspendedAt("org")),
+                              scopeRow("personal", Scope.universe.id, [], suspendedAt("personal")),
+                              scopeRow("work", Scope.universe.id, [], null),
+                          ],
                 );
         });
 
