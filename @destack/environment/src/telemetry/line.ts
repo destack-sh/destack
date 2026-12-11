@@ -203,7 +203,7 @@ export class LineExporter {
     }
 
     /** Write a line to the runtime's console, an error's as an error, on any runtime. */
-    static console(line: string, severity: SeverityNumber): void {
+    static console(this: void, line: string, severity: SeverityNumber): void {
         const text = line.trimEnd();
         if (severity >= SeverityNumber.ERROR) {
             console.error(text);
@@ -212,6 +212,11 @@ export class LineExporter {
         else {
             console.log(text);
         }
+    }
+
+    /** Report a failure of telemetry itself to the runtime's console, as a warning. */
+    static reportToConsole(this: void, error: Error): void {
+        console.warn("telemetry failed:", error);
     }
 
     /** Render a log record in the exporter's format, with the span it was written in. */
