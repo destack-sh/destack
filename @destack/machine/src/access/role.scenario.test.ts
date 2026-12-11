@@ -12,7 +12,7 @@ test("grant owners", async () => {
     // decide permissions on the space, with the person and the space itself as owners, and a stranger signed up
     const stranger = await fixture.universe.signIn("stranger@example.test");
     const spaceObject = space.reference(ids.account, ids.space);
-    const decide = async (subjectOf: Subject, name: "update" | "replicate") => {
+    const decide = async (subjectOf: Subject, name: "manage" | "replicate") => {
         const caller = AccessContext.of(Caller.of(subjectOf), fixture.machine.clock.now());
         const authorization = await (
             await fixture.store()
@@ -23,10 +23,10 @@ test("grant owners", async () => {
 
     expect({
         // grant both owners an owner's permission, and refuse them the reserved one and a stranger both
-        person: await decide(fixture.owner.subject, "update"),
-        space: await decide((await fixture.space).principal, "update"),
+        person: await decide(fixture.owner.subject, "manage"),
+        space: await decide((await fixture.space).principal, "manage"),
         reserved: await decide(fixture.owner.subject, "replicate"),
-        stranger: await decide(stranger.subject, "update"),
+        stranger: await decide(stranger.subject, "manage"),
     }).toEqual({
         person: "done",
         space: "done",
@@ -38,7 +38,7 @@ test("grant owners", async () => {
         stranger: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            `permission 'space.update' is forbidden: user '${stranger.subject.scope}/${stranger.subject.id}' cannot update space '${ids.account}/${ids.space}'`,
+            `permission 'space.manage' is forbidden: user '${stranger.subject.scope}/${stranger.subject.id}' cannot manage space '${ids.account}/${ids.space}'`,
         ],
     });
 });

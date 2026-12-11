@@ -1692,9 +1692,9 @@ test("grant requested permissions", async () => {
     // install notes requesting reading the space and reading where people receive notifications
     const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
-    const recipient = accountObject.user.permission("recipient");
+    const contact = accountObject.user.permission("contact");
     const request = requesting({
-        space: { space: [space.permission("read")], universe: [recipient] },
+        space: { space: [space.permission("read")], universe: [contact] },
     });
     const notes = await installNotes(
         fixture,
@@ -1744,7 +1744,7 @@ test("grant requested permissions", async () => {
                 {
                     delegator: principal.space.reference(Scope.universe.id, ids.space),
                     delegate: installed,
-                    permissions: [{ permission: recipient }],
+                    permissions: [{ permission: contact }],
                 },
             ],
         },

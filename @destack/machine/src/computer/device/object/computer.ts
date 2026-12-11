@@ -50,22 +50,21 @@ export const computer = defineObject(
         access: {
             permissions: {
                 read: contained(principal.device),
-                enroll: contained(principal.device),
-                record: contained(principal.device),
+                write: contained(principal.device),
                 stop: contained(principal.device),
             },
         },
     },
     (method) => ({
-        create: method.create("record", { visibility: "package" }),
-        start: method.update("record", {
+        create: method.create({ visibility: "package" }),
+        start: method.update({
             visibility: "package",
             fields: ["version", "pid", "startedAt", "tunnel", "enrollment"],
         }),
-        link: method.update("record", { visibility: "package", fields: ["tunnel"] }),
+        link: method.update({ visibility: "package", fields: ["tunnel"] }),
         enroll: method.mutation({
             title: t.context("action")`Enroll`,
-            permission: "enroll",
+            permission: "write",
             input: schema.object({
                 /** The signed-in person approving the enrollment. */
                 login: schema.identifier("login"),
@@ -79,7 +78,7 @@ export const computer = defineObject(
         /** Provision the person's local and sandbox spaces on the machine, keeping theirs. */
         provision: method.mutation({
             title: t.context("action")`Provision`,
-            permission: "enroll",
+            permission: "write",
             input: schema.object({
                 /** The signed-in person whose spaces they are. */
                 login: schema.identifier("login"),
@@ -88,7 +87,7 @@ export const computer = defineObject(
         }),
         revoke: method.mutation({
             title: t.context("action")`Revoke`,
-            permission: "enroll",
+            permission: "write",
             prepared: MachineEnrollment,
         }),
 

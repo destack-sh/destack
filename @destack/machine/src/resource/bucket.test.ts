@@ -378,9 +378,9 @@ test("refuse callers without the bucket permission", async () => {
     const { client, bucket } = fixture;
     const member = principal.user.reference("universe", fixture.userId);
 
-    // refuse writing once neither write nor edit applies, while reading still does
+    // refuse writing once neither write nor manage applies, while reading still does
     await fixture.withdraw("write");
-    await fixture.withdraw("edit");
+    await fixture.withdraw("manage");
     expect(
         await refusal(
             client.open({
@@ -430,9 +430,9 @@ test("refuse callers without the bucket permission", async () => {
                         domain: "@destack/access",
                         message: `permission 'bucket.write' is forbidden: user 'universe/${member.id}' cannot write bucket '${fixture.spaceId}/${bucket.id}'`,
                         data: {
-                            permission: "bucket.write",
-                            object: `bucket ${fixture.spaceId}/${bucket.id}`,
-                            caller: `user universe/${member.id}`,
+                            permission: bucketObject.bucket.permission("write"),
+                            scope: fixture.spaceId,
+                            objectId: bucket.id,
                         },
                     },
                 },

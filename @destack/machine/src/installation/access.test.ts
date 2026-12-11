@@ -23,7 +23,7 @@ const DESCRIPTION: PackageDescription = {
                 Permission.parse({ packageId: ids.package, type: "note", name: "read" }),
             ],
             account: [account.permission("read")],
-            universe: [user.permission("recipient")],
+            universe: [user.permission("contact")],
         },
     },
     capabilities: {},
@@ -89,7 +89,7 @@ test("bind requests by consent", async () => {
         delegate: runner,
         permissions: [
             { permission: account.permission("read"), scope: ids.account },
-            { permission: user.permission("recipient") },
+            { permission: user.permission("contact") },
         ],
         delegation: "self",
     });

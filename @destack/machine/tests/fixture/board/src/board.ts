@@ -30,8 +30,8 @@ export const card = defineObject(
         traits: [shareable({ by: "manage" })],
     },
     (method) => ({
-        create: method.create("manage", { fields: ["title", "cover"] }),
-        update: method.update("manage", { fields: ["title", "cover"] }),
+        create: method.create({ permission: "manage", fields: ["title", "cover"] }),
+        update: method.update({ permission: "manage", fields: ["title", "cover"] }),
         pin: method.mutation({ title: t`Pin`, permission: "read", input: schema.object({}) }),
     }),
 );

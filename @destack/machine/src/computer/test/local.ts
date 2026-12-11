@@ -28,7 +28,7 @@ export const bookmark = defineObject(
         },
     },
     (method) => ({
-        declare: method.create("declare", { fields: ["link"] }),
+        declare: method.create({ permission: "declare", fields: ["link"] }),
     }),
     { package: desk },
 );

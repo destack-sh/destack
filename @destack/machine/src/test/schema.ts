@@ -27,9 +27,9 @@ export const gauge = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write"),
-        get: method.get("write"),
-        delete: method.delete("write"),
+        create: method.create(),
+        get: method.get({ permission: "write" }),
+        delete: method.delete(),
     }),
     { package: NOTES },
 ).implement({
@@ -67,9 +67,9 @@ export const meter = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write"),
-        get: method.get("write"),
-        delete: method.delete("write"),
+        create: method.create(),
+        get: method.get({ permission: "write" }),
+        delete: method.delete(),
     }),
     { package: NOTES },
 );
@@ -90,7 +90,7 @@ export const note = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", { fields: ["title"] }),
+        create: method.create({ fields: ["title"] }),
     }),
     { package: NOTES },
 );

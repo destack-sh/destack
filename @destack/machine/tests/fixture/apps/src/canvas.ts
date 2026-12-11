@@ -31,7 +31,7 @@ export const file = defineObject(
         },
         traits: [shareable({ by: "manage" })],
     },
-    (method) => ({ create: method.create("manage", { fields: ["name"] }) }),
+    (method) => ({ create: method.create({ permission: "manage", fields: ["name"] }) }),
 );
 
 /** A shape on a file's canvas, at a position and size. */
@@ -59,7 +59,9 @@ export const shape = defineObject(
         traits: [nested({ in: file, delete: "cascade", add: "write" })],
     },
     (method) => ({
-        create: method.create("write", { fields: ["kind", "x", "y", "width", "height"] }),
-        update: method.update("write", { fields: ["x", "y", "width", "height"] }),
+        create: method.create({
+            fields: ["kind", "x", "y", "width", "height"],
+        }),
+        update: method.update({ fields: ["x", "y", "width", "height"] }),
     }),
 );

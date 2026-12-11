@@ -53,7 +53,7 @@ export const checkout = defineObject(
         traits: [controlled()],
     },
     (method) => ({
-        create: method.create("write", {
+        create: method.create({
             fields: ["directory"],
             input: schema.object({
                 /** Where the working tree comes from. */
@@ -63,12 +63,12 @@ export const checkout = defineObject(
             isPredicted: false,
             onConflict: { key: "directory", update: ["remote"] },
         }),
-        update: method.update("write", {
+        update: method.update({
             fields: ["directory", "debounce"],
             prepared: WorkingTree,
             isPredicted: false,
         }),
-        delete: method.delete("write", { prepared: schema.string() }),
+        delete: method.delete({ prepared: schema.string() }),
         /** List the Destack packages of the workspace at or below the directory. */
         members: method.query({
             title: t.context("action")`List members`,

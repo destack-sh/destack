@@ -37,8 +37,8 @@ export const presence = defineObject(
         traits: [nested({ in: "any", add: "present" })],
     },
     (method) => ({
-        create: method.create("write", { fields: ["status"] }),
-        update: method.update("write", { fields: ["status"] }),
+        create: method.create({ fields: ["status"] }),
+        update: method.update({ fields: ["status"] }),
     }),
 );
 
@@ -66,7 +66,7 @@ export const channel = defineObject(
         },
         traits: [shareable({ by: "manage" })],
     },
-    (method) => ({ create: method.create("manage", { fields: ["name"] }) }),
+    (method) => ({ create: method.create({ permission: "manage", fields: ["name"] }) }),
 );
 
 /** A message posted to a channel. */
@@ -87,5 +87,5 @@ export const message = defineObject(
         },
         traits: [nested({ in: channel, delete: "cascade", add: "write" })],
     },
-    (method) => ({ create: method.create("write", { fields: ["text"] }) }),
+    (method) => ({ create: method.create({ fields: ["text"] }) }),
 );

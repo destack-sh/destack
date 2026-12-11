@@ -31,7 +31,7 @@ export const team = defineObject(
         },
         traits: [shareable({ by: "manage" })],
     },
-    (method) => ({ create: method.create("manage", { fields: ["name"] }) }),
+    (method) => ({ create: method.create({ permission: "manage", fields: ["name"] }) }),
 );
 
 /** An issue of a team. */
@@ -57,8 +57,8 @@ export const issue = defineObject(
         traits: [nested({ in: team, delete: "cascade", add: "write" })],
     },
     (method) => ({
-        create: method.create("write", { fields: ["title", "priority", "position"] }),
-        update: method.update("write", { fields: ["title", "state", "priority", "position"] }),
+        create: method.create({ fields: ["title", "priority", "position"] }),
+        update: method.update({ fields: ["title", "state", "priority", "position"] }),
     }),
 );
 
@@ -75,5 +75,5 @@ export const comment = defineObject(
         },
         traits: [nested({ in: issue, delete: "cascade", add: "write" })],
     },
-    (method) => ({ create: method.create("write", { fields: ["text"] }) }),
+    (method) => ({ create: method.create({ fields: ["text"] }) }),
 );

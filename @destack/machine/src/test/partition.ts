@@ -29,7 +29,7 @@ export const card = defineObject(
             permissions: ["read", "write"],
         },
     },
-    undefined,
+    (method) => ({ create: method.create() }),
     { package: BOARD },
 );
 
@@ -46,7 +46,7 @@ export const memo = defineObject(
         },
         traits: [propagated({})],
     },
-    undefined,
+    (method) => ({ create: method.create() }),
     { package: BOARD },
 );
 

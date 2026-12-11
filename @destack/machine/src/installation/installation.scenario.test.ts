@@ -78,7 +78,7 @@ const card = defineObject(
         fields: { title: field.string(schema.string().min(1)) },
         access: { permissions: ["read"] },
     },
-    (method) => ({ get: method.get("read") }),
+    (method) => ({ get: method.get() }),
     { package: BOARD },
 );
 
@@ -92,7 +92,7 @@ const pin = defineObject(
         fields: { card: field.reference(card) },
         access: { permissions: ["read"] },
     },
-    (method) => ({ get: method.get("read") }),
+    (method) => ({ get: method.get() }),
     { package: PINS },
 );
 

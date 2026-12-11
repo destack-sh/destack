@@ -28,7 +28,7 @@ export const workspace = defineObject(
         },
         traits: [shareable({ by: "manage" })],
     },
-    (method) => ({ create: method.create("manage", { fields: ["name"] }) }),
+    (method) => ({ create: method.create({ permission: "manage", fields: ["name"] }) }),
 );
 
 /** A page of a workspace, whose body its members edit live. */
@@ -50,7 +50,7 @@ export const page = defineObject(
         traits: [nested({ in: workspace, delete: "cascade", add: "write" })],
     },
     (method) => ({
-        create: method.create("write", { fields: ["title"] }),
-        update: method.update("write", { fields: ["title"] }),
+        create: method.create({ fields: ["title"] }),
+        update: method.update({ fields: ["title"] }),
     }),
 );

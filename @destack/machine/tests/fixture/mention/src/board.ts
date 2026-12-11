@@ -48,7 +48,7 @@ export const card = defineObject(
         traits: [shareable({ by: "manage" })],
     },
     (method) => ({
-        create: method.create("manage", { fields: ["title"] }),
+        create: method.create({ permission: "manage", fields: ["title"] }),
         remark: method.mutation({
             title: t`Remark`,
             permission: "read",

@@ -52,9 +52,9 @@ const space = defineObject({
     container: "scope",
     access: {
         relations: { reader: { subjects: [anyone.all()] } },
-        permissions: { read: relation("reader"), share: none() },
+        permissions: { read: relation("reader"), manage: none() },
     },
-    traits: [shareable({ by: "share" })],
+    traits: [shareable({ by: "manage" })],
 });
 
 /** The account the moved space belongs to in the directory. */
@@ -81,8 +81,8 @@ const key = defineObject(
         },
     },
     (method) => ({
-        create: method.create("write", { fields: ["name"] }),
-        update: method.update("write", { fields: ["name"] }),
+        create: method.create({ fields: ["name"] }),
+        update: method.update({ fields: ["name"] }),
     }),
 );
 

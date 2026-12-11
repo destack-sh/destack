@@ -68,17 +68,17 @@ export const signIn = defineObject(
         access: {
             permissions: {
                 read: through("device", "use"),
-                start: through("device", "use"),
+                create: through("device", "use"),
                 answer: through("device", "use"),
                 delete: through("device", "use"),
-                record: none(),
+                advance: none(),
             },
         },
         traits: [controlled()],
     },
     (method) => ({
         /** Start signing a person in. */
-        start: method.create("start", { fields: ["method"] }),
+        start: method.create({ fields: ["method"] }),
         /** Answer the code mailed to the person. */
         answer: method.mutation({
             title: t.context("action")`Answer`,
@@ -89,9 +89,9 @@ export const signIn = defineObject(
             }),
         }),
         /** Remove a sign-in once read. */
-        remove: method.delete("delete"),
+        remove: method.delete(),
         /** Record where the sign-in stands, as the machine running it. */
-        advance: method.update("record", { visibility: "package", fields: ["state"] }),
+        advance: method.update({ permission: "advance", visibility: "package", fields: ["state"] }),
     }),
 ).implement({
     methods: {

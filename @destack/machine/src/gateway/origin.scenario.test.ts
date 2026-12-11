@@ -122,8 +122,8 @@ const note = defineObject(
         },
     },
     (method) => ({
-        get: method.get("read"),
-        create: method.create("manage", { fields: ["slug", "title"] }),
+        get: method.get(),
+        create: method.create({ permission: "manage", fields: ["slug", "title"] }),
     }),
     { package: notes },
 );
@@ -212,8 +212,8 @@ const task = defineObject(
         traits: [presentable({})],
     },
     (method) => ({
-        get: method.get("read"),
-        create: method.create("manage", { fields: ["title", "photo"] }),
+        get: method.get(),
+        create: method.create({ permission: "manage", fields: ["title", "photo"] }),
     }),
     { package: tasks },
 );
@@ -439,7 +439,7 @@ const article = defineObject(
         traits: [presentable({}), shareable({ isPublic: true })],
     },
     (method) => ({
-        update: method.update("write", {
+        update: method.update({
             limits: { rate: { count: 1, every: { hours: 1 } }, key: "caller" },
         }),
     }),
