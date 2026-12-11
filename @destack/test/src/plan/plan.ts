@@ -271,9 +271,9 @@ export class TestPlan {
         const targets = this.targets.filter(
             (target) => (target.kind === "node") === (runtime === "node"),
         );
-        const isWatch = options.isWatch === true;
+        const isNative = options.isWatch !== true && transforms.length === 0;
         const projects = await Promise.all(
-            targets.map((target) => this.#project(target, environment, resolver, isWatch)),
+            targets.map((target) => this.#project(target, environment, resolver, isNative)),
         );
         const conditions = { conditions: ["bun"], externalConditions: ["bun"] };
         const preload = fileURLToPath(import.meta.resolve("@destack/package/bun/preload"));
@@ -302,7 +302,7 @@ export class TestPlan {
         target: TestTarget,
         environment: Environment<"files" | "process">,
         resolver: Resolver,
-        isWatch: boolean,
+        isNative: boolean,
     ): Promise<ProjectConfiguration> {
         // name the target's tests, which its database names further, with its setups
         const { tier, kind: runs, database, files, setups } = target;
@@ -318,11 +318,11 @@ export class TestPlan {
         // run outside a DOM unless rendering, so no transform's plugin chooses an environment instead
         const outside = { ...test, environment: "node" };
 
-        // run Bun tests loading non-test TypeScript natively unless watching, and Node tests as they are
+        // run Bun tests loading non-test TypeScript natively without Vite transforms or watch, and Node tests as they are
         if (runs === "node") {
             return { extends: true, ...base, test: { ...outside, include: [...files] } };
         } else if (runs === "bun") {
-            const external = isWatch ? [MACHINE_FILES] : [MACHINE_FILES, NATIVE_TYPESCRIPT];
+            const external = isNative ? [MACHINE_FILES, NATIVE_TYPESCRIPT] : [MACHINE_FILES];
             const server = { deps: { external } };
 
             return { extends: true, ...base, test: { ...outside, include: [...files], server } };
