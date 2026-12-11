@@ -9,7 +9,6 @@ import {
     type PermissionReference,
 } from "@destack/access";
 import { SpaceAddress, UniverseOrigin } from "@destack/account/address";
-import { ConsentRequest } from "@destack/account/authentication";
 import {
     Account,
     HOME_SPACE,
@@ -26,6 +25,7 @@ import {
     type SessionHost,
     type UserIdentity,
 } from "@destack/account/client";
+import { Failure } from "@destack/error";
 import {
     CLIENT_KEYS,
     ClientKey,
@@ -98,6 +98,10 @@ import accountPackage from "@destack/account/package";
 
 /** The origin of a request before the package it goes to, never resolving (RFC 2606). */
 const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
+/** The device's answer to a grant Home asks for itself, approved as the platform's own client. */
+const HOME_CONSENT: SessionConsent = {
+    decide: async (request) => (request.installation === HOME_INSTALLATION ? "approve" : "deny"),
+};
 /** The object types a device stores locally. */
 type DeviceObjects = {
     readonly login: typeof native.login;
@@ -845,35 +849,30 @@ export class ComputerDevice<
                 : `${origin}${ViewAddress.path(view)}`,
         );
 
-        // sign the page in with a launch token for Home, else let the page ask for Home's grant
-        const signed = await this.#token(session, home, place).catch((error: unknown) => {
-            if (ConsentRequest.grant(error) === undefined) {
-                throw error;
-            }
-
-            return undefined;
-        });
-        if (signed !== undefined) {
-            url.searchParams.set(TOKEN_PARAMETER, signed.token);
-        }
+        // sign the page in with a launch token for Home, approving Home's own grant as the platform's client
+        const signed = await this.#token(session, home, place, [], HOME_CONSENT);
+        url.searchParams.set(TOKEN_PARAMETER, signed.token);
 
         return { url: url.href, space: place.placement.space };
     }
 
-    /** Launch a location's view as a person. */
+    /** Launch a location's view as a person, asking them for a missing grant. */
     async launch(
         session: Session<UserIdentity>,
         location: Location,
         further: readonly PermissionReference[] = [],
+        consent: SessionConsent = {},
     ): Promise<{
         readonly url: string;
         readonly target: Identifier<"installation">;
         readonly space: Identifier<"space">;
     }> {
-        // find the location's view, and exchange the person's token for its installation
+        // find the location's view
         const place = await this.locate(ComputerDevice.#scope(location));
         const view = await this.#view(session, location, place);
-        const { token, target } = await this.#token(session, view, place, further);
+
+        // exchange the person's token for its installation
+        const { token, target } = await this.#token(session, view, place, further, consent);
         const origin = await ComputerDevice.#origin(session, view, place);
         const url = new URL(ViewAddress.url(view, origin));
         url.searchParams.set(TOKEN_PARAMETER, token);
@@ -881,12 +880,13 @@ export class ComputerDevice<
         return { url: url.href, target, space: place.placement.space };
     }
 
-    /** Exchange the person's token for a view's installation, with the grants the view asks. */
+    /** Exchange the person's token for a view's installation, asking them for its grant. */
     async #token(
         session: Session<UserIdentity>,
         view: Required<ViewAddressParts>,
         place: PlacementEndpoint,
-        further: readonly PermissionReference[] = [],
+        further: readonly PermissionReference[],
+        consent: SessionConsent,
     ): Promise<{ readonly token: string; readonly target: Identifier<"installation"> }> {
         // open the view's installation in its space
         const spaceId = place.placement.space;
@@ -898,11 +898,20 @@ export class ComputerDevice<
             further,
         );
 
-        // exchange the person's token for the installation's package
-        const token = await session.credential.token(PackageId.parse(found.packageId), {
-            partition: spaceId,
-            requested,
-        });
+        // exchange the person's token for the installation's package, asking the person for a missing grant once
+        const audience = PackageId.parse(found.packageId);
+        const binding = { partition: spaceId, requested };
+        const token = await session.credential
+            .token(audience, binding)
+            .catch(async (error: unknown) => {
+                // rethrow a refusal the person declines, else exchange again
+                const resolved = await session.answer(Failure.of(error), consent);
+                if (resolved === undefined) {
+                    throw error;
+                }
+
+                return await resolved.session.credential.token(audience, binding);
+            });
 
         return { token, target: found.id };
     }

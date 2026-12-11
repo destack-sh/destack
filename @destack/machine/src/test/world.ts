@@ -22,7 +22,7 @@ import { TestDatabase } from "@destack/db/test";
 import { Universe } from "@destack/universe";
 import { TestUniverse, UniverseWorld } from "@destack/universe/test";
 import { TestTelemetry } from "@destack/telemetry/test";
-import type { TestPerson } from "@destack/account/test";
+import { APPROVING, type TestPerson } from "@destack/account/test";
 import * as scenarios from "../scenario/home.ts";
 import { NpmMirror } from "../computer/test/npm.ts";
 import {
@@ -1071,7 +1071,7 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         const home = SpaceAddress.parse(`@${this.owner.handle}`);
         const address = ViewAddress.of({ space: home, installation, view, path: "/" });
         const located = await session.resolve(address, undefined, (each) => device.locate(each));
-        const launched = await device.launch(session, located);
+        const launched = await device.launch(session, located, [], APPROVING);
         const exchanged = await computer.fetch(new Request(launched.url));
         const location = exchanged.headers.get("location");
         const cookie = exchanged.headers.get("set-cookie")?.split(";")[0];

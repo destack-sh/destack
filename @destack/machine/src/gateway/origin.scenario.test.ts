@@ -5,7 +5,7 @@ import { KNOWN_TYPES } from "@destack/installation/stack";
 import { type Crypto, Pipe, WebSocketUpgrade } from "@destack/environment";
 import { testHost } from "@destack/test/host";
 import accountPackage from "@destack/account/package";
-import { TestDns, type TestPerson } from "@destack/account/test";
+import { APPROVING, TestDns, type TestPerson } from "@destack/account/test";
 import { KeyPair, Proof, PROOF_HEADER } from "@destack/identity";
 import * as accountObject from "@destack/account/object";
 import { space, user } from "@destack/account/object";
@@ -812,7 +812,7 @@ async function launch(
 ): ReturnType<ComputerDevice["launch"]> {
     const location = await session.resolve(address, undefined, (each) => device.locate(each));
 
-    return await device.launch(session, location, further);
+    return await device.launch(session, location, further, APPROVING);
 }
 
 test("reload pages on a new build", async () => {
@@ -1150,8 +1150,14 @@ test("serve notes' origin by session", async () => {
     const back = new URL(
         await computer.world.universe.approve(authorize.href, computer.world.owner),
     );
+    const asking = await listener.fetch(new Request(back.href, { headers: { cookie: attempt } }));
+
+    // approve Home's own grant at the issuer without a consent page, as the platform's client
+    const granting = new URL(
+        await computer.world.universe.approve(header(asking, "location"), computer.world.owner),
+    );
     const completed = await listener.fetch(
-        new Request(back.href, { headers: { cookie: attempt } }),
+        new Request(granting.href, { headers: { cookie: firstCookie(asking) } }),
     );
 
     // load Home's page as the owner
@@ -1200,6 +1206,7 @@ test("serve notes' origin by session", async () => {
             authorize.searchParams.get("client_id"),
         ],
         back: back.origin + back.pathname,
+        asking: [asking.status, new URL(header(asking, "location")).pathname],
         completed: [
             completed.status,
             header(completed, "location"),
@@ -1253,6 +1260,7 @@ test("serve notes' origin by session", async () => {
             start,
         ],
         back: `${start}/.destack/open`,
+        asking: [302, "/oauth/oauth2/authorize"],
         completed: [
             303,
             "/",
@@ -1286,7 +1294,7 @@ test("launch a view of the page's space for its person", async () => {
         ViewAddress.of({ space: opened.address, installation: "notes", view: "home", path: "/" }),
     );
 
-    // open the board in a frame through notes
+    // open the board in a frame through notes, refused until its person consents to the board
     const framed = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe" };
     const address = ViewAddress.of({
         space: opened.address,
@@ -1294,6 +1302,12 @@ test("launch a view of the page's space for its person", async () => {
         view: "board",
         path: "/",
     });
+    const refused = await page.fetch(
+        new Request(`${page.origin}${OpenPath.of(address)}`, {
+            headers: { accept: "application/json" },
+        }),
+    );
+    await launch(computer.device, page.session, address);
     const launched = await page.fetch(
         new Request(`${page.origin}${OpenPath.of(address)}`, { headers: framed }),
     );
@@ -1323,6 +1337,7 @@ test("launch a view of the page's space for its person", async () => {
     const granted = await page.session.granted(principal.installation.reference(spaceId, board.id));
 
     expect({
+        refused: [refused.status, (await Failure.read(refused)).reason],
         launched: [
             launched.status,
             location.pathname,
@@ -1334,7 +1349,8 @@ test("launch a view of the page's space for its person", async () => {
         document: [document.status, document.headers.get("content-security-policy")],
         granted: granted?.permissions,
     }).toEqual({
-        // launch the board for the owner
+        // refuse the board before its person consents, then launch it for them
+        refused: [403, "VIEW_GRANT_DENIED"],
         launched: [303, "/board", ["host", "token"], page.origin],
         called: [200, location.origin, "/board", ["host", "token"]],
         exchanged: [303, "/board", ["host"]],
@@ -1584,16 +1600,16 @@ test("ask for consent at Home", async () => {
             headers: { cookie: frame.cookie },
         }),
     );
-    const growing = await follow(asked, firstCookie(asked));
+    const merging = await follow(asked, firstCookie(asked));
 
     // read the request's grant before the issuer spends it: writing alone
-    const grown = await pushedGrant(
+    const merged = await pushedGrant(
         universe.storage.database,
-        new URL(header(growing, "location")),
+        new URL(header(merging, "location")),
     );
-    const returned = await follow(growing, firstCookie(growing));
+    const returned = await follow(merging, firstCookie(merging));
 
-    // refuse, request, consent, then grow the grant
+    // refuse, request, consent, then merge into the grant
     expect({
         refused: [opening.status, refused.reason, ViewState.of(refused), lift],
         requested: [requested.status, location.pathname],
@@ -1602,7 +1618,7 @@ test("ask for consent at Home", async () => {
         reopened: reopened.status,
         frame: [frame.document.status, await viewOf(frame.document)],
         asked: [asked.status, new URL(header(asked, "location")).pathname],
-        permissions: grown.permissions.map(({ entry }) =>
+        permissions: merged.permissions.map(({ entry }) =>
             entry.permission === "*" ? "*" : entry.permission.name,
         ),
         returned: new URL(header(returned, "location"), frame.origin).pathname,
