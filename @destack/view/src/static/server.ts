@@ -11,13 +11,13 @@ import { TelemetryScope } from "@destack/telemetry";
 import type { PageDeclarations } from "../page/view.ts";
 import type { StaticSite, View } from "../declare/view.ts";
 import { CONTEXT_ELEMENT } from "../declare/context.ts";
-import { type PageHead, RENDER_DEADLINE, RenderRequest } from "../declare/render.ts";
+import { HEAD_PLACEHOLDER, PageHead, RENDER_DEADLINE, RenderRequest } from "../declare/render.ts";
 import { type RouteTable, Site } from "../declare/site.ts";
 import { ViewError } from "../error/error.ts";
 import { ViewHost, ViewMount } from "../page/context.ts";
 import { ActionHost } from "../page/action.ts";
 import { createRequestEvent, createSSRResponse, renderToStream } from "@solidjs/web";
-import { TELEMETRY_META, ViewPage } from "./page.ts";
+import { ViewPage } from "./page.ts";
 import { IconSpriteStream } from "../page/sprite.ts";
 
 /** The origin a render addresses its packages at, which no call reaches (RFC 6761 .invalid). */
@@ -98,10 +98,10 @@ export class ViewServer {
         };
     }
 
-    /** Answer a request: an endpoint's file at its path, else the page's HTML under its mount. */
+    /** Answer a request: an endpoint's file, else the page's HTML with its head or placeholder. */
     async respond(
         request: Request,
-        head: PageHead,
+        head: PageHead | null,
         mount: ((lifetime: AbortSignal, opened: AsyncDisposableStack) => ViewMount) | null,
     ): Promise<Response> {
         // answer a static view's endpoint at its path
@@ -115,23 +115,16 @@ export class ViewServer {
             return await endpoint({ request, origin: render.origin, environment: rendered });
         }
 
-        // link the context, stylesheets, preloads and entry at the end of the head, prerendering a hovered link to another installation
+        // link the context and the head, or leave the placeholder for a prerendered page's host
         const context =
-            head.context === undefined
+            head?.context === undefined
                 ? []
                 : [
                       `<script type="application/json" id="${CONTEXT_ELEMENT}">${JSON.stringify(head.context).replaceAll("<", "\\u003c")}</script>`,
                       ViewServer.#speculation(new URL(request.url)),
                   ];
-        const links = [
-            ...context,
-            ...(head.telemetry === undefined
-                ? []
-                : [`<meta name="${TELEMETRY_META}" content="${escape(head.telemetry)}">`]),
-            ...head.stylesheets.map((href) => `<link rel="stylesheet" href="${escape(href)}">`),
-            ...head.preloads.map((href) => `<link rel="modulepreload" href="${escape(href)}">`),
-            `<script type="module" src="${escape(head.script)}" async></script>`,
-        ].join("");
+        const links =
+            head === null ? HEAD_PLACEHOLDER : [...context, PageHead.links(head)].join("");
 
         // time the render until its page ends, by whether it rendered or passed its deadline
         const instruments = TelemetryScope.of(
@@ -602,9 +595,4 @@ function loadPages(view: View): Promise<StaticSite> {
     }
 
     return render.pages();
-}
-
-/** Escape a URL for an HTML attribute. */
-function escape(url: string): string {
-    return url.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 }

@@ -18,9 +18,6 @@ import { ViewRoot, type ViewRootProperties } from "../page/mount.ts";
 import { ViewDocument } from "./document.tsx";
 import { IslandContext, IslandPage } from "./island.tsx";
 
-/** The meta tag naming where a page's serving origin takes telemetry, absent where none does. */
-export const TELEMETRY_META = "destack-telemetry";
-
 /** A view's page: its component inside its page shell, rendered on the server and then hydrated. */
 export class ViewPage {
     /** The view the page shows. */

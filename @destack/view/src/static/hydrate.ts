@@ -22,7 +22,8 @@ import { ActionRegistry } from "../page/action.ts";
 import { ViewRoot, type ViewRootProperties } from "../page/mount.ts";
 import { type IslandProperties, IslandSlot } from "./island.tsx";
 import { HYDRATED_MARK } from "./mark.ts";
-import { ViewPage, TELEMETRY_META } from "./page.ts";
+import { ViewPage } from "./page.ts";
+import { TELEMETRY_META } from "../declare/render.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** The telemetry a page starts, exporting to the origin serving it. */

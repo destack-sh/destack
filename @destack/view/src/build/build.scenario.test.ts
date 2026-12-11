@@ -5,6 +5,7 @@ import { BuildEngine, Linker, Workspace, CompilerPool, type LocalBuildStore } fr
 import { copySource, testStore, testSimulation, PackageCopy } from "@destack/build/test";
 import { ACTION_KIND } from "@destack/object";
 import { VIEW_KIND } from "../declare/view.ts";
+import { HEAD_PLACEHOLDER } from "../declare/render.ts";
 import { PackageVersion, type DeclarationDescription } from "@destack/package";
 import type { Compilation, Plugin, PluginOption } from "@destack/package/build";
 import { destackTheme } from "@destack/theme/declare";
@@ -404,7 +405,6 @@ test("generate a view's mount", async () => {
         ["./view/main", "./view/main/module", "./device"],
         [
             'import "@destack/view/baseline";',
-            'import "@destack/view/styles.css";',
             'import "virtual:stylex.css";',
             'import { BrowserEnvironment, mount } from "@destack/view/browser";',
             'import { view } from "virtual:@destack/view/view/main/module";',
@@ -437,7 +437,6 @@ test("generate a view's mount", async () => {
         ],
         [
             'import "@destack/view/baseline";',
-            'import "@destack/view/styles.css";',
             'import "virtual:stylex.css";',
             'import { BrowserEnvironment } from "@destack/view/browser";',
             'import { appendFaces, destackFonts } from "@destack/view/document";',
@@ -566,7 +565,7 @@ test("serve views live", async () => {
     await files.writeTextFile(path, `${text}\n`);
     await updated.promise;
 
-    // expect the component refreshable, the entry's seven imports loaded, and one update after the connection
+    // expect the component refreshable, the entry's four imports loaded, and one update after the connection
     expect({
         isRefreshable: component.includes("import.meta.hot"),
         loaded,
@@ -578,7 +577,7 @@ test("serve views live", async () => {
     }).toEqual({
         isRefreshable: true,
         loaded: imports.map(() => 200),
-        imports: 5,
+        imports: 4,
         messages: [
             ["connected", undefined],
             ["update", [["js-update", "/src/view/app.tsx"]]],
@@ -656,7 +655,7 @@ test("prerender static pages", async () => {
     const read = async (path: string) =>
         new TextDecoder().decode(await build.load(`output/browser/view/site/${path}`));
 
-    // read the view, and each page's headings, stylesheets and the scripts it loads
+    // read the view, and each page's headings, head placeholder, and the stylesheets and scripts it links
     const view = build.manifest.outputs["browser"]?.views["site"];
     const pages = await Promise.all(
         ["index.html", "about/index.html", "404.html"].map(async (path) => {
@@ -666,13 +665,12 @@ test("prerender static pages", async () => {
                 path,
                 isStandard: page.startsWith("<!doctype html>"),
                 headings: headings(page),
+                hasPlaceholder: page.includes(HEAD_PLACEHOLDER),
                 stylesheets: stylesheets(page),
                 scripts: scripts(page),
             };
         }),
     );
-    const entry = `/${view?.entrypoint ?? ""}`;
-    const linked = (view?.stylesheets ?? []).map((path) => `/${path}`);
 
     // list the browser scripts carrying the site's origin, which only its build reads
     const browserScripts = [...distributed].filter(
@@ -707,22 +705,25 @@ test("prerender static pages", async () => {
                 path: "index.html",
                 isStandard: true,
                 headings: ["Home"],
-                stylesheets: linked,
-                scripts: [entry],
+                hasPlaceholder: true,
+                stylesheets: [],
+                scripts: [],
             },
             {
                 path: "about/index.html",
                 isStandard: true,
                 headings: ["About"],
-                stylesheets: linked,
-                scripts: [entry],
+                hasPlaceholder: true,
+                stylesheets: [],
+                scripts: [],
             },
             {
                 path: "404.html",
                 isStandard: true,
                 headings: ["Missing"],
-                stylesheets: linked,
-                scripts: [entry],
+                hasPlaceholder: true,
+                stylesheets: [],
+                scripts: [],
             },
         ],
         sitemap: [
@@ -792,10 +793,9 @@ test("prerender browser-only pages", async () => {
     });
     const read = async (path: string) => new TextDecoder().decode(await build.load(path));
 
-    // read the page, what its script loads of the package at once and on demand, and of other packages
+    // read the page, what its entry loads of the package at once and on demand, and of other packages
     const page = await read("output/browser/view/site/index.html");
-    const [script = ""] = scripts(page);
-    const entry = script.slice(1);
+    const entry = present(build.manifest.outputs["browser"]?.views["site"], "the site").entrypoint;
     const { loaded, deferred } = await imported(read, entry);
     const exported = (await build.output("browser")).exports["./view/site"];
     const loadedCode = await Promise.all(loaded.map(read));

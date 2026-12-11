@@ -16,6 +16,7 @@ import {
     ImportMap,
     MODULE_TYPE,
     ModuleResolution,
+    ViewDescription,
 } from "@destack/package/manifest";
 import { type Digest, present, schema } from "@destack/schema";
 import type { TestProject } from "@destack/test";
@@ -29,6 +30,7 @@ import {
     SCENARIO_VIEW,
     ViewContext,
 } from "../declare/context.ts";
+import { PageHead } from "../declare/render.ts";
 import { AssetIndex, StaticHost } from "../static/host.ts";
 import { VIEW_PARAMETER } from "../scenario/page/page.ts";
 
@@ -123,12 +125,10 @@ interface ScenarioBuild {
     readonly resolution: ModuleResolution;
     /** The context the page's document carries. */
     readonly context: ViewContext;
-    /** The page's entry module. */
-    readonly entry: string;
-    /** The page's stylesheets, its own and those of the exports it reaches. */
-    readonly stylesheets: readonly string[];
-    /** The modules the page imports statically, which its document preloads. */
-    readonly preloads: readonly string[];
+    /** What the scenario page's head links. */
+    readonly head: PageHead;
+    /** What the static site's pages link, absent for a package without one. */
+    readonly siteHead: PageHead | undefined;
     /** The assets of the package's build and of the builds it imports. */
     readonly assets: AssetIndex;
     /** The package's static site, absent for a package without one. */
@@ -306,6 +306,7 @@ class ScenarioServer {
             const resolution = await ModuleResolution.of(
                 map,
                 image.root,
+                new Set(),
                 { builds: base, modules: `${OriginPath.module}/` },
                 (build) => store.contents(build),
                 async (build) => build,
@@ -335,7 +336,21 @@ class ScenarioServer {
 
             // load the page's code, its preloads and stylesheets, as an origin does
             const resolved = clock.now();
-            const head = await this.#head(imageDigest, page, resolution, context.base);
+            const code = await this.#code(imageDigest);
+            const head = await this.#head(imageDigest, page, code, resolution);
+            const siteView = ViewDescription.site(reader.manifest.outputs, undefined);
+            const siteHead =
+                siteView === undefined
+                    ? undefined
+                    : await this.#head(
+                          imageDigest,
+                          present(
+                              ViewDescription.list(reader.manifest)[siteView.name],
+                              "the site's view",
+                          ),
+                          code,
+                          resolution,
+                      );
             const linked = clock.now();
 
             // index the public files, the assets of every build the page imports, and the static site, as an origin does
@@ -353,7 +368,9 @@ class ScenarioServer {
                 reader,
                 resolution,
                 context,
-                ...head,
+                head,
+                siteHead,
+                code,
                 assets,
                 site,
             };
@@ -381,49 +398,43 @@ class ScenarioServer {
         });
     }
 
-    /** Read the page's code: its bundle as a release loads it, else its live modules. */
+    /** Link the image's bundle for a release, or leave its modules live. */
+    async #code(image: Digest): Promise<ScenarioBuild["code"]> {
+        return this.#serving === "bundle"
+            ? { kind: "bundle", bundle: await new Linker(this.#store).link("browser", [image], []) }
+            : { kind: "live" };
+    }
+
+    /** Read a page's head from its bundle export, or from its live modules. */
     async #head(
         image: Digest,
         page: { readonly entrypoint: string; readonly stylesheets: readonly string[] },
+        code: ScenarioBuild["code"],
         resolution: ModuleResolution,
-        base: string,
-    ): Promise<Pick<ScenarioBuild, "entry" | "stylesheets" | "preloads" | "code">> {
-        // link the image's bundle and read the page's export from it, as an origin does for a release
-        if (this.#serving === "bundle") {
-            const store = this.#store;
-            const bundle = await new Linker(store).link("browser", [image], []);
-            const root = await store.contents((await store.image(image)).root);
-            const key = BuildBundle.path(
-                BuildManifest.package(root.manifest).name,
-                page.entrypoint,
-            );
-            const head = bundle.head(key);
-            const chunks = `${OriginPath.chunk}/`;
+    ): Promise<PageHead> {
+        // read the page's export from the bundle, as an origin does for a release
+        const { root } = await this.#store.image(image);
+        if (code.kind === "bundle") {
+            const { manifest } = await this.#store.contents(root);
+            const key = BuildBundle.path(BuildManifest.package(manifest).name, page.entrypoint);
 
-            return {
-                entry: `${chunks}${head.script}.js`,
-                stylesheets: head.stylesheets.map((path) => `${chunks}${path}`),
-                preloads: head.preloads.map((digest) => `${chunks}${digest}.js`),
-                code: { kind: "bundle", bundle },
-            };
+            return code.bundle.head(key, "");
         }
+
         // else preload the live modules' static imports and link the stylesheets they reach
-        else {
-            const entry = resolution.url((await this.#store.image(image)).root, page.entrypoint);
-            const links = await resolution.links(entry, async (url) => {
-                const { body, type } = await this.#module(url, resolution);
+        const script = resolution.url(root, page.entrypoint);
+        const links = await resolution.links(script, async (url) => {
+            const { body, type } = await this.#module(url, resolution);
 
-                return type === MODULE_TYPE && typeof body === "string" ? body : undefined;
-            });
-            const own = page.stylesheets.map((path) => `${base}/${path}`);
+            return type === MODULE_TYPE && typeof body === "string" ? body : undefined;
+        });
+        const own = page.stylesheets.map((path) => `/${path}`);
 
-            return {
-                entry,
-                stylesheets: [...own, ...links.stylesheets],
-                preloads: links.preloads,
-                code: { kind: "live" },
-            };
-        }
+        return {
+            script,
+            stylesheets: [...own, ...links.stylesheets],
+            preloads: links.preloads,
+        };
     }
 
     /** Answer a file of the page's bundle, unchanging under its digest. */
@@ -452,14 +463,12 @@ class ScenarioServer {
         const asset = build.assets.find(pathname);
         const redirected = build.site?.redirect(pathname);
         const path = pathname.slice(1);
+        const catalog = Catalog.at(path);
+        const isOwnCatalog = catalog !== undefined && catalog.dependency === undefined;
 
         // answer the document
         if (pathname === OriginPath.scenario) {
-            return ViewContext.document(build.context, {
-                script: build.entry,
-                stylesheets: build.stylesheets,
-                preloads: build.preloads,
-            });
+            return PageHead.document(build.context, build.head);
         }
         // answer the package module a bundle leaves to its installation, as an origin does
         else if (
@@ -468,10 +477,21 @@ class ScenarioServer {
         ) {
             return await serve(build.reader, PackageModule.path);
         }
-        // answer a file of the page's bundle
-        else if (build.code.kind === "bundle" && pathname.startsWith(`${OriginPath.chunk}/`)) {
+        // answer a file of the page's bundle, a published asset at the asset path alone
+        else if (
+            build.code.kind === "bundle" &&
+            pathname.startsWith(`${OriginPath.chunk}/`) &&
+            !pathname.startsWith(`${OriginPath.chunk}/${BuildBundle.published("")}`)
+        ) {
             return await this.#chunk(
                 pathname.slice(`${OriginPath.chunk}/`.length),
+                build.code.bundle,
+            );
+        }
+        // answer an asset the page's bundle publishes
+        else if (build.code.kind === "bundle" && pathname.startsWith(`${OriginPath.asset}/`)) {
+            return await this.#chunk(
+                BuildBundle.published(pathname.slice(`${OriginPath.asset}/`.length)),
                 build.code.bundle,
             );
         }
@@ -492,8 +512,8 @@ class ScenarioServer {
 
             return new Response(null, { status, headers: { location } });
         }
-        // answer a file of the package's build, such as a catalog the page's context lists
-        else if (await build.reader.has(path)) {
+        // answer the build's own catalog at its path, which the page's context lists
+        else if (isOwnCatalog && (await build.reader.has(path))) {
             return await serve(build.reader, path);
         }
         // answer a page of the static site, its modules at the server's addresses, or where it moved
@@ -523,12 +543,15 @@ class ScenarioServer {
         }
     }
 
-    /** Answer a site's file, a page's modules resolved to the server's addresses. */
+    /** Answer a site's file, the site view's head injected into a page. */
     async #file(file: PackageFile, build: ScenarioBuild, status: number): Promise<Response> {
-        // read a page with its modules at the server's addresses, else the file as it is
+        // read a page with its head linked, else the file as it is
         const bytes = await build.reader.load(file.path);
         const body = file.path.endsWith(".html")
-            ? await build.resolution.document(new TextDecoder().decode(bytes), "")
+            ? PageHead.inject(
+                  new TextDecoder().decode(bytes),
+                  present(build.siteHead, "the site's head"),
+              )
             : bytes;
 
         return new Response(body, { status, headers: { "content-type": file.mediaType } });

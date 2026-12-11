@@ -5,7 +5,6 @@ import { DeclarationName, OriginPath } from "@destack/package";
 import { Digest, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { ViewError } from "../error/error.ts";
-import type { PageHead } from "./render.ts";
 
 /** A scope: the universe, or an identifier such as `space-<uuid>`. */
 const SCOPE_SEGMENT =
@@ -134,36 +133,6 @@ export const ViewContext = Object.assign(viewContext, {
         }
 
         return found;
-    },
-
-    /** Write the document mounting a view. */
-    document(context: ViewContext, head: Omit<PageHead, "context">): Response {
-        // escape the context for its script element, and link the stylesheets and preloads
-        const json = JSON.stringify(viewContext.parse(context)).replaceAll("<", "\\u003c");
-        const links = head.stylesheets.map((href) => `<link rel="stylesheet" href="${href}">\n`);
-        const preloaded = head.preloads.map(
-            (href) => `<link rel="modulepreload" href="${href}">\n`,
-        );
-        const html = `<!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<link rel="icon" href="data:,">
-<script type="application/json" id="${CONTEXT_ELEMENT}">${json}</script>
-${links.join("")}${preloaded.join("")}<script type="module" src="${head.script}"></script>
-</head>
-<body></body>
-</html>
-`;
-
-        return new Response(html, {
-            headers: {
-                "content-type": "text/html; charset=utf-8",
-                "cache-control": "no-store",
-            },
-        });
     },
 });
 /** What the host gives a view. */

@@ -11,10 +11,10 @@ import { RENDER_PLAN_FILE, RENDERED_FILE, RenderPlan } from "./prerender.ts";
 interface ServerModule {
     /** List the view's routes. */
     readonly routes: () => Promise<RouteTable>;
-    /** Answer a request, linking a page's head, under a host's mount or none at build. */
+    /** Answer a request, linking a page's head or leaving its placeholder, under a mount. */
     readonly respond: (
         request: Request,
-        head: PageHead,
+        head: PageHead | null,
         mount: ViewMount | null,
     ) => Promise<Response>;
 }
@@ -44,7 +44,7 @@ async function renderPlan(environment: Environment<"files" | "process">): Promis
 
     // write each body and its response, reporting each completed one on the standard output
     for (const [index, request] of requests.entries()) {
-        const response = await server.respond(new Request(request.url), plan.head, null);
+        const response = await server.respond(new Request(request.url), null, null);
         const body = new Uint8Array(await response.arrayBuffer());
         await files.writeFile(join(directory, `${index}.body`), body);
         await files.writeTextFile(

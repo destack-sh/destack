@@ -3,7 +3,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Environment, Subprocess } from "@destack/environment";
 import { present, schema } from "@destack/schema";
 import { ViewError } from "../../error/error.ts";
-import { PageHead } from "../../declare/render.ts";
 import { SiteRoute } from "../../declare/site.ts";
 
 /** The longest a request's response may take, in milliseconds. */
@@ -18,14 +17,12 @@ export const RENDER_PLAN_FILE = "plan.json";
 /** The file in a render directory listing the answered requests, read within the same build. */
 export const RENDERED_FILE = "rendered.json";
 
-/** What a renderer renders: the server module's URL, the site's origin and the pages' head. */
+/** What a renderer renders: the server module's URL and the site's origin. */
 export const RenderPlan = schema.object({
     /** The file URL of the server module answering the requests. */
     module: schema.string(),
     /** The site's public origin. */
     origin: schema.url(),
-    /** What each page's head links. */
-    head: PageHead,
 });
 /** What a renderer renders. */
 export type RenderPlan = schema.Infer<typeof RenderPlan>;
@@ -40,11 +37,10 @@ const RenderedResponse = schema.object({
 /** The status and headers the renderer writes beside each body. */
 type RenderedResponse = schema.Infer<typeof RenderedResponse>;
 
-/** Render a static view's routes with its server module, its files by path. */
+/** Render a static view's routes with its server module, each page with a head placeholder. */
 export async function prerender(
     module: string,
     origin: string,
-    head: PageHead,
     environment: Environment<"files" | "process">,
 ): Promise<Map<string, Uint8Array<ArrayBuffer>>> {
     // run the renderer in a directory of its own
@@ -53,7 +49,7 @@ export async function prerender(
     const directory = await files.makeTemporaryDirectory("destack-render-");
     try {
         // write the plan and render every route
-        const plan: RenderPlan = { module: pathToFileURL(module).href, origin, head };
+        const plan: RenderPlan = { module: pathToFileURL(module).href, origin };
         await files.writeTextFile(join(directory, RENDER_PLAN_FILE), JSON.stringify(plan));
         await runRenderer(directory, RESPONSE_TIMEOUT, environment);
 

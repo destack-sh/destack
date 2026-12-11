@@ -1,6 +1,7 @@
 import { ExchangeSubject } from "@destack/access/token";
 import { schema } from "@destack/schema";
-import { ViewContext } from "./context.ts";
+import { CONTEXT_ELEMENT, ViewContext } from "./context.ts";
+import { ViewError } from "../error/error.ts";
 
 /**
  * The longest a page's server render runs before it fails, in milliseconds.
@@ -10,8 +11,14 @@ import { ViewContext } from "./context.ts";
  */
 export const RENDER_DEADLINE = 5000;
 
+/** The meta tag naming where a page's serving origin takes telemetry, absent where none does. */
+export const TELEMETRY_META = "destack-telemetry";
+
+/** The placeholder in a prerendered page's head where its host injects the page's head. */
+export const HEAD_PLACEHOLDER = "<!--destack:head-->";
+
 /** What a page's head links: its entry, stylesheets, preloads, telemetry endpoint and context. */
-export const PageHead = schema.object({
+const pageHead = schema.object({
     /** The module the page loads. */
     script: schema.string().min(1),
     /** The stylesheets the page links, in order. */
@@ -23,8 +30,57 @@ export const PageHead = schema.object({
     /** What the host gives a client view, absent on a static page. */
     context: ViewContext.exactOptional(),
 });
+/** What a page's head links: its entry, stylesheets, preloads, telemetry endpoint and context. */
+export const PageHead = Object.assign(pageHead, {
+    /** Write the links of a head's telemetry endpoint, stylesheets, preloads and entry. */
+    links(head: Omit<PageHead, "context">): string {
+        return [
+            ...(head.telemetry === undefined
+                ? []
+                : [`<meta name="${TELEMETRY_META}" content="${escape(head.telemetry)}">`]),
+            ...head.stylesheets.map((href) => `<link rel="stylesheet" href="${escape(href)}">`),
+            ...head.preloads.map((href) => `<link rel="modulepreload" href="${escape(href)}">`),
+            `<script type="module" src="${escape(head.script)}" async></script>`,
+        ].join("");
+    },
+
+    /** Inject a head into a prerendered page's placeholder, refusing a page without one. */
+    inject(html: string, head: Omit<PageHead, "context">): string {
+        if (!html.includes(HEAD_PLACEHOLDER)) {
+            throw ViewError.of("PAGE_INVALID", "page is invalid: its head has no placeholder");
+        }
+
+        return html.replace(HEAD_PLACEHOLDER, PageHead.links(head));
+    },
+
+    /** Write the document mounting a view. */
+    document(context: ViewContext, head: Omit<PageHead, "context">): Response {
+        // escape the context for its script element, and link the head
+        const json = JSON.stringify(ViewContext.parse(context)).replaceAll("<", "\\u003c");
+        const html = `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<script type="application/json" id="${CONTEXT_ELEMENT}">${json}</script>
+${PageHead.links(head)}
+</head>
+<body></body>
+</html>
+`;
+
+        return new Response(html, {
+            headers: {
+                "content-type": "text/html; charset=utf-8",
+                "cache-control": "no-store",
+            },
+        });
+    },
+});
 /** What a page's head links. */
-export type PageHead = schema.Infer<typeof PageHead>;
+export type PageHead = schema.Infer<typeof pageHead>;
 
 /** What a host asks its view workload for: a view's page at its address, as the view renders. */
 export const RenderRequest = schema.discriminatedUnion("mode", [
@@ -55,3 +111,8 @@ export const RenderRequest = schema.discriminatedUnion("mode", [
 ]);
 /** What a host asks its view workload for. */
 export type RenderRequest = schema.Infer<typeof RenderRequest>;
+
+/** Escape a URL for a double-quoted attribute. */
+function escape(url: string): string {
+    return url.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+}

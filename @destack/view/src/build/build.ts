@@ -71,8 +71,8 @@ const ASSET_DIRECTORY = "asset/";
 /** The package's own island modules an islands page loads, as Vite globs them. */
 const ISLAND_MODULES = ["/**/islands/*.{tsx,jsx}", "!**/node_modules/**"];
 
-/** The stylesheets each view's page links: the base styles, then the build's StyleX rules. */
-const STYLESHEETS = [`${VIEW_PACKAGE}/styles.css`, "virtual:stylex.css"] as const;
+/** The build's StyleX rules, which each view's page links after its runtime's base styles. */
+const STYLEX = "virtual:stylex.css";
 
 /** A view's render as its declaration describes it. */
 type DeclaredRender = ReturnType<typeof ViewRender.declaration.parse>;
@@ -241,7 +241,7 @@ async function prerenderViews(
 
         // find the browser output describing the view and the Bun module rendering it
         const { name } = declaration;
-        const { output, view } = describedView(context.outputs, name);
+        const { output } = describedView(context.outputs, name);
         const server = Object.values(context.outputs).find(
             (each) => each.runtime === "bun" && each.exports[`./view/${name}`] !== undefined,
         );
@@ -250,15 +250,10 @@ async function prerenderViews(
             throw new TypeError(`the build compiled no Bun output rendering view '${name}'`);
         }
 
-        // render its routes with the view's entry and stylesheets
+        // render its routes, each page's head a placeholder its host injects into
         const rendered = await prerender(
             join(context.build, module),
             render.origin,
-            {
-                script: `/${view.entrypoint}`,
-                stylesheets: view.stylesheets.map((path) => `/${path}`),
-                preloads: [],
-            },
             context.environment,
         );
         const directory = ViewDescription.pages(output, name);
@@ -503,25 +498,11 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
         }),
         resolveId: {
             filter: {
-                id: new RegExp(
-                    `^(?:\0?${RegExp.escape(GENERATED)}|${RegExp.escape(STYLESHEETS[0])}$)`,
-                    "u",
-                ),
+                id: new RegExp(`^\0?${RegExp.escape(GENERATED)}`, "u"),
             },
-            async handler(source, origin) {
-                // resolve a generated module, and its stylesheet from the module declaring its view
-                const view = views.find(
-                    (entry) => `\0${ViewEntry.entrypoint(entry.name)}` === origin,
-                );
-                if (source.startsWith(GENERATED)) {
-                    return `\0${source}`;
-                } else if (source.startsWith(`\0${GENERATED}`)) {
-                    return source;
-                } else if (view !== undefined) {
-                    return await this.resolve(source, view.file, { skipSelf: true });
-                }
-
-                return null;
+            handler(source) {
+                // resolve a generated module once
+                return source.startsWith(GENERATED) ? `\0${source}` : source;
             },
         },
         load: {
@@ -636,7 +617,7 @@ function scenarioModule(
 
     return [
         `import "${VIEW_PACKAGE}/baseline";`,
-        ...STYLESHEETS.map((path) => `import ${JSON.stringify(path)};`),
+        `import ${JSON.stringify(STYLEX)};`,
         `import { BrowserEnvironment } from "${VIEW_PACKAGE}/browser";`,
         `import { appendFaces, destackFonts } from "${VIEW_PACKAGE}/document";`,
         `import { ScenarioPage } from "${VIEW_PACKAGE}/scenario/page";`,
@@ -775,7 +756,7 @@ function entryModule(
         `import { ${view.export} as view } from ${JSON.stringify(view.file)};`,
         PackageModule.import(compilation.package.id),
     ].join("\n");
-    const stylesheets = STYLESHEETS.map((path) => `import ${JSON.stringify(path)};`);
+    const stylesheets = [`import ${JSON.stringify(STYLEX)};`];
 
     // import the browser baseline first, so it runs before the other imports
     const baseline = `import "${VIEW_PACKAGE}/baseline";`;
