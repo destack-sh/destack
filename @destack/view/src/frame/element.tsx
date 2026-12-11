@@ -25,8 +25,8 @@ const Launched = schema.object({ session: schema.string().min(1) });
 /** A view origin's answer to a mounting page. */
 const Mounted = schema.object({
     context: ViewContext,
-    module: schema.string().min(1),
-    stylesheets: schema.array(schema.string()),
+    module: schema.url(),
+    stylesheets: schema.array(schema.url()),
 });
 
 /** The styles of a framed view: it fills its box, without the frame's own border. */
