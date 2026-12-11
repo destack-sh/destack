@@ -40,20 +40,25 @@ export default definePackage({
     resources: [stripe, stripeWebhookSecret],
     errors: FinanceError,
     // mirror the provider's billing in its home, derive its buyers' quotas and resolve the holders of names
-    access: {
-        permissions: {
-            space: {
-                space: [
-                    customer.permission("provide"),
-                    seller.permission("provide"),
-                    subscription.permission("provide"),
-                    checkoutSession.permission("provide"),
-                    invoice.permission("provide"),
-                    charge.permission("provide"),
-                    quota.permission("provide"),
-                ],
-                universe: [claim.permission("resolve")],
+    capabilities: [
+        {
+            name: "main",
+            reason: t`Provide billing for the space`,
+            on: "install",
+            grants: {
+                space: {
+                    space: [
+                        customer.permission("provide"),
+                        seller.permission("provide"),
+                        subscription.permission("provide"),
+                        checkoutSession.permission("provide"),
+                        invoice.permission("provide"),
+                        charge.permission("provide"),
+                        quota.permission("provide"),
+                    ],
+                    universe: [claim.permission("resolve")],
+                },
             },
         },
-    },
+    ],
 });
