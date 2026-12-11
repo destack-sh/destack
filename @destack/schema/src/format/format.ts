@@ -28,7 +28,7 @@ export interface FormatDescription {
     readonly digest: Digest;
 }
 
-/** A step from a value of one number of a format to the next number's shape. */
+/** A step from a value of one number of a format to the next or the previous number's shape. */
 export type FormatStep = (value: JsonObject) => JsonObject;
 
 /** A stored format or a live protocol of a package: its name, its numbers and the steps between. */
@@ -37,16 +37,20 @@ export class Format<Step = FormatStep> {
     readonly domain: string;
     /** The name within the package, such as `bundle`. */
     readonly name: string;
-    /** The number this code writes and offers. */
+    /** The newest number this code reads and offers. */
     readonly current: number;
     /** The oldest number this code reads. */
     readonly oldest: number;
+    /** The number this code writes, below the current one while older readers catch up. */
+    readonly written: number;
     /** The step from each older number in the range to the next, by the number it reads. */
     readonly steps: Readonly<Record<number, Step>>;
+    /** The step from each number above the written one to the previous, by the number it reads. */
+    readonly downs: Readonly<Record<number, FormatStep>>;
     /** The tag and the token before their number, such as `destack.build.bundle`. */
     readonly stem: `${string}.${string}.${string}`;
 
-    /** Declare a format: its current number, the oldest it reads and the steps between. */
+    /** Declare a format: the newest and oldest numbers it reads, the one it writes, and steps. */
     constructor(
         domain: string,
         name: string,
@@ -54,6 +58,8 @@ export class Format<Step = FormatStep> {
             readonly current: number;
             readonly oldest: number;
             readonly steps: Readonly<Record<number, Step>>;
+            readonly written?: number;
+            readonly downs?: Readonly<Record<number, FormatStep>>;
         },
     ) {
         // refuse a package or a name a tag cannot carry
@@ -69,7 +75,9 @@ export class Format<Step = FormatStep> {
         this.name = name;
         this.current = numbers.current;
         this.oldest = numbers.oldest;
+        this.written = numbers.written ?? numbers.current;
         this.steps = numbers.steps;
+        this.downs = numbers.downs ?? {};
         this.stem = `${scope}.${unscoped}.${name}`;
 
         // refuse a range without a step from each older number, or a step outside it
@@ -87,11 +95,34 @@ export class Format<Step = FormatStep> {
                 `format '${this.#tag(outside)}' is invalid: its step is outside the range '${this.oldest}' to '${this.current}'`,
             );
         }
+
+        // refuse a written number outside the range
+        if (this.written < this.oldest || this.written > this.current) {
+            throw new TypeError(
+                `format '${this.#tag(this.written)}' is invalid: it writes outside the range '${this.oldest}' to '${this.current}'`,
+            );
+        }
+
+        // refuse a number above the written one without a step down, or a step down outside them
+        const lowered = Object.keys(this.downs).map(Number);
+        for (let number = this.current; number > this.written; number--) {
+            if (!lowered.includes(number)) {
+                throw new TypeError(
+                    `format '${this.#tag(number)}' is invalid: no step writes it as '${this.#tag(number - 1)}'`,
+                );
+            }
+        }
+        const above = lowered.find((number) => number <= this.written || number > this.current);
+        if (above !== undefined) {
+            throw new TypeError(
+                `format '${this.#tag(above)}' is invalid: its step down is outside the range '${this.#tag(this.written)}' to '${this.#tag(this.current)}'`,
+            );
+        }
     }
 
     /** The tag this code writes, such as `destack.build.bundle/7`. */
     get tag(): FormatTag {
-        return this.#tag(this.current);
+        return this.#tag(this.written);
     }
 
     /** The token this code offers where a slash cannot travel, such as `destack.object.store.1`. */
@@ -132,6 +163,18 @@ export class Format<Step = FormatStep> {
         }
 
         return upgraded;
+    }
+
+    /** Convert a value of the current number's shape to the written one, step by step. */
+    write(value: JsonObject): JsonObject {
+        // take each step down from the current number to the written one
+        let written = value;
+        for (let number = this.current; number > this.written; number--) {
+            const step = present(this.downs[number], `the step down from '${this.#tag(number)}'`);
+            written = step(written);
+        }
+
+        return { ...written, format: this.tag };
     }
 
     /** Select the newest offered token in the range, refusing an offer without one. */

@@ -138,7 +138,7 @@ export const day: PlainDate = "2026-12-03";
 
 #### Format
 
-A `Format` is the version of a stored file or a live protocol: the package that declares it, its name, the number this code writes, and the oldest number it reads.
+A `Format` is the version of a stored file or a live protocol: the package that declares it, its name, the newest and the oldest number this code reads, and the number it writes.
 
 ```ts
 import { Format, schema } from "@destack/schema";
@@ -173,11 +173,13 @@ Its verbs write the current number, or read a number in the range through a step
 
 | Verb                             | What it does                                                         |
 | -------------------------------- | -------------------------------------------------------------------- |
-| `format.tag`, `format.token`     | writes the current number                                            |
+| `format.tag`                     | writes the written number                                            |
+| `format.token`                   | offers the current number                                            |
 | `format.field()`                 | gives the schema of a field whose tag is in the range                |
 | `format.select(offered)`         | selects the newest offered token in the range                        |
 | `format.describe(shape, crypto)` | digests a shape beside the tag and the oldest number, for its test   |
 | `format.upgrade(value)`          | converts a value of an older number to the current one, step by step |
+| `format.write(value)`            | converts a value of the current number to the written one, step down |
 
 A field and a selection refuse every other value with one message, which states the range.
 
@@ -188,12 +190,32 @@ A field and a selection refuse every other value with one message, which states 
 | nothing                               | `format 'example.notes.note' is required: this reads 'example.notes.note/1' to 'example.notes.note/2'`        |
 | an offer of tokens out of the range   | `format 'example.notes.note.3' is not supported: this reads 'example.notes.note.1' to 'example.notes.note.2'` |
 
+Readers lead writers by one release: a release that reads a new number keeps writing the previous one, and the next release writes the new number.
+A stored value crosses releases, as a publish sends its builds to a store that still runs the release before, so `written` stays below `current` until every reader reads it.
+
+```ts
+import { Format, type JsonObject } from "@destack/schema";
+
+// read the third number, renaming the text, while writing the second for readers of the release before
+export const NEXT_FORMAT = new Format("@example/notes", "note", {
+    current: 3,
+    oldest: 1,
+    written: 2,
+    steps: {
+        1: (note: JsonObject) => ({ ...note, tags: [] }),
+        2: ({ text, ...note }: JsonObject) => ({ ...note, body: text ?? null }),
+    },
+    downs: { 3: ({ body, ...note }: JsonObject) => ({ ...note, text: body ?? null }) },
+});
+```
+
 Each number covers one shape, and the owner's test compares `format.describe(shape)` with the digest it expects.
 
 | Change                                                | What its author does                                                 |
 | ----------------------------------------------------- | -------------------------------------------------------------------- |
 | adds a field that older readers leave out             | keeps the number, and expects the new digest                         |
 | changes or removes a field, or changes a meaning      | raises `current`, and `oldest` to the oldest it reads                |
+| raised `current` in a release every reader now runs   | raises `written` to `current`, and removes the steps down            |
 | changes work derived from it, such as compiled output | raises the cache key of that work, a plain number nothing reads back |
 
 ### JSON

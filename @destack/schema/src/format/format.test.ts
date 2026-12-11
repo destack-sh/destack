@@ -108,6 +108,47 @@ test("upgrade a value step by step to the current number", () => {
     ]);
 });
 
+test("write a value step by step down to the written number", () => {
+    // declare a note format that reads its third number, renaming the text, while writing its second
+    const steps = {
+        1: (note: JsonObject) => ({ ...note, tags: [] }),
+        2: ({ text, ...note }: JsonObject) => ({ ...note, body: text ?? null }),
+    };
+    const downs = { 3: ({ body, ...note }: JsonObject) => ({ ...note, text: body ?? null }) };
+    const notes = new Format("@example/notes", "note", {
+        current: 3,
+        oldest: 1,
+        written: 2,
+        steps,
+        downs,
+    });
+
+    // write the second number, and read a written note back in the current shape
+    const written = notes.write({ format: "example.notes.note/3", body: "milk", tags: [] });
+    expect([notes.tag, notes.token, written, notes.upgrade(written)]).toEqual([
+        "example.notes.note/2",
+        "example.notes.note.3",
+        { format: "example.notes.note/2", text: "milk", tags: [] },
+        { format: "example.notes.note/3", body: "milk", tags: [] },
+    ]);
+
+    // refuse a written number outside the range, a missing step down, and a step down outside them
+    const declare = (numbers: { readonly written: number; readonly downs: typeof downs | {} }) =>
+        refusal(
+            () =>
+                new Format("@example/notes", "note", { current: 3, oldest: 1, steps, ...numbers }),
+        );
+    expect([
+        ...declare({ written: 0, downs }),
+        ...declare({ written: 2, downs: {} }),
+        ...declare({ written: 3, downs }),
+    ]).toEqual([
+        "format 'example.notes.note/0' is invalid: it writes outside the range '1' to '3'",
+        "format 'example.notes.note/3' is invalid: no step writes it as 'example.notes.note/2'",
+        "format 'example.notes.note/3' is invalid: its step down is outside the range 'example.notes.note/3' to 'example.notes.note/3'",
+    ]);
+});
+
 test("refuse a value of another format, out of range, malformed or missing", () => {
     // read tags and tokens as a manifest format reading 8 to 10
     const format = new Format("@destack/package", "manifest", {
