@@ -116,11 +116,6 @@
                 "* {{Resumos}}"
             ]
         },
-        "3bq8i6hm612bg": {
-            "source": "Send notifications to your browsers and devices as pushes",
-            "locations": ["src/package.ts"],
-            "translation": "Enviar notificações push para seus navegadores e dispositivos"
-        },
         "3dejkkn31m3pg": {
             "source": "Notify",
             "context": "action",
@@ -215,6 +210,11 @@
                 "one {{Confirmação de leitura}}",
                 "* {{Confirmações de leitura}}"
             ]
+        },
+        "jr8s89z5qu4n": {
+            "source": "Plan notifications and send their messages in the space",
+            "locations": ["src/package.ts"],
+            "translation": "Planear notificações e enviar as suas mensagens no espaço"
         },
         "n35jeeszqwuw": {
             "source": "Changed",

@@ -22,7 +22,6 @@ import { ids, TestPackage, TestSpace, type TestSpaceOptions } from "@destack/mac
 import { type Call, RequestId, type Subject } from "@destack/sync";
 import { testHost } from "@destack/test/host";
 import germanCatalog from "../../locale/de.json" with { type: "json" };
-import { PUSH_CAPABILITY } from "../message/recipient.ts";
 import { Inbox } from "../notification/inbox.ts";
 import {
     changed,
@@ -301,7 +300,7 @@ export class TestNotification implements AsyncDisposable {
         // install each package in dependency order
         await space.serve();
         for (const installed of PACKAGES) {
-            await space.install(installed.build, TestNotification.#install(installed));
+            await space.install(installed.build);
         }
 
         // install the messages and notifications in each person's home
@@ -309,7 +308,7 @@ export class TestNotification implements AsyncDisposable {
             if (home.id !== space.id) {
                 await home.serve();
                 for (const installed of HOME_PACKAGES) {
-                    await home.install(installed.build, TestNotification.#install(installed));
+                    await home.install(installed.build);
                 }
             }
         }
@@ -329,14 +328,6 @@ export class TestNotification implements AsyncDisposable {
         await space.simulation.idle();
 
         return null;
-    }
-
-    /** Let the notifications deliver and push, and the messages deliver. */
-    static #install(installed: TestPackage) {
-        // allow notifications to push to browsers
-        const allowed = installed.handle === notificationPackage ? [PUSH_CAPABILITY] : [];
-
-        return { allowed };
     }
 
     /** Address a person by name. */

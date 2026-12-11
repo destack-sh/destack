@@ -1,4 +1,4 @@
-import { DELIVER_CAPABILITY, PUSH_CAPABILITY } from "./message/recipient.ts";
+import { DELIVER_CAPABILITY } from "./message/recipient.ts";
 import { user } from "@destack/account/object";
 import { message, messageAttempt } from "@destack/message/object";
 import { build, catalog, declaration } from "@destack/installation/object";
@@ -18,36 +18,35 @@ export default definePackage({
     description: t`Declare notifications, notify recipients, watch objects and deliver them as messages.`,
     icon: "bell",
     objects: [notice, announcement, subscription, notification, summary, receipt],
-    access: {
-        permissions: {
-            space: {
-                // plan notifications and summaries, expand announcements and send their messages in the space
-                space: [
-                    notification.permission("write"),
-                    summary.permission("write"),
-                    announcement.permission("write"),
-                    message.permission("create"),
-                    message.permission("read"),
-                    message.permission("control"),
-                    messageAttempt.permission("create"),
-                    // read the notifications installed builds declare, from their index
-                    build.permission("read"),
-                    declaration.permission("read"),
-                    catalog.permission("read"),
-                ],
+    capabilities: [
+        {
+            name: "main",
+            reason: t`Plan notifications and send their messages in the space`,
+            on: "install",
+            grants: {
+                space: {
+                    // plan notifications and summaries, expand announcements and send their messages in the space
+                    space: [
+                        notification.permission("write"),
+                        summary.permission("write"),
+                        announcement.permission("write"),
+                        message.permission("create"),
+                        message.permission("read"),
+                        message.permission("control"),
+                        messageAttempt.permission("create"),
+                        // read the notifications installed builds declare, from their index
+                        build.permission("read"),
+                        declaration.permission("read"),
+                        catalog.permission("read"),
+                    ],
+                },
             },
         },
-    },
-    capabilities: [
         {
             name: DELIVER_CAPABILITY,
             reason: t`Deliver your notifications by email, push and on your desktops`,
-            permissions: { space: { universe: [user.permission("contact")] } },
-        },
-        {
-            name: PUSH_CAPABILITY,
-            reason: t`Send notifications to your browsers and devices as pushes`,
-            optional: true,
+            on: "install",
+            grants: { space: { universe: [user.permission("contact")] } },
         },
     ],
     errors: NotificationError,

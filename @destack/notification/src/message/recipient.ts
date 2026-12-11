@@ -6,9 +6,6 @@ import type { MethodCall } from "@destack/object";
 import { type Identifier, present, schema, TimeZone } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 
-/** The capability of pushing notifications to people's browsers, which an installation may lack. */
-export const PUSH_CAPABILITY = "push";
-
 /** The capability of delivering a person's notifications from their home. */
 export const DELIVER_CAPABILITY = "deliver";
 
@@ -69,13 +66,6 @@ export class Recipient {
         const call = accountObject.user.call("recipient", { id });
 
         return new Recipient(await context.query(await context.delegated(), call), id);
-    }
-
-    /** List the destinations a call may send to, pushing only where the installation may push. */
-    reachable(context: MethodCall): RecipientDestination[] {
-        return this.destinations.filter(
-            (to) => to.channel !== "push" || context.enabled(PUSH_CAPABILITY),
-        );
     }
 
     /** Report whether the person still receives messages at a destination. */

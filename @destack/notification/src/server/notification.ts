@@ -93,8 +93,7 @@ async function deliver(
     const settings = nth(await Settings.read(context, entry.person, [entry.notice]), 0);
     const emailDelay = Duration.milliseconds(server.emailDelay);
     const routing = new Routing(entry, recipient, settings, { emailDelay }, context.now);
-    const decided = recipient
-        .reachable(context)
+    const decided = recipient.destinations
         .filter((to) => !row.delivered.includes(Destination.key(to)))
         .map((to) => ({ to, decision: routing.decide(to) }));
 

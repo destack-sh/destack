@@ -65,7 +65,7 @@ async function send(
     const routings = entries.map(
         (entry, index) => new Routing(entry, recipient, nth(settings, index), options, context.now),
     );
-    const decided = recipient.reachable(context).map((to) => ({
+    const decided = recipient.destinations.map((to) => ({
         to,
         decisions: routings.map((routing) => routing.decide(to)),
     }));

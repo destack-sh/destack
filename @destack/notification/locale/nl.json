@@ -116,11 +116,6 @@
                 "* {{Samenvattingen}}"
             ]
         },
-        "3bq8i6hm612bg": {
-            "source": "Send notifications to your browsers and devices as pushes",
-            "locations": ["src/package.ts"],
-            "translation": "Meldingen als push naar je browsers en apparaten sturen"
-        },
         "3dejkkn31m3pg": {
             "source": "Notify",
             "context": "action",
@@ -215,6 +210,11 @@
                 "one {{Leesbevestiging}}",
                 "* {{Leesbevestigingen}}"
             ]
+        },
+        "jr8s89z5qu4n": {
+            "source": "Plan notifications and send their messages in the space",
+            "locations": ["src/package.ts"],
+            "translation": "Meldingen plannen en hun berichten in de space versturen"
         },
         "n35jeeszqwuw": {
             "source": "Changed",
