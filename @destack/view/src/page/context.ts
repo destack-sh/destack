@@ -143,6 +143,8 @@ export type ViewAttach = (
     page: {
         /** The view's context. */
         readonly context: ViewContext;
+        /** The view's page address, where its own history starts. */
+        readonly address: string;
         /** The view's origin with its base. */
         readonly root: string;
         /** The view origin's bearer session. */

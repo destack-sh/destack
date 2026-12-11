@@ -4,7 +4,11 @@ import { hydrate, render } from "@solidjs/web";
 import { TelemetryScope } from "@destack/telemetry";
 import { Failure } from "@destack/error";
 import type { Environment } from "@destack/environment";
-import type { BrowserCapability, BrowserEnvironment } from "@destack/environment/browser";
+import {
+    type BrowserCapability,
+    type BrowserEnvironment,
+    MemoryNavigation,
+} from "@destack/environment/browser";
 import "../styles/styles.ts";
 import { Catalog, Locale, type LocaleTag, Localization, SOURCE_LOCALE } from "@destack/locale";
 import { type JsonObject, present, schema, type TimeZone, Version } from "@destack/schema";
@@ -214,8 +218,11 @@ async function attach(
     page: Parameters<ViewAttach>[1],
     device: Promise<Subject | undefined>,
     signal: AbortSignal,
-    environment: Environment<"workers" | BrowserCapability>,
+    shared: Environment<"workers" | BrowserCapability>,
 ): Promise<void> {
+    // keep the view's own history from its page's address, as a frame's document does
+    const environment = { ...shared, navigation: new MemoryNavigation(page.address) };
+
     // import the page module
     const imported: unknown = await import(/* @vite-ignore */ url);
     const module =
@@ -232,7 +239,7 @@ async function attach(
     const opened = BrowserMount.open(
         module,
         context,
-        new PageAuthorization(root, page.session, environment),
+        new PageAuthorization(root, page.session, shared),
         device,
         host,
         signal,

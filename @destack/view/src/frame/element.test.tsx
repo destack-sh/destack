@@ -10,6 +10,8 @@ import type { ViewContext } from "../declare/context.ts";
 import { ViewMount } from "../page/context.ts";
 import { MountRoot } from "../page/mount.ts";
 import { changed, render } from "../test/dom.ts";
+import { testWorld } from "../test/browser.ts";
+import { OriginPath } from "@destack/package";
 import { FrameElement, MountElement } from "./element.tsx";
 import { Frame } from "./frame.ts";
 
@@ -52,6 +54,7 @@ function openBoard(
     answers: readonly (Response | Promise<Response>)[],
     consents = new EventTarget(),
     Element: typeof FrameElement | typeof MountElement = FrameElement,
+    attach: ViewMount["attach"] = null,
 ) {
     // answer each call of the page's origin with the next answer
     const calls: string[] = [];
@@ -73,7 +76,7 @@ function openBoard(
         consents,
         connect: unreached,
         host: null,
-        attach: null,
+        attach,
     };
 
     // open the board under the page's mount
@@ -242,6 +245,39 @@ test("ask for a mounted view's grant", async () => {
         shown: "alert",
         text: "Allow to continueThis needs your approval.Continue",
         calls: 2,
+    });
+});
+
+test("attach a mounted view at its own page address", async () => {
+    // answer the board's launch with a session, then its page with its context and module
+    const host = "tasks--home--example.localhost";
+    const page = { context: CONTEXT, module: "board.js", stylesheets: [] };
+    testWorld()
+        .simulation.network.server(host)
+        .http({
+            hostname: host,
+            port: 80,
+            fetch: (request) =>
+                Response.json(new URL(request.url).search === "" ? page : { session: "session" }),
+        });
+
+    // launch the board as a mount, keeping what the page attaches
+    const attached = Promise.withResolvers<{ chunk: string; address: string; root: string }>();
+    const location = `http://${host}/board?token=launch`;
+    openBoard(
+        [Response.json({ location })],
+        new EventTarget(),
+        MountElement,
+        async (chunk, given) => {
+            attached.resolve({ chunk, address: given.address, root: given.root });
+        },
+    );
+
+    // load its module from the page's origin, and start its history at its own page address
+    expect(await attached.promise).toEqual({
+        chunk: `${ORIGIN}${OriginPath.chunk}/board.js`,
+        address: `http://${host}/board`,
+        root: `http://${host}`,
     });
 });
 

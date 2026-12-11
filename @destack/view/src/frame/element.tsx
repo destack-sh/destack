@@ -159,6 +159,7 @@ export function MountElement(properties: {
             chunk,
             {
                 context,
+                address: at.href,
                 root: `${at.origin}${context.base}`,
                 session,
                 host: {
