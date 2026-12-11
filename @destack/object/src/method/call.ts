@@ -1817,7 +1817,8 @@ export class MethodCall<
 
         // assemble the columns, stamping the times and the author where the table records them
         const columns = object.table[TABLE].columns;
-        const isTimed = Object.hasOwn(columns, "createdAt");
+        const isCreatedTimed = Object.hasOwn(columns, "createdAt");
+        const isUpdatedTimed = Object.hasOwn(columns, "updatedAt");
         const isAuthored = Object.hasOwn(columns, "createdById");
         const manager = this.manager;
         const managed = manager === null || !object.isDeclarable() ? {} : Manager.values(manager);
@@ -1846,7 +1847,8 @@ export class MethodCall<
             ...states,
             ...(object.storage === "ephemeral" ? { writerId: this.writerId } : {}),
             ...callers,
-            ...(isTimed ? { createdAt: this.now, updatedAt: this.now } : {}),
+            ...(isCreatedTimed ? { createdAt: this.now } : {}),
+            ...(isUpdatedTimed ? { updatedAt: this.now } : {}),
             ...(isAuthored
                 ? {
                       createdBy: Subject.object(caller),
