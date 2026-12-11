@@ -82,6 +82,7 @@ export type ViewPackage = Pick<
     Compilation,
     | "package"
     | "packages"
+    | "fixtures"
     | "directory"
     | "declarations"
     | "locate"
@@ -100,7 +101,7 @@ export const viewExtension: BuildExtension = {
         return [
             ...(context.runtime === "browser" ? [pagesPlugin()] : []),
             islandPlugin(context.directory),
-            ...viewPlugins(context.server),
+            ...viewPlugins(context.server, context.mode),
             imagePlugin(context.mode, context.environment, context.cache),
             fontPlugin(context.environment.files),
         ];
@@ -211,7 +212,11 @@ export const viewExtension: BuildExtension = {
 
         return {
             views,
-            scenario: { entrypoint, stylesheets: bundle.stylesheets(SCENARIO_ENTRYPOINT) },
+            scenario: {
+                entrypoint,
+                stylesheets: bundle.stylesheets(SCENARIO_ENTRYPOINT),
+                fixtures: [...compilation.fixtures],
+            },
         };
     },
     prerender: {
@@ -490,7 +495,10 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
             // build the package's device worker with the views' framework and entries
             worker: {
                 format: "es",
-                plugins: () => [...viewPlugins(false), entryPlugin(views, compilation)],
+                plugins: () => [
+                    ...viewPlugins(false, compilation.mode),
+                    entryPlugin(views, compilation),
+                ],
             },
         }),
         resolveId: {

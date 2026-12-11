@@ -309,6 +309,7 @@ test("generate a view's mount", async () => {
         exports: {},
         requires: new Set(),
         packages: new Map([[social.id, "@example/social"]]),
+        fixtures: new Set(),
         runtime: "browser",
         mode: "release",
         sandbox: { network: { connect: ["api.github.com"] }, camera: {} },
@@ -482,7 +483,7 @@ test("generate a view's mount", async () => {
 
 test("refuse server functions in browsers", async () => {
     // transform a module declaring a server function through the framework plugin
-    const [framework] = flatten(viewPlugins(false));
+    const [framework] = flatten(viewPlugins(false, "release"));
 
     // report the module and the directive's offset
     expect(
