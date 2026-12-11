@@ -22,6 +22,8 @@ export interface BuildExtension {
     readonly prerender?: Prerender;
     /** The names of the files a build keeps for its dependents' compilations to read. */
     readonly interface?: readonly string[];
+    /** The runtimes of each entrypoint the extension adds to the packages using the extension. */
+    readonly entrypoints?: Readonly<Record<string, readonly Runtime[]>>;
 }
 
 /** How an extension renders a package's pages at build, as Astro prerenders on its server build. */
@@ -93,6 +95,8 @@ export interface Compilation {
     readonly requires: ReadonlySet<string>;
     /** The names of the Destack packages the package's modules resolve, by id. */
     readonly packages: ReadonlyMap<PackageId, string>;
+    /** The names of the package's fixture apps: its devDependencies that are apps. */
+    readonly fixtures: ReadonlySet<string>;
     /** The runtime the output runs on. */
     readonly runtime: Runtime;
     /** How the output bundles: a release, or a development build. */
