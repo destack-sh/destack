@@ -1,11 +1,11 @@
 import { principal } from "@destack/access";
-import { present, schema } from "@destack/schema";
+import { type JsonObject, present, schema } from "@destack/schema";
 import type { Setting, SettingPlacement, SettingResolution, SettingSource } from "@destack/setting";
 import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
 import {
     type ObjectQuery,
     type ObjectReplica,
-    type Submission,
+    Submission,
     Subscription,
 } from "@destack/object/client";
 import { type Accessor, createMemo, onCleanup } from "solid-js";
@@ -104,21 +104,49 @@ export function useSetting<Value extends schema.Schema>(
     const value = () => resolution().value;
     const source = () => present(resolution().sources[0], "the source of a resolved setting");
 
+    // call the page's device, which alone stores its own values, through the scope's replica
+    const onDevice = (name: string, input: JsonObject): Submission<unknown> => {
+        // refuse a page without a device
+        const { at } = placement();
+        if (at.device === undefined) {
+            throw ViewError.of(
+                "SETTING_SCOPE_INVALID",
+                `setting '${declared.definition.name}' is invalid: the page has no device`,
+            );
+        }
+
+        // submit once the replica opens, keeping the call's prediction apart from its answer
+        const called = replica().replica.then((opened) => ({
+            submission: opened.$call(deviceSetting, name, input),
+        }));
+
+        return new Submission(
+            called.then(({ submission }) => submission.predicted),
+            called.then(async ({ submission }) => await submission),
+        );
+    };
+
     // place a value in the setting's scope, or on the page's device
-    const client = useClient({ setting, deviceSetting }, { scope });
+    const client = useClient({ setting }, { scope });
     const set: SettingState<Value>[1] = (next, place = {}) =>
         place === "device"
-            ? client.deviceSetting.set(declared.deviceWrite(next))
+            ? onDevice("set", declared.deviceWrite(next))
             : client.setting.set(declared.write(next, place));
 
-    // offer everywhere, then the space and the device where the setting permits them
+    // offer everywhere, then the space, and the device where the page has one, as the setting permits
     const { overrides } = declared.definition;
-    const options = (["everywhere", "space", "device"] as const).filter(
-        (each) => each === "everywhere" || overrides.some((override) => override === each),
-    );
     const target: SettingTarget = {
         current: () => SETTING_TARGETS.of(source(), scope()),
-        options,
+        get options() {
+            const { at } = placement();
+
+            return (["everywhere", "space", "device"] as const).filter(
+                (each) =>
+                    each === "everywhere" ||
+                    (overrides.some((override) => override === each) &&
+                        (each !== "device" || at.device !== undefined)),
+            );
+        },
         async move(next) {
             // leave a value that applies at the target already
             const before = source();
@@ -137,7 +165,7 @@ export function useSetting<Value extends schema.Schema>(
                       : {};
             await set(value(), place).predicted;
             if (before.kind === "device") {
-                await client.deviceSetting.delete({ id: before.id }).predicted;
+                await onDevice("delete", { id: before.id }).predicted;
             } else if (before.kind === "value" && was !== "default") {
                 await client.setting.delete({ id: before.id }).predicted;
             }

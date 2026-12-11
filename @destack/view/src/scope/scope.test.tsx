@@ -741,6 +741,70 @@ test("show a setting's value and move it", async () => {
     await changed(element, () => element.textContent === "vim device", RENDER_MILLISECONDS);
 });
 
+test("show a setting on a page without a device", async () => {
+    // keep the person's settings offline without the device's, whose type the space refuses
+    const { simulation, tab } = testWorld();
+    const storage = await TestDatabase.create(DeviceReplica.tables({ setting }), {
+        environment: simulation.environment("view"),
+    });
+    await DeviceReplica.migrate(storage.database, CONTEXT.user.id, { setting });
+    const client = await DeviceReplica.open({
+        environment: simulation.environment("view"),
+        database: storage.database,
+        objects: { setting },
+        scope: CONTEXT.user.id,
+        caller: CONTEXT.user,
+        remote: {
+            ...ObjectRemote.unanswered(),
+            types: () =>
+                Promise.reject(
+                    ObjectError.of(
+                        "TYPE_NOT_FOUND",
+                        "object type device-setting of 'setting' not found",
+                    ),
+                ),
+        },
+    });
+    onTestFinished(async () => {
+        await client.$close();
+        await storage.close();
+    });
+
+    // show the default, and offer only everywhere
+    const element = document.createElement("main");
+    let target: SettingTarget | undefined;
+    onTestFinished(
+        renderView(
+            () => (
+                <Errored fallback={(error) => <p>{failureMessage(error())}</p>}>
+                    <EditorMode onTarget={(each) => (target = each)} />
+                </Errored>
+            ),
+            element,
+            {
+                package: import.meta.destack.package,
+                actions: new ActionRegistry(),
+                components: () => [],
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+                mount: ViewMount.detached({
+                    context: {
+                        ...CONTEXT,
+                        space: "space-01996ab0-0000-7000-8000-000000000005",
+                        installation: "installation-01996ab0-0000-7000-8000-000000000006",
+                    },
+                    clients: () => new Map([[CONTEXT.user.id, client]]),
+                    signal: new AbortController().signal,
+                    open: noSpace,
+                }),
+                localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                environment: tab,
+            },
+        ),
+    );
+    await changed(element, () => element.textContent === "standard default", RENDER_MILLISECONDS);
+    expect(present(target, "the editor mode's target").options).toEqual(["everywhere"]);
+});
+
 /** A space's language, which the space's members share rather than set for themselves. */
 const zoom = defineSetting({
     name: "device.zoom",
