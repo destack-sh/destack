@@ -9,7 +9,9 @@ import { DateField } from "./index.ts";
 /** Render an element in a locale. */
 function drawIn(tag: string, element: () => JSX.Element): HTMLElement {
     return render(() => (
-        <LocaleContext value={Localization.of(Locale.parse(tag), [])}>{element()}</LocaleContext>
+        <LocaleContext value={Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
+            {element()}
+        </LocaleContext>
     )).container;
 }
 

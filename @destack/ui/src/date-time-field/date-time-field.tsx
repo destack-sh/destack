@@ -1,4 +1,4 @@
-import { type JSX, omit, untrack, useEnvironment, useLocale } from "@destack/view";
+import { createMemo, type JSX, omit, Show, untrack, useLocale } from "@destack/view";
 import {
     DateSegmentField,
     type DateSegmentFieldProperties,
@@ -27,16 +27,20 @@ export const DateTimeField = defineComponent({
     render(
         properties: RenderProperties<DateTimeFieldAttributes, typeof TIME_SEGMENT_FIELD_PROPERTIES>,
     ): JSX.Element {
-        // read and write the instant in its zone
-        const environment = useEnvironment();
-        const format = new DateTimeFormat(
-            useLocale(),
-            () => properties.timeZone ?? environment.timeZone,
-            untrack(() => properties.hourCycle),
+        // read and write the instant in its time zone, else the person's
+        const locale = useLocale();
+        const hourCycle = untrack(() => properties.hourCycle);
+        const format = createMemo(
+            () =>
+                new DateTimeFormat(locale, () => properties.timeZone ?? locale.timeZone, hourCycle),
         );
         const rest = omit(properties, "timeZone", "hourCycle");
 
-        return <DateSegmentField data-slot="date-time-field" {...rest} format={format} />;
+        return (
+            <Show when={format()} keyed>
+                {(each) => <DateSegmentField data-slot="date-time-field" {...rest} format={each} />}
+            </Show>
+        );
     },
 });
 

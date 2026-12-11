@@ -30,7 +30,7 @@ const FILTERS = [
 ];
 
 /** English. */
-const ENGLISH = Localization.of(Locale.parse("en"), []);
+const ENGLISH = Localization.of(Locale.parse("en"), [], { timeZone: "UTC" });
 
 /** Read text as the condition it writes, and print that condition back as text. */
 function written(text: string): { readonly where: JsonCondition; readonly printed: string } {

@@ -15,7 +15,7 @@ function written(
 ): string | null {
     const value = testWorld().tab.clock.now() + minutes * MINUTE;
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse(tag), [])}>
+        <LocaleContext value={Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
             <RelativeTime {...properties} value={value} timeZone="UTC" />
         </LocaleContext>
     ));

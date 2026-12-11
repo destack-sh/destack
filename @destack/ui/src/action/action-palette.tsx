@@ -171,7 +171,13 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
 
     // keep one page, its groups changing with the owner's, so a title alone ranks nothing anew
     const shared: readonly PaletteGroup[] = [
-        { id: "actions", title: locale.render(t.context("title")`Actions`), items },
+        {
+            id: "actions",
+            get title() {
+                return locale.render(t.context("title")`Actions`);
+            },
+            items,
+        },
         {
             id: "objects",
             get title() {

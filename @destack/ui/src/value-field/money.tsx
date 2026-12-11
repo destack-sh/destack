@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { Currency, Money, present } from "@destack/schema";
 import * as style from "@destack/style";
-import { For, type JSX, useLocale } from "@destack/view";
+import { createMemo, For, type JSX, useLocale } from "@destack/view";
 import { NumberField } from "../number-field/index.ts";
 import {
     Combobox,
@@ -36,11 +36,11 @@ export function MoneyInput(properties: InputProperties<Money>): JSX.Element {
     const locale = useLocale();
     const money = (): Money => properties.value ?? NO_MONEY;
     const scale = (): number => 10 ** Currency.digits(money().currency);
-    const names = new Intl.DisplayNames([locale.tag], { type: "currency" });
+    const names = createMemo(() => new Intl.DisplayNames([locale.tag], { type: "currency" }));
     const titleOf = (code: string): string =>
         Currency.isCustom(code)
             ? code
-            : `${present(names.of(code), "a currency's name")} (${code})`;
+            : `${present(names().of(code), "a currency's name")} (${code})`;
     const currencies = (): readonly string[] =>
         CURRENCIES.includes(money().currency) ? CURRENCIES : [...CURRENCIES, money().currency];
 

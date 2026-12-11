@@ -1240,7 +1240,7 @@ test("select a block by sweeping", () => {
 });
 
 test("read numbers by locale", () => {
-    const german = Localization.of(Locale.parse("de"), []);
+    const german = Localization.of(Locale.parse("de"), [], { timeZone: "UTC" });
     const plain = DataTableEditor.number();
     const price = DataTableEditor.number({ style: "currency", currency: "EUR" });
 

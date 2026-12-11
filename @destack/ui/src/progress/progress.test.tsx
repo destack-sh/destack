@@ -66,7 +66,7 @@ test("refuse a non-positive maximum", () => {
 
 test("format and label the bar", () => {
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse("de"), [])}>
+        <LocaleContext value={Localization.of(Locale.parse("de"), [], { timeZone: "UTC" })}>
             <Progress value={30}>
                 <ProgressLabel>Hochladen</ProgressLabel>
                 <ProgressValue />

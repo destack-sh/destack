@@ -41,7 +41,7 @@ function rulesOf(set: FilterSet): unknown[] {
 }
 
 /** English. */
-const ENGLISH = Localization.of(Locale.parse("en"), []);
+const ENGLISH = Localization.of(Locale.parse("en"), [], { timeZone: "UTC" });
 
 /** Read a condition's rules: each field, its operator and its values, sets as lists. */
 function read(where: JsonCondition): unknown {

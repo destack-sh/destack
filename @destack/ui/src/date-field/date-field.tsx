@@ -1,5 +1,5 @@
 import type { PlainDate } from "@destack/schema";
-import { type JSX, useLocale } from "@destack/view";
+import { createMemo, type JSX, Show, useLocale } from "@destack/view";
 import {
     DateFormat,
     DateSegmentField,
@@ -25,9 +25,17 @@ export const DateField = defineComponent({
     render(
         properties: RenderProperties<DateFieldAttributes, typeof SEGMENT_FIELD_PROPERTIES>,
     ): JSX.Element {
-        const format = new DateFormat(useLocale());
+        // lay out the segments in the language
+        const locale = useLocale();
+        const format = createMemo(() => new DateFormat(locale));
 
-        return <DateSegmentField data-slot="date-field" {...properties} format={format} />;
+        return (
+            <Show when={format()} keyed>
+                {(each) => (
+                    <DateSegmentField data-slot="date-field" {...properties} format={each} />
+                )}
+            </Show>
+        );
     },
 });
 

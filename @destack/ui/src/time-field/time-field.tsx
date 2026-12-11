@@ -1,5 +1,5 @@
 import type { PlainTime } from "@destack/schema";
-import { type JSX, omit, untrack, useLocale } from "@destack/view";
+import { createMemo, type JSX, omit, Show, untrack, useLocale } from "@destack/view";
 import {
     DateSegmentField,
     type DateSegmentFieldProperties,
@@ -25,12 +25,17 @@ export const TimeField = defineComponent({
     render(
         properties: RenderProperties<TimeFieldAttributes, typeof TIME_SEGMENT_FIELD_PROPERTIES>,
     ): JSX.Element {
-        // lay out the clock
+        // lay out the clock in the language
         const hourCycle = untrack(() => properties.hourCycle);
-        const format = new TimeFormat(useLocale(), hourCycle);
+        const locale = useLocale();
+        const format = createMemo(() => new TimeFormat(locale, hourCycle));
         const rest = omit(properties, "hourCycle");
 
-        return <DateSegmentField data-slot="time-field" {...rest} format={format} />;
+        return (
+            <Show when={format()} keyed>
+                {(each) => <DateSegmentField data-slot="time-field" {...rest} format={each} />}
+            </Show>
+        );
     },
 });
 

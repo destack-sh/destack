@@ -91,7 +91,7 @@ export interface TimelineOptions {
     readonly hideNonWorking?: boolean;
     /** The working hours the track keeps while hiding, the locale's weekdays whole by default. */
     readonly workWeek?: WorkWeek;
-    /** The IANA time zone the axis marks local times in, the environment's by default. */
+    /** The IANA time zone of the axis, the person's by default. */
     readonly timeZone?: string;
     /** The height of each row's lanes in pixels, or a row's from the standard, a control's. */
     readonly rowHeight?: number | ((node: TimelineNode, standard: number) => number);
@@ -158,7 +158,7 @@ export class TimelineControl {
             options,
             untrack(() => environment.clock.now()),
         );
-        this.window = new TimelineWindow(options, this.tree, locale, environment, ticking);
+        this.window = new TimelineWindow(options, this.tree, locale, ticking);
         this.rowLength = new Length(() => size[2]);
         this.rowHeight = (node) => {
             // take the caller's height, or the standard's
