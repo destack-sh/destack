@@ -579,7 +579,7 @@ export class BuildReader {
     ): Promise<BuildReader> {
         // read the manifest, then stream each file it lists from the directory, else from where the caller keeps it
         const bytes = await files.readFile(`${directory}/${MANIFEST_PATH}`);
-        const manifest = BuildManifest.parse(decode(bytes));
+        const manifest = BuildManifest.parse(BuildManifest.upgrade(decode(bytes)));
         const stream: BuildReader["stream"] = async (path, signal) => {
             const file = `${directory}/${PackagePath.parse(path)}`;
 
@@ -616,9 +616,7 @@ export class BuildReader {
             bytes,
             crypto,
         );
-        const manifest = BuildManifest.parse(
-            JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)),
-        );
+        const manifest = BuildManifest.parse(BuildManifest.upgrade(decode(bytes)));
 
         return new BuildReader(
             manifest,

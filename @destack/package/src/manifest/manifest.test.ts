@@ -86,7 +86,46 @@ test("digest the manifest beside its format", async () => {
     const { crypto } = testSimulation().environment("test");
     expect(await MANIFEST_FORMAT.describe(toJsonShape(BuildManifest), crypto)).toEqual({
         format: "destack.package.manifest/15",
-        oldest: 15,
-        digest: "8ba039d480c532a859d6d984769d02d4dbc64b998a6bffed8e5cc75f7d7e7b9e",
+        oldest: 14,
+        digest: "8699f74eabedff4adbc76d1d6339d212bc8428040e3aeceae1f2df2f8c3d5734",
     });
+});
+
+test("read a manifest stored in format 14 in format 15", () => {
+    // store a format 14 build with a scenario page and a server output
+    const output = {
+        emit: true,
+        workloads: {},
+        views: {},
+        peers: {},
+    };
+    const page = { entrypoint: "browser/scenario.js", stylesheets: ["browser/scenario.css"] };
+    const stored = {
+        ...FIELDS,
+        format: "destack.package.manifest/14",
+        package: {
+            id: "package-01996ab0-0000-7000-8000-0000000000a1",
+            name: "@example/notes",
+            version: "2026.9.0",
+        },
+        outputs: {
+            browser: { ...output, runtime: "browser", directory: "browser", scenario: page },
+            bun: { ...output, runtime: "bun", directory: "bun" },
+        },
+    };
+    const bytes = new TextEncoder().encode(JSON.stringify(stored));
+
+    // read it parsed and deserialized: format 15, its scenario page serving no fixture apps
+    const upgraded = {
+        ...stored,
+        format: "destack.package.manifest/15",
+        outputs: {
+            browser: { ...stored.outputs.browser, scenario: { ...page, fixtures: [] } },
+            bun: stored.outputs.bun,
+        },
+    };
+    expect([
+        BuildManifest.parse(BuildManifest.upgrade(stored)),
+        BuildManifest.deserialize(bytes),
+    ]).toEqual([upgraded, upgraded]);
 });
