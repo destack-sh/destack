@@ -3,7 +3,13 @@ import type { Environment } from "@destack/environment";
 import { type Manager, AccessContext, Caller, type Permission } from "@destack/access";
 import { ObjectError } from "../error/error.ts";
 import * as access from "@destack/access";
-import { earliest, type Authorizer, type Reader, Access } from "@destack/access/authorizer";
+import {
+    earliest,
+    type Authorizer,
+    type Reader,
+    type ResolveOptions,
+    Access,
+} from "@destack/access/authorizer";
 import {
     and,
     type JsonCondition,
@@ -42,8 +48,6 @@ type FilterRefusals = {
 export class Authorization extends access.Authorization {
     /** The caller's resolved access in the call's scope. */
     readonly access: Access;
-    /** The transaction's writes to the deciding tables when the access was resolved. */
-    readonly #writes: number;
 
     /** Authorize a caller in one transaction. */
     constructor(
@@ -58,11 +62,14 @@ export class Authorization extends access.Authorization {
             readonly manager?: Manager;
             /** Whether the caller's grants limit its decisions, true by default. */
             readonly isGranted?: boolean;
+            /** Read the scopes the caller sits inside, none when its context places it. */
+            readonly within: NonNullable<ResolveOptions["within"]>;
+            /** The access to answer the call's scope from, absent to resolve it each time. */
+            readonly held?: Access;
         },
     ) {
         super(authorizer, transaction, context, environment, options);
         this.access = options.resolved;
-        this.#writes = transaction.changes.writes(authorizer.schema.decidingTables);
     }
 
     /** Authorize the caller to apply a declaration that manages its rows, keeping its access. */
@@ -74,6 +81,7 @@ export class Authorization extends access.Authorization {
             resolved: this.access,
             manager,
             isGranted: this.isGranted,
+            within: this.within,
         });
     }
 
@@ -86,14 +94,22 @@ export class Authorization extends access.Authorization {
             resolved: this.access.subject(),
             ...(this.manager === null ? {} : { manager: this.manager }),
             isGranted: false,
+            within: this.within,
         });
     }
 
-    /** Report whether the transaction wrote nothing the access was resolved from since. */
-    get isCurrent(): boolean {
-        return (
-            this.transaction.changes.writes(this.authorizer.schema.decidingTables) === this.#writes
-        );
+    /** Hold the access in the call's scope for later decisions, until access changes. */
+    hold(): Authorization {
+        // read the caller as it acts now, as the copied authorization does
+        const context = () => this.context();
+
+        return new Authorization(this.authorizer, this.transaction, context, this.environment, {
+            resolved: this.access,
+            ...(this.manager === null ? {} : { manager: this.manager }),
+            isGranted: this.isGranted,
+            within: this.within,
+            held: this.access,
+        });
     }
 
     /** Match a superset of the rows the caller may have a permission on, which `filter` decides. */
@@ -395,7 +411,7 @@ export class Authorization extends access.Authorization {
                         snapshot,
                         permission,
                         reference,
-                        await this.authorizer.resolve(snapshot, governing, this.context()),
+                        await this.resolve(governing, snapshot),
                     )
                 ).isAllowed);
 
@@ -930,7 +946,7 @@ export class Authorization extends access.Authorization {
         snapshot: Snapshot,
         scope: string,
     ): Promise<Filtered[]> {
-        const then = await this.authorizer.resolve(snapshot, scope, this.context());
+        const then = await this.resolve(scope, snapshot);
         const { permitted } = await this.authorizer.checkRows(snapshot, permission, then, rows);
 
         return rows.filter((_, position) => permitted.has(position));

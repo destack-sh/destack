@@ -114,6 +114,7 @@ test("follow roles and members", async () => {
         born,
         () => AccessContext.of(Caller.of(owner), world.clock.now()),
         world,
+        { within: async () => [] },
     ).receive(object, []);
     await born.commit();
     await new TestAccess(database, world).replicateOwner(object, owner);
@@ -178,7 +179,6 @@ test("follow roles and members", async () => {
     expect(await next()).toEqual([["destack__access__role", "insert", "reviewer"]]);
     const granting = await Transaction.open(database);
     const authorization = await store.authorize(granting, SPACE_ID, context.access());
-    const before = authorization.isCurrent;
     await Relationship.grant(
         {
             object,
@@ -187,15 +187,10 @@ test("follow roles and members", async () => {
         },
         authorization,
     );
-    const after = authorization.isCurrent;
     await granting.commit();
 
-    // see the binding, and the authorization outdated by the write it made
-    expect([await next(), before, after]).toEqual([
-        [["destack__access__relationship", "insert", "member"]],
-        true,
-        false,
-    ]);
+    // see the binding
+    expect(await next()).toEqual([["destack__access__relationship", "insert", "member"]]);
 
     // read the role back with its permissions, and the binding as granted
     const bound = single(

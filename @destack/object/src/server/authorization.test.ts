@@ -559,6 +559,7 @@ test("challenge elevated procedures", async () => {
             authorizer,
             database: storage.database,
             environment: world,
+            within: async () => [],
             target: async ({ input }) =>
                 vault.reference(
                     hosting.scope,

@@ -1,5 +1,5 @@
 import { Uuid } from "@destack/schema";
-import { type ObjectReference, SyncError } from "@destack/sync";
+import { type ObjectReference, type Subject, SyncError } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import type { PackageId } from "@destack/package";
 import {
@@ -10,7 +10,7 @@ import {
     Authorization,
 } from "@destack/access";
 import type { Authorizer } from "@destack/access/authorizer";
-import { type DatabaseConnection, Transaction } from "@destack/db/database";
+import { type DatabaseConnection, type Snapshot, Transaction } from "@destack/db/database";
 import type { ResourceContext } from "@destack/resource/context";
 import type { ProcedureContext } from "./procedure.ts";
 import { BOOKMARK_HEADER, Bookmark } from "../procedure/bookmark.ts";
@@ -94,6 +94,9 @@ export class RequestContext {
                     return authorized;
                 },
                 access.environment,
+                {
+                    within: (view) => access.within(this.access().subject, view),
+                },
             );
 
         // bind methods for cloned middleware contexts
@@ -222,4 +225,6 @@ export interface ServerAccess {
     readonly environment: Pick<Environment, "clock" | "crypto" | "random">;
     /** Resolve the object or scope a call acts on. */
     readonly target?: (call: ProcedureContext<RequestContext>) => Promise<ObjectReference>;
+    /** Read the scopes a subject sits inside, as a resolution reads them. */
+    readonly within: (subject: Subject, snapshot: Snapshot) => Promise<readonly Subject[]>;
 }

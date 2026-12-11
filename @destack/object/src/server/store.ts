@@ -37,7 +37,6 @@ import {
     type ObjectReference,
     ObjectTypeReference,
     Scope,
-    type ScopeLink,
     Subject,
     RequestId,
     type Watermark,
@@ -324,8 +323,6 @@ type MutationRun = {
 export interface AuthorizeOptions {
     /** The request grants bound to one request match. */
     readonly request?: string;
-    /** The scope chain read in the same snapshot. */
-    readonly links?: readonly ScopeLink[];
     /** The scopes the caller lives inside, those its principal's row places it in when absent. */
     readonly within?: readonly ObjectReference[];
     /** The time of the work the access is decided for, the store's clock when absent. */
@@ -396,8 +393,6 @@ type CallOptions = {
     readonly manager?: Manager;
     /** The call running this one inside its transaction, absent for a call sent to the store. */
     readonly parentId?: Identifier<"call">;
-    /** The authorizations the run resolved for its calls, by scope and caller. */
-    readonly authorizations: Map<string, Authorization>;
 };
 
 /** A store's chain not known yet, such as a placed space's before its placement arrives. */
@@ -692,6 +687,7 @@ export class ObjectStore {
                 transaction,
                 () => AccessContext.of(Caller.of(store.principal), environment.clock.now()),
                 environment,
+                { within: async () => [] },
             );
             await authorization.receive(scope, ancestors);
         });
@@ -2202,6 +2198,7 @@ export class ObjectStore {
             authorizer: this.authorizer,
             database: this.database,
             environment: this.environment,
+            within: (subject, view) => this.source.within(subject, view),
         };
     }
 
@@ -2556,7 +2553,6 @@ export class ObjectStore {
 
             return this.#execute(reading, authorization, object, name, input, caller, {
                 prepared,
-                authorizations: new Map(),
             });
         };
 
@@ -2797,7 +2793,6 @@ export class ObjectStore {
         // run each call in order as the caller under the mutation's request, recorded under the component making it
         const recorded: CallOptions = {
             requestId: mutation.id,
-            authorizations: new Map(),
             ...(options.component === undefined ? {} : { component: options.component }),
             ...(options.manager === undefined ? {} : { manager: options.manager }),
         };
@@ -2826,11 +2821,11 @@ export class ObjectStore {
         caller: AccessContext,
         mutates: boolean,
         site: CallSite,
-        parent: { readonly context: MethodCall; readonly authorization: Authorization } | undefined,
+        parent: MethodCall | undefined,
         options: CallOptions,
     ): Promise<unknown> {
         // place the call in the calling method's scope unless it has another
-        const placed = parent === undefined ? entry : this.#place(entry, parent.context.scope);
+        const placed = parent === undefined ? entry : this.#place(entry, parent.scope);
 
         // resolve the call, refusing external work and other storages, except events beside durable rows
         const { object, name, input } = ObjectType.resolve(
@@ -2839,7 +2834,7 @@ export class ObjectStore {
             mutates,
             site,
         );
-        const storage = parent?.context.object.storage ?? "durable";
+        const storage = parent?.object.storage ?? "durable";
         const isBeside = object.storage === "events" && storage === "durable";
 
         // read external objects outside the transaction, consistent as their rows never change
@@ -2856,18 +2851,12 @@ export class ObjectStore {
             throw new TypeError(`${object.name} is stored outside the transaction's storage`);
         }
 
-        // run it under the calling method's authorization while current, else the scope and caller's
+        // authorize the caller in the call's scope, at the calling method's time
         const scope = object.readScope(name, input);
-        const authorization =
-            parent !== undefined &&
-            parent.context.caller === caller &&
-            parent.context.scope === scope &&
-            parent.authorization.isCurrent
-                ? parent.authorization
-                : await this.#authorizeCall(transaction, scope, caller, [{ object, name }], {
-                      ...(parent === undefined ? {} : { now: parent.context.now }),
-                      authorizations: options.authorizations,
-                  });
+        const authorization = await this.authorizeHere(transaction, scope, caller, {
+            ...(parent === undefined ? {} : { now: parent.now }),
+            calls: [{ object, name }],
+        });
 
         // write for the call's declaration, if any
         const writing =
@@ -2939,8 +2928,7 @@ export class ObjectStore {
             const commit = () =>
                 this.database.commit(async (transaction) => {
                     // run the calls as their authorized caller
-                    const authorization = await this.#authorizeRun(transaction, planned);
-                    const results = await this.#run(transaction, authorization, planned, progress);
+                    const results = await this.#run(transaction, planned, progress);
 
                     // skip the read check of a run that changes no rows
                     const isUnchanged = transaction.changes.writes("every") === 0;
@@ -2991,10 +2979,8 @@ export class ObjectStore {
     /** Allow a mutation's caller in its chain, refusing installation writes to capped spaces. */
     async #authorizeRun(transaction: Transaction, planned: MutationRun): Promise<Authorization> {
         // allow the caller in the scope chain the mutation reads
-        const chain = await Scope.chain(transaction.view(), planned.scope);
         const authorization = await this.authorizeHere(transaction, planned.scope, planned.caller, {
             request: planned.id,
-            links: chain,
             calls: planned.calls,
         });
 
@@ -3027,7 +3013,6 @@ export class ObjectStore {
     /** Execute a mutation's calls in order, recording each for retries after commit. */
     async #run(
         transaction: Transaction,
-        authorization: Authorization,
         run: MutationRun,
         progress: MutationProgress,
     ): Promise<unknown[]> {
@@ -3036,16 +3021,11 @@ export class ObjectStore {
             ? transaction.base
             : undefined;
         const executed: unknown[] = [];
-        const authorizations = new Map<string, Authorization>();
-        let current = authorization;
         for (const [index, call] of run.calls.entries()) {
-            // authorize the remaining calls again once an earlier call changed the caller's access
+            // authorize each call as the access stands after the calls before it
             progress.running = index;
-            current = current.isCurrent
-                ? current
-                : await this.#authorizeRun(transaction, { ...run, calls: run.calls.slice(index) });
+            const current = await this.#authorizeRun(transaction, { ...run, calls: [call] });
             const options: CallOptions = {
-                authorizations,
                 prepared: run.prepared[index],
                 ...(from === undefined ? {} : { from }),
                 ...(call.as === undefined ? {} : { as: call.as }),
@@ -3864,7 +3844,7 @@ export class ObjectStore {
         options: AuthorizeOptions = {},
     ): Promise<Authorization> {
         // place the caller in its request's scopes, at the work's time
-        const { request, links, within } = options;
+        const { request, within } = options;
         const now = options.now ?? this.clock.now();
         const placed: AccessContext = {
             ...caller,
@@ -3876,33 +3856,26 @@ export class ObjectStore {
         };
 
         // resolve its access, reading the scopes its principal's row places it inside unless given
-        const resolve = () =>
-            this.authorizer.resolve(transaction.view(), scope, placed, {
-                ...(links === undefined ? {} : { links }),
-                ...(within === undefined
-                    ? { within: (view) => this.source.within(caller.subject, view) }
-                    : {}),
-            });
+        const snapshot = transaction.view();
+        const reader =
+            within === undefined
+                ? (view: Snapshot) => this.source.within(caller.subject, view)
+                : async () => [];
+        const resolve = () => this.authorizer.resolve(snapshot, scope, placed, { within: reader });
 
         // wait for stale access replicas in a reading transaction, then resolve again
         const access = await resolve().catch(async (error: unknown) => {
             if (!transaction.isReading || !ObjectStore.#isStale(error)) {
                 throw error;
             }
-            await this.waitAccess(scope, caller.subject, options.signal, links);
+            await this.waitAccess(scope, caller.subject, options.signal);
 
             return await resolve();
         });
 
-        // bind the caller with the scopes the access placed it inside
-        const { placement } = access.context;
-        const bind = (): AccessContext => ({
-            ...placed,
-            ...(placement === undefined ? {} : { placement }),
-        });
-
-        return new Authorization(this.authorizer, transaction, bind, this.environment, {
+        return new Authorization(this.authorizer, transaction, () => placed, this.environment, {
             resolved: access,
+            within: reader,
         });
     }
 
@@ -3912,13 +3885,8 @@ export class ObjectStore {
     }
 
     /** Wait up to a lag for a scope chain's access replicas to go live, then refuse a stale one. */
-    async waitAccess(
-        scope: string,
-        subject: Subject,
-        signal?: AbortSignal,
-        known?: readonly ScopeLink[],
-    ): Promise<void> {
-        const links = known ?? (await Scope.chain(this.database.snapshot(), scope));
+    async waitAccess(scope: string, subject: Subject, signal?: AbortSignal): Promise<void> {
+        const links = await Scope.chain(this.database.snapshot(), scope);
         const chain = [scope, ...links.map((link) => link.object.id)];
         await this.authorizer.waitLive(this.database, chain, subject, signal);
     }
@@ -3933,39 +3901,6 @@ export class ObjectStore {
         // resolve its access, then require a scope this store serves for the calls
         const { calls = [], ...authorizing } = options;
         const authorization = await this.authorize(transaction, scope, caller, authorizing);
-        this.#requireHere(authorization, calls);
-
-        return authorization;
-    }
-
-    /** Authorize a nested call once per run, scope and caller while current, requiring it here. */
-    async #authorizeCall(
-        transaction: Transaction,
-        scope: string,
-        caller: AccessContext,
-        calls: readonly { readonly object: ObjectType; readonly name: string }[],
-        options: {
-            readonly now?: number;
-            readonly authorizations: Map<string, Authorization>;
-        },
-    ): Promise<Authorization> {
-        // reuse the scope and caller's authorization while nothing it was resolved from changed
-        const { now, authorizations } = options;
-        const key = `${scope} ${AccessContext.key(caller)}`;
-        let authorization = authorizations.get(key);
-        if (authorization?.isCurrent !== true) {
-            authorization = await this.authorize(
-                transaction,
-                scope,
-                caller,
-                now === undefined
-                    ? { links: await Scope.chain(transaction.view(), scope) }
-                    : { now },
-            );
-            authorizations.set(key, authorization);
-        }
-
-        // require a scope this store serves for the call
         this.#requireHere(authorization, calls);
 
         return authorization;
@@ -4263,7 +4198,7 @@ export class ObjectStore {
                             call.name,
                             call.input,
                             caller,
-                            { writerId, requestId, authorizations: new Map() },
+                            { writerId, requestId },
                         ),
                     );
                 }
@@ -4997,13 +4932,7 @@ export class ObjectStore {
         const called = context.with({
             ...ObjectStore.#preparedFields(prepared),
             ...(writerId === undefined ? {} : { writerId }),
-            run: this.#invoker(
-                transaction,
-                authorization,
-                context,
-                context.execution.callId,
-                options,
-            ),
+            run: this.#invoker(transaction, context, context.execution.callId, options),
         });
 
         // authorize the call here unless prepared, or asked at its rows' home for a caller acting alone, which the home authorizes
@@ -5080,24 +5009,21 @@ export class ObjectStore {
         };
     }
 
-    /** Run a method's calls in its transaction and scope, authorized for its caller and request. */
+    /** Run a method's calls in its transaction and scope, each authorized for its caller. */
     #invoker(
         transaction: Transaction,
-        authorization: Authorization,
         parent: MethodCall,
         parentId: Identifier<"call">,
         options: CallOptions,
     ): Run {
-        // pass the call's options down as the nested calls' parent, with the transaction's authorizations
+        // pass the call's options down as the nested calls' parent
         const { from, writerId, requestId, component } = options;
-        const { authorizations } = options;
         const recorded: CallOptions = {
             ...(from === undefined ? {} : { from }),
             ...(writerId === undefined ? {} : { writerId }),
             ...(requestId === undefined ? {} : { requestId }),
             ...(component === undefined ? {} : { component }),
             parentId,
-            authorizations,
         };
 
         return async (entry, caller, mutates, code) => {
@@ -5108,7 +5034,7 @@ export class ObjectStore {
                 caller,
                 mutates,
                 code,
-                { context: parent, authorization },
+                parent,
                 recorded,
             );
 

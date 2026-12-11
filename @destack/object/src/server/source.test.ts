@@ -1751,6 +1751,7 @@ async function openChained() {
             transaction,
             () => AccessContext.of(Caller.of(home.principal), world.clock.now()),
             world,
+            { within: async () => [] },
         );
         await authorization.create(scope, { owner: ada });
     });

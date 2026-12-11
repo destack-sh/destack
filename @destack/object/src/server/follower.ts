@@ -157,7 +157,7 @@ export class Follower implements Audience {
             // require the follower to replicate the scopes it replicates chains via
             await Promise.all(via.map((relay) => relay.require()));
 
-            return authorization;
+            return authorization.hold();
         };
 
         return new Follower(

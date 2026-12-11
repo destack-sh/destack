@@ -197,7 +197,12 @@ test("authorize bound callers", async () => {
         scope: spaceId,
         authentication: { caller: alice.caller, credential },
         resources: new ResourceContext(),
-        access: { authorizer: new Authorizer([space, folder], []), database, environment: world },
+        access: {
+            authorizer: new Authorizer([space, folder], []),
+            database,
+            environment: world,
+            within: async () => [],
+        },
     });
     const authorization = context.requireAuthorization();
 
@@ -403,6 +408,7 @@ test.each(["direct", "forwarded"])("host personal notes through %s requests", as
             authorizer,
             database,
             environment: world,
+            within: async () => [],
             target: async ({ input }) => note.reference(spaceId, key.parse(input).id),
         },
     });

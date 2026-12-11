@@ -574,9 +574,6 @@ export class Server implements AsyncDisposable {
             context.request.credential();
         }
 
-        // renew the call's access
-        context.request.authorization?.renew();
-
         // allow anyone, and leave each row to the object store, refusing a credential that failed
         const permission = context.access.permission;
         if (permission === "anyone" || permission === "rows" || "rows" in permission) {
