@@ -64,8 +64,8 @@ function serveHttp<Attachment>(options: ServeOptions<Attachment>): Listener {
                 socket.data.drain = undefined;
             },
             close: (socket: BunSocket<Attachment>, code: number, reason: string) => {
-                // fail the sends waiting for a drain, then tell the handler
-                socket.data.drain?.reject(new TypeError("the socket closed before it drained"));
+                // discard the messages waiting for a drain, as a send after the close does
+                socket.data.drain?.resolve();
                 socket.data.drain = undefined;
                 websocket?.close?.(wrapSocket(socket), code, reason);
             },
