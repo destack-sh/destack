@@ -528,7 +528,7 @@ export class InstallationTarget {
                 }
                 // take the build implementing a protocol's types
                 else if (isStoring) {
-                    return [await InstallationTarget.#implementation(built.package.id, reading)];
+                    return [await InstallationTarget.#implement(built.package.id, reading)];
                 }
                 // skip a library
                 else {
@@ -542,7 +542,7 @@ export class InstallationTarget {
     }
 
     /** Find the machine's release implementing a protocol. */
-    static async #implementation(
+    static async #implement(
         protocol: PackageId,
         reading: Pick<Space, "machine" | "read">,
     ): Promise<PackageBuild> {
