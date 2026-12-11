@@ -10,6 +10,7 @@ import {
     type Accessor,
     createContext,
     createControllableSignal,
+    createSignal,
     flush,
     type JSX,
     merge,
@@ -126,8 +127,8 @@ export type EditableAttributes = EditableElementProperties & {
     readonly defaultValue?: string;
     /** Handle the text as it is typed. */
     readonly onValueChange?: (value: string) => void;
-    /** Handle the text a person keeps. */
-    readonly onValueCommitted?: (value: string) => void;
+    /** Commit the text a person submits, and settle once the write settles. */
+    readonly onValueCommitted?: (value: string) => Promise<void> | void;
     /** Handle the text as it was, as a person leaves the change. */
     readonly onValueReverted?: (value: string) => void;
     /** Whether the text is being changed. */
@@ -152,6 +153,14 @@ export type EditableAttributes = EditableElementProperties & {
     readonly form?: string;
 };
 
+/** A text a person types or submits, and the committed text it began from. */
+interface EditableDraft {
+    /** The text typed or submitted. */
+    readonly text: string;
+    /** The committed text when the change began. */
+    readonly from: string;
+}
+
 /** A text and whether it is being changed. */
 export class EditableControl {
     /** The text. */
@@ -164,10 +173,16 @@ export class EditableControl {
     readonly properties: RenderProperties<EditableAttributes, typeof EDITABLE_PROPERTIES>;
     /** The element around it. */
     element: HTMLElement | undefined;
-    /** Set the text. */
-    readonly #setValue: (value: string) => void;
+    /** The committed text: the owner's value, or the control's while uncontrolled. */
+    readonly #committed: Accessor<string>;
+    /** Set the committed text while uncontrolled. */
+    readonly #setCommitted: (value: string) => void;
     /** Set whether the text is being changed. */
     readonly #setEdited: (isEdited: boolean) => void;
+    /** The text typed, or the text submitted until the committed text changes. */
+    readonly #draft: Accessor<EditableDraft | undefined>;
+    /** Set the text typed or submitted. */
+    readonly #setDraft: (draft: EditableDraft | undefined) => void;
     /** The text before the change. */
     #before = "";
 
@@ -176,12 +191,14 @@ export class EditableControl {
         properties: RenderProperties<EditableAttributes, typeof EDITABLE_PROPERTIES>,
         fieldControl: FieldControl | null,
     ) {
-        // follow the controlled text and change, or its own
-        const [value, setValue] = createControllableSignal<string>({
+        // follow the controlled or uncontrolled text, and the draft over it
+        const [committed, setCommitted] = createControllableSignal<string>({
             isControlled: () => "value" in properties,
             value: () => properties.value ?? "",
             defaultValue: untrack(() => properties.defaultValue) ?? "",
-            onChange: (next) => properties.onValueChange?.(next),
+        });
+        const [draft, setDraft] = createSignal<EditableDraft | undefined>(undefined, {
+            ownedWrite: true,
         });
         const [isEdited, setEdited] = createControllableSignal<boolean>({
             isControlled: () => "edit" in properties,
@@ -189,11 +206,20 @@ export class EditableControl {
             defaultValue: untrack(() => properties.defaultEdit) === true,
             onChange: (next) => properties.onEditChange?.(next),
         });
-        this.value = value;
+        // show the draft while edited, or after submit until the committed text changes
+        this.value = () => {
+            const shown = draft();
+            const isShown = shown !== undefined && (isEdited() || committed() === shown.from);
+
+            return isShown ? shown.text : committed();
+        };
         this.isEdited = isEdited;
         this.properties = properties;
         this.field = fieldControl;
-        this.#setValue = setValue;
+        this.#committed = committed;
+        this.#setCommitted = setCommitted;
+        this.#draft = draft;
+        this.#setDraft = setDraft;
         this.#setEdited = setEdited;
     }
 
@@ -210,7 +236,7 @@ export class EditableControl {
     /** Begin the change. */
     begin(): void {
         if (this.isEditable() && !this.isEdited()) {
-            this.#before = this.value();
+            this.remember();
             this.#setEdited(true);
             flush();
         }
@@ -218,28 +244,49 @@ export class EditableControl {
 
     /** Type text. */
     type(text: string): void {
-        this.#setValue(text);
+        this.#setDraft({ text, from: this.#before });
+        this.properties.onValueChange?.(text);
         flush();
     }
 
     /** Remember the text a change begins with, also where the owner begins it. */
     remember(): void {
-        this.#before = untrack(this.value);
+        const committed = untrack(this.#committed);
+        this.#before = committed;
+        this.#setDraft({ text: committed, from: committed });
     }
 
-    /** Keep the change, or put a required text back where nothing is left. */
+    /** Commit the change, or put back a required text left empty. */
     submit(): void {
         // end it once
         if (!this.isEdited()) {
             return;
         }
-        if (this.properties.required === true && this.value().trim() === "") {
+        const text = this.value();
+
+        // put back an empty required text
+        if (this.properties.required === true && text.trim() === "") {
             this.cancel();
-        } else {
+        }
+        // commit a changed text, and show the text until the owner's write settles
+        else if (text !== this.#before) {
+            const submitted = untrack(this.#draft);
             this.#setEdited(false);
-            if (this.value() !== this.#before) {
-                this.properties.onValueCommitted?.(this.value());
-            }
+            this.#setCommitted(text);
+            const settled = this.properties.onValueCommitted?.(text);
+            Promise.resolve(settled).then(
+                () => this.#settle(submitted),
+                (error: unknown) => {
+                    this.#settle(submitted);
+                    globalThis.reportError(error);
+                },
+            );
+            flush();
+        }
+        // end an unchanged one
+        else {
+            this.#setEdited(false);
+            this.#setDraft(undefined);
             flush();
         }
     }
@@ -247,10 +294,22 @@ export class EditableControl {
     /** Leave the change, and put the text back. */
     cancel(): void {
         if (this.isEdited()) {
+            // tell the owner that the typed text is undone
+            const isTyped = untrack(this.value) !== this.#before;
             this.#setEdited(false);
-            this.#setValue(this.#before);
+            this.#setDraft(undefined);
+            if (isTyped) {
+                this.properties.onValueChange?.(this.#before);
+            }
             this.properties.onValueReverted?.(this.#before);
             flush();
+        }
+    }
+
+    /** Clear a submitted draft once its write settles, unless another draft began. */
+    #settle(submitted: EditableDraft | undefined): void {
+        if (untrack(this.#draft) === submitted) {
+            this.#setDraft(undefined);
         }
     }
 
