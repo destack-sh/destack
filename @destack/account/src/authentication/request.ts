@@ -26,10 +26,10 @@ export const SignInProviders = schema.object({
     providers: schema.array(ProviderId),
 });
 
-/** A person's answer to a request: approve it, approve its grant for this sign-in, or deny it. */
-export const Decision = schema.enum(["approve", "approve-once", "deny"]);
-/** A person's answer to a client's request. */
-export type Decision = schema.Infer<typeof Decision>;
+/** A person's answer to a consent: approve it, approve its grant for this sign-in, or deny it. */
+export const ConsentDecision = schema.enum(["approve", "approve-once", "deny"]);
+/** A person's answer to a consent. */
+export type ConsentDecision = schema.Infer<typeof ConsentDecision>;
 
 /** A permission a client asks a person for, with its description. */
 export const PermissionPrompt = schema.object({
@@ -51,9 +51,14 @@ export const NORMAL_PERMISSIONS: Readonly<Record<PermissionScope, readonly Permi
     universe: [user.permission("read")],
 };
 
-/** The schema of a grant an installation asks a person for. */
-const grantRequestSchema = schema.object({
-    /** The installation the grant goes to. */
+/** The authorization detail type of a grant a delegate asks (RFC 9396 2). */
+export const GRANT_DETAIL = "destack_grant";
+
+/** The schema of a grant a delegate asks a person for. */
+const grantDetailSchema = schema.object({
+    /** The authorization detail type. */
+    type: schema.literal(GRANT_DETAIL),
+    /** The installation or space the grant goes to. */
     delegate: Subject,
     /** The installation's address in its space, absent for a base one, which its package names. */
     installation: schema.string().min(1).exactOptional(),
@@ -68,46 +73,46 @@ const grantRequestSchema = schema.object({
     /** The permissions it asks for, none for a view that lends nothing. */
     permissions: schema.array(PermissionPrompt),
 });
-/** The grant an installation asks a person for, signed by its space (RFC 9396). */
-export const GrantRequest = Object.assign(grantRequestSchema, {
-    /** Read what a request asks beyond a grant. */
-    remaining(request: GrantRequest, granted: readonly GrantPermission[]): GrantRequest {
-        const permissions = request.permissions.filter(
+/** The grant a delegate asks a person for, as an authorization detail (RFC 9396). */
+export const GrantDetail = Object.assign(grantDetailSchema, {
+    /** Read what a detail asks beyond a grant. */
+    remaining(detail: GrantDetail, granted: readonly GrantPermission[]): GrantDetail {
+        const permissions = detail.permissions.filter(
             (prompt) => !GrantPermission.includes(granted, [prompt.entry]),
         );
 
-        return { ...request, permissions };
+        return { ...detail, permissions };
     },
 
-    /** Read what a request needs consent for. */
-    consent(request: GrantRequest): GrantRequest {
-        // approve Home
+    /** Read what a detail needs consent for. */
+    consent(detail: GrantDetail): GrantDetail {
+        // consent implicitly to Home
         const permissions =
-            request.installation === HOME_INSTALLATION
+            detail.installation === HOME_INSTALLATION
                 ? []
-                : request.permissions.filter((prompt) => !GrantRequest.isApproved(request, prompt));
+                : detail.permissions.filter((prompt) => !GrantDetail.isImplicit(detail, prompt));
 
-        return { ...request, permissions };
+        return { ...detail, permissions };
     },
 
-    /** Report whether a prompt needs no consent. */
-    isApproved(request: GrantRequest, prompt: PermissionPrompt): boolean {
+    /** Report whether a prompt has implicit consent. */
+    isImplicit(detail: GrantDetail, prompt: PermissionPrompt): boolean {
         const { entry } = prompt;
 
-        // approve what the space approved at install
+        // consent to what the space approved at install
         if (prompt.within === "space") {
             return true;
         }
-        // approve the app's own rows
+        // consent to the app's own rows
         else if (entry.where !== undefined) {
             const where = canonicalize(entry.where);
 
             return (
-                where === canonicalize({ installation: request.delegate.id }) ||
-                where === canonicalize({ "package-id": request.packageId })
+                where === canonicalize({ installation: detail.delegate.id }) ||
+                where === canonicalize({ "package-id": detail.packageId })
             );
         }
-        // approve the normal permissions
+        // consent to the normal permissions
         else {
             const { permission } = entry;
 
@@ -121,16 +126,8 @@ export const GrantRequest = Object.assign(grantRequestSchema, {
         }
     },
 });
-/** The grant an installation asks a person for. */
-export type GrantRequest = schema.Infer<typeof grantRequestSchema>;
-
-/** The authorization detail type of a grant an installation asks (RFC 9396 2). */
-export const GRANT_DETAIL = "destack_grant";
-
-/** A grant an installation asks, as an authorization detail (RFC 9396 2). */
-export const GrantDetail = GrantRequest.extend({ type: schema.literal(GRANT_DETAIL) });
-/** A grant an installation asks, as an authorization detail. */
-export type GrantDetail = schema.Infer<typeof GrantDetail>;
+/** The grant a delegate asks a person for, as an authorization detail. */
+export type GrantDetail = schema.Infer<typeof grantDetailSchema>;
 
 /** The application asking, by its client identifier and the name people read. */
 const RequestClient = schema.object({
@@ -149,7 +146,7 @@ export const AuthorizationRequestReview = schema.object({
     /** Whether the person signs in again before deciding. */
     isLoginDue: schema.boolean(),
     /** What the person must consent to, null without a grant. */
-    grant: GrantRequest.nullable(),
+    grant: GrantDetail.nullable(),
 });
 /** A stored authorization request as a consent page reviews it. */
 export type AuthorizationRequestReview = schema.Infer<typeof AuthorizationRequestReview>;
@@ -159,7 +156,7 @@ export const AuthorizationRequestDecision = schema.object({
     /** The stored request's reference (RFC 9126). */
     requestUri: schema.string().min(1),
     /** Approve or deny. */
-    decision: Decision,
+    decision: ConsentDecision,
 });
 
 /** Where the browser goes after a decision of an authorization request. */
@@ -187,7 +184,7 @@ export const DeviceRequestDecision = schema.object({
     /** The code the device shows (RFC 8628). */
     userCode: schema.string().min(1),
     /** Approve or deny. */
-    decision: Decision,
+    decision: ConsentDecision,
 });
 
 /** A device's sign-in once decided. */

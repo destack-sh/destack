@@ -22,7 +22,7 @@ import { type Identifier, present, schema } from "@destack/schema";
 import { SpaceAddress, SpaceName } from "../address/address.ts";
 import { AccountError } from "../error/index.ts";
 import type { Subject } from "@destack/sync";
-import { ConsentRequest, type Decision, GrantRequest } from "../authentication/index.ts";
+import { type ConsentDecision, ConsentRequest, GrantDetail } from "../authentication/index.ts";
 import { PlacementEndpoint } from "../object/placement.ts";
 import { Account, account } from "../object/account.ts";
 import { space } from "../object/space.ts";
@@ -38,8 +38,8 @@ import accountPackage from "../package.ts";
 
 /** How a session's calls answer what a callee asks of the principal: a grant, or a step-up. */
 export interface SessionConsent {
-    /** Decide a grant request a call needs, absent to answer the call's consent error. */
-    readonly decide?: (request: GrantRequest) => Promise<Decision>;
+    /** Decide a grant a call needs, absent to answer the call's consent error. */
+    readonly decide?: (detail: GrantDetail) => Promise<ConsentDecision>;
     /** Sign the person in again as a step-up asks, and read their new session. */
     readonly elevate?: (stepUp: StepUp) => Promise<Session<UserIdentity>>;
 }
@@ -262,7 +262,7 @@ export class Session<Principal extends Credential = Credential> {
         }
 
         // ask the person for what needs consent
-        const due = GrantRequest.consent(asked);
+        const due = GrantDetail.consent(asked);
         const isDeclined =
             due.permissions.length > 0 && (decide === undefined || (await decide(due)) === "deny");
         if (isDeclined) {

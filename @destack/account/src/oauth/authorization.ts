@@ -17,9 +17,8 @@ import {
     AuthorizationRequestDecision,
     AuthorizationRequestOutcome,
     AuthorizationRequestReview,
-    type Decision,
+    type ConsentDecision,
     GrantDetail,
-    GrantRequest,
 } from "../authentication/request.ts";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { Session } from "../object/session.ts";
@@ -194,7 +193,7 @@ export class AuthorizationEndpoint {
     }
 
     /** Decide a stored request as its person, answering the redirect with a code or a denial. */
-    async decide(requestUri: string, headers: Headers, decision: Decision): Promise<string> {
+    async decide(requestUri: string, headers: Headers, decision: ConsentDecision): Promise<string> {
         // refuse a decision without a session that meets the request
         const { request, party, session, isLoginDue } = await this.review(requestUri, headers);
         if (session === undefined || isLoginDue) {
@@ -272,7 +271,7 @@ export class AuthorizationEndpoint {
 
     /** Grant a delegate what the person approved, merged into their grant to it. */
     async #grant(
-        asked: GrantRequest,
+        asked: GrantDetail,
         session: Session,
         isOnce: boolean,
         transaction: Transaction,
@@ -406,7 +405,7 @@ export class AuthorizationEndpoint {
         party: OAuthClient,
     ): Promise<{
         readonly parameters: URLSearchParams;
-        readonly grant: GrantRequest | undefined;
+        readonly grant: GrantDetail | undefined;
     }> {
         // verify it as signed by a space for this issuer
         const { registration } = party;
@@ -472,12 +471,8 @@ export class AuthorizationEndpoint {
                 "request object is invalid: the grant names another installation than the origin asking",
             );
         }
-        const { type: _type, ...requested } = detail ?? {};
 
-        return {
-            parameters,
-            grant: detail === undefined ? undefined : GrantRequest.parse(requested),
-        };
+        return { parameters, grant: detail };
     }
 
     /** Continue a stored request: send the person to sign in or consent, else return the code. */
@@ -507,14 +502,14 @@ export class AuthorizationEndpoint {
         const remaining =
             stored.grant === null
                 ? null
-                : GrantRequest.remaining(stored.grant, standing?.permissions ?? []);
+                : GrantDetail.remaining(stored.grant, standing?.permissions ?? []);
 
         // decide whether to ask consent
         const isConsentDue =
             party.registration.kind === "installation"
                 ? session !== undefined &&
                   remaining !== null &&
-                  GrantRequest.consent(remaining).permissions.length > 0
+                  GrantDetail.consent(remaining).permissions.length > 0
                 : consent === undefined ||
                   stored.prompts.includes("consent") ||
                   stored.scopes.some((scope) => !consent.scopes.includes(scope));
@@ -591,7 +586,7 @@ export class AuthorizationEndpoint {
         query: URLSearchParams,
         party: OAuthClient,
         redirectUri: string,
-        requested: GrantRequest | undefined,
+        requested: GrantDetail | undefined,
     ): Promise<AuthorizationRequest> {
         // refuse another flow than the code's with S256 (RFC 7636 4.4.1)
         const parsed = AuthorizationQuery.safeParse(Object.fromEntries(query));
@@ -844,12 +839,12 @@ export class AuthorizationRequestEndpoint {
     readonly #context: Promise<Pick<AuthContext, "isTrustedOrigin">>;
 
     /** Read what a reviewed request needs consent for. */
-    static #due(review: AuthorizationReview): GrantRequest | null {
+    static #due(review: AuthorizationReview): GrantDetail | null {
         const asked = review.request.grant;
 
         return asked === null
             ? null
-            : GrantRequest.consent(GrantRequest.remaining(asked, review.granted));
+            : GrantDetail.consent(GrantDetail.remaining(asked, review.granted));
     }
 
     /** Answer a consent view through the authorization endpoint. */

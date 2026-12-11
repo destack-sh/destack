@@ -4,6 +4,7 @@ import { eq } from "@destack/db";
 import { Identifier, present } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, single, test } from "@destack/test";
+import { GRANT_DETAIL, type GrantDetail } from "../authentication/index.ts";
 import { client, session, user } from "../object/index.ts";
 import accountPackage from "../package.ts";
 import { TestAccount, TestJwt, OWNER_EMAIL, STRANGER_EMAIL } from "../test/index.ts";
@@ -249,14 +250,19 @@ test("ask consent of every delegate without a grant", async () => {
         .where(eq(session.table.userId, owner.id));
     const sessionId = present(signedIn, "the owner's session").id;
 
-    // ask for reading clients within a scope, as a delegate's grant request
+    // ask for reading clients within a scope, as a delegate's grant detail
     const description = {
         package: accountPackage.id,
         id: "permission.client.read",
         source: "See devices",
         values: {},
     };
-    const requested = (delegate: typeof notes, scope: string, within: "space" | "account") => ({
+    const requested = (
+        delegate: typeof notes,
+        scope: string,
+        within: "space" | "account",
+    ): GrantDetail => ({
+        type: GRANT_DETAIL,
         delegate,
         installation: "app",
         package: "@example/app",

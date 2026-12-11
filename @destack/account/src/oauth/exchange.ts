@@ -27,7 +27,7 @@ import { machine } from "../object/machine.ts";
 import { space } from "../object/space.ts";
 import accountPackage from "../package.ts";
 import { OAuthError } from "../authentication/token.ts";
-import { GRANT_DETAIL, GrantDetail, type GrantRequest } from "../authentication/request.ts";
+import { GrantDetail } from "../authentication/request.ts";
 import { TokenEndpoint, type GrantType } from "./token.ts";
 import { PackageResource } from "./resource.ts";
 import type { Environment } from "@destack/environment";
@@ -647,7 +647,7 @@ function describeDelegation(
 function partiesOf(
     caller: Caller,
     subject: Subject | undefined,
-    requested: GrantRequest | undefined,
+    requested: GrantDetail | undefined,
 ): { readonly delegator: Subject; readonly delegate: Subject } | undefined {
     // take a delegate asking for its person
     if (Delegate.is(caller.subject) && subject !== undefined) {
@@ -672,7 +672,7 @@ async function readGrants(
     input: {
         readonly subject?: Subject;
         readonly grants?: readonly Identifier<"grant">[];
-        readonly requested?: GrantRequest;
+        readonly requested?: GrantDetail;
     },
     isDelegate: boolean,
     now: number,
@@ -715,9 +715,7 @@ async function readGrants(
                 `consent is required: '${parties.delegator.id}' has not granted '${parties.delegate.id}' what the call needs`,
                 {
                     data: {
-                        authorization_details: [
-                            { ...requested, type: GRANT_DETAIL, permissions: uncovered },
-                        ],
+                        authorization_details: [{ ...requested, permissions: uncovered }],
                     },
                 },
             );

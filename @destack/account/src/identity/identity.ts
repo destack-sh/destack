@@ -18,7 +18,7 @@ import accountPackage from "../package.ts";
 import type { Subject } from "@destack/sync";
 import { SECOND_MILLISECONDS, REQUEST_OBJECT_TYPE } from "../authentication/token.ts";
 import { ACCESS_TOKEN_TYPE } from "../oauth/exchange.ts";
-import type { GrantRequest } from "../authentication/request.ts";
+import type { GrantDetail } from "../authentication/request.ts";
 import type { IdentityKeystore } from "./keystore.ts";
 import { AccountError } from "../error/error.ts";
 
@@ -119,7 +119,7 @@ export class Identity implements Credential, Signer {
     }
 
     /** Act for a caller under the grant the subject asks, exchanging tokens (RFC 8693). */
-    onBehalfOf(caller: ExchangeSubject, requested: GrantRequest): Credential {
+    onBehalfOf(caller: ExchangeSubject, requested: GrantDetail): Credential {
         return {
             authorize: async (request, audience, binding) => {
                 // exchange for the caller's token in the call's space, if any

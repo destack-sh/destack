@@ -503,6 +503,7 @@ test("grant signed installation requests", async () => {
             scopes: ["openid", "profile"],
             isLoginDue: false,
             grant: {
+                type: "destack_grant",
                 delegate: notes,
                 installation: "notes",
                 package: "@example/notes",

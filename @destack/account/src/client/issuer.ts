@@ -1,5 +1,5 @@
 import { type Environment, Once } from "@destack/environment";
-import { GRANT_DETAIL, type GrantRequest } from "../authentication/request.ts";
+import type { GrantDetail } from "../authentication/request.ts";
 import { type Fetch, PackageMount } from "@destack/object";
 import type { StepUp } from "@destack/access";
 import { PackageId } from "@destack/package";
@@ -30,7 +30,7 @@ import {
 import {
     AuthorizationRequestOutcome,
     AuthorizationRequestReview,
-    type Decision,
+    type ConsentDecision,
     DeviceRequestOutcome,
     DeviceRequestReview,
     HandleCheck,
@@ -169,8 +169,8 @@ export interface TokenBinding {
     readonly subject?: Subject;
     /** The chain of grants the token acts under. */
     readonly grants?: readonly Identifier<"grant">[];
-    /** The grant the calling installation asks its subject for, refused until a grant gives it. */
-    readonly requested?: GrantRequest;
+    /** The grant the calling delegate asks its subject for, refused until a grant gives it. */
+    readonly requested?: GrantDetail;
     /** The person's session or client the token lives within, refused once it ends. */
     readonly credential?: Identifier<"session"> | Identifier<"client">;
     /** What the token lets its caller do: read alone, absent for whatever its caller may. */
@@ -199,7 +199,7 @@ export interface IssuerRequest<Review, Outcome> {
     /** Read the request as the person reviews it. */
     readonly review: () => Promise<Review>;
     /** Decide the request. */
-    readonly decide: (decision: Decision) => Promise<Outcome>;
+    readonly decide: (decision: ConsentDecision) => Promise<Outcome>;
 }
 
 /** The issuer people sign in with, on devices by redirect or code and on pages by session. */
@@ -507,11 +507,7 @@ export class Issuer {
             ...(bound.access === undefined ? {} : { access: bound.access }),
             ...(bound.requested === undefined
                 ? {}
-                : {
-                      authorization_details: JSON.stringify([
-                          { ...bound.requested, type: GRANT_DETAIL },
-                      ]),
-                  }),
+                : { authorization_details: JSON.stringify([bound.requested]) }),
         });
         if (!response.ok) {
             throw await TokenResponse.refusal(response, this.#environment.clock.now());
