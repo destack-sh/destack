@@ -1,14 +1,14 @@
 # @destack/social
 
-Attach comments, reactions, favourites, reviews and presence to any object, notifying mentioned and participating principals.
+Attach comments, reactions, favorites, reviews and presence to any object, notifying mentioned and participating principals.
 
 ## Overview
 
-`@destack/social` is Liveblocks' comments and presence as objects: comments, reactions, favourites, reviews and presence for any object type.
+`@destack/social` is Liveblocks' comments and presence as objects: comments, reactions, favorites, reviews and presence for any object type.
 
 1. **Attachments**: attach social types to an object type, each allowed by one of its permissions.
 2. **Comments**: start threads with mentions, reply, resolve, and react with emoji.
-3. **Favourites**: star an object for a person's quick access.
+3. **Favorites**: star an object for a person's quick access.
 4. **Presence**: show what someone is doing on an object now, such as typing.
 5. **Reviews**: rate any object from one to five stars.
 
@@ -19,7 +19,7 @@ import { space } from "@destack/account/object";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, shareable } from "@destack/object";
 import { schema } from "@destack/schema";
-import { comment, favourite, presence, reaction } from "@destack/social/object";
+import { comment, favorite, presence, reaction } from "@destack/social/object";
 
 // attach comments and reactions for commenters, the rest for readers
 export const article = defineObject(
@@ -35,7 +35,7 @@ export const article = defineObject(
         attachments: [
             comment.attach({ by: "comment" }),
             reaction.attach({ by: "comment" }),
-            favourite.attach({ by: "read" }),
+            favorite.attach({ by: "read" }),
             presence.attach({ by: "read" }),
         ],
         traits: [shareable({})],
@@ -59,12 +59,12 @@ export const comments = comment.attach({ by: "comment" });
 
 A host's `commentCount` field counts its comments, and a comment's `reactionCount` its reactions.
 
-| Type        | Who may do what                                                                                        |
-| ----------- | ------------------------------------------------------------------------------------------------------ |
-| `comment`   | the host's readers read threads, holders of `by` comment, authors edit, and the host's writers resolve |
-| `reaction`  | the host's readers read reactions, and holders of `by` react, one of each emoji each                   |
-| `favourite` | holders of `by` star the host, each seeing only their own                                              |
-| `presence`  | holders of `by` see and write presence, kept in memory                                                 |
+| Type       | Who may do what                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------ |
+| `comment`  | the host's readers read threads, holders of `by` comment, authors edit, and the host's writers resolve |
+| `reaction` | the host's readers read reactions, and holders of `by` react, one of each emoji each                   |
+| `favorite` | holders of `by` star the host, each seeing only their own                                              |
+| `presence` | holders of `by` see and write presence, kept in memory                                                 |
 
 ### Comments
 
@@ -119,9 +119,9 @@ export async function thumbsUp(
 }
 ```
 
-### Favourites
+### Favorites
 
-A `favourite` is a principal's star on a host, one per object, in their own order.
+A `favorite` is a principal's star on a host, one per object, in their own order.
 Notification's `receipt` marks what a person read.
 
 ```ts
@@ -136,7 +136,7 @@ export async function star(
     spaceId: Identifier<"space">,
     article: ObjectReference,
 ) {
-    await client.favourite.create({ spaceId, object: article });
+    await client.favorite.create({ spaceId, object: article });
 }
 ```
 
@@ -206,4 +206,4 @@ Social rows are objects in the space's database, with their host's access.
 | `addReaction`                   | `reaction.create`            | The same, one row per emoji and principal.                          |
 | inbox notifications             | `mention`, `thread`, `reply` | Delivered by `@destack/notification`, under each person's settings. |
 | `useMyPresence`, `useOthers`    | `presence`                   | An in-memory object, read by the host's readers.                    |
-| none                            | `favourite`                  | A principal's own star, in their own order.                         |
+| none                            | `favorite`                   | A principal's own star, in their own order.                         |

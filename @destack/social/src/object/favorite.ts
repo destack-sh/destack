@@ -4,17 +4,17 @@ import { defineObject, field, orderable, presentable, published } from "@destack
 import { argument, plural, t } from "@destack/locale";
 
 /** A principal's star on any object, in their own order, published while its object is. */
-export const favourite = defineObject(
+export const favorite = defineObject(
     {
-        name: "favourite",
-        plural: "favourites",
-        title: t`${plural(argument("count"), { one: "Favourite", other: "Favourites" })}`,
+        name: "favorite",
+        plural: "favorites",
+        title: t`${plural(argument("count"), { one: "Favorite", other: "Favorites" })}`,
         scope: space,
         fields: {
             /** The principal. */
             owner: field.subject().caller(),
             /** The object starred, of any type and in any space. */
-            object: field.reference().inverse("favourites"),
+            object: field.reference().inverse("favorites"),
         },
         constraints: {
             owner: { kind: "unique", on: ["owner", "object"] },

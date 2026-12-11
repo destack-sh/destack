@@ -7,7 +7,7 @@ import { principal } from "@destack/access";
 import { Subject } from "@destack/sync";
 import { Comment, comment } from "./object/comment.ts";
 import { mentioned, mentioning, PASSAGE_LENGTH } from "./object/mention.ts";
-import { favourite, LOCATION_BYTES, presence } from "./object/index.ts";
+import { favorite, LOCATION_BYTES, presence } from "./object/index.ts";
 import socialPackage from "./package.ts";
 import { SocialError } from "./error/index.ts";
 
@@ -137,12 +137,12 @@ export default implementPackage(socialPackage, {
                 },
             },
         }),
-        favourite.implement({
+        favorite.implement({
             methods: {
                 create: async (context, next) => {
                     // answer an existing star, or star the object
                     const [existing] = await context
-                        .read(favourite)
+                        .read(favorite)
                         .findMany({ where: owned(context, context.input.object) });
 
                     return existing ?? next();
