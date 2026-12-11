@@ -2,7 +2,7 @@ import { type Simulation, SimulationStep } from "@destack/environment/simulation
 import type { Driver } from "@destack/test/scenario";
 import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import type { Globals } from "../scenario/interaction.ts";
-import type { JsonValue } from "@destack/schema";
+import { type JsonValue, present } from "@destack/schema";
 import type { JSX } from "@solidjs/web";
 import { SyntheticScreen } from "../scenario/page/page.ts";
 import { SCENARIO_ADDRESS } from "../declare/context.ts";
@@ -77,6 +77,18 @@ export class ViewDriver implements Driver<Step | SimulationStep, Observation> {
             if (!("set" in Object(step))) {
                 await driver.act(step);
             }
+        }
+
+        // refuse a declaration that renders nothing once idle, as a read waiting without a boundary leaves it
+        await synthetic.screen.settle();
+        const frame = present(
+            container.querySelector("[data-slot=scenario]"),
+            "the frame of the scenario",
+        );
+        if (frame.childElementCount === 0 && frame.textContent.trim() === "") {
+            throw new TypeError(
+                `scenario '${scenario.name}' is invalid: it renders nothing once idle, as a read waits without a loading boundary`,
+            );
         }
 
         return driver;
