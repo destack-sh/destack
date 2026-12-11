@@ -194,7 +194,7 @@ test("put secrets through a vault", async () => {
         replaced: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            `permission 'secret.update' is forbidden: installation '${ids.space}/${consumer}' cannot update secret '${ids.space}/${target.secret}'`,
+            `permission 'secret.write' is forbidden: installation '${ids.space}/${consumer}' cannot write secret '${ids.space}/${target.secret}'`,
         ],
         removedByConsumer: ["NOT_FOUND", "NOT_FOUND", `secret '${target.secret}' not found`],
         unchanged: { version: 2, value: { encoding: "text", value: "second" } },
