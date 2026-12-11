@@ -20,7 +20,7 @@ export const SERVICE_MILLISECONDS = 25_000;
 
 /** OS commands a host runs to their exit, without a terminal or input, their outputs bounded. */
 export const Command = {
-    /** Run a command to its exit within a timeout, refusing an exit it does not accept. */
+    /** Run a command to its exit within a timeout, refusing a nonzero exit outside its outcomes. */
     async run(
         host: CommandHost,
         command: readonly string[],
@@ -29,8 +29,8 @@ export const Command = {
             readonly variables?: Readonly<Record<string, string>>;
             /** How long it may run, in milliseconds. */
             readonly timeout: number;
-            /** The exit codes it may end with beside 0, none by default. */
-            readonly accepted?: readonly number[];
+            /** The nonzero exit codes that report an outcome, none by default. */
+            readonly outcomes?: readonly number[];
         },
     ): Promise<CommandResult> {
         // run it without a terminal or input, ended once it outlasts its timeout
@@ -40,6 +40,7 @@ export const Command = {
             stdout: "pipe",
             stderr: "pipe",
             signal: host.clock.timeout(options.timeout),
+            outcomes: options.outcomes ?? [],
         });
 
         // read its exit code and both outputs, each within the body limit
@@ -50,8 +51,8 @@ export const Command = {
             RequestBody.text(new Response(child.stderr), `${name}'s errors`),
         ]);
 
-        // refuse an exit it does not accept, with its diagnostic
-        if (code !== 0 && !(options.accepted ?? []).includes(code)) {
+        // refuse a nonzero exit outside its outcomes, with its diagnostic
+        if (code !== 0 && !(options.outcomes ?? []).includes(code)) {
             throw MachineError.of(
                 "COMMAND_BROKEN",
                 `'${name}' failed with ${code}: '${errors.trim()}'`,

@@ -48,7 +48,7 @@ export class LaunchAgent implements AutostartRegistration {
         const { code } = await Command.run(
             this.#environment,
             ["launchctl", "print", `${domain}/${this.name}`],
-            { timeout: SERVICE_MILLISECONDS, accepted: [LAUNCHCTL_UNLOADED] },
+            { timeout: SERVICE_MILLISECONDS, outcomes: [LAUNCHCTL_UNLOADED] },
         );
         // load an unloaded job
         if (code === LAUNCHCTL_UNLOADED) {
@@ -72,7 +72,7 @@ export class LaunchAgent implements AutostartRegistration {
         const job = `gui/${await this.#userIdentifier()}/${this.name}`;
         const { code } = await Command.run(this.#environment, ["launchctl", "print", job], {
             timeout: SERVICE_MILLISECONDS,
-            accepted: [LAUNCHCTL_UNLOADED],
+            outcomes: [LAUNCHCTL_UNLOADED],
         });
         if (code === 0) {
             await Command.run(this.#environment, ["launchctl", "bootout", job], {
