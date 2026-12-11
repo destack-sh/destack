@@ -1,11 +1,8 @@
 import { resource, through, union } from "@destack/access";
 import { account, space } from "@destack/account/object";
 import { type SelectRecord } from "@destack/db";
-import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
+import { argument, plural, SOURCE_LOCALIZATION, t } from "@destack/locale";
 import { archivable, defineObject, field } from "@destack/object";
-
-/** The source language, in which providers without translations show products. */
-const SOURCE = Localization.of(SOURCE_LOCALE, []);
 
 /** A good or service a seller offers. */
 export const product = defineObject(
@@ -65,6 +62,9 @@ export type Product = SelectRecord<typeof product.table>;
 export const Product = {
     /** Render a product's name and description in the source language. */
     render(row: Pick<Product, "name" | "description">): { name: string; description: string } {
-        return { name: SOURCE.render(row.name), description: SOURCE.render(row.description) };
+        return {
+            name: SOURCE_LOCALIZATION.render(row.name),
+            description: SOURCE_LOCALIZATION.render(row.description),
+        };
     },
 };
