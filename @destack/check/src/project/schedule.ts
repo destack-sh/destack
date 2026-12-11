@@ -92,11 +92,10 @@ export class Schedule {
                 (database) => [database, project.files(planned, { database })] as const,
             );
 
-            // read the package's last durations
-            const durations = await store.durations(name);
-            const check = await store.checked(name);
+            // read the package's last durations in one parallel fetch
+            const { files: durations, check, setup } = await store.read(name);
 
-            return { name, files, databases, durations, check };
+            return { name, files, databases, durations, check, setup };
         });
         const databasesOf = new Map<string, TestDatabase[]>();
         for (const { name, databases } of read) {
@@ -116,8 +115,8 @@ export class Schedule {
             median(read.flatMap(({ check }) => (check === undefined ? [] : [check]))) ??
             ASSUMED_CHECK_MILLISECONDS;
 
-        // weigh each package's files and its check
-        const items = read.map(({ name, files: listed, durations, check }) => {
+        // weigh each package's files, setup and check
+        const items = read.map(({ name, files: listed, durations, check, setup }) => {
             // weigh the files by their own, their package's or every package's durations
             const own = median([...durations.values()]);
             const files = listed.map(
@@ -129,17 +128,18 @@ export class Schedule {
                 files,
                 weight: sum(files.map(([, value]) => value)),
                 check: check ?? checkMedian,
+                setup: setup ?? 0,
             };
         });
 
         // target a bounded per-runner duration up to the runner limit, never clamped by one slow check
-        const total = sum(items.map((item) => item.weight + item.check));
+        const total = sum(items.map((item) => item.weight + item.setup + item.check));
         const count = Math.min(
             MOST_RUNNERS,
             Math.max(1, Math.ceil(total / TARGET_RUNNER_MILLISECONDS)),
         );
 
-        // split heavy packages into an independent check and file bins so check and tests run in parallel
+        // split heavy packages into an independent check and setup-aware file bins
         const average = total / count;
         const parts = items.flatMap((item): Item[] => {
             // schedule a package without tests as check-only
@@ -155,69 +155,71 @@ export class Schedule {
                     },
                 ];
             }
-            // keep a light package whole on one runner
-            else if (item.weight + item.check <= average) {
+
+            // separate browser scenarios from non-browser tests so unit shards skip Chromium and browser page builds
+            const browser = item.files.filter(([file]) => file.includes(BROWSER_SUFFIX));
+            const regular = item.files.filter(([file]) => !file.includes(BROWSER_SUFFIX));
+            const isMixed = browser.length > 0 && regular.length > 0;
+
+            // keep a light single-kind package whole on one runner
+            if (!isMixed && item.setup + item.weight + item.check <= average) {
                 return [
                     {
                         package: item.package,
                         files: item.files,
-                        weight: item.weight + item.check,
+                        weight: item.setup + item.weight + item.check,
                         isChecked: true,
                         isTested: true,
                         isWhole: true,
                     },
                 ];
             }
-            // split a heavy package's check from its tests, and split heavy tests across bins
-            else if (item.weight > average && item.files.length > 1) {
-                const bins = pack(
-                    item.files,
-                    Math.ceil(item.weight / average),
-                    ([, value]) => value,
-                );
 
-                return [
-                    {
-                        package: item.package,
-                        files: [],
-                        weight: item.check,
-                        isChecked: true,
-                        isTested: false,
-                        isWhole: false,
-                    },
-                    ...bins
-                        .filter((bin) => bin.items.length > 0)
-                        .map((bin) => ({
+            // schedule the package's check apart from its test groups, factoring fixed setup into each shard
+            const groups = isMixed ? [browser, regular] : [item.files];
+            const checkPart: Item = {
+                package: item.package,
+                files: [],
+                weight: item.check,
+                isChecked: true,
+                isTested: false,
+                isWhole: false,
+            };
+            const testParts = groups.flatMap((group): Item[] => {
+                // never split so finely that a shard spends more time in fixed setup than in tests
+                const groupWeight = sum(group.map(([, value]) => value));
+                const perShard = Math.max(item.setup, average - item.setup);
+                const shardCount =
+                    item.setup + groupWeight <= average || group.length <= 1
+                        ? 1
+                        : Math.max(1, Math.ceil(groupWeight / Math.max(1, perShard)));
+                if (shardCount === 1) {
+                    return [
+                        {
                             package: item.package,
-                            files: bin.items,
-                            weight: bin.weight,
+                            files: group,
+                            weight: item.setup + groupWeight,
                             isChecked: false,
                             isTested: true,
-                            isWhole: false,
-                        })),
-                ];
-            }
-            // split a heavy check from light tests, keeping the test files whole on one runner
-            else {
-                return [
-                    {
+                            isWhole: !isMixed,
+                        },
+                    ];
+                }
+                const bins = pack(group, shardCount, ([, value]) => value);
+
+                return bins
+                    .filter((bin) => bin.items.length > 0)
+                    .map((bin) => ({
                         package: item.package,
-                        files: [],
-                        weight: item.check,
-                        isChecked: true,
-                        isTested: false,
-                        isWhole: false,
-                    },
-                    {
-                        package: item.package,
-                        files: item.files,
-                        weight: item.weight,
+                        files: bin.items,
+                        weight: item.setup + bin.weight,
                         isChecked: false,
                         isTested: true,
-                        isWhole: true,
-                    },
-                ];
-            }
+                        isWhole: false,
+                    }));
+            });
+
+            return [checkPart, ...testParts];
         });
 
         // pack the parts onto the runners

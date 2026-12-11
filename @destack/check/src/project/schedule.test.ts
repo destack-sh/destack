@@ -112,3 +112,31 @@ test("list the databases of each runner's test files", async () => {
         JSON.stringify({ databases: ["sqlite"], isDb: false }),
     ]);
 });
+
+test("bound sharding by fixed setup cost", async () => {
+    // record a package with 60 s fixed setup and 80 s of files alongside light checks
+    const store = emptyStore();
+    const project = await Project.open(
+        fileURLToPath(new URL("../../", import.meta.url)),
+        testHost(),
+    );
+    const { TestPlan } = await import("@destack/test/plan");
+    const planned = await TestPlan.of(project.directory, testHost().files, "dom");
+    const listed = project.files(planned, {});
+    const perFile = Math.round(80_000 / listed.length);
+    await store.record("@destack/check", new Map(listed.map((file) => [file, perFile])), 60_000);
+    await store.check("@destack/check", 10_000);
+
+    // expect at most 2 test shards (since 80 s files / 60 s setup = ceil 2), each carrying setup
+    const schedule = await Schedule.of(ROOT, ["@destack/check"], store, testHost());
+    const testRunners = schedule.runners.filter((runner) =>
+        runner.work.some((work) => work.isTested),
+    );
+    expect({
+        shardCount: testRunners.length,
+        minRunnerMs: Math.min(...testRunners.map((runner) => runner.milliseconds)) >= 60_000,
+    }).toEqual({
+        shardCount: 2,
+        minRunnerMs: true,
+    });
+});
