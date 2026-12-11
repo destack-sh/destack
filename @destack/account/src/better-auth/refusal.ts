@@ -17,6 +17,7 @@ const ACCOUNT_REFUSALS = new Map<string, readonly [ReasonOf<typeof AccountError>
     ["INVALID_OTP", ["CODE_UNAUTHENTICATED", "authentication required: the code is wrong"]],
     ["OTP_EXPIRED", ["EXPIRED_CODE_UNAUTHENTICATED", "authentication required: the code expired"]],
     ["TOO_MANY_ATTEMPTS", ["CODE_ATTEMPTS_EXHAUSTED", "code attempts exceed their limit"]],
+    ["USER_NOT_FOUND", ["USER_NOT_FOUND", "user not found: nobody signed up with this email"]],
 ]);
 
 /** A refusal's body as Better Auth answers it: its code and message, or an account's failure. */

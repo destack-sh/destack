@@ -11,6 +11,7 @@ import {
     AUTHENTICATOR_PATH,
     AUTHORIZATION_PATH,
     AUTHORIZATION_REQUEST_PATH,
+    CODE_CHECK_PATH,
     CODE_PATH,
     CODE_SIGN_IN_PATH,
     SIGN_OUT_PATH,
@@ -61,9 +62,9 @@ const SAME_ORIGIN = "http://callback.invalid";
 /** The scopes a device signs in with: the person's profile, and a refresh token (OIDC). */
 export const DEVICE_SCOPES = ["openid", "profile", "offline_access"] as const;
 
-/** The issuer's answer to mailing a sign-in code: Better Auth's email OTP's. */
-const CodeSent = schema.looseObject({
-    /** Whether the code was mailed. */
+/** The issuer's answer to mailing or checking a sign-in code: Better Auth's email OTP's. */
+const CodeAnswer = schema.looseObject({
+    /** Whether the code was mailed or is right. */
     success: schema.literal(true),
 });
 
@@ -380,7 +381,7 @@ export class Issuer {
 
     /** Mail a person a sign-in code. */
     async sendCode(email: string): Promise<void> {
-        await this.#call(CODE_PATH, CodeSent, { email, type: "sign-in" });
+        await this.#call(CODE_PATH, CodeAnswer, { email, type: "sign-in" });
     }
 
     /** Redeem a mailed code for a new client's tokens, signing a new person up with a sign-up. */
@@ -562,6 +563,18 @@ export class Issuer {
             },
             this.#environment,
         );
+    }
+
+    /** Check a mailed sign-in code without spending it, refusing a wrong, expired or spent one. */
+    async check(email: string, code: string): Promise<void> {
+        // read a right code of an email nobody signed up with as checked, the issuer's answer to it
+        try {
+            await this.#call(CODE_CHECK_PATH, CodeAnswer, { email, type: "sign-in", otp: code });
+        } catch (refused) {
+            if (!AccountError.is(refused, "USER_NOT_FOUND")) {
+                throw refused;
+            }
+        }
     }
 
     /** Sign a person in with a mailed code, a second factor following where they set one. */

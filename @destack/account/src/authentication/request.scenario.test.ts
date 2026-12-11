@@ -53,6 +53,18 @@ const DEVICE_REQUESTS = "/oauth2/requests/device";
 /** A refusal's reason and message, as the issuer answers a call it refuses. */
 const Refusal = schema.object({ reason: schema.string(), message: schema.string() }).loose();
 
+/** Run a call, answering done or its failure's code, domain and reason. */
+async function outcome(work: () => Promise<unknown>): Promise<string> {
+    return await work().then(
+        () => "done",
+        (error: unknown) => {
+            const failure = Failure.of(error);
+
+            return `${failure.code} ${failure.domain}/${failure.reason}`;
+        },
+    );
+}
+
 /** Read a refusal by its status, error and description. */
 async function refused(response: Response): Promise<readonly [number, string, string]> {
     const { reason, message } = Refusal.parse(await response.json());
@@ -341,6 +353,55 @@ test("check handles and limit wrong codes", async () => {
         // answer handle checks freely, and limit wrong codes
         checks: typed.map(() => 200),
         attempts: [401, 401, 401, 429],
+    });
+});
+
+test("check a new person's codes before signing them up", async () => {
+    await using fixture = await TestAccount.open({
+        signIn: { ipAddress: { ipAddressHeaders: ["x-forwarded-for"] } },
+    });
+
+    // call the issuer from one address, as Home's sign-in does
+    const browser = fixture.browser(SIGN_UP.locale, async (request) => {
+        const sent = new Request(request);
+        sent.headers.set("x-forwarded-for", "192.0.2.1");
+
+        return await fixture.fetch(sent);
+    });
+    const { issuer } = browser;
+
+    // mail bea a code, and pick a wrong one
+    const email = "bea@example.com";
+    await issuer.sendCode(email);
+    const code = await fixture.code();
+    const wrong = code === "000000" ? "111111" : "000000";
+
+    // sign in once, then check two wrong codes and the right one, sign up, and check once more
+    const outcomes = [
+        await outcome(() => issuer.signIn(email, wrong)),
+        await outcome(() => issuer.check(email, wrong)),
+        await outcome(() => issuer.check(email, wrong)),
+        await outcome(() => issuer.check(email, code)),
+        await outcome(() =>
+            issuer.signUp(email, code, { ...SIGN_UP, name: "Bea", handle: "bea", regionId: "eu" }),
+        ),
+        await outcome(() => issuer.check(email, code)),
+    ];
+
+    // refuse toward sign-up and refuse wrong codes, then sign bea up within both limits
+    expect({
+        outcomes,
+        isSignedIn: browser.cookies.has("better-auth.session_token"),
+    }).toEqual({
+        outcomes: [
+            "BAD_REQUEST @destack/account/SIGN_UP_REQUIRED",
+            "UNAUTHORIZED @destack/account/CODE_UNAUTHENTICATED",
+            "UNAUTHORIZED @destack/account/CODE_UNAUTHENTICATED",
+            "done",
+            "done",
+            "TOO_MANY_REQUESTS http/TOO_MANY_REQUESTS",
+        ],
+        isSignedIn: true,
     });
 });
 
