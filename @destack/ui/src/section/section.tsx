@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { color, size, space, weight } from "@destack/theme/tokens.stylex";
-import { createContext, createUniqueId, type JSX, useContext } from "@destack/view";
+import { createContext, createUniqueId, type JSX, merge, useContext } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of a section and its parts. */
@@ -74,7 +74,7 @@ export function SectionTitle(
 ): JSX.Element {
     const id = useContext(SectionTitleContext);
 
-    return renderElement("h2", "section-title", { id, ...properties }, styles.title);
+    return renderElement("h2", "section-title", merge({ id }, properties), styles.title);
 }
 
 /** Render how many things a section has, such as `3` or `1/4`. */
