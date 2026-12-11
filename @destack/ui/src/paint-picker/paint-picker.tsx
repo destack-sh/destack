@@ -864,6 +864,7 @@ function ImageParts(properties: {
     return (
         <>
             {/* Address */}
+            {/* NOTE #Suspicious: binds value without onInput, so a binding run before change drops typed text */}
             <Input
                 type="url"
                 aria-label={locale.render(t.context("label")`Address`)}

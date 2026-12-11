@@ -41,6 +41,7 @@ export function TagsInput(
             <For each={entries()} keyed={false}>
                 {(entry, index) => (
                     <div {...style.attrs(valueStyles.row)}>
+                        {/* NOTE #Suspicious: binds value without onInput, so a binding run before change drops typed text */}
                         <Input
                             aria-label={locale.render(t.context("label")`Tag`)}
                             disabled={properties.disabled}
