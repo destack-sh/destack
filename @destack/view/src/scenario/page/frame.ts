@@ -28,7 +28,10 @@ import {
     type ThemeDescription,
     Typeface,
 } from "@destack/theme";
-import { THEMES, themeOf } from "@destack/theme/declare";
+import { destackTheme, THEMES, themeOf } from "@destack/theme/declare";
+import { deviceSetting } from "@destack/setting/object";
+import type { ObjectReplica } from "@destack/object/client";
+import { theme } from "../../setting/display.ts";
 import { ViewError } from "../../error/error.ts";
 import type { PageDeclarations } from "../../page/view.ts";
 import { IconSpriteDocument } from "../../page/sprite.ts";
@@ -108,10 +111,10 @@ export interface ScenarioFrame<
 }
 
 /** Read the custom properties of a scenario's frame: the theme's variables, then its paint. */
-export function frameStyle(globals: Globals, theme: Theme): Readonly<Record<string, string>> {
+export function frameStyle(globals: Globals, shown: Theme): Readonly<Record<string, string>> {
     const { name: _name, ...display } = GlobalsDisplay.parse(globals.theme ?? {});
 
-    return { ...theme.variables({ ...DEFAULT_DISPLAY, ...display }), ...FRAME_PAINT };
+    return { ...shown.variables({ ...DEFAULT_DISPLAY, ...display }), ...FRAME_PAINT };
 }
 
 /** Read the style of a person's frame: theirs, the globals' appearance as the system's. */
@@ -126,6 +129,26 @@ function presentedStyle(globals: Globals, presentation: Presentation): Record<st
     }
 
     return style;
+}
+
+/** Place the theme the globals give on the person's device, as the person would choose it. */
+async function placeTheme(own: ObjectReplica, globals: Globals): Promise<void> {
+    // place nothing without a theme in the globals
+    const { name } = GlobalsDisplay.parse(globals.theme ?? {});
+    if (name === undefined) {
+        return;
+    }
+
+    // place the setting's default for Destack's theme or none, else the named theme's definition
+    const named =
+        name === null
+            ? destackTheme
+            : present(
+                  THEMES.find((each) => each.name === name),
+                  `the theme '${name}'`,
+              );
+    const value = named === destackTheme ? null : named.definition;
+    await own.$call(deviceSetting, "set", theme.deviceWrite(value)).predicted;
 }
 
 /** Replace a frame's custom properties and color scheme with a style, keeping its layout. */
@@ -175,11 +198,11 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     container.dataset["slot"] = "scenario";
     container.lang = locale;
     container.dir = localization.direction;
-    const theme = frameTheme(given, frame.declared?.theme);
-    for (const [name, value] of Object.entries(frameStyle(given, theme))) {
+    const shown = frameTheme(given, frame.declared?.theme);
+    for (const [name, value] of Object.entries(frameStyle(given, shown))) {
         container.style.setProperty(name, value);
     }
-    const [components, setComponents] = createSignal(theme.components, { ownedWrite: true });
+    const [components, setComponents] = createSignal(shown.components, { ownedWrite: true });
 
     // size the frame to the width given
     if (given.width !== undefined) {
@@ -246,13 +269,14 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
                 installation: MemorySpace.installation,
             },
             packageId: frame.scenario.package.id,
-            theme,
+            theme: shown,
         };
         const own = present(space.clients.get(space.person.id), "the person's own scope");
         const following = Presentation.follow(page, own, space.device.id, closing.signal);
 
-        // localize and restyle the frame with each presentation, the globals' language first
+        // place the globals' theme on the person's device, then localize and restyle with each presentation
         void (async () => {
+            await placeTheme(own, given);
             for await (const next of following) {
                 const tag = given.locale === undefined ? next.locale : locale;
                 const options = { ...direction, timeZone: next.timeZone };
