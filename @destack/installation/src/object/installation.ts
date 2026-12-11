@@ -1,4 +1,4 @@
-import { type GrantRequest, PermissionPrompt } from "@destack/account/authentication";
+import { GRANT_DETAIL, type GrantDetail, PermissionPrompt } from "@destack/account/authentication";
 import {
     AccessContext,
     Caller,
@@ -153,7 +153,8 @@ export const InstallationView = Object.assign(installationView, {
         );
 
         // write the grant the view's launch asks its person for
-        const grant: GrantRequest = {
+        const grant: GrantDetail = {
+            type: GRANT_DETAIL,
             delegate: principal.installation.reference(scope, found.id),
             installation: view.installation,
             package: opened.package,
