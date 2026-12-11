@@ -30,16 +30,16 @@ export const review = defineObject(
         access: {
             permissions: {
                 read: union(relation("owner"), through("object", "read")),
-                own: relation("owner"),
+                write: relation("owner"),
             },
         },
         traits: [published({ to: "universe" })],
     },
     (method) => ({
         /** Review an object, once per principal. */
-        create: method.create("own"),
-        update: method.update("own", { fields: ["rating", "text"] }),
+        create: method.create(),
+        update: method.update({ fields: ["rating", "text"] }),
         list: method.list(),
-        delete: method.delete("own"),
+        delete: method.delete(),
     }),
 );

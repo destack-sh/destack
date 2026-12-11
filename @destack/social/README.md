@@ -40,7 +40,7 @@ export const article = defineObject(
         ],
         traits: [shareable({})],
     },
-    (method) => ({ create: method.create("manage") }),
+    (method) => ({ create: method.create({ permission: "manage" }) }),
 );
 ```
 

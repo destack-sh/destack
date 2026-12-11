@@ -35,5 +35,5 @@ export const reaction = defineObject(
         },
         traits: [nested({ in: "any", add: "react" })],
     },
-    () => ({ update: false }),
+    (method) => ({ create: method.create(), delete: method.delete() }),
 );

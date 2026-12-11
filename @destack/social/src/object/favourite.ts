@@ -20,18 +20,18 @@ export const favourite = defineObject(
             owner: { kind: "unique", on: ["owner", "object"] },
         },
         access: {
-            permissions: { own: relation("owner"), list: permission("own") },
+            permissions: { write: relation("owner"), list: permission("write") },
         },
         traits: [
-            orderable({ within: "owner", move: "own" }),
+            orderable({ within: "owner", move: "write" }),
             presentable({ title: "object" }),
             published({ to: "universe" }),
         ],
     },
     (method) => ({
         /** Star an object, once per principal. */
-        create: method.create("own"),
+        create: method.create(),
         list: method.list(),
-        delete: method.delete("own"),
+        delete: method.delete(),
     }),
 );

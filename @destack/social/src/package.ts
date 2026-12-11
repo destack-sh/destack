@@ -18,7 +18,7 @@ export default definePackage({
                     textChunk.permission("read"),
                     comment.permission("read"),
                     subscription.permission("subscribe"),
-                    notice.permission("post"),
+                    notice.permission("create"),
                 ],
             },
         },

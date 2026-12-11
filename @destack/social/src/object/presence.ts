@@ -45,13 +45,13 @@ export const presence = defineObject(
     },
     (method) => ({
         /** Show where the caller's writer is on the object. */
-        create: method.create("write"),
+        create: method.create(),
         /** Move the writer's presence on the object. */
-        update: method.update("write"),
+        update: method.update(),
         /** Leave the object. */
-        delete: method.delete("write"),
+        delete: method.delete(),
         /** Show where the caller's writer is on the object, replacing what it showed before. */
-        set: method.create("write", {
+        set: method.create({
             onConflict: { key: "writer", update: ["status", "selection", "location"] },
         }),
     }),

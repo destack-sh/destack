@@ -44,9 +44,9 @@ export const article = defineObject(
         traits: [shareable({})],
     },
     (method) => ({
-        create: method.create("manage"),
-        update: method.update("write", { fields: ["title"] }),
-        delete: method.delete("manage"),
+        create: method.create({ permission: "manage" }),
+        update: method.update({ fields: ["title"] }),
+        delete: method.delete({ permission: "manage" }),
     }),
     { package: ARTICLES },
 );

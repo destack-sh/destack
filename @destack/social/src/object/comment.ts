@@ -88,7 +88,7 @@ export const comment = defineObject(
         traits: [nested({ in: "any", add: "comment" })],
     },
     (method) => ({
-        create: method.create("comment", { fields: ["body", "selection"] }),
+        create: method.create({ permission: "comment", fields: ["body", "selection"] }),
         resolve: method.mutation({ title: t.context("action")`Resolve`, permission: "resolve" }),
         reopen: method.mutation({ title: t.context("action")`Reopen`, permission: "resolve" }),
         reply: method.mutation({
@@ -100,8 +100,8 @@ export const comment = defineObject(
             }),
         }),
         // edit the body through the text's edit method, which the update's permission allows
-        update: method.update("write", { fields: [] }),
-        delete: method.delete("delete"),
+        update: method.update({ fields: [] }),
+        delete: method.delete(),
     }),
 );
 
