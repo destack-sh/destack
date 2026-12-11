@@ -146,7 +146,6 @@ A meter folds a month's events into one usage per space and attribute value.
 
 `startTelemetry` starts a program's OpenTelemetry SDK once, and `OtlpExporter.http` exports OTLP/JSON through a fetch.
 `RatioSampler` and `TailSampler` sample a ratio of traces and every failed or slow trace.
-A `local` line exporter prints every record to the runtime's log.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
