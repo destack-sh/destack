@@ -305,7 +305,6 @@ export const ViewDescription = Object.assign(viewDescription, {
         | {
               readonly name: string;
               readonly pages: string;
-              readonly assets: string;
               readonly public: string;
           }
         | undefined {
@@ -316,7 +315,6 @@ export const ViewDescription = Object.assign(viewDescription, {
                 .map(([name]) => ({
                     name,
                     pages: ViewDescription.pages(output, name),
-                    assets: ViewDescription.assets(output),
                     public: ViewDescription.public(output),
                 })),
         );
@@ -347,31 +345,22 @@ export const ViewDescription = Object.assign(viewDescription, {
         return `${output.directory}/asset`;
     },
 
-    /** Report whether an origin serves an output's file as is. */
+    /** Report whether an origin serves an output's file as is: a static page or a public file. */
     isServed(
         output: {
             readonly directory: string;
-            readonly views: Readonly<
-                Record<string, Pick<ViewDescription, "render" | "stylesheets">>
-            >;
+            readonly views: Readonly<Record<string, Pick<ViewDescription, "render">>>;
         },
         path: string,
     ): boolean {
-        // find the static views' pages, the public files and the views' stylesheets
         const directories = [
             ...Object.entries(output.views)
                 .filter(([, view]) => view.render.mode === "static")
                 .map(([name]) => `${ViewDescription.pages(output, name)}/`),
             `${ViewDescription.public(output)}/`,
         ];
-        const stylesheets = Object.values(output.views).flatMap((view) => view.stylesheets);
 
-        return directories.some((each) => path.startsWith(each)) || stylesheets.includes(path);
-    },
-
-    /** Read the directory of the chunks a browser output's entries share. */
-    chunks(output: { readonly directory: string }): string {
-        return `${output.directory}/chunk`;
+        return directories.some((each) => path.startsWith(each));
     },
 
     /** List view names by rank: views of no type first, then by strength and name. */

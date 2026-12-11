@@ -104,13 +104,11 @@ test("find the static site", async () => {
         found: {
             name: "site",
             pages: "browser/view/site",
-            assets: "browser/asset",
             public: "browser/public",
         },
         named: {
             name: "docs",
             pages: "browser/view/docs",
-            assets: "browser/asset",
             public: "browser/public",
         },
         none: undefined,
@@ -145,12 +143,12 @@ test("tell the files an origin serves as is", () => {
         "output/browser/asset/font.woff2",
     ];
 
-    // serve the site's pages, the public files and the views' stylesheets, and no module or asset
+    // serve the site's pages and the public files, and no stylesheet, module or asset
     expect(paths.map((path) => ViewDescription.isServed(output, path))).toEqual([
         true,
         true,
-        true,
-        true,
+        false,
+        false,
         false,
         false,
         false,
