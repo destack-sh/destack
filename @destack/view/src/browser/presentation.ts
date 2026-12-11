@@ -2,7 +2,7 @@ import type { Storage } from "@destack/environment/browser";
 import { LocaleTag, Shortcut } from "@destack/locale";
 import type { PackageId } from "@destack/package";
 import { principal } from "@destack/access";
-import { schema } from "@destack/schema";
+import { schema, TimeZone } from "@destack/schema";
 import type { DeviceSettingValue, SettingValue } from "@destack/setting/object";
 import { ComponentDefaults, Theme } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
@@ -14,6 +14,9 @@ import { DISPLAY_SETTINGS, resolveDisplay, theme } from "../setting/display.ts";
 export interface Presentation {
     /** The language and region the person reads. */
     readonly locale: LocaleTag;
+    // TODO #Incomplete: a device away from the profile's time zone shows the profile's time
+    /** The time zone the person reads times in, their profile's. */
+    readonly timeZone: TimeZone;
     /** The theme's custom properties and color scheme for the person's display settings. */
     readonly style: Readonly<Record<string, string>>;
     /** The person's key combinations by action key, null for one turned off. */
@@ -25,12 +28,14 @@ export interface Presentation {
 }
 
 /** The cache key of a page's last presentation in browser storage: a raise makes each stale. */
-const PRESENTATION_CACHE_KEY = 2;
+const PRESENTATION_CACHE_KEY = 3;
 
 /** A presentation as the browser's storage keeps it. */
 const CachedPresentation = schema.object({
     /** The language and region the person reads. */
     locale: LocaleTag,
+    /** The time zone the person reads times in. */
+    timeZone: TimeZone,
     /** The theme's custom properties and color scheme. */
     style: schema.record(schema.string(), schema.string()),
     /** The person's key combinations by action key, null for one turned off. */
@@ -59,7 +64,11 @@ export const Presentation = {
     /** Resolve a page's presentation from its person's settings and language. */
     resolve(
         page: Page,
-        person: { readonly locale: LocaleTag; readonly chain: readonly string[] },
+        person: {
+            readonly locale: LocaleTag;
+            readonly timeZone: TimeZone;
+            readonly chain: readonly string[];
+        },
         values: readonly SettingValue[],
         device: readonly DeviceSettingValue[],
     ): Presentation {
@@ -85,6 +94,7 @@ export const Presentation = {
 
         return {
             locale: person.locale,
+            timeZone: person.timeZone,
             style: shown.variables(display),
             keybindings: keybindings.resolve(selection, values, chain, device).value,
             isOffered: offered[packageId] !== false,

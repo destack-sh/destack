@@ -105,7 +105,7 @@ test("present in the person's settings", async () => {
     await place(keybindings, { [archive]: "mod+a" });
 
     // present the page, then again once the person turns off the notes package's commands
-    const person = { locale: "de-AT", chain: [PERSON] };
+    const person = { locale: "de-AT", timeZone: "UTC", chain: [PERSON] };
     const values = () => storage.database.snapshot().read(setting.table).findMany();
     const presented = Presentation.resolve(page, person, await values(), []);
     await place(sources, { [notes.id]: false });
@@ -142,6 +142,7 @@ test("present in the person's settings", async () => {
     }).toEqual({
         presented: {
             locale: "de-AT",
+            timeZone: "UTC",
             style: destackTheme.variables({ ...DEFAULT_DISPLAY, appearance: "dark" }),
             keybindings: { [archive]: "mod+a" },
             isOffered: true,
@@ -157,8 +158,11 @@ test("present to an anonymous visitor", () => {
     const { home: _home, ...context } = page.context;
     const visited: Page = { ...page, context: { ...context, user: ANONYMOUS } };
 
-    expect(Presentation.resolve(visited, { locale: "fr-FR", chain: [] }, [], [])).toEqual({
+    expect(
+        Presentation.resolve(visited, { locale: "fr-FR", timeZone: "UTC", chain: [] }, [], []),
+    ).toEqual({
         locale: "fr-FR",
+        timeZone: "UTC",
         style: destackTheme.variables(DEFAULT_DISPLAY),
         keybindings: {},
         isOffered: true,
@@ -177,7 +181,7 @@ test("show the chosen theme", async () => {
     const values = await storage.database.snapshot().read(setting.table).findMany();
 
     // read the page's background for its person before and after they choose, and for a visitor
-    const person = { locale: "en", chain: [PERSON] } as const;
+    const person = { locale: "en", timeZone: "UTC", chain: [PERSON] } as const;
     const shown = { ...page, theme: own };
     const visiting = { ...shown, context: { ...page.context, user: ANONYMOUS } };
     const background = TOKENS.entry(["color", "background"]).variable;
@@ -197,7 +201,12 @@ test("show the chosen theme", async () => {
 test("remember the last presentation", () => {
     // keep a presentation for the person, then read it back, for another person and from an older shape
     const storage = new SimulatedStorage();
-    const presented = Presentation.resolve(page, { locale: "de-AT", chain: [] }, [], []);
+    const presented = Presentation.resolve(
+        page,
+        { locale: "de-AT", timeZone: "UTC", chain: [] },
+        [],
+        [],
+    );
     const missed = Presentation.cached(page, storage);
     Presentation.cache(page, presented, storage);
     const other = {
