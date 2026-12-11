@@ -889,7 +889,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         if (digests.length === 0) {
             return [];
         }
-        const rows = await BlobStore.#readAll(transaction, this.#referencing(now, digests));
+        const rows = await transaction.all(this.#referencing(now, digests));
         const referenced = new Set(rows.map((row) => DigestRow.parse(row).digest));
 
         return digests.filter((digest) => !referenced.has(digest));
@@ -943,21 +943,20 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         return [...references, leased];
     }
 
-    /** Select which of some blobs a column or a live lease references, a probe per blob. */
-    #referencing(now: number, among: readonly Digest[]): SQL[] {
-        // probe each candidate for its first reference in each column
+    /** Select which of some blobs a live lease or a column references, in one statement. */
+    #referencing(now: number, among: readonly Digest[]): SQL {
+        // probe each candidate for its lease, then its first reference in each column, as one select
         const candidate = sql.raw("candidate");
         const references = this.#references().map(
             ({ table, digest, from, where }) =>
-                sql`SELECT ${candidate}.digest AS digest FROM ${blobTable} AS ${candidate}
-                    WHERE ${candidate}.digest IN ${among} AND EXISTS (
-                        SELECT 1 FROM ${table}${from} WHERE ${where} AND ${digest} = ${candidate}.digest
-                    )`,
+                sql`EXISTS (
+                    SELECT 1 FROM ${table}${from} WHERE ${where} AND ${digest} = ${candidate}.digest
+                )`,
         );
-        const leased = sql`SELECT ${blobTable.digest} AS digest FROM ${blobTable}
-            WHERE ${blobTable.leasedUntil} > ${now} AND ${blobTable.digest} IN ${among}`;
+        const leased = sql`${candidate}.leased_until > ${now}`;
 
-        return [...references, leased];
+        return sql`SELECT ${candidate}.digest AS digest FROM ${blobTable} AS ${candidate}
+            WHERE ${candidate}.digest IN ${among} AND (${sql.join([leased, ...references], sql` OR `)})`;
     }
 
     /** List the blobs the partition's rows or leases reference, each once. */
