@@ -4,7 +4,7 @@ import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, weight } from "@destack/theme/tokens.stylex";
 import { Avatar, AvatarFallback } from "@destack/ui/avatar";
 import { Badge } from "@destack/ui/badge";
 import { Button } from "@destack/ui/button";
@@ -18,23 +18,14 @@ import {
     MessageHeader,
 } from "@destack/ui/message";
 import { Glyph } from "@destack/ui/glyph";
-import { Page, PageDescription, PageHeader, PageIcon, PageMain, PageTitle } from "@destack/ui/page";
+import { Page, PageHeader, PageIcon, PageMain, PageTitle } from "@destack/ui/page";
 import { Stack } from "@destack/ui/stack";
 import { Text } from "@destack/ui/text";
 import { Show, type JSX } from "@destack/view";
-import { Card, CardDescription, CardHeader, CardTitle } from "@destack/ui/card";
 import { barY, Chart, defineChart } from "@destack/ui/chart";
 import { scaleBand } from "@destack/ui/chart/scales/band";
 import { scaleLinear } from "@destack/ui/chart/scales/linear";
-import {
-    Composer,
-    ComposerFooter,
-    ComposerFrame,
-    ComposerInput,
-    ComposerSubmit,
-} from "@destack/ui/composer";
-import { FileItem } from "@destack/ui/file-item";
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@destack/ui/item";
+import { Composer, ComposerAddon, ComposerFrame, ComposerInput } from "@destack/ui/composer";
 import { Progress, ProgressRange, ProgressTrack } from "@destack/ui/progress";
 import { Tabs, TabsList, TabsTrigger } from "@destack/ui/tabs";
 import { ViewBar, ViewBarActions } from "@destack/ui/view-bar";
@@ -52,7 +43,6 @@ import {
     wallTimeOf,
     week,
     welcome,
-    receipt,
     drills,
     notes,
 } from "./story";
@@ -100,13 +90,25 @@ const NEXT_FREE = present(
 /** The height of the practice chart in pixels, about a third of the figure's view. */
 const CHART_HEIGHT = 96;
 
-/** This morning's receipt from Figma, as rich text. */
-const RECEIPT = Markdown.parse(receipt);
+/** Who writes in the chat. */
+type Author = (typeof messages)[number][0];
 
-/** The receipt's PDF, attached to its mail. */
-const ATTACHMENT = new File([new Uint8Array(48_128)], "figma-receipt.pdf", {
-    type: "application/pdf",
-});
+/** The chat's posts: each run of messages by one author, under its first time. */
+const POSTS: readonly (readonly [author: Author, time: string, lines: string[]])[] =
+    messages.reduce<[author: Author, time: string, lines: string[]][]>(
+        (posts, [author, time, line]) => {
+            // add to the last post while its author writes on, else start a post
+            const last = posts.at(-1);
+            if (last?.[0] === author) {
+                last[2].push(line);
+            } else {
+                posts.push([author, time, [line]]);
+            }
+
+            return posts;
+        },
+        [],
+    );
 
 /** The priority icons tasks cycle through, from urgent to low. */
 const PRIORITIES: readonly IconName[] = ["signal-high", "signal-medium", "signal-low"];
@@ -125,13 +127,12 @@ export function Pages() {
             <Page>
                 <PageMain data-xray="Database">
                     <Stack space="6">
-                        {/* head: icon, title and description */}
+                        {/* head: icon and title */}
                         <PageHeader>
                             <PageIcon>
                                 <Glyph glyph={{ emoji: "🏡" }} size="lg" />
                             </PageIcon>
                             <PageTitle>Welcome to your Destack</PageTitle>
-                            <PageDescription>What Destack is, and how to move in.</PageDescription>
                         </PageHeader>
 
                         {/* body: the page's rich text */}
@@ -199,121 +200,109 @@ export function Tasks() {
     );
 }
 
-/** Draw Mail on a receipt beside the inbox, filed to your books once your agent adds it. */
+/** Draw Mail on its important inbox, the cancellations on top once your agent sends them. */
 export function Mail(properties: { isChanged: boolean }) {
-    // read the inbox, the receipt first
+    // read the inbox, the cancellations first once they come
     const story = useStory();
-    const thread = () => present(story().mails[0], "the receipt's mail");
+    const inbox = () =>
+        properties.isChanged ? [...story().cancellations, ...story().mails] : story().mails;
 
     return (
         <View
-            trail={["Mail", "Inbox"]}
-            actions={
-                <>
-                    <Tool icon="search" label="Search" />
-                    <Tool icon="pencil" label="Compose" />
-                </>
+            trail={["Mail"]}
+            bar={
+                <ListBar
+                    tabs={[
+                        ["inbox", "Important"],
+                        ["layers", "Other"],
+                    ]}
+                    active="Important"
+                    actions={
+                        <>
+                            <Tool icon="search" label="Search" />
+                            <Tool icon="pencil" label="Compose" />
+                        </>
+                    }
+                />
             }
         >
-            <div {...style.attrs(styles.mail)}>
-                {/* inbox */}
-                <ItemGroup data-xray="Messaging" xstyle={styles.inbox}>
-                    {story().mails.map(([sender, subject, preview, time, isUnread], index) => (
-                        <Item size="xs" variant={index === 0 ? "muted" : "default"}>
-                            <ItemContent>
-                                <ItemTitle xstyle={styles.mailHead}>
-                                    <span {...style.attrs(!isUnread && styles.quiet)}>
-                                        {sender}
-                                    </span>
-                                    <span {...style.attrs(text.xs, styles.quiet)}>{time}</span>
-                                </ItemTitle>
-                                <ItemDescription>
-                                    {subject} · {preview}
-                                </ItemDescription>
-                            </ItemContent>
-                        </Item>
-                    ))}
-                </ItemGroup>
-
-                {/* the receipt, where it was filed on top once your agent adds it */}
-                <Page>
-                    <PageMain>
-                        <Stack space="6">
-                            <Show when={properties.isChanged}>
-                                <Card size="sm">
-                                    <CardHeader>
-                                        <CardTitle>Filed to Books</CardTitle>
-                                        <CardDescription>
-                                            {story().month} · software · matches #16
-                                        </CardDescription>
-                                    </CardHeader>
-                                </Card>
-                            </Show>
-                            <PageHeader>
-                                <PageTitle>{thread()[1]}</PageTitle>
-                                <PageDescription>
-                                    <span {...style.attrs(styles.inline)}>
-                                        <Person initial="F" hue="purple" />
-                                        {thread()[0]} to you · {thread()[3]}
-                                    </span>
-                                </PageDescription>
-                            </PageHeader>
-                            <Text blocks={RECEIPT} />
-                            <FileItem file={ATTACHMENT} size="sm" />
-                        </Stack>
-                    </PageMain>
-                </Page>
+            <div data-xray="Messaging" {...style.attrs(styles.inbox)}>
+                {inbox().map(([sender, subject, preview, time, isUnread], index) => (
+                    <div {...style.attrs(styles.mail, index === 0 && styles.chosen)}>
+                        {/* unread mark, sender, subject and preview on one line, then the time */}
+                        <span
+                            {...style.attrs(
+                                styles.unread,
+                                isUnread && styles.dot(swatches.blue.mark),
+                            )}
+                        />
+                        <span {...style.attrs(styles.line, isUnread && styles.strong)}>
+                            {sender}
+                        </span>
+                        <span {...style.attrs(styles.line)}>
+                            <span {...style.attrs(isUnread && styles.strong)}>{subject}</span>
+                            <span {...style.attrs(styles.quiet, styles.preview)}>{preview}</span>
+                        </span>
+                        <span {...style.attrs(text.xs, styles.quiet)}>{time}</span>
+                    </div>
+                ))}
             </div>
         </View>
     );
 }
 
-/** Draw Chat in the books channel you share with Mia. */
+/** Draw Chat in the channel you move in with your agent, each run of messages under its author. */
 export function Chat() {
     return (
         <View
             trail={[
                 "Chat",
-                <span {...style.attrs(styles.inline)}>
+                <>
                     <Icon icon="hash" />
-                    books
-                </span>,
+                    move-in
+                </>,
             ]}
             actions={<Tool icon="search" label="Search" />}
         >
             <div {...style.attrs(styles.chat)}>
                 {/* messages */}
                 <div data-xray="Messaging" {...style.attrs(styles.messages)}>
-                    {messages.map(([author, time, line]) => (
+                    {POSTS.map(([author, time, lines]) => (
                         <Message>
                             <MessageAvatar position="top">
-                                {author === "Agent" ? (
-                                    <AgentAvatar size="small" />
-                                ) : (
-                                    <Person
-                                        initial={author.slice(0, 1)}
-                                        hue={author === "Mia" ? "pink" : "cyan"}
-                                    />
-                                )}
+                                <span {...style.attrs(styles.portrait)}>
+                                    {author === "Claude" ? (
+                                        <AgentAvatar size="fill" />
+                                    ) : (
+                                        <Avatar color="cyan">
+                                            <AvatarFallback>F</AvatarFallback>
+                                        </Avatar>
+                                    )}
+                                </span>
                             </MessageAvatar>
                             <MessageContent>
                                 <MessageHeader>
                                     <MessageAuthor>{author}</MessageAuthor>
-                                    <span {...style.attrs(text.xs, styles.quiet)}>{time}</span>
+                                    <span>Today at {time}</span>
                                 </MessageHeader>
-                                <Text blocks={Markdown.parse(line)} />
+                                {lines.map((line) => (
+                                    <Text blocks={Markdown.parse(line)} />
+                                ))}
                             </MessageContent>
                         </Message>
                     ))}
                 </div>
 
-                {/* composer */}
+                {/* composer, one row */}
                 <Composer xstyle={styles.composer}>
                     <ComposerFrame>
-                        <ComposerInput placeholder="Message #books" />
-                        <ComposerFooter>
-                            <ComposerSubmit />
-                        </ComposerFooter>
+                        <ComposerAddon align="inline-start">
+                            <Icon icon="circle-plus" />
+                        </ComposerAddon>
+                        <ComposerInput placeholder="Message #move-in" />
+                        <ComposerAddon>
+                            <Icon icon="smile" />
+                        </ComposerAddon>
                     </ComposerFrame>
                 </Composer>
             </div>
@@ -704,40 +693,70 @@ const styles = style.create({
     },
 
     // mail
-    mail: {
-        display: "grid",
-        gridTemplateColumns: {
-            default: "13rem minmax(0, 1fr)",
-            [NARROW]: "minmax(0, 1fr)",
-        },
-        flexGrow: 1,
-    },
     inbox: {
         alignContent: "start",
-        borderInlineEndColor: color.border,
-        borderInlineEndStyle: "solid",
-        borderInlineEndWidth: stroke.border,
-        display: { default: "grid", [NARROW]: "none" },
-        minWidth: 0,
-        overflow: "hidden",
+        display: "grid",
+        gridTemplateColumns: "minmax(0, 1fr)",
         padding: space[2],
     },
-    mailHead: {
-        alignItems: "baseline",
+    // a mail as one line: unread mark, sender, subject and preview, time
+    mail: {
+        alignItems: "center",
+        borderRadius: radius[3],
+        columnGap: space[3],
+        display: "grid",
+        gridTemplateColumns: {
+            default: `${space[2]} 7rem minmax(0, 1fr) auto`,
+            [NARROW]: `${space[2]} 5rem minmax(0, 1fr) auto`,
+        },
+        height: "2.25rem",
+        paddingInline: space[3],
+    },
+    chosen: {
+        backgroundColor: color.selected,
+    },
+    unread: {
+        borderRadius: radius.full,
+        height: "0.375rem",
+        width: "0.375rem",
+    },
+    dot: (mark: string) => ({
+        backgroundColor: mark,
+    }),
+    strong: {
+        color: color.foreground,
+        fontWeight: weight.medium,
+    },
+    // keep a line of a row on one line, cut at its end
+    line: {
+        minWidth: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+    },
+    preview: {
+        marginInlineStart: space[2],
+    },
+    // stand an avatar as tall as two lines of a message
+    portrait: {
         display: "flex",
-        justifyContent: "space-between",
+        height: size[2],
+        width: size[2],
     },
 
-    // chat
+    // chat, filling the view and no more, so the composer stays at its foot
     chat: {
         display: "grid",
+        flexBasis: 0,
         flexGrow: 1,
         gridTemplateRows: "minmax(0, 1fr) auto",
+        minHeight: 0,
     },
     messages: {
         alignContent: "end",
         display: "grid",
         gap: space[4],
+        overflow: "hidden",
         padding: space[6],
     },
 
