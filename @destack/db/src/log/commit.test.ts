@@ -10,7 +10,7 @@ import { ChangeSet, Transaction, ReadSet } from "./commit.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { LOG } from "./schema.ts";
 import type { Watermark } from "./position.ts";
-import { STATE } from "../migration/state.ts";
+import { STATE } from "./format.ts";
 import { testSimulation } from "@destack/test/world";
 import { TEST_SCOPE } from "../test/database.ts";
 

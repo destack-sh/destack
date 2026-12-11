@@ -5,14 +5,8 @@ import { multikeyIndexTriggers, rebuildMultikeyIndex } from "../multikey/trigger
 import { FullTextIndex } from "../search/fulltext.ts";
 import { aggregateTriggers } from "../aggregate/trigger.ts";
 import { dependentTriggers } from "../dependent/trigger.ts";
-import {
-    createStamp,
-    createState,
-    deleteState,
-    coversState,
-    STATE,
-    type TableState,
-} from "./state.ts";
+import { createStamp, createState, deleteState, coversState, type TableState } from "./state.ts";
+import { STATE } from "../log/format.ts";
 import * as statement from "./statement.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";

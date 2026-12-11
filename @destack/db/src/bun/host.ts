@@ -41,10 +41,9 @@ export class BunSqliteDatabaseHost implements DatabaseCluster {
 
     /** Create a scope's database as a file below the root. */
     async provision(record: ResourceRecord<typeof DatabaseKind>): Promise<{ reference: string }> {
-        // create the file in the scope's folder, then upgrade an existing one
+        // create the file in the scope's folder
         const reference = this.reference(record.scope, record.id);
         await this.create(reference);
-        await (await this.#connection(reference)).upgrade(record.scope);
 
         return { reference };
     }

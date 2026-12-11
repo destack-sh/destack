@@ -12,18 +12,7 @@ import { defineTable, TABLE, type Table } from "../table/table.ts";
 import type { WriteOperation } from "./connection.ts";
 import { post, remark, section } from "../dependent/test/fixture.ts";
 import { testSimulation } from "@destack/test/world";
-import {
-    localState,
-    readApplied,
-    readTables,
-    readState,
-    STAMP,
-    STATE,
-} from "../migration/state.ts";
-import { sql } from "../sql/index.ts";
-import { quote } from "../dialect/quote.ts";
-import { relation } from "../table/namespace.ts";
-import { LOG_CHECKPOINT, LOG_EPOCH } from "../log/schema.ts";
+import { localState, readApplied, readTables, readState } from "../migration/state.ts";
 import { TEST_SCOPE } from "../test/database.ts";
 
 /** The counters one upsert writes and one remove deletes. */
@@ -51,9 +40,6 @@ const counter = defineTable(
         log: {},
     },
 );
-
-/** One counter's row. */
-const VISITS = { scope: "a", owner: "ada", name: "visits", value: 3 };
 
 /** List tables by their SQL names. */
 function sqlNames(tables: readonly Table[]): string[] {
@@ -287,121 +273,23 @@ test("read each table's manager", async () => {
     });
 });
 
-test("keep a log in its owner's scope", async () => {
-    // migrate counters, then give the database the shape of format 7, whose log has no scope
+test("refuse another owner's migration", async () => {
+    // migrate counters as one owner, then as another
     const simulation = testSimulation();
     const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
     onTestFinished(() => storage.close());
     const { database } = storage;
-    await database.migrate([counter], { scope: TEST_SCOPE });
-    const { namespace } = database.state;
-    const [checkpoint, epoch] = [LOG_CHECKPOINT, LOG_EPOCH].map((name) =>
-        quote(relation(name, namespace)),
-    );
-    await database.executeScript(
-        `ALTER TABLE ${checkpoint} DROP COLUMN wakes;\nUPDATE ${epoch} SET format = 'destack.db.database/7', scope = NULL`,
-        new Set(),
-    );
-
-    // refuse reading it before its owner upgrades it, fill the owner's scope, then refuse another owner
-    const outdated = await refusal(database.unapplied([counter]));
     await database.migrate([counter], { scope: "space-a" });
-    const filled = await database.log.scope();
     const other = await refusal(database.migrate([counter], { scope: "space-b" }));
-    expect({ outdated, filled, other }).toEqual({
-        outdated: [
-            "INTERNAL_SERVER_ERROR",
-            "MIGRATION_BROKEN",
-            "database of an older format is invalid: its owner has not migrated it to 'destack.db.database/8'",
-        ],
-        filled: "space-a",
+
+    // expect the first owner kept, and the second refused
+    expect({ owner: await database.log.scope(), other }).toEqual({
+        owner: "space-a",
         other: [
             "CONFLICT",
             "SCOPE_CONFLICT",
             "cannot migrate database of 'space-a': 'space-b' is another owner",
         ],
-    });
-});
-
-test("open databases in format 7", async () => {
-    // migrate counters, then give the checkpoints and the epoch the shape of format 7
-    const simulation = testSimulation();
-    const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    await database.migrate([counter], { scope: TEST_SCOPE });
-    await database.log.forward([{ name: "set", tables: [counter], wakes: {} }], 0, 1);
-    const { namespace } = database.state;
-    const [checkpoint, epoch] = [LOG_CHECKPOINT, LOG_EPOCH].map((name) =>
-        quote(relation(name, namespace)),
-    );
-    await database.executeScript(
-        `ALTER TABLE ${checkpoint} DROP COLUMN wakes;\nUPDATE ${epoch} SET format = 'destack.db.database/7'`,
-        new Set(),
-    );
-
-    // migrate the same declaration, adding the wakes and stamping the current format beside the logged scope
-    const upgraded = await database.migrate([counter], { scope: TEST_SCOPE });
-    expect({
-        steps: upgraded.steps,
-        checkpoints: await database.log.checkpointed(["set"]),
-        epochs: await database.all(sql`SELECT format, scope FROM ${sql.relation(LOG_EPOCH)}`),
-    }).toEqual({
-        steps: [],
-        checkpoints: new Map([["set", { sequence: 0, wakes: {} }]]),
-        epochs: [{ format: "destack.db.database/8", scope: TEST_SCOPE }],
-    });
-});
-
-test("open pre-manager databases", async () => {
-    // migrate counters, then give the state and stamp tables the shape from before managers
-    const simulation = testSimulation();
-    const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    await database.migrate([counter], { scope: TEST_SCOPE });
-    await database.transaction((transaction) =>
-        transaction.insert(counter).values(VISITS).execute(),
-    );
-    const { namespace } = database.state;
-    const [state, stamp] = [STATE, STAMP].map((name) => quote(relation(name, namespace)));
-    await database.executeScript(`ALTER TABLE ${state} DROP COLUMN manager`, new Set());
-    await database.executeScript(`DROP TABLE ${stamp}`, new Set());
-    await database.executeScript(
-        `CREATE TABLE ${stamp} (slot INTEGER PRIMARY KEY, digest TEXT NOT NULL)`,
-        new Set(),
-    );
-    await database.executeScript(
-        `INSERT INTO ${stamp} (slot, digest) VALUES (1, 'before')`,
-        new Set(),
-    );
-
-    // migrate the same declaration, read its unapplied tables, then give it the old stamp alone once more
-    const upgraded = await database.migrate([counter], { scope: TEST_SCOPE });
-    const unapplied = await database.unapplied([counter]);
-    await database.executeScript(`DROP TABLE ${stamp}`, new Set());
-    await database.executeScript(
-        `CREATE TABLE ${stamp} (slot INTEGER PRIMARY KEY, digest TEXT NOT NULL)`,
-        new Set(),
-    );
-    const again = await database.migrate([counter], { scope: TEST_SCOPE });
-
-    // change no table, keep its rows, and stamp the declaration for the database's manager
-    expect({
-        unapplied,
-        steps: [upgraded.steps, again.steps],
-        managers: (await readApplied(database, await readTables(database))).map((each) => [
-            each.table,
-            each.manager,
-        ]),
-        rows: await database.select().from(counter),
-        stamps: await database.all(sql`SELECT manager FROM ${sql.relation(STAMP)}`),
-    }).toEqual({
-        unapplied: [],
-        steps: [[], []],
-        managers: [[counter[TABLE].sqlName, "database"]],
-        rows: [VISITS],
-        stamps: [{ manager: "database" }],
     });
 });
 

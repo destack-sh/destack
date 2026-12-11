@@ -28,9 +28,7 @@ import {
     localName,
     namespaceState,
     readEmpty,
-    readListing,
     requireScope,
-    upgradeOutdated,
     readApplied,
     type AppliedTable,
     readState,
@@ -40,10 +38,8 @@ import {
     unappliedTables,
     type DeclareOptions,
     type TableState,
-    DATABASE_MANAGER,
     readStamp,
     type Stamp,
-    STAMP,
     writeStamp,
 } from "../migration/state.ts";
 import { applyPlan } from "../migration/apply.ts";
@@ -58,7 +54,8 @@ import { Snapshot } from "../log/snapshot.ts";
 import { type Announcer, CommitWatch } from "../log/watch.ts";
 import { LogTail } from "../log/tail.ts";
 import type { SequencedEntry } from "../log/entry.ts";
-import { DATABASE_FORMAT, LOG_TABLES, LOG_TOPIC, LOG_WINDOW_MILLISECONDS } from "../log/schema.ts";
+import { DATABASE_FORMAT, DATABASE_MANAGER, STAMP } from "../log/format.ts";
+import { LOG_TABLES, LOG_TOPIC, LOG_WINDOW_MILLISECONDS } from "../log/schema.ts";
 import { Commit, typedChannel, type Channel } from "../channel/channel.ts";
 import { Tracker, TRACKER_CHANNEL } from "../tracker/tracker.ts";
 import type { Dialect } from "../dialect/dialect.ts";
@@ -532,7 +529,7 @@ export class DatabaseConnection<
         }
 
         // list the replicated tables another manager applied, which the plan leaves to it
-        const existing = await this.upgrade(owner);
+        const existing = await readTables(this);
         const applied = replicas.size === 0 ? [] : await readApplied(this, existing);
         const left = applied
             .filter((each) => each.manager !== manager && replicas.has(each.table))
@@ -594,37 +591,10 @@ export class DatabaseConnection<
         ];
     }
 
-    /** Bring a database from an older format up to date as its owner, and list its tables. */
-    async upgrade(owner: string): Promise<string[]> {
-        // list the tables as they are
-        const listing = await readListing(this);
-        if (listing.outdated.length === 0) {
-            return listing.tables;
-        }
-
-        // upgrade the state, stamp and checkpoint tables, then list again
-        await upgradeOutdated(this, listing, owner);
-
-        return await readTables(this);
-    }
-
-    /** List the database's tables, refusing a database its owner has not brought up to date. */
-    async #list(): Promise<string[]> {
-        const listing = await readListing(this);
-        if (listing.outdated.length > 0) {
-            throw DatabaseError.of(
-                "MIGRATION_BROKEN",
-                `database of an older format is invalid: its owner has not migrated it to '${DATABASE_FORMAT.tag}'`,
-            );
-        }
-
-        return listing.tables;
-    }
-
     /** List the tables with an unapplied declaration, by name in the database's namespace. */
     async unapplied(tables: readonly Table[], options: DeclareOptions = {}): Promise<string[]> {
         // refuse a database in an older format
-        await this.#list();
+        await readTables(this);
         const { namespace } = this.state;
         const declared = declareState(tables, this.dialect, {
             replicated: this.state.declaredReplicas,
@@ -640,7 +610,7 @@ export class DatabaseConnection<
     /** Declare those of some tables the database has, as a resource migrated them before. */
     async declareApplied(tables: readonly Table[]): Promise<void> {
         // read the tables it has and declare the given ones among them
-        const existing = new Set(await this.#list());
+        const existing = new Set(await readTables(this));
         const { namespace } = this.state;
         this.state.declare(
             tables.filter((table) => existing.has(relation(table[TABLE].sqlName, namespace))),

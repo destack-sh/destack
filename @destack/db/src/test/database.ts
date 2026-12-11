@@ -10,14 +10,8 @@ import type { Model } from "../query/model.ts";
 import { Dialect } from "../dialect/dialect.ts";
 import { TABLE, Table } from "../table/table.ts";
 import type * as declaration from "../declare/database.ts";
-import {
-    createStamp,
-    createState,
-    DATABASE_MANAGER,
-    declareState,
-    STATE,
-    type TableState,
-} from "../migration/state.ts";
+import { createStamp, createState, declareState, type TableState } from "../migration/state.ts";
+import { DATABASE_MANAGER, STATE } from "../log/format.ts";
 import * as sqlite from "../bun/connection.ts";
 import * as postgresql from "../postgres/index.ts";
 import { AesColumnCipher } from "../database/cipher.ts";

@@ -49,10 +49,9 @@ export class PostgresDatabaseHost implements DatabaseCluster {
 
     /** Create the database's schema for the resource. */
     async provision(record: ResourceRecord<typeof DatabaseKind>): Promise<{ reference: string }> {
-        // create the schema, then upgrade an existing one
+        // create the schema
         const reference = this.reference(record.scope, record.id);
         await this.create(reference);
-        await (await this.#connection(reference)).upgrade(record.scope);
 
         return { reference };
     }

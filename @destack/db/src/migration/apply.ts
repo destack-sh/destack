@@ -4,14 +4,8 @@ import { sql } from "../sql/index.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { DatabaseError } from "../error/error.ts";
 import { FullTextIndex } from "../search/fulltext.ts";
-import {
-    readTables,
-    readTimes,
-    requireScope,
-    STATE,
-    type TableState,
-    writeState,
-} from "./state.ts";
+import { readTables, readTimes, requireScope, type TableState, writeState } from "./state.ts";
+import { STATE } from "../log/format.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";
 import type { Dialect } from "../dialect/dialect.ts";

@@ -16,15 +16,8 @@ import { AggregateDescription } from "../aggregate/description.ts";
 import { DependentDescription } from "../dependent/description.ts";
 import { dialectSQL, inline, placed, sql } from "../sql/index.ts";
 import { boundedName, qualify, relation } from "../table/namespace.ts";
-import {
-    DATABASE_FORMAT,
-    describeLog,
-    LOG,
-    LOG_CHECKPOINT,
-    LOG_EPOCH,
-    loggedKey,
-    REPLICA_COLUMN,
-} from "../log/schema.ts";
+import { DATABASE_FORMAT, STAMP, STATE } from "../log/format.ts";
+import { describeLog, LOG, LOG_EPOCH, loggedKey, REPLICA_COLUMN } from "../log/schema.ts";
 import { integer } from "../table/column.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { DatabaseError } from "../error/error.ts";
@@ -34,21 +27,6 @@ import { logTriggerKey } from "../log/trigger.ts";
 
 import { MultikeyIndexDescription } from "../multikey/description.ts";
 import { expandMultikeyIndexes } from "../multikey/multikey.ts";
-
-/** The SQL name of the applied state table. */
-export const STATE = "__destack_state";
-
-/** The table with each manager's last applied declaration digest. */
-export const STAMP = "__destack_stamp";
-
-/** The manager of a database's own tables. */
-export const DATABASE_MANAGER = "database";
-
-/** The column of the state and stamp tables with the manager that applied a row. */
-const MANAGER_COLUMN = "manager";
-
-/** The checkpoint column the format after 7 adds, for each continued job's next wake. */
-const WAKES_COLUMN = "wakes";
 
 /** The applied time column, a big integer PostgreSQL reads as text. */
 const appliedTime = schema.unknown().transform((value) => LogColumn.integer(value));
@@ -436,19 +414,6 @@ export function createState(namespace?: string): string {
     )`;
 }
 
-/** Read a connected database's table names, within its namespace in a shared SQLite store. */
-export async function readTables(database: DatabaseConnection): Promise<string[]> {
-    return (await readListing(database)).tables;
-}
-
-/** A database's tables, and those in an older format. */
-export interface Listing {
-    /** The table names, within the database's namespace. */
-    readonly tables: string[];
-    /** Its state, stamp and checkpoint tables without their latest column, by name. */
-    readonly outdated: string[];
-}
-
 /** An applied table's local name, its manager, and whether it is a replica. */
 export interface AppliedTable {
     /** The table's name in its database's namespace. */
@@ -527,82 +492,27 @@ export async function readApplied(
     }));
 }
 
-/** List a database's tables with the columns of its log and state tables, in one statement. */
-export async function readListing(database: DatabaseConnection): Promise<Listing> {
+/** Read a connected database's table names, within its namespace in a shared SQLite store. */
+export async function readTables(database: DatabaseConnection): Promise<string[]> {
     // list the namespace's tables, and outside a namespace the tables of no namespace
     const { namespace } = database.state;
     const prefix = relation("", namespace);
-    const state = relation(STATE, namespace);
-    const stamp = relation(STAMP, namespace);
-    const checkpoint = relation(LOG_CHECKPOINT, namespace);
     const owned =
         namespace === undefined
             ? sql`instr(name, '.') = 0`
             : sql`substr(name, 1, ${prefix.length}) = ${prefix}`;
     const rows = await database.execute(
         dialectSQL({
-            sqlite: sql`SELECT name, CASE WHEN name IN (${state}, ${stamp}, ${checkpoint}) THEN (
-                    SELECT group_concat(described.name) FROM pragma_table_info(sqlite_schema.name) AS described
-                ) END AS columns
-                FROM sqlite_schema WHERE type = 'table' AND ${owned}`,
-            postgresql: sql`SELECT c.relname AS name, CASE WHEN c.relname IN (${state}, ${stamp}, ${checkpoint}) THEN (
-                    SELECT string_agg(a.attname, ',') FROM pg_attribute a
-                    WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
-                ) END AS columns
+            sqlite: sql`SELECT name FROM sqlite_schema WHERE type = 'table' AND ${owned}`,
+            postgresql: sql`SELECT c.relname AS name
                 FROM pg_depend d JOIN pg_class c ON c.oid = d.objid
                 WHERE d.classid = 'pg_class'::regclass AND d.refclassid = 'pg_namespace'::regclass
                     AND d.refobjid = ${database.state.schema ?? null}::regnamespace AND c.relkind IN ('r', 'p')`,
         }),
-        schema.object({ name: schema.string(), columns: schema.string().nullable() }),
+        schema.object({ name: schema.string() }),
     );
 
-    // take a table without its latest column as one from an older format
-    const outdated = rows.filter(
-        (row) =>
-            row.columns !== null &&
-            !row.columns
-                .split(",")
-                .includes(row.name === checkpoint ? WAKES_COLUMN : MANAGER_COLUMN),
-    );
-
-    return { tables: rows.map((row) => row.name), outdated: outdated.map((row) => row.name) };
-}
-
-/** Upgrade a database's tables in an older format to the current format. */
-export async function upgradeOutdated(
-    database: DatabaseConnection,
-    listing: Listing,
-    owner: string,
-): Promise<void> {
-    // record the database as the manager of every table its one declaration applied
-    const { namespace } = database.state;
-    const state = relation(STATE, namespace);
-    const stamp = relation(STAMP, namespace);
-    const guard = database.dialect === "postgresql" ? "IF NOT EXISTS " : "";
-    if (listing.outdated.includes(state)) {
-        await database.executeScript(
-            `ALTER TABLE ${quote(state)} ADD COLUMN ${guard}${MANAGER_COLUMN} TEXT NOT NULL DEFAULT ${literal(DATABASE_MANAGER)}`,
-            new Set(),
-        );
-    }
-
-    // drop its one stamp, which the next migration writes again for its manager
-    if (listing.outdated.includes(stamp)) {
-        await database.executeScript(`DROP TABLE IF EXISTS ${quote(stamp)}`, new Set());
-    }
-
-    // add the checkpoints' wakes, and stamp the epoch with the current format and the owner's scope
-    const checkpoint = relation(LOG_CHECKPOINT, namespace);
-    if (listing.outdated.includes(checkpoint)) {
-        const epoch = relation(LOG_EPOCH, namespace);
-        await database.executeScript(
-            [
-                `ALTER TABLE ${quote(checkpoint)} ADD COLUMN ${guard}${WAKES_COLUMN} TEXT NOT NULL DEFAULT '{}'`,
-                `UPDATE ${quote(epoch)} SET format = ${literal(DATABASE_FORMAT.tag)}, scope = COALESCE(scope, ${literal(owner)})`,
-            ].join(";\n"),
-            new Set(),
-        );
-    }
+    return rows.map((row) => row.name);
 }
 
 /** List the tables among some that have no rows, a column each in statements the engine fits. */
