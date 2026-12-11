@@ -97,9 +97,11 @@ const styles = style.create({
         marginBlockStart: space[1],
         cursor: "default",
     },
+    // stand a row tall, so its parts center on the text's line
     addon: {
         display: "flex",
         alignItems: "center",
+        minHeight: size[2],
         gap: space[1],
         cursor: "default",
     },
