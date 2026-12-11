@@ -366,7 +366,15 @@ export class Authorization extends access.Authorization {
         const target = object.reference(scope, id);
         const select = (evaluated: Access) =>
             this.#selectPermitted(context, id, permission, evaluated);
-        const governing = await this.in(this.authorizer.chain.governingScope(target));
+
+        // resolve the governing scope, a scope object without its own scope here being missing
+        const governingScope = this.authorizer.chain.governingScope(target);
+        const governing = await this.in(governingScope).catch((error: unknown) => {
+            if (governingScope === id && access.AccessError.is(error, "SCOPE_NOT_FOUND")) {
+                throw CallError.http("NOT_FOUND", { message: `${object.name} '${id}' not found` });
+            }
+            throw error;
+        });
         const [row] = await select(governing);
         if (row) {
             return row;
