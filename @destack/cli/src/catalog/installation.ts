@@ -2,7 +2,7 @@ import { type InstallationSource, LATEST_CHANNEL, ReleaseSource } from "@destack
 import objectPackage from "@destack/object/package";
 import { type PackageId, PackageName } from "@destack/package";
 import { MAIN_DATABASE } from "@destack/installation/declare";
-import { database } from "@destack/installation/object";
+import { database, type Installation } from "@destack/installation/object";
 import { Release } from "@destack/registry/object";
 import { RegistryError } from "@destack/registry/error";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -111,6 +111,23 @@ export const InstallationParentOption = {
     },
 };
 
+/** Trust options read from a command's options. */
+export const InstallationTrustOption = {
+    /** Read the trust the options ask for, refusing both, else null to keep it. */
+    read(options: CommandCall["options"]): Installation["trust"] | null {
+        // read each flag
+        const isTrusted = options["trusted"] === true;
+        const isUntrusted = options["untrusted"] === true;
+
+        // refuse both, else take the one asked for
+        if (isTrusted && isUntrusted) {
+            throw CliError.of("USAGE_INVALID", "options are invalid: use --trusted or --untrusted");
+        }
+
+        return isTrusted ? "trusted" : isUntrusted ? "untrusted" : null;
+    },
+};
+
 /** Install a package or change its version, and follow it until its space serves it. */
 export const installCommand: CommandBody = {
     arguments: [
@@ -126,6 +143,14 @@ export const installCommand: CommandBody = {
             argument: "name",
         },
         ...INSTALLATION_PARENT_OPTIONS,
+        trusted: {
+            type: "boolean",
+            description: "Trust its code with your full access, running it in the host",
+        },
+        untrusted: {
+            type: "boolean",
+            description: "Run its code isolated, as a new installation does by default",
+        },
         yes: { type: "boolean", description: "Approve each plan the installation waits on" },
     },
     isJson: true,
@@ -152,6 +177,7 @@ export const installCommand: CommandBody = {
             space,
             named,
             InstallationParentOption.read(options),
+            InstallationTrustOption.read(options),
             context,
         );
         await new InstallationWatch(id, space, context).current(options["yes"] === true, json);
@@ -424,11 +450,12 @@ export class InstallationTarget {
         });
     }
 
-    /** Create the package's installation in a space, or change its installed one's version. */
+    /** Create the package's installation in a space, or change its version and trust. */
     async install(
         space: Identifier<"space">,
         asked: string | undefined,
         parent: InstallationParentOption,
+        trust: Installation["trust"] | null,
         context: CommandContext,
     ): Promise<{ readonly id: Identifier<"installation">; readonly name: string }> {
         // read the package's installation, of which a space has one, and the one of that name
@@ -436,6 +463,13 @@ export class InstallationTarget {
         const find = async (where: { readonly packageId: PackageId } | { readonly name: string }) =>
             (await stacks.installation.findMany({ scope: space, where, limit: 1 }))[0];
         const { packageId, source } = this;
+
+        // set the trust asked for, unless the installation has it
+        const entrust = async (row: Pick<Installation, "id" | "trust">) => {
+            if (trust !== null && row.trust !== trust) {
+                await stacks.installation.trust({ scope: space, id: row.id, trust });
+            }
+        };
         const installed = await find({ packageId });
         const name = asked ?? installed?.name ?? this.fallback;
 
@@ -475,6 +509,7 @@ export class InstallationTarget {
                 ...(found === undefined ? {} : { parent: { id: found.id } }),
                 name,
             });
+            await entrust(created);
 
             return { id: created.id, name };
         }
@@ -487,7 +522,7 @@ export class InstallationTarget {
         }
         // change the version it runs
         else {
-            await stacks.installation.update({
+            const updated = await stacks.installation.update({
                 scope: space,
                 id: installed.id,
                 revision: installed.revision,
@@ -495,6 +530,7 @@ export class InstallationTarget {
                 ...placed,
                 kind: "manual",
             });
+            await entrust(updated);
 
             return { id: installed.id, name };
         }

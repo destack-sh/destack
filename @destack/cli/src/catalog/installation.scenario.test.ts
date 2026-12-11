@@ -46,7 +46,7 @@ function identify(printed: { readonly output: string }) {
     return [id, name];
 }
 
-test("install, reinstall and place an app", async () => {
+test("install, reinstall, place and trust an app", async () => {
     // open the owner's home, the notebooks published by their example organization
     const world = await TestWorld.open(notebooksHome, { localObjects: DESKTOP_OBJECTS });
     const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
@@ -75,7 +75,7 @@ test("install, reinstall and place an app", async () => {
     const again = await run(["install", "@example/notebooks", "--json"]);
     const renamed = await run(["install", "@example/notebooks", "--name", "journal"]);
 
-    // place the installation each way, refusing a missing parent and both options at once
+    // place and trust the installation each way, refusing a missing parent and both options at once
     const placement = async () => {
         const listed = schema
             .array(
@@ -84,13 +84,14 @@ test("install, reinstall and place an app", async () => {
                     name: schema.string(),
                     kind: schema.string(),
                     parent: schema.looseObject({ id: schema.string() }).nullable(),
+                    trust: schema.string(),
                 }),
             )
             .parse(JSON.parse((await run(["installations", "--json"])).output));
         const notebooks = listed.find(({ name }) => name === "notebooks");
         const parent = listed.find(({ id }) => id === notebooks?.parent?.id);
 
-        return [notebooks?.kind, parent?.name ?? null];
+        return [notebooks?.kind, parent?.name ?? null, notebooks?.trust];
     };
     const kept = await placement();
     await run(["install", "@example/notebooks", "--no-parent", "--json"]);
@@ -100,14 +101,35 @@ test("install, reinstall and place an app", async () => {
     const missing = await run(["install", "@example/notebooks", "--parent", "journal"]);
     const both = await run(["install", "@example/notebooks", "--parent", "home", "--no-parent"]);
 
+    // trust it, which imports its server into the space's process, then isolate it again
+    const imports = () =>
+        terminal
+            .spans("destack.space.serve.import")
+            .filter((span) => span.attributes["destack.id"] === installed.id).length;
+    const before = imports();
+    await run(["install", "@example/notebooks", "--trusted", "--json"]);
+    const trusted = await placement();
+    await expect.poll(imports).toBe(before + 1);
+    const trustedCall = await run(["notebooks", "--json"]);
+    await run(["install", "@example/notebooks", "--json"]);
+    const still = await placement();
+    await run(["install", "@example/notebooks", "--untrusted", "--json"]);
+    const untrusted = await placement();
+    const untrustedCall = await run(["notebooks", "--json"]);
+    const trusts = await run(["install", "@example/notebooks", "--trusted", "--untrusted"]);
+
     // install once the home serves the revision, show no notebooks then the created one, and log its call and its history
     expect({
         installing: [installing.code, installing.error],
         again: [again.code, identify(again)],
         renamed: [renamed.code, renamed.error],
-        placements: { kept, top, below },
+        placements: { kept, top, below, trusted, still, untrusted },
         missing: [missing.code, missing.error],
         both: [both.code, both.error],
+        trusts: [trusts.code, trusts.error],
+        imported: imports() - before,
+        trustedCall: [trustedCall.code, trustedCall.error],
+        untrustedCall: [untrustedCall.code, untrustedCall.error],
         followed: [
             installed.follows,
             statuses.at(-1)?.version,
@@ -133,17 +155,25 @@ test("install, reinstall and place an app", async () => {
             1,
             "error  installation 'notebooks' already exists: it is the package's one installation in the space, so leave --name out\n",
         ],
-        // place it below home by default, keep that on a plain install, and move it as asked
+        // place it below home and untrusted by default, keep both on a plain install, and change them as asked
         placements: {
-            kept: ["manual", "home"],
-            top: ["manual", null],
-            below: ["manual", "home"],
+            kept: ["manual", "home", "untrusted"],
+            top: ["manual", null, "untrusted"],
+            below: ["manual", "home", "untrusted"],
+            trusted: ["manual", "home", "trusted"],
+            still: ["manual", "home", "trusted"],
+            untrusted: ["manual", "home", "untrusted"],
         },
         missing: [
             1,
             "error  installation 'journal' not found: place 'notebooks' below an installation of the space\n",
         ],
         both: [2, "error  option '--no-parent' is invalid: '--parent' gives the option a value\n"],
+        trusts: [2, "error  options are invalid: use --trusted or --untrusted\n"],
+        // import its server once while trusted, and answer calls in the process and isolated
+        imported: 1,
+        trustedCall: [0, ""],
+        untrustedCall: [0, ""],
         // follow the latest release, showing the installation until the space serves its revision
         followed: ["latest", "latest · updates automatically", served.desired?.id],
         served: served.desired?.id,

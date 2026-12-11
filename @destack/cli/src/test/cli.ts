@@ -155,6 +155,13 @@ export class TestCli {
         return spans.filter((span) => span.name === method && span.kind === SpanKind.CLIENT).length;
     }
 
+    /** List the spans of a name the world recorded so far, such as `destack.space.serve.import`. */
+    spans(name: string) {
+        const { spans } = this.computer.world.simulation.telemetry;
+
+        return spans.filter((span) => span.name === name);
+    }
+
     /** Publish a fixture of the run into its account's forge as the platform's operator. */
     async publish(fixture: string): Promise<void> {
         await this.computer.publish(TestDistribution.imageOf(fixture));

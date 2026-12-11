@@ -123,7 +123,7 @@ export const devCommand: CommandBody = {
                 fallback: PackageName.split(checkout.package.name).local,
                 output: { package: checkout.package.name, directory: checkout.path },
                 detail: `${checkout.package.name} from checkout '${checkout.path}'`,
-            }).install(spaceId, undefined, { kind: "none" }, context));
+            }).install(spaceId, undefined, { kind: "none" }, null, context));
 
         // print where the installation answers, as a development server prints its address
         const session = await context.session();
