@@ -65,6 +65,7 @@ export const setting = defineObject(
             },
         },
         access: {
+            attributes: { "package-id": "string" },
             permissions: ["read", "write"],
         },
         traits: [propagated({}), declarable(["edition"])],
