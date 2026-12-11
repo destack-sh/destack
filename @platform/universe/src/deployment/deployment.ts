@@ -281,7 +281,7 @@ export class Deployment {
             bindings: {},
         });
         const stripeKeys = await Deployment.#stripe(session, host, home, followed);
-        await Deployment.#install(stack, home, {
+        const merchant = await Deployment.#install(stack, home, {
             packageId: financePackage.id,
             name: REGION_MERCHANT,
             bindings: {
@@ -312,10 +312,12 @@ export class Deployment {
             await Deployment.#route(stack, home, route);
         }
 
-        // charge through the deployment's payment provider
+        // charge through the deployment's payment provider, against the finance release the home runs
+        const release = await Deployment.#release(stack, home, merchant.id);
         await session.client(settingPackage, host).setting.set({
             scope: home,
             ...provider.write(this.payments, {}),
+            release,
         });
     }
 
@@ -357,6 +359,28 @@ export class Deployment {
                 bindings,
             }))
         );
+    }
+
+    /** Read the release an installation serves, as its current revision runs it. */
+    static async #release(
+        stack: ObjectClient<ObjectsOf<typeof installationPackage>>,
+        space: Identifier<"space">,
+        id: Identifier<"installation">,
+    ): Promise<string> {
+        // read the installation's current revision
+        const [installed] = await stack.installation.findMany({
+            scope: space,
+            where: { id },
+            limit: 1,
+        });
+        const current = present(installed?.current, `the current revision of ${id}`);
+        const [revision] = await stack.installationRevision.findMany({
+            scope: space,
+            where: { id: current.id },
+            limit: 1,
+        });
+
+        return present(revision, `the revision ${current.id}`).release;
     }
 
     /** Install the forge in an account's home unless it has one, and wait until it serves. */

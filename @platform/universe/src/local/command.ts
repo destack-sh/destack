@@ -68,7 +68,7 @@ export async function publishLocal(
     arguments_: readonly string[],
 ): Promise<void> {
     const local = await LocalUniverse.of(arguments_, environment);
-    const isReleased = await local.publish("distribution");
+    const isReleased = await local.publish();
     local.scope.log.info(isReleased ? "platform.release.published" : "platform.release.unchanged", {
         "platform.release.universe": local.deployment.name,
     });

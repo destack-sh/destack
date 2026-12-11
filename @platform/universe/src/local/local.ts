@@ -34,6 +34,7 @@ import {
     DISTRIBUTION_MANIFEST,
     DistributionManifest,
     DistributionPlatform,
+    PackageName,
 } from "@destack/package";
 import { BunDistribution } from "@destack/package/bun";
 import { BuildLayer } from "@destack/package/manifest";
@@ -142,6 +143,14 @@ const Invited = schema.array(
     }),
 );
 
+/** The installations the cli's `installations --json` lists, by name. */
+const Installations = schema.array(
+    schema.looseObject({
+        /** The installation's name in its space. */
+        name: schema.string(),
+    }),
+);
+
 /** The directory of a local universe's run under workerd: its files and storage. */
 const WORKERD_DIRECTORY = "workerd";
 
@@ -204,9 +213,6 @@ const PLACEHOLDER_KEY = { accessKeyId: "local", secretAccessKey: "local" };
 
 /** What a local run's roots provision for a Worker, whose local custody envelopes nothing. */
 const PLACEHOLDER_WORKER: WorkerOutputs = { envelope: { kind: "local" }, access: PLACEHOLDER_KEY };
-
-/** Where a local publish goes: the forge only, or also the distribution serve rolls onto. */
-export type PublishTarget = "forge" | "distribution";
 
 /** A universe on this computer: its state, its loopback ports and its device. */
 export class LocalUniverse {
@@ -383,13 +389,18 @@ export class LocalUniverse {
         };
         const mail = LocalTransport.file(this.mail, environment.files);
 
-        // write this checkout's distribution unless a publish wrote one
+        // write this checkout's development distribution unless a publish wrote one, as only setup's publish ships a release
         const manifest = join(this.distribution, DISTRIBUTION_MANIFEST);
         if (!(await environment.files.exists(manifest))) {
+            // build source after a given release
+            const given = releaseVersion(environment);
+            const version = Version.isRelease(given)
+                ? Version.source(given, environment.clock.now())
+                : given;
             await using build = await PlatformBuild.build(
                 CHECKOUT,
                 environment,
-                this.#options(releaseVersion(environment)),
+                this.#options(version),
             );
             await this.#linkDistribution(build);
         }
@@ -445,17 +456,54 @@ export class LocalUniverse {
         return stack.move();
     }
 
-    /** Set up a universe without a signed-in device: sign in, seed, publish, install the apps. */
+    /** Set up a universe in steps, each resumed after the roll a step before it ships. */
     async #setUp(signal: AbortSignal): Promise<void> {
-        // keep a universe someone signed in on, else wait until the regions' machines answer
-        if (await this.#isSignedIn()) {
+        // keep a universe whose apps are installed, else wait until the regions' machines answer
+        if (await this.#isInstalled()) {
             return;
         }
         await this.#wait(LIVENESS, this.#regions(), signal);
 
-        // sign the operator in, seed the platform's home, then publish each app from its checkout
-        await this.#login();
+        // sign the operator in once
+        if (!(await this.#isSignedIn())) {
+            await this.#login();
+        }
+
+        // ship only what the forges hold: publish the release and roll onto it
+        if (!Version.isRelease(await this.#version())) {
+            await this.#ship();
+        }
+        // seed the platform's home, then publish each app from its checkout and install them
+        else {
+            await this.#install();
+        }
+    }
+
+    /** Install the forges, then publish the checkout's releases to them and ship those. */
+    async #ship(): Promise<void> {
+        // open the universe's device, signed in as the operator
+        const { home } = this;
+        await using device = await ComputerDevice.open({
+            home: home.directory,
+            environment: this.environment,
+            universe: home.universe,
+        });
+
+        // install the forges, then publish to them, which writes the distribution the universe rolls onto
+        await this.deployment.forge(device);
+        if (!(await this.publish())) {
+            throw new Error(
+                "the forges hold the checkout's releases, which the universe does not ship",
+            );
+        }
+    }
+
+    /** Seed the platform's home, publish each app from its checkout, then install them. */
+    async #install(): Promise<void> {
+        // seed what the releases grant, as the operator
         await this.#seed();
+
+        // publish each app from its checkout in the main universe's directory
         const release = new Profile("release");
         const main = new UniverseHome(release, release.universe, this.environment.host.home);
         for (const app of APPS) {
@@ -468,6 +516,32 @@ export class LocalUniverse {
             await this.cli(["install", app, trust]);
             this.print("setup", `installed ${app} ${trust}`);
         }
+    }
+
+    /** Seed what the releases grant on the platform's home, as the operator. */
+    async #seed(): Promise<void> {
+        // open the universe's device, signed in as the operator
+        const { home } = this;
+        await using device = await ComputerDevice.open({
+            home: home.directory,
+            environment: this.environment,
+            universe: home.universe,
+        });
+        await this.deployment.seed(device);
+    }
+
+    /** Report whether the operator's space installs every app a fresh universe installs. */
+    async #isInstalled(): Promise<boolean> {
+        // take a universe nobody signed in on as not installed
+        if (!(await this.#isSignedIn())) {
+            return false;
+        }
+
+        // list the installations of the operator's space by name
+        const listed = Installations.parse(JSON.parse(await this.cli(["installations", "--json"])));
+        const names = new Set(listed.map((each) => each.name));
+
+        return INSTALLED.every(({ app }) => names.has(PackageName.split(app).local));
     }
 
     /** Report whether someone is signed in on the universe's device. */
@@ -530,22 +604,6 @@ export class LocalUniverse {
         }
     }
 
-    /** Install the forges, publish to them, then seed what the releases grant, as the operator. */
-    async #seed(): Promise<void> {
-        // open the universe's device, signed in as the operator
-        const { home } = this;
-        await using device = await ComputerDevice.open({
-            home: home.directory,
-            environment: this.environment,
-            universe: home.universe,
-        });
-
-        // install the forges, publish to them, then seed
-        await this.deployment.forge(device);
-        await this.publish("forge");
-        await this.deployment.seed(device);
-    }
-
     /** List the origins of the regions' managed machines. */
     #regions(): string[] {
         return REGIONS.map((region) => this.deployment.machineOrigin(region));
@@ -592,10 +650,10 @@ export class LocalUniverse {
         return undefined;
     }
 
-    /** Build for release in a release universe, else in development for its machines. */
+    /** Build a release version for release, else source in development for the machines. */
     #options(version: string): PlatformBuildOptions {
-        // build a release universe for release
-        if (Version.isRelease(releaseVersion(this.environment))) {
+        // build a release for release
+        if (Version.isRelease(version)) {
             return { version, mode: "release" };
         }
 
@@ -627,8 +685,8 @@ export class LocalUniverse {
         });
     }
 
-    /** Publish the checkout's releases as a deploy does, answering whether it released any. */
-    async publish(target: PublishTarget): Promise<boolean> {
+    /** Publish and ship the checkout's changed releases, answering whether any changed. */
+    async publish(): Promise<boolean> {
         // sign in as the local release client, whose issuer the serving universe answers
         const { deployment, environment } = this;
         const publisher = await this.#publisher();
@@ -651,11 +709,11 @@ export class LocalUniverse {
             mode: "release",
         });
 
-        // publish the changed ones at the checkout's commit, then ship them to the serving universe
+        // publish the changed ones at the checkout's commit, then ship only a build the forges hold
         const isReleased = await build.publish(session, deployment.universe.origin, {
             commit: await readCommit(CHECKOUT, environment),
         });
-        if (target === "distribution") {
+        if (isReleased) {
             await this.#linkDistribution(build);
         }
 
