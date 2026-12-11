@@ -25,7 +25,7 @@ import type { Runtime } from "../runtime/index.ts";
 
 /** The format of a build's manifest. */
 export const MANIFEST_FORMAT = new Format("@destack/package", "manifest", {
-    current: 15,
+    current: 16,
     oldest: 14,
     steps: {
         /** Give a scenario page the fixture apps it serves, none before the format listed them. */
@@ -51,6 +51,8 @@ export const MANIFEST_FORMAT = new Format("@destack/package", "manifest", {
 
             return { ...value, outputs: Object.fromEntries(upgraded) };
         },
+        /** Give a build the dependencies it shares, none before the format listed them. */
+        15: (value) => ({ ...value, shares: [] }),
     },
 });
 
@@ -73,6 +75,8 @@ const manifest = schema.object({
     sideEffects: SideEffects,
     /** The Destack and npm packages it requires, by name, at their declared ranges. */
     requires: schema.record(DependencyName, schema.string().min(1)),
+    /** The dependencies it shares with the code that loads it. */
+    shares: schema.array(DependencyName),
     /** The list files of the build, each read on demand and verified by its digest. */
     lists: schema.object({
         /** The source, executable and asset files. */

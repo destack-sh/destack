@@ -176,6 +176,19 @@ export const PackageJson = Object.assign(packageJson, {
             );
         }
     },
+    /** Refuse a share that is neither the package itself nor one of its runtime dependencies. */
+    requireShares(value: PackageJson): void {
+        // find a share outside the package and its runtime dependencies
+        const { name } = value.package;
+        const required = new Set([name, ...PackageJson.runtimeDependencies(value)]);
+        const stray = (value.definition.shares ?? []).find((each) => !required.has(each));
+        if (stray !== undefined) {
+            throw PackageError.of(
+                "DEFINITION_INVALID",
+                `share '${stray}' of '${name}' is invalid: not a runtime dependency`,
+            );
+        }
+    },
     /** Decide whether a package runs without a dependency, an optional one or optional peer. */
     isOptional(value: RuntimeRequirements, name: string): boolean {
         // accept an optional dependency, which overrides a matching dependency

@@ -114,7 +114,7 @@ const definition = schema.object({
     runtimes: schema.array(Runtime).min(1).exactOptional(),
     /** The modules a host starts beside the bin, such as Worker scripts. */
     entrypoints: schema.array(PackagePath).min(1).exactOptional(),
-    /** The packages the package's programs share with the code they load, beyond the builtins. */
+    /** The packages and npm releases it shares with the code it loads, beyond the builtins. */
     shares: schema.array(DependencyName).min(1).exactOptional(),
     /** What the package's workloads and views always use beyond the bare sandbox. */
     sandbox: Sandbox.exactOptional(),

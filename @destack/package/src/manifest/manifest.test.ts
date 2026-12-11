@@ -53,6 +53,7 @@ test("read Destack package builds", async () => {
     // read a package's manifest, then an npm unit's
     const destack = BuildManifest.parse({
         ...FIELDS,
+        shares: [],
         package: {
             id: "package-01996ab0-0000-7000-8000-0000000000a1",
             name: "@example/notes",
@@ -61,6 +62,7 @@ test("read Destack package builds", async () => {
     });
     const npm = BuildManifest.parse({
         ...FIELDS,
+        shares: [],
         package: { name: "zod", version: "4.6.5", integrity: "sha512-fixture" },
     });
 
@@ -85,13 +87,13 @@ test("digest the manifest beside its format", async () => {
     // compare the digest beside the tag: a changed shape takes a raised number and a new digest
     const { crypto } = testSimulation().environment("test");
     expect(await MANIFEST_FORMAT.describe(toJsonShape(BuildManifest), crypto)).toEqual({
-        format: "destack.package.manifest/15",
+        format: "destack.package.manifest/16",
         oldest: 14,
-        digest: "8699f74eabedff4adbc76d1d6339d212bc8428040e3aeceae1f2df2f8c3d5734",
+        digest: "769e2bea73631146c1c9053adba00f02549b2d21990fa78d3e55f935ef44ea22",
     });
 });
 
-test("read a manifest stored in format 14 in format 15", () => {
+test("read a manifest stored in format 14 in format 16", () => {
     // store a format 14 build with a scenario page and a server output
     const output = {
         emit: true,
@@ -115,10 +117,11 @@ test("read a manifest stored in format 14 in format 15", () => {
     };
     const bytes = new TextEncoder().encode(JSON.stringify(stored));
 
-    // read it parsed and deserialized: format 15, its scenario page serving no fixture apps
+    // read it parsed and deserialized: format 16, its scenario page serving no fixture apps, sharing nothing
     const upgraded = {
         ...stored,
-        format: "destack.package.manifest/15",
+        format: "destack.package.manifest/16",
+        shares: [],
         outputs: {
             browser: { ...stored.outputs.browser, scenario: { ...page, fixtures: [] } },
             bun: stored.outputs.bun,

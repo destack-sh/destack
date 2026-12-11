@@ -1,4 +1,4 @@
-import { expect, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { PackageJson } from "./description.ts";
 
 test("list runtime dependencies and peers", () => {
@@ -55,3 +55,45 @@ test("release workspace dependencies", () => {
         devDependencies: { "@destack/test": "latest" },
     });
 });
+
+test("refuse a share outside the package and its runtime dependencies", async () => {
+    // accept the declared ones, refuse the dev dependency by name
+    expect({
+        accepted: await refusal(() =>
+            PackageJson.requireShares(shared(["@example/view", "solid-js", "vite"])),
+        ),
+        refused: await refusal(() => PackageJson.requireShares(shared(["solid-js", "zod"]))),
+    }).toEqual({
+        accepted: "done",
+        refused: [
+            "BAD_REQUEST",
+            "DEFINITION_INVALID",
+            "share 'zod' of '@example/view' is invalid: not a runtime dependency",
+        ],
+    });
+});
+
+/** Read a view library's package file sharing some names. */
+function shared(shares: string[]): PackageJson {
+    return PackageJson.parse({
+        package: {
+            id: "package-00000000-0000-7000-8000-00000000b002",
+            name: "@example/view",
+            version: "2026.12.0",
+        },
+        definition: {
+            $schema: "https://destack.app/schemas/destack.json",
+            id: "package-00000000-0000-7000-8000-00000000b002",
+            role: "library",
+            language: "typescript",
+            shares,
+        },
+        bin: {},
+        dependencies: { "solid-js": "2.0.3" },
+        peerDependencies: { vite: "8.4.1" },
+        peerDependenciesMeta: {},
+        optionalDependencies: {},
+        engines: {},
+        devDependencies: { zod: "4.6.7" },
+    });
+}

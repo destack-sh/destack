@@ -60,6 +60,8 @@ export interface BuildContent {
     readonly outputs?: Readonly<Record<string, PackageOutput>>;
     /** The packages it requires, by name, at their declared ranges, none when absent. */
     readonly requires?: Readonly<Record<string, string>>;
+    /** The dependencies it shares with the code that loads it, none when absent. */
+    readonly shares?: readonly string[];
     /** The source maps of generated files, none when absent. */
     readonly sourceMaps?: readonly SourceMapReference[];
     /** The declarations the build's evaluation described, none when absent. */
@@ -216,6 +218,7 @@ export class BuildWriter {
             language: "typescript",
             sideEffects: contents.sideEffects,
             requires: contents.requires ?? {},
+            shares: [...(contents.shares ?? [])],
             lists: { ...lists, outputs: loads, exports },
             interface: interfaceDigest,
             outputs,
