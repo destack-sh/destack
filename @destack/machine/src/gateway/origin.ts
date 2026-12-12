@@ -349,9 +349,11 @@ export class InstallationOriginServer {
             located.url,
         );
 
-        // open the view, else the main installation, with the asking origin as host
+        // open the view, else the main installation, and host it at the asking origin unless the universe asks
         const opened = new URL(view === undefined ? `${origin}/` : ViewAddress.url(view, origin));
-        opened.searchParams.set(HOST_PARAMETER, url.origin);
+        if (url.origin !== this.#space.universe.origin) {
+            opened.searchParams.set(HOST_PARAMETER, url.origin);
+        }
 
         // launch a view of this space as the page's person
         const { visitor } = page;
