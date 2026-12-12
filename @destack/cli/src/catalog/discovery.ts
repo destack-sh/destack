@@ -294,6 +294,7 @@ type DiscoverySource = "store" | "listing";
  * Words resolve against the last listing.
  * Opening a noun checks its store again.
  * Other stores show changes on an unknown word, on settings, or when a command opens their noun.
+ * Root help and completion list the nouns the stores describe now.
  * Until then, a new noun in another store does not make a word ambiguous.
  */
 export class Discovery {
