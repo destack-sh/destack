@@ -3273,11 +3273,6 @@
             "locations": ["src/sort/sort.scenario.tsx"],
             "translation": "Een sortering die je bewerkt zoals een query hem aanneemt."
         },
-        "24adxrw282dic": {
-            "source": "A section with a title, a count and an add button over its rows.",
-            "locations": ["src/section/section.scenario.tsx"],
-            "translation": "Een sectie met een titel, een aantal en een knop om toe te voegen boven de rijen."
-        },
         "24dc7ojhzeyb0": {
             "source": "Shows a spinner in place of the label while its action runs.",
             "locations": ["src/button/button.tsx"],
@@ -6292,6 +6287,11 @@
             "source": "The space whose channels the area lays out, its hue elsewhere.",
             "locations": ["src/color-picker/color-picker.tsx"],
             "translation": "De ruimte waarvan het vlak de kanalen uitzet, de tint elders."
+        },
+        "36l48fsv43gcn": {
+            "source": "A section with a title, a count, an add button and a description over its rows.",
+            "locations": ["src/section/section.scenario.tsx"],
+            "translation": "Een sectie met een titel, een aantal, een knop om toe te voegen en een beschrijving boven de rijen."
         },
         "36mr81dtmf4vm": {
             "source": "An application's documents, two to four of them, which its form submits.",

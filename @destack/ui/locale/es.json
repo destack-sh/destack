@@ -3273,11 +3273,6 @@
             "locations": ["src/sort/sort.scenario.tsx"],
             "translation": "Un orden que se edita tal como lo toma una consulta."
         },
-        "24adxrw282dic": {
-            "source": "A section with a title, a count and an add button over its rows.",
-            "locations": ["src/section/section.scenario.tsx"],
-            "translation": "Una sección con un título, un recuento y un botón de añadir sobre sus filas."
-        },
         "24dc7ojhzeyb0": {
             "source": "Shows a spinner in place of the label while its action runs.",
             "locations": ["src/button/button.tsx"],
@@ -6292,6 +6287,11 @@
             "source": "The space whose channels the area lays out, its hue elsewhere.",
             "locations": ["src/color-picker/color-picker.tsx"],
             "translation": "El espacio cuyos canales dispone el área, con su tono aparte."
+        },
+        "36l48fsv43gcn": {
+            "source": "A section with a title, a count, an add button and a description over its rows.",
+            "locations": ["src/section/section.scenario.tsx"],
+            "translation": "Una sección con título, recuento, botón de añadir y descripción sobre sus filas."
         },
         "36mr81dtmf4vm": {
             "source": "An application's documents, two to four of them, which its form submits.",
