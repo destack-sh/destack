@@ -330,23 +330,33 @@ export class Snapshot {
             return written;
         }
 
-        // read the rows from the database
+        // read the rows from the database, skipping the head join when a sole writer's position holds
         const isPositioned = this.position !== undefined;
         const dialect = this.database.dialect;
-        const read = await tupleRead(table, columns, dialect, isPositioned).values(this.database, {
-            tuples: JSON.stringify(tuples),
-        });
-        const offset = isPositioned ? HEAD_COLUMNS.length : 0;
+        const selected = Object.entries(table[TABLE].logged);
+        const bindings = { tuples: JSON.stringify(tuples) };
+        const sole = await this.#soleRead(() =>
+            tupleRead(table, columns, dialect, false).values(this.database, bindings),
+        );
+        const read =
+            sole?.value ??
+            (await tupleRead(table, columns, dialect, isPositioned).values(
+                this.database,
+                bindings,
+            ));
+        const isHeaded = sole === undefined && isPositioned;
+        const offset = isHeaded ? HEAD_COLUMNS.length : 0;
         const [epoch, latest, logStart] = read[0] ?? [];
-        const sequence = isPositioned
-            ? this.#require(
-                  LogColumn.text(epoch),
-                  latestOf(LogColumn.nullableInteger(latest), LogColumn.integer(logStart)),
-              )
-            : undefined;
+        const sequence =
+            sole?.sequence ??
+            (isHeaded
+                ? this.#require(
+                      LogColumn.text(epoch),
+                      latestOf(LogColumn.nullableInteger(latest), LogColumn.integer(logStart)),
+                  )
+                : undefined);
 
         // decode the rows
-        const selected = Object.entries(table[TABLE].logged);
         const key = offset + selected.findIndex(([property]) => property === table[TABLE].key[0]);
         const rows = read
             .filter((values) => values[key] !== null)
@@ -777,9 +787,13 @@ export class Snapshot {
             order === undefined ? query : query.orderBy(...Order.render(order, table, namespace));
         const limited = limit === undefined ? ordered : ordered.limit(limit);
 
-        // read live rows alone, else beside the head
+        // read live rows alone, or without a head join while a sole writer's position holds
         if (this.position === undefined) {
             return { rows: await limited, sequence: undefined };
+        }
+        const sole = await this.#soleRead(() => limited);
+        if (sole !== undefined) {
+            return { rows: sole.value, sequence: sole.sequence };
         }
         const read = await limited.withHead();
 
@@ -791,11 +805,25 @@ export class Snapshot {
         table: Table,
         predicate: Predicate,
     ): Promise<{ readonly rows: Row[]; readonly sequence: number | undefined }> {
+        // read without a head join while a sole writer's position holds
+        const sole = await this.#soleRead(() => {
+            const { prepared, literals } = this.database.state.preparedQueries.matching(
+                table,
+                predicate,
+                "live",
+                (where, slots) => this.#prepare(table, where, slots, false),
+            );
+
+            return this.#runPlain(prepared, literals);
+        });
+        if (sole !== undefined) {
+            return { rows: sole.value, sequence: sole.sequence };
+        }
         const { prepared, literals } = this.database.state.preparedQueries.matching(
             table,
             predicate,
             this.#reach(),
-            (where, slots) => this.#prepare(table, where, slots),
+            (where, slots) => this.#prepare(table, where, slots, this.position !== undefined),
         );
 
         return this.#run(prepared, literals);
@@ -810,40 +838,103 @@ export class Snapshot {
         const values = Key.tuple(table, key);
         const missing = values.map((value) => (value === null ? "null" : "?")).join(" ");
         const literals = values.filter((value) => value !== null);
-        const prepared = this.database.state.preparedQueries.take(
-            table,
-            `${this.#reach()} key ${missing}`,
-            () => {
-                // match the key, a placeholder standing in for each present value, noting its column
-                const slots: Column[] = [];
-                const where = Key.match(table, key, (_value, column) => {
-                    slots.push(column);
+        const prepare = (isHead: boolean) =>
+            this.database.state.preparedQueries.take(
+                table,
+                `${isHead ? "head" : "live"} key ${missing}`,
+                () => {
+                    // match the key, a placeholder standing in for each present value, noting its column
+                    const slots: Column[] = [];
+                    const where = Key.match(table, key, (_value, column) => {
+                        slots.push(column);
 
-                    return sql.placeholder(`s${String(slots.length - 1)}`);
-                });
+                        return sql.placeholder(`s${String(slots.length - 1)}`);
+                    });
 
-                return this.#prepare(table, where, slots);
-            },
-        );
+                    return this.#prepare(table, where, slots, isHead);
+                },
+            );
 
-        return this.#run(prepared, literals);
+        // read without a head join while a sole writer's position holds
+        const sole = await this.#soleRead(() => this.#runPlain(prepare(false), literals));
+        if (sole !== undefined) {
+            return { rows: sole.value, sequence: sole.sequence };
+        }
+
+        return this.#run(prepare(this.position !== undefined), literals);
     }
 
-    /** Prepare a read of the table's logged columns, beside the head at a position. */
+    /** Prepare a read of the table's logged columns, beside the head when requested. */
     #prepare(
         table: Table,
         where: SQL,
         slots: readonly (Column | JsonKey | undefined)[],
+        isHead: boolean,
     ): PreparedQuery {
-        // select the logged columns, beside the head at a position, rendered once
+        // select the logged columns, beside the head when requested, rendered once
         const fields = this.#fields(table, { extras: {} });
         const query = this.database.select(fields).from(table).where(where);
-        const statement =
-            this.position === undefined
-                ? query
-                : selectBesideHead(query.numbered(), this.database.dialect);
+        const statement = isHead
+            ? selectBesideHead(query.numbered(), this.database.dialect)
+            : query;
 
         return PreparedQuery.of(statement, fields, slots, this.database);
+    }
+
+    /** Run a plain prepared query without a head join and decode its rows. */
+    async #runPlain(prepared: PreparedQuery, literals: readonly ColumnValue[]): Promise<Row[]> {
+        const { dialect, state } = this.database;
+        const read = await this.database.driver.values(
+            prepared.bind(literals, dialect, state.cipher),
+        );
+
+        return prepared.projection.decode(read, dialect, new Set(), state.cipher);
+    }
+
+    /** Run a plain read while a sole writer's committed position holds, else absent. */
+    async #soleRead<Value>(
+        read: () => PromiseLike<Value>,
+    ): Promise<{ readonly value: Value; readonly sequence: number } | undefined> {
+        // skip live reads and non-sole databases
+        if (this.position === undefined) {
+            return undefined;
+        }
+        const before = await this.#solePosition();
+        if (before === undefined) {
+            return undefined;
+        }
+
+        // run the plain read and confirm the position held across it
+        const value = await read();
+        const after = await this.#solePosition();
+        if (
+            after === undefined ||
+            after.epoch !== before.epoch ||
+            after.sequence !== before.sequence
+        ) {
+            return undefined;
+        }
+
+        return { value, sequence: this.#require(before.epoch, before.sequence) };
+    }
+
+    /** Read the database's watched committed position outside a transaction, else absent. */
+    async #solePosition(): Promise<LogPosition | undefined> {
+        // skip inside an open transaction, which may hold uncommitted writes
+        if (this.database.driver.transaction !== undefined) {
+            return undefined;
+        }
+        const { commits, name } = this.database.state;
+        if (this.database.dialect !== "sqlite") {
+            return commits.isSole ? commits.position : undefined;
+        } else if (commits.isSole && name === "memory") {
+            return commits.position;
+        }
+
+        // check SQLite's data_version so any other connection's commit invalidates the head
+        const [row] = await this.database.driver.session.values("PRAGMA data_version", []);
+
+        return commits.peek(LogColumn.integer(row?.[0]));
     }
 
     /** Run a prepared query with its literals, decoding its rows and the head's sequence. */
@@ -894,6 +985,15 @@ export class Snapshot {
         const first =
             limit === undefined ? sql`` : sql` WHERE ${named}.${sql.identifier(RANK)} <= ${limit}`;
         const statement = sql`SELECT * FROM (${ranked}) AS ${named}${first} ORDER BY ${named}.ordinal`;
+
+        // read them without a head join while a sole writer's position holds
+        const sole = await this.#soleRead(() => this.database.values(statement));
+        if (sole !== undefined) {
+            return {
+                rows: projection.decode(sole.value, dialect, new Set(), this.database.state.cipher),
+                sequence: sole.sequence,
+            };
+        }
 
         // read them beside the head at a position
         const read = await this.database.values(
