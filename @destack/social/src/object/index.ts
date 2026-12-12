@@ -1,6 +1,6 @@
 export * from "./comment.ts";
 export * from "./reaction.ts";
-export * from "./favourite.ts";
+export * from "./favorite.ts";
 export * from "./review.ts";
 export * from "./mention.ts";
 export * from "./presence.ts";

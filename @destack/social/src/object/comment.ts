@@ -85,7 +85,17 @@ export const comment = defineObject(
                 delete: union(permission("write"), through("parent", "manage")),
             },
         },
-        traits: [nested({ in: "any", add: "comment" })],
+        traits: [
+            nested({
+                in: "any",
+                add: "comment",
+                with: [
+                    subscription.attach({ by: "read" }),
+                    notice.attach({ by: "read" }),
+                    announcement.attach({ by: "read" }),
+                ],
+            }),
+        ],
     },
     (method) => ({
         create: method.create({ permission: "comment", fields: ["body", "selection"] }),

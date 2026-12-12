@@ -2,14 +2,14 @@ import { t } from "@destack/locale";
 import { definePackage, textChunk } from "@destack/object";
 import { notice, subscription } from "@destack/notification/object";
 import { SocialError } from "./error/error.ts";
-import { comment, favourite, mentioning, presence, reaction, review } from "./object/index.ts";
+import { comment, favorite, mentioning, presence, reaction, review } from "./object/index.ts";
 
-/** The social package: comments, reactions, favourites, reviews and presence. */
+/** The social package: comments, reactions, favorites, reviews and presence. */
 export default definePackage({
     title: t.context("title")`Social`,
-    description: t`Attach comments, reactions, favourites, reviews and presence to any object, notifying mentioned and participating principals.`,
+    description: t`Attach comments, reactions, favorites, reviews and presence to any object, notifying mentioned and participating principals.`,
     icon: "messages-square",
-    objects: [comment, reaction, favourite, review, presence, ...mentioning.objects],
+    objects: [comment, reaction, favorite, review, presence, ...mentioning.objects],
     capabilities: [
         {
             name: "main",

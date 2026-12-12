@@ -1,6 +1,6 @@
 import { type Actor, article, TestSocial } from "../test/index.ts";
 import { expect, test } from "@destack/test";
-import { favourite } from "./index.ts";
+import { favorite } from "./index.ts";
 
 test("star an object once per principal", async () => {
     await using fixture = await TestSocial.open();
@@ -22,7 +22,7 @@ test("star an object once per principal", async () => {
     // let the owner and the viewer each star the draft, the viewer twice
     const pointed = { ...TestSocial.host(article, draft.id).parent, scope: scope.spaceId };
     const star = (actor: Actor) =>
-        fixture.call(actor, favourite.call("create", { ...scope, object: pointed }));
+        fixture.call(actor, favorite.call("create", { ...scope, object: pointed }));
     await star("alice");
     const starred = await star("bob");
     const restarred = await star("bob");
@@ -30,7 +30,7 @@ test("star an object once per principal", async () => {
 
     // show each principal only its own
     const owned = async (actor: Actor) =>
-        (await fixture.list(actor, favourite)).map((row) => row.owner.id);
+        (await fixture.list(actor, favorite)).map((row) => row.owner.id);
     expect([await owned("bob"), await owned("alice")]).toEqual([
         [actors.bob.id],
         [actors.alice.id],
