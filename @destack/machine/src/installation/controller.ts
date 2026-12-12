@@ -1231,7 +1231,9 @@ export class InstallationController {
 
         // flush any pending presentation or version fields when no new revision was targeted
         if (Object.keys(pending).length > 0) {
-            await call.observe(installation, target, { fields: pending }, DEPLOY_CONDITION);
+            await call.mutate(call.self, [
+                Report.call(installation, target, { fields: pending }, DEPLOY_CONDITION),
+            ]);
         }
 
         return isRetargeted;
