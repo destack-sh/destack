@@ -3,6 +3,7 @@ import { testSimulation } from "@destack/test/world";
 import { SPAN_ELAPSED_ATTRIBUTE } from "@destack/environment";
 import { TelemetryScope } from "../scope/index.ts";
 import { expect, test } from "@destack/test";
+import { Failure } from "@destack/error";
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { startTelemetry } from "../bun/index.ts";
@@ -296,7 +297,7 @@ test("post per signal", async () => {
 });
 
 test("retry an unavailable receiver", async () => {
-    // answer 503 twice before accepting, and 400 for a malformed export, on a clock that records waits
+    // answer with these statuses or failures, on a clock that records waits
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const waits: number[] = [];
@@ -306,15 +307,19 @@ test("retry an unavailable receiver", async () => {
             waits.push(milliseconds);
         },
     };
-    const statuses = (answers: number[]) => {
-        const posted: number[] = [];
+    const statuses = (answers: (number | Error)[]) => {
+        const posted: (number | string)[] = [];
         const target = {
             endpoint: "http://machine.test/observability",
             fetch: async () => {
-                const status = answers[posted.length] ?? 200;
-                posted.push(status);
+                const answer = answers[posted.length] ?? 200;
+                if (answer instanceof Error) {
+                    posted.push(answer.message);
+                    throw answer;
+                }
+                posted.push(answer);
 
-                return new Response(null, { status });
+                return new Response(null, { status: answer });
             },
             environment: { clock, random: environment.random, network: environment.network },
         };
@@ -331,18 +336,35 @@ test("retry an unavailable receiver", async () => {
         body,
         new AbortController().signal,
     ).catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
+    const lost = statuses([
+        Failure.error(Failure.http("SERVICE_UNAVAILABLE", "space is unavailable")),
+    ]);
+    await OtlpExporter.post(lost.target, "logs", body, new AbortController().signal);
+    const broken = statuses([new TypeError("request is malformed")]);
+    const thrown = await OtlpExporter.post(
+        broken.target,
+        "logs",
+        body,
+        new AbortController().signal,
+    ).catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
 
-    // retry the unavailable receiver until it accepts, and fail the malformed export at once
+    // retry 503s and transient failures, and refuse the rest
     expect({
         unavailable: unavailable.posted,
         waited: waits.length,
         malformed: malformed.posted,
         refused,
+        lost: lost.posted,
+        broken: broken.posted,
+        thrown,
     }).toEqual({
         unavailable: [503, 503, 200],
-        waited: 2,
+        waited: 3,
         malformed: [400],
         refused: "otlp 'logs' export failed with 400: ''",
+        lost: ["space is unavailable", 200],
+        broken: ["request is malformed"],
+        thrown: "request is malformed",
     });
 });
 

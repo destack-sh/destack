@@ -297,11 +297,24 @@ export class OtlpExporter {
                 }),
             );
 
+        // retry transient failures to send
+        const attempt = () =>
+            send().catch((error: unknown) => {
+                if (!Failure.isTransient(Failure.of(error))) {
+                    throw error;
+                }
+
+                return error;
+            });
+
         // retry a refusal OTLP/HTTP retries, backing off until the attempts or the export's time run out
-        let response = await send();
+        let sent = await attempt();
         const { clock, random, network } = target.environment;
         const backoff = new Backoff(EXPORT_RETRY, clock, network, () => Random.fraction(random));
-        while (RETRYABLE_STATUSES.has(response.status) && backoff.fail()) {
+        while (
+            (!(sent instanceof Response) || RETRYABLE_STATUSES.has(sent.status)) &&
+            backoff.fail()
+        ) {
             // end the retries on the export's timeout
             try {
                 await backoff.wait(abort);
@@ -313,11 +326,19 @@ export class OtlpExporter {
             }
 
             // send again
-            await response.body?.cancel();
-            response = await send();
+            if (sent instanceof Response) {
+                await sent.body?.cancel();
+            }
+            sent = await attempt();
+        }
+
+        // rethrow the last failure
+        if (!(sent instanceof Response)) {
+            throw sent;
         }
 
         // refuse a delivery the endpoint refused
+        const response = sent;
         const text = await response.text();
         if (RETRYABLE_STATUSES.has(response.status)) {
             throw TelemetryError.of(
