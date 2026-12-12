@@ -78,12 +78,37 @@ test("offer a feed of events", () => {
     expect({ layouts: line.layouts, views: line.views, view: line.view }).toEqual({
         layouts: [{ kind: "table" }, { kind: "list" }, { kind: "board" }, { kind: "feed" }],
         views: [
-            { name: "table", title: t.context("option")`Table`, layout: { kind: "table" } },
-            { name: "list", title: t.context("option")`List`, layout: { kind: "list" } },
-            { name: "board", title: t.context("option")`Board`, layout: { kind: "board" } },
-            { name: "feed", title: t.context("option")`Feed`, layout: { kind: "feed" } },
+            {
+                name: "table",
+                title: t.context("option")`Table`,
+                hasNested: true,
+                layout: { kind: "table" },
+            },
+            {
+                name: "list",
+                title: t.context("option")`List`,
+                hasNested: true,
+                layout: { kind: "list" },
+            },
+            {
+                name: "board",
+                title: t.context("option")`Board`,
+                hasNested: true,
+                layout: { kind: "board" },
+            },
+            {
+                name: "feed",
+                title: t.context("option")`Feed`,
+                hasNested: true,
+                layout: { kind: "feed" },
+            },
         ],
-        view: { name: "feed", title: t.context("option")`Feed`, layout: { kind: "feed" } },
+        view: {
+            name: "feed",
+            title: t.context("option")`Feed`,
+            hasNested: true,
+            layout: { kind: "feed" },
+        },
     });
 });
 

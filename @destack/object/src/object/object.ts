@@ -1734,6 +1734,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     ? `${layout.kind}-${Casing.kebab(layout.by)}`
                     : layout.kind,
             title: ObjectLayout.titles[layout.kind],
+            hasNested: true,
             layout,
         }));
     }
