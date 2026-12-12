@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { Account, account } from "@destack/account/object";
 import type { Session } from "@destack/account/client";
 import { AccountError } from "@destack/account/error";
-import { LATEST_CHANNEL, Claim, PackageMount, RetryAfter, SpaceMount } from "@destack/object";
+import { LATEST_CHANNEL, Claim, PackageMount, SpaceMount } from "@destack/object";
 import {
     CompilerPool,
     LocalBuildStore,
@@ -15,7 +15,7 @@ import {
 } from "@destack/build";
 import type { BundleMode } from "@destack/package/build";
 import { BuildError } from "@destack/build/error";
-import type { Clock, Environment, Network } from "@destack/environment";
+import { type Clock, type Environment, HttpTransport, type Network } from "@destack/environment";
 import {
     DISTRIBUTION_LAYER,
     DISTRIBUTION_MANIFEST,
@@ -492,7 +492,7 @@ export class PlatformBuild implements AsyncDisposable {
         // ask while the home starts, leaving the answer's body unread
         const deadline = clock.now() + SERVE_MILLISECONDS;
         const send = () => network.fetch(new Request(address, { redirect: "manual" }));
-        const response = await RetryAfter.wait(send, clock, deadline);
+        const response = await HttpTransport.wait(send, clock, deadline);
         await response.body?.cancel();
 
         // follow a move to the machine serving it
