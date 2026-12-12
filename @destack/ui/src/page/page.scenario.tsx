@@ -89,3 +89,21 @@ export const pageHeader = defineScenario({
         </div>
     ),
 });
+
+/** A notebook's settings in a column a form's width. */
+export const pageMainNotebookSettings = defineScenario({
+    of: PageMain,
+    name: "notebookSettings",
+    description: t`A notebook's settings in a column a form's width.`,
+    layout: "fullscreen",
+    render: (properties) => (
+        <div {...style.attrs(text.sm, styles.screen)}>
+            <Page>
+                <PageMain {...properties}>
+                    <h1 {...style.attrs(text["2xl"], styles.title)}>Notebook</h1>
+                    <p>Sort notes by when they last changed, and archive them after 30 days.</p>
+                </PageMain>
+            </Page>
+        </div>
+    ),
+});

@@ -143,3 +143,27 @@ export const itemButtonNotes = defineScenario({
         </ItemGroup>
     ),
 });
+
+/** A notebook's settings as a group of rows. */
+export const itemGroupNotebookSettings = defineScenario({
+    of: ItemGroup,
+    name: "notebookSettings",
+    description: t`A notebook's settings as a group of rows.`,
+    render: (properties) => (
+        <ItemGroup aria-label="Notebook" {...properties}>
+            <Item>
+                <ItemContent>
+                    <ItemTitle>Sort notes</ItemTitle>
+                    <ItemDescription>By when they last changed</ItemDescription>
+                </ItemContent>
+            </Item>
+            <ItemSeparator />
+            <Item>
+                <ItemContent>
+                    <ItemTitle>Archive after</ItemTitle>
+                    <ItemDescription>30 days without a change</ItemDescription>
+                </ItemContent>
+            </Item>
+        </ItemGroup>
+    ),
+});

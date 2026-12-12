@@ -2350,6 +2350,11 @@
             "locations": ["src/cropper/cropper.scenario.tsx"],
             "translation": "Una parte di una foto, con i lati spostati dalle maniglie."
         },
+        "1swmslz0ntiv6": {
+            "source": "A notebook's settings as a group of rows.",
+            "locations": ["src/item/item.scenario.tsx"],
+            "translation": "Le impostazioni di un taccuino come gruppo di righe."
+        },
         "1sxkwblzb7fmh": {
             "source": "Show the next issue a person picks in the same panel.",
             "locations": ["src/peek/peek.scenario.tsx"],
@@ -7785,6 +7790,11 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "marrone"
+        },
+        "3obntr25noxop": {
+            "source": "A notebook's settings in a column a form's width.",
+            "locations": ["src/page/page.scenario.tsx"],
+            "translation": "Le impostazioni di un taccuino in una colonna larga quanto un modulo."
         },
         "3odqd7u6y5jw8": {
             "source": "Each tab as wide as its label.",

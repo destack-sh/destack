@@ -2350,6 +2350,11 @@
             "locations": ["src/cropper/cropper.scenario.tsx"],
             "translation": "Een deel van een foto, de zijden verplaatst met grepen."
         },
+        "1swmslz0ntiv6": {
+            "source": "A notebook's settings as a group of rows.",
+            "locations": ["src/item/item.scenario.tsx"],
+            "translation": "De instellingen van een notitieboek als een groep rijen."
+        },
         "1sxkwblzb7fmh": {
             "source": "Show the next issue a person picks in the same panel.",
             "locations": ["src/peek/peek.scenario.tsx"],
@@ -7785,6 +7790,11 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "bruin"
+        },
+        "3obntr25noxop": {
+            "source": "A notebook's settings in a column a form's width.",
+            "locations": ["src/page/page.scenario.tsx"],
+            "translation": "De instellingen van een notitieboek in een kolom zo breed als een formulier."
         },
         "3odqd7u6y5jw8": {
             "source": "Each tab as wide as its label.",
