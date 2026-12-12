@@ -85,7 +85,7 @@ test("read token endpoint waits", async () => {
         ].map(async (response) => {
             const failure = Failure.of(await TokenResponse.refusal(response, now));
 
-            return [failure.reason, Failure.retryAfter(failure), Failure.isTransient(failure)];
+            return [failure.reason, failure.retryAfter, Failure.isTransient(failure)];
         }),
     );
 

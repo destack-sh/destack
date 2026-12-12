@@ -1,5 +1,5 @@
 import { defineErrorFamily, type FamilyError, type ReasonOf } from "@destack/error";
-import { RetryAfter } from "@destack/object";
+import { HttpTransport } from "@destack/environment";
 import { schema } from "@destack/schema";
 import { AccountError, type AccountReason } from "../error/error.ts";
 import { GrantDetail } from "./request.ts";
@@ -159,12 +159,12 @@ export const TokenResponse = Object.assign(
                 response.status === TOO_MANY_REQUESTS_STATUS ||
                 response.status >= SERVER_ERROR_STATUS;
             if (!isKnown && isFailing) {
-                const retryAfter = RetryAfter.read(response.headers, now);
+                const retryAfter = HttpTransport.retryAfter(response, now);
 
                 return AccountError.of(
                     "TOKEN_ENDPOINT_UNAVAILABLE",
                     `token endpoint is unavailable: answered '${response.status}'`,
-                    { data: retryAfter === undefined ? {} : { retryAfter } },
+                    retryAfter === undefined ? {} : { retryAfter },
                 );
             }
 

@@ -1,6 +1,5 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
 import { t } from "@destack/locale";
-import { RetryAfter } from "@destack/object";
 
 /** The account package's failures, each reason with the call error code it answers. */
 export const AccountError = defineErrorFamily({
@@ -125,7 +124,7 @@ export const AccountError = defineErrorFamily({
         ENTITLEMENTS_UNAVAILABLE: {},
         MAIL_UNAVAILABLE: { description: t`The mail could not be sent. Try again in a moment.` },
         SPACE_UNAVAILABLE: {},
-        TOKEN_ENDPOINT_UNAVAILABLE: { data: RetryAfter.partial() },
+        TOKEN_ENDPOINT_UNAVAILABLE: {},
 
         // unreachable
         ANSWER_UNREACHABLE: {},
