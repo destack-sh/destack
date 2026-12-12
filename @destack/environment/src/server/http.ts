@@ -1,4 +1,5 @@
 import type { Attributes } from "@opentelemetry/api";
+import { Deadline, REQUEST_TIMEOUT_MILLISECONDS } from "../clock/deadline.ts";
 import { HttpMethod, HttpTransport } from "../network/transport.ts";
 import { MILLISECONDS_PER_SECOND, RETRY_AFTER_HEADER } from "../network/retry.ts";
 import type { SocketListener, SocketListenOptions } from "../network/socket/socket.ts";
@@ -62,8 +63,18 @@ export class HttpServer implements Server {
                 };
                 let outcome: Attributes = {};
 
-                // answer it below the trace its headers carry, noting the status or the upgrade
-                const parent = Telemetry.extract(request.headers, this.#telemetry);
+                // read the caller's timeout, at most the server's
+                const timeout = Math.min(
+                    Deadline.read(request.headers) ?? REQUEST_TIMEOUT_MILLISECONDS,
+                    REQUEST_TIMEOUT_MILLISECONDS,
+                );
+                const deadline = Deadline.after(timeout, this.#telemetry.clock, request.signal);
+
+                // answer it below its trace and deadline, noting the status or the upgrade
+                const parent = Deadline.set(
+                    Telemetry.extract(request.headers, this.#telemetry),
+                    deadline,
+                );
                 const answer = () =>
                     this.#span(
                         method,

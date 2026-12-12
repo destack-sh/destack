@@ -4,6 +4,7 @@ import { testSimulation } from "@destack/test/world";
 import { Network } from "./network.ts";
 import { HttpTransport } from "./transport.ts";
 import { HttpServer } from "../server/http.ts";
+import { Deadline, REQUEST_TIMEOUT_MILLISECONDS, TIMEOUT_HEADER } from "../clock/deadline.ts";
 
 /** Name a span's end of a call. */
 function kindOf(kind: SpanKind): string {
@@ -124,6 +125,63 @@ test("propagate trace headers selectively", async () => {
 
     // expect the page to keep its trace from the other origin, which a preflight would refuse
     expect(sent).toEqual([true, false, true]);
+});
+
+test("send deadlines to servers", async () => {
+    // answer the time left on the deadline each request runs under
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 0, 1) });
+    const server = simulation.environment("server");
+    server.server.http({
+        hostname: "server.test",
+        port: 443,
+        fetch: () => {
+            const deadline = Deadline.get(server.telemetry.context.active());
+
+            return new Response(String(deadline?.remaining()));
+        },
+    });
+
+    // fetch under a 2 s deadline, without one, and with a timeout past the server's
+    const { network, telemetry, clock } = simulation.environment("client");
+    const within = Deadline.set(telemetry.context.active(), Deadline.after(2000, clock));
+    const read = async (response: Promise<Response>) => (await simulation.wait(response)).text();
+    const url = "https://server.test/";
+    const answers = [
+        await read(telemetry.context.with(within, () => network.fetch(new Request(url)))),
+        await read(network.fetch(new Request(url))),
+        await read(network.fetch(new Request(url, { headers: { [TIMEOUT_HEADER]: "90000" } }))),
+    ];
+
+    // expect the caller's time left, else the server's request timeout, at most that
+    expect(answers.map(Number)).toEqual([
+        2000,
+        REQUEST_TIMEOUT_MILLISECONDS,
+        REQUEST_TIMEOUT_MILLISECONDS,
+    ]);
+});
+
+test("stop fetches at the deadline", async () => {
+    // serve nothing back
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 0, 1) });
+    const server = simulation.environment("server");
+    server.server.http({
+        hostname: "server.test",
+        port: 443,
+        fetch: () => new Promise<Response>(() => {}),
+    });
+
+    // fetch under a 1 s deadline
+    const { network, telemetry, clock } = simulation.environment("client");
+    const within = Deadline.set(telemetry.context.active(), Deadline.after(1000, clock));
+    const fetched = telemetry.context.with(within, () =>
+        network.fetch(new Request("https://server.test/")),
+    );
+    const error = await simulation.wait(fetched).catch((caught: unknown) => caught);
+
+    expect([(error as DOMException).name, clock.now() - Date.UTC(2026, 0, 1)]).toEqual([
+        "TimeoutError",
+        1000,
+    ]);
 });
 
 test("roundtrip wait headers", () => {

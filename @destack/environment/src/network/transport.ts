@@ -3,6 +3,7 @@ import { ENVIRONMENT_SCOPE, SpanRunner } from "../telemetry/runner.ts";
 import { Telemetry } from "../telemetry/telemetry.ts";
 import type { ClientSocket, FetchOptions, Network } from "./network.ts";
 import type { Clock } from "../clock/clock.ts";
+import { Deadline } from "../clock/deadline.ts";
 import { copyRequest } from "./request.ts";
 import { MILLISECONDS_PER_SECOND, RETRY_AFTER_HEADER } from "./retry.ts";
 import type { ConnectOptions, Socket, SocketAddress } from "./socket/socket.ts";
@@ -163,13 +164,21 @@ export class HttpTransport implements Network {
             method,
             attributes,
             async (span) => {
-                // write the trace into a copy of its headers, in a browser for its own origin alone
+                // write the trace and the time left, in a browser for its own origin alone
                 const headers = new Headers(request.headers);
+                const deadline = Deadline.get(this.#telemetry.context.active());
                 const { origin } = this.source;
                 if (origin === undefined || origin === url.origin) {
                     Telemetry.inject(headers, this.#telemetry);
+                    deadline?.write(headers);
                 }
-                const copy = copyRequest(request, { headers });
+
+                // stop it at the deadline
+                const signal =
+                    deadline === undefined
+                        ? request.signal
+                        : AbortSignal.any([request.signal, deadline.signal]);
+                const copy = copyRequest(request, { headers, signal });
                 const response = await this.source.fetch(copy, options);
                 outcome = HttpTransport.answered(span, response, CLIENT_ERROR_STATUS);
 

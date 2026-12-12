@@ -1,0 +1,89 @@
+import { type Context, createContextKey } from "@opentelemetry/api";
+import type { Clock } from "./clock.ts";
+
+/** The header with a call's timeout in milliseconds, as Connect's Connect-Timeout-Ms. */
+export const TIMEOUT_HEADER = "Destack-Timeout-Ms";
+
+/** The longest timeout of a request, in milliseconds: 30 s, as Heroku's router allows. */
+export const REQUEST_TIMEOUT_MILLISECONDS = 30_000;
+
+/** The context key of a deadline, as gRPC keeps one in its context. */
+const DEADLINE_KEY = createContextKey("destack.deadline");
+
+/** A time work must finish by, and the signal that aborts then or on a cancel. */
+export class Deadline {
+    /** The time it passes, in UTC epoch milliseconds of its clock. */
+    readonly at: number;
+    /** The signal that aborts once the time passes or the work is cancelled. */
+    readonly signal: AbortSignal;
+    /** The clock it passes on. */
+    readonly #clock: Pick<Clock, "now">;
+
+    /** Create a deadline. */
+    constructor(at: number, signal: AbortSignal, clock: Pick<Clock, "now">) {
+        this.at = at;
+        this.signal = signal;
+        this.#clock = clock;
+    }
+
+    /** Read the deadline in a context, if any. */
+    static get(context: Context): Deadline | undefined {
+        const value = context.getValue(DEADLINE_KEY);
+
+        return value instanceof Deadline ? value : undefined;
+    }
+
+    /** Read the deadline in a context, or start one a request timeout from now. */
+    static request(context: Context, clock: Clock): Deadline {
+        return Deadline.get(context) ?? Deadline.after(REQUEST_TIMEOUT_MILLISECONDS, clock);
+    }
+
+    /** Set the deadline in a context, as OpenTelemetry sets a span. */
+    static set(context: Context, deadline: Deadline): Context {
+        return context.setValue(DEADLINE_KEY, deadline);
+    }
+
+    /** Read the timeout in headers, up to ten digits as in Connect. */
+    static read(headers: Headers): number | undefined {
+        const value = headers.get(TIMEOUT_HEADER) ?? "";
+
+        return /^\d{1,10}$/u.test(value) ? Number(value) : undefined;
+    }
+
+    /** Report whether a signal aborted because its deadline passed. */
+    static isPassed(signal: AbortSignal): boolean {
+        return (
+            signal.aborted &&
+            signal.reason instanceof DOMException &&
+            signal.reason.name === "TimeoutError"
+        );
+    }
+
+    /** Start a deadline some milliseconds from now, also aborting on a cancel. */
+    static after(milliseconds: number, clock: Clock, cancel?: AbortSignal): Deadline {
+        const timeout = clock.timeout(milliseconds);
+        const signal = cancel === undefined ? timeout : AbortSignal.any([cancel, timeout]);
+
+        return new Deadline(clock.now() + milliseconds, signal, clock);
+    }
+
+    /** Derive a deadline some milliseconds from now, never later than this one. */
+    within(milliseconds: number, clock: Clock): Deadline {
+        // keep this deadline when it passes first
+        if (this.at <= clock.now() + milliseconds) {
+            return this;
+        }
+
+        return Deadline.after(milliseconds, clock, this.signal);
+    }
+
+    /** Read the milliseconds left, zero once it passed. */
+    remaining(): number {
+        return Math.max(0, this.at - this.#clock.now());
+    }
+
+    /** Write the milliseconds left into headers. */
+    write(headers: Headers): void {
+        headers.set(TIMEOUT_HEADER, String(Math.ceil(this.remaining())));
+    }
+}
