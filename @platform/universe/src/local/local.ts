@@ -120,7 +120,7 @@ const LOCAL_RUNTIMES = ["bun", "workerd"] as const;
 export type LocalRuntime = (typeof LOCAL_RUNTIMES)[number];
 
 /** The apps a fresh universe publishes from their checkouts in the main universe's directory. */
-const APPS = ["@destack/home", "@destack/tasks"] as const;
+const APPS = ["@destack/home", "@destack/tasks", "@destack/pages"] as const;
 
 /** The invitations the cli's `invited --json` lists, as the operator's login reads them. */
 const Invited = schema.array(
@@ -378,14 +378,13 @@ export class LocalUniverse {
         };
         const mail = LocalTransport.file(this.mail, environment.files);
 
-        // write this checkout's distribution unless a publish wrote one
+        // write this checkout's distribution unless a publish wrote one, built as the setup's first publish releases it
         const manifest = join(this.distribution, DISTRIBUTION_MANIFEST);
         if (!(await environment.files.exists(manifest))) {
-            await using build = await PlatformBuild.build(
-                CHECKOUT,
-                environment,
-                this.#options(releaseVersion(environment)),
-            );
+            await using build = await PlatformBuild.build(CHECKOUT, environment, {
+                version: Version.first(environment.clock.now()),
+                mode: "release",
+            });
             await this.#linkDistribution(build);
         }
 
