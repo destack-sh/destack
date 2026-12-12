@@ -33,7 +33,14 @@ import {
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { useContext } from "solid-js";
 import { useReplica } from "./replica.ts";
-import { type Accessor, createMemo, createSignal, onCleanup, untrack } from "../solid/reactive.ts";
+import {
+    type Accessor,
+    createMemo,
+    createSignal,
+    isHydrating,
+    onCleanup,
+    untrack,
+} from "../solid/reactive.ts";
 import { isServer } from "../solid/component.ts";
 import { useLocale } from "../page/locale.ts";
 
@@ -71,8 +78,11 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
             .catch(reportError);
     };
 
-    // track whether the replica has the whole query, complete at once on the server
-    const [isComplete, setComplete] = createSignal(isServer, { ownedWrite: true });
+    // track whether the replica has the whole query, complete at once on the server,
+    //  and complete while the page hydrates the server's whole read
+    const [isComplete, setComplete] = createSignal(isServer || isHydrating(), {
+        ownedWrite: true,
+    });
     let latest: Promise<void> | undefined;
     const complete = (ready: Promise<void>) => {
         latest = ready;

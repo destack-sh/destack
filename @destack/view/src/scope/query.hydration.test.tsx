@@ -36,7 +36,9 @@ test("follow a served query once", async () => {
         document,
     );
     await changed(document.body, () => follows.opened > 0, FOLLOW_TIME);
+    await yieldToEventLoop();
     const hydrated = document.body.querySelector("p")?.textContent;
+    const marks = [...document.body.querySelectorAll("output")].map((mark) => mark.textContent);
 
     // end the page, which stops the follow
     closing.abort(new DOMException("the page ended", "AbortError"));
@@ -44,10 +46,11 @@ test("follow a served query once", async () => {
     uninstall();
     await yieldToEventLoop();
 
-    // show the served titles throughout, and close the one follow the page opened
-    expect([served, hydrated, follows, warn.mock.calls]).toEqual([
+    // show the served titles throughout, marked complete once, and close the one follow the page opened
+    expect([served, hydrated, marks, follows, warn.mock.calls]).toEqual([
         "bread, milk",
         "bread, milk",
+        ["complete"],
         { opened: 1, closed: 1 },
         [],
     ]);

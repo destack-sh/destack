@@ -11,6 +11,7 @@ import type { ViewContext } from "../declare/context.ts";
 import { defineView } from "../declare/view.ts";
 import { ViewMount } from "../page/context.ts";
 import { Loading } from "../solid/loading.ts";
+import { Show } from "../solid/flow.ts";
 import { ViewServer } from "../static/server.ts";
 import { useQuery } from "./query.ts";
 
@@ -80,13 +81,16 @@ const titles = ObjectQuery.of(
     followTitles,
 );
 
-/** List the titles, while they load. */
+/** List the titles, while they load, marked once complete. */
 function Notes() {
     const listed = useQuery(() => titles);
 
     return (
         <Loading fallback={<p>loading</p>}>
             <p>{listed().join(", ")}</p>
+            <Show when={listed.isComplete()}>
+                <output>complete</output>
+            </Show>
         </Loading>
     );
 }
