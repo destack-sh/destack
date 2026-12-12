@@ -110,7 +110,7 @@ export class Builder {
         const root = await compiled.digest();
 
         // make its image
-        const image = await workspacePackage.image(root, stamping);
+        const image = await workspacePackage.image(root, stamping, "root");
 
         // link the app's bundles
         await new Linker(this.#compilers.store).app(image, this.#machine.builds);
