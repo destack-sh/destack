@@ -618,7 +618,7 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         }
         // sign members in, each following the installed objects on their devices
         else if ("join" in step) {
-            await this.#join(step.join.members, step.join.devices);
+            await this.#join(step.join.devices);
         }
         // connect more devices of a joined member
         else if ("connect" in step) {
@@ -777,17 +777,17 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         }
     }
 
-    /** Sign new members in, each on devices following the installed objects. */
-    async #join(members: number, devices: number): Promise<void> {
-        // sign each new member in on their devices
-        for (let index = 0; index < members; index += 1) {
-            const name = `member${this.members.length}`;
-            const signedIn = await (await this.computer(HOME)).signIn(`${name}@scenario.test`);
-            const member: Member = { login: signedIn.id, user: signedIn.subject.id, devices: [] };
-            this.members.push(member);
-            for (let device = 0; device < devices; device += 1) {
-                member.devices.push(await this.#open(member, `${name}.device${device}`));
-            }
+    /** Sign the next member in, on devices following the installed objects. */
+    async #join(devices: number): Promise<void> {
+        // sign the next member in
+        const name = `member${this.members.length}`;
+        const signedIn = await (await this.computer(HOME)).signIn(`${name}@scenario.test`);
+        const member: Member = { login: signedIn.id, user: signedIn.subject.id, devices: [] };
+        this.members.push(member);
+
+        // open their devices
+        for (let device = 0; device < devices; device += 1) {
+            member.devices.push(await this.#open(member, `${name}.device${device}`));
         }
     }
 

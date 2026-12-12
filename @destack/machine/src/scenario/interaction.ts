@@ -39,11 +39,9 @@ export const MachineAction = schema.union([
         signIn: schema.string().min(1),
     }),
     schema.object({
-        /** Sign members in on the home computer, each following the objects on synced devices. */
+        /** Sign the next member in, following the objects on their devices. */
         join: schema.object({
-            /** The members. */
-            members: schema.number().int().positive(),
-            /** The devices of each member, each with its own replica, none to sign in only. */
+            /** The member's devices, each with its own replica, none to sign in only. */
             devices: schema.number().int().nonnegative(),
         }),
     }),

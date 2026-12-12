@@ -11,7 +11,7 @@ const PARAMETERS = { members: 2, devices: 2, writes: 10 };
 const JOINED = [
     { publish: "apps" },
     { install: "apps" },
-    { join: { members: "{members}", devices: "{devices}" } },
+    { join: { devices: "{devices}" }, times: "{members}" },
 ] as const;
 
 /** Create a team. */

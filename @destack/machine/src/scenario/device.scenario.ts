@@ -16,7 +16,7 @@ export const sync = defineScenario({
     when: [
         { publish: "apps" },
         { install: "apps" },
-        { join: { members: "{members}", devices: 1 } },
+        { join: { devices: 1 }, times: "{members}" },
         { call: "team.create", as: "owner", input: { name: "Platform" }, bind: "team" },
         {
             call: "team.grant",
