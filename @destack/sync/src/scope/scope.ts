@@ -46,10 +46,11 @@ export const Scope = {
         ids: readonly string[],
     ): Promise<RowImage<typeof scopeTable>[]> {
         // read the stored rows, and the universe's when asked
+        const stored = ids.filter((id) => id !== UNIVERSE_ID);
         const rows =
-            ids.length === 0
+            stored.length === 0
                 ? []
-                : await reader.read(scopeTable).findMany({ where: { scope: { in: [...ids] } } });
+                : await reader.read(scopeTable).findMany({ where: { scope: { in: stored } } });
 
         return ids.includes(UNIVERSE_ID) ? [...rows, UNIVERSE_ROW] : rows;
     },
