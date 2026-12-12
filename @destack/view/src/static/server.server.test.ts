@@ -29,6 +29,7 @@ import { connectBunSqlite } from "@destack/db/bun";
 import { type ObjectReplica, ObjectConnection, ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { Outlet } from "../location/index.ts";
+import { Loading } from "../solid/loading.ts";
 import { createComponent, httpStatus } from "../solid/component.ts";
 import { Site } from "../declare/site.ts";
 import { siteEndpoints } from "./metadata/index.ts";
