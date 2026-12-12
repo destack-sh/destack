@@ -311,10 +311,8 @@ export class Universe implements AsyncDisposable {
         const shapes = [
             Shape.per(account, {
                 parameters: async () => undefined,
-                shape: async (row) =>
-                    row.handle === handle
-                        ? Entitlement.shape("every", Account.home(row.id))
-                        : undefined,
+                where: () => ({ handle }),
+                shape: async (row) => Entitlement.shape("every", Account.home(row.id)),
             }),
         ];
 
