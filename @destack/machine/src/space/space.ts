@@ -1159,14 +1159,20 @@ export class Space {
             return "leaving";
         }
 
-        // stand by where the copy never had the space, and leave once its row is deleted or removed
+        // refuse a space not placed yet, and leave once its row is deleted or removed
         const snapshot = this.database.snapshot();
         const [row] = await snapshot
             .read(accountObject.space.table)
             .findMany({ where: { id: this.id } });
         const [served] = await Scope.read(snapshot, [this.id]);
         if (row === undefined && served === undefined) {
-            return "standby";
+            throw MachineError.of(
+                "SPACE_UNAVAILABLE",
+                `'${this.id}' is unavailable: not placed yet`,
+                {
+                    retryAfter: SPACE_RETRY_MILLISECONDS,
+                },
+            );
         } else if (row !== undefined && row.deletedAt === null) {
             throw new TypeError(
                 `space '${this.id}' has no placement in the directory, but its row is live`,

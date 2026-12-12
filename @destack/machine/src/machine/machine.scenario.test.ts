@@ -80,3 +80,22 @@ test("serve spaces while the relay is closed", async () => {
         "tunnel did not open: dialing https://relay-eu.machine.test/tunnel failed: TypeError: fetch failed: nothing serves https://relay-eu.machine.test",
     ]);
 });
+
+test("refuse a space not placed yet", async () => {
+    // serve a space, then address one the directory has not placed
+    const world = await TestWorld.open();
+    const { computer, space } = await TestComputer.serve(world, world.owner.account, "work");
+    await computer.ready(space);
+    const unplaced = "space-01996ab0-0000-7000-8000-000000000003";
+    const response = await computer.machine.serve(
+        new Request(`${computer.endpoint}/spaces/${unplaced}/store/stream`),
+    );
+
+    // refuse it as unavailable, asking its caller to retry in a second
+    const body = (await response.json()) as { readonly message: string };
+    expect([response.status, response.headers.get("retry-after"), body.message]).toEqual([
+        503,
+        "1",
+        `space '${unplaced}' is unavailable: cannot start: '${unplaced}' is unavailable: not placed yet`,
+    ]);
+});
