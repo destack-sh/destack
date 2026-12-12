@@ -5,8 +5,8 @@ import { type schema, SchemaReference } from "@destack/schema";
 import type { JSX } from "@destack/view";
 import type { ValueInputProperties } from "./value-field.tsx";
 
-/** Where an input sits in its row: beside its label, or below it across the row. */
-export type SchemaInputPlacement = "inline" | "block";
+/** Where an input sits: beside its label, below it in a card, or below it as the card's rows. */
+export type SchemaInputPlacement = "inline" | "block" | "rows";
 
 /** The input of a named schema's values: the schema's id, where it sits, and how it draws. */
 export interface SchemaInput {

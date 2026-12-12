@@ -3,7 +3,7 @@ import type { Localization, Message } from "@destack/locale";
 import { type Choice, PACKAGE_KIND } from "@destack/object";
 import type { ObjectStoreDescription } from "@destack/object/client";
 import { createMemo, type JSX, useDescription, useLocale } from "@destack/view";
-import { ChoicesInput } from "./input.tsx";
+import { ChoiceItems } from "./input.tsx";
 import type { ValueInputProperties } from "./value-field.tsx";
 
 /** A package the machine serves, as its description lists it. */
@@ -53,12 +53,12 @@ export const App = {
     },
 };
 
-/** Render a list of apps as a toggle for each app the served packages declare. */
+/** Render a list of apps as a row with a switch for each app the served packages declare. */
 export function PackageListInput(properties: ValueInputProperties): JSX.Element {
     // read the apps once the description loads, then title them in the person's language
     const locale = useLocale();
     const description = useDescription();
     const apps = createMemo(async () => await App.of(description()));
 
-    return <ChoicesInput {...properties} choices={App.choices(apps(), locale)} />;
+    return <ChoiceItems {...properties} choices={App.choices(apps(), locale)} />;
 }

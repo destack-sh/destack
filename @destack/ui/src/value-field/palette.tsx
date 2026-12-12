@@ -4,10 +4,10 @@ import { schema } from "@destack/schema";
 import { PaletteSources } from "@destack/view/palette";
 import { createMemo, type JSX, useDescription, useLocale } from "@destack/view";
 import { App } from "./app.tsx";
-import { ChoicesInput } from "./input.tsx";
+import { ChoiceItems } from "./input.tsx";
 import type { ValueInputProperties } from "./value-field.tsx";
 
-/** Render the command palette's sources as a toggle each, on unless the person turned it off. */
+/** Render the command palette's sources as a row with a switch each, on unless turned off. */
 export function PaletteSourcesInput(properties: ValueInputProperties): JSX.Element {
     // read the sources: windows, spaces and recent objects, then each app once the description loads
     const locale = useLocale();
@@ -29,7 +29,7 @@ export function PaletteSourcesInput(properties: ValueInputProperties): JSX.Eleme
 
     // show the sources on, and write each one left off as off, as every other one is on
     return (
-        <ChoicesInput
+        <ChoiceItems
             {...properties}
             choices={sources()}
             value={all().filter((source) => !off().has(source))}

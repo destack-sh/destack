@@ -23,8 +23,8 @@ const KIT_INPUTS = new SchemaInputs([
     defineSchemaInput({ schema: ObjectFile, placement: "inline", render: FileInput }),
     defineSchemaInput({ schema: PlainTime, placement: "inline", render: PlainTimeInput }),
     defineSchemaInput({ schema: Window, placement: "inline", render: WindowInput }),
-    defineSchemaInput({ schema: PackageList, placement: "block", render: PackageListInput }),
-    defineSchemaInput({ schema: PaletteSources, placement: "block", render: PaletteSourcesInput }),
+    defineSchemaInput({ schema: PackageList, placement: "rows", render: PackageListInput }),
+    defineSchemaInput({ schema: PaletteSources, placement: "rows", render: PaletteSourcesInput }),
     defineSchemaInput({ schema: Shortcut, placement: "inline", render: ShortcutInput }),
     defineSchemaInput({
         schema: Keybindings,

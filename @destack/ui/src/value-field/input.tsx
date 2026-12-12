@@ -7,6 +7,8 @@ import { swatches } from "@destack/theme/swatch";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import { Checkbox, CheckboxGroup } from "../checkbox/index.ts";
+import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "../item/index.ts";
+import { Switch } from "../switch/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Label } from "../label/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
@@ -215,6 +217,61 @@ export function ChoicesInput(
                 )}
             </For>
         </CheckboxGroup>
+    );
+}
+
+/** Render the rows of several choices: each choice's icon and title, and a switch to turn it on. */
+export function ChoiceItems(
+    properties: InputProperties<JsonValue | undefined> & {
+        /** The choices a person turns on or off. */
+        readonly choices: readonly Choice[];
+    },
+): JSX.Element {
+    // read the keys on, and give the values on in the order of the choices
+    const keys = (): ReadonlySet<string> =>
+        new Set(
+            schema
+                .array(schema.json())
+                .safeParse(properties.value)
+                .data?.map((each) => keyOf(each)),
+        );
+    const turn = (key: string, isOn: boolean): void =>
+        properties.onValueChange(
+            properties.choices
+                .filter((choice) => {
+                    const own = keyOf(choice.value);
+
+                    return own === key ? isOn : keys().has(own);
+                })
+                .map((choice) => choice.value),
+        );
+
+    return (
+        <For each={properties.choices}>
+            {(choice) => (
+                <Item size="sm">
+                    {/* Icon and title */}
+                    <Show when={choice.icon}>
+                        <ItemMedia>
+                            <ChoiceIcon choice={choice} />
+                        </ItemMedia>
+                    </Show>
+                    <ItemContent>
+                        <ItemTitle>{choice.title}</ItemTitle>
+                    </ItemContent>
+
+                    {/* Switch */}
+                    <ItemActions>
+                        <Switch
+                            aria-label={choice.title}
+                            disabled={properties.disabled === true}
+                            checked={keys().has(keyOf(choice.value))}
+                            onCheckedChange={(isOn) => turn(keyOf(choice.value), isOn)}
+                        />
+                    </ItemActions>
+                </Item>
+            )}
+        </For>
     );
 }
 

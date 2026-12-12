@@ -17,6 +17,7 @@ import { expect, test } from "@destack/test";
 import { createSignal, flush, type JSX } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
 import {
+    ChoiceItems,
     ColorInput,
     CornersInput,
     DimensionInput,
@@ -107,6 +108,25 @@ test("toggle a list's choices", () => {
     flush();
 
     expect(given).toEqual([["push", "email"]]);
+});
+
+test("switch choices on and off in their rows", () => {
+    // turn push on, then email off, keeping the declared order
+    const choices = [
+        { value: "push", title: "Push" },
+        { value: "email", title: "Email" },
+    ];
+    const { container, given } = draw<JsonValue | undefined>(
+        (properties) => <ChoiceItems {...properties} choices={choices} />,
+        ["email"],
+    );
+    const [push, email] = container.querySelectorAll<HTMLElement>("[role=switch]");
+    present(push, "the switch of push").click();
+    flush();
+    present(email, "the switch of email").click();
+    flush();
+
+    expect(given).toEqual([["push", "email"], ["push"]]);
 });
 
 test("edit a boolean", () => {
