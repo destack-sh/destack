@@ -38,14 +38,18 @@ const styles = style.create({
         // take the shell's rail column, its whole height
         gridArea: "rail",
     },
-    // stand as high as a pane's header, its content level with the header's
+    // stand as high as a pane's header, its content level with the header's, ruled off as it is
     header: {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         alignSelf: "stretch",
         flexShrink: 0,
+        boxSizing: "border-box",
         blockSize: size[3],
+        borderBlockEndStyle: "solid",
+        borderBlockEndWidth: stroke.border,
+        borderBlockEndColor: color.border,
     },
     // draw the rail's edge beside its places alone, so the header's and footer's rows end at it
     content: {
@@ -70,14 +74,18 @@ const styles = style.create({
         overflowY: "auto",
         scrollbarWidth: "none",
     },
-    // stand as high as the status bar, its content level with the bar's
+    // stand as high as the status bar, its content level with the bar's, ruled off as it is
     footer: {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         alignSelf: "stretch",
         flexShrink: 0,
+        boxSizing: "border-box",
         blockSize: size[3],
+        borderBlockStartStyle: "solid",
+        borderBlockStartWidth: stroke.border,
+        borderBlockStartColor: color.border,
     },
     item: {
         position: "relative",

@@ -16,13 +16,14 @@ const styles = style.create({
         blockSize: VIEWPORT_HEIGHT,
         backgroundColor: color.sidebar,
     },
-    // stand between the rail and the content
+    // stand between the rail and the content, as the size container a sidebar in it measures
     sidebar: {
         gridArea: "sidebar",
         display: "flex",
         flexDirection: "column",
         inlineSize: width.sidebar,
         minBlockSize: 0,
+        containerType: "size",
         backgroundColor: color.sidebar,
     },
     // fill the room beside the rail, as the size container its frames measure
