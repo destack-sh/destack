@@ -105,16 +105,16 @@ export const review = defineNotification({
 
 A notification declares these fields.
 
-| Field                  | What it declares                                                              |
-| ---------------------- | ----------------------------------------------------------------------------- |
-| `name`                 | the name within the package, in camel case                                    |
-| `title`, `description` | the label and description in settings                                         |
-| `payload`              | the schema of the values its content renders, at most 2 KiB as JSON           |
-| `interruption`         | how it alerts: `"passive"`, `"active"`, `"timeSensitive"` or `"critical"`     |
-| `content`              | the `title`, `subtitle` and `body` messages, with payload fields as arguments |
-| `summary`              | the summary line of a thread, with `count` as argument                        |
-| `actions`              | the buttons, with the default first                                           |
-| `collapse`             | how long later notices join a thread, 15 minutes by default                   |
+| Field                  | What it declares                                                                                                                   |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                 | the name within the package, in camel case                                                                                         |
+| `title`, `description` | the label and description in settings                                                                                              |
+| `payload`              | the schema of the values its content renders, at most 2 KiB as JSON                                                                |
+| `interruption`         | how it alerts: `"passive"` in the summary, `"active"`, `"timeSensitive"` also in quiet hours, or `"critical"` even when turned off |
+| `content`              | the `title`, `subtitle` and `body` messages, with payload fields as arguments                                                      |
+| `summary`              | the summary line of a thread, with `count` as argument                                                                             |
+| `actions`              | the buttons, with the default first                                                                                                |
+| `collapse`             | how long later notices join a thread, 15 minutes by default                                                                        |
 
 An action in `actions` has these fields.
 
@@ -266,8 +266,6 @@ A value for one package overrides the person's own.
 | `email`            | when to email an unread notification                   | no          |
 | `banners`          | whether this device shows banners                      | no          |
 
-Turned-off notifications never reach the inbox, and `"critical"` ones always do.
-`"timeSensitive"` ones break through quiet hours, and `"passive"` ones wait for the summary.
 `delivery.write` sends a package's notifications to the summary.
 
 ```ts
