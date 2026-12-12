@@ -2982,7 +2982,7 @@ export class Space {
                 "SPACE_UNAVAILABLE",
                 `space '${this.id}' is unavailable: starting`,
                 {
-                    data: { retryAfter: SPACE_RETRY_MILLISECONDS },
+                    retryAfter: SPACE_RETRY_MILLISECONDS,
                     cause: error,
                 },
             );

@@ -1484,7 +1484,7 @@ export class Machine {
             throw ObjectError.of(
                 "SERVER_UNAVAILABLE",
                 `space '${space}' is unavailable: cannot start: ${Failure.of(error).message}`,
-                { data: {}, cause: error },
+                { cause: error },
             );
         });
         starting.catch(() => this.#started.delete(space));

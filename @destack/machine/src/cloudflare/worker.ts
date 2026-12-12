@@ -418,7 +418,6 @@ export class PartitionObject {
                 MachineError.of(
                     "SPACE_UNAVAILABLE",
                     "space is unavailable: no space runs here yet",
-                    { data: {} },
                 ),
                 WorkerdEnvironment.system.telemetry,
             );
@@ -450,7 +449,6 @@ export class PartitionObject {
             throw MachineError.of(
                 "SPACE_UNAVAILABLE",
                 `'${space}' is unavailable: its start answered ${response.status}: '${await response.text()}'`,
-                { data: {} },
             );
         }
     }
@@ -483,7 +481,7 @@ export class PartitionObject {
             // refuse a space still starting, asking the caller to retry
             if (served === undefined) {
                 throw MachineError.of("SPACE_UNAVAILABLE", `'${space}' is unavailable: starting`, {
-                    data: { retryAfter: SPACE_RETRY_MILLISECONDS },
+                    retryAfter: SPACE_RETRY_MILLISECONDS,
                 });
             }
 

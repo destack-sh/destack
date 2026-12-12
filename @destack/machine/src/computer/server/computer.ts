@@ -402,7 +402,7 @@ export class ComputerServer {
                         throw ObjectError.of(
                             "REPLICA_UNAVAILABLE",
                             "the machine's directory is unavailable: missing complete snapshot yet",
-                            { data: { retryAfter: DIRECTORY_RETRY_MILLISECONDS }, cause: error },
+                            { retryAfter: DIRECTORY_RETRY_MILLISECONDS, cause: error },
                         );
                     });
 

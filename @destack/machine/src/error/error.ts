@@ -1,6 +1,5 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
 import { InstallationName } from "@destack/object";
-import { ERROR_DATA, RetryAfter } from "@destack/object/error";
 import { schema } from "@destack/schema";
 
 /** The machine package's failures, each reason with the call error code it answers. */
@@ -89,7 +88,7 @@ const machineError = defineErrorFamily({
         TREE_BLOCKED: {},
 
         // exhausted
-        RATE_EXHAUSTED: { data: ERROR_DATA.TOO_MANY_REQUESTS },
+        RATE_EXHAUSTED: {},
 
         // unsupported
         METHOD_UNSUPPORTED: {},
@@ -100,15 +99,15 @@ const machineError = defineErrorFamily({
         // moved
 
         // unavailable
-        DEPLOYMENT_UNAVAILABLE: { data: RetryAfter.partial() },
+        DEPLOYMENT_UNAVAILABLE: {},
         ENTITLEMENTS_UNAVAILABLE: {},
         INSTALLATION_UNAVAILABLE: {},
         INSTANCE_UNAVAILABLE: {},
         MACHINE_UNAVAILABLE: {},
-        PARTITION_UNAVAILABLE: { data: RetryAfter.partial() },
+        PARTITION_UNAVAILABLE: {},
         REVISION_UNAVAILABLE: {},
         RUNNER_UNAVAILABLE: {},
-        SPACE_UNAVAILABLE: { data: RetryAfter.partial() },
+        SPACE_UNAVAILABLE: {},
         TELEMETRY_UNAVAILABLE: {},
         TRACE_UNAVAILABLE: {},
         WORKLOAD_UNAVAILABLE: {},

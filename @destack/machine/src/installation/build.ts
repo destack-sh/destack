@@ -66,7 +66,7 @@ export function pushMount(builds: BuildStore): MountFetch {
             throw ObjectError.of(
                 "RATE_EXHAUSTED",
                 `caller '${caller}' exceeds its limit of ${PUSH_RATE.count} pushes per hour`,
-                { data: { retryAfter } },
+                { retryAfter },
             );
         }
 

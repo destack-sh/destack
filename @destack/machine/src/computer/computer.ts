@@ -927,7 +927,7 @@ export class Computer implements AsyncDisposable {
                 throw MachineError.of(
                     "PARTITION_UNAVAILABLE",
                     `partition '${partitionId}' is unavailable: its machine starts`,
-                    { data: { retryAfter: STARTING_RETRY_MILLISECONDS } },
+                    { retryAfter: STARTING_RETRY_MILLISECONDS },
                 );
             }
             // refuse the machine's partition before it enrolls

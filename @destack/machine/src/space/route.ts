@@ -155,7 +155,7 @@ export const SpaceRequest = {
                     throw MachineError.of(
                         "SPACE_UNAVAILABLE",
                         `'${space}' is unavailable: not placed yet`,
-                        { data: { retryAfter: SPACE_RETRY_MILLISECONDS } },
+                        { retryAfter: SPACE_RETRY_MILLISECONDS },
                     );
                 }
 

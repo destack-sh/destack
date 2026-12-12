@@ -605,7 +605,7 @@ export class Gateway {
             throw InstallationError.of(
                 "INSTALLATION_UNAVAILABLE",
                 `installation '${served.name ?? installationId}' in this space is unavailable: not served yet`,
-                { data: { retryAfter: DEPLOYMENT_RETRY_MILLISECONDS } },
+                { retryAfter: DEPLOYMENT_RETRY_MILLISECONDS },
             );
         }
 
@@ -937,7 +937,7 @@ export class Gateway {
             throw MachineError.of(
                 "DEPLOYMENT_UNAVAILABLE",
                 `deployment of installation '${installationId}' is unavailable: starting`,
-                { data: { retryAfter: DEPLOYMENT_RETRY_MILLISECONDS } },
+                { retryAfter: DEPLOYMENT_RETRY_MILLISECONDS },
             );
         }
 
@@ -947,13 +947,11 @@ export class Gateway {
             throw MachineError.of(
                 "DEPLOYMENT_UNAVAILABLE",
                 `deployment of installation '${installationId}' is unavailable: its instance is not ready: '${failed}'`,
-                { data: {} },
             );
         }
         throw MachineError.of(
             "DEPLOYMENT_UNAVAILABLE",
             `deployment of installation '${installationId}' is unavailable: none running serves the call`,
-            { data: {} },
         );
     }
 
@@ -984,7 +982,7 @@ export class Gateway {
             throw MachineError.of(
                 "RATE_EXHAUSTED",
                 `space '${scope}' exceeds its '${throttled}' entitlement and is rate-limited`,
-                { data: { retryAfter: taken.retryAfter } },
+                { retryAfter: taken.retryAfter },
             );
         }
     }

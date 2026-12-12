@@ -587,7 +587,7 @@ export class CheckoutServer {
             throw InstallationError.of(
                 "INSTALLATION_UNAVAILABLE",
                 `installation '${id.data}' is unavailable: its development server is starting`,
-                { data: { retryAfter: STARTING_RETRY_MILLISECONDS } },
+                { retryAfter: STARTING_RETRY_MILLISECONDS },
             );
         }
         // answer its other requests the failure of the sync the next save retries
