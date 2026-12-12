@@ -211,7 +211,9 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             project.provide("trash", trash);
 
             // build the scenarios' images outside the tests' timeouts, except for an override's files
-            const restored = (await TestRun.isOverride(project)) ? [] : scenarios;
+            const restored = (await TestRun.isOverride(project))
+                ? []
+                : await TestDistribution.#selectScenarios(project, scenarios, host);
             await TestDistribution.#phase("scenarios", async () => {
                 // build the root scenario first so sibling scenarios restore from it in parallel
                 const [first, ...others] = restored;
@@ -226,6 +228,34 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 await files.remove(trash, { recursive: true, force: true });
             };
         };
+    }
+
+    /** Select scenarios referenced by explicitly filtered test files. */
+    static async #selectScenarios(
+        project: TestProject,
+        scenarios: readonly Scenario[],
+        host: Environment<"files" | "process">,
+    ): Promise<readonly Scenario[]> {
+        // prebuild every scenario when no specific test files were filtered
+        if (scenarios.length <= 1) {
+            return scenarios;
+        }
+        const filters = host.process.arguments.filter((argument) =>
+            /\.(test|scenario)\.[cm]?[jt]sx?$/u.test(argument),
+        );
+        if (filters.length === 0) {
+            return scenarios;
+        }
+
+        // read the filtered files and select the root scenario plus any scenario a file mentions
+        const { testFiles } = await project.globTestFiles(filters);
+        if (testFiles.length === 0) {
+            return scenarios;
+        }
+        const sources = await Promise.all(testFiles.map((file) => host.files.readTextFile(file)));
+        const combined = sources.join("\n");
+
+        return scenarios.filter((each, index) => index === 0 || combined.includes(each.name));
     }
 
     /** Open the run's images of the platform and the fixture Home, and the builds a test adds. */
