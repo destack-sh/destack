@@ -387,7 +387,7 @@ test("call the universe for a person under an installation's grant", async () =>
         items: [
             {
                 account: Account.personal(owner.id),
-                address: "@account-c8fa9e7f8722",
+                address: `@${fixture.owner.handle}`,
                 id: expect.any(String),
             },
             { account: ids.account, address: "@example", id: Account.home(ids.account) },
@@ -415,6 +415,7 @@ async function serveInstallation() {
         accountId: ids.account,
         id: otherSpace,
         name: "other",
+        title: "other",
     });
     const notes = principal.installation.reference(ids.space, installed.id);
     const other = principal.installation.reference(
