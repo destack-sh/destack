@@ -366,9 +366,14 @@ class DeploymentReconciler {
             for (const stopped of isRunnable ? own : []) {
                 await runtimeOf(this.#current, this.#options).stop(stopped.id);
             }
-            await this.#reconciliation.mutate(
-                this.#recorded.map((row) => instance.call("stop", instance.target(row))),
-            );
+            await this.#reconciliation.mutate([
+                ...this.#recorded.map((row) => instance.call("stop", instance.target(row))),
+                ...(await decideRun(
+                    this.#reconciliation.database,
+                    this.#current,
+                    this.#stopped(this.#recorded),
+                )),
+            ]);
         }
         // retire a draining or stopping deployment once none of its instances runs
         else if (this.#current.status === "draining" || this.#current.status === "stopping") {
@@ -389,14 +394,26 @@ class DeploymentReconciler {
         // stop the instances of other machines
         const machine = this.#options.machine;
         const foreign = this.#recorded.filter((entry) => entry.machine.id !== machine);
-        await this.#reconciliation.mutate(
-            foreign.map((row) => instance.call("stop", instance.target(row))),
-        );
+        if (foreign.length > 0) {
+            await this.#reconciliation.mutate([
+                ...foreign.map((row) => instance.call("stop", instance.target(row))),
+                ...(await decideRun(
+                    this.#reconciliation.database,
+                    this.#current,
+                    this.#stopped(foreign),
+                )),
+            ]);
+        }
 
         // record this machine's instance starting unless one is, which instance.run runs
         if (!this.#recorded.some((entry) => entry.machine.id === machine)) {
             await this.#start();
         }
+    }
+
+    /** Read instances as their stop records them, for the run condition decided with it. */
+    #stopped(instances: readonly Instance[]): Instance[] {
+        return instances.map((entry) => ({ ...entry, status: "stopped" as const }));
     }
 
     /** Report whether a draining deployment may stop. */
@@ -969,50 +986,61 @@ class InstanceReconciler {
         const update = { ...fields, reason, message, observedAt: time };
         await this.#reconciliation.mutate([
             instance.call("update", { ...instance.target(recorded), ...update }),
-            ...(await this.#decideRun({ ...recorded, ...update })),
+            ...(await decideRun(this.#reconciliation.database, this.#current, [
+                { ...recorded, ...update },
+            ])),
         ]);
     }
+}
 
-    /** Decide the installation's run condition from its instances, with one observed anew. */
-    async #decideRun(observed: Instance) {
-        // read the installation and the instances of its live deployments, this one as observed
-        const snapshot = this.#reconciliation.database.snapshot();
-        const id = this.#current.installation.id;
-        const installed = present(
-            await snapshot.read(installation.table).findFirst({ where: { id } }),
-            `the installation ${id}`,
-        );
-        const deployed = await snapshot
-            .read(deployment.table)
-            .findMany({ where: { installation: { id }, ...Deployment.live() } });
-        const recorded = await snapshot.read(instance.table).findMany({
-            where: {
-                deployment: { id: { in: deployed.map((entry) => entry.id) } },
-                status: { in: [...UNSTOPPED_STATUSES] },
-            },
-        });
-        const instances = [observed, ...recorded.filter((entry) => entry.id !== observed.id)];
+/** Decide an installation's run condition from its live instances and those changing now. */
+async function decideRun(
+    database: DatabaseConnection,
+    current: Deployment,
+    changed: readonly Instance[],
+) {
+    // read the installation and the unstopped instances of its live deployments
+    const snapshot = database.snapshot();
+    const id = current.installation.id;
+    const installed = present(
+        await snapshot.read(installation.table).findFirst({ where: { id } }),
+        `the installation ${id}`,
+    );
+    const deployed = await snapshot
+        .read(deployment.table)
+        .findMany({ where: { installation: { id }, ...Deployment.live() } });
+    const recorded = await snapshot.read(instance.table).findMany({
+        where: {
+            deployment: { id: { in: deployed.map((entry) => entry.id) } },
+            status: { in: [...UNSTOPPED_STATUSES] },
+        },
+    });
 
-        // fail with a failed instance's reason
-        const failed = instances.find((entry) => entry.status === "failed");
-        let report: Report;
-        if (failed !== undefined) {
-            const reason = present(failed.reason, `the reason of failed ${failed.id}`);
-            report = { decision: { status: "false", reason, message: failed.message } };
-        }
-        // run once every instance runs
-        else if (instances.every((entry) => entry.status === "running")) {
-            report = { decision: { status: "true", reason: SYNCED, message: "" } };
-        }
-        // leave the condition while an instance starts
-        else {
-            return [];
-        }
+    // take the changing instances as they change
+    const changing = new Set(changed.map((entry) => entry.id));
+    const instances = [...changed, ...recorded.filter((entry) => !changing.has(entry.id))].filter(
+        (entry) => entry.status !== "stopped",
+    );
 
-        return Report.isRecorded(installed, report, RUN_CONDITION)
-            ? []
-            : [Report.call(installation, installed, report, RUN_CONDITION)];
+    // fail with a failed instance's reason
+    const failed = instances.find((entry) => entry.status === "failed");
+    let report: Report;
+    if (failed !== undefined) {
+        const reason = present(failed.reason, `the reason of failed ${failed.id}`);
+        report = { decision: { status: "false", reason, message: failed.message } };
     }
+    // run once every instance runs
+    else if (instances.length > 0 && instances.every((entry) => entry.status === "running")) {
+        report = { decision: { status: "true", reason: SYNCED, message: "" } };
+    }
+    // leave the condition while an instance starts, or while none runs
+    else {
+        return [];
+    }
+
+    return Report.isRecorded(installed, report, RUN_CONDITION)
+        ? []
+        : [Report.call(installation, installed, report, RUN_CONDITION)];
 }
 
 /** Match the deployments the machine runs: those selecting it, or selecting none. */

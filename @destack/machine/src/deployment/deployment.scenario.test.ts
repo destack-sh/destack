@@ -871,6 +871,34 @@ test("fail the installation while its instance fails to start", async () => {
     ]);
 });
 
+test("clear a failed start once a replacement runs", async () => {
+    // deploy notes on a runtime whose first start fails
+    const { fixture, approve } = await openSpace(ExitingRuntime);
+    const { database } = fixture;
+    const notes = await installNotes(fixture);
+    await fixture.simulation.idle();
+    const failed = installation.progress(await readInstalled(database, notes.id));
+
+    // replace the failed deployment with a second revision before its backoff passes
+    const titled = noteType({ body: field.string().optional(), title: field.string().optional() });
+    await submitRevision(fixture, notes.id, await notesBuild([titled], fixture.environment.crypto));
+    await fixture.simulation.idle();
+    await approve(notes.id);
+    await fixture.simulation.idle();
+    const installed = await readInstalled(database, notes.id);
+
+    // stop the failed instance, and run the installation on its replacement
+    expect({
+        failed,
+        replaced: [installation.progress(installed), causeOf(installation, installed).reason],
+        instances: (await instances(fixture)).map((entry) => entry.status),
+    }).toEqual({
+        failed: "failed",
+        replaced: ["current", null],
+        instances: ["stopped", "running"],
+    });
+});
+
 test("serve again after a restart", async () => {
     // run notes with an applied database once its space serves the revision
     const { fixture, runtime: before } = await openSpace(TestRuntime);
