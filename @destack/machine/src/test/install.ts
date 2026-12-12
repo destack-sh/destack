@@ -64,6 +64,7 @@ export async function openSpaceDatabase(declared: Database = spaceDatabase): Pro
                     id: ids.space,
                     scope: ids.account,
                     name: "notes",
+                    title: "notes",
                     home: HOME,
                     createdAt: now,
                     updatedAt: now,
