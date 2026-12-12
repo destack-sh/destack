@@ -5,14 +5,15 @@ import { type Choice, PresentableField } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { createMemo, type JSX, ObjectLookupContext, Show, useContext } from "@destack/view";
 import { Glyph, type GlyphValue } from "../glyph/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
 
 /** The styles of a choice's icon and of its color. */
 const styles = style.create({
-    // fill the box of an icon in the text around it, so choices line up with other icons
+    // take the size its container sets, else the size of the text around it, as icons do
     glyph: {
         width: "1em",
         height: "1em",
-        fontSize: "1em",
+        fontSize: icons.size,
     },
     hue: (fill: string) => ({
         color: fill,
