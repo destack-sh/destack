@@ -3,7 +3,7 @@ import type { DatabaseConnectionState, Logging, WriteOperation } from "./connect
 import { classifyError, DatabaseError } from "../error/error.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import type { DriverStatement } from "../sql/index.ts";
-import type { Session } from "./session.ts";
+import { SqliteSession, type Session } from "./session.ts";
 import { SpanPath, STATEMENT_SHAPES_ATTRIBUTE, StatementShape } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { type Context, createContextKey } from "@destack/telemetry";
@@ -34,9 +34,6 @@ const SLOW_STATEMENT_SECONDS = 0.001;
 
 /** The context key of a transaction's statement time, apart from concurrent work on its span. */
 const STATEMENT_TIME = createContextKey("destack.transaction.statement_time");
-
-/** The context key of a statement's work in its engine, apart from the driver around it. */
-const STATEMENT_WORK = createContextKey("destack.statement.work");
 
 /** The statement verbs, as OpenTelemetry's `db.operation.name`. */
 const OPERATIONS: ReadonlySet<string> = new Set([
@@ -100,15 +97,20 @@ export class DatabaseDriver {
         const active = context.active();
         const target = this.#context(active);
         const invoke = (session: Session) =>
-            this.#measure(statement, async () => {
-                try {
-                    return await operation(session);
-                } catch (error) {
-                    throw classifyError(error, this.state.declared);
-                }
-            });
+            this.#measure(
+                statement,
+                async () => {
+                    try {
+                        return await operation(session);
+                    } catch (error) {
+                        throw classifyError(error, this.state.declared);
+                    }
+                },
+                session,
+            );
+        const isSqlite = this.session.dialect === "sqlite";
         const measured =
-            this.transaction !== undefined && target === active
+            target === active && (this.transaction !== undefined || isSqlite)
                 ? invoke
                 : context.bind(target, invoke);
         const reported = () => this.session.turn(measured);
@@ -124,7 +126,11 @@ export class DatabaseDriver {
     }
 
     /** Run a statement measured on its owner's span, a transaction outside any on its own. */
-    #measure<Value>(statement: DriverStatement, run: () => Promise<Value>): Promise<Value> {
+    #measure<Value>(
+        statement: DriverStatement,
+        run: () => Promise<Value>,
+        session?: Session,
+    ): Promise<Value> {
         // reuse the connection's cached attributes for this operation and table
         const { state } = this;
         const operation = OPERATIONS.has(statement.operation) ? statement.operation : undefined;
@@ -140,22 +146,32 @@ export class DatabaseDriver {
         const { clock } = state.environment;
         const started = clock.now();
         const measured = () => {
-            // count a transaction's statements in its own context, a statement in its transaction's
+            // count a transaction's statements in its own context, and bind a SQLite statement's work directly
             const entered = context.active();
             const counted = isTransaction ? new StatementTime() : undefined;
             const work = isTransaction ? undefined : new StatementWork();
-            const running =
-                counted !== undefined
-                    ? entered.setValue(STATEMENT_TIME, counted)
-                    : entered.setValue(STATEMENT_WORK, work);
-
-            return context.with(running, () =>
+            const statements =
+                !isTransaction && session instanceof SqliteSession
+                    ? session.client.statements
+                    : undefined;
+            const execute = () =>
                 state.scope.measure(
                     DURATION,
                     attributes,
                     async () => {
                         // run it, counting its rows, none for a transaction
-                        const value = await run();
+                        const previous = statements?.work;
+                        if (statements !== undefined) {
+                            statements.work = work;
+                        }
+                        let value: Value;
+                        try {
+                            value = await run();
+                        } finally {
+                            if (statements !== undefined) {
+                                statements.work = previous;
+                            }
+                        }
                         rows = isTransaction
                             ? 0
                             : Array.isArray(value)
@@ -216,8 +232,11 @@ export class DatabaseDriver {
                             });
                         }
                     },
-                ),
-            );
+                );
+
+            return counted !== undefined
+                ? context.with(entered.setValue(STATEMENT_TIME, counted), execute)
+                : execute();
         };
 
         // run a transaction outside any span in a client span of its own, and a statement on its span's totals
@@ -435,13 +454,6 @@ export class StatementWork {
     isExecuted = false;
     /** The milliseconds executing it. */
     execution = 0;
-
-    /** Read the work a context's statement counts, absent outside a measured statement. */
-    static of(context: Context): StatementWork | undefined {
-        const value = context.getValue(STATEMENT_WORK);
-
-        return value instanceof StatementWork ? value : undefined;
-    }
 
     /** Add a prepare's milliseconds. */
     prepare(milliseconds: number): void {

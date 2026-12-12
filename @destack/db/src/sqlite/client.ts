@@ -23,6 +23,8 @@ const TURN_WAIT_MILLISECONDS = 30_000;
 export interface SqliteQueryClient {
     /** The limits the engine sets on one statement. */
     readonly limits: SqlLimits;
+    /** The prepared statement cache, when the engine reports statement work directly. */
+    readonly statements?: { work: StatementWork | undefined };
     /** Read every row as an array of values, integers exact where the engine stores them. */
     readonly values: (sql: string, parameters: readonly DriverValue[]) => Promise<unknown[][]>;
     /** Read every row by column name. */
@@ -79,6 +81,9 @@ export class SqliteStatementCache<Statement> {
     /** The telemetry whose active statement counts the prepares and execution time. */
     readonly #telemetry: DatabaseEnvironment["telemetry"];
 
+    /** The active statement's work counter during a synchronous turn, avoiding context lookups. */
+    work: StatementWork | undefined;
+
     /** Create the cache, counting its takes and evictions as the statement cache. */
     constructor(
         environment: DatabaseEnvironment,
@@ -100,8 +105,8 @@ export class SqliteStatementCache<Statement> {
     /** Run a text's statement, preparing it the first time, adding both to the statement's work. */
     run<Value>(sql: string, execute: (statement: Statement) => Value): Value {
         // take the statement, timing a prepare
-        const { monotonic, context } = this.#telemetry;
-        const work = StatementWork.of(context.active());
+        const { monotonic } = this.#telemetry;
+        const work = this.work;
         const statement = this.#statements.take(sql, () => {
             // prepare it on a miss, adding the time to the statement's work
             const started = monotonic.now();
