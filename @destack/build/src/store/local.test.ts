@@ -569,6 +569,7 @@ test("ship a cloud layer's served files alone", async () => {
         stylesheets: ["browser/asset/site.css"],
         sandbox: {},
         screens: [],
+        panels: [],
         opens: [],
         categories: [],
         audience: "person" as const,
