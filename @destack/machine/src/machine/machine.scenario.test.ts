@@ -5,6 +5,7 @@ import { PackageMount } from "@destack/object";
 import { MachineOrigin } from "@destack/account/address";
 import accountPackage from "@destack/account/package";
 import { ObjectCollection } from "@destack/object/client";
+import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { TestComputer } from "../computer/test/index.ts";
 import { TestWorld } from "../test/world.ts";
@@ -92,7 +93,7 @@ test("refuse a space not placed yet", async () => {
     );
 
     // refuse it as unavailable, asking its caller to retry in a second
-    const body = (await response.json()) as { readonly message: string };
+    const body = schema.looseObject({ message: schema.string() }).parse(await response.json());
     expect([response.status, response.headers.get("retry-after"), body.message]).toEqual([
         503,
         "1",
