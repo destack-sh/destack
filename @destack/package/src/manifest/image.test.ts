@@ -161,6 +161,7 @@ function browserOutputs(
                       stylesheets: [],
                       sandbox: {},
                       screens: [],
+                      panels: [],
                       opens: [],
                       categories: [],
                       audience: "person" as const,

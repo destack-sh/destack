@@ -1,14 +1,18 @@
 import { Ordinal, present, schema } from "@destack/schema";
 import { PackageId } from "../definition/package.ts";
 import { PackagePath } from "../file/file.ts";
+import { Message } from "../definition/message.ts";
 import { Sandbox } from "../definition/sandbox.ts";
 import { PackageError } from "../error/index.ts";
 
 /** The directory of a package's files published unchanged at its origin's root, as Vite's. */
 export const PUBLIC_DIRECTORY = "public";
 
-/** The roles a client opens a view in: main, start, command palette, or sidebar navigation. */
-const VIEW_CATEGORIES = ["main", "home", "command", "navigation"] as const;
+/** The roles a client opens a view in: main, start, or command palette. */
+const VIEW_CATEGORIES = ["main", "home", "command"] as const;
+
+/** The regions of a shell's workspace a view's panels sit in, around its tabs. */
+const PANEL_REGIONS = ["start", "end", "bottom"] as const;
 
 /** Who a view serves: a signed-in person, or anyone, signed in or not. */
 const VIEW_AUDIENCES = ["person", "anyone"] as const;
@@ -187,6 +191,23 @@ export const ViewRender = Object.assign(viewRender, {
 /** How a view renders. */
 export type ViewRender = schema.Infer<typeof ViewRender>;
 
+/** The region of a shell's workspace a panel sits in. */
+export const PanelRegion = schema.enum(PANEL_REGIONS);
+/** The region of a shell's workspace a panel sits in. */
+export type PanelRegion = schema.Infer<typeof PanelRegion>;
+
+/** A view's panel: a part a shell draws on its own frame, in a region beside the view's tabs. */
+export const ViewPanel = schema.object({
+    /** The name, unique among the view's panels. */
+    name: schema.string().min(1),
+    /** The title, as people and screen readers read it on the panel's frame. */
+    title: Message,
+    /** The region the panel sits in. */
+    region: PanelRegion,
+});
+/** A view's panel, as its declaration describes it. */
+export type ViewPanel = schema.Infer<typeof ViewPanel>;
+
 /** A view a browser output compiles, as manifests describe it. */
 const viewDescription = schema
     .object({
@@ -198,6 +219,8 @@ const viewDescription = schema
         sandbox: Sandbox,
         /** The view's screens, so opening an object picks its view and screen. */
         screens: schema.array(ViewScreen),
+        /** The view's panels, which a shell draws beside its tabs. */
+        panels: schema.array(ViewPanel),
         /** The object types the view opens, which its package's device stores. */
         opens: schema.array(ViewScreenObject),
         /** The roles clients open the view in. */
@@ -217,6 +240,7 @@ export const ViewDescription = Object.assign(viewDescription, {
     declaration: viewDescription
         .pick({
             screens: true,
+            panels: true,
             opens: true,
             categories: true,
             audience: true,
@@ -259,14 +283,18 @@ export const ViewDescription = Object.assign(viewDescription, {
 
     /** Find the view the package's origin opens at its root, refusing two, none without one. */
     main(views: Readonly<Record<string, Pick<ViewDescription, "categories">>>): string | undefined {
-        return single(views, "main", "VIEW_MAIN_INVALID");
-    },
+        // refuse two main views
+        const found = Object.entries(views)
+            .filter(([, view]) => view.categories.includes("main"))
+            .map(([name]) => name);
+        if (found.length > 1) {
+            throw PackageError.of(
+                "VIEW_MAIN_INVALID",
+                `main view is invalid: views '${found.join(", ")}' are each main`,
+            );
+        }
 
-    /** Find the view a shell opens in its sidebar beside the package's tabs, refusing two. */
-    navigation(
-        views: Readonly<Record<string, Pick<ViewDescription, "categories">>>,
-    ): string | undefined {
-        return single(views, "navigation", "VIEW_NAVIGATION_INVALID");
+        return found[0];
     },
 
     /** Refuse views whose origin cannot serve each screen: two main views, or a shadowed screen. */
@@ -413,23 +441,4 @@ function segments(path: string): string[] {
     const trimmed = path.endsWith("/") ? path.slice(0, -1) : path;
 
     return trimmed === "" ? [] : trimmed.slice(1).split("/");
-}
-
-/** Find the one view in a category, refusing two, none without one. */
-function single(
-    views: Readonly<Record<string, Pick<ViewDescription, "categories">>>,
-    category: ViewCategory,
-    code: "VIEW_MAIN_INVALID" | "VIEW_NAVIGATION_INVALID",
-): string | undefined {
-    const found = Object.entries(views)
-        .filter(([, view]) => view.categories.includes(category))
-        .map(([name]) => name);
-    if (found.length > 1) {
-        throw PackageError.of(
-            code,
-            `${category} view is invalid: views '${found.join(", ")}' are each ${category}`,
-        );
-    }
-
-    return found[0];
 }

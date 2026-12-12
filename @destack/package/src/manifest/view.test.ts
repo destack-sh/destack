@@ -7,6 +7,7 @@ const VIEW: ViewDescription = {
     stylesheets: [],
     sandbox: {},
     screens: [],
+    panels: [],
     opens: [],
     categories: [],
     audience: "person",
@@ -60,26 +61,6 @@ test("find the main view and refuse a shadowed screen", async () => {
             "BAD_REQUEST",
             "VIEW_MAIN_INVALID",
             "main view is invalid: views 'home, settings' are each main",
-        ],
-    });
-});
-
-test("find the navigation view, refusing two", async () => {
-    // mark one view main and navigation, then none, then two
-    const both = { ...VIEW, categories: ["main" as const, "navigation" as const] };
-    const settings = { ...VIEW, entrypoint: "settings.js" };
-
-    expect({
-        found: ViewDescription.navigation({ home: both, settings }),
-        none: ViewDescription.navigation({ home: VIEW, settings }),
-        refused: await refusal(() => ViewDescription.navigation({ home: both, settings: both })),
-    }).toEqual({
-        found: "home",
-        none: undefined,
-        refused: [
-            "BAD_REQUEST",
-            "VIEW_NAVIGATION_INVALID",
-            "navigation view is invalid: views 'home, settings' are each navigation",
         ],
     });
 });
