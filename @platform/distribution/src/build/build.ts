@@ -9,6 +9,7 @@ import {
     LocalBuildStore,
     Workspace,
     type WorkspacePackage,
+    type WorkspaceGraphMode,
     BuildBundle,
     BUNDLE_RUNTIMES,
     Linker,
@@ -161,8 +162,9 @@ export class PlatformBuild implements AsyncDisposable {
         const workspace = await Workspace.open(root, compilers, { version });
         const packages = await PlatformBuild.#packages(workspace, root, mode, host.files);
 
-        // image each member
-        const { releases, images } = await PlatformBuild.#image(store, packages);
+        // image each member, with every graph for a release, which publishes each, else the roots'
+        const graph = mode === "release" ? "all" : "root";
+        const { releases, images } = await PlatformBuild.#image(store, packages, graph);
 
         // bundle the platform, then each app, for each runtime the build's machines run
         const runtimes =
@@ -186,11 +188,12 @@ export class PlatformBuild implements AsyncDisposable {
     static async #image(
         store: LocalBuildStore,
         packages: readonly WorkspacePackage[],
+        graph: WorkspaceGraphMode,
     ): Promise<{ releases: Map<string, BuildReader>; images: Map<string, Digest> }> {
         // build them at once, then read each root build
         const releases = new Map<string, BuildReader>();
         const images = new Map<string, Digest>();
-        const imaged = await Promise.all(packages.map((each) => each.images({})));
+        const imaged = await Promise.all(packages.map((each) => each.images({}, graph)));
         for (const [name, { image }] of imaged.flatMap((made) => [...made])) {
             releases.set(name, await store.root(image));
             images.set(name, image);
