@@ -401,7 +401,7 @@ class OtlpDecoder {
         const start = microseconds(point.startTimeUnixNano ?? point.timeUnixNano);
         const kept = keyOf(attributesOf(point.attributes));
         const id = await this.#identity(kinds.metric, {
-            contents: [time, metric.name, this.emitter.instance, kept, start],
+            contents: [time, metric.name, kept, start],
         });
 
         return {
@@ -447,16 +447,8 @@ class OtlpDecoder {
         const trace = presentText(record.traceId);
         const split = this.#split(attributesOf(record.attributes));
 
-        // collect the contents that identify it, apart for each instance logging it
-        const contents = [
-            at,
-            name,
-            trace,
-            record.spanId,
-            text,
-            record.attributes,
-            this.emitter.instance,
-        ];
+        // collect the contents that identify it
+        const contents = [at, name, trace, record.spanId, text, record.attributes];
 
         return { name, at, contents, text, trace, split };
     }
@@ -628,12 +620,16 @@ class OtlpDecoder {
         };
     }
 
-    /** Derive an event's identifier of its type from its contents, the same on every retry. */
+    /** Derive an event's identifier from its emitter and contents, the same on every retry. */
     #identity<Configuration extends ObjectConfiguration>(
         object: ObjectType<Configuration>,
         read: Pick<OtlpRecord, "contents">,
     ): Promise<Identifier<Configuration["identity"]>> {
-        return object.derive(this.emitter.scope, JSON.stringify(read.contents), this.#crypto);
+        // tell apart the same contents from two emitters in the scope, such as two apps or browsers
+        const { scope, ...emitted } = this.emitter;
+        const key = JSON.stringify([emitted, read.contents]);
+
+        return object.derive(scope, key, this.#crypto);
     }
 
     /** Read the installation and build the forwarder named, as keys. */

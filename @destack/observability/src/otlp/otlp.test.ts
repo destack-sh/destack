@@ -32,6 +32,11 @@ const OTHER_INSTANCE = schema
     .identifier("instance")
     .parse("instance-01996ab0-0000-7000-8000-000000000007");
 
+/** A second installation of notes, logging the same lines at the same times. */
+const OTHER_INSTALLATION = schema
+    .identifier("installation")
+    .parse("installation-01996ab0-0000-7000-8000-000000000008");
+
 /** The digest of the notes build's manifest. */
 const NOTES_MANIFEST = Digest.parse(
     "8bdf50d6d97eea3aeea1819f64e41b24dfc909ad0d1e5e6edfd7c7ed48b24bd1",
@@ -208,23 +213,38 @@ test("decode under the emitter", async () => {
 });
 
 test("identify records across retries", async () => {
-    // read one export twice in the space, once in another scope, and the same line from another instance
+    // read one export twice in the space, once in another scope, and the same line from other emitters
     const line = { time: START, name: "note.saved", severity: 9 };
     const exported = emitter.logs([line]);
-    const otherEmitter = emitter.with({ [EMITTER_ATTRIBUTES.instance]: OTHER_INSTANCE });
-    const [first, retried, otherScope, otherInstance] = [
-        await identities(ids.space, exported),
-        await identities(ids.space, exported),
-        await identities("space-01996ab0-0000-7000-8000-0000000000ff", exported),
-        await identities(ids.space, otherEmitter.logs([line])),
-    ];
+    const otherInstance = emitter.with({ [EMITTER_ATTRIBUTES.instance]: OTHER_INSTANCE });
+    const otherInstallation = emitter.with({
+        [EMITTER_ATTRIBUTES.installation]: OTHER_INSTALLATION,
+    });
+    const identified = {
+        first: await identities(ids.space, exported),
+        retried: await identities(ids.space, exported),
+        otherScope: await identities("space-01996ab0-0000-7000-8000-0000000000ff", exported),
+        otherInstance: await identities(ids.space, otherInstance.logs([line])),
+        otherInstallation: await identities(ids.space, otherInstallation.logs([line])),
+        page: await identities(
+            ids.space,
+            pageEmitter("user-01996ab0-0000-7000-8000-0000000000aa").logs([line]),
+        ),
+        otherPage: await identities(
+            ids.space,
+            pageEmitter("user-01996ab0-0000-7000-8000-0000000000ab").logs([line]),
+        ),
+    };
 
-    // keep a retried export's identity, and give another scope and another instance their own
-    expect({ first, retried, otherScope, otherInstance }).toEqual({
-        first: ["log-648f9048-5c54-86bd-afd5-bd0fc31f047f"],
-        retried: ["log-648f9048-5c54-86bd-afd5-bd0fc31f047f"],
-        otherScope: ["log-aea79e82-21f6-8a67-84e0-e1b0ba2fa996"],
-        otherInstance: ["log-f43b89a8-fc9d-88d0-ab71-fc229838e460"],
+    // keep a retried export's identity, and give another scope and each other emitter their own
+    expect(identified).toEqual({
+        first: ["log-74b78326-a0b8-8969-a716-d7218ee17e9f"],
+        retried: ["log-74b78326-a0b8-8969-a716-d7218ee17e9f"],
+        otherScope: ["log-2f175007-a0ab-802b-b03f-9a293050906a"],
+        otherInstance: ["log-388bae2c-68dd-818d-bb4f-05d04c7d0161"],
+        otherInstallation: ["log-00835c51-bcac-8b9f-b75b-36f9e95558a5"],
+        page: ["log-5e380f1e-d486-8b28-9cb7-ec4d9d22268c"],
+        otherPage: ["log-787b4562-c938-8c82-a367-cfc809e1f62f"],
     });
 });
 
