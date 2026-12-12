@@ -1,11 +1,11 @@
 import { nth, present, schema, found } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
 import { notification, subscription, notice, Notification } from "../object/index.ts";
-import { document, documentParent, review, change } from "../test/notes.ts";
+import { document, documentParent, review, change, mention } from "../test/notes.ts";
 import { TestNotification, type Person } from "../test/notification.ts";
 import { eq, Table } from "@destack/db";
 import { message, SEND_CONDITION } from "@destack/message/object";
-import { focus, preferences } from "../setting/index.ts";
+import { allowed, delivery, off, quietHours, quietUntil } from "../setting/index.ts";
 import { Subject, type Page, Scope } from "@destack/sync";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import { QUERIES_PUBLICATION, QueriesParameters, Shape } from "@destack/object";
@@ -14,7 +14,6 @@ import objectPackage from "@destack/object/package";
 import { Account, account, space } from "@destack/account/object";
 import { subjectContext } from "@destack/object/test";
 import { decrypt } from "@destack/message/test";
-import { Preference } from "../preference/index.ts";
 
 test("coalesce notifications", async () => {
     await using fixture = await TestNotification.open();
@@ -351,6 +350,49 @@ function byRecipient(rows: readonly (readonly unknown[])[]): readonly (readonly 
     return rows.toSorted((left, right) => String(left[0]).localeCompare(String(right[0])));
 }
 
+test("leave out notifications turned off", async () => {
+    await using fixture = await TestNotification.open();
+
+    // turn off the notes package for bob, mentions for carol, and nothing for dave
+    const packageId = mention.reference.packageId;
+    await fixture.set("bob", allowed, false, { package: packageId });
+    await fixture.set("carol", off, [mention.reference]);
+
+    // mention all three in a document they can read
+    const plan = await fixture.call(
+        "alice",
+        document.call("create", { ...fixture.scope, title: "Launch plan" }),
+    );
+    const people = ["bob", "carol", "dave"] as const;
+    for (const person of people) {
+        await fixture.call(
+            "alice",
+            document.call("grant", {
+                ...fixture.scope,
+                id: plan.id,
+                relation: "viewer",
+                subject: fixture.subject(person),
+            }),
+        );
+    }
+    await fixture.call(
+        "alice",
+        document.call("remark", {
+            ...fixture.scope,
+            id: plan.id,
+            text: "@bob @carol @dave, a question",
+            mentions: people.map((person) => fixture.subject(person)),
+        }),
+    );
+    await fixture.simulation.idle();
+
+    // expect only dave's inbox to hold the mention
+    const counts = await Promise.all(
+        people.map(async (person) => (await fixture.inbox(person)).entries.length),
+    );
+    expect(counts).toEqual([0, 0, 1]);
+});
+
 test("defer through quiet hours", async () => {
     await using fixture = await TestNotification.open();
 
@@ -358,11 +400,7 @@ test("defer through quiet hours", async () => {
     const laptop = fixture.client("carol");
     const studio = await fixture.desktop("carol");
     await fixture.contact("carol", { timeZone: "Europe/Zurich" });
-    await fixture.set("carol", focus, {
-        schedules: [{ days: [1], from: "11:00", to: "14:00" }],
-        allowed: [],
-        isTimeSensitiveAllowed: true,
-    });
+    await fixture.set("carol", quietHours, [{ days: [1], from: "11:00", to: "14:00" }]);
 
     // mention carol, whose delivery waits for the end of her quiet hours at 12:00 UTC
     const plan = await fixture.call(
@@ -489,15 +527,10 @@ test("push to phones", async () => {
 test("push review requests", async () => {
     await using fixture = await TestNotification.open();
 
-    // give bob a phone and a focus for the next two hours, and let him subscribe to a document he edits
+    // give bob a phone and quiet hours for the next two hours, and let him subscribe to a document he edits
     await fixture.browser("bob", "/bob");
     const end = fixture.clock.now() + 120 * 60_000;
-    await fixture.set("bob", focus, {
-        schedules: [],
-        allowed: [],
-        isTimeSensitiveAllowed: true,
-        until: end,
-    });
+    await fixture.set("bob", quietUntil, end);
     const plan = await fixture.call(
         "alice",
         document.call("create", { ...fixture.scope, title: "Launch plan" }),
@@ -597,7 +630,7 @@ test("push review requests", async () => {
         (await fixture.inbox("bob")).unread(),
     ]).toEqual([fixture.subject("bob"), fixture.clock.now(), 1]);
 
-    // snooze the change past the focus, off the badge and the phone
+    // snooze the change past the quiet hours, off the badge and the phone
     const until = end + 60 * 60_000;
     await fixture.call(
         "bob",
@@ -634,11 +667,7 @@ test("follow access changes", async () => {
     // give carol a phone and quiet hours from 11:00 to 14:00 in Zurich on Mondays, now noon there
     await fixture.contact("carol", { timeZone: "Europe/Zurich" });
     await fixture.browser("carol", "/carol");
-    await fixture.set("carol", focus, {
-        schedules: [{ days: [1], from: "11:00", to: "14:00" }],
-        allowed: [],
-        isTimeSensitiveAllowed: true,
-    });
+    await fixture.set("carol", quietHours, [{ days: [1], from: "11:00", to: "14:00" }]);
 
     // mention carol on a document she views and schedule the alerts for the end of her quiet hours at 12:00 UTC
     const plan = await fixture.call(
@@ -1109,14 +1138,9 @@ test("deliver mentions", async () => {
 test("collect summaries", async () => {
     await using fixture = await TestNotification.open();
 
-    // let erin in Zurich, where it is noon, take changes in the summary going out at 08:00 and 18:00 by email
+    // let erin in Zurich, where it is noon, take the notes' notifications in the summary at 08:00 and 18:00 by email
     await fixture.contact("erin", { timeZone: "Europe/Zurich" });
-    await fixture.set("erin", preferences, {
-        [Preference.key(change.reference)]: {
-            channels: ["desktop", "push", "email"],
-            delivery: "summary",
-        },
-    });
+    await fixture.set("erin", delivery, "summary", { package: change.reference.packageId });
 
     // subscribe erin to two documents bob edits
     const plan = await fixture.call(
@@ -1240,13 +1264,8 @@ test("translate emails and summaries", async () => {
     await fixture.simulation.idle();
     await fixture.wait(16);
 
-    // take later changes in the summary, and change the plan again for the summary at 18:00 UTC
-    await fixture.set("erin", preferences, {
-        [Preference.key(change.reference)]: {
-            channels: ["desktop", "push", "email"],
-            delivery: "summary",
-        },
-    });
+    // take the notes' later notifications in the summary, and change the plan again for 18:00 UTC
+    await fixture.set("erin", delivery, "summary", { package: change.reference.packageId });
     await fixture.call(
         "bob",
         document.call("edit", { ...fixture.scope, id: plan.id, summary: "Added a timeline" }),

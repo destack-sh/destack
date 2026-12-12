@@ -20,8 +20,8 @@ export function defineNotification<Payload extends schema.Schema>(
 
     // validate the metadata
     const { actions = [], ...declared } = definition;
-    const { name, title, description, interruption, preference } = declared;
-    NotificationMetadata.parse({ name, title, description, interruption, preference });
+    const { name, title, description, interruption } = declared;
+    NotificationMetadata.parse({ name, title, description, interruption });
 
     // describe each action's button and call, requiring a mutating method of the declaring package
     const described = actions.map((given: NotificationActionDefinition<schema.Infer<Payload>>) => {

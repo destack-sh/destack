@@ -8,11 +8,56 @@
             "locations": ["src/object/notification.ts"],
             "translation": "Vanaf hier als ongelezen markeren"
         },
+        "1bftcecmqehvm": {
+            "source": "Quiet hours",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Stille uren"
+        },
+        "1bs0dkq7c7o7t": {
+            "source": "Notifications wait in your inbox during these hours.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Meldingen wachten in deze uren in je inbox."
+        },
+        "1e8uucfzgodk6": {
+            "source": "Show notifications as banners on this device.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Meldingen als banners tonen op dit apparaat."
+        },
+        "1hfh883idovz7": {
+            "source": "Delivery",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Bezorging"
+        },
         "1jbmp1vpgkgx4": {
             "source": "Unarchive",
             "context": "action",
             "locations": ["src/object/notification.ts"],
             "translation": "Dearchiveren"
+        },
+        "1jwwmnbcu7jw8": {
+            "source": "Let urgent notifications through during quiet hours.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Dringende meldingen in stille uren doorlaten."
+        },
+        "1n4nkne1t9m9q": {
+            "source": "Never",
+            "context": "option",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Nooit"
+        },
+        "1oqev2w9c16ax": {
+            "source": "Email",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "E-mail"
+        },
+        "1r0a8fosaxpg0": {
+            "source": "Turned off",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Uitgeschakeld"
         },
         "1r9aqm7nxl3cz": {
             "source": "Act",
@@ -26,11 +71,11 @@
             "locations": ["src/object/announcement.ts"],
             "translation": "Aankondigen"
         },
-        "1yq3aq51qtf59": {
-            "source": "Focus",
-            "context": "title",
+        "1yu2d2eox3zfs": {
+            "source": "Push",
+            "context": "option",
             "locations": ["src/setting/setting.ts"],
-            "translation": "Focus"
+            "translation": "Push"
         },
         "1zk6a1rgkhs21": {
             "source": "Expand",
@@ -53,11 +98,23 @@
                 "* {{Aankondigingen}}"
             ]
         },
+        "22wr1f76xzgax": {
+            "source": "Show banners",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Banners tonen"
+        },
         "273trtw5y1myv": {
             "source": "Send",
             "context": "action",
             "locations": ["src/object/summary.ts"],
             "translation": "Verzenden"
+        },
+        "275socf7shmnx": {
+            "source": "Quiet until",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Stil tot"
         },
         "27vh4jzs5u65k": {
             "source": "Changes to things you subscribe to.",
@@ -79,15 +136,15 @@
             "locations": ["src/object/notification.ts"],
             "translation": ".input {$count :number} .match $count one {{Melding}} * {{Meldingen}}"
         },
-        "2gs46b47gorz5": {
-            "source": "How each app's notifications reach you.",
+        "2hy10f1v5a8ro": {
+            "source": "Where to send summaries besides this device.",
             "locations": ["src/setting/setting.ts"],
-            "translation": "Hoe de meldingen van elke app je bereiken."
+            "translation": "Waar samenvattingen naast dit apparaat heen gaan."
         },
-        "2onm05suvsexs": {
-            "source": "When notifications set to arrive in a summary are sent, and how.",
+        "2kejesoidwokv": {
+            "source": "Email notifications you have not read elsewhere.",
             "locations": ["src/setting/setting.ts"],
-            "translation": "Wanneer en hoe meldingen in een samenvatting worden verzonden."
+            "translation": "Meldingen mailen die je elders niet hebt gelezen."
         },
         "2sfu2ta6j6z6t": {
             "source": "Notifications",
@@ -98,7 +155,7 @@
         "31sl1zn720dlu": {
             "source": "Scheduled summary",
             "context": "title",
-            "locations": ["src/server/summary.ts", "src/setting/setting.ts"],
+            "locations": ["src/server/summary.ts"],
             "translation": "Geplande samenvatting"
         },
         "34jzqbzm187a1": {
@@ -115,6 +172,18 @@
                 "one {{Samenvatting}}",
                 "* {{Samenvattingen}}"
             ]
+        },
+        "34zp5p7pawyac": {
+            "source": "Email",
+            "context": "option",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "E-mail"
+        },
+        "3aes35ykw49rx": {
+            "source": "After 15 minutes",
+            "context": "option",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Na 15 minuten"
         },
         "3dejkkn31m3pg": {
             "source": "Notify",
@@ -154,17 +223,58 @@
             "locations": ["src/object/notification.ts"],
             "translation": "Sluimeren"
         },
+        "3oqtoyuytgez4": {
+            "source": "In the summary",
+            "context": "option",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "In de samenvatting"
+        },
+        "3sejrhcy0p0lj": {
+            "source": "Summary times",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Tijden van de samenvatting"
+        },
         "3sh2fgcxn4jom": {
             "source": "Deliver",
             "context": "action",
             "locations": ["src/object/notification.ts"],
             "translation": "Bezorgen"
         },
+        "7gzit9hh5fvm": {
+            "source": "Immediately",
+            "context": "option",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Direct"
+        },
+        "8qf7j4h68nvb": {
+            "source": "Alert during quiet hours",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Waarschuwen tijdens stille uren"
+        },
         "98jouda88jdp": {
             "source": "Archive",
             "context": "action",
             "locations": ["src/object/notification.ts"],
             "translation": "Archiveren"
+        },
+        "a160oz2pyvyi": {
+            "source": "When to send your notification summary.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Wanneer je samenvatting van meldingen wordt verstuurd."
+        },
+        "b07ui0u3fsbr": {
+            "source": "After a day",
+            "context": "option",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Na een dag"
+        },
+        "bi8jm8i7aymw": {
+            "source": "Allow notifications",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Meldingen toestaan"
         },
         "e9fg17hqk8ds": {
             "source": [
@@ -216,6 +326,12 @@
             "locations": ["src/package.ts"],
             "translation": "Meldingen plannen en hun berichten in de space versturen"
         },
+        "m1k5gbq9lubi": {
+            "source": "Time-sensitive alerts",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Dringende meldingen"
+        },
         "n35jeeszqwuw": {
             "source": "Changed",
             "context": "option",
@@ -228,15 +344,22 @@
             "locations": ["src/object/notification.ts"],
             "translation": "Lezen"
         },
-        "qa7gimuopaom": {
-            "source": "When notifications wait in the inbox instead of alerting you.",
+        "u35anx08nmcf": {
+            "source": "Summary delivery",
+            "context": "title",
             "locations": ["src/setting/setting.ts"],
-            "translation": "Wanneer meldingen in de inbox wachten in plaats van je te storen."
+            "translation": "Bezorging van de samenvatting"
         },
         "w027yep9y2wp": {
             "source": "Declare notifications, notify recipients, watch objects and deliver them as messages.",
             "locations": ["src/package.ts"],
             "translation": "Meldingen declareren, ontvangers inlichten, objecten volgen en ze als berichten bezorgen."
+        },
+        "x7zj6h98bdcp": {
+            "source": "After an hour",
+            "context": "option",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Na een uur"
         }
     }
 }

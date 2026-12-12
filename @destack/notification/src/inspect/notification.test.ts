@@ -9,7 +9,6 @@ import {
     type NotificationDefinition,
     type PayloadField,
 } from "../notification/index.ts";
-import { Preference } from "../preference/index.ts";
 import { approve, document, mention, NOTES, reply } from "../test/notes.ts";
 
 /** A notification description read back from its JSON. */
@@ -22,7 +21,6 @@ test("describe declared notifications", () => {
         title: mention.definition.title,
         description: mention.definition.description,
         interruption: "active",
-        preference: { channels: ["desktop", "push", "email"], delivery: "immediate" },
         package: NOTES,
         payload: {
             $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -71,9 +69,6 @@ test("describe declared notifications", () => {
     expect(notificationVocabulary(mention)).toEqual({
         mention: { payload: described["payload"] },
     });
-
-    // key its preference by its package and name in a person's preferences
-    expect(Preference.key(mention.reference)).toEqual(`${NOTES.id}/mention`);
 });
 
 test("refuse invalid declarations", () => {
@@ -110,7 +105,6 @@ function declare(name: string, action: Action) {
                 description: t`A review waits for you.`,
                 payload: schema.object({ id: schema.string() }),
                 interruption: "active",
-                preference: { channels: [], delivery: "immediate" },
                 content: { title: t`Review`, body: t`${argument("id")}` },
                 summary: t`${plural(argument("count"), { one: "# review", other: "# reviews" })}`,
                 actions: [{ action, target: "id" }],

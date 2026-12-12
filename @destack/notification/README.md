@@ -4,12 +4,13 @@ Declare notifications, notify recipients, watch objects and deliver them as mess
 
 ## Overview
 
-`@destack/notification` is Apple's User Notifications for packages: declared notifications, per-person inboxes, and focus and summary settings.
+`@destack/notification` is Apple's User Notifications for packages: declared notifications, per-person inboxes, and settings per package.
 
 1. **Notifications**: declare a kind of notification with `defineNotification`, with its content and actions.
 2. **Notices**: send a notice about a source object to recipients or an audience, stored as `notice` and `announcement` rows.
-3. **Inboxes**: read a person's `notification`s in an `Inbox`, alerting by their `focus`, `preferences` and `summary`, and mark objects read with `receipt`.
-4. **Testing**: serve a space and its people's homes with `TestNotification`.
+3. **Inboxes**: read a person's `notification`s in an `Inbox`, alerting by their settings, and mark objects read with `receipt`.
+4. **Settings**: decide how notifications alert, per person and per package.
+5. **Testing**: serve a space and its people's homes with `TestNotification`.
 
 For example, this is how you declare a notification, then notify the people a comment mentions.
 
@@ -27,7 +28,6 @@ export const mention = defineNotification({
     description: t`Someone mentions you in a comment.`,
     payload: schema.object({ author: schema.string(), excerpt: schema.string().max(280) }),
     interruption: "active",
-    preference: { channels: ["desktop", "push", "email"], delivery: "immediate" },
     content: { title: t`${argument("author")} mentioned you`, body: t`${argument("excerpt")}` },
     summary: t`${plural(argument("count"), { one: "# mention", other: "# mentions" })}`,
 });
@@ -90,35 +90,33 @@ export const reply = defineAction({
     call: ({ documents, text }) => documents.prepare("reply", { text }),
 });
 
-// ask for a review that breaks through focus, answered with a reply
+// ask for a review that breaks through quiet hours, answered with a reply
 export const review = defineNotification({
     name: "review",
     title: t`Review requests`,
     description: t`A document waits for your review.`,
     payload: schema.object({ title: schema.string() }),
     interruption: "timeSensitive",
-    preference: { channels: ["desktop", "push", "email"], delivery: "immediate" },
     content: { title: t`Review requested`, body: t`${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# review", other: "# reviews" })}`,
     actions: [{ action: reply, text: { placeholder: "Reply", button: "Send" } }],
 });
 ```
 
-Each notification has a key in `preferences`, defaulting to its `preference`.
+A notification declares these fields.
 
-| Field                  | What it declares                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------------- |
-| `name`                 | the name within the package, in camel case                                                        |
-| `title`, `description` | the label and explanation messages settings show                                                  |
-| `payload`              | the schema of the values its content renders, at most 2 KiB as JSON                               |
-| `interruption`         | `"passive"`, `"active"`, `"timeSensitive"` or `"critical"`                                        |
-| `preference`           | the `channels`, of `"desktop"`, `"push"` and `"email"`, and `"immediate"` or `"summary"` delivery |
-| `content`              | the `title`, `subtitle` and `body` messages, their arguments the payload's fields                 |
-| `summary`              | the line summarizing a thread, its argument the `count`                                           |
-| `actions`              | the buttons beside it, the first the default                                                      |
-| `collapse`             | how long a thread's later notices join its first, a quarter hour by default                       |
+| Field                  | What it declares                                                                  |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `name`                 | the name within the package, in camel case                                        |
+| `title`, `description` | the label and explanation messages settings show                                  |
+| `payload`              | the schema of the values its content renders, at most 2 KiB as JSON               |
+| `interruption`         | `"passive"`, `"active"`, `"timeSensitive"` or `"critical"`                        |
+| `content`              | the `title`, `subtitle` and `body` messages, their arguments the payload's fields |
+| `summary`              | the line summarizing a thread, its argument the `count`                           |
+| `actions`              | the buttons beside it, the first the default                                      |
+| `collapse`             | how long a thread's later notices join its first, a quarter hour by default       |
 
-An action in `actions` has these fields, and `"timeSensitive"` breaks through a focus.
+An action in `actions` has these fields, and `"timeSensitive"` breaks through quiet hours.
 
 | Field            | What it is                                                          |
 | ---------------- | ------------------------------------------------------------------- |
@@ -147,7 +145,6 @@ const change = defineNotification({
     description: t`A document you follow changed.`,
     payload: schema.object({ summary: schema.string() }),
     interruption: "active",
-    preference: { channels: ["desktop", "email"], delivery: "summary" },
     content: { title: t`Document changed`, body: t`${argument("summary")}` },
     summary: t`${plural(argument("count"), { one: "# change", other: "# changes" })}`,
 });
@@ -251,6 +248,37 @@ export async function read(
 }
 ```
 
+### Settings
+
+A person's settings decide which notifications reach their inbox, and how those alert.
+The settings of a package override the person's own, as each app's settings do on a phone.
+
+| Setting            | What it decides                                                        | Per package |
+| ------------------ | ---------------------------------------------------------------------- | ----------- |
+| `allowed`          | whether notifications reach the inbox and alert at all                 | yes         |
+| `delivery`         | `"immediate"`, or `"summary"` in the scheduled summary                 | yes         |
+| `timeSensitive`    | whether time-sensitive ones alert during quiet hours                   | yes         |
+| `quiet.allowed`    | whether they alert during quiet hours                                  | yes         |
+| `off`              | the kinds of notification turned off, by their references              | no          |
+| `quiet.hours`      | the windows notifications wait in the inbox                            | no          |
+| `summary.times`    | the times of day the summary goes out                                  | no          |
+| `summary.channels` | the channels besides the desktop the summary goes out on               | no          |
+| `email`            | how long an email waits for the notification to be read, or never      | no          |
+| `banners`          | whether this device shows notifications as banners, on the device only | no          |
+
+Turned off notifications never reach the inbox, `"critical"` ones always do, and `"passive"` ones wait for the summary.
+This places a package's notifications in the summary.
+
+```ts
+import { delivery } from "@destack/notification/setting";
+import type { PackageId } from "@destack/package";
+
+/** Write the value that sends a package's notifications in the summary. */
+export function summarize(packageId: PackageId) {
+    return delivery.write("summary", { package: packageId });
+}
+```
+
 ### Testing
 
 `TestNotification` serves a space and its people's homes.
@@ -299,8 +327,8 @@ Only people who may read a notification's source receive it.
 | `UNNotificationInterruptionLevel` | `interruption`          | The same four levels.                                      |
 | `UNNotificationCategory`, actions | `actions`               | Each calls a mutating method of the declaring package.     |
 | `threadIdentifier`                | `thread`                | Later notices within `collapse` join the first, counted.   |
-| Focus, scheduled summary          | `focus`, `summary`      | Settings of the person, followed on every channel.         |
-| notification settings per app     | `preferences`           | Per notification, with desktop, push and email channels.   |
+| Focus, scheduled summary          | `quiet`, `summary`      | Settings of the person, followed on every channel.         |
+| notification settings per app     | settings per package    | Each kind of notification turns off on its own.            |
 | Notification Center               | `Inbox`                 | Lives in the person's home, across every space and device. |
 
 ### GitHub notifications

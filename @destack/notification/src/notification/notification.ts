@@ -5,13 +5,14 @@ import { DeclarationReference } from "@destack/package/declare";
 import { Duration, JsonValue, present, schema, toJsonSchema, zip } from "@destack/schema";
 import { NotificationError } from "../error/error.ts";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
-import { Notice, notice, NotificationName } from "../object/notice.ts";
-import { announcement, type Announcement } from "../object/announcement.ts";
 import {
     INTERRUPTION_LEVELS,
     type InterruptionLevel,
-    Preference,
-} from "../preference/preference.ts";
+    Notice,
+    notice,
+    NotificationName,
+} from "../object/notice.ts";
+import { announcement, type Announcement } from "../object/announcement.ts";
 import {
     NotificationActionDescription,
     type NotificationActionDefinition,
@@ -35,8 +36,6 @@ export const NotificationMetadata = schema.object({
     description: Message,
     /** How strongly it interrupts. */
     interruption: schema.enum(INTERRUPTION_LEVELS),
-    /** The preference recipients start from. */
-    preference: Preference,
 });
 
 /** A notification as manifests describe it. */
@@ -78,8 +77,6 @@ export interface NotificationDefinition<Payload extends schema.Schema = schema.S
     readonly payload: Payload;
     /** How strongly it interrupts. */
     readonly interruption: InterruptionLevel;
-    /** The preference recipients start from. */
-    readonly preference: Preference;
     /** The content every channel shows, its arguments the payload's fields. */
     readonly content: NotificationContentDefinition<PayloadField<Payload>>;
     /** The line summarizing a thread's notifications, its argument the count. */
@@ -103,13 +100,13 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
     /** The declaration's reference, as its rows store it. */
     readonly reference: DeclarationReference;
 
-    /** Create a declared type and derive its preference setting. */
+    /** Create a declared type and derive its reference. */
     constructor(
         owner: PackageVersion,
         definition: Omit<NotificationDefinition<Payload>, "actions">,
         actions: readonly NotificationActionDescription[],
     ) {
-        // store the declaration and derive its reference and preference setting
+        // store the declaration and derive its reference
         this.package = owner;
         this.name = definition.name;
         this.definition = definition;
@@ -167,14 +164,13 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
     /** Describe the notification for manifests. */
     describe(): NotificationDescription {
         const { definition, actions } = this;
-        const { name, title, description, interruption, preference, content, summary } = definition;
+        const { name, title, description, interruption, content, summary } = definition;
 
         return {
             name,
             title,
             description,
             interruption,
-            preference,
             package: this.package,
             payload: JsonValue.object(toJsonSchema(definition.payload)),
             content,
@@ -208,7 +204,6 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
                 ...(text === undefined ? {} : { text }),
             })),
             interruption: definition.interruption,
-            preference: definition.preference,
         };
     }
 
