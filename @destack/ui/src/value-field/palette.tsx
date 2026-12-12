@@ -1,6 +1,5 @@
-import { type Message, t } from "@destack/locale";
-import { type Choice, PACKAGE_KIND } from "@destack/object";
-import type { ObjectStoreDescription } from "@destack/object/client";
+import { t } from "@destack/locale";
+import type { Choice } from "@destack/object";
 import { schema } from "@destack/schema";
 import { PaletteSources } from "@destack/view/palette";
 import { createMemo, type JSX, useDescription, useLocale } from "@destack/view";
@@ -9,15 +8,25 @@ import type { ValueInputProperties } from "./value-field.tsx";
 
 /** Render a switch row per command palette source. */
 export function PaletteSourcesInput(properties: ValueInputProperties): JSX.Element {
-    // read the sources: windows, spaces, recent objects and each app
+    // read the sources: windows, spaces, recent objects and each package with views
     const locale = useLocale();
     const description = useDescription();
-    const apps = createMemo(async () => await packagesWithViews(description()));
+    const packages = createMemo(async () => {
+        const served = description();
+
+        return await Promise.all(
+            served.packages.map(async (each) => ({ each, declared: await served.package(each) })),
+        );
+    });
     const sources = (): Choice[] => [
         { value: "windows", title: locale.render(t.context("option")`Windows`) },
         { value: "spaces", title: locale.render(t.context("option")`Spaces`) },
         { value: "recent", title: locale.render(t.context("option")`Recent`) },
-        ...apps().map((app) => ({ value: app.packageId, title: locale.render(app.title) })),
+        ...packages().flatMap(({ each, declared }) =>
+            declared === undefined || declared.views.length === 0
+                ? []
+                : [{ value: each.packageId, title: locale.render(declared.title) }],
+        ),
     ];
     const off = (): ReadonlySet<string> =>
         new Set(
@@ -44,24 +53,5 @@ export function PaletteSourcesInput(properties: ValueInputProperties): JSX.Eleme
                 );
             }}
         />
-    );
-}
-
-/** Read the served packages with views, with their titles. */
-async function packagesWithViews(
-    served: ObjectStoreDescription,
-): Promise<{ readonly packageId: string; readonly title: Message }[]> {
-    // read each build's package, and take the ones with views
-    const declared = await Promise.all(
-        served.packages.map(async (each) => ({
-            each,
-            packages: await served.declarations(each, PACKAGE_KIND),
-        })),
-    );
-
-    return declared.flatMap(({ each, packages }) =>
-        packages
-            .filter(({ description: app }) => app.views.length > 0)
-            .map(({ description: app }) => ({ packageId: each.packageId, title: app.title })),
     );
 }
