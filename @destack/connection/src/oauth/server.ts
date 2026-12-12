@@ -3,7 +3,7 @@ import type { Fetch } from "@destack/object";
 import { BasicCredential, type Environment } from "@destack/environment";
 import type { Token } from "../credential/credential.ts";
 import type { FamilyError } from "@destack/error";
-import { ConnectionError } from "../error/error.ts";
+import { ConnectionError, OAuthRefusal } from "../error/error.ts";
 import type { AuthorizationEndpoints, ClientAuthentication } from "../object/integration.ts";
 import { Assertion } from "./assertion.ts";
 
@@ -178,7 +178,7 @@ export class AuthorizationServer implements AuthorizationClient {
         );
         if (described.resource !== resource) {
             throw ConnectionError.of(
-                "RESPONSE_UNREACHABLE",
+                "SERVER_UNREACHABLE",
                 `could not verify resource '${resource}' from '${metadataUrl.origin}': found '${described.resource}'`,
             );
         }
@@ -193,7 +193,7 @@ export class AuthorizationServer implements AuthorizationClient {
         const server = ServerMetadata.parse(await readJson(fetch, new Request(serverUrl.href)));
         if (server.issuer !== issuer) {
             throw ConnectionError.of(
-                "RESPONSE_UNREACHABLE",
+                "SERVER_UNREACHABLE",
                 `could not verify issuer '${issuer}' from '${serverUrl.origin}': found '${server.issuer}'`,
             );
         }
@@ -431,13 +431,9 @@ async function readJson(fetch: Fetch, request: Request): Promise<unknown> {
     return response.json().catch((error: unknown) => {
         // refuse a body that is not JSON, passing a read's own failure on
         if (error instanceof SyntaxError) {
-            throw ConnectionError.of(
-                "RESPONSE_UNREACHABLE",
-                `could not read JSON from '${origin}'`,
-                {
-                    cause: error,
-                },
-            );
+            throw ConnectionError.of("SERVER_UNREACHABLE", `could not read JSON from '${origin}'`, {
+                cause: error,
+            });
         }
         throw error;
     });
@@ -456,13 +452,10 @@ async function refusal(request: Request, response: Response): Promise<FamilyErro
     const origin = new URL(request.url).origin;
 
     return parsed.success
-        ? ConnectionError.of(
-              "AUTHORIZATION_UNREACHABLE",
-              parsed.data.error_description ?? parsed.data.error,
-              { data: { error: parsed.data.error } },
-          )
-        : ConnectionError.of(
-              "SERVER_UNREACHABLE",
+        ? OAuthRefusal.of(parsed.data.error, parsed.data.error_description)
+        : ConnectionError.peer(
+              "SERVER",
+              response.status,
               `could not call '${origin}': HTTP ${response.status}`,
           );
 }

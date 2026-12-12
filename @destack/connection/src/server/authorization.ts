@@ -195,7 +195,7 @@ export class ConnectionAuthorization {
             Runner.of(reconciliation.store),
             row.integration,
         );
-        let answer: Token | FamilyFailure<"AUTHORIZATION_UNREACHABLE", OAuthRefusal>;
+        let answer: Token | FamilyFailure<"AUTHORIZATION_DENIED", OAuthRefusal>;
         try {
             answer = await client.server.token({
                 grant_type: DEVICE_CODE,
@@ -203,7 +203,7 @@ export class ConnectionAuthorization {
             });
         } catch (error) {
             // wait while pending or slowed down
-            if (!ConnectionError.is(error, "AUTHORIZATION_UNREACHABLE")) {
+            if (!ConnectionError.is(error, "AUTHORIZATION_DENIED")) {
                 throw error;
             }
             const refused = OAuthRefusal.code(error);
@@ -338,7 +338,7 @@ export class ConnectionAuthorization {
         reconciliation: ObjectReconciliation<typeof connection>,
         row: Connection,
         request: AuthorizationRequest,
-        answer: Token | FamilyFailure<"AUTHORIZATION_UNREACHABLE", OAuthRefusal>,
+        answer: Token | FamilyFailure<"AUTHORIZATION_DENIED", OAuthRefusal>,
     ): Promise<void> {
         // use the request up
         const runner = Runner.of(reconciliation.store);
@@ -347,7 +347,7 @@ export class ConnectionAuthorization {
         ]);
 
         // record the refusal (RFC 8628 3.5)
-        if (ConnectionError.is(answer, "AUTHORIZATION_UNREACHABLE")) {
+        if (ConnectionError.is(answer, "AUTHORIZATION_DENIED")) {
             const refused = ConnectionAuthorization.#refusal(
                 OAuthRefusal.code(answer),
                 answer.message,
@@ -422,11 +422,7 @@ function requireIssuer(named: Integration, issuer: string | undefined): void {
 /** Refuse an authorization server's error redirect (RFC 6749 4.1.2.1). */
 function refuseError(parameters: Readonly<Record<string, string>>): void {
     if (parameters["error"] !== undefined) {
-        throw ConnectionError.of(
-            "AUTHORIZATION_UNREACHABLE",
-            parameters["error_description"] ?? parameters["error"],
-            { data: { error: parameters["error"] } },
-        );
+        throw OAuthRefusal.of(parameters["error"], parameters["error_description"]);
     }
 }
 

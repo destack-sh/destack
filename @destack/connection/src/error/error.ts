@@ -1,5 +1,11 @@
-import { defineErrorFamily, type ReasonOf } from "@destack/error";
+import { defineErrorFamily, type FamilyError, type ReasonOf } from "@destack/error";
 import { schema } from "@destack/schema";
+
+/** The OAuth error of a server failing on its own side (RFC 6749 4.1.2.1). */
+const SERVER_ERROR = "server_error";
+
+/** The OAuth error of a server overloaded or down for maintenance (RFC 6749 4.1.2.1). */
+const TEMPORARILY_UNAVAILABLE = "temporarily_unavailable";
 
 /** An authorization server's refusal: its OAuth error code (RFC 6749 5.2). */
 const oauthRefusal = schema.object({
@@ -9,11 +15,28 @@ const oauthRefusal = schema.object({
 
 /** An authorization server's refusal, and the code a failure carries of one. */
 export const OAuthRefusal = Object.assign(oauthRefusal, {
+    /** Create the failure of an OAuth error, a server fault or outage as the server's. */
+    of(error: string, description: string | undefined): FamilyError {
+        // read the description, else the error
+        const message = description ?? error;
+
+        // read a fault as unreachable
+        if (error === SERVER_ERROR) {
+            return ConnectionError.of("SERVER_UNREACHABLE", message);
+        }
+        // read an outage as unavailable
+        else if (error === TEMPORARILY_UNAVAILABLE) {
+            return ConnectionError.of("SERVER_UNAVAILABLE", message);
+        }
+        // read any other error as a denial
+        else {
+            return ConnectionError.of("AUTHORIZATION_DENIED", message, { data: { error } });
+        }
+    },
+
     /** Read the OAuth error code a server refused with, absent for other failures. */
     code(error: unknown): string | undefined {
-        return ConnectionError.is(error, "AUTHORIZATION_UNREACHABLE")
-            ? error.data.error
-            : undefined;
+        return ConnectionError.is(error, "AUTHORIZATION_DENIED") ? error.data.error : undefined;
     },
 });
 /** An authorization server's refusal. */
@@ -27,6 +50,7 @@ export const ConnectionError = defineErrorFamily({
         CONNECTION_NOT_FOUND: {},
         INSTALLATION_PAGE_NOT_FOUND: {},
         INTEGRATION_NOT_FOUND: {},
+        SERVER_NOT_FOUND: {},
 
         // invalid
         AUTHORIZATION_INVALID: {},
@@ -41,6 +65,7 @@ export const ConnectionError = defineErrorFamily({
         REDIRECT_URI_REQUIRED: {},
 
         // denied
+        AUTHORIZATION_DENIED: { data: OAuthRefusal },
         EXCHANGE_SOURCE_DENIED: {},
         PRIMARY_DENIED: {},
         SESSION_DENIED: {},
@@ -56,12 +81,14 @@ export const ConnectionError = defineErrorFamily({
         REGISTRATION_UNSUPPORTED: {},
 
         // unavailable
+        SERVER_UNAVAILABLE: {},
         TOKEN_UNAVAILABLE: {},
 
         // unreachable
-        AUTHORIZATION_UNREACHABLE: { data: OAuthRefusal },
-        RESPONSE_UNREACHABLE: {},
         SERVER_UNREACHABLE: {},
+
+        // broken
+        SERVER_BROKEN: {},
     },
 });
 

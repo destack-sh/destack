@@ -4,7 +4,7 @@ import { AuthorizationServer } from "./server.ts";
 test("refuse resource metadata that is not JSON", async () => {
     expect(await refusal(AuthorizationServer.discover("https://mcp.example.com/", page))).toEqual([
         "BAD_GATEWAY",
-        "RESPONSE_UNREACHABLE",
+        "SERVER_UNREACHABLE",
         "could not read JSON from 'https://mcp.example.com'",
     ]);
 });
