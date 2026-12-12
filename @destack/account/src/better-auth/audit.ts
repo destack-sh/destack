@@ -200,20 +200,20 @@ export class BetterAuthAudit {
         span: Span,
     ): Promise<Response> {
         // associate durable records with the verified caller and active trace
-        const traced = span.spanContext();
+        const spanContext = span.spanContext();
         const recorder = new AuditRecorder(
             {
                 caller,
                 package: PackageVersion.of(accountPackage),
                 scope: principal.user.is(caller.subject) ? caller.subject.id : Scope.universe.id,
-                ...(isSpanContextValid(traced) ? { traceId: traced.traceId } : {}),
+                ...(isSpanContextValid(spanContext) ? { traceId: spanContext.traceId } : {}),
             },
             this.journal,
         );
 
         // answer reads without a record
         if (READS.has(route)) {
-            return await BetterAuthAudit.#traced(request, await handler(request), span);
+            return await BetterAuthAudit.#mark(request, await handler(request), span);
         }
 
         // run the request, then record its outcome
@@ -226,7 +226,7 @@ export class BetterAuthAudit {
             recorder.finish(attempt, BetterAuthAudit.#outcome(request, response)),
         );
 
-        return await BetterAuthAudit.#traced(request, response, span);
+        return await BetterAuthAudit.#mark(request, response, span);
     }
 
     /** Run a request, and record its failure. */
@@ -261,7 +261,7 @@ export class BetterAuthAudit {
     }
 
     /** Mark a response's status and a refusal's OAuth error on its span. */
-    static async #traced(request: Request, response: Response, span: Span): Promise<Response> {
+    static async #mark(request: Request, response: Response, span: Span): Promise<Response> {
         // record the status, and the OAuth error of a refusal
         span.setAttribute("http.response.status_code", response.status);
         if (!BetterAuthAudit.#isRejected(request, response)) {
