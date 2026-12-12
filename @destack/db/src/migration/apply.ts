@@ -97,15 +97,8 @@ async function applySteps(
     );
     await database.transaction(async (transaction) => {
         // serialise the appliers and refuse a moved plan
-        await runStatements(transaction, [script.lock], manager, new Set());
+        await transaction.run(sql.raw(script.lock));
         await requireCurrent(transaction, plan, manager);
-
-        // change the tables, then look for the log again, which the changes may create
-        await runStatements(transaction, script.changes, manager, written);
-        transaction.state.logging = "unknown";
-
-        // refuse another owner's log, which the changes leave as it was
-        requireScope(scope, await transaction.log.scope());
 
         // convert rows after the triggers, then contract the tables, installing a rebuilt table's triggers again
         const pending = [
@@ -117,12 +110,23 @@ async function applySteps(
                 .flatMap((step) => step.statements),
             ...plan.restored,
         ];
-
-        // record the declared state
         const recorded = plan.state.map((state) =>
             writeState(state, manager, appliedAt, database.state.namespace),
         );
-        await runStatements(transaction, [...pending, ...recorded], manager, written);
+
+        // combine table changes and recorded state into one script when no row conversion follows
+        if (pending.length === 0) {
+            await runStatements(transaction, [...script.changes, ...recorded], manager, written);
+            transaction.state.logging = "unknown";
+            requireScope(scope, await transaction.log.scope());
+        }
+        // run table changes first, check the log owner, then convert rows and record state
+        else {
+            await runStatements(transaction, script.changes, manager, written);
+            transaction.state.logging = "unknown";
+            requireScope(scope, await transaction.log.scope());
+            await runStatements(transaction, [...pending, ...recorded], manager, written);
+        }
 
         // fill the new full-text indexes of SQLite with the converted rows' tokens
         for (const step of plan.steps) {
