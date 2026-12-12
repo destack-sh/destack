@@ -333,7 +333,7 @@ class ScenarioServer {
                 outputs: outputsOf(workspace.root.packageJson),
             });
             const stored = await store.image(
-                await workspace.image(await reader.digest(), { graph: "none" }),
+                await workspace.image(await reader.digest(), {}, "none"),
             );
 
             // link the builtins the image leaves to its host, as a machine does from its layer

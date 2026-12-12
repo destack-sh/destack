@@ -122,7 +122,9 @@ test("derive the view workload", async () => {
     const version = Version.first(simulation.environment("test").clock.now());
     const resolver = await Toolchain.workspace().engine(store.environment.files);
     const workspace = await Workspace.open(NOTES, compilers, { version, resolver });
-    const images = await (await workspace.package(workspace.directory, "release")).images({});
+    const images = await (
+        await workspace.package(workspace.directory, "release")
+    ).images({}, "root");
     const { image } = present(images.get("@example/notes"), "the app's image");
     const root = await store.root(image);
     const outputs = await Promise.all(
@@ -154,7 +156,9 @@ test("bundle an app's image", async () => {
     const version = Version.first(simulation.environment("test").clock.now());
     const resolver = await Toolchain.workspace().engine(store.environment.files);
     const workspace = await Workspace.open(NOTES, compilers, { version, resolver });
-    const images = await (await workspace.package(workspace.directory, "release")).images({});
+    const images = await (
+        await workspace.package(workspace.directory, "release")
+    ).images({}, "root");
     const { image } = present(images.get("@example/notes"), "the app's image");
     const builtins = [...images.values()].flatMap((each) =>
         each.image === image ? [] : [each.image],
