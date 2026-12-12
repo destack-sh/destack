@@ -133,7 +133,6 @@ export class Stream {
                       "destack.replica.target": key.target,
                   }),
             "db.namespace": database.state.name,
-            "destack.stream.audience": this.#audience.key,
             "destack.evaluation.tables": this.#evaluation.tables,
         };
         scope.log.info("destack.stream.opened", streamed);
