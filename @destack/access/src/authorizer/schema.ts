@@ -32,8 +32,11 @@ import { TableMapping, type FieldRelation } from "./mapping.ts";
 /** The policies whose scopes their principal owns: the universe and every kind of principal. */
 const OWNING_POLICIES = [universe, ...Object.values(principal)];
 
+/** The feed heartbeats an access replica may miss before it is stale. */
+export const LAG_BEATS = 3;
+
 /** How long an access replica stays live without a page: three 10-second beats, in ms. */
-const LAG_MILLISECONDS = 30_000;
+const LAG_MILLISECONDS = LAG_BEATS * 10_000;
 
 /** A caller's permitted rows of a set by position, and the next time they change. */
 export interface RowAccess {
@@ -992,9 +995,8 @@ export class AccessSchema {
     sources(
         permission: PermissionReference,
     ): readonly { readonly permission: string; readonly relation?: string }[] {
-        // read a union's branches, else the expression alone
-        const expression = this.expression(permission);
-        const branches = expression.kind === "union" ? expression.expressions : [expression];
+        // flatten nested unions
+        const branches = AccessSchema.#branches(this.expression(permission));
 
         // take each branch deriving from a permission on the object or through a mapped field relation
         const relations = this.mapping(permission)?.relations ?? {};
@@ -1008,6 +1010,13 @@ export class AccessSchema {
                   ? [{ permission: branch.permission, relation: branch.relation }]
                   : [],
         );
+    }
+
+    /** Flatten an expression's nested unions into their branches. */
+    static #branches(expression: AccessExpression): readonly AccessExpression[] {
+        return expression.kind === "union"
+            ? expression.expressions.flatMap((branch) => AccessSchema.#branches(branch))
+            : [expression];
     }
 
     /** Read the object a row's field relation references, absent when the field is empty. */

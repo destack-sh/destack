@@ -1236,6 +1236,36 @@ test("follow the nearest scope", () => {
     );
 });
 
+test("read the sources of nested unions", () => {
+    // derive a leaf's read from its parent, inside a nested union
+    const leaf = new Policy(module1.package, {
+        name: "leaf",
+        relations: {
+            parent: { subjects: [node], grantedBy: null },
+            owner: { subjects: [principal.user] },
+        },
+        permissions: {
+            read: union(through("parent", "read"), relation("owner")),
+            write: relation("owner"),
+        },
+    });
+    const mapping: TableMapping = {
+        policy: leaf,
+        table: item,
+        id: "id",
+        scope: "scope",
+        attributes: {},
+        relations: { parent: { column: "parent" }, owner: { column: "owner", scope: "universe" } },
+    };
+    const authorizer = new Authorizer([...policies, leaf], [...mappings, mapping]);
+
+    // expect the parent's read and the leaf's write
+    expect(authorizer.schema.sources(leaf.permission("read"))).toEqual([
+        { permission: "read", relation: "parent" },
+        { permission: "write" },
+    ]);
+});
+
 test("list read-through scope types", () => {
     // read badges through the space they live in, and nodes on their own
     const badge = badgePolicy([space]);
