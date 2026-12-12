@@ -4,7 +4,7 @@ import type { Environment } from "@destack/environment";
 import { LineExporter } from "@destack/environment/line";
 import { TelemetryScope } from "@destack/telemetry";
 import { currentLogin, type Login } from "@destack/account/native";
-import { MachineProcess } from "@destack/machine/computer";
+import { MachineProcess, START_TIMEOUT_MILLISECONDS } from "@destack/machine/computer";
 import { checkForUpdates, distribution, restartToUpdate } from "@destack/update/object";
 import { Profile } from "@destack/update/release";
 import { computer, ComputerDevice } from "@destack/machine/device";
@@ -121,7 +121,8 @@ export class Desktop implements AsyncDisposable {
         shell = Shell.of(environment.process),
     ): Promise<void> {
         // start this computer's machine and run as this user's one desktop
-        await MachineProcess.current(environment).start();
+        const deadline = environment.clock.timeout(START_TIMEOUT_MILLISECONDS);
+        await MachineProcess.current(environment).start(deadline);
         await using device = await ComputerDevice.current(environment);
         await using lock = await new DesktopLock(device.home, environment).acquire();
         const links = Link.of(Profile.current(environment));
