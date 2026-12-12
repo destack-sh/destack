@@ -434,7 +434,17 @@ test("pass object flags", async () => {
     const { name: poolName } = single(machines.filter((declared) => declared.id === pool));
     const laptop = await universe.enroll(owner, owner.account, LAPTOP_ORIGIN);
     const createOn = (space: string, on: string) =>
-        terminal.printed(["space", "create", "--name", space, "--machine", on, "--json"]);
+        terminal.printed([
+            "space",
+            "create",
+            "--name",
+            space,
+            "--title",
+            space,
+            "--machine",
+            on,
+            "--json",
+        ]);
     const byIdentifier = await createOn("notes", pool);
     const byName = await createOn("tasks", TestMachine.nameOf(laptop.id));
     const foreign = await createOn("chat", poolName);

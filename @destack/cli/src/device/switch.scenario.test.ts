@@ -75,6 +75,8 @@ test("switch and create spaces", async () => {
         "create",
         "--name",
         "projects",
+        "--title",
+        "Projects",
         "--machine",
         machine,
         "--json",
