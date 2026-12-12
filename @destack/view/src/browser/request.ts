@@ -31,6 +31,8 @@ export const DeviceRole = Object.assign(schema.enum(DEVICE_ROLES), {
                           : ObjectType.keyed([
                                 ...objects.filter((object) => object.livesInType(space)),
                                 relationship,
+                                setting,
+                                deviceSetting,
                             ]),
                 ),
             ),

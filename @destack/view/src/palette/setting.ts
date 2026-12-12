@@ -1,14 +1,16 @@
-import { KeybindingKey } from "@destack/object";
+import { Keybindings } from "@destack/object";
 import { schema } from "@destack/schema";
 import { defineSetting } from "@destack/setting/declare";
-import { PaletteSource } from "./entry.ts";
+import { PaletteSources } from "./entry.ts";
 import { Shortcut, t } from "@destack/locale";
+import { keyboardGroup, searchGroup } from "../setting/group.ts";
 
 /** The key combination that opens the command palette from anywhere. */
 export const shortcut = defineSetting({
     name: "palette.shortcut",
-    title: t`Command palette shortcut`,
-    description: t`The key combination opening the command palette from anywhere.`,
+    group: keyboardGroup,
+    title: t.context("title")`Command palette shortcut`,
+    description: t`Opens the palette even when Destack is in the background.`,
     schema: Shortcut,
     default: "alt+space",
     scope: "user",
@@ -19,9 +21,9 @@ export const shortcut = defineSetting({
 /** The key combinations that run actions, by action, merged key by key from every scope. */
 export const keybindings = defineSetting({
     name: "keybindings",
-    title: t.context("title")`Keybindings`,
-    description: t`The key combinations running actions, by action and input values; null unbinds one.`,
-    schema: schema.record(KeybindingKey, Shortcut.nullable()),
+    group: keyboardGroup,
+    title: t.context("title")`Shortcuts`,
+    schema: Keybindings,
     default: {},
     scope: "user",
     overrides: ["device"],
@@ -31,9 +33,10 @@ export const keybindings = defineSetting({
 /** The sources the command palette offers, by source, merged key by key from every scope. */
 export const sources = defineSetting({
     name: "palette.sources",
-    title: t`Command palette sources`,
-    description: t`Whether the command palette offers each source: windows, spaces, recent objects, and each package's commands and views by package; false turns one off.`,
-    schema: schema.partialRecord(PaletteSource, schema.boolean()),
+    group: searchGroup,
+    title: t.context("title")`Results`,
+    description: t`What the command palette searches.`,
+    schema: PaletteSources,
     default: {},
     scope: "user",
     overrides: ["device"],
@@ -56,7 +59,9 @@ export type PaletteUse = schema.Infer<typeof PaletteUse>;
 /** The entries a person ran in each palette, by the palette's key, the most frecent first. */
 export const recents = defineSetting({
     name: "palette.recents",
-    title: t`Command palette recents`,
+    group: searchGroup,
+    isHidden: true,
+    title: t.context("title")`Command palette recents`,
     description: t`The commands you ran in each palette, which rank first.`,
     schema: schema.record(schema.string(), schema.array(PaletteUse)),
     default: {},

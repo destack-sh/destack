@@ -228,6 +228,11 @@ const HOSTLESS_WAIT = new HostWait();
 /** The mounted view, whose reads wait until a host mounts it, as prerenders run before any. */
 export const ViewMountContext = createContext<Accessor<ViewMount>>(() => HOSTLESS_WAIT.fail());
 
+/** What the mount's machine serves, described once per mount, which every reader shares. */
+export const DescriptionContext = createContext<Accessor<ObjectStoreDescription>>(() =>
+    HOSTLESS_WAIT.fail(),
+);
+
 /** The environment views and components run in, which every render provides. */
 export const EnvironmentContext = createContext<BrowserEnvironment>();
 

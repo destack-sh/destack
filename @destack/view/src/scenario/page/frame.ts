@@ -29,7 +29,7 @@ import {
     Typeface,
 } from "@destack/theme";
 import { destackTheme, THEMES, themeOf } from "@destack/theme/declare";
-import { deviceSetting } from "@destack/setting/object";
+import { setting } from "@destack/setting/object";
 import type { ObjectReplica } from "@destack/object/client";
 import { theme } from "../../setting/display.ts";
 import { ViewError } from "../../error/error.ts";
@@ -131,7 +131,7 @@ function presentedStyle(globals: Globals, presentation: Presentation): Record<st
     return style;
 }
 
-/** Place the globals' theme on the person's device. */
+/** Place the globals' theme as the person's. */
 async function placeTheme(own: ObjectReplica, globals: Globals): Promise<void> {
     // skip globals without a theme
     const { name } = GlobalsDisplay.parse(globals.theme ?? {});
@@ -148,7 +148,7 @@ async function placeTheme(own: ObjectReplica, globals: Globals): Promise<void> {
                   `the theme '${name}'`,
               );
     const value = named === destackTheme ? null : named.definition;
-    await own.$call(deviceSetting, "set", theme.deviceWrite(value)).predicted;
+    await own.$call(setting, "set", theme.write(value, {})).predicted;
 }
 
 /** Replace a frame's custom properties and color scheme with a style, keeping its layout. */

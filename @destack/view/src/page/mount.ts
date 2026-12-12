@@ -1,7 +1,7 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { PackageVersion } from "@destack/package";
 import { TelemetryScope } from "@destack/telemetry";
-import { type Component, createComponent } from "solid-js";
+import { type Component, createComponent, createMemo } from "solid-js";
 import { type JSX, render } from "@solidjs/web";
 import { Loading } from "../solid/loading.ts";
 import type { Localization } from "@destack/locale";
@@ -22,6 +22,7 @@ import {
     type ViewMount,
     ViewMountContext,
     HostWait,
+    DescriptionContext,
 } from "./context.ts";
 
 /** What a view's components render under, mounted in a page or prerendered as a static page. */
@@ -69,7 +70,12 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
         createComponent(ViewMountContext, {
             value: () => wait.fail(),
             get children() {
-                return localized();
+                return createComponent(DescriptionContext, {
+                    value: () => wait.fail(),
+                    get children() {
+                        return localized();
+                    },
+                });
             },
         });
 
@@ -123,19 +129,30 @@ export function MountRoot(properties: {
                   },
               });
 
+    // describe the machine once, on the first reader, only in the browser, which has the live handle
+    const description = createMemo(async () => await mount.describe(), {
+        ssrSource: "client",
+        lazy: true,
+    });
+
     return createComponent(ViewMountContext, {
         value: () => mount,
         get children() {
-            return createComponent(ObjectLookupContext, {
-                value: new ObjectLookup(mount),
+            return createComponent(DescriptionContext, {
+                value: description,
                 get children() {
-                    return createComponent(StatusContext, {
-                        value: statuses,
+                    return createComponent(ObjectLookupContext, {
+                        value: new ObjectLookup(mount),
                         get children() {
-                            return createComponent(FrameContext, {
-                                value: new FrameRegistry(actions),
+                            return createComponent(StatusContext, {
+                                value: statuses,
                                 get children() {
-                                    return content();
+                                    return createComponent(FrameContext, {
+                                        value: new FrameRegistry(actions),
+                                        get children() {
+                                            return content();
+                                        },
+                                    });
                                 },
                             });
                         },

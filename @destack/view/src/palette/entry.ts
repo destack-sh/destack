@@ -18,6 +18,13 @@ export const PaletteSource = schema.union([
 /** A source of the palette's entries. */
 export type PaletteSource = schema.Infer<typeof PaletteSource>;
 
+/** The sources a person turns on or off, every other one on. */
+export const PaletteSources = schema
+    .partialRecord(PaletteSource, schema.boolean())
+    .meta({ id: "view.paletteSources", title: "Results" });
+/** The sources a person turns on or off. */
+export type PaletteSources = schema.Infer<typeof PaletteSources>;
+
 /** The method an action entry calls through an installation, as the palette offers it. */
 export const ActionCallEntry = schema.object({
     /** The space of the installation declaring the action. */
@@ -203,10 +210,7 @@ export const Palette = {
     },
 
     /** Report whether the person's sources offer an entry: every source but those turned off. */
-    isOffered(
-        entry: PaletteEntry,
-        sources: Readonly<Partial<Record<PaletteSource, boolean>>>,
-    ): boolean {
+    isOffered(entry: PaletteEntry, sources: PaletteSources): boolean {
         return sources[Palette.source(entry)] !== false;
     },
 };

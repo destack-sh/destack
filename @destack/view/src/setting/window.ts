@@ -1,16 +1,15 @@
-import { schema } from "@destack/schema";
+import { Address } from "@destack/object";
 import { defineSetting } from "@destack/setting/declare";
 import { t } from "@destack/locale";
+import { generalGroup } from "./group.ts";
 
-/** A link under a release channel's scheme, such as `destack:@florian/personal/notes/home`. */
-const LinkText = schema.string().regex(/^destack(?:-[a-z]+)?:\S+$/u);
-
-/** The link a new window opens, none for the desktop's own start view. */
+/** The address a new window opens, none for the person's home. */
 export const start = defineSetting({
     name: "start",
-    title: t.context("title")`Start link`,
-    description: t`The view or object a new window opens.`,
-    schema: LinkText.nullable(),
+    group: generalGroup,
+    title: t.context("title")`Start page`,
+    description: t`What a new window opens.`,
+    schema: Address.nullable(),
     default: null,
     scope: "user",
     overrides: ["device"],

@@ -23,7 +23,7 @@ import {
     useSync,
 } from "./index.ts";
 import { follow } from "./query.ts";
-import { defineSetting } from "@destack/setting/declare";
+import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 import { followScope, openSettings } from "@destack/setting/test";
 import { changed, frame } from "../test/dom.ts";
 import { type Environment, waitAborted, yieldToEventLoop } from "@destack/environment";
@@ -655,9 +655,17 @@ test("fail types the home does not describe", async () => {
     await expect.poll(() => element.textContent).toBe("object type board of 'boards' not found");
 });
 
+/** The group of the editor setting. */
+const editorGroup = defineSettingGroup({
+    name: "editor",
+    title: t`Editor`,
+    icon: "text-cursor",
+});
+
 /** An editor mode the person sets, which a device may override. */
 const editor = defineSetting({
     name: "editor.mode",
+    group: editorGroup,
     title: t`Editor mode`,
     description: t`Keyboard behavior in the editor.`,
     schema: schema.enum(["standard", "vim"]),
@@ -774,9 +782,10 @@ test("show a setting on a page without a device", async () => {
     expect(present(target, "the editor mode's target").options).toEqual(["everywhere"]);
 });
 
-/** A space's language, which the space's members share rather than set for themselves. */
+/** A device's zoom, which only the device itself stores. */
 const zoom = defineSetting({
     name: "device.zoom",
+    group: editorGroup,
     title: t`Zoom`,
     description: t`The device's zoom.`,
     schema: schema.number(),
@@ -784,8 +793,8 @@ const zoom = defineSetting({
     scope: "device",
 });
 
-test("refuse a device setting", async () => {
-    // render a device setting, which only the device itself reads
+test("refuse a device setting on a page without a device", async () => {
+    // render a device setting on a page without one
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
     const element = document.createElement("main");
@@ -817,7 +826,47 @@ test("refuse a device setting", async () => {
             },
         ),
     );
-    expect(element.textContent).toBe(
-        "setting 'device.zoom' is invalid: device settings unsupported by useSetting",
+    expect(element.textContent).toBe("setting 'device.zoom' is invalid: the page has no device");
+});
+
+/** Show the device's zoom and where it applies, setting it on a press. */
+function Zoom() {
+    const [value, set, target] = useSetting(zoom);
+
+    return (
+        <button type="button" onClick={() => void set(2)}>
+            {`${value()} ${target.current()} ${target.options.join(",")}`}
+        </button>
     );
+}
+
+test("show and set a device's own setting", async () => {
+    // follow the device's settings from the person's home
+    const { simulation, tab } = testWorld();
+    await using served = await openSettings({ settings: [zoom], scope: CONTEXT.user, simulation });
+    const client = await followScope(served, CONTEXT.user.id, CONTEXT.user, DEVICE_ID);
+
+    // show the default on the device's page
+    const element = document.createElement("main");
+    onTestFinished(
+        renderView(() => <Zoom />, element, {
+            package: import.meta.destack.package,
+            actions: new ActionRegistry(),
+            components: () => [],
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+            mount: ViewMount.detached({
+                context: { ...CONTEXT, device: DEVICE_ID },
+                clients: () => new Map([[CONTEXT.user.id, client]]),
+                signal: new AbortController().signal,
+                open: noSpace,
+            }),
+            localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+            environment: tab,
+        }),
+    );
+    await changed(element, () => element.textContent === "1 default device", RENDER_MILLISECONDS);
+
+    // set it, which the device stores as its own
+    element.querySelector("button")?.click();
+    await changed(element, () => element.textContent === "2 device device", RENDER_MILLISECONDS);
 });
