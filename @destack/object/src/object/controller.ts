@@ -537,7 +537,7 @@ export const ObjectController = {
             }
 
             // record a declared failure no retry may resolve
-            if (Failure.isDeclared(error) && !Failure.isTransient(failure)) {
+            if (Failure.isRefusal(error)) {
                 await observeRead(() => ObjectController.failed(failure));
             }
             throw error;
@@ -608,7 +608,7 @@ export const ObjectController = {
             }
 
             // record a lasting failure, then report it
-            if (Failure.isDeclared(error) && !Failure.isTransient(failure)) {
+            if (Failure.isRefusal(error)) {
                 await record(() => ObjectController.failed(failure));
             }
             throw error;
