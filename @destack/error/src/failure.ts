@@ -230,15 +230,7 @@ export const Failure = Object.assign(failureSchema, {
 
     /** Raise a failure a call answered again as an error for its caller, converting back to it. */
     error(failure: Failure, options?: ErrorOptions): DomainError {
-        return Object.assign(new Error(failure.message, options), {
-            name: "Failure",
-            audience: "caller" as const,
-            code: failure.code,
-            reason: failure.reason,
-            domain: failure.domain,
-            data: failure.data,
-            toCallError: (): Failure => failure,
-        });
+        return new FailureError(failure, options);
     },
 
     /** Read the HTTP status of a failure's code. */
@@ -274,3 +266,36 @@ export const Failure = Object.assign(failureSchema, {
             : { ...failure, reason, domain };
     },
 });
+
+/** A failure a call answered, raised again for its caller with plain fields that serialize. */
+class FailureError extends Error implements DomainError {
+    /** The failure is for the caller. */
+    readonly audience = "caller";
+    /** The failure's call error code. */
+    readonly code: CallErrorCode;
+    /** The failure's reason within its domain. */
+    readonly reason: string;
+    /** The failure's domain. */
+    readonly domain: string;
+    /** The failure's details, absent for none. */
+    readonly data: Failure["data"];
+    /** The failure as the call answered it. */
+    readonly #failure: Failure;
+
+    /** Raise a failure. */
+    constructor(failure: Failure, options?: ErrorOptions) {
+        // keep the failure, and its fields as plain values a page serializes
+        super(failure.message, options);
+        this.name = "Failure";
+        this.code = failure.code;
+        this.reason = failure.reason;
+        this.domain = failure.domain;
+        this.data = failure.data;
+        this.#failure = failure;
+    }
+
+    /** Convert it back to the failure the call answered. */
+    toCallError(): Failure {
+        return this.#failure;
+    }
+}
