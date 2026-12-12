@@ -1026,7 +1026,7 @@ function announcementOf(
             return t`${item} dropped at position ${position} of ${count} in ${list}.`;
         }
 
-        return t`Moving ${item} was cancelled. It returned to position ${position} of ${count} in ${list}.`;
+        return t`Moving ${item} was canceled. It returned to position ${position} of ${count} in ${list}.`;
     }
     // announce a labeled place
     else if (place?.kind === "label") {
@@ -1039,7 +1039,7 @@ function announcementOf(
             return t`${item} dropped at ${label}.`;
         }
 
-        return t`Moving ${item} was cancelled. It returned to ${label}.`;
+        return t`Moving ${item} was canceled. It returned to ${label}.`;
     }
 
     // announce no place while the item is outside every droppable

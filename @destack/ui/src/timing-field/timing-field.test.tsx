@@ -1,3 +1,4 @@
+import { present } from "@destack/schema";
 import type { TimingFunction } from "@destack/style";
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
@@ -18,11 +19,20 @@ test("switch kinds", () => {
     expect(timing()).toEqual({ kind: "spring", duration: { milliseconds: 400 }, bounce: 0.2 });
 });
 
-/** Press the option of a kind by its title. */
+/** Select a kind by its title. */
 function choose(container: HTMLElement, title: string): void {
-    const option = [...container.querySelectorAll<HTMLElement>("button, [role=radio]")].find(
-        (element) => element.textContent.trim() === title,
+    // find the kind's option, and fail on an unknown title
+    const select = present(
+        container.querySelector<HTMLSelectElement>("select[aria-label=Kind]"),
+        "the kind's select",
     );
-    option?.click();
+    const option = present(
+        [...select.options].find((each) => each.textContent.trim() === title),
+        `the kind '${title}'`,
+    );
+
+    // select it as a person does
+    select.value = option.value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
     flush();
 }

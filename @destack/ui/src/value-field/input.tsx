@@ -1,9 +1,16 @@
 import type { Choice } from "@destack/object";
-import type { JsonValue } from "@destack/schema";
+import { type JsonValue, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { For, type JSX, Show, useLocale } from "@destack/view";
+import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
+import { swatches } from "@destack/theme/swatch";
+import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
+import { Checkbox, CheckboxGroup } from "../checkbox/index.ts";
+import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "../item/index.ts";
+import { Switch } from "../switch/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
+import { Label } from "../label/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
@@ -11,14 +18,43 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 /** The most choices with icons laid out side by side as segments, past which they go in a menu. */
 const SEGMENTS = 4;
 
-/** The most choices with words alone laid out side by side, as more do not fit a field's width. */
-const WORD_SEGMENTS = 3;
-
 /** The styles of a choice's input. */
 const styles = style.create({
     control: {
         width: "100%",
     },
+    choices: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        columnGap: space[4],
+    },
+    swatches: {
+        display: "flex",
+        flexWrap: "wrap",
+        gap: space[2],
+    },
+    // draw a choice as a round swatch of its color, ringed while chosen
+    swatch: {
+        display: "grid",
+        placeItems: "center",
+        flexShrink: 0,
+        width: size[1],
+        minWidth: size[1],
+        height: size[1],
+        padding: 0,
+        paddingInline: 0,
+        borderRadius: radius.full,
+        color: color.mutedForeground,
+        boxShadow: {
+            default: `inset 0 0 0 ${stroke.border} ${color.border}`,
+            ":is([data-pressed])": `0 0 0 2px ${color.background}, 0 0 0 4px ${color.foreground}`,
+        },
+        cursor: "pointer",
+    },
+    fill: (fill: string) => ({
+        backgroundColor: fill,
+        forcedColorAdjust: "none",
+    }),
 });
 
 /** The properties of a value's input: its value, its name, and where changes go. */
@@ -39,7 +75,7 @@ export interface InputProperties<Value> {
     readonly required?: boolean | undefined;
 }
 
-/** Render the input of a choice: segments side by side for a few, else a list. */
+/** Render the input of a choice: swatches for colors, segments for a few, else a list. */
 export function ChoiceInput(
     properties: InputProperties<JsonValue | undefined> & {
         /** The choices a person picks from. */
@@ -53,92 +89,239 @@ export function ChoiceInput(
             properties.choices.find((choice) => keyOf(choice.value) === key)?.value,
         );
     const isIconic = (): boolean => properties.choices.every((choice) => choice.icon !== undefined);
+    const isColored = (): boolean =>
+        properties.choices.some((choice) => choice.color !== undefined) &&
+        properties.choices.every((choice) => choice.color !== undefined || choice.value === null);
 
-    // show segments for few choices, else a select with a placeholder until a required choice is set
+    // show swatches for colors, segments for a few icons, and otherwise a select
     return (
-        <Show
-            when={properties.choices.length <= (isIconic() ? SEGMENTS : WORD_SEGMENTS)}
-            fallback={
-                <Select
+        <Show when={!isColored()} fallback={<SwatchInput {...properties} choose={choose} />}>
+            <Show
+                when={isIconic() && properties.choices.length <= SEGMENTS}
+                fallback={
+                    <Select
+                        xstyle={styles.control}
+                        aria-label={properties["aria-label"]}
+                        aria-describedby={properties["aria-describedby"]}
+                        required={properties.required}
+                        disabled={properties.disabled}
+                        value={keyOf(properties.value)}
+                        placeholder={
+                            properties.required === true
+                                ? locale.render(t.context("option")`Choose…`)
+                                : undefined
+                        }
+                        onValueChange={choose}
+                    >
+                        <SelectTrigger>
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {/* None, where a form takes an empty value */}
+                            <Show when={properties.required !== true}>
+                                <SelectItem value="">
+                                    {locale.render(t.context("option")`Choose…`)}
+                                </SelectItem>
+                            </Show>
+                            <For each={properties.choices}>
+                                {(choice) => (
+                                    <SelectItem value={keyOf(choice.value)}>
+                                        {choice.title}
+                                    </SelectItem>
+                                )}
+                            </For>
+                        </SelectContent>
+                    </Select>
+                }
+            >
+                {/* Segments, for a few choices side by side */}
+                <ToggleGroup
+                    variant="segmented"
                     xstyle={styles.control}
                     aria-label={properties["aria-label"]}
                     aria-describedby={properties["aria-describedby"]}
-                    required={properties.required}
-                    disabled={properties.disabled}
+                    disabled={properties.disabled === true}
                     value={keyOf(properties.value)}
-                    placeholder={
-                        properties.required === true
-                            ? locale.render(t.context("option")`Choose…`)
-                            : undefined
-                    }
-                    onValueChange={choose}
+                    {...(properties.required === true
+                        ? { disallowEmptySelection: true as const, onValueChange: choose }
+                        : { onValueChange: choose })}
                 >
-                    <SelectTrigger>
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {/* None, where a form takes an empty value */}
-                        <Show when={properties.required !== true}>
-                            <SelectItem value="">
-                                {locale.render(t.context("option")`Choose…`)}
-                            </SelectItem>
-                        </Show>
-                        <For each={properties.choices}>
-                            {(choice) => (
-                                <SelectItem value={keyOf(choice.value)}>{choice.title}</SelectItem>
-                            )}
-                        </For>
-                    </SelectContent>
-                </Select>
-            }
-        >
-            {/* Segments, for a few choices side by side */}
-            <ToggleGroup
-                variant="segmented"
-                size="sm"
-                xstyle={styles.control}
-                aria-label={properties["aria-label"]}
-                aria-describedby={properties["aria-describedby"]}
-                disabled={properties.disabled === true}
-                value={keyOf(properties.value)}
-                {...(properties.required === true
-                    ? { disallowEmptySelection: true as const, onValueChange: choose }
-                    : { onValueChange: choose })}
-            >
-                <For each={properties.choices}>
-                    {(choice) => {
-                        // show the choice's icon alone where every choice has one, its title when pointed at
-                        const segment = (
-                            attributes: JSX.HTMLAttributes<HTMLButtonElement> = {},
-                        ) => (
-                            <ToggleGroupItem
-                                {...attributes}
-                                value={keyOf(choice.value)}
-                                aria-label={isIconic() ? choice.title : undefined}
-                            >
-                                <Show when={choice.icon}>
+                    <For each={properties.choices}>
+                        {(choice) => {
+                            // show the choice's icon, with its title as a tooltip
+                            const segment = (
+                                attributes: JSX.HTMLAttributes<HTMLButtonElement> = {},
+                            ) => (
+                                <ToggleGroupItem
+                                    {...attributes}
+                                    value={keyOf(choice.value)}
+                                    aria-label={choice.title}
+                                >
                                     <ChoiceIcon choice={choice} />
-                                </Show>
-                                <Show when={!isIconic()}>{choice.title}</Show>
-                            </ToggleGroupItem>
-                        );
-                        const tip = (): string | undefined =>
-                            isIconic() ? choice.title : choice.description;
+                                </ToggleGroupItem>
+                            );
 
-                        return (
-                            <Show when={tip()} fallback={segment()}>
-                                {(said) => (
-                                    <Tooltip>
-                                        <TooltipTrigger render={segment} />
-                                        <TooltipContent>{said()}</TooltipContent>
-                                    </Tooltip>
-                                )}
-                            </Show>
-                        );
-                    }}
-                </For>
-            </ToggleGroup>
+                            return (
+                                <Tooltip>
+                                    <TooltipTrigger render={segment} />
+                                    <TooltipContent>{choice.title}</TooltipContent>
+                                </Tooltip>
+                            );
+                        }}
+                    </For>
+                </ToggleGroup>
+            </Show>
         </Show>
+    );
+}
+
+/** Render a checkbox per choice, and give the checked values in choice order. */
+export function ChoicesInput(
+    properties: InputProperties<JsonValue | undefined> & {
+        /** The choices a person turns on or off. */
+        readonly choices: readonly Choice[];
+    },
+): JSX.Element {
+    // give the checked values in choice order
+    const keys = (): string[] =>
+        schema
+            .array(schema.json())
+            .safeParse(properties.value)
+            .data?.map((each) => keyOf(each)) ?? [];
+    const choose = (on: readonly string[]): void =>
+        properties.onValueChange(
+            properties.choices
+                .filter((choice) => on.includes(keyOf(choice.value)))
+                .map((choice) => choice.value),
+        );
+
+    return (
+        <CheckboxGroup
+            xstyle={styles.choices}
+            aria-label={properties["aria-label"]}
+            aria-describedby={properties["aria-describedby"]}
+            disabled={properties.disabled === true}
+            value={keys()}
+            onValueChange={choose}
+        >
+            <For each={properties.choices}>
+                {(choice) => (
+                    <Label>
+                        <Checkbox value={keyOf(choice.value)} />
+                        <Show when={choice.icon}>
+                            <ChoiceIcon choice={choice} />
+                        </Show>
+                        {choice.title}
+                    </Label>
+                )}
+            </For>
+        </CheckboxGroup>
+    );
+}
+
+/** Render a row per choice, with its icon, title and switch. */
+export function ChoiceItems(
+    properties: InputProperties<JsonValue | undefined> & {
+        /** The choices a person turns on or off. */
+        readonly choices: readonly Choice[];
+    },
+): JSX.Element {
+    // give the checked values in choice order
+    const keys = (): ReadonlySet<string> =>
+        new Set(
+            schema
+                .array(schema.json())
+                .safeParse(properties.value)
+                .data?.map((each) => keyOf(each)),
+        );
+    const turn = (key: string, isOn: boolean): void =>
+        properties.onValueChange(
+            properties.choices
+                .filter((choice) => {
+                    const own = keyOf(choice.value);
+
+                    return own === key ? isOn : keys().has(own);
+                })
+                .map((choice) => choice.value),
+        );
+
+    return (
+        <For each={properties.choices}>
+            {(choice) => (
+                <Item size="sm">
+                    {/* Icon and title */}
+                    <Show when={choice.icon}>
+                        <ItemMedia>
+                            <ChoiceIcon choice={choice} />
+                        </ItemMedia>
+                    </Show>
+                    <ItemContent>
+                        <ItemTitle>{choice.title}</ItemTitle>
+                    </ItemContent>
+
+                    {/* Switch */}
+                    <ItemActions>
+                        <Switch
+                            aria-label={choice.title}
+                            disabled={properties.disabled === true}
+                            checked={keys().has(keyOf(choice.value))}
+                            onCheckedChange={(isOn) => turn(keyOf(choice.value), isOn)}
+                        />
+                    </ItemActions>
+                </Item>
+            )}
+        </For>
+    );
+}
+
+/** Render color choices as round swatches, and the null choice as the theme's palette icon. */
+function SwatchInput(
+    properties: InputProperties<JsonValue | undefined> & {
+        /** The choices a person picks from. */
+        readonly choices: readonly Choice[];
+        /** Choose the choice of a key. */
+        readonly choose: (key: string | undefined) => void;
+    },
+): JSX.Element {
+    return (
+        <ToggleGroup
+            xstyle={styles.swatches}
+            aria-label={properties["aria-label"]}
+            aria-describedby={properties["aria-describedby"]}
+            disabled={properties.disabled === true}
+            value={keyOf(properties.value)}
+            disallowEmptySelection
+            onValueChange={properties.choose}
+        >
+            <For each={properties.choices}>
+                {(choice) => {
+                    // fill a colored choice with its hue's mark
+                    const hue = choice.color;
+                    const swatch = (attributes: JSX.HTMLAttributes<HTMLButtonElement> = {}) => (
+                        <ToggleGroupItem
+                            {...attributes}
+                            value={keyOf(choice.value)}
+                            aria-label={choice.title}
+                            xstyle={[
+                                styles.swatch,
+                                hue !== undefined && styles.fill(swatches[hue].mark),
+                            ]}
+                        >
+                            <Show when={hue === undefined}>
+                                <Icon icon="palette" />
+                            </Show>
+                        </ToggleGroupItem>
+                    );
+
+                    return (
+                        <Tooltip>
+                            <TooltipTrigger render={swatch} />
+                            <TooltipContent>{choice.title}</TooltipContent>
+                        </Tooltip>
+                    );
+                }}
+            </For>
+        </ToggleGroup>
     );
 }
 

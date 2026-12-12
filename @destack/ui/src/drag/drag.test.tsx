@@ -221,7 +221,7 @@ test("cancel a drop outside targets", () => {
     pointer(event, "pointerup", 350, 500);
 
     expect({ announcement: announced(container), drops }).toEqual({
-        announcement: "Moving Launch was cancelled. It returned to 2026-11-19.",
+        announcement: "Moving Launch was canceled. It returned to 2026-11-19.",
         drops: [],
     });
 });

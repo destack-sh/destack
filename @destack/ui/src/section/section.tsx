@@ -12,17 +12,27 @@ const styles = style.create({
         gap: space[2],
         minWidth: 0,
     },
-    // line the title, its count and the actions up as high as a control
+    // align the title, count and actions at control height, and put the description below
     header: {
         display: "flex",
+        flexWrap: "wrap",
         alignItems: "center",
-        gap: space[2],
+        columnGap: space[2],
+        rowGap: space[1],
         minHeight: size[2],
     },
     title: {
         margin: 0,
         fontSize: "inherit",
         fontWeight: weight.semibold,
+    },
+    // set the description below the title, as quiet as an item description
+    description: {
+        order: 1,
+        flexBasis: "100%",
+        margin: 0,
+        color: color.mutedForeground,
+        textWrap: "pretty",
     },
     count: {
         color: color.mutedForeground,
@@ -63,7 +73,7 @@ export function Section(properties: SectionElementProperties): JSX.Element {
     );
 }
 
-/** Render a section's heading: its title, count and actions. */
+/** Render a section heading: its title, count and actions, with the description below. */
 export function SectionHeader(properties: SectionElementProperties<HTMLDivElement>): JSX.Element {
     return renderElement("div", "section-header", properties, styles.header);
 }
@@ -75,6 +85,13 @@ export function SectionTitle(
     const id = useContext(SectionTitleContext);
 
     return renderElement("h2", "section-title", merge({ id }, properties), styles.title);
+}
+
+/** Render a section's description below its title. */
+export function SectionDescription(
+    properties: SectionElementProperties<HTMLParagraphElement>,
+): JSX.Element {
+    return renderElement("p", "section-description", properties, styles.description);
 }
 
 /** Render how many things a section has, such as `3` or `1/4`. */

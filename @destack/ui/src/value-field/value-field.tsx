@@ -1,11 +1,12 @@
+import type { Search } from "@destack/db";
 import { type NumberFormat, t } from "@destack/locale";
 import type { IconName } from "@destack/icon/name";
-import { type ActionValue, Choice, TextList } from "@destack/object";
-import { canonicalize, type JsonValue, SchemaReference, PlainDate, schema } from "@destack/schema";
-import { TagField, TagFieldInput, TagFieldList } from "../tag-field/index.ts";
+import { ActionInput, type ActionValue, Choice } from "@destack/object";
+import { canonicalize, type JsonValue, PlainDate, SchemaReference } from "@destack/schema";
 import * as style from "@destack/style";
-import { font } from "@destack/theme/tokens.stylex";
-import { createSignal, flush, For, Show, type JSX, omit, untrack, useLocale } from "@destack/view";
+import { createSignal, flush, For, Show, type JSX, untrack, useLocale } from "@destack/view";
+import { useSchemaInputs } from "./inputs.tsx";
+import { ListInput } from "./list.tsx";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import {
     Combobox,
@@ -27,10 +28,7 @@ import {
 import { Input } from "../input/index.ts";
 import { Icon } from "@destack/ui/icon";
 import { Switch } from "../switch/index.ts";
-import { Textarea } from "../textarea/index.ts";
 import { NumberInput } from "./dimension.tsx";
-import { FileInput } from "./file.tsx";
-import { GlyphInput } from "./glyph.tsx";
 import { ValueSet } from "./group.tsx";
 import { ChoiceInput, type InputProperties, keyOf } from "./input.tsx";
 import {
@@ -47,9 +45,6 @@ const styles = style.create({
     frame: {
         display: "contents",
     },
-    code: {
-        fontFamily: font.code,
-    },
 });
 
 /** The kinds of values a person gives. */
@@ -65,6 +60,8 @@ export interface ValueInputProperties<
     readonly choices?: readonly Choice[] | undefined;
     /** Find the choices of what a person types, which are then not narrowed here. */
     readonly onSearch?: ((text: string) => void) | undefined;
+    /** The search that narrows a block input's content. */
+    readonly search?: Search | undefined;
 }
 
 /** The mark of a value that several objects edited at once hold differently. */
@@ -232,25 +229,36 @@ export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.
     );
 }
 
-/** Render the input of a value by its kind, JSON as text. */
+/** Render the input of a value by its kind. */
 export function ValueInput(properties: ValueInputProperties): JSX.Element {
-    // choose among what an app lists, whatever kind it is of, else among the type's active ones
+    // choose among an app's listed choices, or else the type's active choices and the value
     const locale = useLocale();
     const type = untrack(() => properties.type);
-    const held = untrack(() => properties.value);
     const listed = (): readonly Choice[] =>
         properties.choices ??
         (properties.type.kind === "choice"
             ? properties.type.choices
-                  .filter((each) => Choice.isOffered(each, held))
+                  .filter((each) => Choice.isOffered(each, properties.value))
                   .map((each) => Choice.of(each, locale))
             : []);
-    const isListed = untrack(() => (properties.choices ?? []).length > 0);
-    if (isListed && !FOUND.has(type.kind)) {
-        return <ChoiceInput {...properties} choices={listed()} />;
-    }
+    const isListed = (): boolean =>
+        (properties.choices ?? []).length > 0 &&
+        !FOUND.has(type.kind) &&
+        ActionInput.item(type) === undefined;
 
+    return (
+        <Show when={isListed()} fallback={<KindInput {...properties} choices={listed()} />}>
+            <ChoiceInput {...properties} choices={listed()} />
+        </Show>
+    );
+}
+
+/** Render the input of a value by its kind, with its choices. */
+function KindInput(
+    properties: ValueInputProperties & { readonly choices: readonly Choice[] },
+): JSX.Element {
     // narrow what it takes to its kind
+    const type = untrack(() => properties.type);
     switch (type.kind) {
         case "text":
             return <TextInput {...properties} />;
@@ -277,30 +285,37 @@ export function ValueInput(properties: ValueInputProperties): JSX.Element {
         case "date":
             return <DateInput {...properties} />;
         case "choice":
-            return <ChoiceInput {...properties} choices={listed()} />;
+            return <ChoiceInput {...properties} choices={properties.choices} />;
         case "person":
         case "object":
             return <FoundInput {...properties} />;
         case "json":
-            return <NamedInput {...properties} schema={SchemaReference.root(type.schema)} />;
+            return <SchemaValueInput {...properties} type={type} />;
     }
 }
 
-/** Render the input of a named schema, such as an icon's or a file's, JSON as text for the rest. */
-function NamedInput(
-    properties: ValueInputProperties & { readonly schema: string | null },
+/** Render a JSON value with its schema's input or a list input. */
+function SchemaValueInput(
+    properties: ValueInputProperties<Extract<ActionValue, { readonly kind: "json" }>>,
 ): JSX.Element {
-    const rest = omit(properties, "schema");
+    // read the named schema's input and the list item input
+    const type = untrack(() => properties.type);
+    const input = useSchemaInputs().find(type);
+    const item = ActionInput.item(type);
 
-    return properties.schema === "object.icon" || properties.schema === "object.chosen-icon" ? (
-        <GlyphInput {...rest} />
-    ) : properties.schema === "object.file" ? (
-        <FileInput {...rest} />
-    ) : properties.schema === "object.text-list" ? (
-        <TextListInput {...rest} />
-    ) : (
-        <JsonText {...rest} />
-    );
+    // take the input of its named schema, such as an icon's
+    if (input !== undefined) {
+        return input.render(properties);
+    }
+    // take the list input
+    else if (item !== undefined) {
+        return <ListInput {...properties} item={item} />;
+    }
+    // refuse other shapes
+    else {
+        const name = SchemaReference.root(type.schema) ?? JSON.stringify(type.schema);
+        throw new TypeError(`a value of schema '${name}' has no input`);
+    }
 }
 
 /** Render the input of a text. */
@@ -397,60 +412,6 @@ function FoundInput(properties: ValueInputProperties): JSX.Element {
     );
 }
 
-/** Render a list of texts as tags a person adds and removes. */
-function TextListInput(properties: ValueInputProperties): JSX.Element {
-    // read the texts it has, none before the first
-    const texts = () => (properties.value === undefined ? [] : TextList.parse(properties.value));
-
-    return (
-        <TagField
-            aria-label={properties["aria-label"]}
-            value={texts()}
-            onValueChange={(value) => properties.onValueChange([...value])}
-        >
-            <TagFieldList />
-            <TagFieldInput aria-label={properties["aria-label"]} disabled={properties.disabled} />
-        </TagField>
-    );
-}
-
-/** Render JSON as text, kept while it is typed and given once it parses. */
-function JsonText(properties: ValueInputProperties): JSX.Element {
-    // show the text typed while it is of the value, else the value's own
-    const [typed, setTyped] = createSignal<string | undefined>(undefined, { ownedWrite: true });
-    const shown = (): string => {
-        const text = typed();
-        const { value } = properties;
-
-        return text !== undefined && keyOf(readJson(text).value) === keyOf(value)
-            ? text
-            : value === undefined
-              ? ""
-              : JSON.stringify(value, null, 2);
-    };
-    const type = ({ currentTarget }: { readonly currentTarget: HTMLTextAreaElement }): void => {
-        // mark text that is no JSON, and give nothing for it
-        const { value } = currentTarget;
-        const read = readJson(value);
-        setTyped(value);
-        currentTarget.setCustomValidity(read.error);
-        properties.onValueChange(read.value);
-    };
-
-    return (
-        <Textarea
-            aria-label={properties["aria-label"]}
-            aria-describedby={properties["aria-describedby"]}
-            required={properties.required}
-            disabled={properties.disabled}
-            spellcheck="false"
-            xstyle={styles.code}
-            value={shown()}
-            onInput={type}
-        />
-    );
-}
-
 /** Read how a number is written, whole ones without a decimal separator. */
 function formatOf({ format, step }: ActionValue & { readonly kind: "number" }): NumberFormat {
     return {
@@ -462,22 +423,6 @@ function formatOf({ format, step }: ActionValue & { readonly kind: "number" }): 
 /** Read the value of the choice a key is of, undefined for none. */
 function valueOf(properties: ValueInputProperties, key: string | undefined): JsonValue | undefined {
     return properties.choices?.find((choice) => keyOf(choice.value) === key)?.value;
-}
-
-/** Read text as JSON, with what is wrong about text that is none. */
-function readJson(text: string): {
-    readonly value: JsonValue | undefined;
-    readonly error: string;
-} {
-    // take empty text as none
-    if (text.trim() === "") {
-        return { value: undefined, error: "" };
-    }
-    try {
-        return { value: schema.json().parse(JSON.parse(text)), error: "" };
-    } catch (error) {
-        return { value: undefined, error: error instanceof Error ? error.message : String(error) };
-    }
 }
 
 /** The kinds a person finds by typing, however many there are. */

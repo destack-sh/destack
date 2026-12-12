@@ -17,6 +17,7 @@ import { expect, test } from "@destack/test";
 import { createSignal, flush, type JSX } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
 import {
+    ChoiceItems,
     ColorInput,
     CornersInput,
     DimensionInput,
@@ -82,21 +83,50 @@ function drawKind(type: ActionValue, start?: JsonValue, choices: readonly Choice
     );
 }
 
-test("edit text numbers and JSON", () => {
+test("edit text and numbers", () => {
     const text = drawKind({ kind: "text" });
     text.type("Lake");
     text.type("");
     const number = drawKind({ kind: "number", format: { style: "percent" } });
     number.type("25%");
-    const json = drawKind({ kind: "json", schema: {} });
-    json.type('{"count": 1}');
-    json.type("{");
 
-    expect([text.given, number.given, json.given]).toEqual([
-        ["Lake", undefined],
-        [0.25],
-        [{ count: 1 }, undefined],
-    ]);
+    expect([text.given, number.given]).toEqual([["Lake", undefined], [0.25]]);
+});
+
+test("toggle a list's choices", () => {
+    // turn push on beside email, in the declared order
+    const channels = { type: "array", items: { type: "string", enum: ["push", "email"] } };
+    const choices = [
+        { value: "push", title: "Push" },
+        { value: "email", title: "Email" },
+    ];
+    const { container, given } = drawKind({ kind: "json", schema: channels }, ["email"], choices);
+    const push = [...container.querySelectorAll<HTMLElement>("label")].find(
+        (label) => label.textContent === "Push",
+    );
+    push?.querySelector<HTMLElement>("button")?.click();
+    flush();
+
+    expect(given).toEqual([["push", "email"]]);
+});
+
+test("switch choices on and off in their rows", () => {
+    // turn push on, then email off, keeping the declared order
+    const choices = [
+        { value: "push", title: "Push" },
+        { value: "email", title: "Email" },
+    ];
+    const { container, given } = draw<JsonValue | undefined>(
+        (properties) => <ChoiceItems {...properties} choices={choices} />,
+        ["email"],
+    );
+    const [push, email] = container.querySelectorAll<HTMLElement>("[role=switch]");
+    present(push, "the switch of push").click();
+    flush();
+    present(email, "the switch of email").click();
+    flush();
+
+    expect(given).toEqual([["push", "email"], ["push"]]);
 });
 
 test("edit a boolean", () => {
@@ -118,17 +148,6 @@ test("pick a person", () => {
     type("");
 
     expect([before, during, shown(), given]).toEqual(["Ada", "Gr", "", [undefined]]);
-});
-
-test("keep JSON as it is typed", () => {
-    const { container, type } = drawKind({ kind: "json", schema: {} }, [1]);
-    const shown = () => container.querySelector("textarea")?.value;
-    const before = shown();
-    type("[1,  2]");
-    const during = shown();
-    type("[1,");
-
-    expect([before, during, shown()]).toEqual(["[\n  1\n]", "[1,  2]", "[1,"]);
 });
 
 test("edit a color", () => {
@@ -192,7 +211,7 @@ test("draw a stroke outside the box", () => {
     stubPopovers();
     const start: Stroke = { color: "#000000", width: px(1), style: "solid", align: "inside" };
     const { container, given } = draw(StrokeInput, start);
-    press(container, "Outside");
+    select(container, "Position", "Outside");
 
     expect(given).toEqual([{ ...start, align: "outside" }]);
 });
@@ -211,7 +230,7 @@ test("edit shadows", () => {
     const { container, given } = draw(ShadowStackInput, [old]);
     press(container, "Add shadow");
     const top = present(container.querySelector("[aria-label='Shadow 1']"), "the top shadow");
-    press(top, "Inner shadow");
+    select(top, "Kind", "Inner shadow");
     const isKept = container.querySelector("[aria-label='Shadow 1']") === top;
     press(container, "Remove Shadow 2");
     const added: Shadow = { ...old, offsetY: px(4), blur: px(12) };
@@ -247,9 +266,9 @@ test("pick a typeface", () => {
     press(container, "Font family");
     present(document.querySelector<HTMLElement>('[data-value="Plex Mono"]'), "Plex Mono").click();
     flush();
-    const weights = [...container.querySelectorAll('[aria-label="Weight"] [role=radio]')].map(
-        (segment) => segment.textContent,
-    );
+    const weights = [
+        ...container.querySelectorAll('select[aria-label="Weight"] option:not([value=""])'),
+    ].map((option) => option.textContent);
 
     // search for a font the document lacks, then use it
     press(container, "Font family");
@@ -346,7 +365,7 @@ test("cut text after some lines", () => {
     };
     const { container, given } = draw(TextFormatInput, start);
     press(container, "Text settings");
-    press(container, "Cut after lines");
+    select(document, "Truncation", "Cut after lines");
     fill(container, "Lines", "3");
 
     expect(given).toEqual([
@@ -642,6 +661,23 @@ function choose(text: string): void {
         items.find((item) => item.textContent.trim() === text),
         `the menu item ${text}`,
     ).click();
+    flush();
+}
+
+/** Choose an option by text in a select, found by name or label. */
+function select(root: ParentNode, label: string, text: string): void {
+    const element = present(
+        [...root.querySelectorAll("select")].find(
+            (each) =>
+                each.getAttribute("aria-label") === label ||
+                [...each.labels].some((name) => name.textContent === label),
+        ),
+        `the select ${label}`,
+    );
+    for (const option of element.options) {
+        option.selected = option.textContent === text;
+    }
+    element.dispatchEvent(new Event("change", { bubbles: true }));
     flush();
 }
 

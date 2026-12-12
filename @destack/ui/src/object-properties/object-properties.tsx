@@ -1,5 +1,5 @@
-import { type ObjectRow, type ObjectType, Property, TextList } from "@destack/object";
-import { present, SchemaReference } from "@destack/schema";
+import { type ActionInput, type ObjectRow, type ObjectType, Property } from "@destack/object";
+import { type JsonValue, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, weight } from "@destack/theme/tokens.stylex";
@@ -19,8 +19,7 @@ import {
 import { ActionButton, ActionSelect } from "../action/index.ts";
 import { addProperty } from "./actions.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
-import { ABSENT, ObjectFieldValue } from "../value-field/index.ts";
-import { TagField, TagFieldInput, TagFieldList } from "../tag-field/index.ts";
+import { ABSENT, ObjectFieldValue, ValueInput } from "../value-field/index.ts";
 
 /** The least width of the labels, so values line up across groups: 96 pixels, a two-word label. */
 const LABEL_WIDTH = "6rem";
@@ -64,6 +63,11 @@ const styles = style.create({
         borderRadius: radius.full,
         fontWeight: weight.regular,
         justifySelf: "start",
+    },
+    // give an inline input the value column, with room above and below
+    input: {
+        minWidth: 0,
+        paddingBlock: space[1],
     },
     // set the button under the labels, its text in their column, muted beside the values
     add: {
@@ -127,67 +131,57 @@ export interface ObjectPropertyProperties {
     readonly name: string;
 }
 
-/** Render a field's label and value: the pill that sets it, or the value as it is. */
+/** Render a field's label and value: its input, its pill, or the plain value. */
 export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Element {
     return (
         <PropertyRow label={<ObjectFieldLabel object={properties.object} name={properties.name} />}>
             <Show
-                when={!ObjectProperty.isTextList(properties.object, properties.name)}
-                fallback={<TextListProperty {...properties} />}
+                when={ObjectProperty.input(properties.object, properties.name)}
+                fallback={<ObjectPropertyValue {...properties} />}
             >
-                <ObjectPropertyValue {...properties} />
+                {(input) => <ObjectPropertyInput {...properties} input={input()} />}
             </Show>
         </PropertyRow>
     );
 }
 
-/** Report whether people set a field as a list of texts, one tag each. */
-ObjectProperty.isTextList = (object: ObjectType, name: string): boolean => {
+/** Read a field's inline input, for values that a pill does not set. */
+ObjectProperty.input = (object: ObjectType, name: string): ActionInput | undefined => {
     const input = object.isSettable(name)
         ? object.setter(name).inputs.find((each) => each.name === name)
         : undefined;
 
-    return (
-        input?.value.kind === "json" &&
-        SchemaReference.root(input.value.schema) === "object.text-list"
-    );
+    return input?.value.kind === "json" ? input : undefined;
 };
 
-/** Render a list of texts as tags, setting the field as one comes or goes. */
-function TextListProperty(properties: ObjectPropertyProperties): JSX.Element {
-    // set the field through its action, where the list is
+/** Render a field's inline input, and set the field through its action on change. */
+function ObjectPropertyInput(
+    properties: ObjectPropertyProperties & {
+        /** The input that sets it. */
+        readonly input: ActionInput;
+    },
+): JSX.Element {
+    // set the field through its action
     const actions = useActions();
     const locale = useLocale();
-    const [list, setList] = createSignal<HTMLElement | undefined>(undefined, { ownedWrite: true });
-    const label = () => {
-        const declared = properties.object.label(properties.name);
-
-        return declared === undefined ? properties.name : locale.render(declared);
-    };
-    const texts = () => {
-        const value = properties.row[properties.name];
-
-        return value === undefined || value === null ? [] : TextList.parse(value);
-    };
-    const set = (value: readonly string[]) =>
-        actions.start(properties.object.setter(properties.name), list() ?? null, {
-            [properties.name]: [...value],
+    const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const set = (value: JsonValue | undefined) =>
+        actions.start(properties.object.setter(properties.name), element() ?? null, {
+            [properties.name]: value ?? null,
         });
 
     return (
-        <TagField
-            ref={setList}
-            variant="plain"
-            aria-label={label()}
-            value={texts()}
-            onValueChange={set}
-        >
-            <TagFieldList />
-            <TagFieldInput
-                aria-label={label()}
-                placeholder={texts().length === 0 ? ABSENT : undefined}
+        <span ref={setElement} {...style.attrs(styles.input)}>
+            <ValueInput
+                type={properties.input.value}
+                value={properties.row[properties.name] ?? undefined}
+                onValueChange={set}
+                aria-label={properties.input.title(locale)}
+                disabled={false}
             />
-        </TagField>
+        </span>
     );
 }
 

@@ -2,8 +2,36 @@ import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, space, stroke, weight, width } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, omit } from "@destack/view";
+import {
+    type ComponentProperties,
+    defineComponent,
+    type RenderProperties,
+} from "@destack/view/declare";
+import { field } from "@destack/object";
+import { t } from "@destack/locale";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { ScrollerContext } from "../scroll-area/scroller.ts";
+
+/** The widths of a page's column. */
+const PAGE_WIDTHS = {
+    page: {
+        title: t.context("option")`Page`,
+        description: t`As wide as body text reads well.`,
+    },
+    form: {
+        title: t.context("option")`Form`,
+        description: t`As wide as a row of a description beside its control.`,
+    },
+};
+
+/** The properties people change in a page's controls and inspector. */
+const PAGE_MAIN_PROPERTIES = {
+    width: field
+        .enum(PAGE_WIDTHS)
+        .labeled(t.context("label")`Width`)
+        .described(t`How wide the page's column runs.`)
+        .default("page"),
+};
 
 /** The styles of a page and its parts. */
 const styles = style.create({
@@ -22,8 +50,11 @@ const styles = style.create({
         paddingBlock: space[8],
         paddingInline: space[8],
     },
-    // centre the column in the room the aside leaves, as wide as a line reads well
+    // centre the column beside the aside at a readable width, with gaps between its children
     column: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[6],
         width: "100%",
         maxWidth: width.page,
         marginInline: "auto",
@@ -44,13 +75,19 @@ const styles = style.create({
         borderInlineStartStyle: "solid",
         borderInlineStartColor: color.border,
     },
-    // stack the cover, icon, title and description, as a document's head does
+    // narrow the column to a form's rows
+    form: {
+        maxWidth: width.form,
+    },
+    // stack the cover, icon, title and description, with the controls at the start
     header: {
         display: "grid",
+        justifyItems: "start",
         gap: space[3],
     },
     // draw a banner as wide as the header, as tall as a third of the screen as documents do
     cover: {
+        justifySelf: "stretch",
         display: "block",
         width: "100%",
         height: "30vh",
@@ -65,11 +102,14 @@ const styles = style.create({
         display: "flex",
         justifySelf: "start",
     },
+    // stretch the title and description to the header's width
     title: {
+        justifySelf: "stretch",
         margin: 0,
         fontWeight: weight.semibold,
     },
     description: {
+        justifySelf: "stretch",
         margin: 0,
         maxWidth: width.page,
         whiteSpace: "pre-wrap",
@@ -89,21 +129,44 @@ export function Page(properties: PageElementProperties<HTMLDivElement>): JSX.Ele
     return renderElement("div", "page", properties, styles.page);
 }
 
-/** Render a page's document, a centred column that scrolls on its own. */
-export function PageMain(properties: PageElementProperties<HTMLDivElement>): JSX.Element {
-    // share the scrolling element with the lists inside, which scroll with the page
-    const [scroller, setScroller] = createSignal<HTMLElement | undefined>(undefined, {
-        ownedWrite: true,
-    });
+/** Render a page's document as a centred, scrolling column of page or form width. */
+export const PageMain = defineComponent({
+    name: "pageMain",
+    properties: PAGE_MAIN_PROPERTIES,
+    render(
+        properties: RenderProperties<
+            PageElementProperties<HTMLDivElement>,
+            typeof PAGE_MAIN_PROPERTIES
+        >,
+    ): JSX.Element {
+        // share the scrolling element with the lists inside
+        const [scroller, setScroller] = createSignal<HTMLElement | undefined>(undefined, {
+            ownedWrite: true,
+        });
+        const rest = omit(properties, "width");
 
-    return (
-        <div data-slot="page-main" ref={setScroller} {...style.attrs(styles.main)}>
-            <ScrollerContext value={scroller}>
-                {renderElement("div", "page-column", properties, styles.column)}
-            </ScrollerContext>
-        </div>
-    );
-}
+        return (
+            <div data-slot="page-main" ref={setScroller} {...style.attrs(styles.main)}>
+                <ScrollerContext value={scroller}>
+                    {renderElement(
+                        "div",
+                        "page-column",
+                        rest,
+                        () => [styles.column, properties.width === "form" && styles.form],
+                        {
+                            get "data-width"() {
+                                return properties.width;
+                            },
+                        },
+                    )}
+                </ScrollerContext>
+            </div>
+        );
+    },
+});
+
+/** The properties of a page's document, the native element's attributes included. */
+export type PageMainProperties = ComponentProperties<typeof PageMain>;
 
 /** Render the column beside a page's main content, such as the properties of its object. */
 export function PageAside(properties: PageElementProperties): JSX.Element {

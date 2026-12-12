@@ -109,25 +109,26 @@ test("choose the last remaining input", async () => {
 });
 
 test("ask several inputs by form", async () => {
-    // give the title, then the color, whose two choices show as segments
+    // give the title, then the color, which shows as a select
     const { container, ran } = drawNote();
     await pressButton(container, "Rename");
-    const form = document.querySelector("form");
-    const submit = form?.querySelector<HTMLButtonElement>("button[type=submit]");
-    const before = submit?.disabled;
-    const title = form?.querySelector("input");
-    const segments = [...(form?.querySelectorAll<HTMLButtonElement>("[role=radio]") ?? [])];
-    const blue = segments.find((segment) => segment.textContent === "blue");
-    if (title === null || title === undefined || blue === null || blue === undefined) {
-        throw new TypeError("the form has no title or color");
-    }
+    const form = present(document.querySelector("form"), "the form");
+    const submit = present(form.querySelector<HTMLButtonElement>("button[type=submit]"), "submit");
+    const before = submit.disabled;
+    const title = present(form.querySelector("input"), "the title");
+    const color = present(form.querySelector("select"), "the color");
+    const blue = present(
+        [...color.options].find((option) => option.textContent.trim() === "blue"),
+        "the color blue",
+    );
     title.value = "Lisbon";
     title.dispatchEvent(new Event("input", { bubbles: true }));
     flush();
-    const between = submit?.disabled;
-    blue.click();
+    const between = submit.disabled;
+    color.value = blue.value;
+    color.dispatchEvent(new Event("change", { bubbles: true }));
     flush();
-    submit?.click();
+    submit.click();
     await wait(0);
 
     expect({ before, between, ran }).toEqual({
