@@ -22,8 +22,11 @@ const styles = style.create({
         paddingBlock: space[8],
         paddingInline: space[8],
     },
-    // centre the column in the room the aside leaves, as wide as a line reads well
+    // centre the column in the room the aside leaves, as wide as a line reads well, with gaps between its children
     column: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[6],
         width: "100%",
         maxWidth: width.page,
         marginInline: "auto",
@@ -47,6 +50,7 @@ const styles = style.create({
     // stack the cover, icon, title and description, as a document's head does
     header: {
         display: "grid",
+        justifyItems: "start",
         gap: space[3],
     },
     // draw a banner as wide as the header, as tall as a third of the screen as documents do

@@ -17,7 +17,7 @@ test("list grouped items", () => {
         </>
     ));
     expect(markup(container)).toBe(
-        '<div data-slot="item-group" role="list" aria-label="Recent notes">' +
+        '<div data-slot="item-group" role="list" data-variant="default" aria-label="Recent notes">' +
             '<div data-slot="item" data-variant="default" data-size="default" role="listitem">' +
             '<div data-slot="item-content"><div data-slot="item-title">Groceries</div></div></div></div>' +
             '<div data-slot="item" data-variant="default" data-size="sm">Trip</div>',

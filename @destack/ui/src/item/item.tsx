@@ -4,7 +4,7 @@ import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { createContext, type JSX, omit, untrack, useContext } from "@destack/view";
+import { type Accessor, createContext, type JSX, omit, untrack, useContext } from "@destack/view";
 import {
     type ComponentProperties,
     type DeclaredProperties,
@@ -28,6 +28,18 @@ const ITEM_SIZES = {
     default: { title: t.context("option")`Default` },
     sm: { title: t.context("option")`Small` },
     xs: { title: t.context("option")`Extra small` },
+};
+
+/** The looks of a group of items. */
+const ITEM_GROUP_VARIANTS = {
+    default: {
+        title: t.context("option")`Default`,
+        description: t`Items apart, each in its own box.`,
+    },
+    inset: {
+        title: t.context("option")`Inset`,
+        description: t`Rows in one raised box, with lines between them.`,
+    },
 };
 
 /** The frames of an item's media. */
@@ -60,6 +72,15 @@ const ITEM_PROPERTIES = {
         .default("default"),
 };
 
+/** The properties people change in a group's controls and inspector. */
+const ITEM_GROUP_PROPERTIES = {
+    variant: field
+        .enum(ITEM_GROUP_VARIANTS)
+        .labeled(t.context("label")`Variant`)
+        .described(t`Whether the items stand apart or run as rows in one box.`)
+        .default("default"),
+};
+
 /** The properties people change in an item's media's controls and inspector. */
 const ITEM_MEDIA_PROPERTIES = {
     variant: field
@@ -76,7 +97,8 @@ const styles = style.create({
         display: "flex",
         flexWrap: "wrap",
         alignItems: "center",
-        // start the text as every item does, also an item a button renders
+        // fill the row and start the text as every item does, also an item a button renders
+        width: "100%",
         textAlign: "start",
         borderWidth: stroke.border,
         borderColor: { default: "transparent", ":focus-visible": color.ring },
@@ -105,6 +127,30 @@ const styles = style.create({
             inset: 0,
             borderRadius: radius[3],
         },
+    },
+    // set the rows of an inset group in one raised box with rounded corners
+    insetGroup: {
+        overflow: "hidden",
+        borderWidth: stroke.border,
+        borderStyle: "solid",
+        borderColor: color.border,
+        borderRadius: radius[3],
+        backgroundColor: color.card,
+    },
+    // centre an inset row in one minimum height, below a line
+    inset: {
+        minHeight: size[4],
+        borderWidth: 0,
+        borderRadius: 0,
+        borderBlockStartWidth: { default: 0, ":not(:first-child)": stroke.border },
+        borderBlockStartColor: color.border,
+    },
+    // draw the line above a listed entry of an inset group
+    insetEntry: {
+        display: "block",
+        borderBlockStartWidth: { default: 0, ":not(:first-child)": stroke.border },
+        borderBlockStartStyle: "solid",
+        borderBlockStartColor: color.border,
     },
     separator: {
         marginBlock: 0,
@@ -137,6 +183,12 @@ const styles = style.create({
         color: color.mutedForeground,
         textWrap: "balance",
     },
+    // set an inset row's description on one line, which moves its actions below when both do not fit
+    insetDescription: {
+        display: "block",
+        whiteSpace: "nowrap",
+        textWrap: "nowrap",
+    },
     // the buttons above a stretched item button
     actions: {
         position: "relative",
@@ -144,6 +196,7 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         gap: space[2],
+        whiteSpace: "nowrap",
     },
     edge: {
         display: "flex",
@@ -225,14 +278,17 @@ const medias = style.create({
     },
 });
 
-/** Whether an item sits in a group, listed as one of its entries. */
-const ItemGroupContext = createContext(false);
+/** The look of the group an item is listed in, none outside a group. */
+const ItemGroupContext = createContext<Accessor<ItemGroupVariant> | null>(null);
 
 /** The look of an item. */
 export type ItemVariant = keyof typeof ITEM_VARIANTS;
 
 /** The gap and padding of an item. */
 export type ItemSize = keyof typeof ITEM_SIZES;
+
+/** How a group lays out its items: apart, or as rows in one box. */
+export type ItemGroupVariant = keyof typeof ITEM_GROUP_VARIANTS;
 
 /** How an item frames its media: bare, as an icon on a muted tile, or as a cropped picture. */
 export type ItemMediaVariant = keyof typeof ITEM_MEDIA_VARIANTS;
@@ -273,7 +329,8 @@ export const Item = Object.assign(
             properties: RenderProperties<ItemElementProperties, typeof ITEM_PROPERTIES>,
         ): JSX.Element {
             // list the item in its group, around an element its caller renders, such as a button
-            const isGrouped = useContext(ItemGroupContext);
+            const group = useContext(ItemGroupContext);
+            const isGrouped = group !== null;
             const isRendered = untrack(() => properties.render) !== undefined;
             const rest = omit(properties, "variant", "size");
             const item = renderElement(
@@ -286,6 +343,7 @@ export const Item = Object.assign(
                     styles.item,
                     variants[properties.variant],
                     sizes[properties.size],
+                    group?.() === "inset" && !isRendered && styles.inset,
                 ],
                 {
                     get "data-variant"() {
@@ -301,7 +359,11 @@ export const Item = Object.assign(
             );
 
             return isGrouped && isRendered ? (
-                <div role="listitem" data-slot="item-entry" {...style.attrs(styles.entry)}>
+                <div
+                    role="listitem"
+                    data-slot="item-entry"
+                    {...style.attrs(group() === "inset" ? styles.insetEntry : styles.entry)}
+                >
                     {item}
                 </div>
             ) : (
@@ -319,14 +381,36 @@ export const Item = Object.assign(
 /** The properties of an item, the native element's attributes included. */
 export type ItemProperties = ComponentProperties<typeof Item>;
 
-/** Render items as a list. */
-export function ItemGroup(properties: ItemElementProperties): JSX.Element {
-    return (
-        <ItemGroupContext value={true}>
-            {renderElement("div", "item-group", properties, styles.group, { role: "list" })}
-        </ItemGroupContext>
-    );
-}
+/** Render items as a list, apart or as rows in one box. */
+export const ItemGroup = defineComponent({
+    name: "itemGroup",
+    properties: ITEM_GROUP_PROPERTIES,
+    render(
+        properties: RenderProperties<ItemElementProperties, typeof ITEM_GROUP_PROPERTIES>,
+    ): JSX.Element {
+        const rest = omit(properties, "variant");
+
+        return (
+            <ItemGroupContext value={() => properties.variant}>
+                {renderElement(
+                    "div",
+                    "item-group",
+                    rest,
+                    () => [styles.group, properties.variant === "inset" && styles.insetGroup],
+                    {
+                        role: "list",
+                        get "data-variant"() {
+                            return properties.variant;
+                        },
+                    },
+                )}
+            </ItemGroupContext>
+        );
+    },
+});
+
+/** The properties of a group of items, the native element's attributes included. */
+export type ItemGroupProperties = ComponentProperties<typeof ItemGroup>;
 
 /** Render a line between the items of a group. */
 export function ItemSeparator(properties: SeparatorProperties): JSX.Element {
@@ -376,11 +460,16 @@ export function ItemTitle(properties: ItemElementProperties): JSX.Element {
     return renderElement("div", "item-title", properties, styles.title);
 }
 
-/** Render the description under an item's title, cut to two lines. */
+/** Render the description under an item's title, cut to two lines, one line in an inset group. */
 export function ItemDescription(
     properties: ItemElementProperties<JSX.HTMLAttributes<HTMLParagraphElement>>,
 ): JSX.Element {
-    return renderElement("p", "item-description", properties, styles.description);
+    const group = useContext(ItemGroupContext);
+
+    return renderElement("p", "item-description", properties, () => [
+        styles.description,
+        group?.() === "inset" && styles.insetDescription,
+    ]);
 }
 
 /** Render the button of an item that opens something, its hit area covering the item. */

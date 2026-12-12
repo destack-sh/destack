@@ -36,6 +36,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
+import { CollectionBuilder } from "../collection/index.ts";
 import { Hover, Move } from "../interaction/index.ts";
 import {
     type ElementProperties,
@@ -82,6 +83,17 @@ const widths = style.create({
 
 /** The sidebar state of the nearest provider, null outside one. */
 const SidebarContext = createContext<SidebarControl | null>(null);
+
+/** The group around a group label, which the label names. */
+interface SidebarGroupControl {
+    /** The id of its label. */
+    readonly label: string;
+    /** Its labels on screen, which name it while there is one. */
+    readonly labels: CollectionBuilder<string>;
+}
+
+/** The group around a group label, none outside a group. */
+const SidebarGroupContext = createContext<SidebarGroupControl | null>(null);
 
 /** The height of the app: its host's size container, else the small viewport. */
 const VIEWPORT_HEIGHT = "100cqh";
@@ -945,21 +957,45 @@ export function SidebarSeparator(
 export function SidebarGroup(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderElement("div", "sidebar-group", properties, styles.group, { role: "group" });
+    // name the group by its label while one renders
+    const group: SidebarGroupControl = {
+        label: createUniqueId(),
+        labels: new CollectionBuilder<string>(),
+    };
+
+    return (
+        <SidebarGroupContext value={group}>
+            {renderElement("div", "sidebar-group", properties, styles.group, {
+                role: "group",
+                get "aria-labelledby"() {
+                    return group.labels.size() > 0 ? group.label : undefined;
+                },
+            })}
+        </SidebarGroupContext>
+    );
 }
 
 /** Render the label of a group, faded while the sidebar shows only icons. */
 export function SidebarGroupLabel(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
+    // name the group around it, for as long as it renders
     const control = useSidebar();
+    const group = useContext(SidebarGroupContext);
+    group?.labels.add(group.label);
 
-    return renderElement("div", "sidebar-group-label", properties, () => [
-        text.xs,
-        styles.groupLabel,
-        !control.isOpen() && !control.isMobile() && styles.fade,
-        control.isInstant() && styles.resizing,
-    ]);
+    return renderElement(
+        "div",
+        "sidebar-group-label",
+        properties,
+        () => [
+            text.xs,
+            styles.groupLabel,
+            !control.isOpen() && !control.isMobile() && styles.fade,
+            control.isInstant() && styles.resizing,
+        ],
+        { id: group?.label },
+    );
 }
 
 /** Render a button in the corner of a group, such as one that adds an entry. */

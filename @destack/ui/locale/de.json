@@ -436,6 +436,12 @@
             "locations": ["src/filter/filter.scenario.tsx"],
             "translation": "Zuständig"
         },
+        "15el6gimlygsp": {
+            "source": "Windows",
+            "context": "option",
+            "locations": ["src/value-field/palette.tsx"],
+            "translation": "Fenster"
+        },
         "15j1mmv4ui08o": {
             "source": "Symbols",
             "context": "title",
@@ -570,6 +576,11 @@
             "locations": ["src/dialog/dialog.scenario.tsx"],
             "translation": "Der Umbenennen-Dialog über der Seite geöffnet."
         },
+        "17q9sbfa3kypo": {
+            "source": "Items apart, each in its own box.",
+            "locations": ["src/item/item.tsx"],
+            "translation": "Einträge getrennt, jeder in seinem eigenen Rahmen."
+        },
         "17sj0pwisaz44": {
             "source": "Autohide",
             "context": "label",
@@ -610,6 +621,11 @@
             "locations": ["src/value-field/tags.tsx"],
             "translation": "Tag"
         },
+        "184y6x0k48wpv": {
+            "source": "Moving {$p0} was canceled. It returned to position {$p1} of {$p2} in {$p3}.",
+            "locations": ["src/drag/drag.ts"],
+            "translation": "Verschieben von {$p0} abgebrochen. Zurück an Position {$p1} von {$p2} in {$p3}."
+        },
         "187ey1zqsvan5": {
             "source": "Go to slide {$p0}",
             "locations": ["src/carousel/carousel.tsx"],
@@ -623,7 +639,7 @@
         "18lf19m3o3ddd": {
             "source": "Inset",
             "context": "option",
-            "locations": ["src/sidebar/sidebar.tsx"],
+            "locations": ["src/item/item.tsx", "src/sidebar/sidebar.tsx"],
             "translation": "Eingelassen"
         },
         "18zkb4py48y2h": {
@@ -1666,7 +1682,8 @@
             "context": "action",
             "locations": [
                 "src/object-display/object-display.scenario.tsx",
-                "src/object-display/object-display.tsx"
+                "src/object-display/object-display.tsx",
+                "src/value-field/keybindings.tsx"
             ],
             "translation": "Zurücksetzen"
         },
@@ -2023,6 +2040,7 @@
                 "src/object-picker/object-picker.tsx",
                 "src/palette/palette.tsx",
                 "src/sort/sort.tsx",
+                "src/value-field/keybindings.tsx",
                 "src/value-field/money.tsx",
                 "src/value-field/value-field.tsx"
             ],
@@ -2068,7 +2086,7 @@
         "1pv5t4ygd960w": {
             "source": "Search shortcuts",
             "context": "label",
-            "locations": ["src/action/shortcut-dialog.tsx"],
+            "locations": ["src/action/shortcut-dialog.tsx", "src/value-field/keybindings.tsx"],
             "translation": "Tastenkürzel suchen"
         },
         "1q1h0z5b0ddz2": {
@@ -2191,7 +2209,11 @@
         "1r7g10g1psn2k": {
             "source": "Add",
             "context": "action",
-            "locations": ["src/action/action.ts", "src/value-field/tags.tsx"],
+            "locations": [
+                "src/action/action.ts",
+                "src/value-field/list.tsx",
+                "src/value-field/tags.tsx"
+            ],
             "translation": "Hinzufügen"
         },
         "1r978wsmbep9h": {
@@ -2221,11 +2243,6 @@
             "context": "option",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Rückwärts"
-        },
-        "1rtqym2q9ltl1": {
-            "source": "Moving {$p0} was cancelled. It returned to {$p1}.",
-            "locations": ["src/drag/drag.ts"],
-            "translation": "Verschieben von {$p0} abgebrochen. Zurück: {$p1}."
         },
         "1s0c1qnmpq6s0": {
             "source": "A second action beside the main one.",
@@ -2408,6 +2425,12 @@
             "locations": ["src/pane/drag.ts"],
             "translation": "den Bereich"
         },
+        "1tvxps6wjve9j": {
+            "source": "Recent",
+            "context": "option",
+            "locations": ["src/value-field/palette.tsx"],
+            "translation": "Zuletzt verwendet"
+        },
         "1tw8icx21m1h2": {
             "source": "Light skin tone",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
@@ -2578,6 +2601,12 @@
             "context": "option",
             "locations": ["src/diff/diff.tsx"],
             "translation": "Ignoriert"
+        },
+        "1wmti0em6wi5z": {
+            "source": "Keys",
+            "context": "label",
+            "locations": ["src/value-field/keybindings.tsx"],
+            "translation": "Tasten"
         },
         "1wofujvg8bflg": {
             "source": "Tap the text with a finger and write lines with a phone keyboard that composes each word.",
@@ -2902,6 +2931,12 @@
             "source": "When a note reminds, in a zone.",
             "locations": ["src/date-time-field/date-time-field.scenario.tsx"],
             "translation": "Wann eine Notiz erinnert, in einer Zeitzone."
+        },
+        "20auvhsz2od71": {
+            "source": "Restore defaults",
+            "context": "action",
+            "locations": ["src/value-field/keybindings.tsx"],
+            "translation": "Standards wiederherstellen"
         },
         "20eo3a5xwmut3": {
             "source": "Curve",
@@ -4710,6 +4745,12 @@
             "locations": ["src/curve-field/curve-field.tsx"],
             "translation": "Lehnt Änderungen ab, wo sich die Kurve gerade nicht ändern kann."
         },
+        "2l9v06a0vd143": {
+            "source": "Spaces",
+            "context": "option",
+            "locations": ["src/value-field/palette.tsx"],
+            "translation": "Spaces"
+        },
         "2ldwe2t0h2f8q": {
             "source": "Manual",
             "context": "option",
@@ -4820,6 +4861,11 @@
             "context": "label",
             "locations": ["src/action/action.scenario.tsx"],
             "translation": "Dringend"
+        },
+        "2mxzya8ogb3q1": {
+            "source": "Rows in one raised box, with lines between them.",
+            "locations": ["src/item/item.tsx"],
+            "translation": "Zeilen in einem erhöhten Feld, mit Linien dazwischen."
         },
         "2myavz7rec2u7": {
             "source": "A project's color chosen from every swatch, cyan checked.",
@@ -5829,7 +5875,7 @@
         "30n5nb436zsk0": {
             "source": "Days",
             "context": "label",
-            "locations": ["src/action/action.scenario.tsx"],
+            "locations": ["src/action/action.scenario.tsx", "src/value-field/window.tsx"],
             "translation": "Tage"
         },
         "30pd0ll0rvuhi": {
@@ -5903,6 +5949,12 @@
             "source": "The notes written each month in the work notebook as a filled area.",
             "locations": ["src/chart/chart.scenario.tsx"],
             "translation": "Die pro Monat im Arbeitsnotizbuch geschriebenen Notizen als gefüllte Fläche."
+        },
+        "31yrpjy3jyz7f": {
+            "source": "From",
+            "context": "label",
+            "locations": ["src/value-field/window.tsx"],
+            "translation": "Von"
         },
         "324ng8rnpk12s": {
             "source": "Change the end of {$p0}",
@@ -7210,6 +7262,12 @@
             "locations": ["src/filter/filter.scenario.tsx"],
             "translation": "Einen Wert über seinen Namen hinzufügen, dann einen Text über sein Feld, und beide per Tastatur entfernen."
         },
+        "3i1zsqzmkc0ob": {
+            "source": "Find by keys",
+            "context": "label",
+            "locations": ["src/value-field/keybindings.tsx"],
+            "translation": "Nach Tasten suchen"
+        },
         "3i327ebyp8rql": {
             "source": "Kind",
             "context": "label",
@@ -7717,6 +7775,12 @@
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Jeder Tab so breit wie seine Beschriftung."
         },
+        "3oelzncyir60k": {
+            "source": "Record shortcut",
+            "context": "label",
+            "locations": ["src/value-field/shortcut.tsx"],
+            "translation": "Kurzbefehl aufnehmen"
+        },
         "3ogpzometj3r7": {
             "source": "A chat's size, or smaller for a comment.",
             "locations": ["src/composer/composer.tsx"],
@@ -7903,6 +7967,11 @@
             "source": "Smileys and emotion",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Smileys und Emotionen"
+        },
+        "3r8hvkjxfm8v5": {
+            "source": "Moving {$p0} was canceled. It returned to {$p1}.",
+            "locations": ["src/drag/drag.ts"],
+            "translation": "Verschieben von {$p0} abgebrochen. Zurück: {$p1}."
         },
         "3r8nhf5h55r3t": {
             "source": "Added {$p0}",
@@ -8190,6 +8259,12 @@
             "context": "title",
             "locations": ["src/status-bar/sync.tsx"],
             "translation": "Synchronisierung"
+        },
+        "3uit3gk0zp300": {
+            "source": "Add shortcut",
+            "context": "label",
+            "locations": ["src/value-field/keybindings.tsx"],
+            "translation": "Kurzbefehl hinzufügen"
         },
         "3ukjgcfcviai7": {
             "source": "A layer pinned to both sides, growing with its container, kept at its middle down.",
@@ -8769,6 +8844,11 @@
             "locations": ["src/separator/separator.scenario.tsx"],
             "translation": "Zwei Abschnitte einer Einstellungsseite, die eine waagerechte Linie trennt."
         },
+        "b0h86nchweva": {
+            "source": "Whether the items stand apart or run as rows in one box.",
+            "locations": ["src/item/item.tsx"],
+            "translation": "Ob die Einträge getrennt stehen oder als Zeilen in einem Feld laufen."
+        },
         "b30dkg272p2h": {
             "source": "Handle",
             "context": "label",
@@ -9296,6 +9376,12 @@
             ],
             "translation": "Wert"
         },
+        "grulbwdps87x": {
+            "source": "Action",
+            "context": "label",
+            "locations": ["src/value-field/keybindings.tsx"],
+            "translation": "Aktion"
+        },
         "gsx91mzp8zr7": {
             "source": "The editor's File menu open below its trigger.",
             "locations": ["src/menubar/menubar.scenario.tsx"],
@@ -9661,6 +9747,12 @@
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Austreten"
         },
+        "mls58ewjytue": {
+            "source": "Press keys…",
+            "context": "label",
+            "locations": ["src/value-field/shortcut.tsx"],
+            "translation": "Tasten drücken…"
+        },
         "mm9yk3y1nn1n": {
             "source": "Accept suggestion",
             "context": "action",
@@ -9832,6 +9924,12 @@
             "context": "option",
             "locations": ["src/value-field/duration.tsx"],
             "translation": "Stunden"
+        },
+        "oik2pf1mpnea": {
+            "source": "To",
+            "context": "label",
+            "locations": ["src/value-field/window.tsx"],
+            "translation": "Bis"
         },
         "omki8zd4dxsm": {
             "source": "The density choices of a list, the spacious radio set on its own.",
@@ -10101,6 +10199,12 @@
             "locations": ["src/checkbox/checkbox.scenario.tsx"],
             "translation": "Das Bedingungen-Kontrollkästchen als ungültig markiert, wie ein Formular es zeigt, bevor die Bedingungen akzeptiert sind."
         },
+        "rwg5xaccjikp": {
+            "source": "Same keys as {$action}",
+            "context": "label",
+            "locations": ["src/value-field/keybindings.tsx"],
+            "translation": "Gleiche Tasten wie {$action}"
+        },
         "ryj0uspupnct": {
             "source": "Microseconds",
             "context": "option",
@@ -10195,11 +10299,6 @@
             "locations": ["src/object-list/object-list.scenario.tsx"],
             "translation": "Den Launch-Beitrag durch Drücken öffnen."
         },
-        "t9eaeh01m7rr": {
-            "source": "Moving {$p0} was cancelled. It returned to position {$p1} of {$p2} in {$p3}.",
-            "locations": ["src/drag/drag.ts"],
-            "translation": "Verschieben von {$p0} abgebrochen. Zurück an Position {$p1} von {$p2} in {$p3}."
-        },
         "tadhrvnkmgzk": {
             "source": "Add shadow",
             "context": "action",
@@ -10272,7 +10371,7 @@
         "u3wuxywryzd1": {
             "source": "Remove",
             "context": "action",
-            "locations": ["src/glyph-picker/glyph-picker.tsx"],
+            "locations": ["src/glyph-picker/glyph-picker.tsx", "src/value-field/list.tsx"],
             "translation": "Entfernen"
         },
         "u8pcn8cf3rc2": {
@@ -10531,7 +10630,7 @@
         "xb12mtrbz9uf": {
             "source": "Other",
             "context": "title",
-            "locations": ["src/action/shortcut-dialog.tsx"],
+            "locations": ["src/action/shortcut-dialog.tsx", "src/value-field/keybindings.tsx"],
             "translation": "Andere"
         },
         "xbbmg5c0l7dz": {

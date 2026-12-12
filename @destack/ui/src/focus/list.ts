@@ -192,8 +192,12 @@ export class ListState {
 
     /** Start without items. */
     constructor(options: ListStateOptions) {
-        // collect the items in the order of their elements and move one focused key through them
-        this.items = new CollectionBuilder((item) => item.element());
+        // collect the items in the order of their elements, the latest of a key standing for it
+        //  as a remount adds it again before the old one leaves, and move one focused key through them
+        this.items = new CollectionBuilder(
+            (item) => item.element(),
+            (item) => item.key,
+        );
         this.collection = new Collection({
             sections: () => [{ key: "items", items: this.#shown(options) }],
             key: (item) => item.key,

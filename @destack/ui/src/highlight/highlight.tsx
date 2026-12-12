@@ -1,16 +1,17 @@
 import { Search, type SearchRange } from "@destack/db";
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
-import { swatch, weight } from "@destack/theme/tokens.stylex";
+import { color, weight } from "@destack/theme/tokens.stylex";
 import { createMemo, For, type JSX, omit, Show, useContext } from "@destack/view";
 import { AutocompleteContext } from "../autocomplete/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of a highlighted text. */
 const styles = style.create({
+    // mark matches in the full text color and heavier, so they never read as links
     mark: {
         backgroundColor: "transparent",
-        color: { default: swatch.accentText, [media.forcedColors]: "Highlight" },
+        color: { default: color.foreground, [media.forcedColors]: "Highlight" },
         fontWeight: weight.semibold,
     },
 });
