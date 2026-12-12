@@ -1,6 +1,9 @@
 import { ChunkReader, type Compression, Pipe } from "@destack/environment";
 import { PackageError } from "../error/index.ts";
 
+/** Shared UTF-8 decoder for tar headers. */
+const DECODER = new TextDecoder();
+
 /** The size of a tar block, with a header or a slice of a file. */
 const BLOCK_BYTES = 512;
 
@@ -46,15 +49,19 @@ export const TarballEntry = {
 
     /** Read an entry's whole bytes. */
     async bytes(entry: TarballEntry): Promise<Uint8Array<ArrayBuffer>> {
-        // copy each chunk into one array of the entry's size
-        const bytes = new Uint8Array(entry.size);
+        // return a single full chunk directly, copying only multi-chunk entries
+        let bytes: Uint8Array<ArrayBuffer> | undefined;
         let offset = 0;
         for await (const chunk of entry.body) {
+            if (bytes === undefined && chunk.byteLength === entry.size) {
+                return view(chunk);
+            }
+            bytes ??= new Uint8Array(entry.size);
             bytes.set(chunk, offset);
             offset += chunk.byteLength;
         }
 
-        return bytes;
+        return bytes ?? new Uint8Array(entry.size);
     },
 };
 
@@ -165,7 +172,7 @@ async function readEnd(reader: ChunkReader): Promise<void> {
 
 /** Read an octal field of a header, ending at its first NUL or space. */
 function readOctal(head: Uint8Array, offset: number, length: number): number {
-    const text = new TextDecoder().decode(head.subarray(offset, offset + length));
+    const text = DECODER.decode(head.subarray(offset, offset + length));
 
     return Number.parseInt(text.replace(/[\u0000 ].*$/su, "") || "0", 8);
 }
@@ -184,7 +191,7 @@ function checksum(head: Uint8Array): number {
 function readName(head: Uint8Array): string {
     // read each field up to its first NUL, then join the prefix and name
     const field = (offset: number, length: number) =>
-        new TextDecoder().decode(head.subarray(offset, offset + length)).replace(/\u0000.*$/su, "");
+        DECODER.decode(head.subarray(offset, offset + length)).replace(/\u0000.*$/su, "");
     const prefix = field(345, PREFIX_BYTES);
     const name = field(0, NAME_BYTES);
 
@@ -193,7 +200,7 @@ function readName(head: Uint8Array): string {
 
 /** Read the path record of a PAX extended header, absent without one. */
 function readPaxPath(records: Uint8Array): string | undefined {
-    for (const record of new TextDecoder().decode(records).split("\n")) {
+    for (const record of DECODER.decode(records).split("\n")) {
         const match = /^\d+ path=(.*)$/su.exec(record);
         if (match !== null) {
             return match[1];
