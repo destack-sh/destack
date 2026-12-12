@@ -1,4 +1,4 @@
-import { StepUp } from "@destack/access";
+import { AssuranceDenial } from "@destack/access";
 import { Failure } from "@destack/error";
 import { type Message, t } from "@destack/locale";
 import { GrantDenial, InstallationName } from "@destack/object";
@@ -68,7 +68,7 @@ export const ViewState = {
     request(refusal: Pick<Failure, "reason" | "data">): Record<string, string> | undefined {
         // ask for a permission a grant lacks by its package, type and name
         const grant = GrantDenial.safeParse(refusal.data);
-        const stepUp = StepUp.schema.safeParse(refusal.data);
+        const stepUp = AssuranceDenial.safeParse(refusal.data);
         const view = ViewGrantDenial.safeParse(refusal.data);
         if (refusal.reason === "GRANT_DENIED" && grant.success) {
             const { packageId, type, name } = grant.data.permission;

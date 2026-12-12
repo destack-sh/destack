@@ -41,7 +41,13 @@ test("request a missing permission, sign-in or consent", () => {
             objectId: null,
             grant: "grant-00000000-0000-7000-8000-000000000001",
         }),
-        refused("ASSURANCE_UNAUTHENTICATED", { assurance: 2, maxAge: 900_000 }),
+        refused("ASSURANCE_UNAUTHENTICATED", {
+            permission,
+            scope: "space-1",
+            objectId: null,
+            assurance: 2,
+            maxAge: 900_000,
+        }),
         refused("VIEW_GRANT_DENIED", { installation: "tasks" }),
         refused("PERMISSION_DENIED"),
     ].map((refusal) => PageAuthorization.url(refusal, ROOT, "/editor?note=1"));
@@ -61,7 +67,16 @@ test("send a refused call again once authorized", async () => {
     onTestFinished(() => simulation[Symbol.asyncDispose]());
     const tab = new BrowserSimulation(simulation).environment("tab");
     const sent: (string | null)[] = [];
-    const refusal = refused("ASSURANCE_UNAUTHENTICATED", { assurance: 2 });
+    const refusal = refused("ASSURANCE_UNAUTHENTICATED", {
+        permission: {
+            packageId: "package-01996ab0-0000-7000-8000-000000000001",
+            type: "setting",
+            name: "write",
+        },
+        scope: "space-1",
+        objectId: null,
+        assurance: 2,
+    });
     const network = {
         ...tab.network,
         fetch: async (request: Request) => {

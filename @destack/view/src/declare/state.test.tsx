@@ -10,7 +10,7 @@ function requested(mode: string, destination: string): Request {
 }
 
 /** Refuse as a machine answers a call, by its code, reason and data. */
-function refused(code: string, reason: string, data?: Record<string, string | number>): Failure {
+function refused(code: string, reason: string, data?: Record<string, unknown>): Failure {
     return Failure.parse({
         code,
         reason,
@@ -33,7 +33,16 @@ test("read the state and the request of a failure", () => {
     // refuse for a view's grant, for a step-up, for a role, and as a signed out person
     const failures = [
         refused("FORBIDDEN", "VIEW_GRANT_DENIED", { installation: "tasks" }),
-        refused("UNAUTHORIZED", "ASSURANCE_UNAUTHENTICATED", { assurance: 2 }),
+        refused("UNAUTHORIZED", "ASSURANCE_UNAUTHENTICATED", {
+            permission: {
+                packageId: "package-01996ab0-0000-7000-8000-0000000000f1",
+                type: "note",
+                name: "archive",
+            },
+            scope: "space-1",
+            objectId: "note-1",
+            assurance: 2,
+        }),
         refused("FORBIDDEN", "PERMISSION_DENIED"),
         refused("UNAUTHORIZED", "SESSION_UNAUTHENTICATED"),
     ];
