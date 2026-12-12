@@ -352,8 +352,9 @@ export class Tunnel implements SocketHandler {
         const answer = await this.#answer(stream);
         if (answer.status !== SWITCHED_STATUS) {
             stream.reset(new Error(`the machine answered the upgrade with ${answer.status}`));
-            throw RelayError.of(
-                "ENDPOINT_UNREACHABLE",
+            throw RelayError.peer(
+                "MACHINE",
+                answer.status,
                 `could not open a socket at the machine: status ${answer.status}`,
             );
         }
@@ -381,7 +382,7 @@ export class Tunnel implements SocketHandler {
                 () =>
                     stream.reset(
                         RelayError.of(
-                            "HEAD_UNREACHABLE",
+                            "MACHINE_UNREACHABLE",
                             `could not read a response head from the machine within ${ANSWER_TIMEOUT_MILLISECONDS} ms`,
                         ),
                     ),
@@ -563,7 +564,7 @@ export class Tunnel implements SocketHandler {
         } catch (error) {
             if (expiring.signal.aborted) {
                 throw RelayError.of(
-                    "HEAD_UNREACHABLE",
+                    "MACHINE_UNREACHABLE",
                     `could not read a response head from the machine within ${ANSWER_TIMEOUT_MILLISECONDS} ms`,
                 );
             }

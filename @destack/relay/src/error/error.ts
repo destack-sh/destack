@@ -4,6 +4,7 @@ import { defineErrorFamily, type ReasonOf } from "@destack/error";
 export const RelayError = defineErrorFamily({
     reasons: {
         // not found
+        MACHINE_NOT_FOUND: {},
         NAME_NOT_FOUND: {},
         RENEWAL_ONLY_NOT_FOUND: {},
         TUNNEL_CALL_NOT_FOUND: {},
@@ -35,7 +36,10 @@ export const RelayError = defineErrorFamily({
 
         // unreachable
         ENDPOINT_UNREACHABLE: {},
-        HEAD_UNREACHABLE: {},
+        MACHINE_UNREACHABLE: {},
+
+        // broken
+        MACHINE_BROKEN: {},
     },
 });
 

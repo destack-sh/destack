@@ -508,7 +508,7 @@ test("limit and time out requests", async () => {
     const timedOut = await Promise.all(open);
     const timeout = [
         "BAD_GATEWAY",
-        "HEAD_UNREACHABLE",
+        "MACHINE_UNREACHABLE",
         `could not read a response head from the machine within ${ANSWER_TIMEOUT_MILLISECONDS} ms`,
     ];
     expect([refusedOne, timedOut]).toEqual([
