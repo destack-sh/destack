@@ -65,6 +65,8 @@ export interface SpanOptions {
     readonly isDetached?: boolean;
     /** Read a failure the caller expects as the span's attributes, absent for a real failure. */
     readonly expected?: (error: unknown) => Attributes | undefined;
+    /** The abort of the work by its owner, which ends a failing span as cancelled once aborted. */
+    readonly signal?: AbortSignal;
 }
 
 /** The duration a span records: its metric's name and its bounded attributes, never identifiers. */
@@ -164,11 +166,14 @@ export const SpanRunner = {
                     failure === undefined ? {} : { "error.type": Failure.of(failure).code };
                 if (failure !== undefined) {
                     // fail a span by its own faults: a refusal is its caller's unless a server refused this client,
-                    //  a cancellation its owner's
-                    const { code, message } = Failure.of(failure);
-                    const isCancelled = code === "CLIENT_CLOSED_REQUEST";
+                    //  a cancellation its owner's, and a failure that states a wait is a retry's
+                    const read = Failure.of(failure);
+                    const { code, message } = read;
+                    const isCancelled =
+                        code === "CLIENT_CLOSED_REQUEST" || how.signal?.aborted === true;
                     const isRefused = kind !== SpanKind.CLIENT && !CallErrorCode.isFault(code);
-                    const isFault = !isCancelled && !isRefused;
+                    const isWaiting = read.retryAfter !== undefined;
+                    const isFault = !isCancelled && !isRefused && !isWaiting;
                     recordSpanException(span, failure);
                     if (isFault) {
                         span.setStatus({ code: SpanStatusCode.ERROR, message });
