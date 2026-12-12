@@ -113,7 +113,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
     }
 
     /** Run a blob verb in its span, recording its duration. */
-    #traced<Value>(
+    #trace<Value>(
         verb: "put" | "write" | "fetch" | "collect",
         run: () => Promise<Value>,
     ): Promise<Value> {
@@ -137,7 +137,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         uploads: readonly BlobUpload[],
         lease: BlobLease = { until: this.#leaseEnd(), isLocked: false },
     ): Promise<void> {
-        return this.#traced("put", () => this.#put(uploads, lease));
+        return this.#trace("put", () => this.#put(uploads, lease));
     }
 
     /** Lease the stored blobs and store the missing ones in one pack. */
@@ -206,7 +206,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
 
     /** Stream bytes into a blob before a row refers to it, refusing an unexpected digest. */
     write(body: AsyncIterable<Uint8Array>, expected?: Digest): Promise<Digest> {
-        return this.#traced("write", () => this.#write(body, expected));
+        return this.#trace("write", () => this.#write(body, expected));
     }
 
     /** Store streamed bytes and lease their blob, refusing an unexpected digest. */
@@ -318,7 +318,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
 
     /** Store the blobs this store lacks among some digests, read from another store. */
     fetch(digests: readonly Digest[], source: Pick<ContentStore, "batch">): Promise<void> {
-        return this.#traced("fetch", () => this.#fetch(digests, source));
+        return this.#trace("fetch", () => this.#fetch(digests, source));
     }
 
     /** Gather the missing blobs among some digests from another store, writing them in packs. */
@@ -559,7 +559,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
 
     /** Delete retired blobs a grace after no row or lease referenced them. */
     collect(grace: number = GRACE_MILLISECONDS): Promise<number | undefined> {
-        return this.#traced("collect", () => this.#collect(grace));
+        return this.#trace("collect", () => this.#collect(grace));
     }
 
     /** Retire the blobs of ended leases and delete those a grace after nothing referenced them. */
