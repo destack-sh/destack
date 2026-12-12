@@ -41,7 +41,7 @@ export class Reply {
         // refuse a line over the limit
         if (bytes.length + 2 > MAX_REPLY_LINE_OCTETS) {
             throw MailError.of(
-                "RESPONSE_UNREACHABLE",
+                "PROVIDER_UNREACHABLE",
                 `could not read a server reply line longer than ${MAX_REPLY_LINE_OCTETS} octets`,
             );
         }
@@ -52,7 +52,7 @@ export class Reply {
             line = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
         } catch (error) {
             throw MailError.of(
-                "RESPONSE_UNREACHABLE",
+                "PROVIDER_UNREACHABLE",
                 "could not decode a server reply line as UTF-8",
                 {
                     cause: error,
@@ -64,7 +64,7 @@ export class Reply {
         const parsed = REPLY_LINE.exec(line);
         if (parsed === null) {
             throw MailError.of(
-                "RESPONSE_UNREACHABLE",
+                "PROVIDER_UNREACHABLE",
                 `could not parse server reply line ${JSON.stringify(line)}`,
             );
         }

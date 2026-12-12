@@ -154,7 +154,7 @@ export class SesClient {
         const sent = Sent.safeParse(await response.json().catch(() => undefined));
         if (!sent.success) {
             throw MailError.of(
-                "RESPONSE_UNREACHABLE",
+                "PROVIDER_UNREACHABLE",
                 "could not read the MessageId of an SES send",
             );
         }

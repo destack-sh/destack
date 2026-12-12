@@ -179,9 +179,9 @@ test("require the mechanism", async () => {
 
     expect(await readFailure(createClient(world, server).submit(ENVELOPE, message))).toEqual({
         refusal: [
-            "BAD_GATEWAY",
-            "EXTENSION_UNREACHABLE",
-            `could not authenticate: '127.0.0.1:${server.port}' does not offer AUTH 'PLAIN'`,
+            "NOT_IMPLEMENTED",
+            "PROVIDER_UNSUPPORTED",
+            `AUTH 'PLAIN' at '127.0.0.1:${server.port}' is not supported`,
         ],
         reply: undefined,
     });
@@ -356,7 +356,7 @@ test("fail positive DATA replies", async () => {
     expect(await readFailure(createClient(world, server).submit(ENVELOPE, message))).toEqual({
         refusal: [
             "BAD_GATEWAY",
-            "RESPONSE_UNREACHABLE",
+            "PROVIDER_UNREACHABLE",
             "could not send DATA: server replied 250 instead of 354",
         ],
         reply: undefined,
@@ -448,9 +448,9 @@ test("require STARTTLS support", async () => {
 
     expect(failure).toEqual({
         refusal: [
-            "BAD_GATEWAY",
-            "EXTENSION_UNREACHABLE",
-            `could not start TLS: '127.0.0.1:${server.port}' does not offer STARTTLS`,
+            "NOT_IMPLEMENTED",
+            "PROVIDER_UNSUPPORTED",
+            `STARTTLS at '127.0.0.1:${server.port}' is not supported`,
         ],
         reply: undefined,
     });
@@ -506,7 +506,7 @@ test("refuse injected replies", async () => {
     expect(failure).toEqual({
         refusal: [
             "BAD_GATEWAY",
-            "RESPONSE_UNREACHABLE",
+            "PROVIDER_UNREACHABLE",
             "could not start TLS: server sent data after its STARTTLS reply",
         ],
         reply: undefined,
@@ -631,7 +631,7 @@ test("fail malformed replies", async () => {
         {
             refusal: [
                 "BAD_GATEWAY",
-                "RESPONSE_UNREACHABLE",
+                "PROVIDER_UNREACHABLE",
                 `could not parse server reply line "hello"`,
             ],
             reply: undefined,
@@ -639,7 +639,7 @@ test("fail malformed replies", async () => {
         {
             refusal: [
                 "BAD_GATEWAY",
-                "RESPONSE_UNREACHABLE",
+                "PROVIDER_UNREACHABLE",
                 "could not read a 220 reply continued by a 250 line",
             ],
             reply: undefined,
@@ -647,7 +647,7 @@ test("fail malformed replies", async () => {
         {
             refusal: [
                 "BAD_GATEWAY",
-                "RESPONSE_UNREACHABLE",
+                "PROVIDER_UNREACHABLE",
                 "could not read a server reply line longer than 512 octets",
             ],
             reply: undefined,
@@ -655,7 +655,7 @@ test("fail malformed replies", async () => {
         {
             refusal: [
                 "BAD_GATEWAY",
-                "RESPONSE_UNREACHABLE",
+                "PROVIDER_UNREACHABLE",
                 "could not read a server reply line longer than 512 octets",
             ],
             reply: undefined,

@@ -38,6 +38,9 @@ export const MailError = defineErrorFamily({
         // exhausted
         PROVIDER_EXHAUSTED: { data: SesFailure },
 
+        // unsupported
+        PROVIDER_UNSUPPORTED: {},
+
         // unavailable
         COMMAND_UNAVAILABLE: { data: SmtpReply },
         CREDENTIALS_UNAVAILABLE: { data: SesFailure },
@@ -45,9 +48,7 @@ export const MailError = defineErrorFamily({
         SENDING_UNAVAILABLE: { data: SesFailure },
 
         // unreachable
-        EXTENSION_UNREACHABLE: {},
         PROVIDER_UNREACHABLE: {},
-        RESPONSE_UNREACHABLE: {},
 
         // denied
         CREDENTIALS_DENIED: { data: SesFailure },

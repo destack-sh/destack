@@ -158,8 +158,8 @@ export class SmtpClient {
         // upgrade, refusing a server that offers no STARTTLS
         if (!extensions.has("STARTTLS")) {
             throw MailError.of(
-                "EXTENSION_UNREACHABLE",
-                `could not start TLS: '${this.#address()}' does not offer STARTTLS`,
+                "PROVIDER_UNSUPPORTED",
+                `STARTTLS at '${this.#address()}' is not supported`,
             );
         }
         (await connection.command("STARTTLS", STEP_TIMEOUTS.command)).require("STARTTLS");
@@ -183,8 +183,8 @@ export class SmtpClient {
         const mechanism = authentication.kind === "plain" ? "PLAIN" : "XOAUTH2";
         if (!extensions.has("AUTH", mechanism)) {
             throw MailError.of(
-                "EXTENSION_UNREACHABLE",
-                `could not authenticate: '${this.#address()}' does not offer AUTH '${mechanism}'`,
+                "PROVIDER_UNSUPPORTED",
+                `AUTH '${mechanism}' at '${this.#address()}' is not supported`,
             );
         }
 
@@ -236,7 +236,7 @@ export class SmtpClient {
                 data = start;
             } else {
                 throw MailError.of(
-                    "RESPONSE_UNREACHABLE",
+                    "PROVIDER_UNREACHABLE",
                     `could not send DATA: server replied ${start.code} instead of 354`,
                 );
             }

@@ -138,7 +138,7 @@ const REFUSALS: [string, () => Response, MailReason, string | undefined][] = [
         "REQUEST_INVALID",
         "BadRequestException",
     ],
-    ["an answer without a MessageId", () => Response.json({}), "RESPONSE_UNREACHABLE", undefined],
+    ["an answer without a MessageId", () => Response.json({}), "PROVIDER_UNREACHABLE", undefined],
 ];
 
 /** A fake SES answering every request with one response, recording what it received. */

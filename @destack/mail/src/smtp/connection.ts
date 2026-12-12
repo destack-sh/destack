@@ -135,7 +135,7 @@ export class SmtpConnection {
         // refuse text the server sent ahead of the handshake
         if (this.#received.length > 0 || this.#lines.length > 0 || this.#replies.length > 0) {
             const error = MailError.of(
-                "RESPONSE_UNREACHABLE",
+                "PROVIDER_UNREACHABLE",
                 "could not start TLS: server sent data after its STARTTLS reply",
             );
             this.#fail(error);
@@ -239,7 +239,7 @@ export class SmtpConnection {
         if (this.#received.length >= MAX_REPLY_LINE_OCTETS) {
             this.#fail(
                 MailError.of(
-                    "RESPONSE_UNREACHABLE",
+                    "PROVIDER_UNREACHABLE",
                     `could not read a server reply line longer than ${MAX_REPLY_LINE_OCTETS} octets`,
                 ),
             );
@@ -266,7 +266,7 @@ export class SmtpConnection {
         if (first !== undefined && first.code !== parsed.code) {
             this.#fail(
                 MailError.of(
-                    "RESPONSE_UNREACHABLE",
+                    "PROVIDER_UNREACHABLE",
                     `could not read a ${first.code} reply continued by a ${parsed.code} line`,
                 ),
             );
