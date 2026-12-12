@@ -56,7 +56,7 @@ import {
     PackageVersion,
     Sandbox,
 } from "@destack/package";
-import { type BuildReader, ViewDescription, ViewPath } from "@destack/package/manifest";
+import { type BuildReader, ViewDescription, ViewPanel, ViewPath } from "@destack/package/manifest";
 import { Plan } from "@destack/resource";
 import { Failure } from "@destack/error";
 import { canonicalize, Digest, type Identifier, present, schema } from "@destack/schema";
@@ -326,8 +326,8 @@ export const installation = defineObject(
             title: field.message().optional(),
             /** The installed package's main view, absent for a service without one. */
             view: field.string(DeclarationName).optional(),
-            /** The view a shell opens in its sidebar beside the package's tabs, absent for none. */
-            navigation: field.string(DeclarationName).optional(),
+            /** The panels of the main view, which a shell draws beside the package's tabs. */
+            panels: field.json(schema.array(ViewPanel)).default([]),
         },
         attachments: [grantRequest.attach({ by: "control" })],
         constraints: {
@@ -553,8 +553,8 @@ export interface InstallationPresentation {
     readonly icon: { readonly icon: IconName };
     /** The package's main view, null for a service. */
     readonly view: string | null;
-    /** The view a shell opens in its sidebar, null for none. */
-    readonly navigation: string | null;
+    /** The panels of the main view, which a shell draws beside its tabs. */
+    readonly panels: readonly ViewPanel[];
 }
 
 /** How an installation's package presents itself. */
@@ -562,14 +562,14 @@ export const InstallationPresentation = {
     /** Present a package by its description and its views, by name. */
     from(
         description: Pick<PackageDescription, "title" | "icon">,
-        views: Readonly<Record<string, Pick<ViewDescription, "categories">>>,
+        views: Readonly<Record<string, Pick<ViewDescription, "categories" | "panels">>>,
     ): InstallationPresentation {
-        // take its main view, none for a service
+        // take its main view and that view's panels, none for a service
         const { title, icon } = description;
         const view = ViewDescription.main(views) ?? null;
-        const navigation = ViewDescription.navigation(views) ?? null;
+        const panels = view === null ? [] : present(views[view], `the view '${view}'`).panels;
 
-        return { title, icon: { icon }, view, navigation };
+        return { title, icon: { icon }, view, panels };
     },
 
     /** Read how a build's package presents itself, none for a build declaring no package. */
