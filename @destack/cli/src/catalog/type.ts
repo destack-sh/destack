@@ -21,7 +21,7 @@ import { Interrupt } from "../command/failure.ts";
 import type { CommandContext } from "../command/context.ts";
 import type { Live } from "../terminal/index.ts";
 
-import { type FileFlag, FlagSet, INPUT_OPTION, LIST_OPTIONS } from "./flag.ts";
+import { type FileFlag, FlagSet, INPUT_OPTION, LIST_OPTIONS, SEARCH_OPTION } from "./flag.ts";
 import type { DiscoveryEntry } from "./discovery.ts";
 import type { DiscoveryStore } from "@destack/object/client";
 import {
@@ -198,7 +198,10 @@ function listCommand(noun: DiscoveryType): CommandBody {
     return {
         isJson: true,
         get options() {
-            return { ...FlagSet.rows(noun.type).options(), ...LIST_OPTIONS };
+            // offer a search where the type is searchable
+            const searched = noun.type.definition.searchable === undefined ? {} : SEARCH_OPTION;
+
+            return { ...FlagSet.rows(noun.type).options(), ...LIST_OPTIONS, ...searched };
         },
         async run(call, context) {
             // read the keys the flags give as identifiers

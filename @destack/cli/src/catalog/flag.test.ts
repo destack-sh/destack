@@ -100,6 +100,11 @@ test("filter lists by flags", () => {
         ],
     });
 
+    // read a search as the words the text contains, beside the flags
+    expect(flags.condition({ search: "ship it", priority: "high" }, filter)).toEqual({
+        AND: [{ SEARCH: "ship it" }, { priority: "high" }],
+    });
+
     // read a filter's weekdays as the coming ones, today included
     expect(Filter.parse("due < @friday OR due = @tuesday OR due > @monday", filter)).toEqual({
         OR: [{ due: { lt: day(10, 9) } }, { due: day(10, 6) }, { due: { gt: day(10, 12) } }],

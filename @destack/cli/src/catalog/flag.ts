@@ -75,6 +75,15 @@ export const LIST_OPTIONS = {
     },
 } as const;
 
+/** The option a searchable noun's list reads beside its filter. */
+export const SEARCH_OPTION = {
+    search: {
+        type: "string",
+        description: "The words the rows' text contains, such as 'launch notes'",
+        argument: "text",
+    },
+} as const;
+
 /** The option giving a method's whole input as JSON, under its field flags. */
 export const INPUT_OPTION = {
     input: {
@@ -87,6 +96,7 @@ export const INPUT_OPTION = {
 /** The options every noun's list reads itself, which no field's flag takes. */
 const RESERVED: ReadonlySet<string> = new Set([
     ...Object.keys(LIST_OPTIONS),
+    ...Object.keys(SEARCH_OPTION),
     ...Object.keys(INPUT_OPTION),
     ...Object.keys(GLOBAL_OPTIONS),
 ]);
@@ -571,12 +581,15 @@ export class FlagSet {
               );
     }
 
-    /** Build the condition the given flags and --where restrict rows by, absent for none. */
+    /** Build the condition the flags, --where and --search give, absent for none. */
     condition(options: CommandCall["options"], filter: FilterOptions): JsonCondition | undefined {
-        // read --where through the filter syntax
+        // read --where through the filter syntax, and --search as the words the text contains
         const written = CommandOption.string(options["where"], "where");
-        const conditions: JsonCondition[] =
-            written === undefined ? [] : [Filter.parse(written, filter)];
+        const searched = CommandOption.string(options["search"], "search");
+        const conditions: JsonCondition[] = [
+            ...(written === undefined ? [] : [Filter.parse(written, filter)]),
+            ...(searched === undefined ? [] : [{ SEARCH: searched }]),
+        ];
 
         // read each given flag's values as any of them, through the filter syntax
         for (const flag of this.flags) {
