@@ -2,12 +2,12 @@ import { space } from "@destack/account/object";
 import { expect, test, refusal } from "@destack/test";
 import { principal, relation, union } from "@destack/access";
 import { Filter } from "@destack/db";
-import { defineObject, field } from "@destack/object";
+import { defineObject, field, nested } from "@destack/object";
 import { schema } from "@destack/schema";
 import { FlagSet } from "./flag.ts";
 import { argument, plural, t } from "@destack/locale";
 
-/** A task with a person assigned, a due time, a priority and a state. */
+/** A task with a person assigned, a due time, a start date, a priority and a state. */
 const task = defineObject(
     {
         name: "task",
@@ -18,6 +18,7 @@ const task = defineObject(
             title: field.string(schema.string().min(1)),
             assignee: field.reference(principal.user).optional(),
             due: field.time().optional(),
+            start: field.date().optional(),
             priority: field.enum(["low", "normal", "high"]).default("normal"),
             status: field.state({
                 initial: "open",
@@ -42,6 +43,20 @@ const card = defineObject(
         title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
         scope: space,
         fields: { title: field.string(), owner: field.subject().optional() },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** A labeled step under a parent step. */
+const step = defineObject(
+    {
+        name: "step",
+        plural: "steps",
+        title: t`${plural(argument("count"), { one: "Step", other: "Steps" })}`,
+        scope: space,
+        fields: { title: field.string().labeled(t.context("label")`Name`) },
+        traits: [nested({ in: "self", optional: true, add: "write" })],
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
     (method) => ({ create: method.create() }),
@@ -85,6 +100,11 @@ test("filter lists by flags", () => {
         ],
     });
 
+    // read a search beside the flags
+    expect(flags.condition({ search: "ship it", priority: "high" }, filter)).toEqual({
+        AND: [{ SEARCH: "ship it" }, { priority: "high" }],
+    });
+
     // read a filter's weekdays as the coming ones, today included
     expect(Filter.parse("due < @friday OR due = @tuesday OR due > @monday", filter)).toEqual({
         OR: [{ due: { lt: day(10, 9) } }, { due: day(10, 6) }, { due: { gt: day(10, 12) } }],
@@ -100,6 +120,7 @@ test("build input from flags", async () => {
         "title",
         "assignee",
         "due",
+        "start",
         "priority",
         "status",
     ]);
@@ -125,7 +146,7 @@ test("build input from flags", async () => {
 });
 
 test("read relative days", () => {
-    // stand at 23:30 UTC on 24 October 2026, already the 25th in Zurich, whose offset falls from +2 to +1 that night
+    // set the clock to 23:30 UTC on 24 October 2026, the 25th in Zurich, whose offset falls from +2 to +1 that night
     const filter = FlagSet.rows(task).filter(
         undefined,
         Date.UTC(2026, 9, 24, 23, 30),
@@ -141,6 +162,32 @@ test("read relative days", () => {
         Date.UTC(2026, 9, 24, 22, 0),
         Date.UTC(2026, 9, 25, 23, 0),
         Date.UTC(2026, 9, 24, 22, 0),
+    ]);
+});
+
+test("read days as dates", async () => {
+    // set the clock to 23:30 UTC on 24 October 2026, the 25th in Zurich
+    const flags = FlagSet.input(task, "create");
+    const filter = flags.filter(undefined, Date.UTC(2026, 9, 24, 23, 30), "Europe/Zurich");
+
+    // read a day as its local date, and a date as itself
+    expect([
+        flags.options()["start"]?.argument,
+        flags.input({ start: "@today" }, {}, filter),
+        flags.input({ start: "@tomorrow" }, {}, filter),
+        flags.input({ start: "2026-11-02" }, {}, filter),
+    ]).toEqual([
+        "date|@day",
+        { start: "2026-10-25" },
+        { start: "2026-10-26" },
+        { start: "2026-11-02" },
+    ]);
+
+    // refuse a day the calendar lacks
+    expect(await refusal(() => flags.input({ start: "2026-13-40" }, {}, filter))).toEqual([
+        "BAD_REQUEST",
+        "USAGE_INVALID",
+        "'start' is invalid: takes a date, such as 2026-10-09 or @friday",
     ]);
 });
 
@@ -164,4 +211,23 @@ test("take a subject flag", async () => {
         addressed: { owner: ben },
         cleared: { owner: null },
     });
+});
+
+test("take a parent flag by its identifier", () => {
+    // offer one flag of the parent's identifier
+    const flags = FlagSet.input(step, "create");
+    const filter = flags.filter("user-1", NOW, "UTC");
+    const options = Object.entries(flags.options()).map(([name, option]) => [
+        name,
+        option.description,
+    ]);
+
+    // describe fields by label, else by name
+    expect([options, flags.input({ title: "Draft", parent: "step-1" }, {}, filter)]).toEqual([
+        [
+            ["parent", "The parent"],
+            ["title", "Name"],
+        ],
+        { title: "Draft", parent: { id: "step-1" } },
+    ]);
 });

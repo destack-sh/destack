@@ -1,6 +1,7 @@
 import {
     type ActionInput,
     Casing,
+    type Field,
     type ObjectFileLimits,
     isAccepted,
     Method,
@@ -34,6 +35,7 @@ import {
     type CommandOptionValue,
 } from "../command/command.ts";
 
+import { SOURCE_LOCALIZATION } from "@destack/locale";
 import { CliError } from "../error/index.ts";
 
 /** The options a list reads beside its field flags. */
@@ -73,6 +75,15 @@ export const LIST_OPTIONS = {
     },
 } as const;
 
+/** The option a searchable noun's list reads beside its filter. */
+export const SEARCH_OPTION = {
+    search: {
+        type: "string",
+        description: "The words the rows' text contains, such as 'launch notes'",
+        argument: "text",
+    },
+} as const;
+
 /** The option giving a method's whole input as JSON, under its field flags. */
 export const INPUT_OPTION = {
     input: {
@@ -85,9 +96,13 @@ export const INPUT_OPTION = {
 /** The options every noun's list reads itself, which no field's flag takes. */
 const RESERVED: ReadonlySet<string> = new Set([
     ...Object.keys(LIST_OPTIONS),
+    ...Object.keys(SEARCH_OPTION),
     ...Object.keys(INPUT_OPTION),
     ...Object.keys(GLOBAL_OPTIONS),
 ]);
+
+/** The input property of a row's parent. */
+const PARENT = "parent";
 
 /** The days of `@name`, by their offset from today. */
 const RELATIVE_DAYS: Readonly<Record<string, number>> = { yesterday: -1, today: 0, tomorrow: 1 };
@@ -120,7 +135,7 @@ type ValueSchema = schema.Infer<typeof ValueSchema>;
 type FlagType = "string" | "integer" | "number" | "boolean";
 
 /** A flag's value type, enumeration and identity, as its property's JSON Schema gives them. */
-type FlagShape = Pick<Flag, "type" | "values" | "identity" | "isKeyed">;
+type FlagShape = Pick<Flag, "type" | "values" | "identity" | "isKeyed" | "label">;
 
 /** One field a flag refers to. */
 export class Flag {
@@ -136,6 +151,8 @@ export class Flag {
     readonly identity?: string;
     /** Whether the flag also takes the objects' keys. */
     readonly isKeyed: boolean;
+    /** The field's label, absent for a field without one. */
+    readonly label?: string;
 
     /** Refer to a field by its name and path, with its shape. */
     constructor(name: string, path: readonly string[], shape: FlagShape) {
@@ -150,6 +167,23 @@ export class Flag {
         if (shape.identity !== undefined) {
             this.identity = shape.identity;
         }
+        if (shape.label !== undefined) {
+            this.label = shape.label;
+        }
+    }
+
+    /** Read the flag's title: its field's label, else its name. */
+    title(): string {
+        return this.label ?? `The ${this.name.replaceAll("-", " ")}`;
+    }
+
+    /** Read a field's label in the source language, absent for a field without one. */
+    static labelOf(field: Field | undefined): string | undefined {
+        const label = field?.label;
+
+        return label === undefined || typeof label === "string"
+            ? label
+            : SOURCE_LOCALIZATION.render(label);
     }
 
     /** Describe the flag's command-line option: its words, its choices and the value it takes. */
@@ -166,7 +200,7 @@ export class Flag {
 
         return this.type === "boolean"
             ? { type: "boolean", description: `Set ${words}` }
-            : { type: "string", description: `The ${words}${choices}`, argument };
+            : { type: "string", description: `${this.title()}${choices}`, argument };
     }
 
     /** Read the flag's text as its property's value. */
@@ -233,18 +267,25 @@ export class FileFlag extends Flag {
     readonly limits: ObjectFileLimits;
 
     /** Refer to a file field within limits. */
-    constructor(name: string, path: readonly string[], limits: ObjectFileLimits) {
-        super(name, path, { type: "string", isKeyed: false });
+    constructor(
+        name: string,
+        path: readonly string[],
+        limits: ObjectFileLimits,
+        label: string | undefined,
+    ) {
+        super(name, path, {
+            type: "string",
+            isKeyed: false,
+            ...(label === undefined ? {} : { label }),
+        });
         this.limits = limits;
     }
 
     /** Describe the flag's command-line option. */
     override option(): CommandOption {
-        const words = this.name.replaceAll("-", " ");
-
         return {
             type: "string",
-            description: `The ${words}, from a file, null for none`,
+            description: `${this.title()}, from a file, null for none`,
             argument: "path",
         };
     }
@@ -266,20 +307,27 @@ export class FileFlag extends Flag {
     }
 }
 
-/** A flag of a time field, taking a date or a day such as @tomorrow. */
-export class TimeFlag extends Flag {
-    /** Refer to a time field by its name and path. */
-    constructor(name: string, path: readonly string[]) {
-        super(name, path, { type: "integer", isKeyed: false });
+/** A flag of a time or date field, taking a date or a day such as @tomorrow. */
+export class DayFlag extends Flag {
+    /** Refer to a time or date field by its name and path. */
+    constructor(
+        name: string,
+        path: readonly string[],
+        label: string | undefined,
+        type: "integer" | "string",
+    ) {
+        super(name, path, {
+            type,
+            isKeyed: false,
+            ...(label === undefined ? {} : { label }),
+        });
     }
 
     /** Describe the flag's command-line option: the dates and days it takes. */
     override option(): CommandOption {
-        const words = this.name.replaceAll("-", " ");
-
         return {
             type: "string",
-            description: `The ${words}: a date such as 2026-10-09, or a day such as @tomorrow`,
+            description: `${this.title()}: a date such as 2026-10-09, or a day such as @tomorrow`,
             argument: "date|@day",
         };
     }
@@ -291,8 +339,12 @@ export class SubjectFlag extends Flag {
     readonly property: string;
 
     /** Refer to a subject field by its flag's name and its property. */
-    constructor(name: string, property: string) {
-        super(name, [property], { type: "string", isKeyed: false });
+    constructor(name: string, property: string, label: string | undefined) {
+        super(name, [property], {
+            type: "string",
+            isKeyed: false,
+            ...(label === undefined ? {} : { label }),
+        });
         this.property = property;
     }
 
@@ -303,11 +355,9 @@ export class SubjectFlag extends Flag {
 
     /** Describe the flag's command-line option: the person it takes. */
     override option(): CommandOption {
-        const words = this.name.replaceAll("-", " ");
-
         return {
             type: "string",
-            description: `The ${words}: a person's @handle, email or identifier`,
+            description: `${this.title()}: a person's @handle, email or identifier`,
             argument: "@handle|email|id",
         };
     }
@@ -348,7 +398,10 @@ export class FlagSet {
         // take each subject field the input has as one flag of a person
         const subjects = Object.entries(type.fields)
             .filter(([property, field]) => field.type === "subject" && property in properties)
-            .map(([property]) => new SubjectFlag(Casing.kebab(property), property));
+            .map(
+                ([property, field]) =>
+                    new SubjectFlag(Casing.kebab(property), property, Flag.labelOf(field)),
+            );
         const subjectFields = new Set(subjects.map((flag) => flag.property));
         const rest = Object.fromEntries(
             Object.entries(properties).filter(([property]) => !subjectFields.has(property)),
@@ -419,7 +472,7 @@ export class FlagSet {
     /**
      * Read how filters and flags read the type's fields.
      *
-     * `@me` is the person, days are their local midnight, and dates apply to time fields.
+     * `@me` is the person, days are their local midnight, and dates apply to time and date fields.
      */
     filter(userId: string | undefined, now: number, timeZone: string): FilterOptions {
         // read now and today in the person's time zone
@@ -528,12 +581,15 @@ export class FlagSet {
               );
     }
 
-    /** Build the condition the given flags and --where restrict rows by, absent for none. */
+    /** Build the condition the flags, --where and --search give, absent for none. */
     condition(options: CommandCall["options"], filter: FilterOptions): JsonCondition | undefined {
-        // read --where through the filter syntax
+        // read --where through the filter syntax, and --search as a search
         const written = CommandOption.string(options["where"], "where");
-        const conditions: JsonCondition[] =
-            written === undefined ? [] : [Filter.parse(written, filter)];
+        const searched = CommandOption.string(options["search"], "search");
+        const conditions: JsonCondition[] = [
+            ...(written === undefined ? [] : [Filter.parse(written, filter)]),
+            ...(searched === undefined ? [] : [{ SEARCH: searched }]),
+        ];
 
         // read each given flag's values as any of them, through the filter syntax
         for (const flag of this.flags) {
@@ -588,7 +644,7 @@ export class FlagSet {
         });
     }
 
-    /** Convert a literal for its field: a date for time, a person's key for a subject. */
+    /** Convert a literal for its field: an instant, a date, or a person's key. */
     #convert(path: readonly string[], literal: Comparable, timeZone: string): Comparable {
         const field = path.length === 1 ? this.type.fields[nth(path, 0)] : undefined;
 
@@ -608,6 +664,21 @@ export class FlagSet {
             }
 
             return instant;
+        }
+        // read a day as its date in the time zone, and refuse an invalid date
+        else if (field?.type === "date" && typeof literal !== "boolean") {
+            const date =
+                typeof literal === "number"
+                    ? TimeZone.date(timeZone, literal)
+                    : PlainDate.safeParse(literal).data;
+            if (date === undefined) {
+                throw CliError.of(
+                    "USAGE_INVALID",
+                    `'${path.join(".")}' is invalid: takes a date, such as 2026-10-09 or @friday`,
+                );
+            }
+
+            return date;
         }
         // key a person for a subject field of people
         else if (
@@ -643,29 +714,36 @@ export class FlagSet {
                 return [];
             }
 
-            // take a file, sent from a path, and a time, written as a date or a day
+            // read the label of a top field
+            const label = prefix.length === 0 ? Flag.labelOf(type.fields[property]) : undefined;
+            const labeled = label === undefined ? {} : { label };
+
+            // take a file from a path, and a time or date as a date or a day
             const field = isNested && prefix.length === 0 ? type.fields[property] : undefined;
             if (field?.limits !== undefined) {
-                return [new FileFlag(name, path, field.limits)];
+                return [new FileFlag(name, path, field.limits, label)];
             } else if (prefix.length === 0 && type.fields[property]?.type === "time") {
-                return [new TimeFlag(name, path)];
+                return [new DayFlag(name, path, label, "integer")];
+            } else if (prefix.length === 0 && type.fields[property]?.type === "date") {
+                return [new DayFlag(name, path, label, "string")];
             }
 
             // take a scalar, a reference by its identifier, and the scalars of a structured value where nested
             const scalar = FlagSet.#scalar(alternatives);
             const isReference =
-                prefix.length === 0 && (type.fields[property]?.reference ?? "none") !== "none";
+                prefix.length === 0 &&
+                (property === PARENT || (type.fields[property]?.reference ?? "none") !== "none");
             const parts = isReference ? FlagSet.#properties(alternatives) : undefined;
             const identifier =
                 parts?.["id"] === undefined ? undefined : FlagSet.#scalar(parts["id"]);
             const nested = isNested ? FlagSet.#properties(alternatives) : undefined;
             // take a scalar
             if (scalar !== undefined) {
-                return [new Flag(name, path, scalar)];
+                return [new Flag(name, path, { ...scalar, ...labeled })];
             }
             // take a reference as one flag of its identifier
             else if (identifier !== undefined) {
-                return [new Flag(name, [...path, "id"], identifier)];
+                return [new Flag(name, [...path, "id"], { ...identifier, ...labeled })];
             }
             // take the scalars of a nested structured value
             else if (nested !== undefined) {
