@@ -157,6 +157,11 @@
             "locations": ["src/otp-field/otp-field.scenario.tsx"],
             "translation": "Receber os dígitos digitados a partir da primeira casa após um clique entre as casas."
         },
+        "124i6gugf9568": {
+            "source": "A region the space refuses beside one that draws.",
+            "locations": ["src/boundary/boundary.scenario.tsx"],
+            "translation": "Uma região que o espaço recusa ao lado de outra que é desenhada."
+        },
         "128a0lror2wds": {
             "source": "The shape of the frame, a circle as of a profile picture.",
             "locations": ["src/cropper/cropper.tsx"],
@@ -5881,7 +5886,7 @@
         "30n5nb436zsk0": {
             "source": "Days",
             "context": "label",
-            "locations": ["src/action/action.scenario.tsx", "src/value-field/window.tsx"],
+            "locations": ["src/action/action.scenario.tsx", "src/value-field/hours.tsx"],
             "translation": "Dias"
         },
         "30pd0ll0rvuhi": {
@@ -5959,7 +5964,7 @@
         "31yrpjy3jyz7f": {
             "source": "From",
             "context": "label",
-            "locations": ["src/value-field/window.tsx"],
+            "locations": ["src/value-field/hours.tsx"],
             "translation": "De"
         },
         "324ng8rnpk12s": {
@@ -9966,7 +9971,7 @@
         "oik2pf1mpnea": {
             "source": "To",
             "context": "label",
-            "locations": ["src/value-field/window.tsx"],
+            "locations": ["src/value-field/hours.tsx"],
             "translation": "Até"
         },
         "omki8zd4dxsm": {
