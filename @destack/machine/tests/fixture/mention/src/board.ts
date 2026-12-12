@@ -15,7 +15,6 @@ export const mention = defineNotification({
     description: t`Someone mentions you on a card.`,
     payload: schema.object({ text: schema.string() }),
     interruption: "active",
-    preference: { channels: ["desktop"], delivery: "immediate" },
     content: { title: t`Mentioned`, body: t`${argument("text")}` },
     summary: t`${plural(argument("count"), { one: "# mention", other: "# mentions" })}`,
 });

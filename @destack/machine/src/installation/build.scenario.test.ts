@@ -105,7 +105,7 @@ test("retain builds by source", async () => {
     );
 
     // retain two builds of each source
-    const { retained, expired } = await Build.retention(database, async () => 2);
+    const { retained, expired } = await Build.retention(database, 2);
 
     // retain the builds the retention keeps and Home's, and expire the dropped one
     expect([[...retained].toSorted(), expired]).toEqual([
@@ -161,15 +161,9 @@ test("decide retention in bulk", async () => {
             ),
     );
 
-    // retain two builds of each source, counting the statements and retention reads
+    // retain two builds of each source, counting the statements
     const before = await Recording.read(fixture.simulation.telemetry);
-    let reads = 0;
-    const retention = async () => {
-        reads += 1;
-
-        return 2;
-    };
-    const { retained, expired } = await Build.retention(database, retention);
+    const { retained, expired } = await Build.retention(database, 2);
     const statements = (await Recording.read(fixture.simulation.telemetry))
         .since(before)
         .count(TestDatabase.statements(database));
@@ -178,12 +172,10 @@ test("decide retention in bulk", async () => {
     expect({
         retained: retained.size,
         expired: expired.length,
-        reads,
     }).toEqual({
         // the latest two of each source, and the build the stack's revision applies
         retained: 2 * STRESS_SOURCES + 1,
         expired: STRESS_BUILDS - 2 * STRESS_SOURCES,
-        reads: 1,
     });
 
     // read the builds once and the applied ones at most once, as the connection may still hold them

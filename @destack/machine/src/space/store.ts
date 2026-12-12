@@ -239,6 +239,8 @@ export function ownServers(
             start.bootstrap.get(implementation.package.id),
             `the build of '${implementation.package.name}'`,
         ),
+        // NOTE #Incomplete: bootstrap builtins describe only their root builds, since their start does not carry an image
+        dependencies: async () => [],
     }));
 
     return {

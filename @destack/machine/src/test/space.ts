@@ -106,9 +106,7 @@ import { Bookmark, type ObjectClient, type ObjectsOf } from "@destack/object/cli
 import objectPackage from "@destack/object/package";
 import installationPackage, { PUSH_PATH } from "@destack/installation/package";
 import { fixtureBuild, fixtureOutputs, FIXTURE_VERSIONS, imageBuild } from "./build.ts";
-import { buildRetention } from "@destack/installation/setting";
 import objectDefinition from "@destack/object/destack.json" with { type: "json" };
-import { describeSetting } from "@destack/setting/inspect";
 import settingPackage from "@destack/setting/package";
 import { FORGE, FORGE_HOME_OPTIONS, SOCIAL, VAULT } from "./home.ts";
 import { reference } from "@destack/registry/object";
@@ -1832,7 +1830,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     static async #build(
         environment: Environment<"files" | "process" | "host">,
     ): Promise<SpaceWorld<null>["images"]> {
-        // build the empty Home and the stack package, declaring its settings
+        // build the empty Home and the stack package
         const { crypto } = environment;
         const home = await MemoryBuild.of(
             PackageVersion.parse({
@@ -1843,16 +1841,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             [],
             crypto,
         );
-        const stack = await MemoryBuild.of(
-            PackageVersion.of(installationPackage),
-            [buildRetention].map((declared) => ({
-                kind: "setting",
-                kindPackageId: settingPackage.id,
-                name: declared.name,
-                description: describeSetting(declared),
-            })),
-            crypto,
-        );
+        const stack = await MemoryBuild.of(PackageVersion.of(installationPackage), [], crypto);
 
         // build the setting package's release
         const setting = await testBuild(settingPackage, crypto);

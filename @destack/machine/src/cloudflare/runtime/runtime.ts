@@ -67,11 +67,8 @@ export class WorkerdRuntime implements Runtime {
     readonly #space: string;
     /** The space's egress, below which the instances call addresses. */
     readonly #egress: string;
-    /** Resolve how an installation samples and batches its telemetry. */
-    readonly #workloadTelemetry: (
-        scope: Identifier<"space">,
-        installation: Identifier<"installation">,
-    ) => Promise<WorkloadTelemetry>;
+    /** How each installation batches its telemetry. */
+    readonly #workloadTelemetry: WorkloadTelemetry;
     /** Resolve the public URL an installation's instances serve at. */
     readonly #url: (
         scope: Identifier<"space">,
@@ -104,11 +101,8 @@ export class WorkerdRuntime implements Runtime {
         readonly space: string;
         /** The space's egress, below which the instances call addresses. */
         readonly egress: string;
-        /** Resolve how an installation samples and batches its telemetry. */
-        readonly workloadTelemetry: (
-            scope: Identifier<"space">,
-            installation: Identifier<"installation">,
-        ) => Promise<WorkloadTelemetry>;
+        /** How each installation batches its telemetry. */
+        readonly workloadTelemetry: WorkloadTelemetry;
         /** Resolve the public URL an installation's instances serve at. */
         readonly url: (
             scope: Identifier<"space">,
@@ -381,7 +375,7 @@ export class WorkerdRuntime implements Runtime {
             egress: this.#egress,
             url: await this.#url(spec.scope, spec.installationId),
             universe: await this.#universe(),
-            telemetry: await this.#workloadTelemetry(spec.scope, spec.installationId),
+            telemetry: this.#workloadTelemetry,
             identity: await this.#identity(spec.scope),
             random: this.#random,
             development: null,

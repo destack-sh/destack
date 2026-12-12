@@ -38,7 +38,6 @@ import { type Deriver, type Keychain, type Keyring, LocalKeyring } from "@destac
 import { BunKeychain, type KeychainStore } from "@destack/identity/bun";
 import { mailConnector } from "@destack/mail/transport";
 import { PrintTransport } from "@destack/mail/print";
-import { traceSampling } from "@destack/installation/setting";
 import { installation } from "@destack/installation/object";
 import { ResourceContext } from "@destack/resource/context";
 import { Identifier, present, schema } from "@destack/schema";
@@ -785,15 +784,8 @@ export class Computer implements AsyncDisposable {
                 InstallationMount.url(origin, scope, installationId),
             // name the universe the machine is enrolled in
             universe: async () => (await machine().universe()).origin,
-            // sample each installation as its settings set, batching as the machine's own variables set
-            workloadTelemetry: async (scope, installationId) => ({
-                sampling: await SettingValue.resolve(
-                    (await machine().space(scope)).database.snapshot(),
-                    traceSampling,
-                    { scope, installation: installationId },
-                ),
-                delay: OtlpExporter.delay(options.environment.process.variables),
-            }),
+            // batch each installation's telemetry as the machine's own variables set
+            workloadTelemetry: { delay: OtlpExporter.delay(options.environment.process.variables) },
             output: (running, line) => {
                 // write the line to the machine's own log, as it writes its own records
                 options.environment.process.stderr.writeSync(`${line}\n`);

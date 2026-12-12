@@ -5,7 +5,6 @@ import { CloudflareMachine, CONNECTING_IP_HEADER, type MachineBindings } from ".
 import { CLOUD_RUNTIMES } from "@destack/package/runtime";
 import { DistributionManifest, WorkloadPath } from "@destack/package";
 import { WorkerdDistribution } from "@destack/package/workerd";
-import { traceSampling } from "@destack/installation/setting";
 import type { SpaceAddress } from "@destack/account/address";
 import { Directory } from "@destack/account/client";
 import * as accountObject from "@destack/account/object";
@@ -34,7 +33,6 @@ import {
 } from "@destack/object/workload";
 import { RelayHost } from "@destack/relay/server";
 import { type Identifier, present, schema } from "@destack/schema";
-import { SettingValue } from "@destack/setting/object";
 import { Route } from "@destack/installation/object";
 import {
     type HibernatingSocket,
@@ -493,21 +491,14 @@ export class PartitionObject {
                 accountObject.Identity.trust(directory.snapshot, issuer, cloud.issuer),
             environment: cloud.environment,
         });
-        const { database } = host;
         const runtime = new WorkerdRuntime({
             instances: Jurisdiction.narrow(bindings.PARTITION, bindings.DESTACK_JURISDICTION),
             facet: (installation) => this.#facets.facet(installation),
             loader: bindings.LOADER,
             space,
             egress: EGRESS,
-            // sample each installation as its settings set, batching at OpenTelemetry's default
-            workloadTelemetry: async (scope, installation) => ({
-                sampling: await SettingValue.resolve(database.snapshot(), traceSampling, {
-                    scope,
-                    installation,
-                }),
-                delay: OtlpExporter.DEFAULT_DELAY,
-            }),
+            // batch each installation's telemetry at OpenTelemetry's default
+            workloadTelemetry: { delay: OtlpExporter.DEFAULT_DELAY },
             url: async (scope, installation) => {
                 const { url } = await directory.locate(scope, cloud.environment.clock.now());
 

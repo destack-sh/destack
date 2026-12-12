@@ -193,7 +193,7 @@ export class LocalRuntime implements Runtime {
             egress: this.#egress(spec.scope),
             url: InstallationMount.url(RUNNER_ORIGIN, spec.scope, spec.installationId),
             universe: await this.#universe(),
-            telemetry: { sampling: 1, delay: OtlpExporter.DEFAULT_DELAY },
+            telemetry: { delay: OtlpExporter.DEFAULT_DELAY },
             identity: await this.#identity(spec.scope),
             random: this.#runner(spec).environment.random,
             development: null,

@@ -1,7 +1,5 @@
 import type { RevisionOptions } from "./target.ts";
 import { Caller, principal } from "@destack/access";
-import { setting, SettingValue } from "@destack/setting/object";
-import { buildRetention } from "@destack/installation/setting";
 import { BuildStore, BuildStoreServer } from "@destack/build/store";
 import {
     type MethodCallOf,
@@ -23,6 +21,7 @@ import { RequestId, Scope, Subject } from "@destack/sync";
 import {
     build,
     Build,
+    RETAINED_BUILDS,
     BuildSource,
     compile,
     installationRevision,
@@ -86,13 +85,12 @@ export function pushMount(builds: BuildStore): MountFetch {
     };
 }
 
-/** Expire the space's builds its retention drops, leaving their blobs to the collection. */
+/** Expire the builds retention drops, and leave their blobs to garbage collection. */
 async function expireBuilds(
     objects: Pick<ObjectStore, "database" | "as" | "mutate" | "environment">,
-    retention: (space: string) => Promise<number>,
     now: number,
 ): Promise<void> {
-    const { expired } = await Build.retention(objects.database, retention);
+    const { expired } = await Build.retention(objects.database, RETAINED_BUILDS);
     if (expired.length > 0) {
         await objects.mutate(
             objects.as(build),
@@ -115,24 +113,8 @@ export function implementBuild(options: BuildOptions) {
                 // expire a space's builds past its retention
                 name: "expire",
                 by: ["scope"],
-                reads: [
-                    { table: installationRevision.table, fields: [], on: { scope: "scope" } },
-                    {
-                        table: setting.table,
-                        where: { name: buildRetention.name },
-                        fields: ["value"],
-                        isListing: true,
-                    },
-                ],
-                reconcile: ({ store }) =>
-                    expireBuilds(
-                        store,
-                        (space) =>
-                            SettingValue.resolve(store.database.snapshot(), buildRetention, {
-                                scope: space,
-                            }),
-                        store.clock.now(),
-                    ),
+                reads: [{ table: installationRevision.table, fields: [], on: { scope: "scope" } }],
+                reconcile: ({ store }) => expireBuilds(store, store.clock.now()),
             },
         ],
         methods: {
