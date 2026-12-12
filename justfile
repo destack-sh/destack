@@ -205,7 +205,13 @@ local *arguments:
         cd @destack/cli
         exec bun run src/main.ts "${arguments[@]:index}"
     fi
-    bun run --cwd @platform/universe local "${arguments[@]}"
+
+    # serve, keeping the output beside the universe's directory, which a reset wipes
+    name=local
+    for index in "${!arguments[@]}"; do
+        if [ "${arguments[index]}" = --universe ]; then name="${arguments[index + 1]}"; fi
+    done
+    bun run --cwd @platform/universe local "${arguments[@]}" 2>&1 | tee -i "target/$name.log"
 
 # pack
 pack target="":
