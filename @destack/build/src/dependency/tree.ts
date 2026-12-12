@@ -137,11 +137,14 @@ export class BuildTree {
     readonly ids: ReadonlyMap<string, PackageId>;
     /** The dependencies in the importer's workspace, free to import internal subpaths. */
     readonly #members: ReadonlySet<string>;
+    /** The real root directories this tree's packages link to, resolved once. */
+    #roots: Promise<readonly string[]> | undefined;
 
     /** Open a tree from its packages as a store records them, and its workspace members. */
     private constructor(
         packages: Readonly<Record<string, BuildTreePackage>>,
         members: ReadonlySet<string>,
+        roots?: readonly string[],
     ) {
         // take the packages and members, and index their directories and build ids
         const entries = Object.entries(packages);
@@ -155,6 +158,7 @@ export class BuildTree {
             ),
         );
         this.#members = members;
+        this.#roots = roots === undefined ? undefined : Promise.resolve(roots);
     }
 
     /** Materialize the builds a package compiles against in the store's trees, once each. */
@@ -373,7 +377,21 @@ export class BuildTree {
             npm[name] = { directory: located, build: null };
         }
 
-        return new BuildTree({ ...npm, ...tree.packages }, tree.#members);
+        // resolve the real roots once from the placed visits and any workspace-installed npm roots
+        const realDirectory = await files.realPath(directory);
+        const placedRoots = [...visits.values()].map((visit) =>
+            join(realDirectory, relative(directory, visit.root)),
+        );
+        const installedRoots = await Promise.all(
+            [...visits.values()]
+                .flatMap((visit) => [...visit.installed.values()])
+                .map(async (installed) =>
+                    files.realPath(BuildTree.#rootOf(await files.realPath(installed))),
+                ),
+        );
+        const roots = [...new Set([...placedRoots, ...installedRoots])].toSorted();
+
+        return new BuildTree({ ...npm, ...tree.packages }, tree.#members, roots);
     }
 
     /** List the packages a build requires at run time, with an npm package's peers. */
@@ -824,7 +842,18 @@ export class BuildTree {
     }
 
     /** List the real roots a tree's packages link to, each once. */
-    async roots(files: FileSystem): Promise<readonly string[]> {
+    roots(files: FileSystem): Promise<readonly string[]> {
+        // resolve and cache the immutable tree's roots once
+        this.#roots ??= this.#resolveRoots(files).catch((error: unknown) => {
+            this.#roots = undefined;
+            throw error;
+        });
+
+        return this.#roots;
+    }
+
+    /** Resolve the real roots a tree's packages link to from disk. */
+    async #resolveRoots(files: FileSystem): Promise<readonly string[]> {
         // start at each package's root
         const pending = await Promise.all(
             Object.values(this.directories).map((directory) =>
@@ -835,27 +864,77 @@ export class BuildTree {
         return await BuildTree.#follow(pending, files);
     }
 
-    /** Follow roots' linked packages to their roots, visiting each root once. */
+    /** Follow roots' linked packages to their roots in parallel waves, visiting each root once. */
     static async #follow(pending: string[], files: FileSystem): Promise<readonly string[]> {
+        // expand one wave of unvisited roots at a time until no new linked roots remain
         const roots = new Set<string>();
-        for (let root = pending.pop(); root !== undefined; root = pending.pop()) {
-            if (!roots.has(root)) {
-                // take the links beside the root's packages and inside each package it places
-                roots.add(root);
-                const modules = join(root, "node_modules");
-                const placed = await BuildTree.#placedPackages(modules, files);
-                const directories = [modules, ...placed.map((path) => join(path, "node_modules"))];
-                for (const directory of directories) {
-                    for (const linked of await BuildTree.#linkedPackages(directory, files)) {
-                        pending.push(
-                            await files.realPath(BuildTree.#rootOf(await files.realPath(linked))),
-                        );
-                    }
-                }
+        let frontier = [...new Set(pending)];
+        while (frontier.length > 0) {
+            // mark this wave visited and inspect every root in parallel
+            const wave = frontier.filter((root) => !roots.has(root));
+            if (wave.length === 0) {
+                break;
             }
+            for (const root of wave) {
+                roots.add(root);
+            }
+            const linked = (
+                await Promise.all(wave.map((root) => BuildTree.#rootLinks(root, files)))
+            ).flat();
+            const next = await Promise.all(
+                [...new Set(linked)].map(async (path) =>
+                    files.realPath(BuildTree.#rootOf(await files.realPath(path))),
+                ),
+            );
+            frontier = next.filter((root) => !roots.has(root));
         }
 
         return [...roots].toSorted();
+    }
+
+    /** List every linked package path below a root's node_modules and its placed packages. */
+    static async #rootLinks(root: string, files: FileSystem): Promise<string[]> {
+        // read the root's node_modules once for both placed directories and symlinks
+        const modules = join(root, "node_modules");
+        const { placed, linked } = await BuildTree.#scanModules(modules, files);
+        const nested = await Promise.all(
+            placed.map((path) => BuildTree.#linkedPackages(join(path, "node_modules"), files)),
+        );
+
+        return [...linked, ...nested.flat()];
+    }
+
+    /** Scan a node_modules directory once for placed package directories and symlinks. */
+    static async #scanModules(
+        directory: string,
+        files: FileSystem,
+    ): Promise<{ readonly placed: string[]; readonly linked: string[] }> {
+        // classify direct entries into placed directories, symlinks, and scoped directories
+        const entries = await files.readDirectory(directory).catch(FileSystemError.absent);
+        const placed: string[] = [];
+        const linked: string[] = [];
+        const scopes: string[] = [];
+        for (const entry of entries ?? []) {
+            const path = join(directory, entry.name);
+            if (entry.kind === "symlink") {
+                linked.push(path);
+            } else if (entry.kind === "directory" && entry.name.startsWith("@")) {
+                scopes.push(path);
+            } else if (entry.kind === "directory" && !entry.name.startsWith(".")) {
+                placed.push(path);
+            }
+        }
+        if (scopes.length > 0) {
+            const inner = await Promise.all(
+                scopes.map((scope) => BuildTree.#scanModules(scope, files)),
+            );
+            for (const each of inner) {
+                placed.push(...each.placed);
+                linked.push(...each.linked);
+            }
+        }
+
+        return { placed, linked };
     }
 
     /** Find the root of a package placed below its node_modules directory. */
@@ -863,38 +942,25 @@ export class BuildTree {
         return directory.slice(0, directory.lastIndexOf(`${sep}node_modules${sep}`));
     }
 
-    /** List the package directories placed below a node_modules directory, scoped ones included. */
-    static async #placedPackages(directory: string, files: FileSystem): Promise<string[]> {
-        // read the directory's package directories, and those inside each scope
-        const entries = await files.readDirectory(directory).catch(FileSystemError.absent);
-        const placed: string[] = [];
-        for (const entry of entries ?? []) {
-            const path = join(directory, entry.name);
-            // list a scope's packages
-            if (entry.kind === "directory" && entry.name.startsWith("@")) {
-                placed.push(...(await BuildTree.#placedPackages(path, files)));
-            }
-            // list a package, leaving dotfiles such as .bin
-            else if (entry.kind === "directory" && !entry.name.startsWith(".")) {
-                placed.push(path);
-            }
-        }
-
-        return placed;
-    }
-
     /** List the linked package directories below a node_modules directory, scoped ones included. */
     static async #linkedPackages(directory: string, files: FileSystem): Promise<string[]> {
         // read the directory's links, and the links inside each scope
         const entries = await files.readDirectory(directory).catch(FileSystemError.absent);
         const linked: string[] = [];
+        const scopes: string[] = [];
         for (const entry of entries ?? []) {
             const path = join(directory, entry.name);
             if (entry.kind === "symlink") {
                 linked.push(path);
             } else if (entry.kind === "directory" && entry.name.startsWith("@")) {
-                linked.push(...(await BuildTree.#linkedPackages(path, files)));
+                scopes.push(path);
             }
+        }
+        if (scopes.length > 0) {
+            const inner = await Promise.all(
+                scopes.map((scope) => BuildTree.#linkedPackages(scope, files)),
+            );
+            linked.push(...inner.flat());
         }
 
         return linked;
