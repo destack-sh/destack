@@ -360,14 +360,18 @@ export class Gateway {
 
     /** Refuse a request with a failure's call error, a page load with its status alone. */
     refuse(request: Request, failure: unknown): Response {
-        // answer a call with the error
+        // record the refusal's reason and message on the active span, then answer a call with the error
+        const reported = Failure.of(failure);
+        this.#space.machine.scope.span.current()?.setAttributes({
+            "destack.failure.reason": reported.reason,
+            "error.message": reported.message,
+        });
         const refused = CallError.response(failure, this.#space.machine.environment.telemetry);
         if (ViewState.navigation(request) === undefined) {
             return refused;
         }
 
         // log a page load's refusal, whose reason its empty body leaves out
-        const reported = Failure.of(failure);
         this.#space.machine.scope.log.info("destack.gateway.refused", {
             "http.response.status_code": refused.status,
             "url.path": new URL(request.url).pathname,
