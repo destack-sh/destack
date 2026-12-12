@@ -357,7 +357,7 @@ export class InstallationController {
         const pending: Installation[] = [];
         for (const row of rows) {
             if (
-                await InstallationController.#needsPlan(
+                await InstallationController.#isPlanStale(
                     served,
                     binder,
                     snapshot,
@@ -499,8 +499,8 @@ export class InstallationController {
         }
     }
 
-    /** Report whether an installation needs a plan pass now. */
-    static async #needsPlan(
+    /** Report whether an installation's plan is stale. */
+    static async #isPlanStale(
         served: Space,
         binder: Binder,
         snapshot: Pick<Snapshot, "read">,
