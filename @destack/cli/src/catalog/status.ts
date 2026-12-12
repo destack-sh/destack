@@ -1,10 +1,8 @@
-import { Installation, installation, bucket, database } from "@destack/installation/object";
-import { Subscription } from "@destack/object/client";
-import { approval, type Progress } from "@destack/object";
+import { Installation, installation } from "@destack/installation/object";
+import { CallError, type Progress } from "@destack/object";
 import { Plan, type Risk, type StepKind } from "@destack/resource";
 import type { Identifier } from "@destack/schema";
 import objectPackage from "@destack/object/package";
-import { vault } from "@destack/vault/object";
 import type { EventState, ListState, Terminal, Tone } from "../terminal/index.ts";
 import type { CommandContext } from "../command/context.ts";
 import installationPackage from "@destack/installation/package";
@@ -235,83 +233,66 @@ export class InstallationWatch {
 
     /** Follow the installation's status with its resources, and the plan it waits on. */
     async *statuses(signal?: AbortSignal): AsyncGenerator<InstallationStatus> {
-        // open the space's installations, approvals and resources as the person until the follow ends
+        // stream the installation's state from the space until the follow ends
         const { id, space, context } = this;
-        const session = await context.session();
-        const device = await context.device();
         const stack = await context.package(installationPackage, await context.place(space));
-        await using opened = new AsyncDisposableStack();
-        const replica = await device.open(
-            session,
-            { space },
-            { installation, database, bucket, vault, approval },
-            opened,
-        );
         const watching = new AbortController();
-        opened.defer(() => watching.abort());
-
-        // follow it with the resources it manages, owns or binds
-        const follow = new InstallationFollow(id, space, replica, stack, [database, bucket, vault]);
         const stop =
             signal === undefined ? watching.signal : AbortSignal.any([watching.signal, signal]);
+        const follow = new InstallationFollow(id, space, stack);
         let described: { readonly id: string | null; readonly version: string } | undefined;
-        for await (const state of follow.states(stop)) {
-            // describe its version once per version row
-            const versionId = state.installation.version?.id ?? null;
-            if (described?.id !== versionId) {
-                described = { id: versionId, version: describeVersion(state.installation) };
-            }
+        try {
+            for await (const state of follow.states(stop)) {
+                // describe its version once per version row
+                const versionId = state.installation.version?.id ?? null;
+                if (described?.id !== versionId) {
+                    described = { id: versionId, version: describeVersion(state.installation) };
+                }
 
-            // show a plan once its change request asks for approval
-            const { plan } = state;
-            yield new InstallationStatus({
-                ...state,
-                version: described.version,
-                plan:
-                    plan === null || plan.approval === null
-                        ? null
-                        : { ...plan, approval: plan.approval },
-            });
+                // show a plan once its change request asks for approval
+                const { plan } = state;
+                yield new InstallationStatus({
+                    ...state,
+                    version: described.version,
+                    plan:
+                        plan === null || plan.approval === null
+                            ? null
+                            : { ...plan, approval: plan.approval },
+                });
+            }
+        } finally {
+            watching.abort();
         }
     }
 
     /** Wait until the installation's controller removed it. */
     async removed(json: boolean): Promise<void> {
-        // open the space's installations as the person until the follow ends
+        // stream the installation until the space removes it
         const { id, space, context } = this;
-        const session = await context.session();
-        await using opened = new AsyncDisposableStack();
-        const device = await context.device();
-        const objects = await device.open(session, { space }, { installation }, opened);
+        const stack = await context.package(installationPackage, await context.place(space));
         const watching = new AbortController();
-        opened.defer(() => watching.abort());
-
-        // follow the installation until it is gone
         const live = context.terminal.live(json);
-        const removal = Subscription.latest(
-            { installed: objects.installation.findFirst({ where: { id } }) },
-            watching.signal,
+        const stream = await CallError.found(
+            stack.installation.watch({ scope: space, id }, { signal: watching.signal }),
         );
-        for await (const { installed } of removal) {
-            // end once it is gone
-            if (installed === undefined) {
-                return;
-            }
-
-            // show the installation and the wait it reports
-            const cause = installation.cause(installed)?.condition ?? null;
-            if (!json && cause !== null) {
-                const named = `installation '${installed.name ?? installed.scope}'`;
-                const said = cause.message === "" ? named : `${named}: ${cause.message}`;
-                await live.show(context.terminal.event("Removing", "running", said, cause.reason));
-            }
+        if (stream === undefined) {
+            return;
         }
-
-        // stop following once interrupted
-        throw CliError.of(
-            "FOLLOW_UNAVAILABLE",
-            `'${id}' is unavailable: following stopped before it was removed`,
-        );
+        try {
+            for await (const { installation: installed } of stream) {
+                // show the installation and the wait it reports
+                const cause = installation.cause(installed)?.condition ?? null;
+                if (!json && cause !== null) {
+                    const named = `installation '${installed.name ?? installed.scope}'`;
+                    const said = cause.message === "" ? named : `${named}: ${cause.message}`;
+                    await live.show(
+                        context.terminal.event("Removing", "running", said, cause.reason),
+                    );
+                }
+            }
+        } finally {
+            watching.abort();
+        }
     }
 
     /** Follow the installation until current, approving each plan it waits on. */
