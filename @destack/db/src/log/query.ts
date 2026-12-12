@@ -1,3 +1,4 @@
+import type { OpenCondition } from "../query/condition.ts";
 import type { QueryOptions } from "../query/option.ts";
 import { Key } from "../query/key.ts";
 import { type CompositeName, type RecordImage, TABLE, type Table } from "../table/table.ts";
@@ -11,16 +12,21 @@ export class RelationalQueryBuilder<Definition extends Table, Read = RecordImage
     readonly #rows: (query: QueryOptions) => Promise<Row[]>;
     /** Read one row by its key through the view, null when absent. */
     readonly #row: (key: Key) => Promise<Row | null>;
+    /** Report whether any row meets a condition through the view, absent to scan one row. */
+    readonly #exists: ((where: OpenCondition) => Promise<boolean>) | undefined;
 
     /** Query a table through a view's scan and point reads, which take and give rows. */
     constructor(
         table: Definition,
         rows: (query: QueryOptions) => Promise<Row[]>,
         row: (key: Key) => Promise<Row | null>,
+        exists?: (where: OpenCondition) => Promise<boolean>,
     ) {
+        // store the table and the view callbacks
         this.#table = table;
         this.#rows = rows;
         this.#row = row;
+        this.#exists = exists;
     }
 
     /** Read the records meeting a condition, ordered and bounded as asked. */
@@ -50,6 +56,19 @@ export class RelationalQueryBuilder<Definition extends Table, Read = RecordImage
         const [first] = await this.#rows({ ...query, limit: 1 });
 
         return first === undefined ? undefined : this.#record(first);
+    }
+
+    /** Report whether any record meets a condition. */
+    async exists(
+        options: Pick<QueryOptions<NoInfer<Read>, CompositeName<Definition>>, "where"> = {},
+    ): Promise<boolean> {
+        if (this.#exists !== undefined) {
+            const { where = {} } = this.#query(options);
+
+            return await this.#exists(where);
+        }
+
+        return (await this.findFirst(options)) !== undefined;
     }
 
     /** Write a query on records as one on rows, each composite on its columns. */

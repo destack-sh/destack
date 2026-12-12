@@ -11,7 +11,7 @@ import { Failure } from "@destack/error";
 import { type Comparable, Condition, Scalar } from "../query/condition.ts";
 import { Key } from "../query/key.ts";
 import { Namespace } from "../query/namespace.ts";
-import type { JsonKey } from "../query/json.ts";
+import { JsonKey } from "../query/json.ts";
 import { Predicate } from "../query/predicate.ts";
 import { Order } from "../query/order.ts";
 import type { QueryOptions } from "../query/option.ts";
@@ -86,6 +86,15 @@ export class ReadSet {
     /** Record a scan of the logged images of the rows meeting a condition. */
     images(table: Table, where: Condition): void {
         this.match(table, Condition.resolve(where, Namespace.fields(table)), "image");
+    }
+
+    /** Record an existence check, touched only when a row enters or leaves the condition. */
+    exists(table: Table, where: Condition): void {
+        const predicate = Condition.resolve(where, Namespace.fields(table));
+        const isLogged = [...Predicate.fields(predicate)].every(
+            (field) => (JsonKey.split(field)?.column ?? field) in table[TABLE].logged,
+        );
+        this.match(table, predicate, isLogged ? "exists" : "row");
     }
 
     /** Record a read of one row by its key, a whole row read outranking an image read. */
@@ -176,11 +185,20 @@ export class ReadSet {
         // compare the change's key and both of its images
         const read = keys?.get(keyName);
         const isKeyRead = read !== undefined && isSeen(read);
-        const isScanned = [...(matches?.values() ?? [])].some(
-            ({ match, kind }) =>
+        const isScanned = [...(matches?.values() ?? [])].some(({ match, kind }) => {
+            // an existence check changes only when a row enters or leaves the predicate
+            if (kind === "exists") {
+                const was = before !== null && Predicate.matches(match, before);
+                const is = after !== null && Predicate.matches(match, after);
+
+                return was !== is;
+            }
+
+            return (
                 isSeen(kind) &&
-                [before, after].some((image) => image !== null && Predicate.matches(match, image)),
-        );
+                [before, after].some((image) => image !== null && Predicate.matches(match, image))
+            );
+        });
 
         return isKeyRead || isScanned;
     }
@@ -782,6 +800,17 @@ export class Transaction {
 
                 return this.#row(table, key);
             },
+            async (where) => {
+                // record the existence check, using a point read for a single key
+                this.reads.exists(table, where);
+                const key = Key.from(table, where);
+                if (key !== undefined) {
+                    return (await this.#row(table, key)) !== null;
+                }
+                const predicate = Condition.resolve(where, Namespace.fields(table));
+
+                return (await this.#rows(table, predicate, { where, limit: 1 })).length > 0;
+            },
         );
     }
 
@@ -1161,8 +1190,8 @@ export type BatchWriter<Item> = (
     transaction: DatabaseConnection,
 ) => Promise<void>;
 
-/** What a read took: a whole row, or the logged image change readers see. */
-type ReadKind = "row" | "image";
+/** What a read took: a whole row, the logged image, or whether any row matches a predicate. */
+type ReadKind = "row" | "image" | "exists";
 
 /** Decide whether a unique key covers a row: every row without a condition, else matches. */
 function covering(table: Table, key: UniqueKey): (row: Row) => boolean {

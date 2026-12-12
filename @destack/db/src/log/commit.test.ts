@@ -2014,6 +2014,104 @@ test("refuse queries and references of log-only tables", async () => {
     });
 });
 
+test("pass concurrent updates that keep an exists predicate true or false", async () => {
+    const { database, base } = await open();
+
+    // check an existing match, a missing match and a keyed match through a recording view
+    const presentReads = new ReadSet();
+    const presentView = database.log.at(base).recording(presentReads);
+    const hasInbox = await presentView.read(task).exists({ where: { scope: "inbox" } });
+    const hasKey = await presentView.read(task).exists({ where: { id: "a" } });
+    const absentReads = new ReadSet();
+    const absentView = database.log.at(base).recording(absentReads);
+    const hasMissing = await absentView.read(task).exists({ where: { scope: "missing" } });
+
+    // update a matching row without changing the predicated column
+    const concurrent = new ChangeSet();
+    const before = present(
+        await database.log
+            .at(base)
+            .read(task)
+            .findFirst({ where: { id: "a" } }),
+        "task a",
+    );
+    concurrent.write({ table: task, before, after: { ...before, priority: 99 } });
+    await concurrent.commit(database, base, new ReadSet(), async () => {});
+
+    // commit both transactions without conflict because neither predicate crossed
+    const first = new ChangeSet();
+    first.write({ table: task, before: null, after: { id: "d", scope: "other", priority: 1 } });
+    await first.commit(database, base, presentReads, async () => {});
+    const second = new ChangeSet();
+    second.write({ table: task, before: null, after: { id: "e", scope: "other", priority: 2 } });
+    await second.commit(database, base, absentReads, async () => {});
+
+    // check Transaction.read().exists sees own writes and keys without conflicting on unrelated updates
+    const transaction = await Transaction.open(database);
+    const hasOwnBefore = await transaction.read(task).exists({ where: { id: "z" } });
+    await transaction.write({
+        table: task,
+        before: null,
+        after: { id: "z", scope: "own", priority: 1 },
+    });
+    const hasOwnAfter = await transaction.read(task).exists({ where: { id: "z" } });
+    const hasOwnScope = await transaction.read(task).exists({ where: { scope: "own" } });
+
+    // refuse a commit once another commit adds a row entering the predicate
+    const entered = new ChangeSet();
+    entered.write({ table: task, before: null, after: { id: "f", scope: "missing", priority: 3 } });
+    await entered.commit(database, base, new ReadSet(), async () => {});
+    const staleAbsent = new ChangeSet();
+    staleAbsent.write({
+        table: task,
+        before: null,
+        after: { id: "g", scope: "other", priority: 4 },
+    });
+
+    // refuse a commit once another commit updates a row out of the predicate
+    const moved = new ChangeSet();
+    moved.write({
+        table: task,
+        before: { ...before, priority: 99 },
+        after: { ...before, scope: "moved", priority: 99 },
+    });
+    await moved.commit(database, await database.log.position(), new ReadSet(), async () => {});
+    const stalePresent = new ChangeSet();
+    stalePresent.write({
+        table: task,
+        before: null,
+        after: { id: "h", scope: "other", priority: 5 },
+    });
+
+    expect({
+        hasInbox,
+        hasKey,
+        hasMissing,
+        hasOwnBefore,
+        hasOwnAfter,
+        hasOwnScope,
+        entered: await refusal(staleAbsent.commit(database, base, absentReads, async () => {})),
+        moved: await refusal(stalePresent.commit(database, base, presentReads, async () => {})),
+    }).toEqual({
+        hasInbox: true,
+        hasKey: true,
+        hasMissing: false,
+        hasOwnBefore: false,
+        hasOwnAfter: true,
+        hasOwnScope: true,
+        entered: [
+            "CONFLICT",
+            "UPDATE_CONFLICT",
+            "cannot commit the transaction: another commit changed what it read in 'commit_task'",
+        ],
+        moved: [
+            "CONFLICT",
+            "UPDATE_CONFLICT",
+            "cannot commit the transaction: another commit changed what it read in 'commit_task'",
+        ],
+    });
+});
+
 /** Read each change after a sequence with the begin entry before it. */
 async function identities(database: DatabaseConnection, after: number) {
     const log = sql.relation(LOG);

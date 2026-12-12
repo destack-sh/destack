@@ -207,7 +207,31 @@ export class Snapshot {
             table,
             (query) => this.rows(table, query),
             (key) => this.#row(table, key),
+            (where) => this.exists(table, where),
         );
+    }
+
+    /** Report whether any row of a table meets a condition, recording an existence check. */
+    async exists(table: Table, where: OpenCondition = {}): Promise<boolean> {
+        // record the existence check, then read one matching row without widening the read set
+        this.#reads?.exists(table, where);
+        const unrecorded =
+            this.#reads === undefined
+                ? this
+                : new Snapshot(
+                      this.database,
+                      this.position,
+                      this.#images,
+                      this.#overlay,
+                      undefined,
+                      this.#committed,
+                  );
+        const key = Key.from(table, where);
+        if (key !== undefined) {
+            return (await unrecorded.#row(table, key)) !== null;
+        }
+
+        return (await unrecorded.rows(table, { where, limit: 1 })).length > 0;
     }
 
     /** Read a table's rows meeting a condition on its columns, ordered and bounded as asked. */
