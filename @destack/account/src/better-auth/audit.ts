@@ -260,14 +260,13 @@ export class BetterAuthAudit {
         }
     }
 
-    /** Mark a response's status on its span, and a refusal as an error with its OAuth error. */
+    /** Mark a response's status and a refusal's OAuth error on its span. */
     static async #traced(request: Request, response: Response, span: Span): Promise<Response> {
-        // record the status, and mark a refusal
+        // record the status, and name a refusal's OAuth error
         span.setAttribute("http.response.status_code", response.status);
         if (!BetterAuthAudit.#isRejected(request, response)) {
             return response;
         }
-        span.setStatus({ code: SpanStatusCode.ERROR });
 
         // name the OAuth error a redirect's query or a JSON body carries (RFC 6749 4.1.2.1, 5.2)
         const location = response.headers.get("location");
