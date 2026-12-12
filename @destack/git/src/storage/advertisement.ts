@@ -27,8 +27,9 @@ export const GitAdvertisement = {
         // require a smart HTTP advertisement
         const type = response.headers.get("content-type");
         if (!response.ok || type !== ADVERTISEMENT_TYPE) {
-            throw GitError.of(
-                "REMOTE_UNREACHABLE",
+            throw GitError.peer(
+                "REMOTE",
+                response.status,
                 `could not read the git advertisement: remote responded with ${response.status} ${type ?? "without a content type"}`,
             );
         }
@@ -42,8 +43,8 @@ export const GitAdvertisement = {
         const lines = GitAdvertisement.packetLines(body);
         if (lines[0] !== "# service=git-upload-pack") {
             throw GitError.of(
-                "UPLOAD_PACK_UNREACHABLE",
-                "could not find upload-pack in the git remote advertisement",
+                "REMOTE_UNSUPPORTED",
+                "git remote without upload-pack is not supported",
             );
         }
 
@@ -56,7 +57,7 @@ export const GitAdvertisement = {
             const [object, name] = advertised === undefined ? [] : advertised.split(" ");
             if (object === undefined || name === undefined) {
                 throw GitError.of(
-                    "ADVERTISEMENT_UNREACHABLE",
+                    "REMOTE_UNREACHABLE",
                     `could not read git remote advertisement line '${line}'`,
                 );
             }
@@ -102,7 +103,7 @@ export const GitAdvertisement = {
             const length = Number.parseInt(prefix, 16);
             if (!/^[0-9a-f]{4}$/u.test(prefix) || (length !== 0 && length < LENGTH_WIDTH)) {
                 throw GitError.of(
-                    "PKT_LINE_UNREACHABLE",
+                    "REMOTE_UNREACHABLE",
                     `could not read git remote pkt-line '${prefix}'`,
                 );
             }

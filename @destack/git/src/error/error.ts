@@ -3,19 +3,25 @@ import { defineErrorFamily, type ReasonOf } from "@destack/error";
 /** The git package's failures, each reason with the call error code it answers. */
 export const GitError = defineErrorFamily({
     reasons: {
+        // not found
+        REMOTE_NOT_FOUND: {},
+
         // invalid
         NAME_INVALID: {},
 
+        // unsupported
+        REMOTE_UNSUPPORTED: {},
+
+        // unavailable
+        REMOTE_UNAVAILABLE: {},
+
         // unreachable
-        ADVERTISEMENT_UNREACHABLE: {},
-        ARTIFACT_NAME_UNREACHABLE: {},
-        PKT_LINE_UNREACHABLE: {},
         REMOTE_UNREACHABLE: {},
-        TOKEN_EXPIRY_UNREACHABLE: {},
-        UPLOAD_PACK_UNREACHABLE: {},
+        STORAGE_UNREACHABLE: {},
 
         // broken
         COMMAND_BROKEN: {},
+        REMOTE_BROKEN: {},
     },
 });
 

@@ -207,12 +207,12 @@ test("refuse mismatched repositories", async () => {
     ]).toEqual([
         [
             "BAD_GATEWAY",
-            "ARTIFACT_NAME_UNREACHABLE",
+            "STORAGE_UNREACHABLE",
             "could not create cloudflare artifact 'git-site.repository-site': got 'renamed'",
         ],
         [
             "BAD_GATEWAY",
-            "TOKEN_EXPIRY_UNREACHABLE",
+            "STORAGE_UNREACHABLE",
             "could not read token expiry 'soon' from cloudflare artifacts",
         ],
     ]);
