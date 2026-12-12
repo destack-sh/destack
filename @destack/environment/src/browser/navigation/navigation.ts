@@ -27,6 +27,8 @@ export interface Navigation {
     readonly navigate: (url: string, options?: NavigateOptions) => void;
     /** Load a URL as a new document, as `Location.assign`. */
     readonly assign: (url: string) => void;
+    /** Load a URL as a new document in place of the current entry, as `Location.replace`. */
+    readonly replace: (url: string) => void;
     /** Load the current entry again as a new document, as `Navigation.reload`. */
     readonly reload: () => void;
     /** Move through history by a number of entries at once, back for a negative one. */
@@ -74,6 +76,11 @@ class BrowserNavigation implements Navigation {
     /** Load a URL as a new document. */
     assign(url: string): void {
         location.assign(url);
+    }
+
+    /** Load a URL as a new document in place of the current entry. */
+    replace(url: string): void {
+        location.replace(url);
     }
 
     /** Load the current entry again as a new document. */
@@ -197,6 +204,12 @@ export class MemoryNavigation implements Navigation {
         this.#loads.push(this.currentEntry.url);
     }
 
+    /** Load a URL as a new document in place of the current entry, recorded among the loads. */
+    replace(url: string): void {
+        this.navigate(url, { history: "replace" });
+        this.#loads.push(this.currentEntry.url);
+    }
+
     /** Load the current entry again as a new document, recorded among the loads. */
     reload(): void {
         this.#loads.push(this.currentEntry.url);
@@ -267,6 +280,7 @@ export const Navigation = {
             currentEntry: { url, index: 0, state: undefined },
             navigate: refuse,
             assign: refuse,
+            replace: refuse,
             reload: refuse,
             go: refuse,
             canGoBack: false,
