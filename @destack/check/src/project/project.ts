@@ -391,7 +391,7 @@ export class Project {
         } = await import("@destack/test/plan");
         const available =
             process.variables["CI"] === "true"
-                ? process.availableParallelism()
+                ? process.availableParallelism() - 1
                 : Math.floor(process.availableParallelism() / 2);
         const workers = Math.max(1, Math.min(MOST_WORKERS, available));
         const tiers = options.tiers ?? DEFAULT_TIERS;
