@@ -72,6 +72,7 @@ export const InstallationError = defineErrorFamily({
         OUTPUT_ENTRY_BLOCKED: {},
         PLAN_BLOCKED: {},
         PROVIDER_BLOCKED: {},
+        REDIRECT_BLOCKED: {},
         RELEASE_BLOCKED: {},
         RUNNER_BLOCKED: {},
         REPLICA_BLOCKED: {},
@@ -83,6 +84,9 @@ export const InstallationError = defineErrorFamily({
         SERVING_BLOCKED: {},
         TARGET_BLOCKED: {},
         TRANSFER_BLOCKED: {},
+
+        // exhausted
+        REDIRECT_EXHAUSTED: {},
 
         // unsupported
         BINDABLE_UNSUPPORTED: {},
@@ -104,10 +108,6 @@ export const InstallationError = defineErrorFamily({
         RELEASE_UNAVAILABLE: {},
         RESOURCE_UNAVAILABLE: {},
         SERVING_UNAVAILABLE: {},
-
-        // unreachable
-        REDIRECTS_UNREACHABLE: {},
-        REDIRECT_UNREACHABLE: {},
     },
 });
 
