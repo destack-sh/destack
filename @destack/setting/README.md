@@ -7,7 +7,7 @@ Declare, place and resolve scoped settings.
 `@destack/setting` is VS Code's configuration contributions with Chrome's recommended and required policies: declared settings, scoped values, and resolutions with their sources.
 
 1. **Declarations**: declare a typed `Setting` with a default and a scope with `defineSetting`.
-2. **Groups**: title the settings under a name with a `SettingGroup` from `defineSettingGroup`.
+2. **Groups**: list settings under a heading and an icon with a `SettingGroup` from `defineSettingGroup`.
 3. **Scopes**: place values in a user's, a space's or a device's `SettingScope`, narrowed by overrides.
 4. **Values**: set, recommend or require a `setting` value, from code or the terminal.
 5. **Resolutions**: resolve the effective value with its sources as a `SettingResolution`.
@@ -19,11 +19,17 @@ import { t } from "@destack/locale";
 import { defineMount, definePackage } from "@destack/object";
 import { implementPackage } from "@destack/object/server";
 import { schema } from "@destack/schema";
-import { defineSetting } from "@destack/setting/declare";
+import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 
-// declare how many notes a page lists, per space and installation
+// declare how many notes a page lists, per space and installation, under the notes' list settings
+export const list = defineSettingGroup({
+    name: "list",
+    title: t`List`,
+    icon: "layout-list",
+});
 export const pageSize = defineSetting({
     name: "pageSize",
+    group: list,
     title: t`Page size`,
     description: t`How many notes a page lists.`,
     schema: schema.number().int().min(10).max(100),
@@ -57,13 +63,19 @@ export default implementPackage(notesPackage, (context) => {
 ```ts
 import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
-import { defineSetting } from "@destack/setting/declare";
+import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 
 // require each space to pick its sync region, applied on restart
+export const storage = defineSettingGroup({
+    name: "storage",
+    title: t`Storage`,
+    icon: "database",
+});
 export const region = defineSetting({
     name: "region",
+    group: storage,
     title: t`Region`,
-    description: t`Where the space's data lives.`,
+    description: t`Which region keeps the space's data.`,
     schema: schema.enum(["eu", "us"]),
     required: true,
     scope: "space",
@@ -73,17 +85,18 @@ export const region = defineSetting({
 
 A setting has a `default` or is `required`, so each scope must place a value.
 
-| Option                 | What it declares                                                              |
-| ---------------------- | ----------------------------------------------------------------------------- |
-| `name`                 | the name within the package                                                   |
-| `title`, `description` | the label and behavior messages settings views show                           |
-| `schema`               | the value's schema                                                            |
-| `default`, `required`  | the value where no scope placed one, or `true` to require a placed value      |
-| `scope`, `overrides`   | where values live, and the overrides they may narrow by                       |
-| `apply`                | `"immediate"`, the default, or `"restart"` for a consumer to apply a change   |
-| `merge`                | `"value"`, the default, or `"key"` to resolve each key of a record on its own |
-| `deprecated`           | the migration guidance of a deprecated setting                                |
-| `convert`              | the conversions of earlier values, by the edition each leads to               |
+| Option                 | What it declares                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------ |
+| `name`                 | the name within the package                                                          |
+| `title`, `description` | the label settings views show, and what changes for the reader where it needs saying |
+| `group`                | the package's group settings views list it under                                     |
+| `schema`               | the value's schema                                                                   |
+| `default`, `required`  | the value where no scope placed one, or `true` to require a placed value             |
+| `scope`, `overrides`   | where values live, and the overrides they may narrow by                              |
+| `apply`                | `"immediate"`, the default, or `"restart"` for a consumer to apply a change          |
+| `merge`                | `"value"`, the default, or `"key"` to resolve each key of a record on its own        |
+| `deprecated`           | the migration guidance of a deprecated setting                                       |
+| `convert`              | the conversions of earlier values, by the edition each leads to                      |
 
 A `Setting` answers its value and its resolutions.
 
@@ -97,31 +110,27 @@ A `Setting` answers its value and its resolutions.
 
 ### Groups
 
-`defineSettingGroup(definition)` titles the settings whose names start with its name and a dot.
+`defineSettingGroup(definition)` declares a heading and an icon, and each setting names its group.
 
 ```ts
 import { t } from "@destack/locale";
 import { defineSettingGroup } from "@destack/setting/declare";
 
-// title the editor.* settings, and the editor.cursor.* settings inside them
+// list the editor's settings under one heading
 export const editor = defineSettingGroup({
     name: "editor",
     title: t`Editor`,
-    description: t`How notes look and behave as you write.`,
-});
-export const cursor = defineSettingGroup({
-    name: "editor.cursor",
-    title: t`Cursor`,
-    description: t`How the cursor looks and moves.`,
+    icon: "text-cursor",
 });
 ```
 
-Groups nest by their names, and builds list each one as a `setting-group` declaration.
+A setting's group belongs to its own package, and builds list each group as a `setting-group` declaration.
 
-| Verb                          | What it does                                              |
-| ----------------------------- | --------------------------------------------------------- |
-| `SettingGroup.contains(name)` | reports whether a setting or group falls inside the group |
-| `SettingGroup.name`           | the group's name within the package                       |
+| Field   | What it declares                                |
+| ------- | ----------------------------------------------- |
+| `name`  | the name within the package                     |
+| `title` | the heading                                     |
+| `icon`  | the icon settings views show beside the heading |
 
 ### Scopes
 
@@ -251,6 +260,18 @@ Settings views derive pages, sections and order from names and declaration order
 | setting `editor.mode`               | a field in the `editor` section                      |
 | setting `editor.cursor.blink`       | a field in the `editor.cursor` subsection            |
 | setting `pageSize`, without a group | a field at the top of the package's page             |
+
+### Copy
+
+Settings follow the copy conventions of [`@destack/locale`](../locale#copy), and leave the default to the control.
+A setting's description is at most 60 characters, which `defineSetting` checks.
+
+| Text          | Shape                                                    | Write                                 |
+| ------------- | -------------------------------------------------------- | ------------------------------------- |
+| group title   | one or two nouns                                         | "Appearance"                          |
+| setting title | a noun phrase                                            | "Accent color"                        |
+| description   | what you decide or learn first, where the title needs it | "Make text and lines stand out more." |
+| choice title  | one word, parallel with its siblings                     | "System", "Light", "Dark"             |
 
 ## Comparison
 

@@ -2,11 +2,20 @@ import { defineKind } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { PackageVersion, DeclarationName } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
-import { canonicalize, fromJsonSchema, nth, Edition, schema } from "@destack/schema";
+import {
+    canonicalize,
+    fromJsonSchema,
+    nth,
+    Edition,
+    present,
+    schema,
+    toJsonSchema,
+    Version,
+} from "@destack/schema";
 import { type JsonObject, JsonValue } from "@destack/schema";
 import { Expression, Condition } from "@destack/db";
-import { argument, Message, t } from "@destack/locale";
-import { Action, ActionInput } from "@destack/object";
+import { argument, type Localization, Message, t } from "@destack/locale";
+import { Action, ActionInput, Choice, ChoiceMap } from "@destack/object";
 import type { SettingDefault, SettingDefinition } from "../declare/setting.ts";
 import type { SettingValue } from "../object/setting.ts";
 import type { DeviceValue, SettingResolution, SettingSource } from "./resolution.ts";
@@ -65,8 +74,16 @@ export const SettingMetadata = schema.object({
     name: DeclarationName,
     /** The label settings views show. */
     title: Message,
-    /** The behavior the value controls. */
-    description: Message,
+    /** One sentence on what changes for the reader, where the title needs it. */
+    description: Message.exactOptional(),
+    /** The name of the package's group settings views list it under. */
+    group: DeclarationName,
+    /** How each value looks in settings views, by value. */
+    choices: ChoiceMap.exactOptional(),
+    /** The title of the absent value, such as following the theme. */
+    none: Message.exactOptional(),
+    /** Whether settings views leave the setting out, as remembered view state. */
+    isHidden: schema.literal(true).exactOptional(),
     /** When a consumer applies a changed value. */
     apply: schema.enum(["immediate", "restart"]),
     /** The migration guidance of a deprecated setting. */
@@ -150,6 +167,54 @@ export class Setting<
         );
     }
 
+    /** Read the values a person picks from in a locale, none without choices. */
+    choices(localization: Localization): Choice[] | undefined {
+        // title the absent value, then each declared value
+        const choices: Readonly<Partial<ChoiceMap>> | undefined = this.definition.choices;
+        const { none } = this.definition;
+        if (choices === undefined) {
+            return undefined;
+        }
+        const absent =
+            none === undefined ? [] : [{ value: null, title: localization.render(none) }];
+        const listed = this.values.map((value) =>
+            Choice.of(
+                {
+                    value,
+                    ...present(
+                        choices[value],
+                        `the choice '${value}' of '${this.definition.name}'`,
+                    ),
+                },
+                localization,
+            ),
+        );
+
+        return [...absent, ...listed];
+    }
+
+    /** The values an enum value takes in order, a nullable or joined enum's too. */
+    get values(): readonly string[] {
+        return Setting.#enumerated(JsonValue.object(toJsonSchema(this.definition.schema)));
+    }
+
+    /** Read the enum values of a description, its variants and a list's items, in order. */
+    static #enumerated(described: JsonObject): string[] {
+        // read its own enum, then each variant's, then its items'
+        const own =
+            described["enum"] === undefined
+                ? []
+                : schema.array(schema.string()).parse(described["enum"]);
+        const variants =
+            described["anyOf"] === undefined
+                ? []
+                : schema.array(schema.jsonObject()).parse(described["anyOf"]);
+        const items =
+            described["items"] === undefined ? [] : [schema.jsonObject().parse(described["items"])];
+
+        return [...own, ...[...variants, ...items].flatMap((each) => Setting.#enumerated(each))];
+    }
+
     /** Rebuild a setting from its description, its schema from its JSON Schema. */
     static of(description: SettingDescription): Setting {
         // require exactly one of a default and a requirement
@@ -177,6 +242,33 @@ export class Setting<
         const declared = await SETTING_KIND.read(reader);
 
         return declared.map((entry) => Setting.of(entry.description));
+    }
+
+    /** Keep the settings of each package's newest release among several builds' declarations. */
+    static newest(settings: readonly Setting[]): Setting[] {
+        // find each package's newest release
+        const newest = new Map<string, string>();
+        for (const setting of settings) {
+            const { id, version } = setting.package;
+            const known = newest.get(id);
+            if (known === undefined || Version.compare(version, known) > 0) {
+                newest.set(id, version);
+            }
+        }
+
+        // list its settings once each, in the order given
+        const kept = settings.filter(
+            (setting) => newest.get(setting.package.id) === setting.package.version,
+        );
+
+        return kept.filter(
+            (setting, index) =>
+                kept.findIndex(
+                    (other) =>
+                        DeclarationReference.key(other.reference) ===
+                        DeclarationReference.key(setting.reference),
+                ) === index,
+        );
     }
 
     /** Find a declared setting and refuse an undeclared one. */

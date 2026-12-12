@@ -19,6 +19,7 @@
         "@destack/access": "workspace:*",
         "@destack/db": "workspace:*",
         "@destack/error": "workspace:*",
+        "@destack/icon": "workspace:*",
         "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",

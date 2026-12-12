@@ -5,7 +5,7 @@ import { Expression } from "@destack/db";
 import { argument, t } from "@destack/locale";
 import { ActionInput } from "@destack/object";
 import { PackageId } from "@destack/package";
-import { defineSetting } from "../declare/index.ts";
+import { defineSetting, defineSettingGroup } from "../declare/index.ts";
 import {
     compareSetting,
     describeSetting,
@@ -32,7 +32,6 @@ import {
 import {
     editor,
     editorGroup,
-    history,
     keybindings,
     notes,
     signature,
@@ -196,6 +195,7 @@ test("compare required values", async () => {
     const layout = defineSetting(
         {
             ...editor.definition,
+            group: editorGroup,
             name: "layout",
             schema: schema.object({ width: schema.number(), compact: schema.boolean() }),
             default: { width: 80, compact: false },
@@ -228,6 +228,7 @@ test("describe settings", async () => {
     const layout = defineSetting(
         {
             ...editor.definition,
+            group: editorGroup,
             name: "layout",
             schema: schema.object({
                 compact: schema.boolean(),
@@ -242,6 +243,7 @@ test("describe settings", async () => {
         name: "editor.mode",
         title: editor.definition.title,
         description: editor.definition.description,
+        group: "editor",
         schema: {
             $schema: "https://json-schema.org/draft/2020-12/schema",
             type: "string",
@@ -280,7 +282,13 @@ test("describe settings", async () => {
 test("resolve per installation and machine", async () => {
     // resolve one space setting independently for two installations
     const template = defineSetting(
-        { ...editor.definition, name: "template", scope: "space", overrides: ["installation"] },
+        {
+            ...editor.definition,
+            group: editorGroup,
+            name: "template",
+            scope: "space",
+            overrides: ["installation"],
+        },
         { package: notes },
     );
     const placed = schema
@@ -316,6 +324,7 @@ test("resolve per installation and machine", async () => {
     const cache = defineSetting(
         {
             ...editor.definition,
+            group: editorGroup,
             name: "cacheDirectory",
             scope: "device",
             overrides: [],
@@ -358,7 +367,10 @@ test("resolve per installation and machine", async () => {
 
 test("refuse disallowed writes", async () => {
     // refuse overrides the setting does not declare, and set values outside its scope
-    const plain = defineSetting({ ...editor.definition, overrides: [] }, { package: notes });
+    const plain = defineSetting(
+        { ...editor.definition, group: editorGroup, overrides: [] },
+        { package: notes },
+    );
     const unsupported = [
         "BAD_REQUEST",
         "PLACEMENT_INVALID",
@@ -422,7 +434,12 @@ test("refuse disallowed writes", async () => {
 test("skip rejected values", () => {
     // skip Alice's value for the recommendation and the default, listing it as invalid
     const upgraded = defineSetting(
-        { ...editor.definition, schema: schema.enum(["standard", "emacs"]), default: "standard" },
+        {
+            ...editor.definition,
+            group: editorGroup,
+            schema: schema.enum(["standard", "emacs"]),
+            default: "standard",
+        },
         { package: { ...notes, version: "2026.10.0" } },
     );
     const recommendation: SettingValue = { ...required, mode: "recommend", value: "emacs" };
@@ -475,6 +492,7 @@ test("convert earlier editions", () => {
     const keymap = defineSetting(
         {
             ...editor.definition,
+            group: editorGroup,
             schema: schema.object({ keymap: schema.enum(["standard", "vim"]) }),
             default: { keymap: "standard" },
             convert: { 2: Expression.object({ keymap: Expression.column("value") }) },
@@ -506,7 +524,11 @@ test("convert earlier editions", () => {
     // refuse a conversion keyed by the first edition, which no conversion leads to
     expect(() =>
         defineSetting(
-            { ...editor.definition, convert: { 1: Expression.column("value") } },
+            {
+                ...editor.definition,
+                group: editorGroup,
+                convert: { 1: Expression.column("value") },
+            },
             { package: notes },
         ),
     ).toThrow(new TypeError("conversion key of 'editor.mode' is no edition after 1: '1'"));
@@ -517,6 +539,7 @@ test("rank recommendations", async () => {
     const shared = defineSetting(
         {
             ...editor.definition,
+            group: editorGroup,
             scope: "user",
             overrides: ["package", "space", "installation", "device"],
         },
@@ -581,18 +604,23 @@ test("plan value changes", () => {
     const before = describeSetting(editor);
     const wider = describeSetting(
         defineSetting(
-            { ...editor.definition, schema: schema.enum(["standard", "vim", "emacs"]) },
+            {
+                ...editor.definition,
+                group: editorGroup,
+                schema: schema.enum(["standard", "vim", "emacs"]),
+            },
             { package: notes },
         ),
     );
     const narrower = defineSetting(
-        { ...editor.definition, schema: schema.enum(["vim"]), default: "vim" },
+        { ...editor.definition, group: editorGroup, schema: schema.enum(["vim"]), default: "vim" },
         { package: notes },
     );
     const converted = describeSetting(
         defineSetting(
             {
                 ...narrower.definition,
+                group: editorGroup,
                 convert: { 2: Expression.literal("vim") },
             },
             { package: notes },
@@ -641,11 +669,16 @@ test("plan value changes", () => {
 test("refuse changed conversions", () => {
     // describe the keymap converted to edition 2, and a later release rewriting that conversion
     const narrowed = defineSetting(
-        { ...editor.definition, schema: schema.enum(["vim"]), default: "vim" },
+        { ...editor.definition, group: editorGroup, schema: schema.enum(["vim"]), default: "vim" },
         { package: notes },
     );
     const describe = (convert: Record<number, Expression>) =>
-        describeSetting(defineSetting({ ...narrowed.definition, convert }, { package: notes }));
+        describeSetting(
+            defineSetting(
+                { ...narrowed.definition, group: editorGroup, convert },
+                { package: notes },
+            ),
+        );
     const earlier = describe({ 2: Expression.literal("vim") });
     const rewritten = describe({ 2: Expression.literal("other") });
     const extended = describe({ 2: Expression.literal("vim"), 3: Expression.literal("vim") });
@@ -680,7 +713,7 @@ test("describe required settings", () => {
     const rebuilt = Setting.of(SettingDescription.parse(JSON.parse(JSON.stringify(described))));
 
     // refuse a declaration with a default beside its requirement
-    const both = { ...signature.definition, default: "Alice", required: true };
+    const both = { ...signature.definition, group: editorGroup, default: "Alice", required: true };
 
     expect({
         described: { required: described.required, hasDefault: "default" in described },
@@ -743,22 +776,54 @@ test("change a setting by its own action", () => {
     });
 });
 
-test("group settings by their names", () => {
-    // match names that start with the group's name and a dot, nested names too
-    expect([
-        editorGroup.contains(editor.name),
-        editorGroup.contains("editor.cursor.blink"),
-        editorGroup.contains("editorial"),
-        editorGroup.contains("editor"),
-        editorGroup.contains(history.name),
-    ]).toEqual([true, true, false, false, false]);
+test("refuse a group of another package", () => {
+    // declare a group in another package, then a notes setting under it
+    const other = {
+        ...notes,
+        id: PackageId.parse("package-019f5530-8000-7000-8000-000000000009"),
+        name: "@bob/other",
+    };
+    const foreign = defineSettingGroup(
+        { name: "editor", title: t`Editor`, icon: "text-cursor" },
+        { package: other },
+    );
+    expect(() =>
+        defineSetting({ ...editor.definition, group: foreign }, { package: notes }),
+    ).toThrow(
+        new TypeError(
+            "setting 'editor.mode' is invalid: its group 'editor' belongs to '@bob/other'",
+        ),
+    );
+});
 
-    // describe the group as a build lists it
+test("refuse a description past one line", () => {
+    // describe the editor's mode in 83 characters, past the limit of 60
+    const description = t`Edit notes as plain text, rich text or as both side by side in a split editor pane.`;
+    expect(() =>
+        defineSetting(
+            { ...editor.definition, group: editorGroup, description },
+            { package: notes },
+        ),
+    ).toThrow(
+        new TypeError(
+            "setting 'editor.mode' is invalid: its description is longer than 60 characters",
+        ),
+    );
+});
+
+test("describe setting groups", () => {
+    // list a setting under its group by name, and describe the group as a build lists it
     const described = JSON.stringify(describeSettingGroup(editorGroup));
-    expect(SettingGroupDescription.parse(JSON.parse(described))).toEqual({
-        package: notes,
-        name: "editor",
-        title: editorGroup.definition.title,
-        description: editorGroup.definition.description,
+    expect({
+        group: describeSetting(editor).group,
+        described: SettingGroupDescription.parse(JSON.parse(described)),
+    }).toEqual({
+        group: "editor",
+        described: {
+            package: notes,
+            name: "editor",
+            title: editorGroup.definition.title,
+            icon: "text-cursor",
+        },
     });
 });

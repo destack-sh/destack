@@ -1,15 +1,16 @@
+import { IconName } from "@destack/icon/name";
 import { Message } from "@destack/locale";
 import { DeclarationName, defineKind, PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 
-/** A group of settings as declared: its name, heading and what its settings control. */
+/** A group of settings as declared: its name, heading and icon. */
 export const SettingGroupDefinition = schema.object({
     /** The package-local name. */
     name: DeclarationName,
     /** The heading settings views show. */
     title: Message,
-    /** What the group's settings control together. */
-    description: Message,
+    /** The icon settings views show beside its heading. */
+    icon: IconName,
 });
 /** A group of settings as declared. */
 export type SettingGroupDefinition = schema.Infer<typeof SettingGroupDefinition>;
@@ -28,11 +29,11 @@ export const SETTING_GROUP_KIND = defineKind({
     description: SettingGroupDescription,
 });
 
-/** A group of a package's settings: those whose names start with its name and a dot. */
+/** A group of a package's settings, which settings views list together under its heading. */
 export class SettingGroup {
     /** The declaring package. */
     readonly package: PackageVersion;
-    /** The name, heading and description. */
+    /** The name, heading and icon. */
     readonly definition: SettingGroupDefinition;
 
     /** Declare a group of a package's settings. */
@@ -44,10 +45,5 @@ export class SettingGroup {
     /** Read the package-local name. */
     get name(): string {
         return this.definition.name;
-    }
-
-    /** Report whether a setting or group falls inside the group, as `editor.mode` does. */
-    contains(name: string): boolean {
-        return name.startsWith(`${this.definition.name}.`);
     }
 }
