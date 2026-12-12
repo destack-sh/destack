@@ -65,7 +65,7 @@ export function ErrorFallback(properties: ErrorFallbackProperties): JSX.Element 
     }
 
     // retry a passing failure once the wait it asks for passes
-    const wait = Failure.retryAfter(properties.failure);
+    const wait = properties.failure.retryAfter;
     if (!isServer && Failure.isTransient(properties.failure) && wait !== undefined) {
         const handle = environment.clock.setTimeout(() => properties.retry(), wait);
         onCleanup(() => environment.clock.clearTimeout(handle));

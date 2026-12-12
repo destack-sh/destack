@@ -190,7 +190,7 @@ test("retry a view once its failure asks", async () => {
         draws += 1;
         if (draws === 1) {
             const failure = Failure.http("SERVICE_UNAVAILABLE", "replica is unavailable");
-            throw Failure.error({ ...failure, data: { retryAfter: 5000 } });
+            throw Failure.error({ ...failure, retryAfter: 5000 });
         }
 
         return <p>Ready</p>;
