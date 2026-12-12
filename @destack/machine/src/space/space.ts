@@ -71,6 +71,7 @@ import {
 } from "@destack/object";
 import {
     AccessContext,
+    accessGrant,
     type Authentication,
     Caller,
     CONTAINED,
@@ -2126,7 +2127,18 @@ export class Space {
             delegator: principal.space.reference(Scope.universe.id, target.scope),
             delegate: principal.installation.reference(target.scope, target.id),
         };
-        await this.database.log.waitUntil(async () => {
+        const watched = [
+            installation.table[TABLE].sqlName,
+            ...(isLent ? [accessGrant[TABLE].sqlName] : []),
+        ];
+        let isFirst = true;
+        await this.database.log.waitUntil(async (tables) => {
+            // skip commits that touched neither the installation nor its grant table
+            if (!isFirst && !watched.some((name) => tables.has(name))) {
+                return false;
+            }
+            isFirst = false;
+
             // read the installation's applied revision and the grant it borrows by
             const snapshot = this.database.snapshot();
             const [row] = await snapshot
