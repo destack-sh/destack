@@ -1541,28 +1541,27 @@ test("read another installation's objects with every permission", async () => {
             });
             const page = await openPage(opened, address);
 
-            return page.connect(opened.spaceId);
+            return { page, store: page.connect(opened.spaceId) };
         };
 
         // write a note as the owner through notes
         const written = await connect("notes", "home");
-        await written.run(note, "create", { slug: "groceries", title: "Groceries" });
+        await written.store.run(note, "create", { slug: "groceries", title: "Groceries" });
 
         return { opened, tasks: await connect("tasks", "board") };
     };
     const own = await connectTasks(tasksPackage);
     const every = await connectTasks(delegatedTasksPackage);
 
-    // refuse the notes to tasks with its own permissions, and list them with every permission
-    const { owner } = own.opened.computer.world;
+    // refuse the notes outside the grant of tasks with its own permissions, and list them with every permission
     expect({
-        own: await refusal(own.tasks.list(note)),
-        every: (await every.tasks.list(note)).map((row) => row["title"]),
+        own: await refusal(own.tasks.store.list(note)),
+        every: (await every.tasks.store.list(note)).map((row) => row["title"]),
     }).toEqual({
         own: [
             "FORBIDDEN",
-            "PERMISSION_DENIED",
-            `permission 'note.list' is forbidden: user 'universe/${owner.id}' cannot list notes in '${own.opened.spaceId}'`,
+            "GRANT_DENIED",
+            `'list' on note in '${own.opened.spaceId}' is forbidden: outside grant '${own.tasks.page.grant.id}'`,
         ],
         every: ["Groceries"],
     });
