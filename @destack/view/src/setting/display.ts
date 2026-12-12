@@ -18,10 +18,10 @@ import { t } from "@destack/locale";
 import { Hue } from "@destack/style";
 import { accessibilityGroup, appearanceGroup } from "./group.ts";
 
-/** Where a display preference lives: the person's, the same in every app and applied at once. */
+/** Where a display preference lives: the person's, or a device's own, applied at once. */
 const PREFERENCE = {
     scope: "user",
-    overrides: [],
+    overrides: ["device"],
     apply: "immediate",
 } satisfies Pick<SettingDefinition, "scope" | "overrides" | "apply">;
 
