@@ -339,10 +339,7 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
         const { target } = this;
         if (this.row.deadline !== null && this.row.deadline <= now) {
             const failure = Failure.of(
-                WorkflowError.of(
-                    "RUN_UNREACHABLE",
-                    `could not finish run '${this.row.id}' before its deadline`,
-                ),
+                WorkflowError.of("RUN_EXHAUSTED", `run '${this.row.id}' exceeds its deadline`),
             );
             await this.#transition(
                 reconciliation,

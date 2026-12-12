@@ -24,11 +24,11 @@ export const WorkflowError = defineErrorFamily({
         // blocked
         RUN_BLOCKED: {},
 
+        // exhausted
+        RUN_EXHAUSTED: {},
+
         // unavailable
         TRIGGER_UNAVAILABLE: {},
-
-        // unreachable
-        RUN_UNREACHABLE: {},
 
         // cancelled
         RUN_CANCELLED: {},

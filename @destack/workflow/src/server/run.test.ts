@@ -102,10 +102,10 @@ test("time out while sleeping", async () => {
     expect([run?.["deadline"], run?.["failure"]]).toEqual([
         TEST_START + 60 * MINUTE,
         {
-            code: "BAD_GATEWAY",
-            reason: "RUN_UNREACHABLE",
+            code: "TOO_MANY_REQUESTS",
+            reason: "RUN_EXHAUSTED",
             domain: "@destack/workflow",
-            message: `could not finish run '${String(run?.["id"])}' before its deadline`,
+            message: `run '${String(run?.["id"])}' exceeds its deadline`,
         },
     ]);
 });
