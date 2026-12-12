@@ -1,4 +1,5 @@
 import type { JSX } from "@solidjs/web";
+import { createSignal } from "../solid/reactive.ts";
 import { HydrationScript } from "./script.tsx";
 
 /** The hydration scripts, as a document's head renders them. */
@@ -6,17 +7,23 @@ export function Head(): JSX.Element {
     return <HydrationScript />;
 }
 
-/** An email form whose submit reports itself. */
-export function EmailForm(properties: { readonly onSubmit: () => void }): JSX.Element {
+/** An email form that reports its email on submit. */
+export function EmailForm(properties: { readonly onSubmit: (email: string) => void }): JSX.Element {
+    const [email, setEmail] = createSignal("");
+
     return (
         <form
             onSubmit={(event) => {
                 // report the submit instead of posting the form
                 event.preventDefault();
-                properties.onSubmit();
+                properties.onSubmit(email());
             }}
         >
-            <input name="email" />
+            <input
+                name="email"
+                value={email()}
+                onInput={(event) => setEmail(event.currentTarget.value)}
+            />
             <button type="submit">Continue</button>
         </form>
     );

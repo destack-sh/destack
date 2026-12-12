@@ -64,14 +64,16 @@ interface HydrationBootstrap {
 
 /** Install the bootstrap of a document's hydration script, then run a server root's scripts. */
 export function installHydration(root: HTMLElement): () => void {
-    // install the bootstrap
-    const bootstrap: HydrationBootstrap = {
-        events: [],
-        completed: new WeakSet(),
-        r: {},
-        fe() {},
-    };
-    Reflect.set(globalThis, "_$HY", bootstrap);
+    // keep Solid's hydration bootstrap
+    if (!Reflect.has(globalThis, "_$HY")) {
+        const bootstrap: HydrationBootstrap = {
+            events: [],
+            completed: new WeakSet(),
+            r: {},
+            fe() {},
+        };
+        Reflect.set(globalThis, "_$HY", bootstrap);
+    }
 
     // run the root's inline scripts before the page's script
     for (const script of root.querySelectorAll("script:not([src]):not([type])")) {
