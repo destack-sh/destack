@@ -11,7 +11,7 @@ import {
     type InstallationRevision,
     type ResourceRequirement,
 } from "@destack/installation/object";
-import { placement, Space, space } from "@destack/account/object";
+import { Space, space } from "@destack/account/object";
 import { MAIN_DATABASE } from "@destack/installation/declare";
 import {
     type BindingKind,
@@ -26,7 +26,7 @@ import {
 } from "@destack/object";
 import { AccessContext, accessRelationship, Caller, principal } from "@destack/access";
 import { and, type Condition, eq, type Row, Table, TABLE, DatabaseState } from "@destack/db";
-import type { Controller, Projection, Snapshot, Watch } from "@destack/db/database";
+import type { Controller, Snapshot, Watch } from "@destack/db/database";
 import { PackageId, Kind, type Provisioning } from "@destack/package";
 import { type ObjectReference, RequestId } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
@@ -37,7 +37,6 @@ import {
     Stack,
     StackPlan,
 } from "@destack/object/server";
-import type { BuildReader } from "@destack/package/manifest";
 import {
     canonicalize,
     Digest,
@@ -302,11 +301,16 @@ export class Binder {
         reader: Pick<Snapshot, "read">,
         target: Installation,
         revision: InstallationRevision,
-        build: BuildReader,
+        declarations: readonly {
+            readonly name: string;
+            readonly kind: string;
+            readonly kindPackageId: string;
+            readonly provisioned?: true;
+        }[],
     ): Promise<boolean> {
         // require each of the build's own declarations the binder binds bound, as bind binds every one it owns
         const { bindings, packageId } = target;
-        const declared = (await build.declarations()).filter((each) => this.binds(each));
+        const declared = declarations.filter((each) => this.binds(each));
         const isEachBound = declared.every((declaration) =>
             revision.bindings.some(
                 (entry) => entry.packageId === packageId && entry.name === declaration.name,
@@ -961,87 +965,51 @@ export class Binder {
         return Caller.onBehalfOf(declarer, context.self.subject);
     }
 
-    /** Declare a projection per bindable kind writing each resource's states from its consumers. */
-    specifications(store: ObjectStore): Projection[] {
-        return this.#resourceObjects().map((object) => ({
-            name: ObjectController.job(object, "specify"),
-            key: "id",
-            result: "process",
-            all: [{ table: object.table, column: "id" }],
-            reads: [
-                // take a resource once its spec changes
-                { table: object.table, fields: ObjectController.fields(object.table) },
-                // observe the space's resources once an installation targets another revision
-                {
-                    table: installation.table,
-                    fields: ["desiredId", "deletedAt"],
-                    on: { scope: "scope" },
-                    isObserving: true,
-                },
-                // take them once a deployment runs or stops running a revision
-                {
-                    table: deployment.table,
-                    fields: ["status", "installationRevisionId"],
-                    on: { scope: "scope" },
-                },
-                // take the space's resources once its approval threshold or its placement changes
-                { table: space.table, fields: ["approval"], on: { scope: "id" } },
-                {
-                    table: placement.table,
-                    fields: ["machineId", "targetId", "status", "epoch"],
-                    on: { scope: "spaceId" },
-                },
-            ],
-            project: async (key) => this.#specify(key, store),
-        }));
+    /** Write desired states and approval threshold for every changed resource in a space. */
+    async specifyAll(store: ObjectStore, scope: Identifier<"space">): Promise<void> {
+        // read the primary space's approval threshold, leaving non-primary spaces untouched
+        const connection = store.database;
+        const [served] = await connection
+            .select({ approval: space.table.approval })
+            .from(space.table)
+            .where(and(eq(space.table.id, scope), Space.primary.where()));
+        if (served === undefined) {
+            return;
+        }
+
+        // read the space's installations, live deployments and their revisions once for all resources
+        const snapshot = connection.snapshot();
+        const spaceConsumers = await readSpaceConsumers(snapshot, scope);
+        const replicated =
+            this.#replicated === undefined ? [] : [await store.blobs.writeJson(this.#replicated)];
+
+        // specify every changed resource of each bindable kind in one mutation per kind
+        for (const object of this.#resourceObjects()) {
+            const rows = await snapshot.read(object.table).findMany({ where: { scope } });
+            const calls = rows.flatMap((row) => {
+                const input = Binder.#specification(
+                    spaceConsumers,
+                    replicated,
+                    object,
+                    row,
+                    served.approval,
+                );
+
+                return input === undefined ? [] : [object.call("specify", input)];
+            });
+            if (calls.length > 0) {
+                await store.mutate(
+                    store.as(object),
+                    { id: RequestId.create(store.environment), calls },
+                    { scope, component: "specification" },
+                );
+            }
+        }
     }
 
     /** List the objects of the bindable resource kinds. */
     #resourceObjects(): readonly ResourceType<typeof space>[] {
         return [...this.#resources.values()].map((kind) => kind.object);
-    }
-
-    /** Write a resource's desired states and approval threshold. */
-    async #specify(key: string, store: ObjectStore): Promise<void> {
-        // read the resource and the served space it lives in, none for a resource of an account
-        const connection = store.database;
-        const object = this.#resourceObjects().find((each) => each.identifies(key));
-        const row =
-            object === undefined
-                ? undefined
-                : await connection
-                      .snapshot()
-                      .read(object.table)
-                      .findFirst({ where: { id: object.identifier(key) } });
-        const [served] =
-            row === undefined || !space.identifies(row.scope)
-                ? []
-                : await connection
-                      .select({ approval: space.table.approval })
-                      .from(space.table)
-                      .where(and(eq(space.table.id, row.scope), Space.primary.where()));
-        if (object === undefined || row === undefined || served === undefined) {
-            return;
-        }
-
-        // write the states its consumers require and its space's approval threshold once they changed
-        const input = await this.#specification(
-            connection.snapshot(),
-            store,
-            object,
-            row,
-            served.approval,
-        );
-        if (input !== undefined) {
-            await store.mutate(
-                store.as(object),
-                {
-                    id: RequestId.create(store.environment),
-                    calls: [object.call("specify", input)],
-                },
-                { scope: row.scope, component: "specification" },
-            );
-        }
     }
 
     /** Declare a controller per bindable kind, stopping what a draining resource drains. */
@@ -1102,22 +1070,18 @@ export class Binder {
     }
 
     /** Read a resource's specification once its consumers' states or its threshold moved. */
-    async #specification(
-        reader: Pick<Snapshot, "read">,
-        store: Pick<ObjectStore, "blobs">,
+    static #specification(
+        spaceConsumers: SpaceConsumers,
+        replicated: readonly Digest[],
         object: ResourceType<typeof space>,
         row: Resource,
         approval: NonNullable<Resource["approval"]>,
     ) {
-        // read the states its consumers requirement by digest, and main's replicated tables beside them
+        // read the states its consumers require by digest, and main's replicated tables beside them
         const isMain = object === database && row.name === MAIN_DATABASE;
-        const consumed = await consumedStates(reader, object, row, isMain);
+        const consumed = consumedStates(spaceConsumers, object, row, isMain);
         const desired = desiredStates(consumed);
-        const replicated =
-            isMain && this.#replicated !== undefined
-                ? [await store.blobs.writeJson(this.#replicated)]
-                : [];
-        const active = [...replicated, ...desired.active];
+        const active = [...(isMain ? replicated : []), ...desired.active];
         const { draining } = desired;
         const isChanged =
             active.join() !== row.states.join() ||
@@ -1137,7 +1101,8 @@ export class Binder {
     ): Promise<void> {
         // find the deployments whose revision binds the resource on their way out: draining, or active on a revision their installation no longer targets
         const scope = schema.identifier("space").parse(row.scope);
-        const { running } = await consumersOf(store.database.snapshot(), scope, row.id, isMain);
+        const spaceConsumers = await readSpaceConsumers(store.database.snapshot(), scope);
+        const { running } = consumersOf(spaceConsumers, row.id, isMain);
         const draining = running.filter(
             (entry) => !entry.isCurrent && entry.deployment.status !== "retired",
         );
@@ -1159,6 +1124,16 @@ export class Binder {
     }
 }
 
+/** A space's installations, available deployments and their revisions, read once per pass. */
+interface SpaceConsumers {
+    /** The space's installations. */
+    readonly installed: readonly Installation[];
+    /** The space's available deployments. */
+    readonly deployed: readonly Deployment[];
+    /** The revisions referenced by those installations and deployments, by identifier. */
+    readonly revisions: ReadonlyMap<string, InstallationRevision>;
+}
+
 /** The states a resource's consumers require: targeted revisions' and deployed revisions'. */
 interface ConsumedStates {
     /** The state each installation's targeted revision requires, with its package. */
@@ -1167,13 +1142,42 @@ interface ConsumedStates {
     readonly running: readonly { readonly isCurrent: boolean; readonly state: Digest }[];
 }
 
-/** Read the states consumers require of a resource: every installation's for main. */
-async function consumedStates(
+/** Read a space's installations, available deployments and their revisions once. */
+async function readSpaceConsumers(
     reader: Pick<Snapshot, "read">,
+    scope: Identifier<"space">,
+): Promise<SpaceConsumers> {
+    // read the space's installations and its available deployments
+    const installed = await reader.read(installation.table).findMany({ where: { scope } });
+    const deployed = await reader
+        .read(deployment.table)
+        .findMany({ where: { ...Deployment.available(), scope } });
+
+    // read their revisions once
+    const ids = [
+        ...installed.flatMap((row) => (row.desired === null ? [] : [row.desired.id])),
+        ...deployed.map((entry) => entry.installationRevision.id),
+    ];
+    const revisions = new Map(
+        ids.length === 0
+            ? []
+            : (
+                  await reader
+                      .read(installationRevision.table)
+                      .findMany({ where: { id: { in: [...new Set(ids)] } } })
+              ).map((revision) => [revision.id, revision] as const),
+    );
+
+    return { installed, deployed, revisions };
+}
+
+/** Read the states consumers require of a resource: every installation's for main. */
+function consumedStates(
+    spaceConsumers: SpaceConsumers,
     object: ResourceType<typeof space>,
     row: Resource,
     isMain: boolean,
-): Promise<ConsumedStates> {
+): ConsumedStates {
     // require no states of a kind without a state
     const { kind } = present(object.provisioned, `the kind of ${object.name}`);
     if (!kind.isStateful()) {
@@ -1181,8 +1185,7 @@ async function consumedStates(
     }
 
     // take the state each consumer's declaration requires of it
-    const scope = schema.identifier("space").parse(row.scope);
-    const { targeted, running } = await consumersOf(reader, scope, row.id, isMain);
+    const { targeted, running } = consumersOf(spaceConsumers, row.id, isMain);
 
     return {
         targeted: targeted.flatMap((entry) => {
@@ -1199,12 +1202,11 @@ async function consumedStates(
 }
 
 /** Read the revisions binding a resource: those installations target and deployments run. */
-async function consumersOf(
-    reader: Pick<Snapshot, "read">,
-    scope: Identifier<"space">,
+function consumersOf(
+    { installed, deployed, revisions }: SpaceConsumers,
     id: string,
     isMain: boolean,
-): Promise<{
+): {
     readonly targeted: readonly {
         readonly packageId: string;
         readonly name: string;
@@ -1216,26 +1218,7 @@ async function consumersOf(
         readonly deployment: Deployment;
         readonly isCurrent: boolean;
     }[];
-}> {
-    // read the space's installations and its available deployments
-    const installed = await reader.read(installation.table).findMany({ where: { scope } });
-    const deployed = await reader
-        .read(deployment.table)
-        .findMany({ where: { ...Deployment.available(), scope } });
-
-    // read their revisions once
-    const ids = [
-        ...installed.flatMap((row) => (row.desired === null ? [] : [row.desired.id])),
-        ...deployed.map((entry) => entry.installationRevision.id),
-    ];
-    const revisions = new Map(
-        (
-            await reader
-                .read(installationRevision.table)
-                .findMany({ where: { id: { in: [...new Set(ids)] } } })
-        ).map((revision) => [revision.id, revision]),
-    );
-
+} {
     // take the declarations binding the resource: main for a revision keeping tables there, else its bindings
     const binders = (revision: InstallationRevision): string[] =>
         isMain

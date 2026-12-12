@@ -5,7 +5,6 @@ import {
     build,
     Build,
     database,
-    DEPLOY_CONDITION,
     Database,
     dependency,
     deployment,
@@ -89,6 +88,7 @@ import {
     type Cursor,
     type DatabaseConnection,
     type Projection,
+    type Reconciliation,
     type Snapshot,
     type Transaction,
 } from "@destack/db/database";
@@ -266,8 +266,10 @@ export interface InstallationBuild {
     readonly declarations: graph.Declaration[];
 }
 
-/** One run of an installation within a start: its load, its server or isolate, its connections. */
+/** One run of an installation within a start: its id, load, server or isolate and connections. */
 interface InstallationRun {
+    /** The installation's identifier. */
+    readonly installationId: Identifier<"installation">;
     /** The connections the run opened, closed once the start keeps it no longer. */
     readonly connections: DisposableStack;
     /** Its build's load: a trusted server or none, an isolate, or why it failed. */
@@ -379,9 +381,8 @@ export class Space {
     #runs:
         | { readonly start: SpaceStart; readonly runs: ReadonlyMap<string, InstallationRun> }
         | undefined;
-    /** Starts what renders each installation's views in the store's process, by installation. */
-    #views: ReadonlyMap<Identifier<"installation">, () => Promise<WorkloadImplementation["view"]>> =
-        new Map();
+    /** The last reconciled installation state key for the current start. */
+    #servedState: { readonly start: SpaceStart; readonly key: string } | undefined;
     /** The space's running workload, once started. */
     #instance: WorkloadInstance | undefined;
     /** The space store's side of its machine's sockets, absent where the runtime keeps them. */
@@ -545,8 +546,7 @@ export class Space {
                     },
                     external: volume.graphs(this.builds),
                     controllers: [
-                        (store, binder) => this.controller(store, binder),
-                        (store, binder) => InstallationController.controller(this, store, binder),
+                        (store, binder) => this.reconcile(store, binder),
                         () => this.builds.cache.controller(),
                         ...(isMetered
                             ? [
@@ -752,7 +752,22 @@ export class Space {
     async views(
         installationId: Identifier<"installation">,
     ): Promise<WorkloadImplementation["view"]> {
-        return await this.#views.get(installationId)?.();
+        // find the served run for this installation and start its views lazily
+        const runs = this.#runs?.runs;
+        if (runs === undefined) {
+            return undefined;
+        }
+        for (const run of runs.values()) {
+            if (
+                run.installationId === installationId &&
+                run.outcome.kind !== "failed" &&
+                run.outcome.views !== undefined
+            ) {
+                return await run.outcome.views();
+            }
+        }
+
+        return undefined;
     }
 
     /** The space as a principal. */
@@ -1613,7 +1628,7 @@ export class Space {
 
                               return { kind: "failed", reason: "StartFailed", error } as const;
                           });
-            runs.set(key, { connections, load, outcome });
+            runs.set(key, { installationId: entry.installation.id, connections, load, outcome });
 
             // serve each installation in its store or its isolate, else record why it failed
             const { id: installationId } = entry.installation;
@@ -1639,52 +1654,24 @@ export class Space {
             }
         }
         this.#runs = { start, runs };
-        this.#views = new Map(
-            installed.flatMap(({ installation: row }, index) => {
-                const outcome = runs.get(present(keys[index], "the installation's key"))?.outcome;
-
-                return outcome !== undefined &&
-                    outcome.kind !== "failed" &&
-                    outcome.views !== undefined
-                    ? [[row.id, outcome.views] as const]
-                    : [];
-            }),
-        );
 
         return { servers, isolates, serving };
     }
 
-    /** Build the controller serving the space's deployed installations at each start and change. */
-    controller(store: ObjectStore, binder: Binder): Controller<typeof Scope.table> {
+    /** Build the controller converging a primary space: plan, specify, deploy and serve. */
+    reconcile(store: ObjectStore, binder: Binder): Controller<typeof Scope.table> {
         return {
-            name: "destack.space.apply",
+            name: "destack.space.reconcile",
             table: Scope.table,
             when: { scope: this.id },
-            // serve again as deploys apply revisions, the space serves, or what serving reads moves
-            reads: [
-                {
-                    table: installation.table,
-                    fields: [
-                        "desiredId",
-                        "currentId",
-                        `conditions.${DEPLOY_CONDITION}`,
-                        "deletedAt",
-                    ],
-                },
-                // the main database
-                {
-                    table: database.table,
-                    fields: ["name", "states", "drainingStates", "appliedStates"],
-                    where: { name: MAIN_DATABASE },
-                },
-                { table: accountObject.space.table, fields: ["scope"], where: { id: this.id } },
-            ].map((watch) => ({ ...watch, isObserving: true })),
-            // leave a suspended space alone
-            reconcile: async (rows, { signal }) => {
+            reads: InstallationController.watches(this, binder),
+            // leave a suspended or non-primary space alone
+            reconcile: async (rows, reconciliation) => {
                 const isSuspended = rows.some((row) => row.suspendedAt !== null);
-                if (!isSuspended) {
-                    await this.apply(store, binder, signal);
+                if (!this.isPrimary || isSuspended) {
+                    return;
                 }
+                await this.#reconcileSpace(store, binder, reconciliation);
             },
         };
     }
@@ -1694,8 +1681,12 @@ export class Space {
         return this.#current().role === "primary";
     }
 
-    /** Serve the deployed revisions in this start, or restart one serving moved partitions. */
-    async apply(store: ObjectStore, binder: Binder, signal: AbortSignal): Promise<void> {
+    /** Converge the space in one ordered pass, or restart one serving moved partitions. */
+    async #reconcileSpace(
+        store: ObjectStore,
+        binder: Binder,
+        reconciliation: Reconciliation,
+    ): Promise<void> {
         // read the account the space's replicated row places it in, once it arrived
         const start = this.#current();
         const [row] = await this.database
@@ -1707,12 +1698,70 @@ export class Space {
         // request the reload without awaiting it: reload awaits this start's controllers stopping, this one among them
         if (canonicalize(partitions) !== canonicalize(start.partitions)) {
             this.#restart(start, "its partitions moved").catch(reportError);
+
+            return;
         }
-        // declare the tables main replicates once applied, then serve
-        else {
-            await binder.declareReplicas(store, this.id);
-            await this.#reconcile(signal);
+
+        // plan and resolve all installations to fixed point before specifying resources
+        let transientError: Error | undefined;
+        for (let pass = 0; pass < 16; pass += 1) {
+            const planned = await InstallationController.planAll(
+                this,
+                store,
+                binder,
+                reconciliation,
+            );
+            transientError ??= planned.error;
+            const resolved = await InstallationController.resolveSpace(this, store, reconciliation);
+            if (!resolved && !planned.isChanged) {
+                break;
+            }
         }
+
+        // specify every changed resource of the space in one batch
+        await binder.specifyAll(store, this.id);
+
+        // deploy every ready installation before updating the object store
+        const deployError = await InstallationController.deployAll(
+            this,
+            store,
+            binder,
+            reconciliation,
+        );
+        transientError ??= deployError;
+
+        // apply the converged installations to the object store once when the served set may have moved
+        const serveKey = await this.#serveStateKey();
+        if (this.#servedState?.start !== start || this.#servedState.key !== serveKey) {
+            await this.#reconcile(reconciliation.signal);
+            this.#servedState = { start, key: await this.#serveStateKey() };
+        }
+
+        // rethrow any transient failure after healthy installations converged so the loop retries
+        if (transientError !== undefined) {
+            throw transientError;
+        }
+    }
+
+    /** Build a compact key of this space's installations to skip redundant store serves. */
+    async #serveStateKey(): Promise<string> {
+        // read this space's installations and main database applied states
+        const snapshot = this.database.snapshot();
+        const rows = await snapshot
+            .read(installation.table)
+            .findMany({ where: { scope: this.id } });
+        const main = await Database.mainMaybe(snapshot, this.id);
+        const mainKey = main === undefined ? "" : `${main.id}:${main.appliedStates.join(",")}`;
+
+        return [
+            mainKey,
+            ...rows
+                .map(
+                    (row) =>
+                        `${row.id}:${row.desired?.id ?? ""}:${row.current?.id ?? ""}:${row.deletedAt ?? ""}:${Installation.isBound(row)}`,
+                )
+                .toSorted(),
+        ].join("|");
     }
 
     /** Serve an installed set in this start, recording what it serves, answering the rows left. */
@@ -1880,7 +1929,9 @@ export class Space {
                             revision.id,
                             {
                                 image,
-                                declarations: await reader.declarations(),
+                                declarations: await this.machine
+                                    .image(image)
+                                    .declarations(async () => reader),
                             },
                         ] as const,
                     ];

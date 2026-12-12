@@ -31,11 +31,8 @@ import installationPackage from "@destack/installation/package";
 import { implementRestore, implementSnapshot } from "../resource/snapshot.ts";
 import { Binder, ResourceBindingKind } from "../resource/binding.ts";
 import { implementDeployment, implementInstance } from "../deployment/deployment.ts";
-import {
-    followChannels,
-    type InstallationOptions,
-    implementInstallations,
-} from "../installation/installation.ts";
+import { type InstallationOptions, implementInstallations } from "../installation/installation.ts";
+import { InstallationController } from "../installation/controller.ts";
 import { channel, packageObject, release } from "@destack/registry/object";
 import { implementInstallationRevision } from "../installation/revision.ts";
 import { installationProvider, ProviderIndex } from "../resource/resource.ts";
@@ -94,7 +91,7 @@ function stackServer(
             ...(isPrimary
                 ? [
                       Entitlement.perSpace(),
-                      ...followChannels(
+                      ...InstallationController.channelShapes(
                           principal.machine.reference(Scope.universe.id, space.machine.id),
                       ),
                   ]
@@ -276,7 +273,6 @@ function spaceControl(
                   SpaceTransfer.projection(transfers, store),
                   space.placement(store, space.machine.storage.main),
                   space.assignment(start.remote),
-                  ...binder.specifications(store),
               ]
             : [],
         cursors: start.cursors.map((cursor) => cursor(store)),
@@ -475,18 +471,16 @@ function spaceShapes(space: Space, start: SpaceStart): readonly (Shape | RowShap
         // follow the grants people delegate to the space once it is placed here
         Shape.per(accountObject.placement, {
             parameters: async () => undefined,
-            shape: async (row) =>
-                row.space.id === served && row.machine.id === space.machine.id
-                    ? {
-                          scope: Scope.universe.id,
-                          queries: [
-                              grant.query({
-                                  scopes: "every",
-                                  where: { delegate: space.principal },
-                              }),
-                          ],
-                      }
-                    : undefined,
+            where: () => ({ space: { id: served }, machine: { id: space.machine.id } }),
+            shape: async () => ({
+                scope: Scope.universe.id,
+                queries: [
+                    grant.query({
+                        scopes: "every",
+                        where: { delegate: space.principal },
+                    }),
+                ],
+            }),
         }),
     ];
 }

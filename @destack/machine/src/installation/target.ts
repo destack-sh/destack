@@ -209,6 +209,7 @@ export class InstallationTarget {
     async select(
         call: MethodCallOf<typeof installation, "reconcile">,
         resolved: InstallationTarget | undefined,
+        pending: Record<string, unknown> = {},
     ): Promise<Installation | undefined> {
         // wait while the source names nothing yet
         if (resolved === undefined) {
@@ -258,15 +259,20 @@ export class InstallationTarget {
                 const followed = present(InstallationSource.channel(source), "a followed channel");
                 waiting = Installation.waitingForChannel(followed);
             }
-            await call.observe(installation, this.row, waiting, DEPLOY_CONDITION);
+            const fields = { ...pending, ...waiting.fields };
+            await call.observe(
+                installation,
+                this.row,
+                { ...waiting, ...(Object.keys(fields).length > 0 ? { fields } : {}) },
+                DEPLOY_CONDITION,
+            );
 
             return undefined;
         }
-        // record a newly resolved row
+        // defer recording a newly resolved row into the target observe
         const isMoved = resolved.row.version?.id !== this.row.version?.id;
         if (isMoved) {
-            const fields = { version: resolved.version };
-            await call.observe(installation, this.row, { fields }, DEPLOY_CONDITION);
+            pending["version"] = resolved.version;
         }
 
         return resolved.row;
@@ -426,66 +432,78 @@ export class InstallationTarget {
         image: Digest,
         options: Pick<RevisionOptions, "space" | "blobs" | "known">,
     ): Promise<RevisionDescription> {
-        // read the image's root and the builds of the installable packages the image has
-        const { scope } = options.space.machine;
-        const opened = await options.space.builds.image(image);
-        const reader = await options.space.builds.contents(opened.root);
-        const entries = await scope.span("destack.installation.describe.entries", {}, () =>
-            BuildImage.entries(opened, (digest) => options.space.builds.get(digest)),
-        );
-        const requires = await InstallationTarget.#requires(reader, entries, options.space.machine);
-        const root = BuildManifest.package(reader.manifest).id;
-        const dependencies = await scope.span(
-            "destack.installation.describe.dependencies",
-            {},
-            () => InstallationTarget.#dependencies(requires, root, options.space),
-        );
+        // describe the immutable image once per machine, then store its blobs in this space
+        const described = await options.space.machine.image(image).revision(async () => {
+            // read the image's root and the builds of the installable packages the image has
+            const { scope } = options.space.machine;
+            const opened = await options.space.builds.image(image);
+            const reader = await options.space.builds.contents(opened.root);
+            const entries = await scope.span("destack.installation.describe.entries", {}, () =>
+                BuildImage.entries(opened, (digest) => options.space.builds.get(digest)),
+            );
+            const requires = await InstallationTarget.#requires(
+                reader,
+                entries,
+                options.space.machine,
+            );
+            const root = BuildManifest.package(reader.manifest).id;
+            const dependencies = await scope.span(
+                "destack.installation.describe.dependencies",
+                {},
+                () => InstallationTarget.#dependencies(requires, root, options.space),
+            );
 
-        // log the packages the build requires and the installable ones among them
-        const built = reader.manifest.package;
-        scope.log.info("destack.installation.described", {
-            [STATE_ATTRIBUTE]: `revision ${built.name}@${built.version}`,
-            "destack.revision.requires": Object.keys(requires),
-            "destack.revision.dependencies": dependencies.map((each) => each.package.name),
+            // log the packages the build requires and the installable ones among them
+            const built = reader.manifest.package;
+            scope.log.info("destack.installation.described", {
+                [STATE_ATTRIBUTE]: `revision ${built.name}@${built.version}`,
+                "destack.revision.requires": Object.keys(requires),
+                "destack.revision.dependencies": dependencies.map((each) => each.package.name),
+            });
+
+            // describe the state each declaration requires: main's tables, an installation's release, a resource's own
+            const required = new Map<string, JsonValue>();
+            const tables = await scope.span("destack.installation.describe.tables", {}, () =>
+                mainState(reader, options),
+            );
+            if (tables !== undefined) {
+                required.set(MAIN_DATABASE, tables);
+            }
+            const declared = await scope.span("destack.installation.describe.states", {}, () =>
+                declaredStates(reader, entries),
+            );
+            for (const [name, state] of declared) {
+                required.set(name, state);
+            }
+
+            // take each state as a blob, keyed by its declaration
+            const { crypto } = options.space.machine.environment;
+            const states = await Promise.all(
+                [...required].map(
+                    async ([name, state]) => [name, await BlobUpload.json(state, crypto)] as const,
+                ),
+            );
+
+            // take the release and declarations the next upgrade plans from
+            const read = await scope.span("destack.installation.describe.declarations", {}, () =>
+                options.space.machine.image(image).declarations(async () => reader),
+            );
+            const declarations = await BlobUpload.json(read, crypto);
+
+            return { dependencies, states, release: built.version, declarations };
         });
 
-        // describe the state each declaration requires: main's tables, an installation's release, a resource's own
-        const required = new Map<string, JsonValue>();
-        const tables = await scope.span("destack.installation.describe.tables", {}, () =>
-            mainState(reader, options),
-        );
-        if (tables !== undefined) {
-            required.set(MAIN_DATABASE, tables);
-        }
-        const declared = await scope.span("destack.installation.describe.states", {}, () =>
-            declaredStates(reader, entries),
-        );
-        for (const [name, state] of declared) {
-            required.set(name, state);
-        }
-
-        // take each state as a blob, keyed by its declaration
-        const { crypto } = options.space.machine.environment;
-        const states = await Promise.all(
-            [...required].map(
-                async ([name, state]) => [name, await BlobUpload.json(state, crypto)] as const,
-            ),
-        );
-
-        // take the release and declarations the next upgrade plans from
-        const read = await scope.span("destack.installation.describe.declarations", {}, () =>
-            reader.declarations(),
-        );
-        const declarations = await BlobUpload.json(read, crypto);
-
-        // store the states and declarations in one pack
-        await options.blobs.put([...states.map(([, blob]) => blob), declarations]);
+        // store the states and declarations in this space's blob store in one pack
+        await options.blobs.put([
+            ...described.states.map(([, blob]) => blob),
+            described.declarations,
+        ]);
 
         return {
-            dependencies,
-            states: Object.fromEntries(states.map(([name, blob]) => [name, blob.digest])),
-            release: built.version,
-            declarations: declarations.digest,
+            dependencies: described.dependencies,
+            states: Object.fromEntries(described.states.map(([name, blob]) => [name, blob.digest])),
+            release: described.release,
+            declarations: described.declarations.digest,
         };
     }
 
@@ -494,14 +512,18 @@ export class InstallationTarget {
         image: Digest,
         reading: Pick<Space, "builds" | "machine" | "read">,
     ): Promise<PackageBuild[]> {
-        // read the image's root and entries, then resolve its installable Destack dependencies
-        const opened = await reading.builds.image(image);
-        const reader = await reading.builds.contents(opened.root);
-        const entries = await BuildImage.entries(opened, (digest) => reading.builds.get(digest));
-        const requires = await InstallationTarget.#requires(reader, entries, reading.machine);
-        const root = BuildManifest.package(reader.manifest).id;
+        return await reading.machine.image(image).dependencies(async () => {
+            // read the image's root and entries, then resolve its installable Destack dependencies
+            const opened = await reading.builds.image(image);
+            const reader = await reading.builds.contents(opened.root);
+            const entries = await BuildImage.entries(opened, (digest) =>
+                reading.builds.get(digest),
+            );
+            const requires = await InstallationTarget.#requires(reader, entries, reading.machine);
+            const root = BuildManifest.package(reader.manifest).id;
 
-        return await InstallationTarget.#dependencies(requires, root, reading);
+            return await InstallationTarget.#dependencies(requires, root, reading);
+        });
     }
 
     /** List the builds a space installs for an image's requirements, a protocol's by its server. */
