@@ -1,5 +1,5 @@
-import type { Clock } from "@destack/environment";
-import { type Fetch, RetryAfter } from "@destack/object";
+import { type Clock, HttpTransport } from "@destack/environment";
+import { type Fetch } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
@@ -77,7 +77,7 @@ export const Outcome = Object.assign(outcome, {
               (status >= SERVER_ERROR ? "PROVIDER_UNAVAILABLE" : "MESSAGE_INVALID"));
         const refusal = { reason, code: String(status), message: response.statusText };
 
-        return Outcome.refuse(refusal, RetryAfter.read(response.headers, now));
+        return Outcome.refuse(refusal, HttpTransport.retryAfter(response, now));
     },
 
     /** Send a request and read its answer, retrying one the network lost or its signal ended. */
