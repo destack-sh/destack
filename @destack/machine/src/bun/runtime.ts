@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Deadline, type Environment, Pipe, abortable } from "@destack/environment";
 import { BuildTree, type LocalBuildStore } from "@destack/build";
 import { PackageFile } from "@destack/package/file";
-import { BuildImage, BuildManifest } from "@destack/package/manifest";
+import { BuildImage, BuildManifest, type BuildReader } from "@destack/package/manifest";
 import { Sandbox, type SandboxOptions } from "@destack/sandbox";
 import { type Digest, type Identifier, JsonValue, present } from "@destack/schema";
 import type { Deriver } from "@destack/identity";
@@ -97,6 +97,8 @@ export class BunRuntime implements Runtime {
     readonly #registry: InstanceRegistry<Runner>;
     /** Each image's tree, by digest, shared by its starts and calls. */
     readonly #trees = new Map<Digest, Promise<BuildTree>>();
+    /** Each image's addon check, by digest, shared by its starts. */
+    readonly #addons = new Map<Digest, Promise<void>>();
     /** The host the runners run on: its files, processes and clock. */
     readonly #environment: Environment<"files" | "process" | "host">;
     /** How the runners are isolated. */
@@ -465,7 +467,7 @@ export class BunRuntime implements Runtime {
 
         // run the runner in a sandboxed process reading its closure's roots, refusing an addon there, else in this process
         if (this.#isolation === "sandbox") {
-            await this.#requireNoAddon(await this.#packages.image(spec.image));
+            await this.#verifyNoAddon(spec.image);
         }
 
         return this.#isolation === "sandbox"
@@ -682,52 +684,88 @@ export class BunRuntime implements Runtime {
         return present(tree.directories[name], `the directory of ${name}`);
     }
 
+    /** Check an image for native addons once per digest, clearing a failed check. */
+    #verifyNoAddon(digest: Digest): Promise<void> {
+        // reuse an active or settled check for this image digest
+        const known = this.#addons.get(digest);
+        if (known !== undefined) {
+            return known;
+        }
+        const checking = this.#packages
+            .image(digest)
+            .then((image) => this.#requireNoAddon(image))
+            .catch((error: unknown) => {
+                this.#addons.delete(digest);
+                throw error;
+            });
+        this.#addons.set(digest, checking);
+
+        return checking;
+    }
+
     /** Refuse an image whose builds Bun loads run a native addon. */
     async #requireNoAddon(image: BuildImage): Promise<void> {
-        const loaded = await BuildImage.loads(image, BUN_RUNTIME, (needed) =>
-            this.#packages.contents(needed),
-        );
-        for (const build of loaded) {
-            const reader = await this.#packages.contents(build);
-            const addon = (await reader.runFiles([BUN_RUNTIME])).find((file) =>
-                PackageFile.isAddon(file.path),
-            );
-            if (addon !== undefined) {
-                // follow the links back from the addon's build to the first Destack package
-                const { name, version } = reader.manifest.package;
-                const chain: string[] = [];
-                let linked = build;
-                for (;;) {
-                    const target = linked;
-                    const linker = [...loaded].find((each) =>
-                        Object.values(BuildImage.links(image, each)).includes(target),
-                    );
-                    if (linker === undefined) {
-                        break;
-                    }
-                    const { manifest } = await this.#packages.contents(linker);
-                    chain.push(`${manifest.package.name}@${manifest.package.version}`);
-                    if (BuildManifest.isPackage(manifest)) {
-                        break;
-                    }
-                    linked = linker;
-                }
-
-                // refuse the release's own addon
-                if (chain.length === 0) {
-                    throw MachineError.of(
-                        "RELEASE_INVALID",
-                        `release '${name}@${version}' is invalid: runs the native addon '${addon.path}', which only host packages may`,
-                    );
-                }
-                // refuse a dependency's addon, listing the links to it
-                else {
-                    throw MachineError.of(
-                        "RELEASE_INVALID",
-                        `release '${name}@${version}' is invalid: runs the native addon '${addon.path}', which only host packages may, linked through '${chain.join("' <- '")}'`,
-                    );
-                }
+        // read each build in the closure once and scan its run files in parallel
+        const readers = new Map<Digest, Promise<BuildReader>>();
+        const read = (needed: Digest): Promise<BuildReader> => {
+            let reader = readers.get(needed);
+            if (reader === undefined) {
+                reader = this.#packages.contents(needed);
+                readers.set(needed, reader);
             }
+
+            return reader;
+        };
+        const loaded = await BuildImage.loads(image, BUN_RUNTIME, read);
+        const found = await Promise.all(
+            [...loaded].map(async (build) => {
+                const reader = await read(build);
+                const addon = (await reader.runFiles([BUN_RUNTIME])).find((file) =>
+                    PackageFile.isAddon(file.path),
+                );
+
+                return addon === undefined ? undefined : { build, reader, addon };
+            }),
+        );
+        const rejected = found.find((entry) => entry !== undefined);
+        if (rejected === undefined) {
+            return;
+        }
+
+        // follow the links back from the addon's build to the first Destack package
+        const { build, reader, addon } = rejected;
+        const { name, version } = reader.manifest.package;
+        const chain: string[] = [];
+        let linked = build;
+        for (;;) {
+            const target = linked;
+            const linker = [...loaded].find((each) =>
+                Object.values(BuildImage.links(image, each)).includes(target),
+            );
+            if (linker === undefined) {
+                break;
+            }
+            const { manifest } = await read(linker);
+            chain.push(`${manifest.package.name}@${manifest.package.version}`);
+            if (BuildManifest.isPackage(manifest)) {
+                break;
+            }
+            linked = linker;
+        }
+
+        // refuse the release's own addon
+        if (chain.length === 0) {
+            throw MachineError.of(
+                "RELEASE_INVALID",
+                `release '${name}@${version}' is invalid: runs the native addon '${addon.path}', which only host packages may`,
+            );
+        }
+        // refuse a dependency's addon, listing the links to it
+        else {
+            throw MachineError.of(
+                "RELEASE_INVALID",
+                `release '${name}@${version}' is invalid: runs the native addon '${addon.path}', which only host packages may, linked through '${chain.join("' <- '")}'`,
+            );
         }
     }
 
