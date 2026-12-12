@@ -384,6 +384,10 @@ export class Space {
         | undefined;
     /** The last reconciled installation state key for the current start. */
     #servedState: { readonly start: SpaceStart; readonly key: string } | undefined;
+    /** The last clean reconcile pass that left the log unchanged, to skip duplicate wakes. */
+    #converged:
+        | { readonly start: SpaceStart; readonly sequence: number; readonly at: number }
+        | undefined;
     /** The space's running workload, once started. */
     #instance: WorkloadInstance | undefined;
     /** The space store's side of its machine's sockets, absent where the runtime keeps them. */
@@ -1696,8 +1700,20 @@ export class Space {
         binder: Binder,
         reconciliation: Reconciliation,
     ): Promise<void> {
-        // read the account the space's replicated row places it in, once it arrived
+        // skip a repeated wake at the exact same log sequence and clock time as a converged no-op pass
         const start = this.#current();
+        const before = (await this.database.log.position()).sequence;
+        const at = this.machine.clock.now();
+        if (
+            this.#converged !== undefined &&
+            this.#converged.start === start &&
+            this.#converged.sequence === before &&
+            this.#converged.at === at
+        ) {
+            return;
+        }
+
+        // read the account the space's replicated row places it in, once it arrived
         const [row] = await this.database
             .select({ account: accountObject.space.table.scope })
             .from(accountObject.space.table)
@@ -1748,8 +1764,13 @@ export class Space {
 
         // rethrow any transient failure after healthy installations converged so the loop retries
         if (transientError !== undefined) {
+            this.#converged = undefined;
             throw transientError;
         }
+
+        // record a clean pass that left the log unchanged so duplicate wakes at the same sequence skip
+        const after = (await this.database.log.position()).sequence;
+        this.#converged = after === before ? { start, sequence: after, at } : undefined;
     }
 
     /** Build a compact key of this space's installations to skip redundant store serves. */
