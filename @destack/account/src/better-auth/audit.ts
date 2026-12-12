@@ -21,6 +21,7 @@ import { sessionCreate } from "../object/session.ts";
 import { PackageVersion } from "@destack/package";
 import accountPackage from "../package.ts";
 import { METADATA_PATHS } from "../authentication/path.ts";
+import { ErrorResponse } from "../authentication/token.ts";
 
 /** The authentication reads, which leave credentials and challenges unchanged. */
 const READS = new Set([
@@ -212,7 +213,7 @@ export class BetterAuthAudit {
 
         // answer reads without a record
         if (READS.has(route)) {
-            return BetterAuthAudit.#traced(request, await handler(request), span);
+            return await BetterAuthAudit.#traced(request, await handler(request), span);
         }
 
         // run the request, then record its outcome
@@ -225,7 +226,7 @@ export class BetterAuthAudit {
             recorder.finish(attempt, BetterAuthAudit.#outcome(request, response)),
         );
 
-        return BetterAuthAudit.#traced(request, response, span);
+        return await BetterAuthAudit.#traced(request, response, span);
     }
 
     /** Run a request, and record its failure. */
@@ -259,11 +260,31 @@ export class BetterAuthAudit {
         }
     }
 
-    /** Mark a response's status on its span, and a refusal as an error. */
-    static #traced(request: Request, response: Response, span: Span): Response {
+    /** Mark a response's status and a refusal's OAuth error on its span. */
+    static async #traced(request: Request, response: Response, span: Span): Promise<Response> {
+        // record the status, and the OAuth error of a refusal
         span.setAttribute("http.response.status_code", response.status);
-        if (BetterAuthAudit.#isRejected(request, response)) {
-            span.setStatus({ code: SpanStatusCode.ERROR });
+        if (!BetterAuthAudit.#isRejected(request, response)) {
+            return response;
+        }
+
+        // read the OAuth error from a redirect's query or a JSON body (RFC 6749 4.1.2.1, 5.2)
+        const location = response.headers.get("location");
+        const isJson =
+            response.headers.get("content-type")?.startsWith("application/json") === true;
+        const body: unknown =
+            location === null && isJson ? await response.clone().json() : undefined;
+        const carried =
+            location !== null
+                ? Object.fromEntries(new URL(location, request.url).searchParams)
+                : body;
+        const named = ErrorResponse.safeParse(carried);
+        if (named.success) {
+            const { error, error_description: description } = named.data;
+            span.setAttributes({
+                "error.type": error,
+                ...(description === undefined ? {} : { "error.message": description }),
+            });
         }
 
         return response;
