@@ -222,9 +222,12 @@ export class OtlpIntake {
                   ];
         });
 
-        // read the first exception each span annotated
+        // read the first exception of each failed span
         const spans = resource.events.span.flatMap((event, index): Recording[] => {
-            const annotation = event.data.annotations.find((each) => each.name === EXCEPTION);
+            const annotation =
+                event.status === "error"
+                    ? event.data.annotations.find((each) => each.name === EXCEPTION)
+                    : undefined;
             const found =
                 annotation === undefined
                     ? undefined

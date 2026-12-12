@@ -290,7 +290,8 @@ test("group failures into issues", async () => {
         ]),
     );
 
-    // annotate the span the first failure was logged in with the same exception
+    // annotate the span the first failure was logged in with the same exception,
+    //  and cancel another span, which annotates its abort without failing
     await fixture.post(
         "traces",
         fixture.emitter.traces([
@@ -307,6 +308,27 @@ test("group failures into issues", async () => {
                         name: "exception",
                         time: now,
                         attributes: fixture.renameFailure(now, "dana").attributes,
+                    },
+                ],
+            },
+            {
+                trace,
+                span: "c".repeat(16),
+                name: "rows",
+                start: now + 2,
+                end: now + 3,
+                status: 0,
+                attributes: {},
+                annotations: [
+                    {
+                        name: "exception",
+                        time: now + 3,
+                        attributes: {
+                            "error.type": "CLIENT_CLOSED_REQUEST",
+                            "exception.type": "AbortError",
+                            "exception.message": "signal is aborted without reason",
+                            "exception.escaped": true,
+                        },
                     },
                 ],
             },
@@ -371,7 +393,7 @@ test("group failures into issues", async () => {
             firstRevision: Installation.revision(notes)?.id,
         },
         people: ["dana", "erin"],
-        before: { logs: [opened.id, opened.id, opened.id, null], spans: [opened.id] },
+        before: { logs: [opened.id, opened.id, opened.id, null], spans: [opened.id, null] },
         regressed: [{ status: "regressed", count: 5 }],
     });
 });
