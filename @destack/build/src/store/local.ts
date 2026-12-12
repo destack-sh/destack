@@ -51,7 +51,10 @@ const TREES_DIRECTORY = "trees";
 const REALIZED_DIRECTORY = "realized";
 
 /** The packages of a realized tree by name, their directories relative to the store inside it. */
-const RealizedTree = schema.record(schema.string(), BuildTreePackage);
+const RealizedTree = schema.object({
+    packages: schema.record(schema.string(), BuildTreePackage),
+    roots: schema.array(schema.string()),
+});
 
 /** The directory below a store's directory with each process's temporary files, by process. */
 const TEMPORARY_DIRECTORY = "tmp";
@@ -886,31 +889,35 @@ export class LocalBuildStore
         const inputs = { format: TREE_CACHE_KEY, image, runtime };
         const record = join(this.realized, `${await Digest.json(inputs, crypto)}.json`);
         const text = await files.readTextFile(record).catch(FileSystemError.absent);
-        if (text !== undefined) {
-            const recorded = RealizedTree.parse(JSON.parse(text));
+        const recorded =
+            text === undefined ? undefined : RealizedTree.safeParse(JSON.parse(text)).data;
+        if (recorded !== undefined) {
             const packages = Object.fromEntries(
-                Object.entries(recorded).map(([name, entry]) => [
+                Object.entries(recorded.packages).map(([name, entry]) => [
                     name,
                     { ...entry, directory: resolve(this.directory, entry.directory) },
                 ]),
             );
+            const roots = recorded.roots.map((root) => resolve(this.directory, root));
 
-            return BuildTree.of(packages);
+            return BuildTree.of(packages, [], roots);
         }
 
-        // realize the tree, then record its packages, relative inside the store so it moves whole
+        // realize the tree, then record its packages and roots, relative inside the store so it moves whole
         const tree = await this.#realize(image, runtime);
-        const recorded = Object.fromEntries(
+        const packages = Object.fromEntries(
             Object.entries(tree.packages).map(([name, entry]) => [
                 name,
                 { ...entry, directory: this.#relative(entry.directory) },
             ]),
         );
+        const roots = (await tree.roots(files)).map((root) => this.#relative(root));
+        const saved = { packages, roots };
 
         // write the record by renaming a complete file into place
         const written = `${record}.${Uuid.v4(random)}`;
         await files.mkdir(this.realized, { recursive: true });
-        await files.writeTextFile(written, JSON.stringify(recorded));
+        await files.writeTextFile(written, JSON.stringify(saved));
         await files.rename(written, record);
 
         return tree;
@@ -1109,7 +1116,7 @@ export class LocalBuildStore
                 ? RealizedTree.safeParse(JSON.parse(await files.readTextFile(path))).data
                 : undefined;
             const isWhole = await Promise.all(
-                Object.values(recorded ?? {}).map((entry) =>
+                Object.values(recorded?.packages ?? {}).map((entry) =>
                     files.exists(resolve(this.directory, entry.directory)),
                 ),
             );

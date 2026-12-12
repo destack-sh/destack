@@ -833,12 +833,13 @@ export class BuildTree {
         };
     }
 
-    /** Open a tree from its packages as a store records them. */
+    /** Open a tree from its packages and roots as a store records them. */
     static of(
         packages: Readonly<Record<string, BuildTreePackage>>,
         members: readonly string[] = [],
+        roots?: readonly string[],
     ): BuildTree {
-        return new BuildTree(packages, new Set(members));
+        return new BuildTree(packages, new Set(members), roots);
     }
 
     /** List the real roots a tree's packages link to, each once. */
