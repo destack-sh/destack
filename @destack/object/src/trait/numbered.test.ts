@@ -13,6 +13,7 @@ import {
     defineObject,
     definePackage,
     field,
+    nested,
     numbered,
     Numbered,
     trashable,
@@ -44,7 +45,27 @@ const team = defineObject(
     }),
 );
 
-/** An issue of a team, numbered within it as TRK-214 and moved between teams. */
+/** A project with a key such as TRK or none, its parts nested in it. */
+const project = defineObject(
+    {
+        name: "project",
+        plural: "projects",
+        title: t`${plural(argument("count"), { one: "Project", other: "Projects" })}`,
+        scope: space,
+        key: { on: "key", renamed: "former" },
+        fields: { key: field.string(schema.string().min(1)).optional() },
+        traits: [
+            nested({ in: "self", optional: true, delete: "restrict", add: "manage" }),
+            shareable({}),
+        ],
+    },
+    (method) => ({
+        create: method.create({ permission: "manage" }),
+        update: method.update({ permission: "manage", fields: ["key"] }),
+    }),
+);
+
+/** An issue, numbered across the space as TRK-214 after its project's nearest key, else ISS-214. */
 const issue = defineObject(
     {
         name: "issue",
@@ -52,19 +73,19 @@ const issue = defineObject(
         title: t`${plural(argument("count"), { one: "Issue", other: "Issues" })}`,
         scope: space,
         fields: {
-            team: field.reference(team, { delete: "restrict" }),
+            project: field.reference(project, { delete: "restrict" }).optional(),
             title: field.string(schema.string().min(1)),
         },
         traits: [
-            numbered({ within: "team", identifier: "live" }),
+            numbered({ key: "project", defaultKey: "ISS", identifier: "live" }),
             trashable({ within: { days: 30 }, by: "manage", purge: "manage" }),
             shareable({}),
         ],
     },
     (method) => ({
         create: method.create({ permission: "manage" }),
-        createMany: method.createMany({ permission: "manage", fields: ["team", "title"] }),
-        update: method.update({ permission: "manage", fields: ["team", "title"] }),
+        createMany: method.createMany({ permission: "manage", fields: ["project", "title"] }),
+        update: method.update({ permission: "manage", fields: ["project", "title"] }),
     }),
 );
 
@@ -113,11 +134,11 @@ const invoice = defineObject(
 /** Teams with their issues and invoices, orders, and object's roles granting their permissions. */
 const issuesPackage = definePackage({
     ...testIdentity,
-    objects: [...Object.values(objectPackage.objects), team, issue, order, invoice],
+    objects: [...Object.values(objectPackage.objects), team, project, issue, order, invoice],
 });
 
-test("number issues per team", async () => {
-    // serve alice's two teams
+test("number issues across the space, each reading its nearest key", async () => {
+    // serve alice's tracker, and the engine with a part without a key
     await using objects = await TestObjectStore.open({
         packages: [issuesPackage],
         scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000320"),
@@ -126,41 +147,43 @@ test("number issues per team", async () => {
     const client = objects.as(users.alice).client(issuesPackage);
     const spaceId = objects.scope;
     const request = () => ({ spaceId });
-    const tracker = await client.team.create({ ...request(), key: "TRK" });
-    const engine = await client.team.create({ ...request(), key: "ENG" });
-    const create = (teamId: string, title: string) =>
-        client.issue.create({
-            ...request(),
-            team: team.reference(spaceId, team.identifier(teamId)),
-            title,
-        });
+    const tracker = await client.project.create({ ...request(), key: "TRK" });
+    const engine = await client.project.create({ ...request(), key: "ENG" });
+    const perf = await client.project.create({
+        ...request(),
+        parent: project.reference(spaceId, engine.id),
+    });
+    const at = (id: string) => project.reference(spaceId, project.identifier(id));
+    const create = (projectId: string, title: string) =>
+        client.issue.create({ ...request(), project: at(projectId), title });
 
-    // number two issues in the tracker and one in the engine, then purge the tracker's last
+    // number two issues in the tracker and one in perf, then purge the tracker's last
     await create(tracker.id, "Sign-up");
     const usage = await create(tracker.id, "Usage page");
-    await create(engine.id, "Sync");
+    await create(perf.id, "Sync");
     await client.issue.delete({ ...request(), id: usage.id });
     await client.issue.purge({ ...request(), id: usage.id });
 
-    // number the tracker's next issue past the purged one, and two more at once
+    // number the next issue past the purged one, and two more at once
     const billing = await create(tracker.id, "Billing");
     await client.issue.createMany({
         ...request(),
         items: [
-            { team: team.reference(tracker.scope, tracker.id), title: "Export" },
-            { team: team.reference(tracker.scope, tracker.id), title: "Import" },
+            { project: at(tracker.id), title: "Export" },
+            { project: at(tracker.id), title: "Import" },
         ],
     });
 
-    // move billing to the engine, which numbers it after the engine's last
-    const moved = await client.issue.update({
-        ...request(),
-        id: billing.id,
-        team: team.reference(engine.scope, engine.id),
-    });
+    // move billing into perf, which keeps its number and reads the engine's key
+    const moved = await client.issue.update({ ...request(), id: billing.id, project: at(perf.id) });
     const after = await create(tracker.id, "Search");
 
-    // read each issue's identifier, and find issues by identifier, billing also by its old one
+    // number an issue in a project without a key, and one in none, which read the default key
+    const loose = await client.project.create({ ...request() });
+    await create(loose.id, "Loose");
+    await client.issue.create({ ...request(), title: "Inbox" });
+
+    // read each identifier, and find issues by number with any key or none
     const reader = objects.database.snapshot();
     const identifiers = await Promise.all(
         (await client.issue.findMany({ scope: spaceId })).map((item) =>
@@ -169,22 +192,25 @@ test("number issues per team", async () => {
     );
     const titleOf = async (named: string) =>
         (await Numbered.find(issue, spaceId, named, reader))?.["title"];
-    const found = await Promise.all(["TRK-4", "ENG-2", "TRK-3", "TRK-2", "TRK"].map(titleOf));
+    const found = await Promise.all(
+        ["TRK-5", "ENG-4", "TRK-4", "4", "TRK-2", "TRK", "ENG-04"].map(titleOf),
+    );
 
-    // rename the engine's key, which renames its issues' identifiers and keeps the old ones finding them
-    await client.team.update({ ...request(), id: engine.id, key: "EN" });
-    const renamed = [
-        await Numbered.identifier(issue, moved, reader),
-        await titleOf("EN-2"),
-        await titleOf("ENG-2"),
-        (await client.team.get({ scope: spaceId, id: "ENG" })).key,
+    // address billing by its number, and find it by that address with any key or none
+    const addressed = [
+        issue.address(moved),
+        await issue.holder(reader, spaceId, "4"),
+        await issue.holder(reader, spaceId, "TRK-4"),
+        await issue.holder(reader, spaceId, "TRK-40"),
     ];
 
-    // let a new team take the old key, which then names it alone
-    await client.team.create({ ...request(), key: "ENG" });
-    const retaken = [
-        await titleOf("ENG-2"),
-        (await client.team.get({ scope: spaceId, id: "ENG" })).key,
+    // rename the engine's key, which renames its issues' identifiers
+    await client.project.update({ ...request(), id: engine.id, key: "EN" });
+    const renamed = [
+        await Numbered.identifier(issue, moved, reader),
+        await titleOf("EN-4"),
+        await titleOf("ENG-4"),
+        (await client.project.get({ scope: spaceId, id: "ENG" })).key,
     ];
 
     expect({
@@ -196,15 +222,15 @@ test("number issues per team", async () => {
             .map((each) => present(each, "an issued identifier"))
             .toSorted((left, right) => left.localeCompare(right)),
         renamed,
-        retaken,
+        addressed,
     }).toEqual({
-        billing: 3,
-        moved: 2,
-        after: 6,
-        found: ["Export", "Billing", "Billing", undefined, undefined],
-        renamed: ["EN-2", "Billing", "Billing", "EN"],
-        retaken: [undefined, "ENG"],
-        identifiers: ["ENG-1", "ENG-2", "TRK-1", "TRK-4", "TRK-5", "TRK-6"],
+        billing: 4,
+        moved: 4,
+        after: 7,
+        found: ["Export", "Billing", "Billing", "Billing", undefined, undefined, undefined],
+        identifiers: ["ENG-3", "ENG-4", "ISS-8", "ISS-9", "TRK-1", "TRK-5", "TRK-6", "TRK-7"],
+        renamed: ["EN-4", "Billing", "Billing", "EN"],
+        addressed: ["4", billing.id, billing.id, undefined],
     });
 });
 
@@ -240,11 +266,11 @@ test("keep imported numbers", async () => {
     const client = objects.as(users.alice).client(issuesPackage);
     const spaceId = objects.scope;
     const request = () => ({ spaceId });
-    const tracker = await client.team.create({ ...request(), key: "TRK" });
+    const tracker = await client.project.create({ ...request(), key: "TRK" });
     const create = (title: string, number?: number) =>
         client.issue.create({
             ...request(),
-            team: team.reference(tracker.scope, tracker.id),
+            project: project.reference(tracker.scope, tracker.id),
             title,
             ...(number === undefined ? {} : { number }),
         });
@@ -272,7 +298,7 @@ test("keep imported numbers", async () => {
     const planned = (number?: number) =>
         bob.issue.create({
             ...request(),
-            team: team.reference(tracker.scope, tracker.id),
+            project: project.reference(tracker.scope, tracker.id),
             title: "Plan",
             ...(number === undefined ? {} : { number }),
         });
@@ -294,7 +320,7 @@ test("keep imported numbers", async () => {
         taken: [
             "CONFLICT",
             "OBJECT_EXISTS",
-            "'issue' with the same 'team and number' already exists",
+            "'issue' with the same 'scope and number' already exists",
         ],
         assigned: ["FORBIDDEN", "FIELD_DENIED", "field 'number' is forbidden: not writable"],
         bob: 217,
@@ -534,7 +560,7 @@ test("read the public identifier", () => {
     expect({
         issue: ObjectAppearance.identifier(
             issue,
-            { id: "issue-1", number: 214, teamId: "team-1" },
+            { id: "issue-1", number: 214, projectId: "project-1" },
             "TRK",
         ),
         order: ObjectAppearance.identifier(order, { id: "order-1", number: 1001 }, undefined),
@@ -546,8 +572,8 @@ test("read the public identifier", () => {
         draft: ObjectAppearance.identifier(invoice, { id: "invoice-2", number: null }, undefined),
     }).toEqual({ issue: "TRK-214", order: "#1001", invoice: "INV-TRK-7", draft: "invoice-2" });
 
-    // refuse a live identifier without the key it counts within
+    // refuse a live identifier without its key
     expect(() =>
         ObjectAppearance.identifier(issue, { id: "issue-1", number: 214 }, undefined),
-    ).toThrow(new TypeError("the identifier of issue 'issue-1' needs the key it counts within"));
+    ).toThrow(new TypeError("the identifier of issue 'issue-1' needs its key"));
 });

@@ -314,11 +314,6 @@
             "locations": ["src/dictionary/term.ts"],
             "translation": "Rimuovi termine"
         },
-        "1yb9s7c1b6rr": {
-            "source": "Create issues numbered within a team and move them to another, each verb within its statements.",
-            "locations": ["src/trait/numbered.scenario.ts"],
-            "translation": "Creare segnalazioni numerate all'interno di un team e spostarle in un altro, ogni verbo nelle sue istruzioni."
-        },
         "1zawffsdpot8w": {
             "source": "Touch",
             "context": "action",
@@ -391,6 +386,11 @@
             "context": "action",
             "locations": ["src/claim/method.ts"],
             "translation": "Leggi proprietario"
+        },
+        "27okz3hmkvh5x": {
+            "source": "Create issues numbered across the space and move them to another team, each verb within its statements.",
+            "locations": ["src/trait/numbered.scenario.ts"],
+            "translation": "Creare segnalazioni numerate in tutto lo spazio e spostarle in un altro team, ogni verbo entro le sue istruzioni."
         },
         "27pewxtgzrke5": {
             "source": "Term",

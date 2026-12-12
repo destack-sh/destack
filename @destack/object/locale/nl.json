@@ -314,11 +314,6 @@
             "locations": ["src/dictionary/term.ts"],
             "translation": "Begrip verwijderen"
         },
-        "1yb9s7c1b6rr": {
-            "source": "Create issues numbered within a team and move them to another, each verb within its statements.",
-            "locations": ["src/trait/numbered.scenario.ts"],
-            "translation": "Issues genummerd binnen een team maken en ze naar een ander verplaatsen, elk werkwoord binnen zijn statements."
-        },
         "1zawffsdpot8w": {
             "source": "Touch",
             "context": "action",
@@ -391,6 +386,11 @@
             "context": "action",
             "locations": ["src/claim/method.ts"],
             "translation": "Eigenaar lezen"
+        },
+        "27okz3hmkvh5x": {
+            "source": "Create issues numbered across the space and move them to another team, each verb within its statements.",
+            "locations": ["src/trait/numbered.scenario.ts"],
+            "translation": "Issues genummerd over de hele space aanmaken en naar een ander team verplaatsen, elk werkwoord binnen zijn statements."
         },
         "27pewxtgzrke5": {
             "source": "Term",

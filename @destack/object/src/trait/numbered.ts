@@ -11,25 +11,21 @@ import { type Erasure, type TraitBehavior, callableTrait, derivePermissions } fr
 /** The permission whose holders set numbers themselves, as an import keeping its numbers. */
 const ASSIGN = "assign";
 
-/** A number an object had before it moved: the value it counted within, and the number. */
-const FormerNumber = schema.object({
-    /** The value the number counted within. */
-    within: schema.string(),
-    /** The number. */
-    number: schema.int().min(1),
-});
-
 /** How a type numbers its objects, when, and how their identifiers read. */
 export type NumberedDefinition =
     | true
     | {
           /** The field whose values each start a count, the scope when absent. */
           readonly within?: string;
+          /** The field whose object or keyed ancestor gives the key, `within` when absent. */
+          readonly key?: string;
+          /** The key identifiers start with when no object gives one, such as TASK. */
+          readonly defaultKey?: string;
           /** The first number of each count, 1 when absent. */
           readonly start?: number;
           /** The method issuing the number, such as a finalize transition; creation when absent. */
           readonly at?: string;
-          /** How identifiers read: from the prefix and key at each read, or fixed when issued. */
+          /** How identifiers read: from the key at each read, or fixed when issued. */
           readonly identifier?: "live" | "frozen";
           /** The literal text an identifier starts with, such as "#" or "INV-". */
           readonly prefix?: string;
@@ -41,6 +37,10 @@ export interface Numbering {
     readonly field: string;
     /** The column numbers count within, "scope" when the type counts across its scope. */
     readonly within: string;
+    /** The field whose object, or its nearest keyed ancestor, gives the key, absent for none. */
+    readonly key: string | undefined;
+    /** The key identifiers start with when no object gives one, absent to require one. */
+    readonly defaultKey: string | undefined;
     /** The first number of each count. */
     readonly start: number;
     /** The method issuing the number, absent when creation issues it. */
@@ -61,13 +61,14 @@ export type NumberedFieldsOf<Definition> = Definition extends NumberedDefinition
                 /** The identifier as issued, never read again from the prefix and key. */
                 readonly identifier: ReturnType<typeof Numbered.identifierField>;
             }
-          : Definition extends { readonly identifier: "live"; readonly within: string }
-            ? {
-                  /** The numbers the object had before it moved, which old identifiers find. */
-                  readonly formerNumbers: ReturnType<typeof Numbered.formerField>;
-              }
-            : {})
+          : {})
     : {};
+
+/** The object a reference field points at, as a stored reference or as the related row itself. */
+const Target = schema.looseObject({
+    /** The object's identifier. */
+    id: schema.string(),
+});
 
 /** The last number each type issued within each value it counts within, never reused. */
 export const counter = defineTable("counter", {
@@ -95,14 +96,11 @@ export const Numbered = {
             return definition;
         }
 
-        // add the number, and the frozen identifier or the former numbers a live one finds
+        // add the number, and the identifier a frozen one keeps
         const options = numbered === true ? {} : numbered;
         const added = {
             number: Numbered.numberField(),
             ...(options.identifier === "frozen" ? { identifier: Numbered.identifierField() } : {}),
-            ...(options.identifier === "live" && options.within !== undefined
-                ? { formerNumbers: Numbered.formerField() }
-                : {}),
         };
 
         // refuse a declared field of the same name
@@ -130,11 +128,6 @@ export const Numbered = {
     /** The field storing a frozen identifier, set once, by holders of the assign permission. */
     identifierField() {
         return field.string().optional().immutable().guardWrite(ASSIGN);
-    },
-
-    /** The field storing the numbers an object had before it moved. */
-    formerField() {
-        return field.json(schema.array(FormerNumber)).optional().immutable().guardWrite(ASSIGN);
     },
 
     /** Resolve a definition's numbering, refusing a column it does not have or a bad start. */
@@ -174,6 +167,24 @@ export const Numbered = {
             );
         }
 
+        // require live identifiers to count across the scope, so a move never renumbers one
+        if (options.identifier === "live" && within !== "scope") {
+            throw new TypeError(
+                `object '${definition.name}' has live identifiers, so it numbers across its scope`,
+            );
+        }
+
+        // read the key from a declared field, the counted one by default, required without a default
+        const key = options.key ?? (counted === "scope" ? undefined : counted);
+        const keyField =
+            key === undefined || key === "parent" ? undefined : definition.fields?.[key];
+        const isOptional = keyField?.required !== true && options.defaultKey === undefined;
+        if (key !== undefined && key !== "parent" && (keyField === undefined || isOptional)) {
+            throw new TypeError(
+                `object '${definition.name}' reads its key from '${key}', which every object must have`,
+            );
+        }
+
         // require a whole first number of at least 1
         const start = options.start ?? 1;
         if (!Number.isInteger(start) || start < 1) {
@@ -183,6 +194,8 @@ export const Numbered = {
         return {
             field: counted,
             within,
+            key,
+            defaultKey: options.defaultKey,
             start,
             at: options.at,
             identifier: options.identifier,
@@ -241,7 +254,7 @@ export const Numbered = {
         if (numbering.identifier !== "frozen") {
             return { number };
         }
-        const key = await Numbered.withinKey(object, values, context);
+        const key = await Numbered.key(object, values, context);
 
         return { number, identifier: Numbered.format(numbering, key, number) };
     },
@@ -271,22 +284,15 @@ export const Numbered = {
             return {};
         }
 
-        // refuse moving a frozen identifier, and renumber a live one, keeping its former number
+        // refuse moving a frozen identifier, and renumber a plain number in its new count
         if (numbering.identifier === "frozen") {
             throw ObjectError.of(
                 "OBJECT_BLOCKED",
                 `cannot move ${object.name}: its identifier is frozen`,
             );
         }
-        const former = schema.array(FormerNumber).parse(target["formerNumbers"] ?? []);
-        const was = { within: Numbered.within(object, target), number: target["number"] };
 
-        return {
-            ...(await Numbered.take(object, values, context)),
-            ...(numbering.identifier === "live"
-                ? { formerNumbers: [...former, FormerNumber.parse(was)] }
-                : {}),
-        };
+        return Numbered.take(object, values, context);
     },
 
     /** Raise the counter to a number a store issued, so no later object takes it again. */
@@ -336,12 +342,12 @@ export const Numbered = {
         }
 
         // read a live one from the prefix and the current key
-        const key = await Numbered.withinKey(object, row, reader);
+        const key = await Numbered.key(object, row, reader);
 
         return Numbered.format(numbering, key, schema.number().parse(row["number"]));
     },
 
-    /** Find the object an identifier names in a scope, by its number now or before it moved. */
+    /** Find the object an identifier names in a scope: frozen as issued, live by its number. */
     async find(
         object: ObjectType,
         scope: string,
@@ -349,86 +355,111 @@ export const Numbered = {
         reader: Pick<Snapshot, "read">,
     ): Promise<Readonly<Record<string, unknown>> | undefined> {
         // find a frozen identifier as issued
-        const numbering = Numbered.numbering(object);
-        if (numbering.identifier === "frozen") {
+        if (Numbered.numbering(object).identifier === "frozen") {
             return reader.read(object.table).findFirst({ where: { scope, identifier: named } });
         }
 
-        // split the prefix, the key and the number, refusing anything else
-        const prefix = numbering.prefix ?? "";
-        const rest = named.startsWith(prefix) ? named.slice(prefix.length) : undefined;
-        const withinType = Numbered.withinType(object);
-        const separator = withinType === undefined ? -1 : (rest?.lastIndexOf("-") ?? -1);
-        const number = Number(rest?.slice(separator + 1));
-        if (rest === undefined || !Number.isInteger(number) || number < 1) {
-            return undefined;
-        } else if (withinType !== undefined && separator < 1) {
-            return undefined;
-        } else if (withinType === undefined) {
-            return reader.read(object.table).findFirst({ where: { scope, number } });
-        }
+        // find a live one by its number, whatever key it was read with
+        const number = Numbered.parse(object, named);
 
-        // find the value the key addresses, then the object with the number now or before
-        const within = await withinType.holder(reader, scope, rest.slice(0, separator));
-        if (within === undefined) {
-            return undefined;
-        }
-        const held = object.table[TABLE].compare(numbering.within, within);
-        const current = await reader
-            .read(object.table)
-            .findFirst({ where: { scope, number, ...held } });
-        if (current !== undefined) {
-            return current;
-        }
-        const moved = await reader
-            .read(object.table)
-            .findMany({ where: { scope, formerNumbers: { isNotNull: true } } });
-
-        return moved.find((row) =>
-            schema
-                .array(FormerNumber)
-                .parse(row["formerNumbers"])
-                .some((each) => each.within === within && each.number === number),
-        );
+        return number === undefined
+            ? undefined
+            : reader.read(object.table).findFirst({ where: { scope, number } });
     },
 
-    /** Format an identifier: the prefix, the key of the value counted within, and the number. */
+    /** Read the number an identifier names after its prefix and key, absent for other text. */
+    parse(object: ObjectType, named: string): number | undefined {
+        const digits = Numbered.pattern(Numbered.numbering(object)).exec(named)?.[1];
+
+        return digits === undefined ? undefined : Number(digits);
+    },
+
+    /** Read the pattern identifiers follow: the prefix, any key and "-", then a whole number. */
+    pattern(numbering: Numbering): RegExp {
+        return new RegExp(`^${RegExp.escape(numbering.prefix ?? "")}(?:.+-)?([1-9][0-9]*)$`, "u");
+    },
+
+    /** Format an identifier: the prefix, the key, and the number. */
     format(numbering: Numbering, key: string | undefined, number: number): string {
         return `${numbering.prefix ?? ""}${key === undefined ? "" : `${key}-`}${number}`;
     },
 
-    /** Read the type whose key names the value numbers count within, absent for the scope. */
-    withinType(object: ObjectType): ObjectType | undefined {
-        // read none across the scope, the parent's type, or the referenced type
-        const numbering = Numbered.numbering(object);
+    /** Read the type whose key starts identifiers, absent for identifiers without a key. */
+    keyType(object: ObjectType): ObjectType | undefined {
+        // read none, the parent's type, or the referenced type
+        const { key } = Numbered.numbering(object);
         const parent = object.parent?.object;
-        if (numbering.field === "scope") {
+        if (key === undefined) {
             return undefined;
-        } else if (numbering.field === "parent") {
+        } else if (key === "parent") {
             return parent === "any" ? undefined : parent;
         }
 
-        return object.fields[numbering.field]?.target?.();
+        return object.fields[key]?.target?.();
     },
 
-    /** Read the key of the value a row counts within, absent across the scope. */
-    async withinKey(
+    /** Read the identifier of the object giving a row's key, absent for none. */
+    keyHolder(object: ObjectType, values: Readonly<Record<string, unknown>>): string | undefined {
+        const { key } = Numbered.numbering(object);
+
+        return key === undefined ? undefined : Target.nullish().parse(values[key])?.id;
+    },
+
+    /** Read the key a row's identifier starts with, reading its scope's key objects. */
+    async key(
         object: ObjectType,
         values: Readonly<Record<string, unknown>>,
         reader: Pick<Snapshot, "read"> | Pick<MethodCall, "read">,
     ): Promise<string | undefined> {
-        // read none across the scope, or without identifiers
-        const withinType = Numbered.withinType(object);
-        if (withinType === undefined || Numbered.numbering(object).identifier === undefined) {
-            return undefined;
+        // read the scope's key objects, few such as projects, none for identifiers without a key
+        const keyType = Numbered.keyType(object);
+        const scope = Numbered.scope(values);
+        const rows =
+            keyType === undefined
+                ? []
+                : await reader.read(keyType.table).findMany({ where: { scope } });
+        const byId = new Map(rows.map((row) => [schema.string().parse(row["id"]), row]));
+
+        return Numbered.keyOf(object, values, byId);
+    },
+
+    /** Read the key a row's identifier starts with: its object's, an ancestor's, or the default. */
+    keyOf(
+        object: ObjectType,
+        values: Readonly<Record<string, unknown>>,
+        rows: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
+    ): string | undefined {
+        // read none without a key, and walk up from the key object, else take the default
+        const keyType = Numbered.keyType(object);
+        const holder = Numbered.keyHolder(object, values);
+        const { defaultKey } = Numbered.numbering(object);
+        const nearest =
+            keyType === undefined || holder === undefined
+                ? undefined
+                : Numbered.nearestKey(keyType, holder, rows);
+
+        return nearest ?? defaultKey;
+    },
+
+    /** Read the nearest key from an object up through its parents, absent when none has one. */
+    nearestKey(
+        type: ObjectType,
+        id: string,
+        rows: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
+    ): string | undefined {
+        // read the object
+        const row = present(rows.get(id), `${type.name} '${id}'`);
+        const key = type.readKey(row);
+        const parent = Target.nullish().parse(row["parent"])?.id;
+
+        // read its own key, else its parent's nearest
+        if (key !== undefined) {
+            return key;
+        } else if (parent !== undefined) {
+            return Numbered.nearestKey(type, parent, rows);
         }
 
-        // read the key of the value's object
-        const keyed = present(withinType.keyed, `the key of ${withinType.name}`);
-        const id = Numbered.within(object, values);
-        const found = await reader.read(withinType.table).findFirst({ where: { id } });
-
-        return schema.string().parse(present(found, `${withinType.name} '${id}'`)[keyed]);
+        return undefined;
     },
 
     /** Read a numbered type's numbering, which every caller of these verbs has. */
@@ -481,15 +512,15 @@ const numberedTrait: TraitBehavior<Numbering> = {
             );
         }
 
-        // require identifiers counting within a value to read that value's key, so each names one object
-        const withinType = Numbered.withinType(object);
+        // require identifiers reading a key to read it from a keyed type
+        const keyType = Numbered.keyType(object);
         if (
             options.identifier !== undefined &&
-            options.within !== "scope" &&
-            withinType?.keyed === undefined
+            keyType !== undefined &&
+            keyType.keyed === undefined
         ) {
             throw new TypeError(
-                `object ${object.name} has identifiers, but the '${options.within}' it counts within has no key`,
+                `object ${object.name} reads its identifiers' key from '${options.key}', which has no key`,
             );
         }
     },

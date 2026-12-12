@@ -83,7 +83,7 @@ export const cycle = defineObject(
     { package: TRACKER },
 );
 
-/** An issue of a team, numbered within it as TRK-214, planned and archived once done. */
+/** An issue of a team, numbered across the space as TRK-214, planned and archived once done. */
 export const issue = defineObject(
     {
         name: "issue",
@@ -102,7 +102,7 @@ export const issue = defineObject(
         },
         traits: [
             nested({ in: "self", optional: true, delete: "trash", add: "manage" }),
-            numbered({ within: "team", identifier: "live" }),
+            numbered({ key: "team", identifier: "live" }),
             archivable({ by: "manage" }),
             shareable({}),
         ],

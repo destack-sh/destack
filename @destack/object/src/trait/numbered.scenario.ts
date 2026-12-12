@@ -4,12 +4,12 @@ import { objectInteraction } from "../scenario/interaction.ts";
 import { trackerExample } from "../test/tracker.ts";
 import { ObjectType } from "../object/object.ts";
 
-/** Number issues within a team, and anew in another, each within its statements. */
+/** Number issues across the space, and move them to another team, each within its statements. */
 export const numberIssues = defineScenario({
     of: ObjectType,
     interaction: objectInteraction,
     name: "numberIssues",
-    description: t`Create issues numbered within a team and move them to another, each verb within its statements.`,
+    description: t`Create issues numbered across the space and move them to another team, each verb within its statements.`,
     from: trackerExample,
     parameters: { calls: 10, warmup: 10 },
     when: [

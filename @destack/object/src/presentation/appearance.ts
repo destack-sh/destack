@@ -189,11 +189,9 @@ export const ObjectAppearance = {
         else if (numbering.identifier === "frozen") {
             return schema.string().parse(row["identifier"]);
         }
-        // refuse a live identifier without the key of the object it counts within
-        else if (key === undefined && Numbered.withinType(type) !== undefined) {
-            throw new TypeError(
-                `the identifier of ${type.name} '${id}' needs the key it counts within`,
-            );
+        // refuse a live identifier without its key
+        else if (key === undefined && Numbered.keyType(type) !== undefined) {
+            throw new TypeError(`the identifier of ${type.name} '${id}' needs its key`);
         }
 
         return Numbered.format(numbering, key, number);

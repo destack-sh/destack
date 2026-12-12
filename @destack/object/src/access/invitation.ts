@@ -9,6 +9,7 @@ import { type MethodBuilder } from "../method/builder.ts";
 import { defineObject } from "../object/object.ts";
 import { ObjectPolicy } from "../object/access.ts";
 import { ObjectAppearance } from "../presentation/appearance.ts";
+import { Numbered } from "../trait/numbered.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** An invitation to create: its object, the relationship it offers, and why. */
@@ -63,10 +64,14 @@ export const invitation = defineObject(
                 // capture the object's title, else the identifier people use for it, for the invitee
                 const { title: field } = type.presentation;
                 const stored = field === undefined ? undefined : row[field];
+                const key =
+                    type.numbering === undefined
+                        ? undefined
+                        : await Numbered.key(type, row, context);
                 const title =
                     typeof stored === "string" && stored !== ""
                         ? stored
-                        : ObjectAppearance.identifier(type, row, undefined);
+                        : ObjectAppearance.identifier(type, row, key);
 
                 return Invitation.create(
                     { ...details, title, relationship },
