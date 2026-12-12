@@ -11,7 +11,7 @@ export const DESTACK_FONTS = {
 /** The tracking of large headings in ems, tightened so they read as one shape. */
 const HEADING_TRACKING = -0.01;
 
-/** The headings Destack sets heavier and tighter than the type scale, for Fraunces. */
+/** The sizes Destack sets heavier, and its large sizes tighter, as headlines in Fraunces read. */
 export const DESTACK_TEXT = {
     "9xl": { weight: "medium", tracking: HEADING_TRACKING },
     "8xl": { weight: "medium", tracking: HEADING_TRACKING },
@@ -21,8 +21,8 @@ export const DESTACK_TEXT = {
     "4xl": { weight: "medium", tracking: HEADING_TRACKING },
     "3xl": { weight: "medium", tracking: HEADING_TRACKING },
     "2xl": { weight: "medium" },
-    xl: { weight: "medium", font: "display" },
-    lg: { weight: "medium", font: "display" },
+    xl: { weight: "medium" },
+    lg: { weight: "medium" },
 } as const;
 
 /** Destack's look: a near-white page in warm chrome by day, warm graphite by night. */
