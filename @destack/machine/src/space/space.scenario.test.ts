@@ -192,14 +192,14 @@ test("follow redirects safely", async () => {
         "asset",
         [null],
         [
-            "BAD_GATEWAY",
-            "REDIRECT_UNREACHABLE",
-            `could not fetch 'https://${DECLARED_HOST}/asset': it redirected and the request refuses redirects`,
+            "PRECONDITION_FAILED",
+            "REDIRECT_BLOCKED",
+            `cannot follow the redirect of 'https://${DECLARED_HOST}/asset': the request refuses redirects`,
         ],
         [
-            "BAD_GATEWAY",
-            "REDIRECT_UNREACHABLE",
-            `could not follow the 307 redirect of 'https://${DECLARED_HOST}/post': it would send the body again`,
+            "PRECONDITION_FAILED",
+            "REDIRECT_BLOCKED",
+            `cannot follow the 307 redirect of 'https://${DECLARED_HOST}/post': it would send the body again`,
         ],
         [
             "FORBIDDEN",

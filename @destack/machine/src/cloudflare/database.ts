@@ -296,8 +296,9 @@ export class DurableObjectSpaceDatabaseHost
         );
         const text = await response.text();
         if (!response.ok) {
-            throw MachineError.of(
-                "OBJECT_UNREACHABLE",
+            throw MachineError.peer(
+                "OBJECT",
+                response.status,
                 `could not run an operation on the object of ${object.name}: ${response.status} '${text}'`,
             );
         }

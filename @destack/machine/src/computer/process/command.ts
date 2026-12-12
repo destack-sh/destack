@@ -1,4 +1,4 @@
-import type { Environment } from "@destack/environment";
+import { Deadline, type Environment } from "@destack/environment";
 import { RequestBody } from "@destack/object";
 import { MachineError } from "../../error/index.ts";
 
@@ -20,26 +20,32 @@ export const SERVICE_MILLISECONDS = 25_000;
 
 /** OS commands a host runs to their exit, without a terminal or input, their outputs bounded. */
 export const Command = {
-    /** Run a command to its exit within a timeout, refusing a nonzero exit outside its outcomes. */
+    /** Run a command to its exit, refusing a nonzero exit outside its outcomes. */
     async run(
         host: CommandHost,
         command: readonly string[],
         options: {
             /** The command's environment variables, the host's by default. */
             readonly variables?: Readonly<Record<string, string>>;
-            /** How long it may run, in milliseconds. */
-            readonly timeout: number;
+            /** How long it may run, in milliseconds, the deadline by default. */
+            readonly timeout?: number;
             /** The nonzero exit codes that report an outcome, none by default. */
             readonly outcomes?: readonly number[];
         },
     ): Promise<CommandResult> {
-        // run it without a terminal or input, ended once it outlasts its timeout
+        // stop it at its timeout or the deadline
+        const signal =
+            options.timeout === undefined
+                ? Deadline.request(host.telemetry.context.active(), host.clock).signal
+                : host.clock.timeout(options.timeout);
+
+        // run it without a terminal or input
         const child = host.process.spawn(command, {
             variables: options.variables ?? host.process.variables,
             stdin: "ignore",
             stdout: "pipe",
             stderr: "pipe",
-            signal: host.clock.timeout(options.timeout),
+            signal,
             outcomes: options.outcomes ?? [],
         });
 

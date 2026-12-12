@@ -278,8 +278,9 @@ export class WorkerdRuntime implements Runtime {
         );
         const text = await response.text();
         if (!response.ok) {
-            throw MachineError.of(
-                "RUNTIME_ACTION_UNREACHABLE",
+            throw MachineError.peer(
+                "RUNTIME",
+                response.status,
                 `could not call '${name}' of '${path}': ${response.status} '${text}'`,
             );
         }
@@ -414,8 +415,9 @@ export class WorkerdRuntime implements Runtime {
     static async #requireAnswer(response: Response, action: string): Promise<string> {
         const text = await response.text();
         if (!response.ok) {
-            throw MachineError.of(
-                "RUNTIME_ACTION_UNREACHABLE",
+            throw MachineError.peer(
+                "RUNTIME",
+                response.status,
                 `could not run '${action}': ${response.status} '${text}'`,
             );
         }

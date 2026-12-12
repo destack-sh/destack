@@ -577,8 +577,9 @@ export class InstallationFacet {
         }
         // refuse any other failure
         else if (!response.ok) {
-            throw MachineError.of(
-                "MODULE_UNREACHABLE",
+            throw MachineError.peer(
+                "RUNTIME",
+                response.status,
                 `could not read the space's modules: ${response.status} '${await response.text()}'`,
             );
         }

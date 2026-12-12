@@ -8,9 +8,6 @@ import { Definition, type PackageDefinition, type PackageId } from "@destack/pac
 import { Workspace } from "@destack/package/bun";
 import { MachineError } from "../../../error/index.ts";
 
-/** How long a Git command reading a working tree may take, in milliseconds. */
-const GIT_TIMEOUT_MILLISECONDS = 3000;
-
 /** The exit code Git ends a fatal error with, such as a directory outside every repository. */
 const GIT_FATAL_CODE = 128;
 
@@ -123,7 +120,6 @@ export class Git {
 
         // ask Git for the working tree's root, which it refuses with exit code 128 outside a repository
         const toplevel = await this.#run(canonical, ["rev-parse", "--show-toplevel"], {
-            timeout: GIT_TIMEOUT_MILLISECONDS,
             outcomes: [GIT_FATAL_CODE],
         });
         if (toplevel.code === GIT_FATAL_CODE) {
@@ -138,7 +134,7 @@ export class Git {
         const { code, output } = await Command.run(
             this.host,
             ["git", "-C", canonical, "config", "--get", `remote.${name}.url`],
-            { timeout: GIT_TIMEOUT_MILLISECONDS, outcomes: [1] },
+            { outcomes: [1] },
         );
 
         return {
@@ -240,7 +236,7 @@ export class Git {
         const { code, output } = await Command.run(
             this.host,
             ["git", "-C", root, "rev-parse", "--verify", "--quiet", "HEAD"],
-            { timeout: GIT_TIMEOUT_MILLISECONDS, outcomes: [1] },
+            { outcomes: [1] },
         );
         if (code !== 0) {
             throw MachineError.of(
@@ -314,7 +310,6 @@ export class Git {
         }
         const verify = ["rev-parse", "--verify", "--quiet", `${commit}^{commit}`];
         const { code } = await this.#run(root, verify, {
-            timeout: GIT_TIMEOUT_MILLISECONDS,
             outcomes: [1],
         });
 
@@ -404,7 +399,6 @@ export class Git {
     ): Promise<string> {
         const { output } = await Command.run(this.host, ["git", "-C", directory, ...command], {
             variables: { ...this.host.process.variables, ...variables },
-            timeout: GIT_TIMEOUT_MILLISECONDS,
         });
 
         return output.trim();
@@ -426,9 +420,7 @@ export class Git {
 
     /** Run a Git command in a directory without user or system configuration. */
     async #git(directory: string, ...command: readonly string[]): Promise<string> {
-        const { output } = await this.#run(directory, command, {
-            timeout: GIT_TIMEOUT_MILLISECONDS,
-        });
+        const { output } = await this.#run(directory, command, {});
 
         return output.trim();
     }
@@ -437,7 +429,7 @@ export class Git {
     async #run(
         directory: string,
         command: readonly string[],
-        options: { readonly timeout: number; readonly outcomes?: readonly number[] },
+        options: { readonly timeout?: number; readonly outcomes?: readonly number[] },
     ): Promise<{ readonly code: number; readonly output: string }> {
         // run Git with the host's search path alone, and read its output and diagnostic
         const { variables } = this.host.process;

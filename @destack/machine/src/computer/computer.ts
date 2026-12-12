@@ -77,9 +77,9 @@ import { Builder } from "./build.ts";
 import { Runner } from "./runner.ts";
 import { BUILD_COMPILE } from "../installation/compile.ts";
 import { computerServer, machineWorkload, deviceWorkload } from "./server/workload.ts";
-import { Environment, HostAddress } from "@destack/environment";
+import { Environment, HostAddress, REQUEST_TIMEOUT_MILLISECONDS } from "@destack/environment";
 import { LineExporter } from "@destack/environment/line";
-import { DEPLOYING_WAIT_MILLISECONDS, PartitionRequest } from "../space/index.ts";
+import { PartitionRequest } from "../space/index.ts";
 
 /** The origin the machine's own exports are addressed below until its owner's home is located. */
 const OWN_TELEMETRY_ORIGIN = "http://machine.local";
@@ -181,8 +181,8 @@ export interface ComputerOptions {
 
 /** The Destack process on a computer: its machine, device, view origins and gateway. */
 export class Computer implements AsyncDisposable {
-    /** The seconds a request may idle at a machine: its longest hold plus one. */
-    static readonly idleTimeout = DEPLOYING_WAIT_MILLISECONDS / 1000 + 1;
+    /** The seconds a request may idle at a machine: its longest timeout plus one. */
+    static readonly idleTimeout = REQUEST_TIMEOUT_MILLISECONDS / 1000 + 1;
 
     /** The database of the machine's own partition on a computer. */
     static readonly database = defineDatabase({

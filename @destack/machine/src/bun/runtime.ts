@@ -2,7 +2,7 @@ import type { Program } from "@destack/package/bun";
 import { RequestBody } from "@destack/object";
 import { Authentication } from "@destack/access";
 import { join } from "node:path";
-import { type Environment, Pipe, abortable } from "@destack/environment";
+import { Deadline, type Environment, Pipe, abortable } from "@destack/environment";
 import { BuildTree, type LocalBuildStore } from "@destack/build";
 import { PackageFile } from "@destack/package/file";
 import { BuildImage, BuildManifest } from "@destack/package/manifest";
@@ -39,9 +39,6 @@ const RUNNER_ORIGIN = "http://localhost";
 
 /** How long a stopping runner may drain before it is killed, in milliseconds. */
 const STOP_TIMEOUT_MILLISECONDS = 15_000;
-
-/** How long a call of a build's export may run, in milliseconds. */
-const CALL_TIMEOUT_MILLISECONDS = 10_000;
 
 /** The program a sandboxed call runs: import the module, call the export, print its JSON. */
 const CALL_PROGRAM = `
@@ -393,28 +390,28 @@ export class BunRuntime implements Runtime {
             this.#environment,
         );
 
-        // hand it the call, then read its result once it exits, killing one that runs too long
+        // hand it the call
         const writer = sandbox.stdin.getWriter();
         await writer.write(new TextEncoder().encode(JSON.stringify({ module, name, input })));
         await writer.close();
-        const deadline = new AbortController();
-        void clock.sleep(CALL_TIMEOUT_MILLISECONDS, deadline.signal).then(
-            () =>
-                sandbox
-                    .stop(0)
-                    .catch((error: unknown) =>
-                        this.#scope.captureException(error, { isEscaped: true }),
-                    ),
-            () => undefined,
-        );
+
+        // read its result once it exits, killing it at the deadline
+        const deadline = Deadline.request(this.#environment.telemetry.context.active(), clock);
+        const kill = () =>
+            void sandbox
+                .stop(0)
+                .catch((error: unknown) =>
+                    this.#scope.captureException(error, { isEscaped: true }),
+                );
+        deadline.signal.addEventListener("abort", kill, { once: true });
         const [output, errors, exit] = await Promise.all([
             RequestBody.text(new Response(sandbox.stdout), "a sandboxed call's output"),
             RequestBody.text(new Response(sandbox.stderr), "a sandboxed call's errors"),
             sandbox.exited,
-        ]).finally(() => deadline.abort());
+        ]).finally(() => deadline.signal.removeEventListener("abort", kill));
         if (exit.code !== 0) {
             throw MachineError.of(
-                "RUNTIME_ACTION_UNREACHABLE",
+                "RUNTIME_UNREACHABLE",
                 `could not call '${name}' of '${module}': exit ${exit.signal ?? exit.code} '${errors.trim()}'`,
             );
         }
@@ -447,8 +444,8 @@ export class BunRuntime implements Runtime {
                 : undefined;
         if (typeof exported !== "function") {
             throw MachineError.of(
-                "RUNTIME_ACTION_UNREACHABLE",
-                `could not call '${name}': '${module}' must export it as a function`,
+                "MODULE_INVALID",
+                `module '${module}' is invalid: it must export '${name}' as a function`,
             );
         }
 

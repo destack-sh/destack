@@ -58,6 +58,7 @@ import { Authentication, Caller, CALLER_HEADER, principal } from "@destack/acces
 import {
     BearerProtocol,
     copyRequest,
+    Deadline,
     Forwarded,
     HttpMethod,
     WebSocketUpgrade,
@@ -86,9 +87,6 @@ import { PartitionRequest } from "../space/route.ts";
 
 /** The milliseconds a caller waits for a deploying installation: an instance starts in seconds. */
 const DEPLOYMENT_RETRY_MILLISECONDS = 1000;
-
-/** How long a call waits for a starting instance, a stalled start's bound as Bun boots in 0.1 s. */
-const START_WAIT_MILLISECONDS = 30_000;
 
 /** The limit of the calls of spaces past a throttling entitlement, keyed by space. */
 const EXCEEDED_LIMIT = "gateway:exceeded";
@@ -911,21 +909,31 @@ export class Gateway {
         const isPending = async () =>
             (await Instance.pending(database, installationId)).some(serves);
         if (await isPending()) {
-            const timeout = this.#space.machine.clock.timeout(START_WAIT_MILLISECONDS);
+            const { environment } = this.#space.machine;
+            const deadline = Deadline.request(
+                environment.telemetry.context.active(),
+                environment.clock,
+            );
             const waiting = database.log.waitUntil(
                 async () =>
                     (await this.#endpoints(installationId)).some(serves) || !(await isPending()),
-                timeout,
+                deadline.signal,
             );
 
-            // read the newest after the wait
-            await waiting.catch((error: unknown) => {
-                if (error !== timeout.reason) {
-                    throw error;
-                }
-            });
+            // read the newest once it runs, else ask the caller to wait
+            const isWaited = await waiting.then(
+                () => true,
+                (error: unknown) => {
+                    if (!Deadline.isPassed(deadline.signal)) {
+                        throw error;
+                    }
 
-            return await this.#newest(installationId, serves);
+                    return false;
+                },
+            );
+            if (isWaited) {
+                return await this.#newest(installationId, serves);
+            }
         }
 
         // ask the caller to wait while the installation still deploys, else refuse

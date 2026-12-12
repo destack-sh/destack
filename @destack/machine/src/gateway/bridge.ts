@@ -74,7 +74,7 @@ export class SocketBridge {
         if (!isOpen) {
             return CallError.response(
                 MachineError.of(
-                    "SOCKET_UNREACHABLE",
+                    "TARGET_UNREACHABLE",
                     `could not open a socket to '${new URL(target).host}'`,
                 ),
                 this.#environment.telemetry,

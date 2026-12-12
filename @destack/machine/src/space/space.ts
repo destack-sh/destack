@@ -99,6 +99,7 @@ import { Setting } from "@destack/setting";
 import { SettingValue } from "@destack/setting/object";
 import installationPackage from "@destack/installation/package";
 import {
+    Deadline,
     HostAddress,
     type Network,
     type SocketAddress,
@@ -209,12 +210,6 @@ const ASSIGNMENT_PLACEMENT: Relation = {
 
 /** The origin in-process installations call their space's stack service at, in process. */
 const STACK_ORIGIN = "http://stack.localhost";
-
-/** How long a request waits for an installation still deploying: a long poll's 30 s. */
-export const DEPLOYING_WAIT_MILLISECONDS = 30_000;
-
-/** How long a request waits for its space's instantiation: 5 s, as for its caller's watermarks. */
-const INSTANTIATION_WAIT_MILLISECONDS = 5000;
 
 /** The milliseconds a caller waits before asking again for a space not instantiated yet. */
 export const SPACE_RETRY_MILLISECONDS = 1000;
@@ -2603,8 +2598,8 @@ export class Space {
                 }
 
                 throw InstallationError.of(
-                    "REDIRECTS_UNREACHABLE",
-                    `could not fetch '${request.url}' within ${MAX_REDIRECTS} redirects`,
+                    "REDIRECT_EXHAUSTED",
+                    `redirect chain of '${request.url}' exceeds ${MAX_REDIRECTS} redirects`,
                 );
             },
             connect: (address, options) => {
@@ -2647,13 +2642,13 @@ export class Space {
             status === 303 || ((status === 301 || status === 302) && sent.method === "POST");
         if (sent.redirect === "error") {
             throw InstallationError.of(
-                "REDIRECT_UNREACHABLE",
-                `could not fetch '${sent.url}': it redirected and the request refuses redirects`,
+                "REDIRECT_BLOCKED",
+                `cannot follow the redirect of '${sent.url}': the request refuses redirects`,
             );
         } else if (!isGet && sent.body !== null) {
             throw InstallationError.of(
-                "REDIRECT_UNREACHABLE",
-                `could not follow the ${status} redirect of '${sent.url}': it would send the body again`,
+                "REDIRECT_BLOCKED",
+                `cannot follow the ${status} redirect of '${sent.url}': it would send the body again`,
             );
         }
 
@@ -3110,13 +3105,14 @@ export class Space {
         }
 
         // wait for the instantiation's commit, then refuse a space still waiting with when to ask again
-        const waited = AbortSignal.any([
-            signal,
-            this.machine.clock.timeout(INSTANTIATION_WAIT_MILLISECONDS),
-        ]);
+        const deadline = Deadline.request(
+            this.machine.environment.telemetry.context.active(),
+            this.machine.clock,
+        );
+        const waited = AbortSignal.any([signal, deadline.signal]);
         await this.database.log.waitUntil(isInstantiated, waited).catch((error: unknown) => {
-            // refuse a space still starting at the timeout
-            if (error !== waited.reason || signal.aborted) {
+            // refuse a space still starting at the deadline
+            if (!Deadline.isPassed(deadline.signal) || signal.aborted) {
                 throw error;
             }
             throw MachineError.of(
@@ -3346,10 +3342,12 @@ export class Space {
                 (table) => table[TABLE].sqlName,
             ),
         );
-        const deadline = AbortSignal.any([
-            signal,
-            this.machine.environment.clock.timeout(DEPLOYING_WAIT_MILLISECONDS),
-        ]);
+        const { environment } = this.machine;
+        const deadline = Deadline.request(
+            environment.telemetry.context.active(),
+            environment.clock,
+        );
+        const waited = AbortSignal.any([signal, deadline.signal]);
         let served: Installation | undefined;
         const waiting = this.database.log.waitUntil(
             async (changed) => {
@@ -3360,13 +3358,13 @@ export class Space {
 
                 return served !== undefined;
             },
-            deadline,
+            waited,
             { generation },
         );
 
         // refuse as not served yet once the wait ends
         await waiting.catch((error: unknown) => {
-            throw deadline.aborted ? first.error : error;
+            throw Deadline.isPassed(deadline.signal) && !signal.aborted ? first.error : error;
         });
 
         return present(served, "a served installation");
