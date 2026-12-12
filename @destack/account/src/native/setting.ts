@@ -2,12 +2,14 @@ import type { Setting } from "@destack/setting";
 import { defineSetting } from "@destack/setting/declare";
 import { schema } from "@destack/schema";
 import { t } from "@destack/locale";
+import { signInGroup } from "../setting/group.ts";
 
 /** The space a computer's terminal acts in without a --space, as `destack switch` sets it. */
 export const currentSpace = defineSetting({
     name: "space",
-    title: t.context("title")`Space`,
-    description: t`The space the terminal acts in when a command names none.`,
+    group: signInGroup,
+    title: t.context("title")`Default space`,
+    description: t`The space commands use when they don't name one.`,
     schema: schema.identifier("space").nullable(),
     default: null,
     scope: "device",
@@ -16,8 +18,9 @@ export const currentSpace = defineSetting({
 /** The login a computer's terminal and desktop act as while several people are signed in. */
 export const currentLogin = defineSetting({
     name: "login",
-    title: t.context("title")`Signed-in person`,
-    description: t`The person the terminal and the desktop act as while several are signed in.`,
+    group: signInGroup,
+    title: t.context("title")`Active account`,
+    description: t`Who the terminal and desktop act as.`,
     schema: schema.identifier("login").nullable(),
     default: null,
     scope: "device",
