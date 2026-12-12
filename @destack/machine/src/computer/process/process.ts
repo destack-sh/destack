@@ -331,9 +331,10 @@ export class MachineProcess {
         log: string | undefined,
         start: () => Promise<AbortSignal | undefined>,
     ): Promise<void> {
-        // listen at the ready socket before starting the machine, which notifies it once it serves
+        // listen at the ready socket in the machine's directory
         const { files, server } = this.environment;
         const path = join(this.directory, READY_SOCKET);
+        await this.createDirectory();
         await files.remove(path, { force: true });
         const ready = Promise.withResolvers<void>();
         const listener = await server.socket({
