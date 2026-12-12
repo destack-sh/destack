@@ -11,6 +11,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
 import {
     FindOptions,
+    Change,
     count,
     eq,
     TABLE,
@@ -2191,29 +2192,53 @@ class Replica<
         input: sync.Call["input"],
         isInverse = false,
     ): Promise<{ readonly step: StoredStep; readonly result: unknown }> {
-        // read the target around the prediction: the existing row a creation's conflict lands on, else the created row
+        // read the target around the prediction, taking a conflict creation's prior row from the log
         const method = object.method(name);
+        const table = object.table[TABLE];
         const given = typeof input["id"] === "string" ? input["id"] : undefined;
-        const id =
-            method.onConflict === undefined
-                ? given
-                : await this.#landing(database, object, name, input);
-        const before = id === undefined ? undefined : await this.$row(database, object, id);
-        const hasTarget = !Method.loads(method) || before !== undefined;
-        const result =
-            isInverse && !hasTarget
+        let before: Row | undefined;
+        let result: unknown;
+        if (method.onConflict !== undefined) {
+            const start = (await database.log.readTransaction({ tables: [object.table] })).after;
+            result = await this.#predictCall(database, object, name, input);
+            const created = Method.resultId(result) ?? given;
+            if (created !== undefined) {
+                const { changes } = await database.log.readTransaction({
+                    tables: [object.table],
+                    after: start,
+                });
+                const first = changes.find((change) => change.key["id"] === created);
+                before =
+                    first === undefined
+                        ? await this.$row(database, object, created)
+                        : (Change.before(first) ?? undefined);
+            }
+        } else {
+            before = given === undefined ? undefined : await this.$row(database, object, given);
+            const hasTarget = !Method.loads(method) || before !== undefined;
+            result =
+                isInverse && !hasTarget
+                    ? undefined
+                    : await this.#predictCall(database, object, name, input);
+        }
+
+        // reuse a returned object row directly instead of re-reading it from the database
+        const created = Method.resultId(result) ?? given;
+        const encodedResult =
+            result === undefined || method.result !== "object"
                 ? undefined
-                : await this.#predictCall(database, object, name, input);
-        const created = Method.resultId(result) ?? id;
+                : table.encode(table.row(Row.parse(result)));
         const after =
-            created === undefined ? undefined : await this.$row(database, object, created);
+            encodedResult !== undefined
+                ? undefined
+                : created === undefined
+                  ? undefined
+                  : await this.$row(database, object, created);
 
         // store the result as the server answers it, a record in JSON form, and the rows in JSON form
-        const table = object.table[TABLE];
-        const answered =
-            result === undefined || method.result !== "object"
-                ? result
-                : table.record(table.encode(table.row(Row.parse(result))));
+        const answered = encodedResult === undefined ? result : table.record(encodedResult);
+        const encodedAfter =
+            encodedResult ?? (after === undefined ? undefined : table.encode(after));
         const step: StoredStep = {
             object: object.typeReference,
             release: object.package.version,
@@ -2221,34 +2246,10 @@ class Replica<
             input,
             ...(answered === undefined ? {} : { result: answered }),
             ...(before === undefined ? {} : { before: table.encode(before) }),
-            ...(after === undefined ? {} : { after: table.encode(after) }),
+            ...(encodedAfter === undefined ? {} : { after: encodedAfter }),
         };
 
         return { step, result: answered };
-    }
-
-    /** Find the row a creation lands on, predicting it once in a savepoint it rolls back. */
-    async #landing(
-        database: DatabaseConnection,
-        object: ObjectType,
-        name: string,
-        input: sync.Call["input"],
-    ): Promise<string | undefined> {
-        // predict the creation, then roll it back, keeping the identifier it answered
-        let landed: string | undefined;
-        const rolled = new Error("roll back the landing prediction");
-        await database
-            .transaction(async (savepoint) => {
-                landed = Method.resultId(await this.#predictCall(savepoint, object, name, input));
-                throw rolled;
-            })
-            .catch((error: unknown) => {
-                if (error !== rolled) {
-                    throw error;
-                }
-            });
-
-        return landed;
     }
 
     /** Read an object's row as the client has it, absent when it has none. */
