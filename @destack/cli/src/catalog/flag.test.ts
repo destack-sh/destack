@@ -47,14 +47,14 @@ const card = defineObject(
     (method) => ({ create: method.create() }),
 );
 
-/** A step nested under another step, which a flag takes as its parent's identifier. */
+/** A labeled step nested under another step, which a flag takes as its parent's identifier. */
 const step = defineObject(
     {
         name: "step",
         plural: "steps",
         title: t`${plural(argument("count"), { one: "Step", other: "Steps" })}`,
         scope: space,
-        fields: { title: field.string() },
+        fields: { title: field.string().labeled(t.context("label")`Name`) },
         traits: [nested({ in: "self", optional: true, add: "write" })],
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
@@ -184,8 +184,17 @@ test("take a parent flag by its identifier", () => {
     // offer one flag for the parent, writing its identifier as the reference
     const flags = FlagSet.input(step, "create");
     const filter = flags.filter("user-1", NOW, "UTC");
-    expect([
-        Object.keys(flags.options()),
-        flags.input({ title: "Draft", parent: "step-1" }, {}, filter),
-    ]).toEqual([["parent", "title"], { title: "Draft", parent: { id: "step-1" } }]);
+    const options = Object.entries(flags.options()).map(([name, option]) => [
+        name,
+        option.description,
+    ]);
+
+    // describe a labeled field by its label, and another by its words
+    expect([options, flags.input({ title: "Draft", parent: "step-1" }, {}, filter)]).toEqual([
+        [
+            ["parent", "The parent"],
+            ["title", "Name"],
+        ],
+        { title: "Draft", parent: { id: "step-1" } },
+    ]);
 });

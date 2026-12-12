@@ -1,6 +1,7 @@
 import {
     type ActionInput,
     Casing,
+    type Field,
     type ObjectFileLimits,
     isAccepted,
     Method,
@@ -34,6 +35,7 @@ import {
     type CommandOptionValue,
 } from "../command/command.ts";
 
+import { SOURCE_LOCALIZATION } from "@destack/locale";
 import { CliError } from "../error/index.ts";
 
 /** The options a list reads beside its field flags. */
@@ -123,7 +125,7 @@ type ValueSchema = schema.Infer<typeof ValueSchema>;
 type FlagType = "string" | "integer" | "number" | "boolean";
 
 /** A flag's value type, enumeration and identity, as its property's JSON Schema gives them. */
-type FlagShape = Pick<Flag, "type" | "values" | "identity" | "isKeyed">;
+type FlagShape = Pick<Flag, "type" | "values" | "identity" | "isKeyed" | "label">;
 
 /** One field a flag refers to. */
 export class Flag {
@@ -139,6 +141,8 @@ export class Flag {
     readonly identity?: string;
     /** Whether the flag also takes the objects' keys. */
     readonly isKeyed: boolean;
+    /** The field's label as people read it, absent for a field without one. */
+    readonly label?: string;
 
     /** Refer to a field by its name and path, with its shape. */
     constructor(name: string, path: readonly string[], shape: FlagShape) {
@@ -153,6 +157,23 @@ export class Flag {
         if (shape.identity !== undefined) {
             this.identity = shape.identity;
         }
+        if (shape.label !== undefined) {
+            this.label = shape.label;
+        }
+    }
+
+    /** Name the flag's field as people read it: its label, else its words. */
+    title(): string {
+        return this.label ?? `The ${this.name.replaceAll("-", " ")}`;
+    }
+
+    /** Read a field's label as people read it, absent for a field without one. */
+    static labelOf(field: Field | undefined): string | undefined {
+        const label = field?.label;
+
+        return label === undefined || typeof label === "string"
+            ? label
+            : SOURCE_LOCALIZATION.render(label);
     }
 
     /** Describe the flag's command-line option: its words, its choices and the value it takes. */
@@ -169,7 +190,7 @@ export class Flag {
 
         return this.type === "boolean"
             ? { type: "boolean", description: `Set ${words}` }
-            : { type: "string", description: `The ${words}${choices}`, argument };
+            : { type: "string", description: `${this.title()}${choices}`, argument };
     }
 
     /** Read the flag's text as its property's value. */
@@ -236,18 +257,25 @@ export class FileFlag extends Flag {
     readonly limits: ObjectFileLimits;
 
     /** Refer to a file field within limits. */
-    constructor(name: string, path: readonly string[], limits: ObjectFileLimits) {
-        super(name, path, { type: "string", isKeyed: false });
+    constructor(
+        name: string,
+        path: readonly string[],
+        limits: ObjectFileLimits,
+        label: string | undefined,
+    ) {
+        super(name, path, {
+            type: "string",
+            isKeyed: false,
+            ...(label === undefined ? {} : { label }),
+        });
         this.limits = limits;
     }
 
     /** Describe the flag's command-line option. */
     override option(): CommandOption {
-        const words = this.name.replaceAll("-", " ");
-
         return {
             type: "string",
-            description: `The ${words}, from a file, null for none`,
+            description: `${this.title()}, from a file, null for none`,
             argument: "path",
         };
     }
@@ -272,17 +300,19 @@ export class FileFlag extends Flag {
 /** A flag of a time field, taking a date or a day such as @tomorrow. */
 export class TimeFlag extends Flag {
     /** Refer to a time field by its name and path. */
-    constructor(name: string, path: readonly string[]) {
-        super(name, path, { type: "integer", isKeyed: false });
+    constructor(name: string, path: readonly string[], label: string | undefined) {
+        super(name, path, {
+            type: "integer",
+            isKeyed: false,
+            ...(label === undefined ? {} : { label }),
+        });
     }
 
     /** Describe the flag's command-line option: the dates and days it takes. */
     override option(): CommandOption {
-        const words = this.name.replaceAll("-", " ");
-
         return {
             type: "string",
-            description: `The ${words}: a date such as 2026-10-09, or a day such as @tomorrow`,
+            description: `${this.title()}: a date such as 2026-10-09, or a day such as @tomorrow`,
             argument: "date|@day",
         };
     }
@@ -294,8 +324,12 @@ export class SubjectFlag extends Flag {
     readonly property: string;
 
     /** Refer to a subject field by its flag's name and its property. */
-    constructor(name: string, property: string) {
-        super(name, [property], { type: "string", isKeyed: false });
+    constructor(name: string, property: string, label: string | undefined) {
+        super(name, [property], {
+            type: "string",
+            isKeyed: false,
+            ...(label === undefined ? {} : { label }),
+        });
         this.property = property;
     }
 
@@ -306,11 +340,9 @@ export class SubjectFlag extends Flag {
 
     /** Describe the flag's command-line option: the person it takes. */
     override option(): CommandOption {
-        const words = this.name.replaceAll("-", " ");
-
         return {
             type: "string",
-            description: `The ${words}: a person's @handle, email or identifier`,
+            description: `${this.title()}: a person's @handle, email or identifier`,
             argument: "@handle|email|id",
         };
     }
@@ -351,7 +383,10 @@ export class FlagSet {
         // take each subject field the input has as one flag of a person
         const subjects = Object.entries(type.fields)
             .filter(([property, field]) => field.type === "subject" && property in properties)
-            .map(([property]) => new SubjectFlag(Casing.kebab(property), property));
+            .map(
+                ([property, field]) =>
+                    new SubjectFlag(Casing.kebab(property), property, Flag.labelOf(field)),
+            );
         const subjectFields = new Set(subjects.map((flag) => flag.property));
         const rest = Object.fromEntries(
             Object.entries(properties).filter(([property]) => !subjectFields.has(property)),
@@ -646,12 +681,16 @@ export class FlagSet {
                 return [];
             }
 
+            // read the label of a top field
+            const label = prefix.length === 0 ? Flag.labelOf(type.fields[property]) : undefined;
+            const labeled = label === undefined ? {} : { label };
+
             // take a file, sent from a path, and a time, written as a date or a day
             const field = isNested && prefix.length === 0 ? type.fields[property] : undefined;
             if (field?.limits !== undefined) {
-                return [new FileFlag(name, path, field.limits)];
+                return [new FileFlag(name, path, field.limits, label)];
             } else if (prefix.length === 0 && type.fields[property]?.type === "time") {
-                return [new TimeFlag(name, path)];
+                return [new TimeFlag(name, path, label)];
             }
 
             // take a scalar, a reference by its identifier, and the scalars of a structured value where nested
@@ -665,11 +704,11 @@ export class FlagSet {
             const nested = isNested ? FlagSet.#properties(alternatives) : undefined;
             // take a scalar
             if (scalar !== undefined) {
-                return [new Flag(name, path, scalar)];
+                return [new Flag(name, path, { ...scalar, ...labeled })];
             }
             // take a reference as one flag of its identifier
             else if (identifier !== undefined) {
-                return [new Flag(name, [...path, "id"], identifier)];
+                return [new Flag(name, [...path, "id"], { ...identifier, ...labeled })];
             }
             // take the scalars of a nested structured value
             else if (nested !== undefined) {
