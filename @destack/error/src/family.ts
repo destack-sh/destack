@@ -1,5 +1,11 @@
 import { type JsonValue, present, schema } from "@destack/schema";
-import { type CallErrorCode, type DomainError, ERROR_CONDITIONS, ErrorCondition } from "./error.ts";
+import {
+    type CallErrorCode,
+    type ErrorAudience,
+    ERROR_CONDITIONS,
+    ErrorCondition,
+    FamilyError,
+} from "./error.ts";
 import { Failure } from "./failure.ts";
 
 /** A reason a family declares: the schema of its data; its condition sets its call error code. */
@@ -25,10 +31,21 @@ export type ReasonDetail<Declaration extends ReasonDeclaration> =
         ? schema.Infer<Declaration["data"]>
         : undefined;
 
+/** The retryAfter option of a reason, which only unavailable and exhausted ones take. */
+export type RetryAfterOption<Reason extends string> =
+    Reason extends `${string}_${"UNAVAILABLE" | "EXHAUSTED"}`
+        ? { readonly retryAfter?: number }
+        : { readonly retryAfter?: never };
+
 /** The options of a failure, required with the data any of its reasons needs. */
-export type FailureOptions<Data> = [Exclude<Data, undefined>] extends [never]
-    ? [options?: ErrorOptions & { readonly data?: never }]
-    : [options: ErrorOptions & { readonly data: Exclude<Data, undefined> }];
+export type FailureOptions<Data, Reason extends string = string> = [
+    Exclude<Data, undefined>,
+] extends [never]
+    ? [options?: ErrorOptions & RetryAfterOption<Reason> & { readonly data?: never }]
+    : [
+          options: ErrorOptions &
+              RetryAfterOption<Reason> & { readonly data: Exclude<Data, undefined> },
+      ];
 
 /** A reason as the manifest lists it: its domain, name and call error code (AIP-193). */
 export const ReasonDescription = Failure.pick({ domain: true, reason: true, code: true });
@@ -49,63 +66,6 @@ export type FamilyFailure<
     /** The structured details. */
     readonly data: Data;
 };
-
-/** Who a family's failures are for: callers, or the host alone, which callers see as internal. */
-export type ErrorAudience = "caller" | "host";
-
-/** A failure of one reason a family declares, as a caller receives it. */
-export class FamilyError<
-    Reason extends string = string,
-    Data extends JsonValue | undefined = JsonValue | undefined,
->
-    extends Error
-    implements DomainError
-{
-    /** The package whose reason it is. */
-    readonly domain: string;
-    /** The failure's stable cause within its package. */
-    readonly reason: Reason;
-    /** The call error code a caller receives. */
-    readonly code: CallErrorCode;
-    /** The structured details, checked against the reason's schema, absent without one. */
-    readonly data: Data;
-    /** Who the failure is for, as its family declares. */
-    readonly audience: ErrorAudience;
-
-    /** Create a failure of a family's reason. */
-    constructor(
-        failure: {
-            readonly domain: string;
-            readonly reason: Reason;
-            readonly code: CallErrorCode;
-            readonly data: Data;
-            readonly audience: ErrorAudience;
-        },
-        message: string,
-        options?: ErrorOptions,
-    ) {
-        // keep the message and cause, and the failure's domain, reason, code and data
-        super(message, options);
-        this.name = "FamilyError";
-        this.domain = failure.domain;
-        this.reason = failure.reason;
-        this.code = failure.code;
-        this.data = failure.data;
-        this.audience = failure.audience;
-    }
-
-    /** Convert the failure to the call error a caller receives. */
-    toCallError(): Failure {
-        const failure = {
-            code: this.code,
-            reason: this.reason,
-            domain: this.domain,
-            message: this.message,
-        };
-
-        return this.data === undefined ? failure : { ...failure, data: this.data };
-    }
-}
 
 /** A package's errors: one declaration of every reason it fails with, read by its manifest. */
 export class ErrorFamily<Reasons extends ReasonDeclarations> {
@@ -140,7 +100,7 @@ export class ErrorFamily<Reasons extends ReasonDeclarations> {
     of<const Reason extends keyof Reasons & string>(
         reason: Reason,
         message: string,
-        ...[options]: FailureOptions<ReasonData<Reasons[Reason]>>
+        ...[options]: FailureOptions<ReasonData<Reasons[Reason]>, Reason>
     ): FamilyError<Reason> {
         // check the data against the reason's schema
         const declared = present<ReasonDeclaration>(this.reasons[reason], `the reason ${reason}`);
@@ -152,6 +112,7 @@ export class ErrorFamily<Reasons extends ReasonDeclarations> {
                 reason,
                 code: present(this.#codes.get(reason), `the code of ${reason}`),
                 data,
+                retryAfter: options?.retryAfter,
                 audience: this.audience,
             },
             message,

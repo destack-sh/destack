@@ -1,4 +1,4 @@
-import type { ErrorAudience } from "./family.ts";
+import type { JsonValue } from "@destack/schema";
 import type { Failure } from "./failure.ts";
 
 /** The lowest status of a server's own failure (RFC 9110 15.6). */
@@ -151,3 +151,64 @@ export const DomainError = {
         );
     },
 };
+
+/** Who a family's failures are for: callers, or the host alone, which callers see as internal. */
+export type ErrorAudience = "caller" | "host";
+
+/** A failure of one reason a family declares, as a caller receives it. */
+export class FamilyError<
+    ReasonName extends string = string,
+    Data extends JsonValue | undefined = JsonValue | undefined,
+>
+    extends Error
+    implements DomainError
+{
+    /** The package whose reason it is. */
+    readonly domain: string;
+    /** The failure's stable cause within its package. */
+    readonly reason: ReasonName;
+    /** The call error code a caller receives. */
+    readonly code: CallErrorCode;
+    /** The structured details, checked against the reason's schema, absent without one. */
+    readonly data: Data;
+    /** The milliseconds until a retry, absent for none. */
+    readonly retryAfter: number | undefined;
+    /** Who the failure is for, as its family declares. */
+    readonly audience: ErrorAudience;
+
+    /** Create a failure of a family's reason. */
+    constructor(
+        failure: {
+            readonly domain: string;
+            readonly reason: ReasonName;
+            readonly code: CallErrorCode;
+            readonly data: Data;
+            readonly retryAfter?: number | undefined;
+            readonly audience: ErrorAudience;
+        },
+        message: string,
+        options?: ErrorOptions,
+    ) {
+        // keep the message and cause, and the failure's domain, reason, code, data and wait
+        super(message, options);
+        this.name = "FamilyError";
+        this.domain = failure.domain;
+        this.reason = failure.reason;
+        this.code = failure.code;
+        this.data = failure.data;
+        this.retryAfter = failure.retryAfter;
+        this.audience = failure.audience;
+    }
+
+    /** Convert the failure to the call error a caller receives. */
+    toCallError(): Failure {
+        return {
+            code: this.code,
+            reason: this.reason,
+            domain: this.domain,
+            message: this.message,
+            ...(this.data === undefined ? {} : { data: this.data }),
+            ...(this.retryAfter === undefined ? {} : { retryAfter: this.retryAfter }),
+        };
+    }
+}

@@ -1,6 +1,6 @@
 import { schema } from "@destack/schema";
-import { expect, test } from "vitest";
-import { defineErrorFamily } from "./family.ts";
+import { expect, expectTypeOf, test } from "vitest";
+import { defineErrorFamily, type RetryAfterOption } from "./family.ts";
 import { Failure } from "./failure.ts";
 
 /** A note package's errors, one with typed data. */
@@ -14,6 +14,12 @@ const NoteError = defineErrorFamily(
             },
         },
     },
+    { package: { name: "@destack/note" } },
+);
+
+/** A note server's errors, one of them unavailable. */
+const NoteServerError = defineErrorFamily(
+    { reasons: { NOTE_UNAVAILABLE: {} } },
     { package: { name: "@destack/note" } },
 );
 
@@ -108,6 +114,33 @@ test("refuse invalid data", () => {
             message: "Too small: expected string to have >=3 characters",
         },
     ]);
+});
+
+test("state a wait on unavailable failures alone", () => {
+    // state a wait on an unavailable note
+    const unavailable = NoteServerError.of("NOTE_UNAVAILABLE", "note is unavailable: moving", {
+        retryAfter: 1500,
+    });
+
+    // take a wait on unavailable and exhausted reasons, and refuse it on others
+    expectTypeOf<RetryAfterOption<"NOTE_UNAVAILABLE">>().toEqualTypeOf<{
+        readonly retryAfter?: number;
+    }>();
+    expectTypeOf<RetryAfterOption<"NOTE_EXHAUSTED">>().toEqualTypeOf<{
+        readonly retryAfter?: number;
+    }>();
+    expectTypeOf<RetryAfterOption<"NOTE_NOT_FOUND">>().toEqualTypeOf<{
+        readonly retryAfter?: never;
+    }>();
+
+    // carry the wait to the call error a caller receives
+    expect(Failure.of(unavailable)).toEqual({
+        code: "SERVICE_UNAVAILABLE",
+        reason: "NOTE_UNAVAILABLE",
+        domain: "@destack/note",
+        message: "note is unavailable: moving",
+        retryAfter: 1500,
+    });
 });
 
 test("declare family audiences", () => {

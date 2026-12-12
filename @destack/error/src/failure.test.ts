@@ -276,7 +276,7 @@ test("retry recoverable failures", () => {
     const limited = {
         code: "TOO_MANY_REQUESTS",
         reason: "RATE_EXHAUSTED",
-        data: { retryAfter: 1000 },
+        retryAfter: 1000,
     } as const;
 
     expect([

@@ -1,5 +1,11 @@
 import { JsonValue, schema } from "@destack/schema";
-import { CALL_ERROR_STATUSES, CallErrorCode, DomainError, ErrorCondition } from "./error.ts";
+import {
+    CALL_ERROR_STATUSES,
+    CallErrorCode,
+    DomainError,
+    ErrorCondition,
+    FamilyError,
+} from "./error.ts";
 
 /** The conditions a later attempt may get past: a lost race, a move, an outage. */
 const TRANSIENT_CONDITIONS: ReadonlySet<ErrorCondition> = new Set([
@@ -50,6 +56,8 @@ const failureSchema = schema.object({
     message: schema.string(),
     /** The structured details. */
     data: schema.json().exactOptional(),
+    /** The milliseconds until a retry, as Retry-After states it (RFC 9110 10.2.3). */
+    retryAfter: schema.number().nonnegative().exactOptional(),
 });
 /** How a call failed: the call error a caller receives, as plain values. */
 export type Failure = schema.Infer<typeof failureSchema>;
@@ -110,6 +118,10 @@ export const Failure = Object.assign(failureSchema, {
                 "data" in error && error.data !== undefined
                     ? { data: JsonValue.of(error.data) }
                     : {};
+            const wait =
+                "retryAfter" in error && typeof error.retryAfter === "number"
+                    ? { retryAfter: error.retryAfter }
+                    : {};
             const named = FailureReason.safeParse("reason" in error ? error.reason : undefined);
             const reason = named.success ? named.data : undefined;
             const domain =
@@ -119,6 +131,7 @@ export const Failure = Object.assign(failureSchema, {
                 ...Failure.http(error.code, error.message),
                 ...(reason === undefined || domain === undefined ? {} : { reason, domain }),
                 ...data,
+                ...wait,
             };
         }
         // read a failed connection as the peer being unavailable
@@ -195,7 +208,7 @@ export const Failure = Object.assign(failureSchema, {
     },
 
     /** Report whether a later attempt may succeed, by the reason's condition, else by the code. */
-    isTransient(failure: Pick<Failure, "code" | "reason" | "data">): boolean {
+    isTransient(failure: Pick<Failure, "code" | "reason" | "retryAfter">): boolean {
         const condition = ErrorCondition.find(failure.reason);
 
         // read a failure without a condition by its code
@@ -204,23 +217,12 @@ export const Failure = Object.assign(failureSchema, {
         }
         // retry an exhausted resource only when it says when (AIP-194 RetryInfo)
         else if (condition === "EXHAUSTED") {
-            return Failure.retryAfter(failure) !== undefined;
+            return failure.retryAfter !== undefined;
         }
         // retry a lost race, a move or an unavailable peer
         else {
             return TRANSIENT_CONDITIONS.has(condition);
         }
-    },
-
-    /** Read how many milliseconds a failure asks its caller to wait before retrying. */
-    retryAfter(failure: Pick<Failure, "data">): number | undefined {
-        const { data } = failure;
-        const retryAfter =
-            typeof data === "object" && data !== null && "retryAfter" in data
-                ? data["retryAfter"]
-                : undefined;
-
-        return typeof retryAfter === "number" ? retryAfter : undefined;
     },
 
     /** Describe a failure no package gave a reason, as HTTP's: its code is its reason. */
@@ -229,16 +231,12 @@ export const Failure = Object.assign(failureSchema, {
     },
 
     /** Raise a failure a call answered again as an error for its caller, converting back to it. */
-    error(failure: Failure, options?: ErrorOptions): DomainError {
-        return Object.assign(new Error(failure.message, options), {
-            name: "Failure",
-            audience: "caller" as const,
-            code: failure.code,
-            reason: failure.reason,
-            domain: failure.domain,
-            data: failure.data,
-            toCallError: (): Failure => failure,
-        });
+    error(failure: Failure, options?: ErrorOptions): FamilyError {
+        return new FamilyError(
+            { ...failure, data: failure.data, audience: "caller" },
+            failure.message,
+            options,
+        );
     },
 
     /** Read the HTTP status of a failure's code. */
