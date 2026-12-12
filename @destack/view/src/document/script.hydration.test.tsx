@@ -1,5 +1,5 @@
-import { expect, test } from "@destack/test";
-import { frame, installHydration, render } from "../test/dom.ts";
+import { expect, onTestFinished, test } from "@destack/test";
+import { frame, render } from "../test/dom.ts";
 import { renderOnServer } from "../test/hydration.ts";
 import { EmailForm } from "./script.fixture.tsx";
 
@@ -8,8 +8,8 @@ const { Head: script = "", EmailForm: html = "" } = await renderOnServer(
     "src/document/script.fixture.tsx",
 );
 
-test("defer a submit before hydration, then submit once hydrated", async () => {
-    // run the head's scripts once, as the document does before the page loads
+test("defer a submit before hydration, then submit what was typed once hydrated", async () => {
+    // run the head's scripts once, as the document does before the page loads, with Solid's bootstrap
     const head = document.createElement("template");
     head.innerHTML = script;
     for (const each of head.content.querySelectorAll("script")) {
@@ -17,29 +17,39 @@ test("defer a submit before hydration, then submit once hydrated", async () => {
         new Function(each.textContent)();
     }
 
-    // submit the server's form before the page hydrates
+    // type into the server's form and submit it before the page hydrates
     const container = document.createElement("div");
     container.innerHTML = html;
     document.body.append(container);
-    const uninstall = installHydration(container);
     const form = container.querySelector("form");
+    const input = container.querySelector("input");
+    if (input !== null) {
+        input.value = "ada@destack.test";
+        input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
     const early = new SubmitEvent("submit", { bubbles: true, cancelable: true });
     form?.dispatchEvent(early);
-    uninstall();
+    onTestFinished(() => void Reflect.deleteProperty(globalThis, "_$HY"));
 
     // hydrate it, then run the next frame, which submits the deferred form
-    let submitted = 0;
-    render(() => <EmailForm onSubmit={() => void (submitted += 1)} />, {
+    const submitted: string[] = [];
+    render(() => <EmailForm onSubmit={(email) => submitted.push(email)} />, {
         container,
         hydrate: true,
     });
-    const before = submitted;
+    const before = [...submitted];
     await frame();
 
-    // expect the native submit deferred, and the form's handler to run once it hydrated
-    expect({ isDeferred: early.defaultPrevented, before, submitted }).toEqual({
+    // expect the native submit deferred, and the handler to read the typed email once hydrated
+    expect({
+        isDeferred: early.defaultPrevented,
+        before,
+        shown: input?.value,
+        submitted,
+    }).toEqual({
         isDeferred: true,
-        before: 0,
-        submitted: 1,
+        before: [],
+        shown: "ada@destack.test",
+        submitted: ["ada@destack.test"],
     });
 });
