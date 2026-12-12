@@ -2465,7 +2465,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const settable = this.#settable();
         const derived = Object.keys(this.methods).flatMap((name) => {
             // title the method when clients call it on an object
-            const title = this.#actionTitle(name, rows);
+            const title = this.actionTitle(name, rows);
 
             return covered.has(name) ||
                 this.#isSetterCovered(name, settable) ||
@@ -2823,7 +2823,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Title a method people run on objects, absent for one they do not run from a list. */
-    #actionTitle(name: string, rows: readonly JsonObject[]): Message | undefined {
+    actionTitle(name: string, rows: readonly JsonObject[]): Message | undefined {
         // title a transition by the state it enters
         const method = this.method(name);
         const machine = Object.entries(this.fields).find(
