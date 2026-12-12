@@ -10,7 +10,6 @@ export const NotificationError = defineErrorFamily({
         ACTION_INVALID: {},
         NOTIFICATION_INVALID: {},
         PAYLOAD_INVALID: {},
-        READ_IN_FUTURE_INVALID: {},
         SNOOZE_IN_PAST_INVALID: {},
         TEXT_INVALID: {},
 

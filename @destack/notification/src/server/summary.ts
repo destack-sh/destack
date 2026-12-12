@@ -37,12 +37,14 @@ async function send(
     context: MethodCallOf<typeof summary, "send">,
     server: NotificationServer,
 ): Promise<ResultOf<typeof summary, "send">> {
-    // read the notifications waiting for the summary, with their notices
+    // read the notifications waiting for the summary, with their notices and their objects' receipts
     const { at } = context.target;
     const rows = await context
         .read({ notification, notice })
         .notification.findMany({ where: { summaryAt: at }, with: { notice: true } });
-    const { entries } = new Inbox(rows, context.now);
+    const occurrences = rows.flatMap((row) => (row.notice === null ? [] : [row.notice]));
+    const receipts = await Inbox.receipts(context, occurrences);
+    const { entries } = new Inbox(rows, receipts, context.now);
     const [lead] = entries;
     if (lead === undefined) {
         await context.mutate(context.self, [release(context.scope, at)]);

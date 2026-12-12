@@ -1,6 +1,6 @@
 import { nth, present, schema, found } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
-import { notification, subscription, notice, Notification } from "../object/index.ts";
+import { notification, subscription, notice, Notification, receipt } from "../object/index.ts";
 import { document, documentParent, review, change, mention } from "../test/notes.ts";
 import { TestNotification, type Person } from "../test/notification.ts";
 import { eq, Table } from "@destack/db";
@@ -53,10 +53,7 @@ test("coalesce notifications", async () => {
     const status = nth((await fixture.inbox("alice")).entries, 0);
     await fixture.call(
         "alice",
-        notification.call("read", {
-            ...fixture.homeScope("alice"),
-            id: status.notification.id,
-        }),
+        receipt.call("create", { ...fixture.homeScope("alice"), object: status.notice.parent }),
     );
     await fixture.wait(1);
     await fixture.call(
@@ -582,7 +579,7 @@ test("push review requests", async () => {
         await sent(),
     ]).toEqual([2, [["high", topic]], []]);
 
-    // approve on the notice in the document's space, then read the notification in the home
+    // approve on the notice in the document's space
     const refused = await refusal(
         fixture.call(
             "bob",
@@ -607,28 +604,12 @@ test("push review requests", async () => {
             action: "document.approve",
         }),
     );
-    await fixture.call(
-        "bob",
-        notification.call("read", {
-            ...fixture.homeScope("bob"),
-            id: request.notification.id,
-        }),
-    );
     await fixture.simulation.idle();
     expect([
         (await fixture.call("bob", document.call("get", { ...fixture.scope, id: plan.id })))
             .approvedBy,
-        (
-            await fixture.call(
-                "bob",
-                notification.call("get", {
-                    ...fixture.homeScope("bob"),
-                    id: request.notification.id,
-                }),
-            )
-        )["readAt"],
         (await fixture.inbox("bob")).unread(),
-    ]).toEqual([fixture.subject("bob"), fixture.clock.now(), 1]);
+    ]).toEqual([fixture.subject("bob"), 2]);
 
     // hold back the change until quiet hours end, and leave the badge and phone quiet
     const until = end + 60 * 60_000;
@@ -642,7 +623,7 @@ test("push review requests", async () => {
     );
     const snoozed = (await fixture.inbox("bob")).unread();
     await fixture.wait(120);
-    expect([snoozed, fixture.pushes.requests.length, await sent()]).toEqual([0, 1, []]);
+    expect([snoozed, fixture.pushes.requests.length, await sent()]).toEqual([1, 1, []]);
 
     // wake the change once the snooze ends, badging and alerting again
     await fixture.wait(60);
@@ -651,7 +632,7 @@ test("push review requests", async () => {
         fixture.pushes.requests.map((pushed) => pushed.urgency),
         await sent(),
     ]).toEqual([
-        1,
+        2,
         ["high", "normal"],
         [
             ["desktop", "sent"],
@@ -1084,10 +1065,7 @@ test("deliver mentions", async () => {
     // read the first, then email the second after 15 unread minutes and send the first no email
     await fixture.call(
         "bob",
-        notification.call("read", {
-            ...fixture.homeScope("bob"),
-            id: first.notification.id,
-        }),
+        receipt.call("create", { ...fixture.homeScope("bob"), object: first.notice.parent }),
     );
     const unread = (await fixture.inbox("bob")).unread();
     await fixture.wait(15);
@@ -1106,33 +1084,12 @@ test("deliver mentions", async () => {
         ["desktop", "email", "push"],
     ]);
 
-    // mark both read at once, clearing the badge
-    const now = fixture.clock.now();
-    const listed = (await fixture.inbox("bob")).entries.map(({ notification: row }) => row);
-    const readMany = async (readAt: number) =>
-        fixture.call(
-            "bob",
-            notification.call("readMany", {
-                ...fixture.homeScope("bob"),
-                items: listed.map(({ id, revision }) => ({ id, revision, readAt })),
-            }),
-        );
-    await readMany(now);
-    const inbox = await fixture.inbox("bob");
-    expect([inbox.unread(), inbox.entries.map((entry) => entry.notification.readAt)]).toEqual([
-        0,
-        [now, now],
-    ]);
-
-    // refuse a read in the future, and a stale list that would mark them unread again
-    expect([await refusal(readMany(now + 1)), await refusal(readMany(now - 1))]).toEqual([
-        [
-            "BAD_REQUEST",
-            "READ_IN_FUTURE_INVALID",
-            "read time is invalid: a notification cannot be read in the future",
-        ],
-        ["CONFLICT", "REVISION_CONFLICT", "cannot update notification: its revision changed"],
-    ]);
+    // read the second too, clearing the badge
+    await fixture.call(
+        "bob",
+        receipt.call("create", { ...fixture.homeScope("bob"), object: second.notice.parent }),
+    );
+    expect((await fixture.inbox("bob")).unread()).toBe(0);
 });
 
 test("collect summaries", async () => {
@@ -1190,12 +1147,8 @@ test("collect summaries", async () => {
         document.call("edit", { ...fixture.scope, id: draft.id, summary: "Fixed a typo" }),
     );
     await fixture.simulation.idle();
-    const threads = new Map(
-        (await fixture.inbox("erin")).entries.map((entry) => [
-            entry.notice.thread,
-            entry.notification.id,
-        ]),
-    );
+    const { entries } = await fixture.inbox("erin");
+    const threads = new Map(entries.map((entry) => [entry.notice.thread, entry.notification.id]));
     const planned = found(threads, plan.id);
     const drafted = found(threads, draft.id);
     const evening = Date.UTC(2026, 8, 28, 16, 0);
@@ -1206,7 +1159,13 @@ test("collect summaries", async () => {
     // read the draft's change, then send one summary of the rest at 18:00 in Zurich
     await fixture.call(
         "erin",
-        notification.call("read", { ...fixture.homeScope("erin"), id: drafted }),
+        receipt.call("create", {
+            ...fixture.homeScope("erin"),
+            object: present(
+                entries.find((entry) => entry.notice.thread === draft.id),
+                "the draft's notification",
+            ).notice.parent,
+        }),
     );
     await fixture.wait((evening - fixture.clock.now()) / 60_000);
     await fixture.simulation.idle();

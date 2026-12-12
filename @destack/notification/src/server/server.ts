@@ -23,7 +23,7 @@ import { implementNotification } from "./notification.ts";
 import { implementSummary } from "./summary.ts";
 import type { NotificationOptions } from "./options.ts";
 import { implementSubscription } from "./subscription.ts";
-import { implementReceipt } from "./receipt.ts";
+import { receipt } from "../object/receipt.ts";
 
 /** How long a push service stores a message for an offline browser by default: one day. */
 const PUSH_TTL: Duration = { days: 1 };
@@ -117,7 +117,7 @@ export class NotificationServer {
                 implementNotice(this),
                 implementAnnouncement(this),
                 implementSubscription(),
-                implementReceipt(),
+                receipt,
                 implementNotification(this),
                 implementSummary(this),
             ],

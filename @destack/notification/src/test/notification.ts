@@ -551,14 +551,14 @@ export class TestNotification implements AsyncDisposable {
         return rows.map((row) => Table.record(table, row));
     }
 
-    /** Read a person's inbox: their home's notifications with their notice replicas. */
+    /** Read a person's inbox: their home's notifications, notice replicas and receipts. */
     async inbox(person: Person): Promise<Inbox> {
-        // read the home's notifications through its store's relations
+        // read the home's notifications and receipts through its store's relations
         const { space } = await this.home(person);
         const { database } = space;
         const store = await space.store();
-        const rows = await ViewSource.collections(
-            { notification, notice },
+        const collections = ViewSource.collections(
+            { notification, notice, receipt },
             store.relations,
             (table) => database.snapshot().read(table),
             () => ({
@@ -567,9 +567,11 @@ export class TestNotification implements AsyncDisposable {
                 moment: { now: this.clock.now(), timeZone: "UTC" },
                 installation: undefined,
             }),
-        ).notification.findMany({ with: { notice: true } });
+        );
+        const rows = await collections.notification.findMany({ with: { notice: true } });
+        const receipts = await collections.receipt.findMany({});
 
-        return new Inbox(rows, this.clock.now());
+        return new Inbox(rows, receipts, this.clock.now());
     }
 
     /** Read a person's messages of a notification, by channel. */

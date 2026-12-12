@@ -2,12 +2,6 @@
     "package": "package-01a0e95b-c8db-7258-a257-e7661dbc93c3",
     "locale": "es",
     "messages": {
-        "11lax140tx7yn": {
-            "source": "Mark unread",
-            "context": "action",
-            "locations": ["src/object/notification.ts"],
-            "translation": "Marcar como no leído desde aquí"
-        },
         "1bftcecmqehvm": {
             "source": "Quiet hours",
             "context": "title",
@@ -337,12 +331,6 @@
             "context": "option",
             "locations": ["src/object/change.ts"],
             "translation": "Cambiado"
-        },
-        "p4h3s0bcztkd": {
-            "source": "Read",
-            "context": "action",
-            "locations": ["src/object/notification.ts"],
-            "translation": "Leer"
         },
         "u35anx08nmcf": {
             "source": "Summary delivery",

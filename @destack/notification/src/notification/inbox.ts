@@ -1,10 +1,14 @@
 import type { MethodCall } from "@destack/object";
-import type { Subject } from "@destack/sync";
+import { ObjectReference, type Subject } from "@destack/sync";
 import { Notice, notice } from "../object/notice.ts";
 import type { Notification } from "../object/notification.ts";
+import { type Receipt, receipt } from "../object/receipt.ts";
 
 /** A notification as an inbox reads it, with its notice included. */
 export type InboxRow = Omit<Notification, "notice"> & { readonly notice: Notice | null };
+
+/** A person's receipt as an inbox reads it: the object read, and when. */
+export type InboxReceipt = Pick<Receipt, "object" | "readAt">;
 
 /** One notification in a person's inbox, with its notice and the state the two derive. */
 export class InboxEntry {
@@ -12,7 +16,7 @@ export class InboxEntry {
     readonly notification: Omit<Notification, "notice">;
     /** What happened, as the home's replica stores it. */
     readonly notice: Notice;
-    /** Whether the person has not read its last occurrence. */
+    /** Whether the person has not read the notice's object since its last occurrence. */
     readonly isUnread: boolean;
     /** Whether the person archived it since its last occurrence. */
     readonly isArchived: boolean;
@@ -21,14 +25,19 @@ export class InboxEntry {
     /** Whether the delivery of the notice's last occurrence started. */
     readonly isPlanned: boolean;
 
-    /** Join a notification with its notice, deriving the person's state of it now. */
-    constructor(notification: Omit<Notification, "notice">, occurrence: Notice, now: number) {
+    /** Join a notification with its notice and its object's receipt, deriving the state now. */
+    constructor(
+        notification: Omit<Notification, "notice">,
+        occurrence: Notice,
+        mark: InboxReceipt | undefined,
+        now: number,
+    ) {
         // join the two
         this.notification = notification;
         this.notice = occurrence;
 
         // derive the read, archived and snoozed state against the last occurrence
-        this.isUnread = notification.readAt === null || notification.readAt < occurrence.occurredAt;
+        this.isUnread = mark === undefined || mark.readAt < occurrence.occurredAt;
         this.isArchived =
             notification.archivedAt !== null && notification.archivedAt >= occurrence.occurredAt;
         this.isSnoozed = notification.snoozedUntil !== null && notification.snoozedUntil > now;
@@ -40,13 +49,16 @@ export class InboxEntry {
         context: Pick<MethodCall, "read" | "now">,
         notification: Notification,
     ): Promise<InboxEntry | undefined> {
+        // read the notice, and the receipt of its object
         const occurrence = await context
             .read(notice)
             .findFirst({ where: { id: notification.notice.id } });
+        if (occurrence === undefined) {
+            return undefined;
+        }
+        const [mark] = await Inbox.receipts(context, [occurrence]);
 
-        return occurrence === undefined
-            ? undefined
-            : new InboxEntry(notification, occurrence, context.now);
+        return new InboxEntry(notification, occurrence, mark, context.now);
     }
 
     /** The person the notification is for. */
@@ -61,16 +73,49 @@ export class Inbox {
     readonly entries: readonly InboxEntry[];
 
     /** Take notifications read with their notice, leaving out those whose notice left. */
-    constructor(notifications: readonly InboxRow[], now: number) {
-        // derive each notification's state against its notice
+    constructor(
+        notifications: readonly InboxRow[],
+        receipts: readonly InboxReceipt[],
+        now: number,
+    ) {
+        // derive each notification's state against its notice and its object's receipt
+        const marks = new Map(receipts.map((each) => [ObjectReference.key(each.object), each]));
         const entries = notifications.flatMap(({ notice: occurrence, ...notification }) =>
-            occurrence === null ? [] : [new InboxEntry(notification, occurrence, now)],
+            occurrence === null
+                ? []
+                : [
+                      new InboxEntry(
+                          notification,
+                          occurrence,
+                          marks.get(ObjectReference.key(occurrence.parent)),
+                          now,
+                      ),
+                  ],
         );
 
         // order the latest occurrence first
         this.entries = entries.toSorted(
             (left, right) => right.notice.occurredAt - left.notice.occurredAt,
         );
+    }
+
+    /** Read the receipts of one person's notices' objects. */
+    static async receipts(
+        context: Pick<MethodCall, "read">,
+        occurrences: readonly Notice[],
+    ): Promise<readonly Receipt[]> {
+        // skip an empty inbox
+        const [first] = occurrences;
+        if (first === undefined) {
+            return [];
+        }
+
+        return await context.read(receipt).findMany({
+            where: {
+                owner: { id: first.recipient.id },
+                object: { id: { in: occurrences.map((each) => each.parent.id) } },
+            },
+        });
     }
 
     /** List the active entries: unarchived and unsnoozed. */

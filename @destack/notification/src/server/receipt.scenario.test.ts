@@ -22,16 +22,13 @@ test("read an object's notifications through its receipt", async () => {
         "alice",
         subscription.call("create", { ...fixture.scope, ...documentParent(plan.id) }),
     );
-
-    // publish the plan as bob, notifying alice
-    await fixture.call(
-        "bob",
-        document.call("publish", { ...fixture.scope, id: plan.id, state: "publishing" }),
-    );
-    await fixture.simulation.idle();
-    expect((await fixture.inbox("alice")).unread()).toBe(1);
-
-    // read the plan from alice's home, which reads its notification
+    const publish = async (state: "publishing" | "published") => {
+        await fixture.call(
+            "bob",
+            document.call("publish", { ...fixture.scope, id: plan.id, state }),
+        );
+        await fixture.simulation.idle();
+    };
     const read = (id: string) =>
         fixture.call(
             "alice",
@@ -40,13 +37,14 @@ test("read an object's notifications through its receipt", async () => {
                 object: { ...documentParent(id).parent, scope: fixture.scope.spaceId },
             }),
         );
+    const unread = async () => (await fixture.inbox("alice")).unread();
+
+    // publish the plan as bob, notifying alice, then read the plan from her home
+    await publish("publishing");
+    const before = await unread();
     const first = fixture.clock.now();
     const marked = await read(plan.id);
-    const inbox = await fixture.inbox("alice");
-    expect([inbox.unread(), inbox.entries.map((entry) => entry.notification.readAt)]).toEqual([
-        0,
-        [first],
-    ]);
+    const after = await unread();
 
     // read the notes, then the plan again, moving its one receipt
     await fixture.wait(1);
@@ -55,20 +53,28 @@ test("read an object's notifications through its receipt", async () => {
     await fixture.wait(1);
     const third = fixture.clock.now();
     const again = await read(plan.id);
-    expect(again.id).toBe(marked.id);
 
-    // list alice's receipts, the latest read first
+    // count the plan's notification unread once bob publishes again, until alice reads the plan
+    await fixture.wait(1);
+    await publish("published");
+    const recurred = await unread();
+    await read(plan.id);
+    const reread = await unread();
+
+    // keep one receipt per object, each at its last read
     const { database } = (await fixture.home("alice")).space;
     const rows = await database.select().from(receipt.table);
-    const recent = rows
-        .toSorted((left, right) => right.updatedAt - left.updatedAt)
-        .map((row) => [row.objectId, row.updatedAt]);
-    expect(recent).toEqual([
-        [plan.id, third],
-        [notes.id, second],
-    ]);
-
-    // leave the notification read once, at the first read
-    const entries = (await fixture.inbox("alice")).entries;
-    expect(entries.map((entry) => entry.notification.readAt)).toEqual([first]);
+    expect({
+        unread: [before, after, recurred, reread],
+        isSame: again.id === marked.id,
+        readAt: [marked.readAt, again.readAt],
+        objects: rows.map((row) => row.objectId).toSorted(),
+        notes: rows.filter((row) => row.objectId === notes.id).map((row) => row.readAt),
+    }).toEqual({
+        unread: [1, 0, 1, 0],
+        isSame: true,
+        readAt: [first, third],
+        objects: [plan.id, notes.id].toSorted(),
+        notes: [second],
+    });
 });

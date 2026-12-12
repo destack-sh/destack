@@ -1,5 +1,6 @@
 import { space } from "@destack/account/object";
 import { relation, permission } from "@destack/access";
+import type { SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
@@ -15,10 +16,12 @@ export const receipt = defineObject(
             owner: field.subject().caller(),
             /** The object read, of any type and in any space. */
             object: field.reference(),
+            /** When the reader last read the object. */
+            readAt: field.time().now(),
         },
         constraints: {
             owner: { kind: "unique", on: ["owner", "object"] },
-            recent: { kind: "index", on: ["owner", "updatedAt"] },
+            recent: { kind: "index", on: ["owner", "readAt"] },
         },
         access: {
             permissions: {
@@ -29,11 +32,12 @@ export const receipt = defineObject(
         },
     },
     (method) => ({
-        /** Mark the object read now, once per person, and read its notifications. */
-        create: method.create({ onConflict: { key: "owner" } }),
+        /** Mark the object read now, once per person. */
+        create: method.create({ onConflict: { key: "owner", update: ["readAt"] } }),
         list: method.list(),
-        /** Move the mark to now. */
-        update: method.update({ visibility: "package" }),
         delete: method.delete(),
     }),
 );
+
+/** A receipt as its table stores it. */
+export type Receipt = SelectRecord<typeof receipt.table>;

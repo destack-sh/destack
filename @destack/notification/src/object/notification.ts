@@ -20,8 +20,6 @@ export const notification = defineObject(
         fields: {
             /** The notice whose state it stores, its replica leaving with a revoked share. */
             notice: field.reference(notice, { delete: "keep" }).local().immutable(),
-            /** When the person last read it, unread while before the notice's last occurrence. */
-            readAt: field.time().optional(),
             /** When its snooze ends. */
             snoozedUntil: field.time().optional(),
             /** When the person last archived it, back in the inbox once the notice recurs. */
@@ -68,21 +66,6 @@ export const notification = defineObject(
             match: ["summaryAt"],
         }),
 
-        /** Mark it read now. */
-        read: method.mutation({
-            title: t.context("action")`Read`,
-            permission: "read",
-            inverse: "unread",
-        }),
-        /** Mark it unread. */
-        unread: method.mutation({
-            title: t.context("action")`Mark unread`,
-            permission: "read",
-            inverse: "read",
-        }),
-        /** Mark listed notifications read as of a time, each at its revision. */
-        readMany: method.updateItems({ permission: "read", fields: ["readAt"] }),
-
         /** Defer it until a time in the future. */
         snooze: method.mutation({
             title: t.context("action")`Snooze`,
@@ -108,19 +91,6 @@ export const notification = defineObject(
     }),
 ).implement({
     methods: {
-        read: async (call) => call.update({ readAt: call.now }),
-        unread: async (call) => call.update({ readAt: null }),
-        readMany: async (call, next) => {
-            // refuse a read in the future
-            if (call.input.items.some((item) => (item.readAt ?? call.now) > call.now)) {
-                throw NotificationError.of(
-                    "READ_IN_FUTURE_INVALID",
-                    "read time is invalid: a notification cannot be read in the future",
-                );
-            }
-
-            return next();
-        },
         snooze: async (call) => {
             // require a snooze ending later
             if (call.input.until <= call.now) {

@@ -69,7 +69,7 @@ async function plan(
                 ...planned,
             }),
         ]);
-    } else if (!new InboxEntry(state, occurred, reconciliation.now).isPlanned) {
+    } else if (state.plannedAt < occurred.occurredAt) {
         await reconciliation.mutate([
             notification.call("update", {
                 ...notification.target(state),

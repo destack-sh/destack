@@ -219,8 +219,8 @@ export const draft = defineObject({
 
 ### Inboxes
 
-`new Inbox(rows, now)` orders notifications latest first, and `Inbox.unread({ space, packageId })` counts unread ones.
-A `notification` is a person's state of one notice: read, snoozed or archived.
+`new Inbox(rows, receipts, now)` orders notifications latest first, and `Inbox.unread({ space, packageId })` counts unread ones.
+A `notification` is a person's state of one notice, unread while the notice occurred after the `receipt` of its object.
 
 ```ts
 import type { Inbox } from "@destack/notification/client";
@@ -231,8 +231,8 @@ export function active(inbox: Inbox) {
 }
 ```
 
-A `receipt` marks an object read for a person, in their home, and reads its notifications.
-Creating it again moves the mark to now.
+A `receipt` marks an object read for a person, in their home, and creating it again moves its `readAt` to now.
+Deleting the receipt makes the object unread again.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
