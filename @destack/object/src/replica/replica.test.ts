@@ -1316,9 +1316,7 @@ test("follow without methods", async () => {
         [
             "destack.replica.follow",
             "destack.follow_key.lapse",
-            "destack.blob.release",
             "destack.blob.collect",
-            "destack.blob.delete",
             "destack.blob.pack",
         ],
         ["destack.replica.request"],

@@ -21,12 +21,15 @@ export const blobTable = defineTable(
         isRetired: boolean("is_retired").notNull(),
         /** When a collection found it unreferenced, absent while referenced or unchecked. */
         freedAt: integer("freed_at"),
+        /** When collection next acts on it: lease end, zero while unchecked, or grace end. */
+        collectAt: integer("collect_at"),
     },
     {
         constraints: (table) => [
             index("blob_pack").on(table.pack),
             index("blob_leased_until").on(table.leasedUntil),
             index("blob_retired").on(table.isRetired),
+            index("blob_collect_at").on(table.collectAt),
         ],
     },
 );

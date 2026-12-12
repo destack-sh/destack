@@ -182,6 +182,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
                         leasedUntil: BlobStore.#later(blobTable.leasedUntil, until),
                         isRetired: false,
                         freedAt: null,
+                        collectAt: BlobStore.#later(blobTable.leasedUntil, until),
                     })
                     .where(
                         sql`${inArray(blobTable.digest, batch)} AND ${blobTable.pack} IN (
@@ -414,6 +415,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
                         leasedUntil: BlobStore.#later(blobTable.leasedUntil, until),
                         isRetired: false,
                         freedAt: null,
+                        collectAt: BlobStore.#later(blobTable.leasedUntil, until),
                     })
                     .where(inArray(blobTable.digest, batch))
                     .returning({ digest: blobTable.digest });
@@ -437,7 +439,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
             const batch = [...new Set(digests.slice(start, start + BATCH_DIGESTS))];
             await this.database
                 .update(blobTable)
-                .set({ isRetired: true })
+                .set({ isRetired: true, collectAt: 0 })
                 .where(inArray(blobTable.digest, batch));
         }
     }
@@ -448,13 +450,15 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         for (let start = 0; start < digests.length; start += BATCH_DIGESTS) {
             // end each lease now, or when its pack's lock ends
             const batch = [...new Set(digests.slice(start, start + BATCH_DIGESTS))];
+            const until = sql`COALESCE((SELECT ${blobPackTable.until}
+                FROM ${blobPackTable} WHERE ${blobPackTable.pack} = ${blobTable.pack}
+                AND ${blobPackTable.until} > ${now}), 0)`;
             await this.database
                 .update(blobTable)
                 .set({
-                    leasedUntil: sql`COALESCE((SELECT ${blobPackTable.until}
-                        FROM ${blobPackTable} WHERE ${blobPackTable.pack} = ${blobTable.pack}
-                        AND ${blobPackTable.until} > ${now}), 0)`,
+                    leasedUntil: until,
                     isRetired: true,
+                    collectAt: until,
                 })
                 .where(inArray(blobTable.digest, batch));
         }
@@ -489,17 +493,15 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
 
     /** Declare the controllers collecting blobs and packs. */
     controllers(): readonly (Controller<typeof blobTable> | Controller<typeof blobPackTable>)[] {
-        // free or delete retired blobs
-        const table = blobTable;
-        const collect = async (rows: readonly { readonly digest: Digest }[]) => {
-            // free or delete each retired blob, a batch at a time
-            const at = this.environment.clock.now();
-            const cascading = this.#blobColumns("cascade");
-            const digests = rows.map((row) => row.digest);
-            for (let start = 0; start < digests.length; start += BATCH_DIGESTS) {
-                const batch = digests.slice(start, start + BATCH_DIGESTS);
-                await this.#delete(batch, cascading, at, GRACE_MILLISECONDS);
-            }
+        // retire ended leases, then free and delete unreferenced blobs
+        const collect: Controller<typeof blobTable> = {
+            name: "destack.blob.collect",
+            table: blobTable,
+            when: { collectAt: { lte: new Now() } },
+            by: [],
+            reconcile: async () => {
+                await this.#collectBlobs(this.environment.clock.now(), GRACE_MILLISECONDS);
+            },
         };
 
         // delete the packs past their moment
@@ -511,46 +513,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
             reconcile: async (rows) => this.#deletePacks(rows.map((row) => row.pack)),
         };
 
-        // retire blobs as their leases end, then free and delete them
-        const blobs: Controller<typeof blobTable>[] = [
-            {
-                name: "destack.blob.release",
-                table,
-                when: { leasedUntil: { gt: 0, lte: new Now() } },
-                by: [],
-                reconcile: async (rows) => {
-                    // retire the blobs whose leases ended
-                    await this.database
-                        .update(table)
-                        .set({ leasedUntil: 0, isRetired: true })
-                        .where(
-                            inArray(
-                                table.digest,
-                                rows.map((row) => row.digest),
-                            ),
-                        );
-                },
-            },
-            {
-                name: "destack.blob.collect",
-                table,
-                when: { isRetired: true, freedAt: { isNull: true } },
-                by: [],
-                reconcile: collect,
-            },
-            {
-                name: "destack.blob.delete",
-                table,
-                when: {
-                    isRetired: true,
-                    freedAt: { lte: new Now().minus({ milliseconds: GRACE_MILLISECONDS }) },
-                },
-                by: [],
-                reconcile: collect,
-            },
-        ];
-
-        return [...blobs, unlock];
+        return [collect, unlock];
     }
 
     /** Delete the packs past their moment that no blob row points into. */
@@ -601,8 +564,24 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
 
     /** Retire the blobs of ended leases and delete those a grace after nothing referenced them. */
     async #collect(grace: number): Promise<number | undefined> {
-        // retire the blobs of the ended leases, writing only when one ended
+        // retire ended leases and delete unreferenced blobs past their grace
         const now = this.environment.clock.now();
+        await this.#collectBlobs(now, grace);
+
+        // delete the packs past their moment
+        const due = await this.database
+            .select({ pack: blobPackTable.pack })
+            .from(blobPackTable)
+            .where(lte(blobPackTable.until, now));
+        await this.#deletePacks(due.map((row) => row.pack));
+
+        // look again once the next lease or grace ends
+        return this.#nextCollection(now, grace);
+    }
+
+    /** Retire ended leases and free or delete retired blobs until none remain due. */
+    async #collectBlobs(now: number, grace: number): Promise<void> {
+        // retire the blobs of the ended leases, writing only when one ended
         const [ending] = await this.database
             .select({ digest: blobTable.digest })
             .from(blobTable)
@@ -611,7 +590,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         if (ending !== undefined) {
             await this.database
                 .update(blobTable)
-                .set({ leasedUntil: 0, isRetired: true })
+                .set({ leasedUntil: 0, isRetired: true, collectAt: 0 })
                 .where(sql`${blobTable.leasedUntil} > 0 AND ${blobTable.leasedUntil} <= ${now}`);
         }
 
@@ -627,16 +606,6 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
                 await this.#delete(batch, cascading, now, grace);
             }
         }
-
-        // delete the packs past their moment
-        const due = await this.database
-            .select({ pack: blobPackTable.pack })
-            .from(blobPackTable)
-            .where(lte(blobPackTable.until, now));
-        await this.#deletePacks(due.map((row) => row.pack));
-
-        // look again once the next lease or grace ends
-        return this.#nextCollection(now, grace);
     }
 
     /** Read when a collection next has work: the next lease or grace to end. */
@@ -715,6 +684,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
                             ...placement,
                             leasedUntil: lease.until,
                             isRetired: false,
+                            collectAt: lease.until,
                         })),
                     )
                     .onConflictDoUpdate({
@@ -723,6 +693,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
                             leasedUntil: BlobStore.#later(blobTable.leasedUntil, lease.until),
                             isRetired: false,
                             freedAt: null,
+                            collectAt: BlobStore.#later(blobTable.leasedUntil, lease.until),
                             ...(lease.isLocked ? BlobStore.#moved() : {}),
                         },
                     })
@@ -828,11 +799,15 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
             }
             await transaction
                 .update(blobTable)
-                .set({ isRetired: false, freedAt: null })
+                .set({
+                    isRetired: false,
+                    freedAt: null,
+                    collectAt: sql`CASE WHEN ${blobTable.leasedUntil} > 0 THEN ${blobTable.leasedUntil} ELSE NULL END`,
+                })
                 .where(inArray(blobTable.digest, referenced));
             await transaction
                 .update(blobTable)
-                .set({ freedAt: now })
+                .set({ freedAt: now, collectAt: now + grace })
                 .where(inArray(blobTable.digest, freed));
 
             // delete the due ones with the rows cascading from them, which retires the blobs those rows referenced
