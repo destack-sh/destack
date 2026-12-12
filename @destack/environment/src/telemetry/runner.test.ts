@@ -91,7 +91,7 @@ test("fail spans by their own faults", async () => {
         { name: "broken", type: "INTERNAL_SERVER_ERROR", status: SpanStatusCode.ERROR },
         { name: "lookup", type: "NOT_FOUND", status: SpanStatusCode.UNSET },
         { name: "request", type: "NOT_FOUND", status: SpanStatusCode.ERROR },
-        { name: "stopped", type: "INTERNAL_SERVER_ERROR", status: SpanStatusCode.UNSET },
+        { name: "stopped", type: "CLIENT_CLOSED_REQUEST", status: SpanStatusCode.UNSET },
         { name: "starting", type: "SERVICE_UNAVAILABLE", status: SpanStatusCode.UNSET },
     ]);
 });

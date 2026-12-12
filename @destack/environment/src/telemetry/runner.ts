@@ -170,7 +170,7 @@ export const SpanRunner = {
                     const read = Failure.of(failure);
                     const { code, message } = read;
                     const isCancelled =
-                        code === "CLIENT_CLOSED_REQUEST" || how.signal?.aborted === true;
+                        Failure.condition(read) === "CANCELLED" || how.signal?.aborted === true;
                     const isRefused = kind !== SpanKind.CLIENT && !CallErrorCode.isFault(code);
                     const isWaiting = read.retryAfter !== undefined;
                     const isFault = !isCancelled && !isRefused && !isWaiting;
@@ -321,7 +321,7 @@ function follow<Stream extends AsyncIterable<unknown>>(
     inSpan: (step: Step) => ReturnType<Step>,
     end: (failure?: unknown) => void,
 ): Stream {
-    // step the stream's iterator in the span, ending it at the stream's end or failure
+    // step the stream's iterator in the span, ending it at the stream's end, failure or early close
     const closed = Failure.error(
         Failure.http("CLIENT_CLOSED_REQUEST", "the reader closed the stream"),
     );
@@ -336,8 +336,8 @@ function follow<Stream extends AsyncIterable<unknown>>(
 
             return result;
         } catch (error) {
-            // end a stream its reader aborted as closed by the reader
-            end(error instanceof DOMException && error.name === "AbortError" ? closed : error);
+            // end the span with the stream's failure
+            end(error);
             throw error;
         }
     };
