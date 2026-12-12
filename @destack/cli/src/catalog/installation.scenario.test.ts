@@ -67,6 +67,9 @@ test("install, reinstall and place an app", async () => {
     watching.interrupt();
     const watched = await watching.printed;
     const calls = Calls.parse(JSON.parse((await run(["calls", "--json"])).output));
+
+    // refuse to watch the calls, which live only in the log
+    const watchedCalls = await run(["calls", "--watch", "--json"]);
     const history = await run(["object:activities", "--json"]);
     const activities = Activities.parse(JSON.parse(history.output));
     const notebook = schema.looseObject({ id: schema.string() }).parse(JSON.parse(created.output));
@@ -117,6 +120,7 @@ test("install, reinstall and place an app", async () => {
         installed,
         version: installed.version,
         watched: [watched.code, jsonLines(watched.output), watched.error],
+        watchedCalls: [watchedCalls.code, watchedCalls.error],
         calls: calls
             .map((call) => call.data.method)
             .filter((method) => method.split(".")[0] === "notebook"),
@@ -157,6 +161,17 @@ test("install, reinstall and place an app", async () => {
         // install the release the run built the fixture at
         version: FIXTURE_RELEASE,
         watched: [130, [[], [JSON.parse(created.output)]], ""],
+        watchedCalls: [
+            2,
+            `${JSON.stringify({
+                error: {
+                    code: "BAD_REQUEST",
+                    message:
+                        "option '--watch' is invalid: 'calls' live only in the log, so list them without it",
+                    causes: [],
+                },
+            })}\n`,
+        ],
         calls: ["notebook.create"],
         // record the creation as one activity on the notebook, with the fields it wrote
         activities: [

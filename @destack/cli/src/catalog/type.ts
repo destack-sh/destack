@@ -1061,6 +1061,15 @@ async function* watch(
     signal: AbortSignal,
     context: CommandContext,
 ): AsyncGenerator<readonly JsonObject[]> {
+    // refuse a type whose rows live only in the log, which no replica follows
+    const definition = noun.type.table[TABLE];
+    if (definition.storage === "log") {
+        throw CliError.of(
+            "USAGE_INVALID",
+            `option '--watch' is invalid: '${noun.plural}' live only in the log, so list them without it`,
+        );
+    }
+
     // replicate the type's rows in memory as the person signed in
     const { environment } = await context.device();
     const objects = ObjectType.keyed([noun.type]);
@@ -1090,7 +1099,6 @@ async function* watch(
     const following = client.$follow(stopped);
     try {
         // yield the records as JSON once the replica has them, and after every change
-        const definition = noun.type.table[TABLE];
         try {
             for await (const records of client
                 .$collection(noun.type)
