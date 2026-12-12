@@ -178,9 +178,9 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
             const coalescing = new CoalescingVfs(sqlite, pool.vfsName, environment.telemetry);
             const database = new sqlite.oo1.DB({ filename: `/${name}`, vfs: coalescing.name });
 
-            // write ahead without shared memory, as the worker holds the file alone, durable at each commit
+            // write ahead without shared memory, as the worker holds the file alone, syncing at checkpoint
             database.exec(
-                `PRAGMA foreign_keys = ON; PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA wal_autocheckpoint = ${WAL_PAGES};`,
+                `PRAGMA foreign_keys = ON; PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = ${WAL_PAGES};`,
             );
 
             return new WasmClient(database, environment);
