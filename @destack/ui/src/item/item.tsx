@@ -2,7 +2,7 @@ import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
-import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type Accessor, createContext, type JSX, omit, untrack, useContext } from "@destack/view";
 import {
@@ -15,6 +15,7 @@ import { field } from "@destack/object";
 import { t } from "@destack/locale";
 import { Separator, type SeparatorProperties } from "../separator/index.ts";
 import { renderElement, type Render } from "../render/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
 
 /** The looks of an item. */
 const ITEM_VARIANTS = {
@@ -262,13 +263,13 @@ const sizes = style.create({
 /** The frame of each media variant. */
 const medias = style.create({
     default: {},
+    // set the icon on a flat plate, as a tile's media at row size
     icon: {
         width: size[2],
         height: size[2],
-        borderWidth: stroke.border,
-        borderColor: color.border,
-        borderRadius: radius[2],
+        borderRadius: radius[3],
         backgroundColor: color.muted,
+        [icons.size]: icon.lg,
     },
     image: {
         overflow: "hidden",
