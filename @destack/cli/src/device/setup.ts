@@ -525,7 +525,7 @@ export class Setup {
             if (deadline.aborted) {
                 throw CliError.of(
                     "RESTART_UNREACHABLE",
-                    `could not restart the machine into '${version}': see '${this.home.directory}'/machine.log`,
+                    `could not restart the machine into '${version}': see '${this.machine.log}'`,
                     { cause: error },
                 );
             }
