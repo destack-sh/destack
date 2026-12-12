@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <g transform="translate(1.364 1.865) scale(0.891)">
+        <path d="M12 8V5.5" fill="none" stroke="#2b2742" stroke-width="2.622" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M12 8V5.5" fill="none" stroke="#fffbf3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M2 12.5v3.5M22 12.5v3.5" fill="none" stroke="#2b2742" stroke-width="3.122" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M2 12.5v3.5M22 12.5v3.5" fill="none" stroke="#e9dbbf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="12" cy="4" r="1.6" stroke="#2b2742" stroke-width="0.561" stroke-linejoin="round" fill="#f4713f"/>
+        <path d="M6.5 8H17.5A2.5 2.5 0 0 1 20 10.5V18A2.5 2.5 0 0 1 17.5 20.5H6.5A2.5 2.5 0 0 1 4 18V10.5A2.5 2.5 0 0 1 6.5 8Z" stroke="#2b2742" stroke-width="0.561" stroke-linejoin="round" fill="#fffbf3"/>
+        <clipPath id="shade-1">
+            <path d="M16 -10h40v50h-40Z"/>
+        </clipPath>
+        <path d="M6.5 8H17.5A2.5 2.5 0 0 1 20 10.5V18A2.5 2.5 0 0 1 17.5 20.5H6.5A2.5 2.5 0 0 1 4 18V10.5A2.5 2.5 0 0 1 6.5 8Z" stroke="#2b2742" stroke-width="0.561" stroke-linejoin="round" fill="#e9dbbf" clip-path="url(#shade-1)"/>
+        <path d="M8.5 11H15.5A2 2 0 0 1 17.5 13V13.5A2 2 0 0 1 15.5 15.5H8.5A2 2 0 0 1 6.5 13.5V13A2 2 0 0 1 8.5 11Z" stroke="#2b2742" stroke-width="0.561" stroke-linejoin="round" fill="#2b2742"/>
+        <circle cx="9.75" cy="13.25" r="1" stroke="#2b2742" stroke-width="0.561" stroke-linejoin="round" fill="#fff3c4"/>
+        <circle cx="14.25" cy="13.25" r="1" stroke="#2b2742" stroke-width="0.561" stroke-linejoin="round" fill="#fff3c4"/>
+    </g>
+</svg>

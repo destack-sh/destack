@@ -8,6 +8,7 @@ const SHEETS: Record<IconSheetName, () => Promise<{ readonly SYMBOLS: string }>>
     core: async () => await import("../sheet/core.ts"),
     fill: async () => await import("../sheet/fill.ts"),
     app: async () => await import("../sheet/app.ts"),
+    color: async () => await import("../sheet/color.ts"),
 };
 
 /** The id of a sheet's symbol, at the start of its line: `<symbol id="bell"`. */

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <g transform="translate(1.575 0.974) scale(0.874)">
+        <path d="M12 14v2.5M12 16.5l-4.5 5M12 16.5l4.5 5" fill="none" stroke="#2b2742" stroke-width="2.894" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M12 14v2.5M12 16.5l-4.5 5M12 16.5l4.5 5" fill="none" stroke="#fbe6bf" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M4 3H20A1.5 1.5 0 0 1 21.5 4.5V12.5A1.5 1.5 0 0 1 20 14H4A1.5 1.5 0 0 1 2.5 12.5V4.5A1.5 1.5 0 0 1 4 3Z" stroke="#2b2742" stroke-width="0.572" stroke-linejoin="round" fill="#fffbf3"/>
+        <clipPath id="shade-1">
+            <path d="M19 -10h40v50h-40Z"/>
+        </clipPath>
+        <path d="M4 3H20A1.5 1.5 0 0 1 21.5 4.5V12.5A1.5 1.5 0 0 1 20 14H4A1.5 1.5 0 0 1 2.5 12.5V4.5A1.5 1.5 0 0 1 4 3Z" stroke="#2b2742" stroke-width="0.572" stroke-linejoin="round" fill="#e9dbbf" clip-path="url(#shade-1)"/>
+        <path d="M6.5 8.5H9V11H6.5Z" stroke="#2b2742" stroke-width="0.572" stroke-linejoin="round" fill="#ffcc4d"/>
+        <path d="M10.75 7H13.25V11H10.75Z" stroke="#2b2742" stroke-width="0.572" stroke-linejoin="round" fill="#ee9f2c"/>
+        <path d="M15 5.5H17.5V11H15Z" stroke="#2b2742" stroke-width="0.572" stroke-linejoin="round" fill="#f4713f"/>
+    </g>
+</svg>

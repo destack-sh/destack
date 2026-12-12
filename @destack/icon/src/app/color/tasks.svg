@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <g transform="translate(0.061 0.184) scale(0.980)">
+        <path d="M5 7h10A1.5 1.5 0 0 1 16.5 8.5V19A1.5 1.5 0 0 1 15 20.5H5A1.5 1.5 0 0 1 3.5 19V8.5A1.5 1.5 0 0 1 5 7Z" stroke="#2b2742" stroke-width="0.51" stroke-linejoin="round" fill="#fffbf3"/>
+        <clipPath id="shade-1">
+            <path d="M13.5 -10h40v50h-40Z"/>
+        </clipPath>
+        <path d="M5 7h10A1.5 1.5 0 0 1 16.5 8.5V19A1.5 1.5 0 0 1 15 20.5H5A1.5 1.5 0 0 1 3.5 19V8.5A1.5 1.5 0 0 1 5 7Z" stroke="#2b2742" stroke-width="0.51" stroke-linejoin="round" fill="#e9dbbf" clip-path="url(#shade-1)"/>
+        <path d="M6.25 13.25 8 11.5l2.5 2.5L19.25 3.75l1.75 1.75-10.5 12.25Z" stroke="#2b2742" stroke-width="0.51" stroke-linejoin="round" fill="#f4713f"/>
+    </g>
+</svg>

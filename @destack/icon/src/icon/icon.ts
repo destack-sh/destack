@@ -5,14 +5,17 @@ import type { IconName, IconReference } from "../name/name.ts";
 const SOURCE_ROOT =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">';
 
+/** The root element of a colour source: fills of their own on the 24 grid. */
+const COLOR_ROOT = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">';
+
 /** The closing tag every icon source file ends with. */
 const SOURCE_END = "</svg>\n";
 
 /** The opening of each shape element, which takes the non-scaling stroke. */
 const SHAPE = /<(?:path|circle|ellipse|rect|line|polyline|polygon)\b/gu;
 
-/** A sheet of named icons: the core icons, their filled versions, or the app icons. */
-export const IconSheetName = schema.enum(["core", "fill", "app"]);
+/** A sheet of named icons: core icons, filled versions, app icons, or colour versions. */
+export const IconSheetName = schema.enum(["core", "fill", "app", "color"]);
 /** A sheet of named icons. */
 export type IconSheetName = schema.Infer<typeof IconSheetName>;
 
@@ -32,26 +35,22 @@ export const IconDrawing = Object.assign(DRAWING, {
         return IconDrawing.draw(IconDrawing.strip(source));
     },
 
+    /** Read a colour source's drawing, its strokes scaling with the icon. */
+    readColor(source: string): IconDrawing {
+        return { body: unwrap(source, COLOR_ROOT) };
+    },
+
     /** Strip an icon source to its body on one line, refusing another root or a stroke width. */
     strip(source: string): string {
         // strip the root element
-        if (!source.startsWith(SOURCE_ROOT) || !source.endsWith(SOURCE_END)) {
-            throw new TypeError(
-                `icon source must open with '${SOURCE_ROOT}' and end with '</svg>'`,
-            );
-        }
-        const body = source.slice(SOURCE_ROOT.length, -SOURCE_END.length);
+        const body = unwrap(source, SOURCE_ROOT);
 
         // refuse a stroke width of its own
         if (body.includes("stroke-width")) {
             throw new TypeError("icon source must leave the stroke width to the root element");
         }
 
-        // join the lines
-        return body
-            .split("\n")
-            .map((line) => line.trim())
-            .join("");
+        return body;
     },
 
     /** Draw a body, each shape keeping its stroke in screen pixels, its fill roles dropped. */
@@ -74,3 +73,18 @@ export const IconDrawing = Object.assign(DRAWING, {
         return { sheet, id: icon.slice(slash + 1) };
     },
 });
+
+/** Unwrap a source's body from its root element, joined on one line, refusing another root. */
+function unwrap(source: string, root: string): string {
+    // refuse another root
+    if (!source.startsWith(root) || !source.endsWith(SOURCE_END)) {
+        throw new TypeError(`icon source must open with '${root}' and end with '</svg>'`);
+    }
+
+    // join the lines
+    return source
+        .slice(root.length, -SOURCE_END.length)
+        .split("\n")
+        .map((line) => line.trim())
+        .join("");
+}

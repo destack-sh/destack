@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <g transform="translate(1.809 1.703) scale(0.854)">
+        <g transform="rotate(-4 12 12)">
+            <path d="M4 5.5h16a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1 -1.5 1.5h-16a1.5 1.5 0 0 1 -1.5 -1.5v-10a1.5 1.5 0 0 1 1.5 -1.5Z" stroke="#2b2742" stroke-width="0.585" stroke-linejoin="round" fill="#fffbf3"/>
+            <clipPath id="shade-1">
+                <path d="M18 -10h40v50h-40Z"/>
+            </clipPath>
+            <path d="M4 5.5h16a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1 -1.5 1.5h-16a1.5 1.5 0 0 1 -1.5 -1.5v-10a1.5 1.5 0 0 1 1.5 -1.5Z" stroke="#2b2742" stroke-width="0.585" stroke-linejoin="round" fill="#e9dbbf" clip-path="url(#shade-1)"/>
+            <path d="M6.3 12v6.5M10.1 12v6.5M13.9 12v6.5M17.7 12v6.5" fill="none" stroke="#2b2742" stroke-width="2.17" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M6.3 12v6.5M10.1 12v6.5M13.9 12v6.5M17.7 12v6.5" fill="none" stroke="#e9dbbf" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M5.2 6.5h2.2v6h-2.2ZM9 6.5h2.2v6h-2.2ZM16.6 6.5h2.2v6h-2.2Z" stroke="#2b2742" stroke-width="0.585" stroke-linejoin="round" fill="#2b2742"/>
+        </g>
+    </g>
+</svg>

@@ -123,7 +123,7 @@ test("write each sheet as its tier draws it", async () => {
     const { files } = testHost();
     const core = await IconTier.read("core", files);
     const app = await IconTier.read("app", files);
-    const sheets = { core: core.outlines, fill: core.fills, app: app.outlines };
+    const sheets = { core: core.outlines, fill: core.fills, app: app.outlines, color: app.colors };
     const read = async (sheet: string) => files.readTextFile(join(SOURCE, "sheet", `${sheet}.ts`));
 
     // find each sheet as the generator writes it
@@ -133,10 +133,10 @@ test("write each sheet as its tier draws it", async () => {
 });
 
 test("locate each icon's symbol in its sheet by its name", async () => {
-    // load each sheet and read a core, a filled and an app icon's symbol from it
+    // load each sheet and read a core, a filled, an app and a colour icon's symbol from it
     const library = new IconLibrary([]);
     const located = await Promise.all(
-        (["nut", "fill/nut", "app/tasks"] as const).map(async (each) => {
+        (["nut", "fill/nut", "app/tasks", "color/tasks"] as const).map(async (each) => {
             const { sheet, id } = IconDrawing.locate(each);
             await library.load(sheet);
 
@@ -148,6 +148,7 @@ test("locate each icon's symbol in its sheet by its name", async () => {
         ["core", "nut", '<symbol id="nut" viewBox="0 0 24 24"'],
         ["fill", "nut", '<symbol id="nut" viewBox="0 0 24 24"'],
         ["app", "tasks", '<symbol id="tasks" viewBox="0 0 24 24"'],
+        ["color", "tasks", '<symbol id="tasks" viewBox="0 0 24 24"'],
     ]);
 });
 

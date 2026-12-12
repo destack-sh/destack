@@ -1,19 +1,20 @@
 import { DeclarationName, PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import { FILL_ICON_NAMES, ICON_NAMES } from "../core/catalog/name.ts";
-import { APP_ICON_NAMES } from "../app/catalog/name.ts";
+import { APP_ICON_NAMES, COLOR_ICON_NAMES } from "../app/catalog/name.ts";
 
-/** The shape of a catalog icon's name: a core name, or a filled or app icon's after its prefix. */
-const NAME_PATTERN = /^(?:(?:fill|app)\/)?[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+/** The shape of a catalog icon's name: a core name, or another sheet's icon after its prefix. */
+const NAME_PATTERN = /^(?:(?:fill|app|color)\/)?[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 /** The name of a core icon, such as `book-open`. */
 export type CoreIconName = (typeof ICON_NAMES)[number];
 
-/** The name of a catalog icon: a core, filled or app icon, such as `fill/bell`. */
+/** The name of a catalog icon: a core, filled, app or colour icon, such as `fill/bell`. */
 export type CatalogIconName =
     | CoreIconName
     | (typeof FILL_ICON_NAMES)[number]
-    | (typeof APP_ICON_NAMES)[number];
+    | (typeof APP_ICON_NAMES)[number]
+    | (typeof COLOR_ICON_NAMES)[number];
 
 /** An icon a package declares, by its package and its name there. */
 export const IconReference = schema.object({

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <g transform="translate(3.465 3.509) scale(0.711)">
+        <g transform="rotate(-4 12 12)">
+            <path d="M5.25 1.75h13.5a2 2 0 0 1 2 2v16.5a2 2 0 0 1-2 2H5.25a2 2 0 0 1-2-2V3.75a2 2 0 0 1 2-2Z" stroke="#2b2742" stroke-width="0.703" stroke-linejoin="round" fill="#fffbf3"/>
+            <clipPath id="shade-1">
+                <path d="M18 -10h40v50h-40Z"/>
+            </clipPath>
+            <path d="M5.25 1.75h13.5a2 2 0 0 1 2 2v16.5a2 2 0 0 1-2 2H5.25a2 2 0 0 1-2-2V3.75a2 2 0 0 1 2-2Z" stroke="#2b2742" stroke-width="0.703" stroke-linejoin="round" fill="#e9dbbf" clip-path="url(#shade-1)"/>
+            <linearGradient id="day" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#ffcc4d"/>
+                <stop offset="1" stop-color="#ffb08a"/>
+            </linearGradient>
+            <path d="M5.75 4.25h12.5v13h-12.5Z" fill="url(#day)"/>
+            <circle cx="15" cy="8" r="1.9" stroke="#2b2742" stroke-width="0.703" stroke-linejoin="round" fill="#fffbf3"/>
+            <path d="M5.75 17.25V14.5L9.5 10.25l3 3 2.25-2.25 3.5 3.5v3.25Z" stroke="#2b2742" stroke-width="0.703" stroke-linejoin="round" fill="#f4713f"/>
+            <path d="M5.75 17.25v-1.5l4-1.75 4.5 1.75 4-1v2.5Z" stroke="#2b2742" stroke-width="0.703" stroke-linejoin="round" fill="#4b4970"/>
+        </g>
+    </g>
+</svg>

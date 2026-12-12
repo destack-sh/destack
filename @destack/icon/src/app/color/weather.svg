@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <g transform="translate(0.148 1.563) scale(0.944)">
+        <path d="M16 4L16 2.5M18.83 5.17L19.89 4.11M20 8L21.5 8M18.83 10.83L19.89 11.89M13.17 5.17L12.11 4.11" fill="none" stroke="#2b2742" stroke-width="2.56" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M16 4L16 2.5M18.83 5.17L19.89 4.11M20 8L21.5 8M18.83 10.83L19.89 11.89M13.17 5.17L12.11 4.11" fill="none" stroke="#ffcc4d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="16" cy="8" r="2.5" stroke="#2b2742" stroke-width="0.53" stroke-linejoin="round" fill="#ffcc4d"/>
+        <path d="M6.75 20.5a3.75 3.75 0 0 1-.6-7.45 5.25 5.25 0 0 1 10.1-1.4 3.5 3.5 0 0 1 .5 8.85Z" stroke="#2b2742" stroke-width="0.53" stroke-linejoin="round" fill="#fffbf3"/>
+        <clipPath id="shade-1">
+            <path d="M15 -10h40v50h-40Z"/>
+        </clipPath>
+        <path d="M6.75 20.5a3.75 3.75 0 0 1-.6-7.45 5.25 5.25 0 0 1 10.1-1.4 3.5 3.5 0 0 1 .5 8.85Z" stroke="#2b2742" stroke-width="0.53" stroke-linejoin="round" fill="#e9dbbf" clip-path="url(#shade-1)"/>
+    </g>
+</svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <g transform="translate(2.100 2.458) scale(0.816)">
+        <g transform="rotate(-4 12 12)">
+            <path d="M5.5 1.75h13.75v15l-5.25 5.5H5.5Z" stroke="#2b2742" stroke-width="0.613" stroke-linejoin="round" fill="#fffbf3"/>
+            <path d="M16.75 1.75h2.5v15l-2.5 2.6Z" stroke="#2b2742" stroke-width="0.613" stroke-linejoin="round" fill="#e9dbbf"/>
+            <path d="M19.25 16.75h-4.5a.75.75 0 0 0-.75.75v4.75Z" stroke="#2b2742" stroke-width="0.613" stroke-linejoin="round" fill="#e9dbbf"/>
+            <path d="M8.75 7.25h3" fill="none" stroke="#2b2742" stroke-width="3.476" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M8.75 7.25h3" fill="none" stroke="#2b2742" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M8.75 11h7M8.75 14.75h7M8.75 18.5h3.5" fill="none" stroke="#2b2742" stroke-width="3.226" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M8.75 11h7M8.75 14.75h7M8.75 18.5h3.5" fill="none" stroke="#c9b99a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M13.75 1.25h4v8.75l-2-1.75-2 1.75Z" stroke="#2b2742" stroke-width="0.613" stroke-linejoin="round" fill="#f4713f"/>
+            <path d="M15.75 1.25h2v8.75l-2-1.75Z" stroke="#2b2742" stroke-width="0.613" stroke-linejoin="round" fill="#de5c30"/>
+        </g>
+    </g>
+</svg>

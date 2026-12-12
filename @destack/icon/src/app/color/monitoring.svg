@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <g transform="translate(2.206 2.001) scale(0.820)">
+        <path d="M12 16.5v2.5" fill="none" stroke="#2b2742" stroke-width="2.97" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M12 16.5v2.5" fill="none" stroke="#e9dbbf" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M7 19.25H17V21H7Z" stroke="#2b2742" stroke-width="0.61" stroke-linejoin="round" fill="#ecc68a"/>
+        <path d="M4 3.5H20A1.5 1.5 0 0 1 21.5 5V15A1.5 1.5 0 0 1 20 16.5H4A1.5 1.5 0 0 1 2.5 15V5A1.5 1.5 0 0 1 4 3.5Z" stroke="#2b2742" stroke-width="0.61" stroke-linejoin="round" fill="#fffbf3"/>
+        <clipPath id="shade-1">
+            <path d="M19 -10h40v50h-40Z"/>
+        </clipPath>
+        <path d="M4 3.5H20A1.5 1.5 0 0 1 21.5 5V15A1.5 1.5 0 0 1 20 16.5H4A1.5 1.5 0 0 1 2.5 15V5A1.5 1.5 0 0 1 4 3.5Z" stroke="#2b2742" stroke-width="0.61" stroke-linejoin="round" fill="#e9dbbf" clip-path="url(#shade-1)"/>
+        <path d="M4.25 5.25h15.5v9.5H4.25Z" stroke="#2b2742" stroke-width="0.61" stroke-linejoin="round" fill="#2b2742"/>
+        <path d="M5.5 10.5h3l1.5-3 2.5 6 1.5-3h4.5" fill="none" stroke="#2b2742" stroke-width="2.72" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M5.5 10.5h3l1.5-3 2.5 6 1.5-3h4.5" fill="none" stroke="#ffb08a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+</svg>
