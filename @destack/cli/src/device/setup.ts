@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { Application } from "@destack/desktop/workload";
 import { Autostart } from "@destack/machine/computer";
-import { MachineProcess, UniverseHome } from "@destack/machine/process";
+import { MachineProcess, START_TIMEOUT_MILLISECONDS, UniverseHome } from "@destack/machine/process";
 import { Release } from "@destack/update/release";
 import { RequestId } from "@destack/sync";
 import { present } from "@destack/schema";
@@ -19,10 +19,6 @@ import updatePackage from "@destack/update/package";
 import { Terminal } from "../terminal/index.ts";
 import type { CommandEnvironment } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
-
-// TODO #Incomplete: measure a cold first start on Windows and state it as this bound's source
-/** How long the machine's first start may take on Windows, in milliseconds: a cold start. */
-const START_TIMEOUT_MILLISECONDS = 15_000;
 
 // TODO #Incomplete: measure a restart with the device database's migration and state it as this bound's source
 /** How long the machine takes to come back in the activated release, in milliseconds. */
@@ -143,8 +139,8 @@ export class Setup {
     }
 
     /** Read the release version the running machine runs, absent when no machine answers. */
-    async version(): Promise<string | undefined> {
-        const computer = await this.machine.loopback.computer().catch((error: unknown) => {
+    async version(signal?: AbortSignal): Promise<string | undefined> {
+        const computer = await this.machine.loopback.computer(signal).catch((error: unknown) => {
             if (!MachineProcess.isUnavailable(error)) {
                 throw error;
             }
@@ -382,7 +378,13 @@ export class Setup {
 
     /** Start the machine from an executable, reusing a running one. */
     async start(executable: string, isStandalone: boolean): Promise<void> {
-        await this.machine.start(this.environment.process.script, executable, isStandalone);
+        const deadline = this.environment.clock.timeout(START_TIMEOUT_MILLISECONDS);
+        await this.machine.start(
+            deadline,
+            this.environment.process.script,
+            executable,
+            isStandalone,
+        );
     }
 
     /** Stop the running machine, reporting whether one ran. */
@@ -511,22 +513,24 @@ export class Setup {
 
     /** Wait until the machine answers again running a version. */
     async #waitRestart(version: string): Promise<void> {
-        // ask until the deadline on the host's clock
+        // ask until the deadline, as the machine stops answering while it restarts
         const { clock } = this.environment;
-        const deadline = clock.now() + RESTART_TIMEOUT_MILLISECONDS;
-        while (clock.now() < deadline) {
-            // ask the machine, which stops answering while it restarts
-            if ((await this.version()) === version) {
-                return;
+        const deadline = clock.timeout(RESTART_TIMEOUT_MILLISECONDS);
+        try {
+            while ((await this.version(deadline)) !== version) {
+                await clock.sleep(POLL_MILLISECONDS, deadline);
             }
-            await clock.sleep(POLL_MILLISECONDS);
+        } catch (error) {
+            // refuse a machine that did not come back in time
+            if (deadline.aborted) {
+                throw CliError.of(
+                    "RESTART_UNREACHABLE",
+                    `could not restart the machine into '${version}': see '${this.home.directory}'/machine.log`,
+                    { cause: error },
+                );
+            }
+            throw error;
         }
-
-        // refuse a machine that did not come back in time
-        throw CliError.of(
-            "RESTART_UNREACHABLE",
-            `could not restart the machine into '${version}': see '${this.home.directory}'/machine.log`,
-        );
     }
 
     /** Remove OS supervision and stop the machine, and wait for the desktop to quit with it. */

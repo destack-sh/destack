@@ -65,11 +65,13 @@ else {
     const device = new Once<ComputerDevice<LoopbackCredential>>();
     const open = async () => {
         // load the machine's modules only once a command needs the device, and start the machine
-        const [{ ComputerDevice }, { MachineProcess }] = await Promise.all([
-            import("@destack/machine/device"),
-            import("@destack/machine/process"),
-        ]);
-        await MachineProcess.current(environment).start();
+        const [{ ComputerDevice }, { MachineProcess, START_TIMEOUT_MILLISECONDS }] =
+            await Promise.all([
+                import("@destack/machine/device"),
+                import("@destack/machine/process"),
+            ]);
+        const deadline = environment.clock.timeout(START_TIMEOUT_MILLISECONDS);
+        await MachineProcess.current(environment).start(deadline);
 
         return await ComputerDevice.current(environment);
     };
