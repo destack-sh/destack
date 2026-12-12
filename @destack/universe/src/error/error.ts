@@ -3,9 +3,6 @@ import { defineErrorFamily, type ReasonOf } from "@destack/error";
 /** The universe package's failures, each reason with the call error code it answers. */
 export const UniverseError = defineErrorFamily({
     reasons: {
-        // unavailable
-        DEFINITION_UNAVAILABLE: {},
-
         // broken
         ISSUER_BROKEN: {},
 

@@ -4,7 +4,7 @@ Run a universe: the account, object, setting and universe packages over one stor
 
 ## Overview
 
-`@destack/universe` is a universe's server: its packages, its routes, and the workflow applying its definition.
+`@destack/universe` is a universe's server: its packages, its routes, and its declared definition.
 
 1. **Definitions**: declare a universe's regions and platform organization as a `UniverseDefinition`.
 2. **Servers**: start a `Universe` with its `UniverseOptions`, and answer requests at its origin.
