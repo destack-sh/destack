@@ -7889,7 +7889,11 @@
         "3pf5oqhghupp": {
             "source": "Navigation",
             "context": "title",
-            "locations": ["src/action/action.ts", "src/diff/actions.ts"],
+            "locations": [
+                "src/action/action.ts",
+                "src/diff/actions.ts",
+                "src/frame/frame.browser.scenario.tsx"
+            ],
             "translation": "Navigatie"
         },
         "3pfqn7ah24is1": {
