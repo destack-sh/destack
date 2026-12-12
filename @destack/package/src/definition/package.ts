@@ -30,6 +30,11 @@ export const PackageId = Object.assign(packageIdentifier, {
 /** The immutable identity retained across package renames and releases. */
 export type PackageId = schema.Infer<typeof PackageId>;
 
+/** A list of packages, such as the apps a person allows. */
+export const PackageList = schema.array(PackageId).meta({ id: "package.list", title: "Apps" });
+/** A list of packages. */
+export type PackageList = schema.Infer<typeof PackageList>;
+
 /** The pattern of a dotted declaration name: camelCase words and dots, such as editor.mode. */
 const DOTTED_PATTERN = /^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)*$/u;
 

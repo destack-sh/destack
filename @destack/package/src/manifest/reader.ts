@@ -653,6 +653,41 @@ export class BuildReader {
         );
     }
 
+    /** Open a build an origin serves below its digest, and verify its manifest. */
+    static async origin(
+        base: URL,
+        digest: Digest,
+        fetch: (input: URL, init: RequestInit) => Promise<Response>,
+        crypto: Crypto,
+        lists: BuildListCache,
+    ): Promise<BuildReader> {
+        // read the manifest below the build's digest, refusing other bytes
+        const root = new URL(`${digest}/`, base);
+        const response = await BuildReader.#request(new URL(MANIFEST_PATH, root), fetch, undefined);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        await PackageFile.verify(
+            { path: MANIFEST_PATH, digest, size: bytes.byteLength, mediaType: "application/json" },
+            bytes,
+            crypto,
+        );
+
+        // read each file at its path below the build
+        return new BuildReader(
+            bytes,
+            async (path, signal) => {
+                const encoded = PackagePath.parse(path)
+                    .split("/")
+                    .map(encodeURIComponent)
+                    .join("/");
+                const file = await BuildReader.#request(new URL(encoded, root), fetch, signal);
+
+                return present(file.body, "a package file's body");
+            },
+            crypto,
+            lists,
+        );
+    }
+
     /** Read a remote package's endpoint, refusing anything but a plain HTTP URL. */
     static #base(location: PackageLocation): URL {
         // refuse credentials, queries, fragments and other schemes, and end the path with a slash
