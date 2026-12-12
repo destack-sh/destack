@@ -5,6 +5,7 @@ import { Button } from "@destack/ui/button";
 import { Icon } from "@destack/ui/icon";
 import {
     Pane,
+    type PaneChange,
     PaneContent,
     PaneGroup,
     PaneLayout,
@@ -152,7 +153,9 @@ export function Space(properties: { shown: App; isChanged: boolean; onShow: (app
     );
 
     // show the app of the tab selected
-    const select = (next: PaneLayout) => {
+    const select = (change: PaneChange) => {
+        // apply the change and follow the active pane's selected tab
+        const next = PaneLayout.apply(layout(), change);
         setLayout(next);
         const selected = PaneLayout.selected(PaneLayout.active(next));
         if (selected !== undefined && selected.value !== properties.shown.name) {
