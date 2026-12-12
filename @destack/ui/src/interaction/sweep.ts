@@ -79,7 +79,7 @@ export class Sweep {
                     }
                 },
                 onMoveEnd: (event) => {
-                    // hand on the span unless the sweep was cancelled
+                    // hand on the span unless the sweep was canceled
                     const swept = span();
                     setSpan(undefined);
                     stopListening?.();

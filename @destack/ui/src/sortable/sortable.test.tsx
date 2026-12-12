@@ -98,7 +98,7 @@ test("cancel a lift on Escape", () => {
         moves,
         dragging: container.querySelector("[data-dragging]"),
     }).toEqual({
-        announcement: "Moving Review was cancelled. It returned to position 2 of 3 in To do.",
+        announcement: "Moving Review was canceled. It returned to position 2 of 3 in To do.",
         moves: [],
         dragging: null,
     });

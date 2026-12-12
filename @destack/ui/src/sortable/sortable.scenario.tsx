@@ -298,7 +298,7 @@ export const sortableCancelWithEscape = defineScenario({
                 { count: { css: "[data-slot=sortable-item][data-dragging]" }, is: 0 },
                 {
                     text: { role: "status" },
-                    is: "Moving Check in was cancelled. It returned to position 2 of 3 in Steps.",
+                    is: "Moving Check in was canceled. It returned to position 2 of 3 in Steps.",
                 },
             ],
         },
