@@ -2585,11 +2585,14 @@ export class ControlLoop {
                     if (ControlLoop.#isCursor(definition)) {
                         await definition.take(reconciliation);
 
-                        // count the passes anew once the cursor moved its checkpoint, as that is progress
-                        const checkpoint = await this.database.log.checkpoint(definition.name);
-                        if (checkpoint !== this.#taken.get(definition.name)) {
-                            this.#taken.set(definition.name, checkpoint);
-                            this.#passes.delete(`${job.name} ${key}`);
+                        // count the passes anew once a repeating or claimed cursor moved its checkpoint
+                        const passes = this.#passes.get(`${job.name} ${key}`)?.length ?? 0;
+                        if (definition.isClaimed === true || passes > 1) {
+                            const checkpoint = await this.database.log.checkpoint(definition.name);
+                            if (checkpoint !== this.#taken.get(definition.name)) {
+                                this.#taken.set(definition.name, checkpoint);
+                                this.#passes.delete(`${job.name} ${key}`);
+                            }
                         }
                         if (definition.isClaimed === true) {
                             await this.#readUntaken(job, definition);
