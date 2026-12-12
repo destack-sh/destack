@@ -1036,7 +1036,6 @@ Import a part of a kit by name, or the whole module as a namespace when a part h
 ### Copy
 
 Views follow the copy conventions of [`@destack/locale`](../locale#copy).
-Pages show people their state.
 `Failure` messages are for developers: lowercase, without a period.
 
 | Text              | Shape                               | Write                                               |
