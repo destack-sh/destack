@@ -325,7 +325,7 @@ function ActionPick(properties: {
         if (action.isRepeated) {
             actions.start(action, element, { ...question.values, ...values });
         } else {
-            answer({ values, isAgain: false });
+            answer({ values, again: null });
         }
     };
     const list = () => (
@@ -554,7 +554,7 @@ function ActionConfirm(properties: {
                     </AlertDialogCancel>
                     <AlertDialogAction
                         variant="destructive"
-                        onClick={() => answer({ values: {}, isAgain: false })}
+                        onClick={() => answer({ values: {}, again: null })}
                     >
                         {locale.render(action.title)}
                     </AlertDialogAction>
@@ -588,12 +588,18 @@ function ActionForm(properties: {
         }),
     );
 
-    // answer, and ask again at the same place while the person creates more
-    const [isMore, setMore] = createSignal(false);
+    // answer, and ask again from the chosen properties while the person creates more
+    const [isMore, setMore] = createSignal(question.isAgain);
+    const texts = new Set(
+        inputs.filter(({ value }) => value.kind === "text").map(({ name }) => name),
+    );
     const form = useForm<ActionValues>({
         values: () => start,
         submit: (values) => {
-            answer({ values, isAgain: isMore() });
+            const kept = Object.entries(values).filter(
+                ([name, value]) => value !== undefined && !texts.has(name),
+            );
+            answer({ values, again: isMore() ? Object.fromEntries(kept) : null });
 
             return undefined;
         },
