@@ -60,7 +60,7 @@ import type { graph, Kind } from "@destack/package";
 import { ObjectFileClient } from "../file/client.ts";
 
 /** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
-export const STORE_FORMAT = new Format("@destack/object", "store", { current: 2, oldest: 2 });
+export const STORE_FORMAT = new Format("@destack/object", "store", { current: 3, oldest: 3 });
 
 /** The text frame a client probes its socket's liveness with, which the server's host answers. */
 export const CONNECTION_PING = "ping";
@@ -529,7 +529,8 @@ class ObjectConnectionSocket {
         const link = this.#link();
         const traced = traceCalls("client", "orpc", options.environment);
         const client = createORPCClient<ProcedureClient<typeof STORE_ROUTER>>({
-            call: (path, input, call) => traced(path, () => link.call(path, input, call)),
+            call: (path, input, call) =>
+                traced(path, () => link.call(path, input, call), { signal: call.signal }),
         });
         this.store = client.store;
     }
@@ -560,8 +561,7 @@ class ObjectConnectionSocket {
         };
 
         // log a change, or a failure with a stated wait
-        const isWaitStated =
-            failure !== undefined && Failure.retryAfter(Failure.of(failure)) !== undefined;
+        const isWaitStated = failure !== undefined && Failure.of(failure).retryAfter !== undefined;
         if (failure === undefined || isWaitStated) {
             scope.log.info("destack.connection.changed", attributes);
         }
@@ -639,11 +639,11 @@ class ObjectConnectionSocket {
             if (!Failure.isRefusal(error)) {
                 // keep the wait the exchange stated, such as a starting server's
                 const failure = Failure.of(error);
-                const retryAfter = Failure.retryAfter(failure);
+                const { retryAfter } = failure;
                 throw SyncError.of(
                     "CONNECTION_UNAVAILABLE",
                     `connection is unavailable: the credential for '${located}' did not arrive: ${failure.message}`,
-                    { cause: error, data: retryAfter === undefined ? {} : { retryAfter } },
+                    { cause: error, ...(retryAfter === undefined ? {} : { retryAfter }) },
                 );
             }
             throw error;
@@ -751,7 +751,6 @@ class ObjectConnectionSocket {
                     throw SyncError.of(
                         "CONNECTION_UNAVAILABLE",
                         `connection is unavailable: the socket to '${url}' is closing`,
-                        { data: {} },
                     );
                 }
                 const response = await peer.request(request);
@@ -893,6 +892,6 @@ class ObjectConnectionSocket {
                 ? `connection is unavailable: the socket to '${url}' closed with '${code}'`
                 : `connection is unavailable: the socket to '${url}' closed with '${code}': '${reason}'`;
 
-        return SyncError.of("CONNECTION_UNAVAILABLE", message, { data: {} });
+        return SyncError.of("CONNECTION_UNAVAILABLE", message);
     }
 }

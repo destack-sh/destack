@@ -1,7 +1,6 @@
 import { type ClientContext, createORPCClient, ErrorEvent, mapEventIterator } from "@orpc/client";
 import { isAsyncIteratorObject } from "@orpc/shared";
 import { CallError } from "../error/call.ts";
-import { RetryAfter } from "../error/detail.ts";
 import { markCaptured } from "@destack/telemetry";
 import { OpenAPILink, type OpenAPILinkOptions } from "@orpc/openapi-client/fetch";
 import { ClientRetryPlugin } from "@orpc/client/plugins";
@@ -11,7 +10,7 @@ import { EDITION_HEADER, VERSION_HEADER } from "../procedure/procedure.ts";
 import { Edition } from "@destack/schema";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { BOOKMARK_HEADER, Bookmark } from "../procedure/bookmark.ts";
-import type { Environment } from "@destack/environment";
+import { type Environment, HttpTransport } from "@destack/environment";
 import type { ObjectType } from "../object/object.ts";
 
 /** The longest a call waits for a starting server. */
@@ -127,7 +126,7 @@ function linkCall<Context extends ClientContext>(
                             signal: call.request.signal,
                         }),
                     });
-                const response = await RetryAfter.wait(send, clock, deadline, call.signal);
+                const response = await HttpTransport.wait(send, clock, deadline, call.signal);
 
                 // observe the response's watermarks
                 const observed = response.headers.get(BOOKMARK_HEADER);
@@ -143,7 +142,8 @@ function linkCall<Context extends ClientContext>(
         ],
     });
 
-    return (path, input, callOptions) => traced(path, () => link.call(path, input, callOptions));
+    return (path, input, callOptions) =>
+        traced(path, () => link.call(path, input, callOptions), { signal: callOptions.signal });
 }
 
 /** Read the release and edition headers a call to a router's procedure sends. */
