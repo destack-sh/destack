@@ -701,10 +701,18 @@ export class Prediction {
 
     /** Wait until a committed mutation is pending. */
     wait(database: DatabaseConnection, signal: AbortSignal): Promise<void> {
-        return database.log.waitUntil(
-            async () => (await this.pending(database, { limit: 1 })).length > 0,
-            signal,
-        );
+        // query once up front, then only after commits to the mutation or replica position tables
+        const read = [mutation, replicaPosition].map((table) => table[TABLE].sqlName);
+        let isFirst = true;
+
+        return database.log.waitUntil(async (tables) => {
+            if (!isFirst && !read.some((table) => tables.has(table))) {
+                return false;
+            }
+            isFirst = false;
+
+            return (await this.pending(database, { limit: 1 })).length > 0;
+        }, signal);
     }
 
     /** Record an executed mutation's home position, settling it once a replica reflects it. */
