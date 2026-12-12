@@ -15,6 +15,7 @@ import type { SelectRecord } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import type { Simulation } from "@destack/environment/simulation";
 import {
+    Bookmark,
     ClaimLookup,
     claimTable,
     LATEST_CHANNEL,
@@ -242,7 +243,11 @@ export class TestForge {
 
     /** Call the forge as a person with their client's token, or anonymously. */
     client(person?: TestPerson) {
-        return ObjectCollection.http(registryPackage, this.endpoint(person), this.environment);
+        return ObjectCollection.http(
+            registryPackage,
+            { ...this.endpoint(person), bookmark: new Bookmark() },
+            this.environment,
+        );
     }
 
     /** Address the forge's package as a person with their token, or anonymously. */
