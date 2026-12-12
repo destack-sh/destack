@@ -9,6 +9,7 @@ import {
     type Accessor,
     createMemo,
     createSignal,
+    NotReadyError,
     onCleanup,
     type Setter,
     useContext,
@@ -1865,8 +1866,8 @@ export class ActionRegistry {
     #chosen(key: string, focus: Element | null): Handling | undefined {
         // take the first enabled handler of the innermost element that has one, the page's latest
         for (const given of this.#path(focus)) {
-            const enabled = (given.handlers.get(key) ?? []).filter(
-                ({ handler }) => handler.isEnabled?.(focus) ?? true,
+            const enabled = (given.handlers.get(key) ?? []).filter(({ handler }) =>
+                isEnabled(handler, focus),
             );
             const chosen = given === this.#page ? enabled.at(-1) : enabled[0];
             if (chosen !== undefined) {
@@ -2023,4 +2024,19 @@ async function permitted(
 
         return isCalled && isWritten;
     };
+}
+
+/** Report whether a handler runs at an element, which it does not yet while its state loads. */
+function isEnabled(handler: ActionHandler, focus: Element | null): boolean {
+    try {
+        return handler.isEnabled?.(focus) ?? true;
+    } catch (error: unknown) {
+        // wait for state still loading, as a person waits for a list before moving in it
+        if (error instanceof NotReadyError) {
+            return false;
+        }
+
+        // fail on anything else
+        throw error;
+    }
 }
