@@ -22,7 +22,9 @@ jobs:
     prepare:
         name: prepare
         runs-on: ubuntu-24.04
-        timeout-minutes: 10
+        timeout-minutes: 15
+        env:
+            DESTACK_CACHE_DIRECTORY: /home/runner/.cache/destack
         outputs:
             check: ${{ steps.schedule.outputs.check }}
             unit: ${{ steps.schedule.outputs.unit }}
@@ -51,23 +53,6 @@ jobs:
                       echo "$tier=$runners" >> "$GITHUB_OUTPUT"
                       jq --raw-output ".[] | \"  \(.label) (\(.milliseconds / 1000 | round) s)\"" <<< "$runners"
                   done
-
-    build:
-        name: build
-        needs: [prepare]
-        runs-on: ubuntu-24.04
-        timeout-minutes: 15
-        env:
-            DESTACK_CACHE_DIRECTORY: /home/runner/.cache/destack
-        steps:
-            - name: Check out repository
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  fetch-depth: 0
-                  filter: tree:0
-            - name: Set up the toolchain
-              uses: ./.github/actions/setup-toolchain
             - name: Restore the previous build store
               id: build-cache
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -191,7 +176,7 @@ jobs:
 
     scenario:
         name: ${{ matrix.label }}
-        needs: [prepare, build]
+        needs: [prepare]
         if: needs.prepare.outputs.scenario != '[]'
         runs-on: ubuntu-24.04
         timeout-minutes: 20
@@ -266,7 +251,7 @@ jobs:
 
     browser:
         name: ${{ matrix.label }}
-        needs: [prepare, build]
+        needs: [prepare]
         if: needs.prepare.outputs.browser != '[]'
         runs-on: ubuntu-24.04
         timeout-minutes: 20
