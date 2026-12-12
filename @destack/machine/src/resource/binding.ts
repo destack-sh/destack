@@ -724,17 +724,20 @@ export class Binder {
             else {
                 const kind = Binder.#kind(bound.target, this.#resources.values());
                 const id = kind.object.identifier(bound.target);
-                const row = await context.read(kind.object.table).findFirst({ where: { id } });
                 const provisioned = present(
                     kind.object.provisioned,
                     `the kind of ${kind.object.name}`,
                 );
                 const state = provisioned.kind.isStateful() ? states[requirement.name] : undefined;
-                if (row === undefined || row.reference === null || !Binder.#holds(row, state)) {
+                const applied = Binder.#applied(state);
+                const isReady = await context.read(kind.object.table).exists({
+                    where: { id, reference: { isNotNull: true }, ...applied },
+                });
+                if (!isReady) {
                     unready.push(
                         Binder.#waitFor(kind.object, id, {
                             reference: { isNotNull: true },
-                            ...Binder.#applied(state),
+                            ...applied,
                         }),
                     );
                 }
@@ -753,18 +756,12 @@ export class Binder {
                 name: MAIN_DATABASE,
                 ...Binder.#applied(tables),
             };
-            const applied = await context.read(database.table).findFirst({ where: main });
-            if (applied === undefined) {
+            if (!(await context.read(database.table).exists({ where: main }))) {
                 unready.push({ object: database, condition: main });
             }
         }
 
         return unready;
-    }
-
-    /** Read whether a resource applied a state, true when none is required. */
-    static #holds(row: Pick<Resource, "appliedStates">, state: Digest | undefined): boolean {
-        return state === undefined || row.appliedStates.includes(state);
     }
 
     /** Ready an object target, preparing it once its parent is provisioned. */
