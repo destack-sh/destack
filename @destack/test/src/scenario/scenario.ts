@@ -362,15 +362,16 @@ export const Driver = {
                     Driver.isProfiling() && tier !== "bench"
                         ? await CpuProfiler.start()
                         : undefined;
-                const taken = await within(take(driver, entry, process.usage, tier), limit).finally(
-                    async () => {
-                        // save the step's profile however the step ends
-                        const profile = await profiler?.stop();
-                        if (profile !== undefined) {
-                            await Driver.save(scenario, `${index}.cpuprofile`, profile);
-                        }
-                    },
-                );
+                let taken: Awaited<ReturnType<typeof take>> | undefined;
+                try {
+                    taken = await within(take(driver, entry, process.usage, tier), limit);
+                } finally {
+                    // save the step's profile however the step ends
+                    const profile = await profiler?.stop();
+                    if (profile !== undefined) {
+                        await Driver.save(scenario, `${index}.cpuprofile`, profile);
+                    }
+                }
 
                 // halt the driver once the step runs past its limit
                 if (taken === undefined) {
