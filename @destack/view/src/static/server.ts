@@ -303,9 +303,14 @@ export class ViewServer {
             },
         };
 
-        // end the render's lifetime once the page's reader cancels
+        // answer a redirect the page set before its shell as it is
         const response = await createSSRResponse(linked, event);
-        const reader = present(response.body, "the body of a streamed page").getReader();
+        if (response.body === null) {
+            return response;
+        }
+
+        // end the render's lifetime once the page's reader cancels
+        const reader = response.body.getReader();
         const body = new ReadableStream<Uint8Array>({
             pull: async (controller) => {
                 const read = await reader.read();

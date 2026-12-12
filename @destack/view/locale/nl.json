@@ -275,6 +275,7 @@
             "source": "Views",
             "context": "title",
             "locations": [
+                "src/location/redirect.fixture.tsx",
                 "src/scope/description.fixture.tsx",
                 "src/scope/query.fixture.tsx",
                 "src/scope/refused.fixture.tsx",

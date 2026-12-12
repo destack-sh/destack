@@ -28,7 +28,7 @@ import { createMemo } from "../solid/reactive.ts";
 import { connectBunSqlite } from "@destack/db/bun";
 import { type ObjectReplica, ObjectConnection, ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import { Outlet } from "../location/index.ts";
+import { Outlet, Redirect } from "../location/index.ts";
 import { Loading } from "../solid/loading.ts";
 import { createComponent, httpStatus } from "../solid/component.ts";
 import { Site } from "../declare/site.ts";
@@ -36,6 +36,8 @@ import { siteEndpoints } from "./metadata/index.ts";
 import { ViewServer } from "./server.ts";
 import { ViewError } from "../error/error.ts";
 
+/** Where a redirected visitor signs in. */
+const SIGN_IN = "https://destack.example/sign-in";
 /** The package of the served view. */
 const tasks = PackageVersion.parse({
     id: PackageId.parse("package-01a0c80b-614e-739e-a21a-66fd749e17ca"),
@@ -461,6 +463,46 @@ test("name a pending read at the render deadline", async () => {
     ]);
 });
 
+test("redirect before the page streams", async () => {
+    // render a page that sends its visitor to sign in
+    const reported = captureReports();
+    const response = await renderTasks(
+        () => createComponent(Redirect, { href: SIGN_IN }),
+        testHost(),
+        unreachable,
+    );
+
+    // expect the redirect in place of the page, with nothing reported
+    expect([
+        response.status,
+        response.headers.get("location"),
+        await response.text(),
+        reported,
+    ]).toEqual([303, SIGN_IN, "", []]);
+});
+
+test("redirect from a page that streamed its shell", async () => {
+    // render a page whose read sends its visitor to sign in once it settles, after the shell
+    const reported = captureReports();
+    const settled = Promise.withResolvers<string>();
+    const response = await renderTasks(
+        () =>
+            createComponent(Loading, {
+                fallback: "loading",
+                get children() {
+                    return createComponent(Redirecting, { target: settled.promise });
+                },
+            }),
+        testHost(),
+        unreachable,
+    );
+    settled.resolve(SIGN_IN);
+
+    // expect the page without a location, which the browser loads once hydrated, with nothing reported
+    await response.text();
+    expect([response.status, response.headers.get("location"), reported]).toEqual([200, null, []]);
+});
+
 test("run a render's actions for the mount's person in its space", async () => {
     // render where the page's actions run
     const reported = captureReports();
@@ -686,6 +728,17 @@ function Acting(): JSX.Element {
 /** Show the cards and where actions run. */
 function Unmounted(): JSX.Element {
     return [createComponent(Cards, {}), createComponent(Acting, {})];
+}
+
+/** Redirect once a target settles. */
+function Redirecting(properties: { readonly target: Promise<string> }): JSX.Element {
+    const target = createMemo(async () => await properties.target);
+
+    return createComponent(Redirect, {
+        get href() {
+            return target();
+        },
+    });
 }
 
 /** Show a setting whose first value never comes. */
