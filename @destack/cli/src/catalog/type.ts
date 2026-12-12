@@ -1039,9 +1039,15 @@ async function renderResult(
     addressed: string | undefined,
     acting: ActionContext,
 ): Promise<string> {
+    // word a transition by the state it enters, and any other method by its kind
+    const entered = noun.type.entered(method);
+    const word =
+        entered === undefined
+            ? RESULT_WORDS[noun.type.method(method).kind]
+            : `Moved to ${typeof entered === "string" ? entered : SOURCE_LOCALIZATION.render(entered)}`;
+
     // show what a method without a changed object returned
     const row = schema.jsonObject().safeParse(result);
-    const word = RESULT_WORDS[noun.type.method(method).kind];
     if (!row.success) {
         return JSON.stringify(result);
     } else if (word === undefined) {
