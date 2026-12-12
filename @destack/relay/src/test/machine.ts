@@ -140,6 +140,7 @@ export class TestTunnelMachine implements AsyncDisposable {
         const space = await client.space.create({
             accountId: created.id,
             name: SPACE,
+            title: SPACE,
             machine: enrolled.id,
         });
         const computer = new TestTunnelMachine({
@@ -355,6 +356,7 @@ export class TestTunnelMachine implements AsyncDisposable {
         const created = await this.owner.client(accountPackage).space.create({
             accountId: this.accountId,
             name,
+            title: name,
         });
 
         return created.id;
