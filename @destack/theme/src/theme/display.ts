@@ -42,8 +42,8 @@ export const Density = schema.enum(["compact", "regular", "spacious"]);
 /** How tightly controls and content pack. */
 export type Density = schema.Infer<typeof Density>;
 
-/** How far text, lines and graphics stand out. */
-export const Contrast = schema.union([schema.literal("system"), schema.number().min(0).max(1)]);
+/** How much text, lines and graphics stand out, after `prefers-contrast`. */
+export const Contrast = schema.enum(["system", "standard", "more"]);
 /** How far text, lines and graphics stand out. */
 export type Contrast = schema.Infer<typeof Contrast>;
 
