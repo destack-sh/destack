@@ -106,12 +106,10 @@ interface MemberDevice {
     readonly loops: TaskGroup;
 }
 
-/** The owner's home in a world: the owner's login and the publisher. */
+/** The owner's home in a world: the owner's login. */
 interface Served {
     /** The owner's login on the home computer's device. */
     readonly login: Identifier<"login">;
-    /** The organization publishing the tests' packages. */
-    readonly publisher: Identifier<"account">;
 }
 
 /** A member of the world: their login on the home computer, their person and their devices. */
@@ -130,15 +128,15 @@ const record = schema.object({
     computers: schema.record(schema.string(), TestComputerImage),
     /** The computers that ran when imaged, which run again once restored. */
     running: schema.array(schema.string()),
-    /** The served home's login and publisher, none before the home is served. */
+    /** The served home's login, or null before the home is served. */
     served: schema
         .object({
             /** The owner's login on the home computer's device. */
             login: schema.identifier("login"),
-            /** The organization publishing the tests' packages. */
-            publisher: schema.identifier("account"),
         })
         .nullable(),
+    /** The organization publishing the tests' packages, or null before the platform is seeded. */
+    publisher: schema.identifier("account").nullable(),
     /** The installed fixtures, in installing order. */
     installed: schema.array(schema.string()),
     /** The members in joining order, with how many devices each opened. */
@@ -205,8 +203,10 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
     readonly telemetry: TestTelemetry;
     /** The options every computer the world opens or restores starts with. */
     readonly #options: TestWorldOptions;
-    /** The owner's login and the publisher, once the home is served. */
+    /** The owner's login, once the home is served. */
     #served: Served | undefined;
+    /** The organization publishing the tests' packages, once the platform is seeded. */
+    #publisher: Identifier<"account"> | undefined;
     /** The computers started so far, by name, the home's among them. */
     readonly computers = new Map<string, TestComputer>();
     /** The images of the computers not started yet, by name. */
@@ -265,7 +265,7 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
 
     /** The organization publishing the tests' packages. */
     get publisher(): Identifier<"account"> {
-        return present(this.#served, "the served home").publisher;
+        return present(this.#publisher, "the publisher, which seeding the platform organizes");
     }
 
     /** Open the world a scenario ends in, built once per run, closed with the test. */
@@ -362,6 +362,7 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
             this.#images.set(name, image);
         }
         this.#served = restored.served ?? undefined;
+        this.#publisher = restored.publisher ?? undefined;
         for (const fixture of restored.installed) {
             const files = this.simulation.environment(FILES_NODE);
             const build = await TestDistribution.fixture(fixture, files, (cleanup) => {
@@ -433,6 +434,15 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         return computer;
     }
 
+    /** Seed the platform on the home computer, once: the publisher, then the forge. */
+    async seed(): Promise<void> {
+        // refuse a second seed
+        if (this.#publisher !== undefined) {
+            throw new TypeError("the platform is invalid: it is seeded already");
+        }
+        this.#publisher = await (await this.computer(HOME)).seed(this);
+    }
+
     /** Open a computer: the owner's home in the cloud, else a personal one through the relay. */
     async open(name: string): Promise<TestComputer> {
         // serve the owner's home
@@ -467,7 +477,7 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         if (this.#served !== undefined) {
             throw new TypeError("the home is invalid: it is served already");
         }
-        const { home, login, publisher } = await TestComputer.home(
+        const { home, login } = await TestComputer.home(
             this,
             { ...this.#options, node: HOME },
             (cleanup) => {
@@ -476,7 +486,7 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         );
 
         // record it as the world's home computer
-        this.#served = { login: login.id, publisher };
+        this.#served = { login: login.id };
         this.computers.set(HOME, home);
     }
 
@@ -516,6 +526,7 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
             computers: Object.fromEntries(computers),
             running: started.map(([name]) => name),
             served: this.#served ?? null,
+            publisher: this.#publisher ?? null,
             installed: [...this.#installed],
             members: this.members.map(({ login, user, devices }) => ({
                 login,
@@ -560,6 +571,10 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         else if ("signIn" in step) {
             await (await this.computer(HOME)).signIn(step.signIn);
         }
+        // seed the platform on the home computer
+        else if ("seed" in step) {
+            await this.seed();
+        }
         // publish a fixture package as the platform's operator
         else if ("publish" in step) {
             await (await this.computer(HOME)).publish(TestDistribution.imageOf(step.publish));
@@ -603,7 +618,7 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         }
         // sign members in, each following the installed objects on their devices
         else if ("join" in step) {
-            await this.#join(step.join.members, step.join.devices);
+            await this.#join(step.join.devices);
         }
         // connect more devices of a joined member
         else if ("connect" in step) {
@@ -762,17 +777,17 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         }
     }
 
-    /** Sign new members in, each on devices following the installed objects. */
-    async #join(members: number, devices: number): Promise<void> {
-        // sign each new member in on their devices
-        for (let index = 0; index < members; index += 1) {
-            const name = `member${this.members.length}`;
-            const signedIn = await (await this.computer(HOME)).signIn(`${name}@scenario.test`);
-            const member: Member = { login: signedIn.id, user: signedIn.subject.id, devices: [] };
-            this.members.push(member);
-            for (let device = 0; device < devices; device += 1) {
-                member.devices.push(await this.#open(member, `${name}.device${device}`));
-            }
+    /** Sign the next member in, on devices following the installed objects. */
+    async #join(devices: number): Promise<void> {
+        // sign the next member in
+        const name = `member${this.members.length}`;
+        const signedIn = await (await this.computer(HOME)).signIn(`${name}@scenario.test`);
+        const member: Member = { login: signedIn.id, user: signedIn.subject.id, devices: [] };
+        this.members.push(member);
+
+        // open their devices
+        for (let device = 0; device < devices; device += 1) {
+            member.devices.push(await this.#open(member, `${name}.device${device}`));
         }
     }
 

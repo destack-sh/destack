@@ -15,7 +15,7 @@ export const create = defineScenario({
     parameters: {},
     when: [
         { create: "team" },
-        { join: { members: 1, devices: 0 } },
+        { join: { devices: 0 } },
         { invite: "member0", space: "team", operation: "invitation.create", times: 1 },
     ],
 });
@@ -31,7 +31,7 @@ export const accept = defineScenario({
     parameters: {},
     when: [
         { create: "team" },
-        { join: { members: 1, devices: 0 } },
+        { join: { devices: 0 } },
         { invite: "member0", space: "team" },
         { accept: "member0", operation: "invitation.accept", times: 1 },
     ],
