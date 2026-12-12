@@ -156,13 +156,50 @@ export const SchemaReference = {
         );
     },
 
-    /** Read the definition a description's root refers to, such as a color's, null for none. */
-    root(description: JsonObject): string | null {
-        const reference = description["$ref"];
+    /** Read the schema a description's root stands for: its referred definition, else itself. */
+    resolve(description: JsonObject): JsonObject {
+        // read the document's own definition a root reference points at
+        const name =
+            typeof description["$ref"] === "string" ? SchemaReference.root(description) : null;
+        const definitions: JsonValue | undefined = description["$defs"];
+        const defined = name !== null && isJsonObject(definitions) ? definitions[name] : undefined;
 
-        return typeof reference === "string" ? SchemaReference.definition(reference) : null;
+        return isJsonObject(defined) ? defined : description;
+    },
+
+    /** Read the definition a description's root refers to, a nullable one's too, null for none. */
+    root(description: JsonObject): string | null {
+        // read a reference, else the one reference beside null of a nullable
+        const reference = description["$ref"];
+        const variants: JsonValue | undefined = description["anyOf"];
+        if (typeof reference === "string") {
+            return SchemaReference.definition(reference);
+        } else if (isJsonArray(variants) && variants.length === 2) {
+            const referred = variants.find((each) => !isNullDescription(each));
+            const isNullable = variants.some((each) => isNullDescription(each));
+            const nested = isNullable && isJsonObject(referred) ? referred["$ref"] : undefined;
+
+            return typeof nested === "string" ? SchemaReference.definition(nested) : null;
+        }
+
+        return null;
     },
 };
+
+/** Whether a description takes null alone. */
+function isNullDescription(description: JsonValue | undefined): boolean {
+    return isJsonObject(description) && description["type"] === "null";
+}
+
+/** Whether a JSON value is an array. */
+function isJsonArray(value: JsonValue | undefined): value is readonly JsonValue[] {
+    return Array.isArray(value);
+}
+
+/** Whether a JSON value is an object. */
+function isJsonObject(value: JsonValue | undefined): value is JsonObject {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 /** Describe any schema's shape as JSON Schema Draft 2020-12, which leaves its custom checks out. */
 export function toJsonShape(schema: z.ZodType): JsonSchema {
@@ -954,13 +991,15 @@ function referenced(reference: string, context: ImportContext): z.ZodType<JsonVa
         return known;
     }
 
-    // resolve the target now, and build it when first parsing
+    // resolve the target now, build it when first parsing, and record a definition's name
     const target = targetOf(context.root, reference);
+    const name = SchemaReference.definition(reference);
     let built: z.ZodType<JsonValue> | undefined;
     const lazy = z.lazy(() => (built ??= build(target, context)));
-    context.references.set(reference, lazy);
+    const named = name === null ? lazy : lazy.meta({ id: name });
+    context.references.set(reference, named);
 
-    return lazy;
+    return named;
 }
 
 /** Read the schema a reference points at: the document itself, or one of its definitions. */

@@ -220,10 +220,27 @@ test("read the description's name", () => {
     const named = schema.array(schema.string()).meta({ id: "tags" });
 
     expect(
-        [named, named.min(1), schema.string()].map((each) =>
-            SchemaReference.root(JsonValue.object(toJsonSchema(each))),
+        [named, named.min(1), named.nullable(), named.or(schema.number()), schema.string()].map(
+            (each) => SchemaReference.root(JsonValue.object(toJsonSchema(each))),
         ),
-    ).toEqual(["tags", "tags", null]);
+    ).toEqual(["tags", "tags", "tags", null, null]);
+});
+
+test("resolve a description to its root's definition", () => {
+    const named = schema.record(schema.string(), schema.number()).meta({ id: "counts" });
+
+    expect(
+        [named, schema.string()].map((each) =>
+            SchemaReference.resolve(JsonValue.object(toJsonSchema(each))),
+        ),
+    ).toEqual([
+        {
+            type: "object",
+            propertyNames: { type: "string" },
+            additionalProperties: { type: "number" },
+        },
+        { $schema: "https://json-schema.org/draft/2020-12/schema", type: "string" },
+    ]);
 });
 
 test("validate narrowed named schemas", () => {
