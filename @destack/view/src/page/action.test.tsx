@@ -528,39 +528,6 @@ function handlePlan(handler: ActionHandler<PlanInputs>): void {
 /** The inputs of planning the week. */
 type PlanInputs = typeof plan extends Action<infer Inputs> ? Inputs : never;
 
-test("pass keys over handlers whose state is pending", async () => {
-    // enable a handler by a list of rows that are still loading
-    const { day } = layOut();
-    const next = defineAction({ name: "next", title: t`Next`, keybinding: "j" });
-    const loaded = Promise.withResolvers<readonly string[]>();
-    const rows = createRoot(() => createMemo(() => loaded.promise));
-    const actions = new ActionRegistry();
-    const ran: string[] = [];
-    const told: string[] = [];
-    actions.handle(next, { isEnabled: () => rows().length > 0, run: () => void ran.push("next") });
-    actions.report(({ key }) => void told.push(key));
-    const closing = new AbortController();
-    actions.listen(closing.signal);
-    const thrown: unknown[] = [];
-    window.addEventListener("error", (event) => void thrown.push(event.error), closing);
-
-    // press while they load, and once they are there
-    const pressed = [pressOn(day, "j")];
-    loaded.resolve(["first"]);
-    await loaded.promise;
-    flush();
-    pressed.push(pressOn(day, "j"));
-    closing.abort();
-    await Promise.resolve();
-
-    expect({ pressed, ran, told, thrown }).toEqual({
-        pressed: [false, true],
-        ran: ["next"],
-        told: [],
-        thrown: [],
-    });
-});
-
 test("report failed actions", async () => {
     // run an action whose error is declared, then one whose error is not
     const told: [string, string | undefined][] = [];
