@@ -365,6 +365,46 @@ test("report waiting queries", async () => {
     ]);
 });
 
+test("stop a query's waiting read quietly when the reader cancels", async () => {
+    // open the scope on a client whose store never answers, so the query's read waits
+    const reported = captureReports();
+    const contained = captureLoggedErrors();
+    const objects = ObjectType.keyed([card]);
+    const environment = testHost();
+    const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
+        environment,
+    });
+    const remote = ObjectConnection.open({
+        scope: CONTEXT.space,
+        locate: () => Promise.withResolvers<string>().promise,
+        environment,
+    });
+    await using opened = new AsyncDisposableStack();
+    await DeviceReplica.migrate(database, CONTEXT.space, objects);
+    const client = await DeviceReplica.start(
+        { database, objects, scope: CONTEXT.space, caller: CONTEXT.user, environment, remote },
+        opened,
+    );
+    const closed = Promise.withResolvers<void>();
+    const response = await renderTasks(
+        Cards,
+        environment,
+        () => Promise.resolve(client),
+        new Map(),
+        () => closed.resolve(),
+    );
+
+    // read the shell, then cancel and wait until the scopes close
+    const reader = present(response.body, "the page's body").getReader();
+    await reader.read();
+    await reader.cancel("navigated away");
+    await closed.promise;
+
+    // expect nothing reported for the read the cancel stopped, and the render contained once
+    const failure = "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: navigated away";
+    expect([reported.map(String), contained]).toEqual([[], [failure]]);
+});
+
 test("name a pending read at the render deadline", async () => {
     // render a setting whose first value never comes, on a clock the test moves
     const reported = captureReports();
