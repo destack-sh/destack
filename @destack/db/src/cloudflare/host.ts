@@ -531,7 +531,7 @@ export class DurableObjectDatabaseHost implements DatabaseHost, Snapshotter<type
                     return tables.size > 0;
                 },
                 signal,
-                generation,
+                generation === undefined ? {} : { generation },
             )
             .catch((error: unknown) => {
                 // end quietly at the wait's time, passing any other failure on

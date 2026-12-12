@@ -525,7 +525,7 @@ export class Computer implements AsyncDisposable {
                             return false;
                         },
                         announcing.signal,
-                        device.database.state.commits.generation,
+                        { generation: device.database.state.commits.generation },
                     )
                     .catch((error: unknown) => {
                         // capture failures

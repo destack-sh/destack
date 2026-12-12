@@ -645,33 +645,28 @@ export class Outbox {
 
     /** Settle waiting mutations as their outcomes arrive. */
     async #settle(): Promise<void> {
-        // settle the outcomes, rereading only after commits to the mutation table
+        // settle the outcomes
         const { database } = this.#store;
-        const mutations = sync.mutation[TABLE].sqlName;
-        let isFirst = true;
         let failure: Error | undefined;
         try {
-            await database.log.waitUntil(async (tables) => {
-                // skip commits that wrote no mutation rows
-                if (!isFirst && !tables.has(mutations)) {
-                    return false;
-                }
-                isFirst = false;
-
-                // settle each waiting mutation whose outcome arrived
-                const outcomes = await this.prediction.outcomes(database, [
-                    ...this.#waiting.keys(),
-                ]);
-                for (const [id, outcome] of outcomes) {
-                    // leave queued mutations to their pages
-                    const isEnded = outcome.kind === "settled" || outcome.kind === "rejected";
-                    if (isEnded && !this.#queuedAt.has(id)) {
-                        this.#end(id, outcome);
+            await database.log.waitUntil(
+                async () => {
+                    const outcomes = await this.prediction.outcomes(database, [
+                        ...this.#waiting.keys(),
+                    ]);
+                    for (const [id, outcome] of outcomes) {
+                        // leave queued mutations to their pages
+                        const isEnded = outcome.kind === "settled" || outcome.kind === "rejected";
+                        if (isEnded && !this.#queuedAt.has(id)) {
+                            this.#end(id, outcome);
+                        }
                     }
-                }
 
-                return this.#waiting.size === 0;
-            }, this.#closing.signal);
+                    return this.#waiting.size === 0;
+                },
+                this.#closing.signal,
+                { tables: [sync.mutation] },
+            );
         } catch (error) {
             failure = error instanceof Error ? error : new Error(String(error));
         }

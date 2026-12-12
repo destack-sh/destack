@@ -2230,7 +2230,7 @@ export class ObjectStore {
                     .waitUntil(
                         async (committed) => [...committed].some((table) => records.has(table)),
                         waking,
-                        generation,
+                        { generation },
                     )
                     .catch((error: unknown) => {
                         if (error !== changed.signal.reason) {

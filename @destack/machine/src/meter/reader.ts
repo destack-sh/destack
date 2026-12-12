@@ -114,7 +114,7 @@ export class MeterReader {
                 this.#store.database.log.waitUntil(
                     async (tables) => [...tables].some((table) => !OWN_TABLES.has(table)),
                     waiting,
-                    generation,
+                    { generation },
                 ),
             ]);
         } finally {

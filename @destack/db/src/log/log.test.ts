@@ -1365,11 +1365,9 @@ test("reread after append-only deletes", async () => {
     await other.transaction((transaction) =>
         transaction.delete(reading).where(eq(reading.id, "r")).execute(),
     );
-    await database.log.waitUntil(
-        async (tables) => tables.has(name),
-        AbortSignal.timeout(5000),
+    await database.log.waitUntil(async (tables) => tables.has(name), AbortSignal.timeout(5000), {
         generation,
-    );
+    });
 
     // read the readings anew without the deleted one
     expect({ before, after: await readings() }).toEqual({ before: ["r"], after: [] });

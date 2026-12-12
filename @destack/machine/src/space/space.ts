@@ -3346,7 +3346,7 @@ export class Space {
                 return served !== undefined;
             },
             deadline,
-            generation,
+            { generation },
         );
 
         // refuse as not served yet once the wait ends

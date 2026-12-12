@@ -899,7 +899,7 @@ export class ObjectSource {
                     return false;
                 },
                 AbortSignal.any([signal, watching.signal]),
-                generation,
+                { generation },
             )
             .catch((error: unknown) => {
                 if (!watching.signal.aborted && !signal.aborted) {

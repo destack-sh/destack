@@ -774,21 +774,39 @@ export class Log {
     waitUntil(
         check: (tables: ReadonlySet<string>) => Promise<boolean>,
         signal: AbortSignal,
-        generation?: number,
+        options: {
+            /** The commit generation already read before waiting. */
+            readonly generation?: number;
+            /** The tables whose commits run the check again after its first pass. */
+            readonly tables?: readonly Table[];
+        } = {},
     ): Promise<void> {
-        // leave out the log's own checkpoints, which cursors and positions write
+        // leave out the log's own checkpoints, and skip commits outside the watched tables
+        const watched =
+            options.tables === undefined
+                ? undefined
+                : new Set(options.tables.map((table) => table[TABLE].sqlName));
+        let isFirst = options.generation === undefined;
         const written = async (tables: ReadonlySet<string>) => {
+            // drop the log's own checkpoint table from the committed set
             const rows = new Set([...tables].filter((table) => table !== LOG_CHECKPOINT));
 
-            // skip a commit that wrote checkpoints alone
+            // skip a commit that wrote checkpoints alone, or none of the watched tables after the first check
             if (tables.size > 0 && rows.size === 0) {
                 return false;
+            } else if (
+                !isFirst &&
+                watched !== undefined &&
+                ![...rows].some((name) => watched.has(name))
+            ) {
+                return false;
             }
+            isFirst = false;
 
             return await check(rows);
         };
 
-        return this.database.state.commits.waitUntil(written, signal, generation);
+        return this.database.state.commits.waitUntil(written, signal, options.generation);
     }
 
     /** Yield each page of changes past a sequence until aborted. */
@@ -825,7 +843,7 @@ export class Log {
                             ? committed.size > 0
                             : [...committed].some((table) => tables.has(table)),
                     signal,
-                    generation,
+                    { generation },
                 );
             }
         }
