@@ -45,6 +45,7 @@
         "dev": "bun run src/main.ts"
     },
     "exports": {
+        "./command": "./src/command/line.ts",
         "./scenario": "./src/scenario/index.ts"
     }
 }
