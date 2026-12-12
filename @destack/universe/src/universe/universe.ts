@@ -52,13 +52,11 @@ import objectServer, {
 import { PackageVersion, PackageId, PackageRelease } from "@destack/package";
 import { ResourceContext } from "@destack/resource/context";
 import { Digest, Identifier, present, schema } from "@destack/schema";
-import { type Publisher, RequestId, Scope } from "@destack/sync";
+import { type Publisher, Scope } from "@destack/sync";
 import { settingServer } from "@destack/setting/server";
 import settingPackage from "@destack/setting/package";
 import objectPackage from "@destack/object/package";
 import universePackage from "../package.ts";
-import { implementWorkflow, Run } from "@destack/workflow/server";
-import { apply } from "./apply.ts";
 import { UniverseDefinition } from "./definition.ts";
 import { UniverseError } from "../error/error.ts";
 import destackSchema from "@destack/package/schemas/destack.json" with { type: "json" };
@@ -89,6 +87,8 @@ const universeRow = defineTable("universe", {
     scope: text("scope").primaryKey(),
     /** The universe's identifier, which a reset universe draws anew. */
     id: text("id").notNull(),
+    /** The digest of the definition last applied, absent before the first apply. */
+    applied: text("applied"),
 });
 
 /** What a host runs a universe with. */
@@ -220,7 +220,7 @@ export class Universe implements AsyncDisposable {
 
         // migrate the universe's tables in the universe's scope
         await database.migrate(Universe.database.tables, { scope: Scope.universe.id });
-        const id = await Universe.#id(database, options.environment);
+        const { id, applied } = await Universe.#row(database, options.environment);
 
         // record the universe's calls as call events, their segments in its blobs
         const { environment } = options;
@@ -291,26 +291,6 @@ export class Universe implements AsyncDisposable {
             distribution: options.distribution,
         };
 
-        // apply the regions, then each step of the platform's definition, once per run
-        const applied = implementWorkflow(apply, {
-            run: async (step) => {
-                const steps = [
-                    {
-                        name: "regions",
-                        apply: () => Region.apply(store, definition.regions),
-                    },
-                    ...platform.steps(),
-                ];
-                for (const each of steps) {
-                    await step.run(each.name, schema.null(), async () => {
-                        await each.apply(clock.now());
-
-                        return null;
-                    });
-                }
-            },
-        });
-
         // decide each account's plan over the rows replicated from the platform's home
         const { handle } = definition.platform;
         const entitlement = (accountId: Identifier<"account">) => ({
@@ -351,7 +331,6 @@ export class Universe implements AsyncDisposable {
             }),
             settingServer({ after: [] }),
             implementPackage(universePackage, {
-                objects: applied.objects,
                 follows: UNIVERSE_FOLLOWS,
                 shapes,
             }),
@@ -414,26 +393,18 @@ export class Universe implements AsyncDisposable {
             },
         });
 
-        // apply the platform through the universe's store
+        // apply the definition unless already applied and the operator stays invited
         const platform = new Platform(store, definition.platform);
-
-        // apply the definition unless its latest run completed and the operator stays invited
         const digest = await Digest.json(definition, options.environment.crypto);
-        const [latest] = await database
-            .snapshot()
-            .read(apply.run.table)
-            .findMany({ where: { key: digest }, orderBy: { createdAt: "desc" }, limit: 1 });
-        const isApplied = latest?.state === "completed" && (await platform.isOperatorInvited(now));
-
-        // follow the applied run, else the run the start answers: a new one or the live one
-        const applier = store.as(apply.run);
-        const [current] = isApplied
-            ? [latest]
-            : await store.mutate(applier, {
-                  id: RequestId.create(store.environment),
-                  calls: [apply.start({ digest }, { key: digest, actor: applier.subject })],
-              });
-        const applying = new Run(apply, current);
+        const isApplied = applied === digest && (await platform.isOperatorInvited(now));
+        if (!isApplied) {
+            await Region.apply(store, definition.regions);
+            await platform.apply(now);
+            await database
+                .update(universeRow)
+                .set({ applied: digest })
+                .where(eq(universeRow.scope, Scope.universe.id));
+        }
 
         // sign in with the universe's identity
         const keystore = await IdentityKeystore.universe(
@@ -478,18 +449,6 @@ export class Universe implements AsyncDisposable {
         });
         connected.resolve(session);
 
-        // serve once the run applied the definition, refusing a run that did not complete
-        const ready = async (signal: AbortSignal) => {
-            const run = await applying.ended(database, signal);
-            if (run.row.state !== "completed") {
-                throw UniverseError.of(
-                    "DEFINITION_UNAVAILABLE",
-                    `definition '${digest}' is unavailable: its run is '${run.row.state}'`,
-                    { cause: run.row.failure },
-                );
-            }
-        };
-
         // answer each package to bearers of the universe's access tokens
         const verifier = AccountAuthentication.universe(
             database.snapshot(),
@@ -530,7 +489,6 @@ export class Universe implements AsyncDisposable {
                     },
                     authorizeMachine: async () => {},
                     drainTimeout: DRAIN_MILLISECONDS,
-                    ready,
                 }),
             ]),
         );
@@ -576,11 +534,11 @@ export class Universe implements AsyncDisposable {
         return universe;
     }
 
-    /** Read the universe's identifier, drawing it on the first start, the first writer's kept. */
-    static async #id(
+    /** Read the universe's row, drawing its identifier once, the first writer's kept. */
+    static async #row(
         database: DatabaseConnection,
         environment: UniverseOptions["environment"],
-    ): Promise<Identifier<"universe">> {
+    ): Promise<{ readonly id: Identifier<"universe">; readonly applied: string | null }> {
         // draw an identifier once, keeping one another start drew first
         const drawn = Identifier.create("universe", environment);
         await database
@@ -591,8 +549,9 @@ export class Universe implements AsyncDisposable {
             .select()
             .from(universeRow)
             .where(eq(universeRow.scope, Scope.universe.id));
+        const found = present(row, "the universe's row");
 
-        return schema.identifier("universe").parse(present(row, "the universe's row").id);
+        return { id: schema.identifier("universe").parse(found.id), applied: found.applied };
     }
 
     /** Serve a request at the universe's origin, by what its path addresses. */

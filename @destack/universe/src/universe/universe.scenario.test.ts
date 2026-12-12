@@ -6,7 +6,7 @@ import { Scope } from "@destack/sync";
 import { testSimulation } from "@destack/object/test";
 import { expect, onTestFinished, test } from "@destack/test";
 import { TestUniverse, type TestUniverseOptions, UNIVERSE_NODE } from "../test/index.ts";
-import { apply, Universe } from "./index.ts";
+import { Universe } from "./index.ts";
 import { BasicCredential } from "@destack/environment";
 import { PackageId } from "@destack/package";
 import registryPackage from "@destack/registry/package";
@@ -52,7 +52,8 @@ test("apply a definition once", async () => {
     });
     onTestFinished(() => storage.close());
     const counts = async () => ({
-        runs: (await storage.database.snapshot().read(apply.run.table).findMany()).length,
+        applies: simulation.telemetry.spans.filter((span) => span.name === "destack.platform.apply")
+            .length,
         invitations: (await storage.database.snapshot().read(accessInvitation).findMany()).length,
     });
     const start = async (options: Pick<TestUniverseOptions, "regions"> = {}) =>
@@ -86,9 +87,9 @@ test("apply a definition once", async () => {
         ],
     });
     expect({ again, later, changed: await counts() }).toEqual({
-        again: { runs: 1, invitations: 1 },
-        later: { runs: 2, invitations: 2 },
-        changed: { runs: 3, invitations: 2 },
+        again: { applies: 1, invitations: 1 },
+        later: { applies: 2, invitations: 2 },
+        changed: { applies: 3, invitations: 2 },
     });
 });
 
