@@ -378,13 +378,13 @@ export class LocalUniverse {
         };
         const mail = LocalTransport.file(this.mail, environment.files);
 
-        // write this checkout's distribution unless a publish wrote one, saving it for initial seed
+        // write this checkout's distribution unless a publish wrote one, built as the first publish releases it
         const manifest = join(this.distribution, DISTRIBUTION_MANIFEST);
         let initial: { readonly version: string; readonly build: PlatformBuild } | undefined;
         if (!(await environment.files.exists(manifest))) {
-            const version = releaseVersion(environment);
+            const version = Version.first(environment.clock.now());
             const build = stack.use(
-                await PlatformBuild.build(CHECKOUT, environment, this.#options(version)),
+                await PlatformBuild.build(CHECKOUT, environment, { version, mode: "release" }),
             );
             await this.#linkDistribution(build);
             initial = { version, build };
@@ -645,7 +645,7 @@ export class LocalUniverse {
             { universe: deployment.universe.origin, send, bookmark: new Bookmark(), environment },
         );
 
-        // reuse the initial build when its version matches, else build at the version the forge releases next
+        // reuse the initial build at the next version, else build one for release
         const released = await PlatformBuild.releases(CHECKOUT, environment);
         const version = await PlatformBuild.next(session, environment, released);
         await using owned = new AsyncDisposableStack();
@@ -653,7 +653,10 @@ export class LocalUniverse {
             initial !== undefined && initial.version === version
                 ? initial.build
                 : owned.use(
-                      await PlatformBuild.build(CHECKOUT, environment, this.#options(version)),
+                      await PlatformBuild.build(CHECKOUT, environment, {
+                          version,
+                          mode: "release",
+                      }),
                   );
 
         // publish the changed ones at the checkout's commit, then ship them to the serving universe
