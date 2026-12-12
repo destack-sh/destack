@@ -7,6 +7,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { icons } from "./icons.stylex.ts";
 
 /** The properties of an icon besides its declared ones: what it draws, its size and label. */
 export interface IconAttributes {
@@ -25,7 +26,8 @@ const BODY_FRAME = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor" 
 
 /** The styles of an icon: a graphic as wide as its font size, which flex never shrinks. */
 const styles = style.create({
-    icon: { flexShrink: 0 },
+    // take the size its container sets, else the size of the text around it
+    icon: { flexShrink: 0, fontSize: icons.size },
     sized: (size: string) => ({ fontSize: size }),
     // stroke 1.25px at 16px and 1.5px at 24px, and on along that line like an optical size axis
     stroked: { strokeWidth: "calc(0.75px + 0.03125em)" },

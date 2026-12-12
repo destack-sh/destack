@@ -7,6 +7,7 @@ import { surface } from "@destack/theme/surface";
 import { media } from "@destack/style/media.stylex";
 import {
     color,
+    icon,
     motion,
     radius,
     shadow,
@@ -46,6 +47,7 @@ import {
     type TabsActivationMode,
     useTabs,
 } from "./control.ts";
+import { icons } from "../icon/icons.stylex.ts";
 import { itemMarker } from "./tabs.stylex.ts";
 import {
     type ComponentProperties,
@@ -98,8 +100,9 @@ const styles = style.create({
         minWidth: 0,
         maxWidth: "100%",
     },
-    // clip the tabs that scroll to the ground's corners
+    // clip the tabs that scroll to the ground's corners, their icons at the theme's size
     list: {
+        [icons.size]: icon.base,
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "safe center",

@@ -8,6 +8,7 @@ import { media } from "@destack/style/media.stylex";
 import {
     color,
     motion,
+    icon,
     radius,
     shadow,
     size,
@@ -50,6 +51,7 @@ import {
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { toggleInspector, toggleSidebar } from "./actions.ts";
 import { Input, type InputProperties } from "../input/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
 import { entryMarker } from "./marker.stylex.ts";
 import { Sheet, SheetContent, SheetTitle } from "../sheet/index.ts";
 import { Skeleton } from "../skeleton/index.ts";
@@ -261,7 +263,9 @@ const styles = style.create({
         gap: stroke.border,
     },
     menuItem: { position: "relative" },
+    // lay out a row's icon and words, the icon at the theme's size
     menuButton: {
+        [icons.size]: icon.base,
         display: "flex",
         alignItems: "center",
         // show the icon alone in a square while the sidebar collapses to its icons

@@ -1,7 +1,17 @@
 import * as style from "@destack/style";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
+import {
+    color,
+    icon,
+    radius,
+    size,
+    space,
+    stroke,
+    swatch,
+    weight,
+} from "@destack/theme/tokens.stylex";
+import { icons } from "../icon/icons.stylex.ts";
 import { railMarker } from "./rail.stylex.ts";
 import { media } from "@destack/style/media.stylex";
 import { createUniqueId, type JSX, merge, omit, Boundary, Show, untrack } from "@destack/view";
@@ -14,9 +24,6 @@ import {
     type RenderAttributes,
     renderElement,
 } from "../render/index.ts";
-
-/** The size of a place's mark, a step over large text so app icons read at a glance. */
-const ICON_SIZE = "1.25rem";
 
 /** The width of the bar marking the shown place. */
 const MARK_WIDTH = "3px";
@@ -87,9 +94,10 @@ const styles = style.create({
         borderBlockStartWidth: stroke.border,
         borderBlockStartColor: color.border,
     },
+    // size a place's mark a step over the rows' icons, so app icons read at a glance
     item: {
         position: "relative",
-        fontSize: ICON_SIZE,
+        [icons.size]: icon.lg,
     },
     // sit on the mark's corner, small enough to leave the mark readable
     count: {

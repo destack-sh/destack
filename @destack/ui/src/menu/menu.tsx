@@ -3,7 +3,16 @@ import { Icon } from "@destack/ui/icon";
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
 import { media } from "@destack/style/media.stylex";
-import { color, radius, space, stroke, weight, size, swatch } from "@destack/theme/tokens.stylex";
+import {
+    color,
+    icon,
+    radius,
+    space,
+    stroke,
+    weight,
+    size,
+    swatch,
+} from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     flush,
@@ -55,6 +64,7 @@ import {
     type AutocompleteInputProperties,
 } from "../autocomplete/index.ts";
 import { Calendar } from "../calendar/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
 import { gutter } from "./gutter.stylex.ts";
 import { Field, FieldLabel } from "../field/index.ts";
 import type { LabelProperties } from "../label/index.ts";
@@ -175,7 +185,9 @@ const styles = style.create({
     submenu: {
         marginBlockStart: `calc(-1 * (${space[1]} + ${stroke.border}))`,
     },
+    // lay out a row's media and words, its icon at the theme's size
     item: {
+        [icons.size]: icon.base,
         position: "relative",
         display: "flex",
         alignItems: "center",
@@ -1587,9 +1599,9 @@ export function MenuAction<Inputs extends ActionInputs>(
     const title = () => (
         <>
             <Show when={properties.icon}>
-                {(icon) => (
+                {(shown) => (
                     <MenuMedia>
-                        <Icon icon={icon()} />
+                        <Icon icon={shown()} />
                     </MenuMedia>
                 )}
             </Show>

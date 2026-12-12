@@ -3,6 +3,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import {
     color,
+    icon,
     motion,
     radius,
     size,
@@ -40,6 +41,7 @@ import {
 import { Hint } from "../tooltip/index.ts";
 import { useJoin } from "../join/index.ts";
 import { Spinner } from "../spinner/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
 
 /** The variants that are clear at rest and fill under the pointer. */
 const HOVER_VARIANTS: ReadonlySet<ButtonVariant> = new Set(["outline", "ghost"]);
@@ -133,7 +135,9 @@ const appear = style.keyframes({
 
 /** The styles every button shares. */
 const styles = style.create({
+    // lay out the icon and words, the icon at the theme's size
     button: {
+        [icons.size]: icon.base,
         display: "inline-flex",
         flexShrink: 0,
         verticalAlign: "middle",
