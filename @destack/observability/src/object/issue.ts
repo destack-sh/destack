@@ -99,7 +99,6 @@ export const regressedIssue = defineNotification({
     description: t`An issue you follow fails again after its resolution.`,
     payload: IssueExcerpt,
     interruption: "active",
-    preference: { channels: ["desktop", "push", "email"], delivery: "immediate" },
     content: { title: t.context("option")`Regressed`, body: t`${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# issue", other: "# issues" })} regressed`,
 });
@@ -111,7 +110,6 @@ export const resolvedIssue = defineNotification({
     description: t`Someone resolves an issue you follow.`,
     payload: IssueExcerpt,
     interruption: "passive",
-    preference: { channels: ["desktop"], delivery: "immediate" },
     content: { title: t.context("option")`Resolved`, body: t`${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# issue", other: "# issues" })} resolved`,
 });

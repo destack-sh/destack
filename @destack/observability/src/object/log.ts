@@ -1,7 +1,7 @@
 import { installation } from "@destack/installation/object";
 import { through, union } from "@destack/access";
 import { machine, space } from "@destack/account/object";
-import { type ChoiceDefinitions, defineObject, field } from "@destack/object";
+import { type ChoiceDefinition, defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { AttributeKey, Instrumentation, PersonalAttributes } from "../event/attribute.ts";
 import { EVENT_FLUSH } from "../event/policy.ts";
@@ -19,21 +19,23 @@ const SEVERITY_RANGES = [
 ] as const;
 
 /** The severities 0 to 24 by short name: TRACE for 1, TRACE2 to TRACE4 for 2 to 4, and so on. */
-const SEVERITIES: ChoiceDefinitions = Object.fromEntries<ChoiceDefinitions[string]>([
-    [0, { title: t.context("option")`UNSPECIFIED` }],
-    ...SEVERITY_RANGES.flatMap((range, index) =>
-        [1, 2, 3, 4].map((step): [number, ChoiceDefinitions[string]] => [
-            4 * index + step,
-            {
-                title:
-                    step === 1
-                        ? t.context("option")`${range.name}`
-                        : t.context("option")`${range.name}${step}`,
-                ...("color" in range ? { color: range.color } : {}),
-            },
-        ]),
-    ),
-]);
+const SEVERITIES: Readonly<Record<string, ChoiceDefinition>> = Object.fromEntries<ChoiceDefinition>(
+    [
+        [0, { title: t.context("option")`UNSPECIFIED` }],
+        ...SEVERITY_RANGES.flatMap((range, index) =>
+            [1, 2, 3, 4].map((step): [number, ChoiceDefinition] => [
+                4 * index + step,
+                {
+                    title:
+                        step === 1
+                            ? t.context("option")`${range.name}`
+                            : t.context("option")`${range.name}${step}`,
+                    ...("color" in range ? { color: range.color } : {}),
+                },
+            ]),
+        ),
+    ],
+);
 
 /** What a log record keeps beside its keys. */
 export const LogData = schema.object({
