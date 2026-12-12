@@ -1477,14 +1477,18 @@ export class Machine {
 
         // start it once, refusing its calls as unavailable while a start fails
         const starting = Space.start(this, space).catch((error: unknown) => {
-            // pass an unavailable start on with its wait, and name any other failure
+            // pass an unavailable start on, and name any other failure with its wait
             if (ObjectError.is(error, "SERVER_UNAVAILABLE")) {
                 throw error;
             }
+            const failure = Failure.of(error);
             throw ObjectError.of(
                 "SERVER_UNAVAILABLE",
-                `space '${space}' is unavailable: cannot start: ${Failure.of(error).message}`,
-                { cause: error },
+                `space '${space}' is unavailable: cannot start: ${failure.message}`,
+                {
+                    cause: error,
+                    ...(failure.retryAfter === undefined ? {} : { retryAfter: failure.retryAfter }),
+                },
             );
         });
         starting.catch(() => this.#started.delete(space));
