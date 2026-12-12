@@ -368,7 +368,8 @@ export class Universe implements AsyncDisposable {
                 );
                 const build = await releases.open(builtin.id, shipped.package.version);
 
-                return { kind: "builtin", implementation, build };
+                // NOTE #Incomplete: the universe's builtins describe their root builds alone
+                return { kind: "builtin", implementation, build, dependencies: async () => [] };
             }),
         );
         const store: ObjectStore = new ObjectStore({
