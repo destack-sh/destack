@@ -647,12 +647,7 @@ export class LocalUniverse {
 
         // reuse the initial build when its version matches, else build at the version the forge releases next
         const released = await PlatformBuild.releases(CHECKOUT, environment);
-        const version = await PlatformBuild.next(
-            session,
-            deployment.universe.origin,
-            environment,
-            released,
-        );
+        const version = await PlatformBuild.next(session, environment, released);
         await using owned = new AsyncDisposableStack();
         const build =
             initial !== undefined && initial.version === version
@@ -662,7 +657,7 @@ export class LocalUniverse {
                   );
 
         // publish the changed ones at the checkout's commit, then ship them to the serving universe
-        const isReleased = await build.publish(session, deployment.universe.origin, {
+        const isReleased = await build.publish(session, {
             commit: await readCommit(CHECKOUT, environment),
         });
         if (target === "distribution") {
