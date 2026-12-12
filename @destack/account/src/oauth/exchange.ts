@@ -710,15 +710,23 @@ async function readGrants(
         );
         const isAsking = only === undefined || uncovered.length > 0;
         if (requested !== undefined && others.length === 0 && isAsking) {
-            throw OAuthError.of(
-                "CONSENT_REQUIRED",
-                `consent is required: '${parties.delegator.id}' has not granted '${parties.delegate.id}' what the call needs`,
-                {
-                    data: {
-                        authorization_details: [{ ...requested, permissions: uncovered }],
-                    },
-                },
+            // name each permission it lacks, as a refusal names one, else the grant it lacks
+            const lacking = uncovered.map(({ entry }) =>
+                typeof entry.permission === "string"
+                    ? entry.permission
+                    : `${entry.permission.type}.${entry.permission.name}`,
             );
+            const delegator = parties.delegator.id;
+            const delegate = parties.delegate.id;
+            const message =
+                lacking.length === 0
+                    ? `consent is required: '${delegator}' has not granted '${delegate}' any grant`
+                    : `consent is required: '${delegator}' has not granted '${delegate}' '${lacking.join("', '")}'`;
+            throw OAuthError.of("CONSENT_REQUIRED", message, {
+                data: {
+                    authorization_details: [{ ...requested, permissions: uncovered }],
+                },
+            });
         }
 
         // refuse none or several
