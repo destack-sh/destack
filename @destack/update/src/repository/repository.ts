@@ -121,8 +121,9 @@ export class UpdateRepository {
         }
         // refuse a download the repository failed to answer
         else if (error instanceof DownloadHTTPError) {
-            return UpdateError.of(
-                "DOWNLOAD_UNREACHABLE",
+            return UpdateError.peer(
+                "REPOSITORY",
+                error.statusCode,
                 `could not download metadata: ${message}`,
                 {
                     cause: error,

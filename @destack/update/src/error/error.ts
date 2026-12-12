@@ -7,6 +7,7 @@ export const UpdateError = defineErrorFamily({
         BLOB_NOT_FOUND: {},
         METADATA_NOT_FOUND: {},
         RELEASE_NOT_FOUND: {},
+        REPOSITORY_NOT_FOUND: {},
 
         // exists
         RELEASE_EXISTS: {},
@@ -36,10 +37,11 @@ export const UpdateError = defineErrorFamily({
         TARGET_BLOCKED: {},
 
         // unavailable
+        REPOSITORY_UNAVAILABLE: {},
         SESSION_UNAVAILABLE: {},
 
         // unreachable
-        DOWNLOAD_UNREACHABLE: {},
+        REPOSITORY_UNREACHABLE: {},
 
         // broken
         ACTIVATION_BROKEN: {},
@@ -50,6 +52,7 @@ export const UpdateError = defineErrorFamily({
         MANIFEST_BROKEN: {},
         RECORD_BROKEN: {},
         RELEASE_BROKEN: {},
+        REPOSITORY_BROKEN: {},
         VERIFICATION_BROKEN: {},
     },
 });

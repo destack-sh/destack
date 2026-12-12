@@ -263,8 +263,9 @@ export class Manifest {
         // refuse a blob the repository failed to answer
         else if (!response.ok || response.body === null) {
             await response.body?.cancel();
-            throw UpdateError.of(
-                "DOWNLOAD_UNREACHABLE",
+            throw UpdateError.peer(
+                "REPOSITORY",
+                response.status,
                 `could not download blob '${file.path}': HTTP ${response.status}`,
             );
         }
