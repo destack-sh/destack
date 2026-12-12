@@ -175,6 +175,7 @@ const sample = defineObject(
             bytes: field.binary(),
             done: field.boolean().guard({ read: "audit", write: "publish" }),
             due: field.time().personal(),
+            seenAt: field.time().now(),
             kind: field.enum(["draft", "final"]).guardWrite("publish"),
             meta: field.json(schema.object({ weight: schema.number() })),
             heading: field.message(),

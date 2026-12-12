@@ -66,6 +66,30 @@ const handle = defineObject(
     }),
 );
 
+/** Visits of named places, unique by name, each moving its time on a repeat visit. */
+const visit = defineObject(
+    {
+        name: "visit",
+        plural: "visits",
+        title: t`${plural(argument("count"), { one: "Visit", other: "Visits" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user),
+            name: field.string(schema.string().min(1)),
+            seenAt: field.time().now(),
+        },
+        constraints: {
+            name: { kind: "unique", on: ["scope", "name"] },
+        },
+        access: {
+            permissions: { read: relation("owner"), create: relation("owner") },
+        },
+    },
+    (method) => ({
+        create: method.create({ onConflict: { key: "name", update: ["seenAt"] } }),
+    }),
+);
+
 /** Flags unique by label among the live ones, whose creation of a live label changes its colour. */
 const flag = defineObject(
     {
@@ -373,6 +397,63 @@ test("answer the conflicting object", async () => {
         same: [true, true],
         names: ["notes"],
         bob: ["NOT_FOUND", "NOT_FOUND", "handle not found"],
+    });
+});
+
+test("fill a field with the call's time, again on a conflict", async () => {
+    // serve the visits in a public space
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { visit }, tables: [] }],
+            follows: [],
+            tables: [],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([visit]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: visit.package },
+    });
+    const context = userContext(users.alice, spaceId, { environment: world });
+    const call = () =>
+        store
+            .mutate(context.access(), {
+                id: RequestId.create(world),
+                calls: [
+                    visit.call("create", {
+                        spaceId: spaceId,
+                        owner: principal.user.reference(Scope.universe.id, users.alice),
+                        name: "lobby",
+                    }),
+                ],
+            })
+            .then(([written]) => written);
+
+    // visit the lobby, and again a minute later
+    const start = world.clock.now();
+    const first = await call();
+    await simulation.sleep(60_000);
+    const again = await call();
+    const rows = await storage.database.select().from(visit.table);
+
+    // keep one visit, its time moved to the second call in that call's one transaction
+    expect({
+        first: first.seenAt,
+        again: { isSame: again.id === first.id, seenAt: again.seenAt },
+        rows: rows.map((row) => row.seenAt),
+    }).toEqual({
+        first: start,
+        again: { isSame: true, seenAt: start + 60_000 },
+        rows: [start + 60_000],
     });
 });
 

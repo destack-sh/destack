@@ -23,7 +23,7 @@ import { MAX_PAGE_LIMIT } from "./page.ts";
 import { ParentInput } from "../trait/nested.ts";
 import { TextSpan } from "../sequence/index.ts";
 import type {
-    CallerField,
+    FillField,
     GuardedField,
     GuardedColumn,
     ObjectType,
@@ -31,8 +31,8 @@ import type {
     RollupValues,
     PatchedFieldName,
     TextFieldName,
-    UpdatedField,
-    CreatedField,
+    UpdateField,
+    CreateField,
 } from "../object/object.ts";
 import type { MethodKind } from "./kind.ts";
 import { Casing } from "../object/name.ts";
@@ -210,7 +210,7 @@ export function objectSchema(object: ObjectType): ObjectSchema {
         return { json: composite?.schema ?? definition.json, isNullable: definition.nullable };
     };
     const callers = Object.entries(object.fields)
-        .filter(([, declared]) => declared.isCallerFilled)
+        .filter(([, declared]) => declared.fill === "caller")
         .map(([name]) => name);
 
     return {
@@ -539,17 +539,17 @@ type OptionalKeys<Record> = {
 type WrittenName<Object extends ObjectType, Declaration extends Method> =
     | (string extends NonNullable<Declaration["fields"]>[number]
           ? Declaration extends { readonly kind: "create" | "createMany" }
-              ? CreatedField<Object["fields"]>
-              : UpdatedField<Object["fields"]>
+              ? CreateField<Object["fields"]>
+              : UpdateField<Object["fields"]>
           : NonNullable<Declaration["fields"]>[number])
     | (Declaration extends { readonly kind: "create" | "createMany" }
           ? [Exclude<NonNullable<Declaration["visibility"]>, "client">] extends [never]
               ? never
-              : CallerField<Object["fields"]>
+              : FillField<Object["fields"], "caller">
           : never);
 
 /** The JSON validators of the columns a creation or update writes. */
-export type WrittenFields<
+export type WriteFields<
     Object extends ObjectType,
     Declaration extends Method,
     IsPartial extends boolean,

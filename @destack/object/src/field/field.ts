@@ -326,6 +326,7 @@ export const FIELD_MODIFIERS = [
     "open",
     "local",
     "caller",
+    "now",
     "guard",
     "guardWrite",
     "relate",
@@ -367,8 +368,8 @@ export interface FieldConfiguration {
     readonly written: boolean | "create";
     /** Whether the value is sensitive. */
     readonly sensitive: boolean;
-    /** Whether creation fills the value with the caller, outside server-only creations. */
-    readonly caller: boolean;
+    /** What creation fills the value with: its caller or its time, none for a given value. */
+    readonly fill: FieldFill | undefined;
     /** How the value refers to another object: not, by identifier, or by object reference. */
     readonly reference: ReferenceKind;
     /** The relation a reference declares, absent for other fields. */
@@ -397,8 +398,8 @@ interface FieldFlags<Configuration extends FieldConfiguration = FieldConfigurati
     readonly written: Configuration["written"];
     /** Whether the value is sensitive. */
     readonly isSensitive: Configuration["sensitive"];
-    /** Whether creation fills the value with the calling principal. */
-    readonly isCallerFilled: Configuration["caller"];
+    /** What creation fills the value with, none for a value callers give. */
+    readonly fill: Configuration["fill"];
     /** How the value refers to another object: not, by identifier, or by object reference. */
     readonly reference: Configuration["reference"];
 }
@@ -410,7 +411,7 @@ const WRITTEN = {
     guarded: false,
     written: true,
     isSensitive: false,
-    isCallerFilled: false,
+    fill: undefined,
     reference: "none",
 } as const;
 
@@ -424,7 +425,7 @@ type FieldConfigurationOf<
     readonly guarded: Options extends { readonly guarded: infer Flag } ? Flag : false;
     readonly written: Options extends { readonly written: infer Flag } ? Flag : true;
     readonly sensitive: Options extends { readonly sensitive: infer Flag } ? Flag : false;
-    readonly caller: Options extends { readonly caller: infer Flag } ? Flag : false;
+    readonly fill: Options extends { readonly fill: infer Fill } ? Fill : undefined;
     readonly reference: Options extends { readonly reference: infer Kind } ? Kind : "none";
     readonly relation: never;
     readonly inverse: never;
@@ -460,7 +461,7 @@ type FlagConfiguration<Configuration extends FieldConfiguration, Flags extends F
     readonly guarded: Flags["guarded"];
     readonly written: Flags["written"];
     readonly sensitive: Flags["isSensitive"];
-    readonly caller: Flags["isCallerFilled"];
+    readonly fill: Flags["fill"];
     readonly reference: Flags["reference"];
     readonly open: Configuration["open"];
     readonly local: Configuration["local"];
@@ -478,6 +479,9 @@ export interface JsonOptions {
 
 /** How a field refers to something: not, to an object by identifier or reference, or to a type. */
 export type ReferenceKind = "none" | "identifier" | "object" | "type";
+
+/** What creation fills a field with: the calling principal, or the call's time. */
+export type FieldFill = "caller" | "now";
 
 /** The fields keyed by column, each reference expanded into its columns. */
 export type FieldsByColumn<Fields> = {
@@ -680,8 +684,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     readonly written: Configuration["written"];
     /** Whether the value is sensitive. */
     readonly isSensitive: Configuration["sensitive"];
-    /** Whether creation fills the value with the calling principal. */
-    readonly isCallerFilled: Configuration["caller"];
+    /** What creation fills the value with, none for a value callers give. */
+    readonly fill: Configuration["fill"];
     /** How the value refers to another object: not, by identifier, or by object reference. */
     readonly reference: Configuration["reference"];
     /** The value creation supplies when the caller omits the field. */
@@ -752,7 +756,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         this.guarded = definition.guarded;
         this.written = definition.written;
         this.isSensitive = definition.isSensitive;
-        this.isCallerFilled = definition.isCallerFilled;
+        this.fill = definition.fill;
         this.reference = definition.reference;
     }
 
@@ -1113,7 +1117,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     caller(): Field<
         Override<
             Configuration,
-            { readonly default: true; readonly written: false; readonly caller: true }
+            { readonly default: true; readonly written: false; readonly fill: "caller" }
         >
     > {
         if (this.principals === undefined && this.type !== "subject") {
@@ -1122,12 +1126,21 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             );
         }
 
-        return this.#with({
-            ...this.#flags,
-            isDefault: true,
-            written: false,
-            isCallerFilled: true,
-        });
+        return this.#with({ ...this.#flags, isDefault: true, written: false, fill: "caller" });
+    }
+
+    /** Fill the field with the time of the call creating the object. */
+    now(): Field<
+        Override<
+            Configuration,
+            { readonly default: true; readonly written: false; readonly fill: "now" }
+        >
+    > {
+        if (this.type !== "time") {
+            throw new TypeError("only time fields can default to the call's time");
+        }
+
+        return this.#with({ ...this.#flags, isDefault: true, written: false, fill: "now" });
     }
 
     /** Declare the field holding the time this state field last changed, read as the field is. */
@@ -1187,7 +1200,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         const { initial, access } = this;
         const isDefaulted =
             initial !== undefined &&
-            !this.isCallerFilled &&
+            this.fill === undefined &&
             (plain.initial === undefined ||
                 canonicalize(initial.value) !== canonicalize(plain.initial.value));
         const modifiers: BuilderCall[] = [
@@ -1227,8 +1240,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                 : [{ builder: "formatted", arguments: [this.format] }]),
             ...(this.isOpen && !plain.isOpen ? [{ builder: "open", arguments: [] }] : []),
             ...(this.isLocal && !plain.isLocal ? [{ builder: "local", arguments: [] }] : []),
-            ...(this.isCallerFilled && !plain.isCallerFilled
-                ? [{ builder: "caller", arguments: [] }]
+            ...(this.fill !== undefined && plain.fill === undefined
+                ? [{ builder: this.fill, arguments: [] }]
                 : []),
         ];
 
@@ -1582,7 +1595,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             guarded: this.guarded,
             written: this.written,
             isSensitive: this.isSensitive,
-            isCallerFilled: this.isCallerFilled,
+            fill: this.fill,
             reference: this.reference,
         };
     }
@@ -1600,7 +1613,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             guarded: flags.guarded,
             written: flags.written,
             isSensitive: flags.isSensitive,
-            isCallerFilled: flags.isCallerFilled,
+            fill: flags.fill,
             reference: flags.reference,
         });
     }

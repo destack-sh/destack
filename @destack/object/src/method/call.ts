@@ -1831,7 +1831,7 @@ export class MethodCall<
         const callers: Record<string, string | null> = {};
         for (const [name, declared] of Object.entries(object.fields)) {
             const kinds = declared.principals;
-            if (!declared.isCallerFilled || isServerOnly || declared.reference === "none") {
+            if (declared.fill !== "caller" || isServerOnly || declared.reference === "none") {
                 continue;
             } else if (
                 caller === undefined ||
@@ -1880,8 +1880,13 @@ export class MethodCall<
                 ? {}
                 : await Numbered.created(object, { ...decoded, scope: this.scope }, this);
 
-        // stamp the time each state field starts in its state
+        // stamp the time each state field starts in its state, and each field filled with the call's time
         const states = object.stamps(decoded, undefined, this.now);
+        const times = Object.fromEntries(
+            Object.entries(object.fields).flatMap(([name, declared]) =>
+                declared.fill === "now" ? [[name, this.now]] : [],
+            ),
+        );
 
         // give a customizable object the defaults of the properties covering it
         const properties = object.isCustomizable
@@ -1896,6 +1901,7 @@ export class MethodCall<
             scope: this.scope,
             ...numbered,
             ...states,
+            ...times,
             ...(object.storage === "ephemeral" ? { writerId: this.writerId } : {}),
             ...callers,
             ...(isCreatedTimed ? { createdAt: this.now } : {}),

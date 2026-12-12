@@ -29,7 +29,7 @@ import {
     type CustomSchema,
     type InputFields,
     type ColumnFields,
-    type WrittenFields,
+    type WriteFields,
     type IdSchema,
     type ParentFields,
     type RowIdSchema,
@@ -47,7 +47,7 @@ import { Casing } from "../object/name.ts";
 import { get, list } from "../query/list.ts";
 import { EventLog } from "../query/event.ts";
 import { ListFields, QueryFields, ViewFields } from "../replica/replica.ts";
-import type { ObjectType, CreatedField } from "../object/object.ts";
+import type { ObjectType, CreateField } from "../object/object.ts";
 
 import { BatchIds, ObjectRecord, LabelFields } from "./record.ts";
 
@@ -80,7 +80,7 @@ export interface CreateOptions<
     Visibility extends MethodVisibility,
     Sum extends Variants = Variants,
     Filled extends string = string,
-    Created extends string = string,
+    Write extends string = string,
 > {
     /** Who may call the creation; server-only creations take the caller fields as input. */
     readonly visibility?: Visibility;
@@ -105,7 +105,7 @@ export interface CreateOptions<
     /** How often the method runs per key, and whose limit a call counts against. */
     readonly limits?: MethodLimits;
     /** What a creation answers when the row it writes matches an existing one on a unique key. */
-    readonly onConflict?: MethodConflict<NoInfer<Created>>;
+    readonly onConflict?: MethodConflict<NoInfer<Write>>;
     /** The action the creation offers on its parents as people read it, none for none. */
     readonly title?: Message;
 }
@@ -350,7 +350,7 @@ export type RecordProcedures<Object extends ObjectType, Declaration extends Meth
             AddressFields<Object, Declaration> &
                 ReplayFields<Object> &
                 typeof RevisionFields &
-                WrittenFields<Object, Declaration, true> &
+                WriteFields<Object, Declaration, true> &
                 typeof LabelFields &
                 InputFields<Declaration>
         >,
@@ -364,7 +364,7 @@ export type RecordProcedures<Object extends ObjectType, Declaration extends Meth
                     ? { items: UpdatedItemsSchema<Object, Declaration> }
                     : {
                           where: schema.Object<MatchFields<Object, Declaration>>;
-                      } & WrittenFields<Object, Declaration, true>)
+                      } & WriteFields<Object, Declaration, true>)
         >,
         schema.Object<{ count: schema.Schema<number> }>
     >;
@@ -412,7 +412,7 @@ type CreateFields<Object extends ObjectType, Declaration extends Method> = Scope
     CreationFields<Object> &
     ParentFields<Object> &
     ReplayFields<Object> &
-    WrittenFields<Object, Declaration, false> &
+    WriteFields<Object, Declaration, false> &
     typeof LabelFields &
     InputFields<Declaration>;
 
@@ -421,7 +421,7 @@ type ItemsSchema<
     Object extends ObjectType,
     Declaration extends Method,
     Item extends schema.Schema = schema.Object<
-        CreationFields<Object> & ParentFields<Object> & WrittenFields<Object, Declaration, false>
+        CreationFields<Object> & ParentFields<Object> & WriteFields<Object, Declaration, false>
     >,
 > = schema.Schema<schema.Output<Item>[], schema.Input<Item>[]>;
 
@@ -433,7 +433,7 @@ type UpdatedItemsSchema<
         {
             id: schema.Schema<string, string>;
             revision: schema.Schema<number, number>;
-        } & WrittenFields<Object, Declaration, true>
+        } & WriteFields<Object, Declaration, true>
     >,
 > = schema.Schema<schema.Output<Item>[], schema.Input<Item>[]>;
 
@@ -448,7 +448,7 @@ export type IsSum<Sum> = [NonNullable<Sum>] extends [never]
 type MatchFields<Object extends ObjectType, Declaration extends Method> = ColumnFields<
     Object,
     string extends NonNullable<Declaration["match"]>[number]
-        ? CreatedField<Object["fields"]>
+        ? CreateField<Object["fields"]>
         : NonNullable<Declaration["match"]>[number],
     true
 >;
@@ -479,9 +479,10 @@ type CreationFields<Object extends ObjectType> = Object["storage"] extends "even
 /** The method declarations of one object type, typed by its table, fields and permissions. */
 export class MethodBuilder<
     Definition extends Table = Table,
-    Created extends string = string,
+    Create extends string = string,
     Granted extends string = string,
-    Updated extends string = string,
+    Update extends string = string,
+    Write extends string = string,
 > {
     /** Read the owning type's row schema, once the type is declared. */
     readonly #row?: () => schema.Schema;
@@ -532,7 +533,7 @@ export class MethodBuilder<
 
     /** Read a page of a scope's objects or aggregate groups, under the type's list permission. */
     list(
-        this: "list" extends Granted ? MethodBuilder<Definition, Created, Granted, Updated> : never,
+        this: "list" extends Granted ? MethodBuilder<Definition, Create, Granted, Update> : never,
     ) {
         return defineMethod<{
             kind: "list";
@@ -559,15 +560,15 @@ export class MethodBuilder<
     /** Create an object from the fields the caller writes. */
     create<
         const Permission extends Granted = "create" & Granted,
-        const Fields extends Created = Created,
+        const Fields extends Create = Create,
         Input extends InputObject = never,
         Prepared extends schema.Schema = never,
         const Visibility extends MethodVisibility = "client",
         const Sum extends Variants = never,
         const Filled extends Fields = never,
     >(
-        this: MethodBuilder<Definition>,
-        options: CreateOptions<Fields, Input, Prepared, Visibility, Sum, Filled, Created> &
+        this: MethodBuilder<Definition, string, string, string, Write>,
+        options: CreateOptions<Fields, Input, Prepared, Visibility, Sum, Filled, Write> &
             PermissionOption<Permission> = {},
     ) {
         // relate the creation's creator, and answer the object its unique key matches on a conflict
@@ -640,7 +641,7 @@ export class MethodBuilder<
     /** Create one object per item from the fields the caller writes. */
     createMany<
         const Permission extends Granted = "create" & Granted,
-        const Fields extends Created = Created,
+        const Fields extends Create = Create,
         const Visibility extends MethodVisibility = "client",
     >(options: CreateManyOptions<Fields, Visibility> & PermissionOption<Permission>) {
         // relate the creation's creator
@@ -696,7 +697,7 @@ export class MethodBuilder<
     /** Update an object's fields written after creation, its states through their transitions. */
     update<
         const Permission extends Granted = "write" & Granted,
-        const Fields extends Updated = Updated,
+        const Fields extends Update = Update,
         Input extends InputObject = never,
         Prepared extends schema.Schema = never,
         const Visibility extends MethodVisibility = "client",
@@ -800,7 +801,7 @@ export class MethodBuilder<
     /** Update every matching object the caller may change, returning the count. */
     updateMany<
         const Permission extends Granted = "write" & Granted,
-        const Fields extends Updated = Updated,
+        const Fields extends Update = Update,
         const Match extends string = string,
         const Visibility extends MethodVisibility = "client",
     >(options: UpdateManyOptions<Fields, Match, Visibility> & PermissionOption<Permission>) {
@@ -826,7 +827,7 @@ export class MethodBuilder<
     /** Update each listed object at its revision, all or none, returning the count. */
     updateItems<
         const Permission extends Granted = "write" & Granted,
-        const Fields extends Updated = Updated,
+        const Fields extends Update = Update,
         const Visibility extends MethodVisibility = "client",
     >(
         options: Omit<UpdateManyOptions<Fields, never, Visibility>, "match"> &

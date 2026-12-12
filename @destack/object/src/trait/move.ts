@@ -14,12 +14,12 @@ import {
     RevisionFields,
     type RowSchema,
     type TargetFields,
-    type WrittenFields,
+    type WriteFields,
 } from "../method/procedure.ts";
 import { Step } from "../method/step.ts";
 import type { Field } from "../field/field.ts";
 import { FractionalIndex } from "../field/fractional-index.ts";
-import type { ObjectDefinition, ObjectType, UpdatedField } from "../object/object.ts";
+import type { ObjectDefinition, ObjectType, UpdateField } from "../object/object.ts";
 import type { NestedDefinition } from "./nested.ts";
 import { Orderable, type Ordering } from "./orderable.ts";
 import type { TraitBehavior } from "./trait.ts";
@@ -57,7 +57,7 @@ type MoveParentOf<Nested, Ordered> = Nested extends { readonly move: string }
 type MoveField<Fields extends Readonly<Record<string, Field>>, Ordered> = Ordered extends {
     readonly within: infer Within extends string | readonly string[];
 }
-    ? Extract<Within extends readonly (infer Each)[] ? Each : Within, UpdatedField<Fields>>
+    ? Extract<Within extends readonly (infer Each)[] ? Each : Within, UpdateField<Fields>>
     : never;
 
 /** The method moving objects between parents and among siblings. */
@@ -81,7 +81,7 @@ export type MoveProcedures<Object extends ObjectType, Declaration extends Method
             TargetFields<Object> &
                 ReplayFields<Object> &
                 typeof RevisionFields &
-                WrittenFields<Object, Declaration, true> &
+                WriteFields<Object, Declaration, true> &
                 DestinationFields<Object, NonNullable<Declaration["parent"]>> &
                 PlacementFields<Object, NonNullable<Declaration["parent"]>>
         >,

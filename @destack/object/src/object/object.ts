@@ -95,6 +95,7 @@ import { ModuleMetadata, type PackageVersion } from "@destack/package";
 import { type Delivery, EventKind, type EventRetention, EventTable } from "@destack/event";
 import {
     Field,
+    type FieldFill,
     type FieldType,
     type ReferenceOf,
     RollupField,
@@ -3751,7 +3752,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // state the creator in each caller field
         const fields: Record<string, ObjectReference | string | null> = {};
         for (const [name, declared] of Object.entries(object.fields)) {
-            if (declared.isCallerFilled && declared.reference !== "none") {
+            if (declared.fill === "caller" && declared.reference !== "none") {
                 fields[name] = subject === undefined ? null : Subject.object(subject);
             }
         }
@@ -5229,9 +5230,10 @@ export type MethodsOf<Definition extends ObjectDefinition> = Definition extends 
     ? MethodBuilder<ForeignTable<Definition>, string, Listed<DeclaredPermissions<Definition>>>
     : MethodBuilder<
           DefinedTable<Definition>,
-          CreatedField<DefinedFields<Definition>>,
+          CreateField<DefinedFields<Definition>>,
           Listed<DefinedPermissions<Definition>>,
-          UpdatedField<DefinedFields<Definition>>
+          UpdateField<DefinedFields<Definition>>,
+          CreateField<DefinedFields<Definition>> | FillField<DefinedFields<Definition>>
       >;
 
 /** The configuration of an object type over another package's table, with its declared methods. */
@@ -5788,22 +5790,23 @@ export type SensitiveField<Fields extends Readonly<Record<string, Field>>> = {
         : never;
 }[keyof Fields & string];
 
-/** The field a creation fills with the caller, set directly only by server-only creations. */
-export type CallerField<Fields extends Readonly<Record<string, Field>>> = {
-    [Name in keyof Fields & string]: Fields[Name] extends { readonly isCallerFilled: true }
-        ? Name
-        : never;
+/** The name of a field a creation fills, with the given fill or with either. */
+export type FillField<
+    Fields extends Readonly<Record<string, Field>>,
+    Fill extends FieldFill = FieldFill,
+> = {
+    [Name in keyof Fields & string]: Fields[Name] extends { readonly fill: Fill } ? Name : never;
 }[keyof Fields & string];
 
 /** The name of a field callers write after creation. */
-export type UpdatedField<Fields extends Readonly<Record<string, Field>>> = {
+export type UpdateField<Fields extends Readonly<Record<string, Field>>> = {
     [Name in keyof Fields & string]: Fields[Name] extends { readonly written: true | "update" }
         ? Name
         : never;
 }[keyof Fields & string];
 
 /** The name of a field callers write at creation. */
-export type CreatedField<Fields extends Readonly<Record<string, Field>>> = {
+export type CreateField<Fields extends Readonly<Record<string, Field>>> = {
     [Name in keyof Fields & string]: Fields[Name] extends { readonly written: false | "update" }
         ? never
         : Name;
