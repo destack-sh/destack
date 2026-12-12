@@ -160,10 +160,13 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
 
     // open each type's replica on first use
     const opened = async (object: ObjectType): Promise<ObjectReplica> => {
-        // wait for the replica, then follow its connection
+        // wait for the replica, naming one still opening or declaring past a server render's deadline
         const { replica } = present(replicas.get(object), `the replica of ${object.name}`)();
-        const node = await replica;
-        connections.add(node.$connection, mounted().signal);
+        const mount = mounted();
+        const node = await (isServer ? openOnce(replica, object, mount) : replica);
+
+        // follow its connection
+        connections.add(node.$connection, mount.signal);
 
         return node;
     };
@@ -457,6 +460,27 @@ export async function readOnce<Value>(
 
     // leave it pending, which ends the page with its fallbacks
     return await pending<Value>();
+}
+
+/** Wait for a type's replica on the server, pending past the render's deadline. */
+async function openOnce(
+    replica: Promise<ObjectReplica>,
+    object: ObjectType,
+    mount: ViewMount,
+): Promise<ObjectReplica> {
+    // take the replica once open and holding the type, naming one past the render's deadline at once
+    try {
+        return await abortable(replica, mount.signal);
+    } catch (error: unknown) {
+        expire(
+            mount.signal,
+            error,
+            `render of view '${mount.context.view}' is unavailable: its replica of '${object.name}' is not open after ${RENDER_DEADLINE} ms`,
+        );
+    }
+
+    // leave it pending, which ends the page with its fallbacks
+    return await pending<ObjectReplica>();
 }
 
 /** Name a read still pending at the render's deadline, else fail with any other reason. */
