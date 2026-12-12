@@ -122,8 +122,11 @@ jobs:
             - name: Start the test PostgreSQL without durability
               if: contains(matrix.databases, 'postgresql')
               run: |
-                  docker run --detach --name postgres --publish 127.0.0.1::5432 --env POSTGRES_HOST_AUTH_METHOD=trust \
-                      postgres:18 -c fsync=off -c synchronous_commit=off -c full_page_writes=off > /dev/null 2>&1 &
+                  docker run --detach --name postgres --network host --tmpfs /var/lib/postgresql:rw,size=2g \
+                      --env POSTGRES_HOST_AUTH_METHOD=trust postgres:18 \
+                      -c port=55432 -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off \
+                      -c full_page_writes=off -c wal_level=minimal -c max_wal_senders=0 \
+                      -c max_wal_size=2GB -c autovacuum=off -c shared_buffers=512MB -c max_connections=200 > /dev/null 2>&1 &
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
@@ -136,9 +139,8 @@ jobs:
               if: contains(matrix.databases, 'postgresql')
               run: |
                   for _ in $(seq 60); do
-                      if docker exec postgres pg_isready --host 127.0.0.1 --quiet 2> /dev/null; then
-                          port="$(docker port postgres 5432/tcp | cut -d: -f2)"
-                          echo "DESTACK_TEST_POSTGRES=postgres://postgres@127.0.0.1:$port/destack_test" >> "$GITHUB_ENV"
+                      if docker exec postgres pg_isready --host 127.0.0.1 --port 55432 --quiet 2> /dev/null; then
+                          echo "DESTACK_TEST_POSTGRES=postgres://postgres@127.0.0.1:55432/destack_test" >> "$GITHUB_ENV"
                           exit 0
                       fi
                       sleep 1
@@ -190,8 +192,11 @@ jobs:
             - name: Start the test PostgreSQL without durability
               if: contains(matrix.databases, 'postgresql')
               run: |
-                  docker run --detach --name postgres --publish 127.0.0.1::5432 --env POSTGRES_HOST_AUTH_METHOD=trust \
-                      postgres:18 -c fsync=off -c synchronous_commit=off -c full_page_writes=off > /dev/null 2>&1 &
+                  docker run --detach --name postgres --network host --tmpfs /var/lib/postgresql:rw,size=2g \
+                      --env POSTGRES_HOST_AUTH_METHOD=trust postgres:18 \
+                      -c port=55432 -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off \
+                      -c full_page_writes=off -c wal_level=minimal -c max_wal_senders=0 \
+                      -c max_wal_size=2GB -c autovacuum=off -c shared_buffers=512MB -c max_connections=200 > /dev/null 2>&1 &
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
@@ -210,9 +215,8 @@ jobs:
               if: contains(matrix.databases, 'postgresql')
               run: |
                   for _ in $(seq 60); do
-                      if docker exec postgres pg_isready --host 127.0.0.1 --quiet 2> /dev/null; then
-                          port="$(docker port postgres 5432/tcp | cut -d: -f2)"
-                          echo "DESTACK_TEST_POSTGRES=postgres://postgres@127.0.0.1:$port/destack_test" >> "$GITHUB_ENV"
+                      if docker exec postgres pg_isready --host 127.0.0.1 --port 55432 --quiet 2> /dev/null; then
+                          echo "DESTACK_TEST_POSTGRES=postgres://postgres@127.0.0.1:55432/destack_test" >> "$GITHUB_ENV"
                           exit 0
                       fi
                       sleep 1
@@ -265,8 +269,11 @@ jobs:
             - name: Start the test PostgreSQL without durability
               if: contains(matrix.databases, 'postgresql')
               run: |
-                  docker run --detach --name postgres --publish 127.0.0.1::5432 --env POSTGRES_HOST_AUTH_METHOD=trust \
-                      postgres:18 -c fsync=off -c synchronous_commit=off -c full_page_writes=off > /dev/null 2>&1 &
+                  docker run --detach --name postgres --network host --tmpfs /var/lib/postgresql:rw,size=2g \
+                      --env POSTGRES_HOST_AUTH_METHOD=trust postgres:18 \
+                      -c port=55432 -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off \
+                      -c full_page_writes=off -c wal_level=minimal -c max_wal_senders=0 \
+                      -c max_wal_size=2GB -c autovacuum=off -c shared_buffers=512MB -c max_connections=200 > /dev/null 2>&1 &
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
@@ -287,9 +294,8 @@ jobs:
               if: contains(matrix.databases, 'postgresql')
               run: |
                   for _ in $(seq 60); do
-                      if docker exec postgres pg_isready --host 127.0.0.1 --quiet 2> /dev/null; then
-                          port="$(docker port postgres 5432/tcp | cut -d: -f2)"
-                          echo "DESTACK_TEST_POSTGRES=postgres://postgres@127.0.0.1:$port/destack_test" >> "$GITHUB_ENV"
+                      if docker exec postgres pg_isready --host 127.0.0.1 --port 55432 --quiet 2> /dev/null; then
+                          echo "DESTACK_TEST_POSTGRES=postgres://postgres@127.0.0.1:55432/destack_test" >> "$GITHUB_ENV"
                           exit 0
                       fi
                       sleep 1
