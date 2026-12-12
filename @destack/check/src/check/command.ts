@@ -62,7 +62,7 @@ export async function main(environment: Environment<"files" | "process" | "host"
         }
         const store = await TestStore.open(environment);
         const schedule = await Schedule.of(workspace.root, files, store, environment);
-        await process.stdout.write(`${JSON.stringify(schedule.runners)}\n`);
+        await process.stdout.write(`${JSON.stringify(schedule)}\n`);
 
         return;
     }

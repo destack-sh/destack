@@ -4,11 +4,20 @@ import { Project } from "./project.ts";
 import type { Environment } from "@destack/environment";
 import type { TestStore } from "./store.ts";
 
-/** The most runners a schedule uses, below GitHub's limit on concurrent jobs. */
-const MOST_RUNNERS = 40;
+/** The target work per check or unit runner, in milliseconds. */
+const TARGET_FAST_MILLISECONDS = 35_000;
 
-/** Target work per runner: 45 s work plus ~15 s checkout and setup keeps CI wall under 60 s. */
-const TARGET_RUNNER_MILLISECONDS = 45_000;
+/** The target work per scenario or browser runner, in milliseconds. */
+const TARGET_SCENARIO_MILLISECONDS = 45_000;
+
+/** The most check or unit runners a schedule uses. */
+const MOST_FAST_RUNNERS = 10;
+
+/** The most scenario runners a schedule uses. */
+const MOST_SCENARIO_RUNNERS = 14;
+
+/** The most browser runners a schedule uses. */
+const MOST_BROWSER_RUNNERS = 6;
 
 /** A test file's duration before any run recorded one: machine's files took a median 1.9 s. */
 const ASSUMED_FILE_MILLISECONDS = 2000;
@@ -22,252 +31,260 @@ const BROWSER_SUFFIX = ".browser.scenario.";
 /** The packages read at once, each digesting its inputs and spawning a git listing. */
 const PACKAGE_CONCURRENCY = 8;
 
-/** One package's share of a runner: its check and its test files. */
-export interface Work {
+/** The most package names shown in a runner's label before summarizing the rest. */
+const LABEL_LIMIT = 3;
+
+/** One CI runner checking packages for formatting, lints and types. */
+export interface CheckRunner {
+    /** The runner's human-readable name, such as `Check: machine, object`. */
+    readonly label: string;
+    /** How long the checks should take, in milliseconds. */
+    readonly milliseconds: number;
+    /** The package directories relative to the workspace root. */
+    readonly packages: readonly string[];
+}
+
+/** One package's tests on a test runner. */
+export interface TestWork {
     /** The package's directory relative to the workspace root, such as `@destack/object`. */
     readonly package: string;
-    /** The test files to run, relative to the package; none runs every file. */
+    /** Explicit files when splitting browser from non-browser scenarios; empty runs the tier. */
     readonly files: readonly string[];
-    /** Whether this runner checks the package, which one runner per package does. */
-    readonly isChecked: boolean;
-    /** Whether this runner tests the package, false for check-only items. */
-    readonly isTested: boolean;
 }
 
-/** One CI runner's work and its expected duration. */
-export interface Runner {
-    /** The runner's number, from 1. */
-    readonly runner: number;
-    /** How long the work should take, in milliseconds. */
+/** One CI runner testing packages in a single tier: unit, scenario or browser. */
+export interface TestRunner {
+    /** The runner's human-readable name, such as `Unit: db, sync` or `Scenario: machine`. */
+    readonly label: string;
+    /** How long the tests should take, in milliseconds. */
     readonly milliseconds: number;
-    /** Whether any of its test files runs in a browser, so the runner installs Chromium. */
-    readonly isBrowsing: boolean;
-    /** The databases its test files run against, so the runner starts their servers. */
+    /** The databases its packages need, so the runner starts their servers. */
     readonly databases: readonly TestDatabase[];
-    /** The packages and files it checks and tests. */
-    readonly work: readonly Work[];
+    /** The packages to test. */
+    readonly work: readonly TestWork[];
 }
 
-/** A package's work before packing: its test files, weighted by their last durations. */
-interface Item {
+/** One package's weighted work in a test tier before packing. */
+interface TierItem {
     /** The package's directory relative to the workspace root. */
     readonly package: string;
-    /** The files, with their weights. */
-    readonly files: readonly (readonly [file: string, milliseconds: number])[];
-    /** The weight of the files, with the package's check when this item checks it. */
+    /** Explicit files when separating browser from non-browser scenarios; empty runs the tier. */
+    readonly files: readonly string[];
+    /** The expected duration in milliseconds. */
     readonly weight: number;
-    /** Whether this item's runner checks the package. */
-    readonly isChecked: boolean;
-    /** Whether this item's runner tests the package. */
-    readonly isTested: boolean;
-    /** Whether this item is the whole package, run without naming its files. */
-    readonly isWhole: boolean;
+    /** The databases its files run against. */
+    readonly databases: readonly TestDatabase[];
 }
 
-/** The CI runners for packages: their test files, packed by their last durations. */
+/** The CI runners for packages, grouped by tier and packed at package granularity. */
 export class Schedule {
-    /** The runners, each with its work. */
-    readonly runners: readonly Runner[];
+    /** The runners checking formatting, lints and types. */
+    readonly check: readonly CheckRunner[];
+    /** The runners running unit tests. */
+    readonly unit: readonly TestRunner[];
+    /** The runners running non-browser scenario tests. */
+    readonly scenario: readonly TestRunner[];
+    /** The runners running browser scenario tests. */
+    readonly browser: readonly TestRunner[];
 
-    /** Keep the packed runners. */
-    constructor(runners: readonly Runner[]) {
-        this.runners = runners;
+    /** Create the tiered schedule. */
+    constructor(runners: {
+        readonly check: readonly CheckRunner[];
+        readonly unit: readonly TestRunner[];
+        readonly scenario: readonly TestRunner[];
+        readonly browser: readonly TestRunner[];
+    }) {
+        // store the runners for each tier
+        this.check = runners.check;
+        this.unit = runners.unit;
+        this.scenario = runners.scenario;
+        this.browser = runners.browser;
     }
 
-    /** Schedule the checks of packages and the test files. */
+    /** Schedule every package across check, unit, scenario and browser runners. */
     static async of(
         root: string,
         packages: readonly string[],
         store: TestStore,
         environment: Environment<"files" | "process" | "host">,
     ): Promise<Schedule> {
-        // read each package's test files and last durations, a few packages at once
+        // read each package's test plan and last recorded durations, a few packages at once
         const { TestPlan } = await import("@destack/test/plan");
         const read = await eachLimited(packages, PACKAGE_CONCURRENCY, async (name) => {
-            // list the package's test files
+            // list the package's unit, scenario and browser files alongside their databases
             const project = await Project.open(join(root, name), environment);
             const planned = await TestPlan.of(project.directory, environment.files, "dom");
-            const files = project.files(planned, {});
-            const databases = TestDatabase.options.map(
-                (database) => [database, project.files(planned, { database })] as const,
+            const unitFiles = project.files(planned, { tiers: ["unit"] });
+            const allScenarioFiles = project.files(planned, { tiers: ["scenario"] });
+            const browserFiles = allScenarioFiles.filter((file) => file.includes(BROWSER_SUFFIX));
+            const scenarioFiles = allScenarioFiles.filter((file) => !file.includes(BROWSER_SUFFIX));
+            const byDatabase = TestDatabase.options.map(
+                (database) => [database, new Set(project.files(planned, { database }))] as const,
             );
+            const databasesOf = (files: readonly string[]): TestDatabase[] =>
+                byDatabase
+                    .filter(([, matched]) => files.some((file) => matched.has(file)))
+                    .map(([database]) => database);
 
-            // read the package's last durations in one parallel fetch
+            // read the package's last durations in one fetch
             const { files: durations, check, setup } = await store.read(name);
 
-            return { name, files, databases, durations, check, setup };
+            return {
+                name,
+                unitFiles,
+                scenarioFiles,
+                browserFiles,
+                unitDatabases: databasesOf(unitFiles),
+                scenarioDatabases: databasesOf(scenarioFiles),
+                browserDatabases: databasesOf(browserFiles),
+                durations,
+                check,
+                setup: setup ?? 0,
+            };
         });
-        const databasesOf = new Map<string, TestDatabase[]>();
-        for (const { name, databases } of read) {
-            for (const [database, files] of databases) {
-                for (const file of files) {
-                    const path = join(name, file);
-                    databasesOf.set(path, [...(databasesOf.get(path) ?? []), database]);
-                }
-            }
-        }
 
-        // weigh unknown files and checks by every package's median, by an assumed one before any run recorded
+        // weigh unknown files and checks by every package's median, or an assumed baseline
         const fileMedian =
             median(read.flatMap(({ durations }) => [...durations.values()])) ??
             ASSUMED_FILE_MILLISECONDS;
         const checkMedian =
             median(read.flatMap(({ check }) => (check === undefined ? [] : [check]))) ??
             ASSUMED_CHECK_MILLISECONDS;
-
-        // weigh each package's files, setup and check
-        const items = read.map(({ name, files: listed, durations, check, setup }) => {
-            // weigh the files by their own, their package's or every package's durations
+        const weighFiles = (
+            files: readonly string[],
+            durations: ReadonlyMap<string, number>,
+        ): number => {
             const own = median([...durations.values()]);
-            const files = listed.map(
-                (file) => [file, durations.get(file) ?? own ?? fileMedian] as const,
-            );
+
+            return sum(files.map((file) => durations.get(file) ?? own ?? fileMedian));
+        };
+
+        // pack package checks onto fast runners
+        const checkItems = read.map((entry) => ({
+            package: entry.name,
+            weight: entry.check ?? checkMedian,
+        }));
+        const check = packChecks(checkItems);
+
+        // pack unit, non-browser scenario, and browser scenario packages onto their own runners
+        const unitItems: TierItem[] = read
+            .filter((entry) => entry.unitFiles.length > 0)
+            .map((entry) => ({
+                package: entry.name,
+                files: [],
+                weight: weighFiles(entry.unitFiles, entry.durations),
+                databases: entry.unitDatabases,
+            }));
+        const scenarioItems: TierItem[] = read
+            .filter((entry) => entry.scenarioFiles.length > 0)
+            .map((entry) => ({
+                package: entry.name,
+                files: entry.browserFiles.length > 0 ? entry.scenarioFiles : [],
+                weight: entry.setup + weighFiles(entry.scenarioFiles, entry.durations),
+                databases: entry.scenarioDatabases,
+            }));
+        const browserItems: TierItem[] = read
+            .filter((entry) => entry.browserFiles.length > 0)
+            .map((entry) => ({
+                package: entry.name,
+                files: entry.browserFiles,
+                weight: entry.setup + weighFiles(entry.browserFiles, entry.durations),
+                databases: entry.browserDatabases,
+            }));
+
+        return new Schedule({
+            check,
+            unit: packTests("Unit", unitItems, TARGET_FAST_MILLISECONDS, MOST_FAST_RUNNERS),
+            scenario: packTests(
+                "Scenario",
+                scenarioItems,
+                TARGET_SCENARIO_MILLISECONDS,
+                MOST_SCENARIO_RUNNERS,
+            ),
+            browser: packTests(
+                "Browser",
+                browserItems,
+                TARGET_SCENARIO_MILLISECONDS,
+                MOST_BROWSER_RUNNERS,
+            ),
+        });
+    }
+}
+
+/** Pack package checks onto bounded runners. */
+function packChecks(
+    items: readonly { readonly package: string; readonly weight: number }[],
+): CheckRunner[] {
+    if (items.length === 0) {
+        return [];
+    }
+    const count = runnerCount(
+        sum(items.map((item) => item.weight)),
+        items.length,
+        TARGET_FAST_MILLISECONDS,
+        MOST_FAST_RUNNERS,
+    );
+
+    return pack(items, count, (item) => item.weight)
+        .filter((bin) => bin.items.length > 0)
+        .map((bin) => {
+            const packages = bin.items.map((item) => item.package).toSorted();
 
             return {
-                package: name,
-                files,
-                weight: sum(files.map(([, value]) => value)),
-                check: check ?? checkMedian,
-                setup: setup ?? 0,
+                label: labelOf("Check", packages),
+                milliseconds: Math.round(bin.weight),
+                packages,
             };
         });
+}
 
-        // target a bounded per-runner duration up to the runner limit, never clamped by one slow check
-        const total = sum(items.map((item) => item.weight + item.setup + item.check));
-        const count = Math.min(
-            MOST_RUNNERS,
-            Math.max(1, Math.ceil(total / TARGET_RUNNER_MILLISECONDS)),
-        );
+/** Pack package test items onto bounded runners for one tier. */
+function packTests(
+    prefix: string,
+    items: readonly TierItem[],
+    target: number,
+    limit: number,
+): TestRunner[] {
+    if (items.length === 0) {
+        return [];
+    }
+    const count = runnerCount(sum(items.map((item) => item.weight)), items.length, target, limit);
 
-        // split heavy packages into an independent check and setup-aware file bins
-        const average = total / count;
-        const parts = items.flatMap((item): Item[] => {
-            // schedule a package without tests as check-only
-            if (item.files.length === 0) {
-                return [
-                    {
-                        package: item.package,
-                        files: [],
-                        weight: item.check,
-                        isChecked: true,
-                        isTested: false,
-                        isWhole: false,
-                    },
-                ];
-            }
-
-            // separate browser scenarios from non-browser tests so unit shards skip Chromium and browser page builds
-            const browser = item.files.filter(([file]) => file.includes(BROWSER_SUFFIX));
-            const regular = item.files.filter(([file]) => !file.includes(BROWSER_SUFFIX));
-            const isMixed = browser.length > 0 && regular.length > 0;
-
-            // keep a light single-kind package whole on one runner
-            if (!isMixed && item.setup + item.weight + item.check <= average) {
-                return [
-                    {
-                        package: item.package,
-                        files: item.files,
-                        weight: item.setup + item.weight + item.check,
-                        isChecked: true,
-                        isTested: true,
-                        isWhole: true,
-                    },
-                ];
-            }
-
-            // schedule the package's check apart from its test groups, factoring fixed setup into each shard
-            const groups = isMixed ? [browser, regular] : [item.files];
-            const checkPart: Item = {
-                package: item.package,
-                files: [],
-                weight: item.check,
-                isChecked: true,
-                isTested: false,
-                isWhole: false,
-            };
-            const testParts = groups.flatMap((group): Item[] => {
-                // never split so finely that a shard spends more time in fixed setup than in tests
-                const groupWeight = sum(group.map(([, value]) => value));
-                const perShard = Math.max(item.setup, average - item.setup);
-                const shardCount =
-                    item.setup + groupWeight <= average || group.length <= 1
-                        ? 1
-                        : Math.max(1, Math.ceil(groupWeight / Math.max(1, perShard)));
-                if (shardCount === 1) {
-                    return [
-                        {
-                            package: item.package,
-                            files: group,
-                            weight: item.setup + groupWeight,
-                            isChecked: false,
-                            isTested: true,
-                            isWhole: !isMixed,
-                        },
-                    ];
-                }
-                const bins = pack(group, shardCount, ([, value]) => value);
-
-                return bins
-                    .filter((bin) => bin.items.length > 0)
-                    .map((bin) => ({
-                        package: item.package,
-                        files: bin.items,
-                        weight: item.setup + bin.weight,
-                        isChecked: false,
-                        isTested: true,
-                        isWhole: false,
-                    }));
-            });
-
-            return [checkPart, ...testParts];
-        });
-
-        // pack the parts onto the runners
-        const bins = pack(parts, count, (part) => part.weight).filter(
-            (bin) => bin.items.length > 0,
-        );
-
-        // describe each runner's work, grouped by package
-        const runners = bins.map((bin, index): Runner => {
-            // group the runner's parts by package
-            const byPackage = Map.groupBy(bin.items, (part) => part.package);
-            const work = [...byPackage].map(([name, group]): Work => {
-                // run a whole package's files, or the named ones of a split package
-                const isWhole = group.some((part) => part.isWhole);
-                const files = isWhole
-                    ? []
-                    : group.flatMap((part) => part.files.map(([file]) => file));
-
-                return {
-                    package: name,
-                    files: files.toSorted(),
-                    isChecked: group.some((part) => part.isChecked),
-                    isTested: group.some((part) => part.isTested),
-                };
-            });
-
-            // note whether a file it runs needs a browser, and the databases its files run against
-            const isBrowsing = bin.items.some((part) =>
-                part.files.some(([file]) => file.includes(BROWSER_SUFFIX)),
+    return pack(items, count, (item) => item.weight)
+        .filter((bin) => bin.items.length > 0)
+        .map((bin) => {
+            // sort each runner's packages and collect their required databases
+            const sorted = bin.items.toSorted((left, right) =>
+                left.package.localeCompare(right.package),
             );
-            const used = new Set(
-                bin.items.flatMap((part) =>
-                    part.files.flatMap(([file]) => databasesOf.get(join(part.package, file)) ?? []),
-                ),
-            );
+            const used = new Set(sorted.flatMap((item) => item.databases));
             const databases = TestDatabase.options.filter((database) => used.has(database));
 
             return {
-                runner: index + 1,
+                label: labelOf(
+                    prefix,
+                    sorted.map((item) => item.package),
+                ),
                 milliseconds: Math.round(bin.weight),
-                isBrowsing,
                 databases,
-                work,
+                work: sorted.map((item) => ({ package: item.package, files: item.files })),
             };
         });
+}
 
-        return new Schedule(runners);
-    }
+/** Format a concise runner label from its tier prefix and package list. */
+function labelOf(prefix: string, packages: readonly string[]): string {
+    // strip the workspace scope prefix and summarize past the label limit
+    const names = packages.map((name) => name.replace(/^@(destack|platform)\//u, ""));
+    const shown = names.slice(0, LABEL_LIMIT).join(", ");
+    const extra = names.length > LABEL_LIMIT ? ` +${names.length - LABEL_LIMIT}` : "";
+
+    return `${prefix}: ${shown}${extra}`;
+}
+
+/** Pick how many runners a tier needs, bounded by its item count and ceiling. */
+function runnerCount(total: number, items: number, target: number, limit: number): number {
+    return Math.min(limit, items, Math.max(1, Math.ceil(total / target)));
 }
 
 /** Pack items onto a number of bins, heaviest first onto the lightest bin. */
