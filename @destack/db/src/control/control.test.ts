@@ -323,7 +323,7 @@ test("reconcile pending rows", async () => {
         .map((record) => record.attributes["destack.key"]);
     expect([keys, telemetry.take()]).toEqual([
         ['{"id":"refused"}'],
-        [{ scope: "@destack/db", name: "Failure", message: "refused" }],
+        [{ scope: "@destack/db", name: "FamilyError", message: "refused" }],
     ]);
 });
 
@@ -1157,9 +1157,7 @@ test("retry after the asked wait", async () => {
             attempts.push([id, clock.now() - started]);
             if (attempts.filter(([each]) => each === id).length < 3) {
                 const failure = Failure.http("SERVICE_UNAVAILABLE", "service unavailable");
-                throw Failure.error(
-                    id === "asked" ? { ...failure, data: { retryAfter: 1000 } } : failure,
-                );
+                throw Failure.error(id === "asked" ? { ...failure, retryAfter: 1000 } : failure);
             }
         },
     };

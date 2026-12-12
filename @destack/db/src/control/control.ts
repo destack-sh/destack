@@ -2692,7 +2692,7 @@ export class ControlLoop {
                     failed === 1 && ErrorCondition.find(failure.reason) === "CONFLICT";
                 const drawn = RetryPolicy.draw(`${job.name} ${key} ${failed}`);
                 const interval =
-                    Failure.retryAfter(failure) ??
+                    failure.retryAfter ??
                     (isLostRace ? 0 : RetryPolicy.interval(this.#retry, failed, () => drawn));
                 this.#enqueue(job, key, this.#clock.now() + interval, "retry");
             }
