@@ -145,6 +145,8 @@ export class ComputerServer {
                 kind: "builtin",
                 implementation,
                 build: await this.machine.build(implementation.package.id),
+                // NOTE #Incomplete: the device's builtins describe their root builds alone
+                dependencies: async () => [],
             })),
         );
     }

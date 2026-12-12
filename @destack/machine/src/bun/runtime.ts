@@ -83,11 +83,8 @@ export class BunRuntime implements Runtime {
     readonly #program: Program;
     /** The machine's egress of a space's instances, below which they call addresses. */
     readonly #egress: (scope: Identifier<"space">) => string;
-    /** Resolve how an installation samples and batches its telemetry. */
-    readonly #workloadTelemetry: (
-        scope: Identifier<"space">,
-        installation: Identifier<"installation">,
-    ) => Promise<WorkloadTelemetry>;
+    /** How each installation batches its telemetry. */
+    readonly #workloadTelemetry: WorkloadTelemetry;
     /** Resolve the public URL an installation's instances serve at. */
     readonly #url: (
         scope: Identifier<"space">,
@@ -121,11 +118,8 @@ export class BunRuntime implements Runtime {
         readonly program: Program;
         /** The machine's egress of a space's instances, below which they call addresses. */
         readonly egress: (scope: Identifier<"space">) => string;
-        /** Resolve how an installation samples and batches its telemetry. */
-        readonly workloadTelemetry: (
-            scope: Identifier<"space">,
-            installation: Identifier<"installation">,
-        ) => Promise<WorkloadTelemetry>;
+        /** How each installation batches its telemetry. */
+        readonly workloadTelemetry: WorkloadTelemetry;
         /** Resolve the public URL an installation's instances serve at. */
         readonly url: (
             scope: Identifier<"space">,
@@ -727,7 +721,7 @@ export class BunRuntime implements Runtime {
             egress: this.#egress(spec.scope),
             url: await this.#url(spec.scope, spec.installationId),
             universe: await this.#universe(),
-            telemetry: await this.#workloadTelemetry(spec.scope, spec.installationId),
+            telemetry: this.#workloadTelemetry,
             identity: await this.#identity(spec.scope),
             random: this.#environment.random,
             development: InstanceSpec.development(spec, directory),

@@ -114,7 +114,7 @@ import {
     type WorkloadContext,
     WorkloadInstance,
 } from "@destack/object/workload";
-import { BuildReader, BuildImage, type ImportMap } from "@destack/package/manifest";
+import { BuildImage, BuildManifest, BuildReader, type ImportMap } from "@destack/package/manifest";
 import {
     type Connector,
     EGRESS_PROVIDER,
@@ -367,6 +367,8 @@ export class Space {
     readonly #pulled = new Map<Digest, Promise<BuildImage>>();
     /** The root build of each image opened, by image, read once with the lists it parsed. */
     readonly #roots = new Map<Digest, Promise<BuildReader>>();
+    /** The package builds each image's root runs with, by image, opened once. */
+    readonly #dependencies = new Map<Digest, Promise<BuildReader[]>>();
     /** Whether the space serves every installation at its revision, and why not. */
     readonly health: Health;
     /** The identities of the space and its installations, reusing their tokens, by subject. */
@@ -1029,6 +1031,29 @@ export class Space {
         }
 
         return await builds.image(image);
+    }
+
+    /** Open the package builds an image's root runs with, pulling the image first. */
+    dependencies(packageId: PackageId, image: Digest): Promise<BuildReader[]> {
+        // take the builds opened or opening already
+        const known = this.#dependencies.get(image);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // open each package build of the image beside its root once, forgetting a failed open
+        const opening = this.pull(packageId, image).then(async (pulled) => {
+            const digests = Object.keys(pulled.builds).filter((digest) => digest !== pulled.root);
+            const builds = await Promise.all(
+                digests.map(async (digest) => await this.builds.contents(Digest.parse(digest))),
+            );
+
+            return builds.filter((each) => BuildManifest.isPackage(each.manifest));
+        });
+        this.#dependencies.set(image, opening);
+        opening.catch(() => this.#dependencies.delete(image));
+
+        return opening;
     }
 
     /** Open an image's root build, pulling a published one with the builds it loads first. */
@@ -2358,6 +2383,7 @@ export class Space {
                 timeZone,
                 build: image,
             },
+            dependencies: async () => await this.dependencies(row.packageId, image),
             distribution: this.machine.distribution,
             layer: this.machine.builds.layer,
             settings: await machine.scope.span("destack.space.serve.context.settings", {}, () =>

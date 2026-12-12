@@ -7,7 +7,7 @@ import installationPackage from "@destack/installation/package";
 import { setting } from "@destack/setting/object";
 import { Identifier, present, schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
-import { focus } from "@destack/notification/setting";
+import { timeSensitive } from "@destack/notification/setting";
 import { OWNER_EMAIL, TestComputer } from "../test/index.ts";
 import machinePackage from "../../package.ts";
 import { signIn } from "./object/index.ts";
@@ -39,24 +39,23 @@ test("store device settings", async () => {
     await device.set(currentLogin, signedIn.id);
     const rows = await device.local.deviceSetting.findMany();
 
-    // follow the owner's settings and set the focus through that client, which the universe resolves
+    // follow the owner's settings and turn off time-sensitive alerts through that client, which the universe resolves
     const session = await device.session(signedIn.id);
     await using stack = new AsyncDisposableStack();
     const settings = await device.open(session, { scope: signedIn.subject.id }, { setting }, stack);
-    const focused = { schedules: [], allowed: [], isTimeSensitiveAllowed: false };
     await settings.setting.create({
-        ...focus.reference,
-        value: focused,
+        ...timeSensitive.reference,
+        value: false,
         edition: 1,
         mode: "set",
     });
 
-    // expect one local value per setting, and the focus at the universe
+    // expect one local value per setting, and the time-sensitive alerts at the universe
     expect({
         defaults,
         resolved: [await device.setting(currentSpace), await device.setting(currentLogin)],
         rows: rows.map((row) => [row.name, row.value, row.revision]),
-        focus: await device.setting(focus),
+        timeSensitive: await device.setting(timeSensitive),
     }).toEqual({
         defaults: [null, null],
         resolved: [home, signedIn.id],
@@ -64,7 +63,7 @@ test("store device settings", async () => {
             ["space", home, 2],
             ["login", signedIn.id, 1],
         ],
-        focus: focused,
+        timeSensitive: false,
     });
 });
 

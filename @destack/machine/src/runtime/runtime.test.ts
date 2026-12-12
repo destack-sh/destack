@@ -168,7 +168,7 @@ test("bind own resources by name", async () => {
         egress: EGRESS,
         url: "https://notes--home.test",
         universe: "https://destack.test",
-        telemetry: { sampling: 1, delay: 5000 },
+        telemetry: { delay: 5000 },
         identity: await testKeys(world),
         random: world.random,
         development: null,

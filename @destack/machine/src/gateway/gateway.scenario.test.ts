@@ -1202,7 +1202,7 @@ test("lend a connection's key", async () => {
         egress: `http://127.0.0.1:${host.url.port}${Egress.path}`,
         url: `http://127.0.0.1:${host.url.port}/installation`,
         universe: "https://destack.test",
-        telemetry: { sampling: 1, delay: 5000 },
+        telemetry: { delay: 5000 },
         identity: await testKeys(space.machine.environment),
         random: space.machine.environment.random,
         development: null,

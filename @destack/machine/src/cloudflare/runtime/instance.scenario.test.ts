@@ -96,7 +96,7 @@ async function startEcho(
         secret: placed.secret,
         egress: "https://space/.destack/workload/egress",
         url: "https://space/installation",
-        telemetry: { sampling: 0, delay: 5000 },
+        telemetry: { delay: 5000 },
         root: "00".repeat(32),
     };
     const build = await MemoryBuild.write(
