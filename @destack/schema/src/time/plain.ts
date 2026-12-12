@@ -220,7 +220,8 @@ export const PlainDate = Object.assign(plainDateSchema, {
 export const PlainTime = Object.assign(
     schema
         .string()
-        .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u, { error: "must be a time such as 09:30" }),
+        .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u, { error: "must be a time such as 09:30" })
+        .meta({ id: "schema.plainTime", title: "Time" }),
     {
         /** Read the minutes since midnight of a time of day. */
         minutes(time: PlainTime): number {
