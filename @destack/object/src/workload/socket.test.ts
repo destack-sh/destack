@@ -19,12 +19,13 @@ async function hibernated(host: HibernationHost): Promise<unknown[]> {
 }
 
 test("send a refused upgrade", async () => {
-    // refuse every upgrade with a declared failure, as a gateway answers
+    // refuse every upgrade as a starting server does, stating its wait
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
-    const refused = new CallError("NOT_FOUND", {
-        reason: "SCOPE_NOT_FOUND",
+    const refused = new CallError("SERVICE_UNAVAILABLE", {
+        reason: "SERVER_UNAVAILABLE",
         domain: "@destack/object",
-        message: "scope 'space-1' not found",
+        message: "server 'host' is unavailable: starting: it has not read its enrollment yet",
+        retryAfter: 1000,
     });
     const host = new HibernationHost(
         async () => new Response(null, { status: 204 }),
@@ -46,12 +47,12 @@ test("send a refused upgrade", async () => {
     });
     const { code, reason } = await simulation.wait(closed);
 
-    // expect the refusal's subprotocol, its body once, and a policy close with its reason
+    // expect the refusal's subprotocol, its whole body once with its wait, and a policy close with its reason
     expect({ protocol: socket.protocol, frames, code, reason }).toEqual({
         protocol: "destack.refusal",
         frames: [refused.toJSON()],
         code: 1008,
-        reason: "upgrade refused: SCOPE_NOT_FOUND",
+        reason: "upgrade refused: SERVER_UNAVAILABLE",
     });
 });
 

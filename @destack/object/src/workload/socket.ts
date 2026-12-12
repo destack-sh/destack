@@ -1,6 +1,6 @@
 import { WorkloadPath } from "@destack/package";
-import { type CallErrorCode, Failure } from "@destack/error";
-import { schema, type JsonValue } from "@destack/schema";
+import { Failure } from "@destack/error";
+import { present, schema, type JsonValue } from "@destack/schema";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
 import {
@@ -335,16 +335,13 @@ export class SocketRefusal {
 
     /** State the refusal on a socket as it opens: its failure, then a close naming its reason. */
     async send(socket: Pick<ServerSocket<unknown>, "send" | "close">): Promise<void> {
-        // send the failure as a call error's body, then close
-        const { code, reason, domain, message, data } = this.failure;
-        const error = new CallError<CallErrorCode, JsonValue | undefined>(code, {
-            reason,
-            domain,
-            message,
-            data,
-        });
+        // send the failure as a call error's body, with its wait, then close
+        const error = present(
+            CallError.of(Failure.error(this.failure)),
+            "the refusal's call error",
+        );
         await socket.send(JSON.stringify(error));
-        socket.close(WebSocketClosure.policy, `upgrade refused: ${reason}`);
+        socket.close(WebSocketClosure.policy, `upgrade refused: ${this.failure.reason}`);
     }
 }
 
