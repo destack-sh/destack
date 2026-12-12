@@ -165,14 +165,18 @@ export const SchemaReference = {
         const defined = name !== null && isJsonObject(definitions) ? definitions[name] : undefined;
         const registered = name === null ? undefined : registry[name];
 
-        // take the definition, else the registered schema's own, else the description
+        // take the document's own definition
         if (isJsonObject(defined)) {
             return defined;
-        } else if (registered !== undefined) {
+        }
+        // take the registered schema's own definition
+        else if (registered !== undefined) {
             return SchemaReference.resolve(JsonValue.object(toJsonSchema(registered)), {});
         }
-
-        return description;
+        // take the description itself
+        else {
+            return description;
+        }
     },
 
     /** Read the definition a description's root refers to, a nullable one's too, null for none. */
