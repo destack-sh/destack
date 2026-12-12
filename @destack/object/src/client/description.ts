@@ -2,7 +2,7 @@ import { type graph, Kind, type PackageId } from "@destack/package";
 import { type Digest, nth, present, type schema } from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
 import { Action } from "../declare/action.ts";
-import { ACTION_KIND } from "../declare/description.ts";
+import { ACTION_KIND, PACKAGE_KIND, type PackageDescription } from "../declare/description.ts";
 import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { ObjectRemote } from "../replica/remote.ts";
@@ -98,6 +98,15 @@ export class ObjectStoreDescription {
         }
 
         return kind.select(await read);
+    }
+
+    /** Read a served package's declaration, absent for a library. */
+    async package(
+        implementation: PackageImplementationDescription,
+    ): Promise<PackageDescription | undefined> {
+        const [declared] = await this.declarations(implementation, PACKAGE_KIND);
+
+        return declared?.description;
     }
 
     /** List the actions every served package declares that call a type's methods, on that type. */
