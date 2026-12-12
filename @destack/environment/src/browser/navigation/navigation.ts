@@ -11,6 +11,17 @@ export interface NavigationEntry {
     readonly state: unknown;
 }
 
+/** How the current entry changed, as the Navigation API's `navigationType` without reloads. */
+export type NavigationType = "push" | "replace" | "traverse";
+
+/** A change of the current entry, as the Navigation API's `currententrychange` event has it. */
+export interface NavigationChange {
+    /** The new current entry. */
+    readonly entry: NavigationEntry;
+    /** How it became current: added, in place of the last, or stepped to. */
+    readonly type: NavigationType;
+}
+
 /** How a navigation moves through history, as the Navigation API's `navigate` options do. */
 export interface NavigateOptions {
     /** Add an entry, or replace the current one, adding by default. */
@@ -38,7 +49,7 @@ export interface Navigation {
     /** Go back one entry, as `Navigation.back`. */
     readonly back: () => void;
     /** Call a listener on each change of the current entry until the subscription disposes. */
-    readonly on: (listener: (entry: NavigationEntry) => void) => Disposable;
+    readonly on: (listener: (change: NavigationChange) => void) => Disposable;
 }
 
 /** What the browser's session history keeps in each entry's state: its position and its state. */
@@ -52,7 +63,7 @@ interface StampedState {
 /** The browser's session history through the History API, which every browser has. */
 class BrowserNavigation implements Navigation {
     /** The listeners of entry changes. */
-    readonly #listeners = new Set<(entry: NavigationEntry) => void>();
+    readonly #listeners = new Set<(change: NavigationChange) => void>();
 
     /** The current entry. */
     get currentEntry(): NavigationEntry {
@@ -70,7 +81,7 @@ class BrowserNavigation implements Navigation {
         } else {
             history.pushState({ index: index + 1, state: options.state }, "", url);
         }
-        this.#emit();
+        this.#emit(options.history ?? "push");
     }
 
     /** Load a URL as a new document. */
@@ -104,11 +115,11 @@ class BrowserNavigation implements Navigation {
     }
 
     /** Call a listener on each change of the current entry until the subscription disposes. */
-    on(listener: (entry: NavigationEntry) => void): Disposable {
+    on(listener: (change: NavigationChange) => void): Disposable {
         // listen to traversals, stamping an entry other code wrote, and to this navigation's own moves
         const traverse = () => {
             BrowserNavigation.#stamp();
-            listener(this.currentEntry);
+            listener({ entry: this.currentEntry, type: "traverse" });
         };
         this.#listeners.add(listener);
         addEventListener("popstate", traverse);
@@ -121,11 +132,11 @@ class BrowserNavigation implements Navigation {
         };
     }
 
-    /** Tell each listener the current entry. */
-    #emit(): void {
-        const entry = this.currentEntry;
+    /** Tell each listener the current entry and how it became current. */
+    #emit(type: NavigationType): void {
+        const change = { entry: this.currentEntry, type };
         for (const listener of this.#listeners) {
-            listener(entry);
+            listener(change);
         }
     }
 
@@ -169,7 +180,7 @@ export class MemoryNavigation implements Navigation {
     /** The changes told so far, which a change told meanwhile overtakes. */
     #changes = 0;
     /** The listeners of entry changes. */
-    readonly #listeners = new Set<(entry: NavigationEntry) => void>();
+    readonly #listeners = new Set<(change: NavigationChange) => void>();
     /** The URLs loaded as new documents, oldest first. */
     readonly #loads: string[] = [];
 
@@ -195,7 +206,7 @@ export class MemoryNavigation implements Navigation {
             this.#index += 1;
             this.#entries.splice(this.#index, Infinity, entry);
         }
-        this.#emit();
+        this.#emit(options.history ?? "push");
     }
 
     /** Load a URL as a new document: a new entry, recorded among the loads. */
@@ -226,7 +237,7 @@ export class MemoryNavigation implements Navigation {
         const index = Math.min(Math.max(this.#index + delta, 0), this.#entries.length - 1);
         if (index !== this.#index) {
             this.#index = index;
-            this.#emit();
+            this.#emit("traverse");
         }
     }
 
@@ -241,23 +252,23 @@ export class MemoryNavigation implements Navigation {
     }
 
     /** Call a listener on each change of the current entry until the subscription disposes. */
-    on(listener: (entry: NavigationEntry) => void): Disposable {
+    on(listener: (change: NavigationChange) => void): Disposable {
         this.#listeners.add(listener);
 
         return { [Symbol.dispose]: () => this.#listeners.delete(listener) };
     }
 
     /** Tell each listener the current entry, stopping once a listener's move told a newer one. */
-    #emit(): void {
+    #emit(type: NavigationType): void {
         // number this change, then tell each listener until a newer change overtakes it
         this.#changes += 1;
-        const change = this.#changes;
-        const entry = this.currentEntry;
+        const number = this.#changes;
+        const change = { entry: this.currentEntry, type };
         for (const listener of this.#listeners) {
-            if (this.#changes !== change) {
+            if (this.#changes !== number) {
                 return;
             }
-            listener(entry);
+            listener(change);
         }
     }
 }

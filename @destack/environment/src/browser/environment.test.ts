@@ -14,7 +14,7 @@ test("move through session history", async () => {
     storage.setItem("draft", "words");
     storage.removeItem("draft");
     const moves: string[] = [];
-    using _subscription = navigation.on((entry) => moves.push(entry.url));
+    using _subscription = navigation.on(({ entry }) => moves.push(entry.url));
     navigation.navigate("/inbox");
     navigation.navigate("/inbox?page=2", { history: "replace" });
     navigation.navigate("https://notes.test/settings", { state: { tab: "privacy" } });
