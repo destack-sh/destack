@@ -16,7 +16,10 @@ export type Stroke = schema.Infer<typeof Stroke>;
 
 /** A key combination, or several pressed after one another, in the syntax editors write. */
 export const Shortcut = Object.assign(
-    schema.string().regex(new RegExp(`^${STROKE}(?: ${STROKE})*$`, "u")),
+    schema
+        .string()
+        .regex(new RegExp(`^${STROKE}(?: ${STROKE})*$`, "u"))
+        .meta({ id: "locale.shortcut", title: "Shortcut" }),
     {
         /** List the strokes of a shortcut, pressed after one another. */
         strokes(shortcut: Shortcut): Stroke[] {

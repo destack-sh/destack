@@ -161,6 +161,35 @@ test("check literal strokes", () => {
     expectTypeOf<ShortcutText<"g  m">>().toEqualTypeOf<never>();
 });
 
+test("read the strokes of presses back", () => {
+    // press strokes of letters, digits, named keys, arrows, space and symbols on both platforms
+    const strokes = [
+        "d",
+        "shift+d",
+        "mod+k",
+        "ctrl+k",
+        "alt+3",
+        "enter",
+        "mod+shift+up",
+        "space",
+        "|",
+        "mod+plus",
+        "escape",
+    ];
+    const read = [command, control].map((keyboard) =>
+        strokes.map((stroke) => keyboard.stroke(keyboard.press(stroke))),
+    );
+
+    // expect each press to read back as its stroke, and a modifier alone as none
+    expect({
+        read,
+        modifier: command.stroke(press("Shift", { shiftKey: true }, "ShiftLeft")),
+    }).toEqual({
+        read: [strokes, strokes.map((stroke) => (stroke === "ctrl+k" ? "mod+k" : stroke))],
+        modifier: undefined,
+    });
+});
+
 test("press what strokes match", () => {
     // press a letter, a digit, a named key, an arrow, space and symbols on both platforms
     const strokes = [
