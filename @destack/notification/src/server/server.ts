@@ -28,9 +28,6 @@ import { implementReceipt } from "./receipt.ts";
 /** How long a push service stores a message for an offline browser by default: one day. */
 const PUSH_TTL: Duration = { days: 1 };
 
-/** The default email delay: a quarter hour, as chat and issue trackers commonly wait. */
-const EMAIL_DELAY: Duration = { minutes: 15 };
-
 /** The recipients of one announcement batch by default, as many as one notify call lists. */
 const BATCH = 100;
 
@@ -53,8 +50,6 @@ export class NotificationServer {
     readonly concurrency: number;
     /** How long a push service stores a message for an offline browser. */
     readonly pushTtl: Duration;
-    /** How long an email waits for the notification to be read elsewhere. */
-    readonly emailDelay: Duration;
 
     /** Serve notifications with the given tuning, the defaults elsewhere. */
     constructor(options: NotificationOptions) {
@@ -62,7 +57,6 @@ export class NotificationServer {
         this.batch = options.batch ?? BATCH;
         this.concurrency = options.concurrency ?? CONCURRENCY;
         this.pushTtl = options.pushTtl ?? PUSH_TTL;
-        this.emailDelay = options.emailDelay ?? EMAIL_DELAY;
     }
 
     /** Read a notification the space's installed release declares, refusing an undeclared one. */

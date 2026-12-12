@@ -34,7 +34,18 @@ import {
 } from "../object/index.ts";
 import notificationPackage from "../package.ts";
 import { NotificationServer } from "../server/server.ts";
-import { focus, preferences, summarySchedule } from "../setting/setting.ts";
+import {
+    allowed,
+    delivery,
+    email,
+    off,
+    quietAllowed,
+    quietHours,
+    quietUntil,
+    summaryChannels,
+    summaryTimes,
+    timeSensitive,
+} from "../setting/setting.ts";
 import { notesPackage, notesServer, openNotesBuild } from "./notes.ts";
 
 /** When the fixture's world starts: Monday 28 September 2026, 10:00 UTC, noon in Zurich. */
@@ -254,7 +265,18 @@ export class TestNotification implements AsyncDisposable {
     static build(crypto: Crypto): Promise<BuildReader> {
         return testBuild(notificationPackage, crypto, {
             declared: [
-                ...[focus, preferences, summarySchedule].map((declared) => ({
+                ...[
+                    allowed,
+                    delivery,
+                    timeSensitive,
+                    off,
+                    quietHours,
+                    quietUntil,
+                    quietAllowed,
+                    summaryTimes,
+                    summaryChannels,
+                    email,
+                ].map((declared) => ({
                     kind: "setting",
                     kindPackageId: settingPackage.id,
                     name: declared.name,
@@ -440,15 +462,12 @@ export class TestNotification implements AsyncDisposable {
         person: Person,
         declared: Setting<Value>,
         value: schema.Infer<Value>,
+        place: Parameters<Setting<Value>["write"]>[1] = {},
     ): Promise<void> {
         const signedIn = this.people[person];
         await signedIn.client(settingPackage).setting.create({
             scope: signedIn.id,
-            packageId: declared.reference.packageId,
-            name: declared.reference.name,
-            mode: "set",
-            value: schema.json().parse(value),
-            edition: 1,
+            ...declared.write(value, place),
         });
     }
 

@@ -7,8 +7,13 @@ import { DeclarationName, PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { NotificationAction, NotificationContent } from "../notification/content.ts";
-import { INTERRUPTION_LEVELS, Preference } from "../preference/preference.ts";
 import { REASONS } from "./subscription.ts";
+
+/** How strongly a notification interrupts, after mobile interruption levels. */
+export const INTERRUPTION_LEVELS = ["passive", "active", "timeSensitive", "critical"] as const;
+
+/** How strongly a notification interrupts. */
+export type InterruptionLevel = (typeof INTERRUPTION_LEVELS)[number];
 
 /** The most recipients one notify call lists: 100 inserts of about 0.3 ms. */
 export const NOTIFY_RECIPIENTS = 100;
@@ -63,8 +68,6 @@ export const notice = defineObject(
             actions: field.json(schema.array(NotificationAction)),
             /** How strongly it interrupts. */
             interruption: field.enum(INTERRUPTION_LEVELS),
-            /** The preference its recipient starts from. */
-            preference: field.json(Preference),
         },
         constraints: {
             key: {

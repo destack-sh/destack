@@ -6,7 +6,7 @@ import type { RecipientDestination } from "../message/index.ts";
 import type { NotificationContent } from "../notification/content.ts";
 import type { Notice } from "../object/notice.ts";
 import { Notification } from "../object/notification.ts";
-import type { InterruptionLevel } from "../preference/preference.ts";
+import type { InterruptionLevel } from "../object/notice.ts";
 import type { NotificationServer } from "./server.ts";
 
 /** How urgently each interruption level's push goes out, as RFC 8030's urgencies. */

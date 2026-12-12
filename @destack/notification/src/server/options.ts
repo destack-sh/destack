@@ -8,6 +8,4 @@ export interface NotificationOptions {
     readonly concurrency?: number;
     /** How long a push service stores a message for an offline browser, a day by default. */
     readonly pushTtl?: Duration;
-    /** How long an email waits for the notification to be read elsewhere, 15 minutes by default. */
-    readonly emailDelay?: Duration;
 }

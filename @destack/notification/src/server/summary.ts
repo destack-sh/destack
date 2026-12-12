@@ -1,7 +1,7 @@
 import { now } from "@destack/db";
 import { t } from "@destack/locale";
 import type { MethodCallOf, ResultOf } from "@destack/object";
-import { Duration, nth, TimeZone } from "@destack/schema";
+import { nth, TimeZone } from "@destack/schema";
 import { Recipient, Routing, Settings } from "../message/index.ts";
 import type { NotificationContent } from "../notification/content.ts";
 import { Inbox } from "../notification/inbox.ts";
@@ -61,7 +61,7 @@ async function send(
 
     // send each destination the entries it takes in the summary, in the person's language
     const locale = await server.localization(context, import.meta.destack.package.id, recipient);
-    const options = { emailDelay: Duration.milliseconds(server.emailDelay), summaryAt: at };
+    const options = { summaryAt: at };
     const routings = entries.map(
         (entry, index) => new Routing(entry, recipient, nth(settings, index), options, context.now),
     );
@@ -99,11 +99,7 @@ async function send(
 
         // join the first summary after the latest deferral
         const after = Math.max(...deferred);
-        const nextAt = TimeZone.next(
-            recipient.timeZone,
-            nth(settings, index).summarySchedule.times,
-            after,
-        );
+        const nextAt = TimeZone.next(recipient.timeZone, nth(settings, index).summaryTimes, after);
 
         return [
             summary.call("findOrCreate", { ...summary.in(context.scope), at: nextAt }),

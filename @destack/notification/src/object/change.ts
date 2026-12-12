@@ -15,7 +15,6 @@ export const changed = defineNotification({
     description: t`Changes to things you subscribe to.`,
     payload: Change,
     interruption: "passive",
-    preference: { channels: ["desktop"], delivery: "immediate" },
     content: { title: t.context("option")`Changed`, body: t`${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# change", other: "# changes" })}`,
 });

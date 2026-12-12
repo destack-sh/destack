@@ -1,18 +1,23 @@
 import type { Destination } from "@destack/message/object";
 import type { MethodCall } from "@destack/object";
-import { Instant, schema, TimeZone } from "@destack/schema";
-import { setting } from "@destack/setting/object";
+import { Duration, Instant, type PlainTime, schema, TimeZone, Hours } from "@destack/schema";
+import { setting, type SettingValue } from "@destack/setting/object";
 import type { Subject } from "@destack/sync";
 import type { InboxEntry } from "../notification/inbox.ts";
 import type { Notice } from "../object/notice.ts";
-import { Preference } from "../preference/preference.ts";
-import { Window } from "../preference/window.ts";
+import { DeclarationReference } from "@destack/package/declare";
 import {
-    type Focus,
-    focus,
-    preferences,
-    type SummarySchedule,
-    summarySchedule,
+    allowed,
+    delivery,
+    EMAIL_DELAYS,
+    email,
+    off,
+    quietAllowed,
+    quietHours,
+    quietUntil,
+    summaryChannels,
+    summaryTimes,
+    timeSensitive,
 } from "../setting/setting.ts";
 import type { Recipient } from "./recipient.ts";
 
@@ -26,8 +31,8 @@ export type SkipReason = (typeof SKIP_REASONS)[number];
 export type RoutingEntry = Pick<InboxEntry, "isUnread"> & {
     /** The person's snooze of it. */
     readonly notification: Pick<InboxEntry["notification"], "snoozedUntil">;
-    /** Who declared it, when it last occurred, and how it interrupts. */
-    readonly notice: Pick<Notice, "packageId" | "occurredAt" | "interruption">;
+    /** Who declared it, its name, when it last occurred, and how it interrupts. */
+    readonly notice: Pick<Notice, "packageId" | "name" | "occurredAt" | "interruption">;
 };
 
 /** What a destination does with a notification's occurrence now. */
@@ -59,47 +64,127 @@ export const Decision = schema.discriminatedUnion("action", [
 /** What a destination does with a notification's occurrence now. */
 export type Decision = schema.Infer<typeof Decision>;
 
-/** The settings a person placed that a decision follows, resolved for one notification. */
+/** The fields of a person's resolved settings. */
+type SettingsFields = Pick<
+    Settings,
+    | "isAllowed"
+    | "delivery"
+    | "isTimeSensitiveAllowed"
+    | "off"
+    | "quietHours"
+    | "quietUntil"
+    | "isQuietAllowed"
+    | "summaryTimes"
+    | "summaryChannels"
+    | "emailDelay"
+>;
+
+/** A person's settings, resolved for one package. */
 export class Settings {
-    /** How the person receives the notification. */
-    readonly preference: Preference;
-    /** When the person's notifications stay quiet. */
-    readonly focus: Focus;
-    /** When the person's scheduled summary goes out. */
-    readonly summarySchedule: SummarySchedule;
+    /** Whether the package's notifications reach the inbox and alert at all. */
+    readonly isAllowed: boolean;
+    /** Whether the package's notifications alert at once or in the summary. */
+    readonly delivery: "immediate" | "summary";
+    /** Whether the package's time-sensitive notifications alert during quiet hours. */
+    readonly isTimeSensitiveAllowed: boolean;
+    /** The keys of the kinds of notification the person turned off. */
+    readonly off: ReadonlySet<string>;
+
+    /** When the person's notifications wait in the inbox. */
+    readonly quietHours: readonly Hours[];
+    /** When manual quiet hours end, or null while off. */
+    readonly quietUntil: Instant | null;
+    /** Whether the package's notifications alert during quiet hours. */
+    readonly isQuietAllowed: boolean;
+
+    /** The times of day the person's scheduled summary goes out. */
+    readonly summaryTimes: readonly PlainTime[];
+    /** The summary's channels besides the desktop. */
+    readonly summaryChannels: readonly ("push" | "email")[];
+
+    /** The delay before an email for an unread notification, or null for never. */
+    readonly emailDelay: Duration | null;
 
     /** Create a person's resolved settings for one notification. */
-    constructor(fields: Pick<Settings, "preference" | "focus" | "summarySchedule">) {
-        this.preference = fields.preference;
-        this.focus = fields.focus;
-        this.summarySchedule = fields.summarySchedule;
+    constructor(fields: SettingsFields) {
+        // take how the package's notifications alert
+        this.isAllowed = fields.isAllowed;
+        this.delivery = fields.delivery;
+        this.isTimeSensitiveAllowed = fields.isTimeSensitiveAllowed;
+        this.off = fields.off;
+
+        // take the quiet hours and the summary
+        this.quietHours = fields.quietHours;
+        this.quietUntil = fields.quietUntil;
+        this.isQuietAllowed = fields.isQuietAllowed;
+        this.summaryTimes = fields.summaryTimes;
+        this.summaryChannels = fields.summaryChannels;
+        this.emailDelay = fields.emailDelay;
     }
 
-    /** Resolve a person's settings for each notice's package and space, in one read. */
+    /** Report whether the person turned off a notice or its kind. */
+    isMuted(occurrence: Pick<Notice, "packageId" | "name">): boolean {
+        const key = DeclarationReference.key({
+            packageId: occurrence.packageId,
+            name: occurrence.name,
+        });
+
+        return !this.isAllowed || this.off.has(key);
+    }
+
+    /** Resolve a person's settings for each notice's package, in one read. */
     static async read(
         context: MethodCall,
         person: Subject,
         occurrences: readonly Notice[],
     ): Promise<readonly Settings[]> {
-        // read the person's placed values of the settings routing resolves
-        const references = [preferences, focus, summarySchedule].map(({ reference }) => ({
-            packageId: reference.packageId,
-            name: reference.name,
-        }));
-        const placed = await context.read(setting).findMany({
-            where: { AND: [{ scope: person.id }, { OR: references }] },
-        });
+        const placed = await context.read(setting).findMany({ where: Settings.where(person) });
 
-        // resolve each for its notice's space over only the person's own values, its preference else the declared one
-        return occurrences.map((occurrence) => {
-            const selection = { scope: person.id, space: occurrence.scope };
-            const chosen = preferences.resolve(selection, placed, []).value;
+        return occurrences.map((occurrence) => Settings.of(placed, person, occurrence));
+    }
 
-            return new Settings({
-                preference: chosen[Preference.key(occurrence)] ?? occurrence.preference,
-                focus: focus.resolve(selection, placed, []).value,
-                summarySchedule: summarySchedule.resolve(selection, placed, []).value,
-            });
+    /** Select a person's values of the routing settings. */
+    static where(person: Subject) {
+        const references = [
+            allowed,
+            delivery,
+            timeSensitive,
+            off,
+            quietHours,
+            quietUntil,
+            quietAllowed,
+            summaryTimes,
+            summaryChannels,
+            email,
+        ].map(({ reference }) => ({ packageId: reference.packageId, name: reference.name }));
+
+        return { AND: [{ scope: person.id }, { OR: references }] };
+    }
+
+    /** Resolve a person's settings for a notice's package from their own values. */
+    static of(
+        placed: readonly SettingValue[],
+        person: Subject,
+        occurrence: Pick<Notice, "packageId">,
+    ): Settings {
+        const selection = { scope: person.id, package: occurrence.packageId };
+        const emailed = email.resolve(selection, placed, []).value;
+
+        return new Settings({
+            isAllowed: allowed.resolve(selection, placed, []).value,
+            delivery: delivery.resolve(selection, placed, []).value,
+            isTimeSensitiveAllowed: timeSensitive.resolve(selection, placed, []).value,
+            off: new Set(
+                off
+                    .resolve(selection, placed, [])
+                    .value.map((each) => DeclarationReference.key(each)),
+            ),
+            quietHours: quietHours.resolve(selection, placed, []).value,
+            quietUntil: quietUntil.resolve(selection, placed, []).value,
+            isQuietAllowed: quietAllowed.resolve(selection, placed, []).value,
+            summaryTimes: summaryTimes.resolve(selection, placed, []).value,
+            summaryChannels: summaryChannels.resolve(selection, placed, []).value,
+            emailDelay: emailed === "never" ? null : EMAIL_DELAYS[emailed],
         });
     }
 }
@@ -112,8 +197,6 @@ export class Routing {
     readonly recipient: Recipient;
     /** The person's settings for the notification. */
     readonly settings: Settings;
-    /** How long an email waits for the notification to be read elsewhere, in milliseconds. */
-    readonly emailDelay: number;
     /** The scheduled summary going out now, absent outside one. */
     readonly summaryAt: number | undefined;
     /** The moment of the routing. */
@@ -124,14 +207,13 @@ export class Routing {
         entry: RoutingEntry,
         recipient: Recipient,
         settings: Settings,
-        options: { readonly emailDelay: number; readonly summaryAt?: number },
+        options: { readonly summaryAt?: number },
         now: number,
     ) {
         // take the entry, the recipient, the settings and the moment
         this.entry = entry;
         this.recipient = recipient;
         this.settings = settings;
-        this.emailDelay = options.emailDelay;
         this.summaryAt = options.summaryAt;
         this.now = now;
     }
@@ -160,27 +242,31 @@ export class Routing {
         else if (notice.interruption === "critical") {
             return { action: "send" };
         }
-        // skip channels the person turned off
-        else if (!this.settings.preference.channels.some((channel) => channel === to.channel)) {
+        // skip turned-off notifications and turned-off emails
+        else if (
+            this.settings.isMuted(notice) ||
+            (to.channel === "email" && this.settings.emailDelay === null)
+        ) {
             return { action: "skip", reason: "preference" };
         }
 
         return undefined;
     }
 
-    /** Send passive notifications and summarized preferences in the summary, absent otherwise. */
+    /** Decide to send passive and summarized notifications in the summary. */
     #summarize(to: Destination): Decision | undefined {
-        // summarize passive notifications and summarized preferences
+        // summarize passive notifications, and summarized ones below time-sensitive
         const { interruption } = this.entry.notice;
-        const { preference, summarySchedule: scheduled } = this.settings;
+        const { settings } = this;
         const isSummarized =
             interruption === "passive" ||
-            (preference.delivery === "summary" && interruption !== "timeSensitive");
+            (settings.delivery === "summary" && interruption !== "timeSensitive");
 
         // skip channels the summary leaves out
         if (
             isSummarized &&
-            (to.channel === "desktop" || !scheduled.channels.some((each) => each === to.channel))
+            (to.channel === "desktop" ||
+                !settings.summaryChannels.some((each) => each === to.channel))
         ) {
             return { action: "skip", reason: "preference" };
         }
@@ -192,42 +278,46 @@ export class Routing {
         else if (isSummarized) {
             return {
                 action: "summarize",
-                at: TimeZone.next(this.recipient.timeZone, scheduled.times, this.now),
+                at: TimeZone.next(this.recipient.timeZone, settings.summaryTimes, this.now),
             };
         }
 
         return undefined;
     }
 
-    /** Wait out a focus and the email delay, or send. */
+    /** Wait out quiet hours and the email delay, or send. */
     #interrupt(to: Destination): Decision {
-        // read the focus and whether the notification breaks through it
+        // read the quiet hours, whether the notification breaks through them, and when to email
         const occurrence = this.entry.notice;
-        const quiet = this.settings.focus;
-        const end = this.#focusEnd();
+        const { settings } = this;
+        const end = this.#quietEnd();
         const isAllowed =
-            (occurrence.interruption === "timeSensitive" && quiet.isTimeSensitiveAllowed) ||
-            quiet.allowed.includes(occurrence.packageId);
+            (occurrence.interruption === "timeSensitive" && settings.isTimeSensitiveAllowed) ||
+            settings.isQuietAllowed;
+        const emailAt =
+            to.channel === "email" && settings.emailDelay !== null
+                ? occurrence.occurredAt + Duration.milliseconds(settings.emailDelay)
+                : undefined;
 
-        // wait out a focus
+        // wait out quiet hours
         if (end !== undefined && !isAllowed) {
             return { action: "defer", until: end };
         }
         // email once unread for a while
-        else if (to.channel === "email" && occurrence.occurredAt + this.emailDelay > this.now) {
-            return { action: "defer", until: occurrence.occurredAt + this.emailDelay };
+        else if (emailAt !== undefined && emailAt > this.now) {
+            return { action: "defer", until: emailAt };
         }
 
         return { action: "send" };
     }
 
-    /** Read when the person's focus ends, absent outside one. */
-    #focusEnd(): number | undefined {
+    /** Read when the person's quiet hours end, absent outside them. */
+    #quietEnd(): number | undefined {
         // take the later of the manual and scheduled ends
-        const quiet = this.settings.focus;
-        const manual =
-            quiet.until !== undefined && quiet.until > this.now ? quiet.until : undefined;
-        const scheduled = Window.end(this.recipient.timeZone, quiet.schedules, this.now);
+        const { settings } = this;
+        const until = settings.quietUntil;
+        const manual = until !== null && until > this.now ? until : undefined;
+        const scheduled = Hours.end(this.recipient.timeZone, settings.quietHours, this.now);
         const ends = [manual, scheduled].filter((end) => end !== undefined);
 
         return ends.length === 0 ? undefined : Math.max(...ends);

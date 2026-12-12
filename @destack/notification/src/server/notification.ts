@@ -2,8 +2,9 @@ import { now } from "@destack/db";
 import { Account } from "@destack/account/object";
 import { Subject } from "@destack/sync";
 import { Destination } from "@destack/message/object";
+import { setting } from "@destack/setting/object";
 import type { MethodCallOf, ObjectReconciliation, ResultOf } from "@destack/object";
-import { Duration, type Identifier, nth, present, schema } from "@destack/schema";
+import { type Identifier, nth, present, schema } from "@destack/schema";
 import { Recipient, Routing, Settings } from "../message/index.ts";
 import { InboxEntry } from "../notification/inbox.ts";
 import { notice } from "../object/notice.ts";
@@ -50,6 +51,13 @@ async function plan(
         return;
     }
 
+    // skip turned-off notices, except critical ones
+    const placed = await view.read(setting.table).findMany({ where: Settings.where(person) });
+    const isMuted = Settings.of(placed, person, occurred).isMuted(occurred);
+    if (isMuted && occurred.interruption !== "critical") {
+        return;
+    }
+
     // create the notification, or plan the delivery of its new occurrence to every destination, recording which occurrence it planned
     const [state] = reconciliation.rows;
     const planned = { plannedAt: occurred.occurredAt, deliveryAt: reconciliation.now };
@@ -91,8 +99,7 @@ async function deliver(
     // decide each destination the occurrence has not reached, under the person's settings
     const recipient = await Recipient.read(context, entry.person);
     const settings = nth(await Settings.read(context, entry.person, [entry.notice]), 0);
-    const emailDelay = Duration.milliseconds(server.emailDelay);
-    const routing = new Routing(entry, recipient, settings, { emailDelay }, context.now);
+    const routing = new Routing(entry, recipient, settings, {}, context.now);
     const decided = recipient.destinations
         .filter((to) => !row.delivered.includes(Destination.key(to)))
         .map((to) => ({ to, decision: routing.decide(to) }));
