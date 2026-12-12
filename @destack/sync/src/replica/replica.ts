@@ -1238,7 +1238,7 @@ export class Replica {
                         const { log } = this.#scope(database);
 
                         // log a loss with a stated wait
-                        if (Failure.retryAfter(end.failure) !== undefined) {
+                        if (end.failure.retryAfter !== undefined) {
                             log.info("destack.replica.lost", attributes);
                         }
                         // warn of any other loss

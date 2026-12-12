@@ -1466,7 +1466,6 @@ test("retry a lost or unavailable source", async () => {
                 throw SyncError.of(
                     "CONNECTION_UNAVAILABLE",
                     "connection is unavailable: the socket closed with '1006'",
-                    { data: {} },
                 );
             } else if (requests.length === 2) {
                 throw SyncError.of(
