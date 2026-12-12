@@ -157,6 +157,11 @@
             "locations": ["src/otp-field/otp-field.scenario.tsx"],
             "translation": "Prendre les chiffres tapés dès la première case après un clic entre les cases."
         },
+        "124i6gugf9568": {
+            "source": "A region the space refuses beside one that draws.",
+            "locations": ["src/region/region.scenario.tsx"],
+            "translation": "Une région que l'espace refuse à côté d'une autre qui s'affiche."
+        },
         "128a0lror2wds": {
             "source": "The shape of the frame, a circle as of a profile picture.",
             "locations": ["src/cropper/cropper.tsx"],

@@ -157,6 +157,11 @@
             "locations": ["src/otp-field/otp-field.scenario.tsx"],
             "translation": "Prendere le cifre digitate dalla prima casella dopo un clic tra le caselle."
         },
+        "124i6gugf9568": {
+            "source": "A region the space refuses beside one that draws.",
+            "locations": ["src/region/region.scenario.tsx"],
+            "translation": "Una regione che lo spazio rifiuta accanto a una che viene disegnata."
+        },
         "128a0lror2wds": {
             "source": "The shape of the frame, a circle as of a profile picture.",
             "locations": ["src/cropper/cropper.tsx"],

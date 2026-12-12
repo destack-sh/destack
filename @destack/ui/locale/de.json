@@ -157,6 +157,11 @@
             "locations": ["src/otp-field/otp-field.scenario.tsx"],
             "translation": "Die getippten Ziffern ab dem ersten Feld übernehmen, nach einem Klick zwischen die Felder."
         },
+        "124i6gugf9568": {
+            "source": "A region the space refuses beside one that draws.",
+            "locations": ["src/region/region.scenario.tsx"],
+            "translation": "Ein Bereich, den der Space verweigert, neben einem, der gezeichnet wird."
+        },
         "128a0lror2wds": {
             "source": "The shape of the frame, a circle as of a profile picture.",
             "locations": ["src/cropper/cropper.tsx"],
