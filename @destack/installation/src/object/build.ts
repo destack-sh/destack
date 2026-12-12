@@ -27,6 +27,9 @@ import { InstallationError } from "../error/index.ts";
 import { argument, plural, t } from "@destack/locale";
 import { defineWorkflow } from "@destack/workflow";
 
+/** The succeeded builds a space retains per package source: ten builds of about 1 MB keep 10 MB. */
+export const RETAINED_BUILDS = 10;
+
 /** Where a build stands: compiling, or finished one of three ways. */
 export const BUILD_STATES = ["running", "succeeded", "failed", "cancelled"] as const;
 
@@ -423,11 +426,8 @@ export const Build = {
         return Build.require(reader, spaceId, id);
     },
 
-    /** Read what retention retains. */
-    async retention(
-        database: DatabaseConnection,
-        retention: (space: string) => Promise<number>,
-    ): Promise<BuildRetention> {
+    /** Read the latest builds of each source that retention retains. */
+    async retention(database: DatabaseConnection, count: number): Promise<BuildRetention> {
         // read each build revisions apply once
         const revisions = await database
             .selectDistinct({ build: installationRevision.table.buildId })
@@ -450,18 +450,10 @@ export const Build = {
             JSON.stringify([row.scope, sourcePackage(row.source)]),
         );
 
-        // retain each group's latest builds by its space's retention, read once per space
+        // retain each group's latest builds
         const expired: { readonly id: Identifier<"build">; readonly scope: Identifier<"space"> }[] =
             [];
-        const retentions = new Map<string, Promise<number>>();
         for (const rows of groups.values()) {
-            const { scope } = present(rows[0], "a build of the group");
-            let limit = retentions.get(scope);
-            if (limit === undefined) {
-                limit = retention(scope);
-                retentions.set(scope, limit);
-            }
-            const count = await limit;
             for (const [position, row] of rows.entries()) {
                 // retain the latest builds and every applied one, and expire the rest
                 const id = schema.identifier("build").parse(row.id);
