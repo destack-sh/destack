@@ -15,8 +15,6 @@ import {
     type BuildReader,
     ImportMap,
     MANIFEST_PATH,
-    MODULE_TYPE,
-    ModuleResolution,
     ViewDescription,
 } from "@destack/package/manifest";
 import { Digest, present, schema } from "@destack/schema";
@@ -61,18 +59,10 @@ export default async function setup(project: TestProject): Promise<() => Promise
     const compilers = started.use(
         await CompilerPool.open(store, async () => Toolchain.workspace()),
     );
-    // serve live modules to a run that follows the source, else the bundle a release serves
+    // serve the linked bundle for every run so open scenarios match releases and avoid per-file request bursts
     const host = testHost();
     const isOpen = host.process.variables[OPEN_VARIABLE] === "1";
-    const isFollowing = project.vitest.config.watch || isOpen;
-    const serving = isFollowing ? "live" : "bundle";
-    const server = await ScenarioServer.open(
-        project.config.root,
-        store,
-        compilers,
-        serving,
-        isOpen,
-    );
+    const server = await ScenarioServer.open(project.config.root, store, compilers, isOpen);
 
     // start fixture apps once the package builds, lazily on first request unless open interactively
     const apps = new Map<string, string>();
@@ -85,7 +75,6 @@ export default async function setup(project: TestProject): Promise<() => Promise
             appServers,
             store,
             compilers,
-            serving,
             isOpen,
             host,
             started,
@@ -146,22 +135,12 @@ export default async function setup(project: TestProject): Promise<() => Promise
     return async () => started.disposeAsync();
 }
 
-/** A module the scenario page loads: its bytes and its media type. */
-interface ScenarioModule {
-    /** The bytes the page loads, a script's imports rewritten to the page's addresses. */
-    readonly body: string | Awaited<ReturnType<BuildReader["load"]>>;
-    /** The media type. */
-    readonly type: string;
-}
-
 /** One build of the package as its scenario page serves it. */
 interface ScenarioBuild {
     /** The package's build. */
     readonly reader: BuildReader;
     /** The page's image: the package build and its dependency builds. */
     readonly image: BuildImage;
-    /** The modules' addresses. */
-    readonly resolution: ModuleResolution;
     /** The context the page's document carries. */
     readonly context: ViewContext;
     /** What the scenario page's head links. */
@@ -172,14 +151,9 @@ interface ScenarioBuild {
     readonly assets: AssetIndex;
     /** The package's static site, absent for a package without one. */
     readonly site: StaticHost | undefined;
-    /** How the page loads its code: live modules, or the bundle a release loads. */
-    readonly code:
-        | { readonly kind: "live" }
-        | { readonly kind: "bundle"; readonly bundle: BuildBundle };
+    /** The linked bundle the page loads, as a release loads it. */
+    readonly bundle: BuildBundle;
 }
-
-/** How a scenario page loads its code: live modules, or bundled as a release. */
-type ScenarioServing = "live" | "bundle";
 
 /** A package's scenario page, built on each change. */
 class ScenarioServer {
@@ -191,12 +165,6 @@ class ScenarioServer {
     readonly #store: Awaited<ReturnType<typeof testStore>>;
     /** The compilers the builds run on. */
     readonly #compilers: CompilerPool;
-    /** How the page loads its code. */
-    readonly #serving: ScenarioServing;
-    /** Each module read once, as its address names its contents, across builds. */
-    readonly #modules = new Map<string, Promise<ScenarioModule>>();
-    /** Each build's reader, opened once, as an origin keeps them, so its files are located once. */
-    readonly #readers = new Map<Digest, Promise<BuildReader>>();
     /** The latest build, or why it failed. */
     #build: ScenarioBuild | Error | undefined;
 
@@ -206,14 +174,12 @@ class ScenarioServer {
         installation: string,
         store: Awaited<ReturnType<typeof testStore>>,
         compilers: CompilerPool,
-        serving: ScenarioServing,
     ) {
-        // keep its name in a space, its directory, its builds' store and compilers, and how it serves
+        // keep its name in a space, its directory, and its builds' store and compilers
         this.installation = installation;
         this.#root = root;
         this.#store = store;
         this.#compilers = compilers;
-        this.#serving = serving;
     }
 
     /** List the directories of the fixture apps in the build. */
@@ -282,7 +248,6 @@ class ScenarioServer {
         root: string,
         store: Awaited<ReturnType<typeof testStore>>,
         compilers: CompilerPool,
-        serving: ScenarioServing,
         isEager = false,
     ): Promise<ScenarioServer> {
         // call it by its package's local name, as an installation is by default
@@ -291,7 +256,7 @@ class ScenarioServer {
             JSON.parse(await files.readTextFile(join(root, "package.json"))),
         );
         const installation = PackageName.split(manifest.name).local;
-        const page = new ScenarioServer(root, installation, store, compilers, serving);
+        const page = new ScenarioServer(root, installation, store, compilers);
         if (isEager) {
             await page.rebuild();
         }
@@ -320,7 +285,7 @@ class ScenarioServer {
 
         return await scope.span("destack.test.page.build", {}, async (span) => {
             // build every output of the package, as `destack dev` does, and its image
-            const { clock, crypto, process } = testHost();
+            const { clock, process } = testHost();
             const started = clock.now();
             const store = this.#store;
             const resolver = await Resolver.host(
@@ -342,19 +307,10 @@ class ScenarioServer {
             const imageDigest = await store.putImage(image);
             const built = clock.now();
 
-            // resolve the package's modules
+            // resolve the package's imported builds
             const base = `${OriginPath.build}/`;
             const map = await BuildImage.imports(image, "browser", base, (digest) =>
                 store.contents(digest),
-            );
-            const resolution = await ModuleResolution.of(
-                map,
-                image.root,
-                new Set(),
-                { builds: base, modules: `${OriginPath.module}/` },
-                (build) => store.contents(build),
-                async (build) => build,
-                crypto,
             );
 
             // describe the page's context
@@ -378,10 +334,10 @@ class ScenarioServer {
                     .filter((path) => Catalog.isPath(path)),
             } satisfies ViewContext;
 
-            // load the page's code, its preloads and stylesheets, as an origin does
+            // link the page's bundle, its preloads and stylesheets, as an origin does
             const resolved = clock.now();
-            const code = await this.#code(imageDigest);
-            const head = await this.#head(imageDigest, page, code, resolution);
+            const bundle = await new Linker(store).link("browser", [imageDigest], []);
+            const head = await this.#head(imageDigest, page, bundle);
             const siteView = ViewDescription.site(reader.manifest.outputs, undefined);
             const siteHead =
                 siteView === undefined
@@ -392,8 +348,7 @@ class ScenarioServer {
                               ViewDescription.list(reader.manifest)[siteView.name],
                               "the site's view",
                           ),
-                          code,
-                          resolution,
+                          bundle,
                       );
             const linked = clock.now();
 
@@ -411,18 +366,17 @@ class ScenarioServer {
             const build = {
                 reader,
                 image,
-                resolution,
                 context,
                 head,
                 siteHead,
-                code,
+                bundle,
                 assets,
                 site,
             };
             const phases = [
                 `build ${secondsSince(started, built)} s`,
                 `resolution ${secondsSince(built, resolved)} s`,
-                `${this.#serving} ${secondsSince(resolved, linked)} s (${head.preloads.length} preloads)`,
+                `bundle ${secondsSince(resolved, linked)} s (${head.preloads.length} preloads)`,
                 `assets ${secondsSince(linked, indexed)} s`,
                 `site ${secondsSince(indexed)} s`,
             ];
@@ -432,7 +386,7 @@ class ScenarioServer {
             span.setAttributes({
                 "destack.test.page.compile": secondsSince(started, built),
                 "destack.test.page.resolution": secondsSince(built, resolved),
-                "destack.test.page.code": this.#serving,
+                "destack.test.page.code": "bundle",
                 "destack.test.page.code.duration": secondsSince(resolved, linked),
                 "destack.test.page.preloads": head.preloads.length,
                 "destack.test.page.assets": secondsSince(linked, indexed),
@@ -443,43 +397,18 @@ class ScenarioServer {
         });
     }
 
-    /** Link the image's bundle for a release, or leave its modules live. */
-    async #code(image: Digest): Promise<ScenarioBuild["code"]> {
-        return this.#serving === "bundle"
-            ? { kind: "bundle", bundle: await new Linker(this.#store).link("browser", [image], []) }
-            : { kind: "live" };
-    }
-
-    /** Read a page's head from its bundle export, or from its live modules. */
+    /** Read a page's head from its bundle export. */
     async #head(
         image: Digest,
-        page: { readonly entrypoint: string; readonly stylesheets: readonly string[] },
-        code: ScenarioBuild["code"],
-        resolution: ModuleResolution,
+        page: { readonly entrypoint: string },
+        bundle: BuildBundle,
     ): Promise<PageHead> {
         // read the page's export from the bundle, as an origin does for a release
         const { root } = await this.#store.image(image);
-        if (code.kind === "bundle") {
-            const { manifest } = await this.#store.contents(root);
-            const key = BuildBundle.path(BuildManifest.package(manifest).name, page.entrypoint);
+        const { manifest } = await this.#store.contents(root);
+        const key = BuildBundle.path(BuildManifest.package(manifest).name, page.entrypoint);
 
-            return code.bundle.head(key, "");
-        }
-
-        // else preload the live modules' static imports and link the stylesheets they reach
-        const script = resolution.url(root, page.entrypoint);
-        const links = await resolution.links(script, async (url) => {
-            const { body, type } = await this.#module(url, resolution);
-
-            return type === MODULE_TYPE && typeof body === "string" ? body : undefined;
-        });
-        const own = page.stylesheets.map((path) => resolution.url(root, path));
-
-        return {
-            script,
-            stylesheets: [...own, ...links.stylesheets],
-            preloads: links.preloads,
-        };
+        return bundle.head(key, "");
     }
 
     /** Answer a file of the page's bundle, unchanging under its digest. */
@@ -516,36 +445,22 @@ class ScenarioServer {
             return PageHead.document(build.context, build.head);
         }
         // answer the package module a bundle leaves to its installation, as an origin does
-        else if (
-            build.code.kind === "bundle" &&
-            pathname === `${OriginPath.chunk}/${PackageModule.path}`
-        ) {
+        else if (pathname === `${OriginPath.chunk}/${PackageModule.path}`) {
             return await serve(build.reader, PackageModule.path);
         }
         // answer a file of the page's bundle, a published asset at the asset path alone
         else if (
-            build.code.kind === "bundle" &&
             pathname.startsWith(`${OriginPath.chunk}/`) &&
             !pathname.startsWith(`${OriginPath.chunk}/${BuildBundle.published("")}`)
         ) {
-            return await this.#chunk(
-                pathname.slice(`${OriginPath.chunk}/`.length),
-                build.code.bundle,
-            );
+            return await this.#chunk(pathname.slice(`${OriginPath.chunk}/`.length), build.bundle);
         }
         // answer an asset the page's bundle publishes
-        else if (build.code.kind === "bundle" && pathname.startsWith(`${OriginPath.asset}/`)) {
+        else if (pathname.startsWith(`${OriginPath.asset}/`)) {
             return await this.#chunk(
                 BuildBundle.published(pathname.slice(`${OriginPath.asset}/`.length)),
-                build.code.bundle,
+                build.bundle,
             );
-        }
-        // answer a module
-        else if (pathname.startsWith(build.resolution.prefixes.modules)) {
-            const { body, type } = await this.#module(pathname, build.resolution);
-            const headers = { "content-type": type, "cache-control": IMMUTABLE };
-
-            return new Response(body, { headers });
         }
         // answer the page's image by its context's digest
         else if (pathname === `${OriginPath.build}/${build.context.build}`) {
@@ -631,35 +546,6 @@ class ScenarioServer {
 
         return new Response(body, { status, headers: { "content-type": file.mediaType } });
     }
-
-    /** Read a module once, a script's imports rewritten to the page's addresses. */
-    async #module(pathname: string, resolution: ModuleResolution): Promise<ScenarioModule> {
-        const read = this.#modules.get(pathname) ?? this.#read(pathname, resolution);
-        this.#modules.set(pathname, read);
-
-        return await read;
-    }
-
-    /** Read a module's file, rewriting a script's imports and listing its static ones. */
-    async #read(pathname: string, resolution: ModuleResolution): Promise<ScenarioModule> {
-        // read the file from its build
-        const located = present(resolution.locate(pathname), `module '${pathname}'`);
-        const opening = this.#readers.get(located.build) ?? this.#store.contents(located.build);
-        this.#readers.set(located.build, opening);
-        const build = await opening;
-        const file = await build.file(located.path);
-        const body = await build.load(located.path);
-        const type = file.mediaType;
-
-        // rewrite a script's imports to the page's addresses
-        if (type === MODULE_TYPE) {
-            const rewritten = await resolution.rewrite(new TextDecoder().decode(body), pathname);
-
-            return { body: rewritten, type };
-        }
-
-        return { body, type };
-    }
 }
 
 /** Build the package when lazy and open a scenario server for each fixture app it declares. */
@@ -669,7 +555,6 @@ async function openFixtures(
     appServers: ScenarioServer[],
     store: Awaited<ReturnType<typeof testStore>>,
     compilers: CompilerPool,
-    serving: ScenarioServing,
     isOpen: boolean,
     host: ReturnType<typeof testHost>,
     started: AsyncDisposableStack,
@@ -681,7 +566,7 @@ async function openFixtures(
 
     // open a scenario server for each fixture app declared in the build
     for (const directory of await server.fixtures()) {
-        const app = await ScenarioServer.open(directory, store, compilers, serving, true);
+        const app = await ScenarioServer.open(directory, store, compilers, true);
         appServers.push(app);
         const served = host.server.http({
             hostname: "127.0.0.1",
