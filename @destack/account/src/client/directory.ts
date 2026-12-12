@@ -300,13 +300,17 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
         // find the space at each commit of placements or endpoints until it is placed and its machine answers
         const watched = [placement.table[TABLE].sqlName, endpoint.table[TABLE].sqlName];
         let located: PlacementEndpoint | undefined;
-        await this.snapshot.database.log.waitUntil(async (committed) => {
-            if (watched.some((table) => committed.has(table))) {
-                located = await this.serving(spaceId, clock.now());
-            }
+        await this.snapshot.database.log.waitUntil(
+            async (committed) => {
+                if (watched.some((table) => committed.has(table))) {
+                    located = await this.serving(spaceId, clock.now());
+                }
 
-            return located !== undefined;
-        }, signal);
+                return located !== undefined;
+            },
+            signal,
+            { tables: [placement.table, endpoint.table] },
+        );
 
         return present(located, `the placement of ${spaceId}`);
     }
