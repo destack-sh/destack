@@ -1,4 +1,4 @@
-import { defineErrorFamily, type ReasonOf } from "@destack/error";
+import { defineErrorFamily, type ReasonOf, RetryAfter } from "@destack/error";
 import { AssuranceDenial } from "../context/elevation.ts";
 import { Denial } from "../declare/permission.ts";
 
@@ -88,7 +88,7 @@ export const AccessError = defineErrorFamily({
 
         // unavailable
         KEYS_UNAVAILABLE: {},
-        REPLICA_UNAVAILABLE: {},
+        REPLICA_UNAVAILABLE: { data: RetryAfter },
 
         // broken
         ACCESS_BROKEN: {},

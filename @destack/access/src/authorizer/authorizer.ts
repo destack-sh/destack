@@ -57,6 +57,9 @@ import { AccessSchema } from "./schema.ts";
 /** The SQL names of the replica tables a live check reads, which a cached access reads too. */
 const REPLICA_TABLES = [...replicaRecordTables, replicaKey].map((table) => table[TABLE].sqlName);
 
+/** When a caller asks again for a stale access replica: 1 s, about a follow's round. */
+const STALE_RETRY_MILLISECONDS = 1000;
+
 /** The span total counting resolutions the cache answered. */
 const CACHE_HITS = "destack.access.cache.hits";
 
@@ -196,6 +199,7 @@ export class Authorizer {
         return AccessError.of(
             "REPLICA_UNAVAILABLE",
             `access replica '${stale.name}' of '${stale.scope}' is unavailable: its last page is older than ${lag} ms`,
+            { data: { retryAfter: STALE_RETRY_MILLISECONDS } },
         );
     }
 
