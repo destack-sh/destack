@@ -211,7 +211,18 @@ local *arguments:
         cd @destack/cli
         exec bun run src/main.ts "${arguments[@]:index}"
     fi
-    bun run --cwd @platform/universe local "${arguments[@]}"
+
+    # serve, and copy the output to target/<universe>.log
+    case "${arguments[0]:-universe}" in
+        universe | reset | desktop)
+            name=local
+            for index in "${!arguments[@]}"; do
+                if [ "${arguments[index]}" = --universe ]; then name="${arguments[index + 1]}"; fi
+            done
+            bun run --cwd @platform/universe local "${arguments[@]}" 2>&1 | tee -i "target/$name.log"
+            ;;
+        *) bun run --cwd @platform/universe local "${arguments[@]}" ;;
+    esac
 
 # pack
 pack target="":
