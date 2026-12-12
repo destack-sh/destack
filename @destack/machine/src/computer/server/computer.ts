@@ -551,9 +551,11 @@ export class ComputerServer {
         const machine = await this.machine.record();
         const accounts = session.client(accountPackage);
         for (const role of SPACE_ROLES.filter((each) => each !== "regular" && !placed.has(each))) {
+            const name = ComputerServer.#spaceName(machine.name, role);
             await accounts.space.create({
                 accountId: personal.id,
-                name: ComputerServer.#spaceName(machine.name, role),
+                name,
+                title: name,
                 machine: this.machine.id,
                 role,
             });

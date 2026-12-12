@@ -492,6 +492,7 @@ test("drain the spaces before a revoke", async () => {
         session.client(accountPackage).space.create({
             accountId: owner.account,
             name: "work",
+            title: "work",
             machine: machine.id,
         }),
     );

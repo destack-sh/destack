@@ -1311,6 +1311,7 @@ test("resolve workload addresses", async () => {
         accountId: ids.account,
         id: example,
         name: "example",
+        title: "example",
         machine: exampleMachine.id,
     });
     await fixture.universe.simulation.idle();
