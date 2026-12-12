@@ -1,15 +1,17 @@
 import { ObjectReference } from "@destack/sync";
 import { t } from "@destack/locale";
+import { schema } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineAction, Place } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
-import { ActionRegistry } from "../page/action.ts";
+import { type ActionQuestion, ActionRegistry } from "../page/action.ts";
 import type { LocationState } from "../location/location.ts";
 import type { Keybinding } from "@destack/object";
 import { FrameChannel } from "./channel.ts";
 import { Frame } from "./frame.ts";
-import type { FramePlacement } from "./method.ts";
+import type { FramePlacement, FrameQuestion } from "./method.ts";
 import { MemoryNavigation } from "@destack/environment/browser";
+import type { ViewCategory } from "@destack/package/manifest";
 import { peek, Shell } from "./shell.tsx";
 
 /** Where the test opens an object: in the pane beside, taking focus. */
@@ -33,6 +35,12 @@ const NOTE = ObjectReference.parse({
     id: "note-01996ab0-0000-7000-8000-000000000003",
 });
 
+/** Write a task, asking its title. */
+const write = defineAction({ name: "write", title: t`Write`, input: { title: schema.string() } });
+
+/** The answer the shell gives each prompt. */
+const ANSWER = { values: { title: "Plan" }, isAgain: false };
+
 /** Bind a shortcut to an action of the shell. */
 function shellKey(key: string, name: string): Keybinding {
     return {
@@ -50,7 +58,7 @@ function ignore(): undefined {
 }
 
 /** Open an app's shell on a page's actions, taking its connect as the page framing it does. */
-async function connect(actions: ActionRegistry) {
+async function connect(actions: ActionRegistry, category: ViewCategory = "main") {
     // take the port the shell sends its parent, closing both ends after the test
     const closing = new AbortController();
     onTestFinished(() => closing.abort());
@@ -66,7 +74,7 @@ async function connect(actions: ActionRegistry) {
         }
     };
     const shell = new Shell(
-        { kind: "frame", origin: "https://home.example.test", category: "main" },
+        { kind: "frame", origin: "https://home.example.test", category },
         { base: "", view: "main" },
         actions,
         { navigation: new MemoryNavigation("https://tasks.example.test/main") },
@@ -82,6 +90,7 @@ async function connect(actions: ActionRegistry) {
         readonly state: LocationState | null;
     }[] = [];
     const traversed: number[] = [];
+    const prompted: FrameQuestion[] = [];
     const isOpened = Promise.withResolvers<void>();
     const channel = new FrameChannel<"shell">(
         await connected.promise,
@@ -101,11 +110,25 @@ async function connect(actions: ActionRegistry) {
             "status.hide": ignore,
             "sync.set": ignore,
             "content.show": ignore,
+            "action.prompt": (question) => {
+                prompted.push(question);
+
+                return ANSWER;
+            },
         },
         signal,
     );
 
-    return { shell, channel, opened, ran, navigated, traversed, isOpened: isOpened.promise };
+    return {
+        shell,
+        channel,
+        opened,
+        ran,
+        navigated,
+        traversed,
+        prompted,
+        isOpened: isOpened.promise,
+    };
 }
 
 test("move the app once its outlet routes, waiting for it before", async () => {
@@ -212,6 +235,45 @@ test("run the shell's keys in the shell after the app's own", async () => {
     });
 });
 
+test("prompt in the shell from a framed sidebar, running the action with the answer", async () => {
+    // run an action missing its title in a sidebar
+    const actions = new ActionRegistry();
+    const written: unknown[] = [];
+    actions.handle(write, { run: ({ values }) => void written.push(values) });
+    const { prompted } = await connect(actions, "navigation");
+    await actions.run(write, null);
+
+    expect({ prompted, written }).toEqual({
+        prompted: [{ action: write.reference, values: {}, asked: ["title"] }],
+        written: [{ title: "Plan" }],
+    });
+});
+
+test("answer the shell's prompt through the page's own", async () => {
+    // prompt for a title the page answers
+    const actions = new ActionRegistry();
+    actions.offer(write);
+    const questions: ActionQuestion[] = [];
+    actions.prompt(async (question) => {
+        questions.push(question);
+
+        return ANSWER;
+    });
+    const { channel } = await connect(actions);
+    const answer = await channel.request("action.prompt", {
+        action: write.reference,
+        values: { title: "Draft" },
+        asked: ["title"],
+    });
+
+    expect({ answer, questions }).toEqual({
+        answer: ANSWER,
+        questions: [
+            { action: write, values: { title: "Draft" }, asked: write.inputs, element: null },
+        ],
+    });
+});
+
 test("connect a mounted app to its frame over a port, focus staying in its element", async () => {
     // mount an app beside a button
     const element = document.createElement("div");
@@ -230,6 +292,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
         open: (object, placement) => void [opened.push({ object, placement }), isOpened.resolve()],
         run: ignore,
         blur: ignore,
+        prompt: async () => null,
     });
     frame.connect(port1, closing.signal);
     const shell = new Shell(

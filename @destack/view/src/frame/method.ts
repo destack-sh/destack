@@ -6,17 +6,21 @@ import { DeclarationReference } from "@destack/package/declare";
 import { Format, schema } from "@destack/schema";
 import { ViewPath } from "@destack/package/manifest";
 import { LocationState } from "../location/location.ts";
+import { ActionAnswer } from "../page/action.ts";
 import { StatusEntry } from "../status/status.ts";
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 14, oldest: 14 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 15, oldest: 15 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
 
-/** A method of the frame protocol: the side that calls it, its parameters, and its answer. */
-export interface FrameMethod<From extends FrameSide, Parameters, Result> {
-    /** The side that calls it. */
+/** The sides that call a method: one side, or both. */
+export type FrameCaller = FrameSide | "both";
+
+/** A method of the frame protocol: the sides that call it, its parameters, and its answer. */
+export interface FrameMethod<From extends FrameCaller, Parameters, Result> {
+    /** The sides that call it. */
     readonly from: From;
     /** Its parameters. */
     readonly parameters: schema.Schema<Parameters>;
@@ -27,7 +31,7 @@ export interface FrameMethod<From extends FrameSide, Parameters, Result> {
 /** The methods of the frame protocol as values: their definition, and the test of a name. */
 export const FrameMethod = {
     /** Define a method of the frame protocol. */
-    define<const From extends FrameSide, Parameters, Result = never>(method: {
+    define<const From extends FrameCaller, Parameters, Result = never>(method: {
         readonly from: From;
         readonly parameters: schema.Schema<Parameters>;
         readonly result?: schema.Schema<Result>;
@@ -54,6 +58,18 @@ export const FrameEntry = schema.object({
 });
 /** An entry of a framed app's history, as its shell keeps it. */
 export type FrameEntry = schema.Infer<typeof FrameEntry>;
+
+/** A question for the person before an action runs, as frames send it. */
+export const FrameQuestion = schema.object({
+    /** The action. */
+    action: DeclarationReference,
+    /** The values so far. */
+    values: schema.jsonObject(),
+    /** The names of the inputs the person still gives. */
+    asked: schema.array(schema.string().min(1)),
+});
+/** A question for the person before an action runs. */
+export type FrameQuestion = schema.Infer<typeof FrameQuestion>;
 
 /** What a framed app shows, as a tab shows its page: a title, an icon and the object. */
 export const FrameDocument = schema.object({
@@ -200,6 +216,17 @@ export const FRAME_METHODS = {
     }),
 
     // ================================================================================
+    // Both ways
+    // ================================================================================
+
+    /** Prompt the person for an action's inputs where they work, null once they cancel. */
+    "action.prompt": FrameMethod.define({
+        from: "both",
+        parameters: FrameQuestion,
+        result: ActionAnswer.nullable(),
+    }),
+
+    // ================================================================================
     // Frame to shell
     // ================================================================================
 
@@ -259,18 +286,20 @@ export type FrameMethodName = keyof typeof FRAME_METHODS;
 
 /** The names of the methods a side calls. */
 export type FrameMethodFrom<Side extends FrameSide> = {
-    [Name in FrameMethodName]: (typeof FRAME_METHODS)[Name]["from"] extends Side ? Name : never;
+    [Name in FrameMethodName]: (typeof FRAME_METHODS)[Name]["from"] extends Side | "both"
+        ? Name
+        : never;
 }[FrameMethodName];
 
 /** The parameters of a method. */
 export type FrameParameters<Name extends FrameMethodName> =
-    (typeof FRAME_METHODS)[Name] extends FrameMethod<FrameSide, infer Parameters, unknown>
+    (typeof FRAME_METHODS)[Name] extends FrameMethod<FrameCaller, infer Parameters, unknown>
         ? Parameters
         : never;
 
 /** The answer of a method, never for a notification. */
 export type FrameResult<Name extends FrameMethodName> =
-    (typeof FRAME_METHODS)[Name] extends FrameMethod<FrameSide, unknown, infer Result>
+    (typeof FRAME_METHODS)[Name] extends FrameMethod<FrameCaller, unknown, infer Result>
         ? Result
         : never;
 

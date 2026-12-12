@@ -39,6 +39,7 @@ function openPair(run: (action: DeclarationReference) => void) {
             "status.hide": ignore,
             "sync.set": (sync) => void synced.push(sync),
             "content.show": ignore,
+            "action.prompt": () => null,
         },
         closing.signal,
     );
@@ -53,6 +54,7 @@ function openPair(run: (action: DeclarationReference) => void) {
 
                 return null;
             },
+            "action.prompt": () => null,
             "focus.enter": ignore,
             "lifecycle.set": ignore,
             "sync.dismiss": ({ id }) => {

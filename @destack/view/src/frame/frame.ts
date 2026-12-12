@@ -4,7 +4,7 @@ import type { ObjectReference } from "@destack/sync";
 import { type JsonObject, present } from "@destack/schema";
 import { createContext, useContext } from "../solid/context.ts";
 import { type Accessor, createEffect, createSignal } from "../solid/reactive.ts";
-import type { ActionRegistry } from "../page/action.ts";
+import type { ActionAnswer, ActionRegistry } from "../page/action.ts";
 import { StatusRegistry, type StatusEntry } from "../status/status.ts";
 import type { Keybinding } from "@destack/object";
 import type { LocationState } from "../location/location.ts";
@@ -18,6 +18,7 @@ import type {
     FrameLifecycle,
     FrameSync,
     FramePlacement,
+    FrameQuestion,
 } from "./method.ts";
 
 /** What a shell does for a framed app: move its entries, open objects, handle keys and focus. */
@@ -36,6 +37,8 @@ export interface FrameShell {
     readonly run: (keybinding: Keybinding) => void;
     /** Take focus as it leaves the app. */
     readonly blur: (direction: FrameDirection) => void;
+    /** Prompt the person for an action's inputs where they work, null once they cancel. */
+    readonly prompt: (question: FrameQuestion) => Promise<ActionAnswer | null>;
 }
 
 /** A framed app as its shell sees it: what it shows and runs, and its status. */
@@ -149,6 +152,7 @@ export class Frame {
                 this.statuses.hide(status),
             "sync.set": (sync: FrameSync) => this.#set.sync(sync),
             "content.show": () => this.#set.isShown(true),
+            "action.prompt": (question: FrameQuestion) => this.#shell.prompt(question),
         };
     }
 
@@ -207,6 +211,13 @@ export class Frame {
     async run(action: DeclarationReference, input: JsonObject): Promise<void> {
         const channel = await this.#channel.promise;
         await channel.request("action.run", { action, input });
+    }
+
+    /** Prompt the person in the app for an action's inputs, null once they cancel. */
+    async prompt(question: FrameQuestion): Promise<ActionAnswer | null> {
+        const channel = await this.#channel.promise;
+
+        return channel.request("action.prompt", question);
     }
 
     /** Move focus into the app, to its first or last element, else onto its frame. */

@@ -21,6 +21,7 @@ import {
     FrameRefusal,
     type FrameLifecycle,
     type FramePlacement,
+    type FrameQuestion,
 } from "./method.ts";
 
 /** A refused mutation the shell dismisses. */
@@ -52,6 +53,16 @@ const TASK = ObjectReference.parse({
     id: "task-01996ab0-0000-7000-8000-000000000002",
 });
 
+/** A question for a task's title. */
+const QUESTION: FrameQuestion = {
+    action: { packageId: TASK.packageId, name: "write" },
+    values: {},
+    asked: ["title"],
+};
+
+/** The answer the shell gives each prompt. */
+const ANSWER = { values: { title: "Plan" }, isAgain: false };
+
 /** Frame an app, recording what the shell does for it, until the test ends. */
 function frameApp() {
     const element = document.createElement("iframe");
@@ -67,13 +78,19 @@ function frameApp() {
     const opened: { object: ObjectReference; placement: FramePlacement }[] = [];
     const ran: Keybinding[] = [];
     const blurred: FrameDirection[] = [];
-    const shell = { navigated, traversed, opened, ran, blurred };
+    const prompted: FrameQuestion[] = [];
+    const shell = { navigated, traversed, opened, ran, blurred, prompted };
     const frame = new Frame({
         navigate: (path, history, state) => void shell.navigated.push({ path, history, state }),
         traverse: (delta) => void shell.traversed.push(delta),
         open: (object, placement) => void shell.opened.push({ object, placement }),
         run: (keybinding) => void shell.ran.push(keybinding),
         blur: (direction) => void shell.blurred.push(direction),
+        prompt: async (question) => {
+            shell.prompted.push(question);
+
+            return ANSWER;
+        },
     });
     frame.forward([PALETTE]);
     frame.attach(element, closing.signal);
@@ -107,7 +124,8 @@ function connect(
     const entries: { path: string; index: number }[] = [];
     const navigated: ObjectReference[] = [];
     const dismissed: string[] = [];
-    const called = { keys, lifecycles, entries, navigated, dismissed };
+    const prompted: FrameQuestion[] = [];
+    const called = { keys, lifecycles, entries, navigated, dismissed, prompted };
     const channel = new FrameChannel<"frame">(
         port1,
         {
@@ -124,6 +142,11 @@ function connect(
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
             "sync.dismiss": ({ id }) => {
                 called.dismissed.push(id);
+
+                return null;
+            },
+            "action.prompt": (question) => {
+                called.prompted.push(question);
 
                 return null;
             },
@@ -199,6 +222,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 opened: [{ object: TASK, placement: BESIDE }],
                 ran: [PALETTE],
                 blurred: ["forward"],
+                prompted: [],
             },
             called: {
                 keys: [["mod+k"]],
@@ -206,8 +230,24 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 entries: [],
                 navigated: [],
                 dismissed: [REFUSED],
+                prompted: [],
             },
         });
+});
+
+test("prompt across the frame both ways", async () => {
+    // prompt from the app, then from the shell, the app cancelling
+    const { element, frame, shell, closing } = frameApp();
+    const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    const answered = await app.channel.request("action.prompt", QUESTION);
+    const cancelled = await frame.prompt(QUESTION);
+
+    expect({ answered, cancelled, shell: shell.prompted, app: app.called.prompted }).toEqual({
+        answered: ANSWER,
+        cancelled: null,
+        shell: [QUESTION],
+        app: [QUESTION],
+    });
 });
 
 test("show an app each entry once, and the last one again to its next document", async () => {
@@ -309,6 +349,7 @@ test("move the app and set its lifecycle once it opens a channel", async () => {
             entries: [],
             navigated: [TASK],
             dismissed: [],
+            prompted: [],
         });
 });
 

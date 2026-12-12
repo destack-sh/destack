@@ -82,6 +82,7 @@ function frameBoard(
         open: () => {},
         run: () => {},
         blur: () => {},
+        prompt: async () => null,
     });
     const { container } = render(() => (
         <MountRoot mount={mount}>

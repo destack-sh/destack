@@ -102,6 +102,24 @@ export class Shell {
 
                 return null;
             },
+            "action.prompt": async ({ action, values, asked }) => {
+                // prompt where the person last was, for the inputs the question names
+                const found = actions.require(action);
+                const inputs = asked.map((name) =>
+                    present(
+                        found.inputs.find((input) => input.name === name),
+                        `the input '${name}' of the action '${found.name}'`,
+                    ),
+                );
+                const answer = await actions.answer({
+                    action: found,
+                    values,
+                    asked: inputs,
+                    element: actions.last(),
+                });
+
+                return answer ?? null;
+            },
             "action.run": ({ action, input }) => {
                 // start it with its input where the person last was, the app telling them where it fails
                 actions.start(actions.require(action), actions.last(), input);
@@ -137,6 +155,20 @@ export class Shell {
             },
             environment.navigation,
         );
+
+        // prompt where the person works from a framed sidebar, whose dialogs stay in its column
+        if (host.kind === "frame" && host.category === "navigation") {
+            const stop = actions.prompt(async (question) => {
+                const answer = await this.#channel.request("action.prompt", {
+                    action: question.action.reference,
+                    values: question.values,
+                    asked: question.asked.map((input) => input.name),
+                });
+
+                return answer ?? undefined;
+            });
+            signal.addEventListener("abort", stop, { once: true });
+        }
 
         // open the one object the person is on beside, keeping focus where it is, until the signal aborts
         const stop = actions.handle(peek, {

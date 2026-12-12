@@ -214,12 +214,14 @@ export interface ActionQuestion {
 export type ActionPrompt = (question: ActionQuestion) => Promise<ActionAnswer | undefined>;
 
 /** What a person answers a question with. */
-export interface ActionAnswer {
+export const ActionAnswer = schema.object({
     /** The values they give. */
-    readonly values: JsonObject;
+    values: schema.jsonObject(),
     /** Whether the action asks again at the same place once it runs, as forms creating more do. */
-    readonly isAgain: boolean;
-}
+    isAgain: schema.boolean(),
+});
+/** What a person answers a question with. */
+export type ActionAnswer = schema.Infer<typeof ActionAnswer>;
 
 /** A change that did not work, as the person who made it reads it. */
 export interface ActionFailure {
@@ -1256,6 +1258,23 @@ export class ActionRegistry {
         };
     }
 
+    /** Answer a question through the page's latest prompt, refusing without a part that prompts. */
+    answer(question: ActionQuestion): Promise<ActionAnswer | undefined> {
+        // prompt through the latest part
+        const [missing] = question.asked;
+        const prompt = this.#prompts.at(-1);
+        if (prompt === undefined) {
+            const key = DeclarationReference.key(question.action.reference);
+            throw new TypeError(
+                missing === undefined
+                    ? `action '${key}' removes for good, and no part of the page asks to confirm it`
+                    : `input '${missing.name}' of action '${key}' is missing, and no part of the page asks for it`,
+            );
+        }
+
+        return prompt(question);
+    }
+
     /** Report failures to the person through a part of the page until it stops. */
     report(report: ActionReport): () => void {
         this.#reports = [...this.#reports, report];
@@ -1581,7 +1600,7 @@ export class ActionRegistry {
                 : await this.#writable(action, first.values, first.asked);
         const answer =
             asked.length > 0 || call?.isDestructive === true
-                ? await this.#answers({ action, values: first.values, asked, element })
+                ? await this.answer({ action, values: first.values, asked, element })
                 : { values: {}, isAgain: false };
         if (answer === undefined) {
             return undefined;
@@ -1714,23 +1733,6 @@ export class ActionRegistry {
         return action.call === undefined
             ? resolveInputs(action.inputs, places, given)
             : action.call.resolve(places, given);
-    }
-
-    /** Prompt the person through the page, refusing to run without a part that prompts. */
-    #answers(question: ActionQuestion): Promise<ActionAnswer | undefined> {
-        // prompt through the latest part
-        const [missing] = question.asked;
-        const prompt = this.#prompts.at(-1);
-        if (prompt === undefined) {
-            const key = DeclarationReference.key(question.action.reference);
-            throw new TypeError(
-                missing === undefined
-                    ? `action '${key}' removes for good, and no part of the page asks to confirm it`
-                    : `input '${missing.name}' of action '${key}' is missing, and no part of the page asks for it`,
-            );
-        }
-
-        return prompt(question);
     }
 
     /** Call an action's method for the targets of each space, with that space's client. */

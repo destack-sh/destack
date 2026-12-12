@@ -21,7 +21,7 @@ export {
     type ActionReport,
     type ActionHandler,
     ActionHost,
-    type ActionAnswer,
+    ActionAnswer,
     type ActionQuestion,
     ActionRegistry,
     type ActionTarget,
