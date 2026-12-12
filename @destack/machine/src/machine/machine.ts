@@ -31,6 +31,7 @@ import { Account, Identity, Key, placement } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import { Cache, eq, Table, type SelectRecord } from "@destack/db";
 import type {
+    BlobUpload,
     DatabaseConnection,
     Snapshot,
     Controller,
@@ -82,11 +83,13 @@ import {
 } from "@destack/object/server";
 import {
     Distribution,
+    type graph,
     type PackageBuild,
     PackageId,
     PackageName,
     PackageRelease,
 } from "@destack/package";
+import type { Setting } from "@destack/setting";
 import { InstallationError } from "@destack/installation/error";
 import {
     TUNNEL_PATH,
@@ -155,6 +158,92 @@ const MACHINE_CALL_MILLISECONDS = 60_000;
 
 /** The prefix of the root retaining a space's builds in its machine's builds. */
 const SPACE_ROOT_PREFIX = "space:";
+
+/** The immutable revision description of an image, before storing its blobs per space. */
+export interface ImageRevision {
+    /** The installable builds the image requires. */
+    readonly dependencies: PackageBuild[];
+    /** The state blobs its declarations require, by declaration name. */
+    readonly states: readonly (readonly [string, BlobUpload])[];
+    /** The root package's version. */
+    readonly release: string;
+    /** The serialized declarations blob for upgrade planning. */
+    readonly declarations: BlobUpload;
+}
+
+/** The object descriptions an image's own builds declare, with its root package identifier. */
+interface ImageObjects {
+    /** The image's root package identifier. */
+    readonly root: PackageId;
+    /** The object descriptions of the image's non-builtin builds. */
+    readonly descriptions: readonly ObjectDescription[];
+}
+
+/** Cached immutable metadata of one image digest on a machine. */
+export class MachineImage {
+    /** The image's non-builtin object descriptions and root package, loaded once. */
+    #objects: Promise<ImageObjects> | undefined;
+    /** The image's root build declarations, loaded once. */
+    #declarations: Promise<graph.Declaration[]> | undefined;
+    /** The image's required space settings, loaded once. */
+    #requiredSettings: Promise<readonly Setting[]> | undefined;
+    /** The image's revision description, computed once. */
+    #revision: Promise<ImageRevision> | undefined;
+    /** The image's installable dependencies, resolved once. */
+    #dependencies: Promise<PackageBuild[]> | undefined;
+
+    /** Load the image's non-builtin object descriptions and root package once. */
+    objects(read: () => Promise<ImageObjects>): Promise<ImageObjects> {
+        this.#objects ??= read().catch((error: unknown) => {
+            this.#objects = undefined;
+            throw error;
+        });
+
+        return this.#objects;
+    }
+
+    /** Load the image's root build declarations once. */
+    declarations(read: () => Promise<BuildReader>): Promise<graph.Declaration[]> {
+        this.#declarations ??= read()
+            .then((reader) => reader.declarations())
+            .catch((error: unknown) => {
+                this.#declarations = undefined;
+                throw error;
+            });
+
+        return this.#declarations;
+    }
+
+    /** Load the image's required space settings once. */
+    requiredSettings(read: () => Promise<readonly Setting[]>): Promise<readonly Setting[]> {
+        this.#requiredSettings ??= read().catch((error: unknown) => {
+            this.#requiredSettings = undefined;
+            throw error;
+        });
+
+        return this.#requiredSettings;
+    }
+
+    /** Describe the image's revision once. */
+    revision(describe: () => Promise<ImageRevision>): Promise<ImageRevision> {
+        this.#revision ??= describe().catch((error: unknown) => {
+            this.#revision = undefined;
+            throw error;
+        });
+
+        return this.#revision;
+    }
+
+    /** Resolve the image's installable dependencies once. */
+    dependencies(read: () => Promise<PackageBuild[]>): Promise<PackageBuild[]> {
+        this.#dependencies ??= read().catch((error: unknown) => {
+            this.#dependencies = undefined;
+            throw error;
+        });
+
+        return this.#dependencies;
+    }
+}
 
 /** What a machine serves its spaces with: its public and its private fields. */
 export type MachineOptions = Pick<
@@ -280,6 +369,8 @@ export class Machine {
     #implementations: Promise<ReadonlyMap<PackageId, PackageBuild>> | undefined;
     /** The object types each image declares, by image and its outside references' releases. */
     readonly #types: Cache<Promise<readonly ObjectType[]>>;
+    /** Cached immutable metadata per image digest. */
+    readonly #images: Cache<MachineImage>;
     /** Its universe's identifier, read from the issuer's metadata once. */
     readonly #universeId = new Once<Identifier<"universe">>();
     /** The URL the machine answers at: a managed machine's declared origin, else its local one. */
@@ -340,6 +431,11 @@ export class Machine {
             scope: this.scope,
         });
         this.#types = options.types;
+        this.#images = new Cache({
+            name: "machine_images",
+            capacity: DECLARED_IMAGES,
+            scope: this.scope,
+        });
         this.identity = options.identity;
         this.keyring = options.keyring;
         this.database = options.database;
@@ -742,30 +838,48 @@ export class Machine {
         return this.#implementations;
     }
 
+    /** Return the cached metadata entry for an immutable image digest. */
+    image(digest: Digest): MachineImage {
+        return this.#images.take(digest, () => new MachineImage());
+    }
+
+    /** Read an image's own object descriptions and root package once per immutable image digest. */
+    #readImageObjects(image: Digest): Promise<ImageObjects> {
+        return this.image(image).objects(async () => {
+            // take the image's Destack builds of packages other than the builtins' builds
+            const provided = await this.provides();
+            const read = await this.builds.image(image);
+            const builds = BuildImage.builds(read);
+            const manifests = await Promise.all(
+                builds.map(async (build) => [build, await this.builds.get(build)] as const),
+            );
+            const own = manifests.flatMap(([build, manifest]) =>
+                BuildManifest.isPackage(manifest) && !provided.has(manifest.package.name)
+                    ? [build]
+                    : [],
+            );
+
+            // read their descriptions and the root package identifier
+            const descriptions = (
+                await Promise.all(
+                    own.map(async (build) =>
+                        ObjectDescription.read(await this.builds.contents(build)),
+                    ),
+                )
+            ).flat();
+            const root = BuildManifest.package(await this.builds.get(read.root)).id;
+
+            return { root, descriptions };
+        });
+    }
+
     /** Declare an image's root types once per outside resolution, absent while one is unknown. */
     async types(
         image: Digest,
         resolve: (reference: ObjectTypeReference) => KnownDeclaration | undefined,
     ): Promise<readonly ObjectType[] | undefined> {
-        // take the image's Destack builds of packages other than the builtins' builds
-        const provided = await this.provides();
-        const read = await this.builds.image(image);
-        const builds = BuildImage.builds(read);
-        const manifests = await Promise.all(
-            builds.map(async (build) => [build, await this.builds.get(build)] as const),
-        );
-        const own = manifests.flatMap(([build, manifest]) =>
-            BuildManifest.isPackage(manifest) && !provided.has(manifest.package.name)
-                ? [build]
-                : [],
-        );
-
-        // read their descriptions
-        const described = (
-            await Promise.all(
-                own.map(async (build) => ObjectDescription.read(await this.builds.contents(build))),
-            )
-        ).flat();
+        // read the image's cached object descriptions
+        const { root, descriptions: described } = await this.#readImageObjects(image);
 
         // resolve what they refer to outside the image and the platform, waiting while any is unknown
         const missing = ObjectTypePool.of(KNOWN_TYPES).missing(described);
@@ -797,9 +911,7 @@ export class Machine {
         });
 
         // answer the root build's own types, its dependencies' left to their own installations
-        const root = BuildManifest.package(await this.builds.get(read.root));
-
-        return declared.filter((type) => type.package.id === root.id);
+        return declared.filter((type) => type.package.id === root);
     }
 
     /** Read an image's bundle for a runtime, pulling missing dependency images. */
