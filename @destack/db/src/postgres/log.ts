@@ -64,6 +64,7 @@ function createLogTables(): string[] {
             results JSONB
         )`,
         `CREATE INDEX IF NOT EXISTS ${quote(`${LOG}_scope`)} ON ${quote(LOG)}(scope, sequence)`,
+        `CREATE INDEX IF NOT EXISTS ${quote(`${LOG}_table`)} ON ${quote(LOG)}("table", sequence, changed_at, retention) WHERE kind = 'change'`,
         `CREATE INDEX IF NOT EXISTS ${quote(`${LOG}_history`)} ON ${quote(LOG)}("table", key, sequence) WHERE kind = 'change' AND retention = 'history'`,
         `CREATE UNIQUE INDEX IF NOT EXISTS ${quote(`${LOG}_request`)} ON ${quote(LOG)} (caller, request) WHERE request IS NOT NULL`,
         `CREATE SEQUENCE IF NOT EXISTS ${quote(`${LOG}_sequence`)}`,

@@ -1148,38 +1148,49 @@ export class Log {
      * History tables keep the changes that rewind their rows to each mark.
      */
     async compact(before: number, now: number): Promise<number | undefined> {
-        // keep each table's changes for the database's window, or for the table's own shorter one
+        // list the logged tables with each table's window, returning early when none are logged
         const window = now - before;
-        const windowOf = Log.#window(this.database.state.tables, window);
+        const logged = this.database.state.tables
+            .filter((table) => table[TABLE].retention !== "none")
+            .map((table) => {
+                const own = table[TABLE].window;
 
-        // remove expired changes in batches, up to an interval past their window
-        const interval = sql`CAST(${COMPACTION_INTERVAL_MILLISECONDS} AS BIGINT)`;
+                return {
+                    name: table[TABLE].sqlName,
+                    retention: table[TABLE].retention,
+                    window: own !== undefined && own < window ? own : window,
+                };
+            });
+        if (logged.length === 0) {
+            return undefined;
+        }
+        const targetValues = sql.join(
+            logged.map(
+                ({ name, window: tableWindow }) => sql`(${name}, CAST(${tableWindow} AS BIGINT))`,
+            ),
+            sql`, `,
+        );
+        const byTable = new Map(logged.map((entry) => [entry.name, entry]));
 
         return await this.database.transaction(async (transaction) => {
-            // find the commit of the newest removable change and when the next windowed change is due
+            // inspect each table's oldest uncompacted change via the table index, finding removable sequences only when expired
             const log = sql.relation(LOG);
             const starts = sql.relation(LOG_START);
-            const unstarted = (entry: SQL) =>
-                sql`${entry}.sequence > COALESCE((SELECT start.sequence FROM ${starts} AS start WHERE start."table" = ${entry}."table"), 0)`;
-            const [newestRow] = await transaction.all(sql`
-                SELECT
-                    (SELECT min(sequence) FROM ${log} WHERE kind = 'commit' AND sequence > removable.sequence) AS sequence,
-                    removable."dueAt"
-                FROM (
-                    SELECT max(CASE WHEN changed_at < ${now} - ${windowOf(sql`"table"`)} THEN sequence END) AS sequence,
-                        min(changed_at + ${windowOf(sql`"table"`)}) + ${interval} AS "dueAt"
-                    FROM ${log} AS entry
-                    WHERE entry.retention IN ('window', 'checkpoint', 'history') AND ${unstarted(sql`entry`)}
-                ) AS removable
-            `);
-            const newest = LogColumn.nullableInteger(newestRow?.["sequence"]);
-            const next = LogColumn.nullableInteger(newestRow?.["dueAt"]) ?? undefined;
-            if (newest === null) {
+            const { next, expired } = await Log.#heads(
+                transaction,
+                targetValues,
+                byTable,
+                sql`'window', 'checkpoint', 'history'`,
+                now,
+            );
+            if (expired.length === 0) {
                 return next;
             }
+            const maxRemovable = Math.max(...expired.map(({ removable }) => removable));
 
             // move each unclaimed checkpoint past removable changes outside its tables, unless it lost changes to compaction
             const checkpoints = sql.relation(LOG_CHECKPOINT);
+            const newest = sql`(SELECT min(sequence) FROM ${log} WHERE kind = 'commit' AND sequence > ${maxRemovable})`;
             await transaction.run(sql`
                 UPDATE ${checkpoints} SET sequence = ${newest}
                 WHERE claim IS NULL AND sequence < ${newest} AND NOT EXISTS (
@@ -1194,28 +1205,31 @@ export class Log {
                 )
             `);
 
-            // retain a log-only table's changes until every checkpoint passes them
-            const isHeld = sql`max(entry.retention) = 'checkpoint'`;
+            // cap each expired table at its removable commit and live checkpoints
+            const isHeld = sql`expired.retention = 'checkpoint'`;
             const held = sql`(
                 SELECT min(checkpoint.sequence) FROM ${checkpoints} AS checkpoint
-                WHERE (checkpoint.expires_at > ${now} OR ${isHeld}) AND ${listed(sql`entry."table"`, sql`checkpoint.tables`)}
+                WHERE (checkpoint.expires_at > ${now} OR ${isHeld}) AND ${listed(sql`expired."table"`, sql`checkpoint.tables`)}
             )`;
-
-            // cap each table at its removable changes and live checkpoints
-            const started = sql`(SELECT sequence FROM ${starts} AS start WHERE start."table" = entry."table")`;
-            const removable = sql`(SELECT min(sequence) FROM ${log} WHERE kind = 'commit' AND sequence > max(entry.sequence))`;
+            const started = sql`start.sequence`;
+            const removable = sql`(SELECT min(sequence) FROM ${log} WHERE kind = 'commit' AND sequence > expired.max_sequence)`;
             const unheld = sql`CASE WHEN ${isHeld} THEN COALESCE(${started}, 0) ELSE ${removable} END`;
             const cap = dialectSQL({
                 sqlite: sql`min(${removable}, COALESCE(${held}, ${unheld}))`,
                 postgresql: sql`LEAST(${removable}, COALESCE(${held}, ${unheld}))`,
             });
+            const expiredValues = sql.join(
+                expired.map(
+                    ({ table, retention, removable: maxSequence }) =>
+                        sql`(${table}, ${retention}, CAST(${maxSequence} AS BIGINT))`,
+                ),
+                sql`, `,
+            );
             const rows = await transaction.all(sql`
-                SELECT entry."table" AS "table", ${cap} AS cap, ${started} AS "logStart"
-                FROM ${log} AS entry
-                WHERE entry.retention IN ('window', 'checkpoint', 'history')
-                    AND ${unstarted(sql`entry`)}
-                    AND entry.changed_at < ${now} - ${windowOf(sql`entry."table"`)}
-                GROUP BY entry."table"
+                WITH expired ("table", retention, max_sequence) AS (VALUES ${expiredValues})
+                SELECT expired."table" AS "table", ${cap} AS cap, ${started} AS "logStart"
+                FROM expired
+                LEFT JOIN ${starts} AS start ON start."table" = expired."table"
             `);
             const caps = rows
                 .map((row) => ({
@@ -1312,37 +1326,101 @@ export class Log {
                 ON CONFLICT ("table") DO UPDATE SET sequence = excluded.sequence
             `);
 
-            // read when the next windowed change left is due
-            const [nextRow] = await transaction.all(sql`
-                SELECT min(entry.changed_at + ${windowOf(sql`entry."table"`)}) + ${interval} AS "dueAt"
-                FROM ${log} AS entry
-                WHERE entry.retention IN ('window', 'history') AND ${unstarted(sql`entry`)}
-            `);
+            // read when the next windowed change left is due via the table index
+            const remaining = await Log.#heads(
+                transaction,
+                targetValues,
+                byTable,
+                sql`'window', 'history'`,
+            );
 
-            return LogColumn.nullableInteger(nextRow?.["dueAt"]) ?? undefined;
+            return remaining.next;
         });
     }
 
-    /** Build the window of a logged table's changes: its own when shorter, else the database's. */
-    static #window(tables: readonly Table[], window: number): (table: SQL) => SQL {
-        // list the tables keeping their changes for less than the database's window
-        const shorter = tables.flatMap((table) => {
-            const own = table[TABLE].window;
+    /** Read each table's oldest uncompacted change and any expired sequence via the index. */
+    static async #heads(
+        transaction: Pick<DatabaseConnection, "all">,
+        targetValues: SQL,
+        byTable: ReadonlyMap<string, { readonly retention: string; readonly window: number }>,
+        retentions: SQL,
+        now?: number,
+    ): Promise<{
+        readonly next: number | undefined;
+        readonly expired: readonly {
+            readonly table: string;
+            readonly retention: string;
+            readonly removable: number;
+        }[];
+    }> {
+        // seek each table's first uncompacted entry, scanning expired tables only when asked
+        const log = sql.relation(LOG);
+        const starts = sql.relation(LOG_START);
+        const removableColumn =
+            now === undefined
+                ? sql.empty()
+                : sql`,
+                    CASE
+                        WHEN "oldestAt" < ${now} - "tableWindow" THEN (
+                            SELECT max(entry.sequence)
+                            FROM ${log} AS entry
+                            WHERE entry.kind = 'change'
+                                AND entry."table" = heads."table"
+                                AND entry.sequence > heads."startSequence"
+                                AND entry.retention IN (${retentions})
+                                AND entry.changed_at < ${now} - heads."tableWindow"
+                        )
+                    END AS "removableSequence"`;
+        const rows = await transaction.all(sql`
+            WITH targets ("table", table_window) AS (VALUES ${targetValues}),
+            heads AS (
+                SELECT
+                    targets."table" AS "table",
+                    targets.table_window AS "tableWindow",
+                    COALESCE(start.sequence, 0) AS "startSequence",
+                    (
+                        SELECT entry.changed_at
+                        FROM ${log} AS entry
+                        WHERE entry.kind = 'change'
+                            AND entry."table" = targets."table"
+                            AND entry.sequence > COALESCE(start.sequence, 0)
+                            AND entry.retention IN (${retentions})
+                        ORDER BY entry.sequence ASC
+                        LIMIT 1
+                    ) AS "oldestAt"
+                FROM targets
+                LEFT JOIN ${starts} AS start ON start."table" = targets."table"
+            )
+            SELECT "table", "oldestAt"${removableColumn}
+            FROM heads
+        `);
 
-            return own !== undefined && own < window ? [{ name: table[TABLE].sqlName, own }] : [];
-        });
-        const database = sql`CAST(${window} AS BIGINT)`;
-        if (shorter.length === 0) {
-            return () => database;
+        // compute the earliest due time and collect tables with expired changes
+        let next: number | undefined;
+        const expired: {
+            readonly table: string;
+            readonly retention: string;
+            readonly removable: number;
+        }[] = [];
+        for (const row of rows) {
+            const table = LogColumn.text(row["table"]);
+            const meta = byTable.get(table);
+            if (meta === undefined) {
+                continue;
+            }
+            const oldestAt = LogColumn.nullableInteger(row["oldestAt"]);
+            if (oldestAt !== null) {
+                const dueAt = oldestAt + meta.window + COMPACTION_INTERVAL_MILLISECONDS;
+                next = next === undefined ? dueAt : Math.min(next, dueAt);
+            }
+            const removable =
+                now === undefined ? null : LogColumn.nullableInteger(row["removableSequence"]);
+            if (removable !== null) {
+                expired.push({ table, retention: meta.retention, removable });
+            }
         }
 
-        // pick each table's window by its name
-        const cases = sql.join(
-            shorter.map(({ name, own }) => sql`WHEN ${name} THEN CAST(${own} AS BIGINT)`),
-            sql` `,
-        );
-
-        return (table) => sql`(CASE ${table} ${cases} ELSE ${database} END)`;
+        return { next, expired };
     }
 
     /** Compact once due, answering the moment after which compacting is due again. */
