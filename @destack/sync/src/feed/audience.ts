@@ -1,7 +1,6 @@
 import {
     sql,
     type SQL,
-    TABLE,
     type Table,
     Condition,
     type Match,
@@ -104,19 +103,12 @@ export const EVERY_SCOPE = "*";
 
 /** Watches of logged tables. */
 export const Watch = {
-    /** Format one table-and-scope wake route. */
-    route(table: Table, scope: string): string {
-        return `${table[TABLE].sqlName}\0${scope}`;
-    },
-
-    /** List the routes some watches and other scopes wait on. */
+    /** List the routes some watches and other scopes wait on: each scope, any scope as one. */
     routes(watches: readonly Watch[], scopes: readonly string[]): string[] {
         return [
             ...new Set([
                 ...watches.flatMap((watch) =>
-                    watch.scopes === "every"
-                        ? [Watch.route(watch.table, EVERY_SCOPE)]
-                        : watch.scopes.map((scope) => Watch.route(watch.table, scope)),
+                    watch.scopes === "every" ? [EVERY_SCOPE] : watch.scopes,
                 ),
                 ...scopes,
             ]),

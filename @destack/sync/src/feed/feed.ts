@@ -1122,16 +1122,11 @@ export class Feed implements Cache {
         }
     }
 
-    /** Record each change's table and scope as touched, answering the waiters on their routes. */
+    /** Record each change's scope as touched, answering the waiters on their routes. */
     #touch(changes: readonly Change[]): Set<() => void> {
         const routed = new Set<() => void>();
         for (const change of changes) {
-            const routes = [
-                change.scope,
-                Watch.route(change.table, change.scope),
-                Watch.route(change.table, EVERY_SCOPE),
-            ];
-            for (const route of routes) {
+            for (const route of [change.scope, EVERY_SCOPE]) {
                 this.#touched.set(route, change.sequence);
                 for (const wake of this.#routes.get(route) ?? []) {
                     routed.add(wake);
