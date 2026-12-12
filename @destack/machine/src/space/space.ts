@@ -1440,8 +1440,11 @@ export class Space {
             requested,
         ]);
 
-        // exchange as the delegate acting last, whose grant the chain ends at, else as the space
-        const acting = actors.at(-1) ?? this.principal;
+        // exchange as the actor of the chain's last grant, else as the space, as for an impersonation
+        const acting =
+            grants.length === 0
+                ? this.principal
+                : present(actors[grants.length - 1], "the actor of the last grant");
         const caller = this.#subject({ ...Caller.of(subject), actors, grants });
 
         return { key, credential: this.identityOf(acting).onBehalfOf(caller, requested) };
