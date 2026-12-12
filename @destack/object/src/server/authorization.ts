@@ -499,7 +499,7 @@ export class Authorization extends access.Authorization {
                 row !== undefined &&
                 governing.isGrantedOnApproval(
                     permission,
-                    Authorization.#target(object, scope, row),
+                    Access.object(scope, ObjectPolicy.mapping(object), row),
                 );
             if (isOnApproval) {
                 throw ObjectError.of(
@@ -556,7 +556,10 @@ export class Authorization extends access.Authorization {
         const [row] = await select(alone);
         const isOnApproval =
             row !== undefined &&
-            governing.isGrantedOnApproval(permission, Authorization.#target(object, scope, row));
+            governing.isGrantedOnApproval(
+                permission,
+                Access.object(scope, ObjectPolicy.mapping(object), row),
+            );
         if (row !== undefined && !isOnApproval) {
             throw ObjectError.of(
                 "GRANT_DENIED",
@@ -567,18 +570,23 @@ export class Authorization extends access.Authorization {
     }
 
     /** Refuse a written row outside the caller's grant, in either mode. */
-    requireWrittenWithinGrant(permission: Permission, object: ObjectType, row: Row): void {
+    async requireWrittenWithinGrant(
+        permission: Permission,
+        object: ObjectType,
+        row: Row,
+    ): Promise<void> {
         // pass a caller under no grant
         const grant = this.access.context.grants.at(-1);
         if (grant === undefined) {
             return;
         }
 
-        // require an entry to allow the row
-        const target = Authorization.#target(object, this.access.scope, row);
+        // require the grant to allow the row, or an approval
+        const mapping = ObjectPolicy.mapping(object);
+        const target = Access.object(this.access.scope, mapping, row);
         const { id } = target;
         const isAllowed =
-            this.access.isGranted(permission, target) ||
+            (await this.authorizer.allows(this.snapshot, permission, mapping, row, this.access)) ||
             this.access.isGrantedOnApproval(permission, target);
         if (!isAllowed) {
             throw ObjectError.of(
@@ -587,21 +595,6 @@ export class Authorization extends access.Authorization {
                 { data: { permission, scope: this.access.scope, objectId: id, grant: grant.id } },
             );
         }
-    }
-
-    /** Read a row as a grant object. */
-    static #target(
-        object: ObjectType,
-        scope: string,
-        row: Row,
-    ): access.GrantObject & { id: string } {
-        const mapping = ObjectPolicy.mapping(object);
-
-        return {
-            scope,
-            id: schema.string().parse(row["id"]),
-            matches: (where: JsonCondition) => Access.matches(where, mapping, row),
-        };
     }
 
     /** Hide a refusal in a scope the caller cannot see behind the scope's absence. */
@@ -789,13 +782,13 @@ export class Authorization extends access.Authorization {
     }
 
     /** Refuse a call the caller's grants do not give, for a home that checks only the subject. */
-    requireGranted(call: {
+    async requireGranted(call: {
         readonly object: ObjectType;
         readonly name: string;
         readonly id?: string;
         /** The rows the grant must allow. */
         readonly rows: readonly Row[];
-    }): void {
+    }): Promise<void> {
         // require the grants to allow the method
         this.requireMethods([call]);
         const grant = this.access.context.grants.at(-1);
@@ -804,17 +797,30 @@ export class Authorization extends access.Authorization {
             return;
         }
 
-        // require them to give its permission on the target
+        // require the grants to allow each row, else the scope
         const { scope, permissions } = this.access;
         const mapping = ObjectPolicy.mapping(call.object);
+        const reference = call.object.policy.permission(permission);
         const target = {
             scope,
-            ...(call.id === undefined ? {} : { id: call.id }),
             matches: (where: JsonCondition) =>
                 call.rows.every((row) => Access.matches(where, mapping, row)),
         };
-        const reference = call.object.policy.permission(permission);
-        const isGranted = access.GrantPermission.allows(reference, target, permissions);
+        const decided =
+            call.id === undefined
+                ? [access.GrantPermission.allows(reference, target, permissions)]
+                : await Promise.all(
+                      call.rows.map((row) =>
+                          this.authorizer.allows(
+                              this.snapshot,
+                              reference,
+                              mapping,
+                              row,
+                              this.access,
+                          ),
+                      ),
+                  );
+        const isGranted = decided.every(Boolean);
 
         // refuse it on its object, or in its scope
         if (!isGranted) {

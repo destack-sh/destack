@@ -314,7 +314,11 @@ async function followChain(
 }
 
 /** Open alice's client of her room, calling her person's home for its rows. */
-async function openRoom(world: Environment, served: Awaited<ReturnType<typeof serveHomes>>) {
+async function openRoom(
+    world: Environment,
+    served: Awaited<ReturnType<typeof serveHomes>>,
+    options: { readonly isQuerying?: boolean } = {},
+) {
     // replicate the room's preferences on the device
     const storage = await TestDatabase.create(DeviceReplica.tables({ preference }), {
         environment: world,
@@ -330,7 +334,8 @@ async function openRoom(world: Environment, served: Awaited<ReturnType<typeof se
         environment: world,
         remote: served.replicaConnection(roomId),
     });
-    const live = client.preference.findMany().subscribe();
+    const live =
+        options.isQuerying === false ? undefined : client.preference.findMany().subscribe();
 
     // follow and push until the test ends
     const loops = new TaskGroup();
@@ -341,7 +346,7 @@ async function openRoom(world: Environment, served: Awaited<ReturnType<typeof se
         await client.$close();
         await storage.close();
     });
-    await live.ready;
+    await live?.ready;
 
     return { client, failures };
 }
@@ -439,6 +444,30 @@ test("send enclosing writes home", async () => {
         writes: ["home /store/push", "replica /store/watermark"],
         failures: [],
     });
+});
+
+test("push an unfollowed write without a watermark read", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // open the room without following its preferences
+    const served = await serveHomes(world);
+    const { client, failures } = await openRoom(world, served, { isQuerying: false });
+
+    // create a preference at the person's home
+    const created = await client.preference.create({
+        scope: personId,
+        name: "font",
+        value: "serif",
+    });
+    await settled(client);
+
+    // expect one push and no watermark read
+    expect({
+        home: await homeTheme(served.homeDatabase, created.id),
+        writes: served.writes.filter((write) => !write.endsWith("/store/stream")),
+        failures: failures(),
+    }).toEqual({ home: "serif", writes: ["home /store/push"], failures: [] });
 });
 
 test("push replica writes to subscribers", async () => {

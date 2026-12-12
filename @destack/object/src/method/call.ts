@@ -1052,7 +1052,7 @@ export class MethodCall<
         const location = this.#location;
         if (location.kind === "store" && !location.isPredicted) {
             const written = Row.parse({ ...this.target, ...revised });
-            location.authorization.requireWrittenWithinGrant(
+            await location.authorization.requireWrittenWithinGrant(
                 this.permission(),
                 this.object,
                 written,

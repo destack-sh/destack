@@ -11,8 +11,7 @@ import { Branch, BranchType } from "../branch/index.ts";
 import { CallError } from "../error/call.ts";
 import { Replay } from "../audit/replay.ts";
 import { ObjectType } from "../object/object.ts";
-import { QUERIES_PUBLICATION, PUSH_MUTATIONS, type PushResult } from "../replica/replica.ts";
-import { Shape } from "../replica/shape.ts";
+import { PUSH_MUTATIONS, type PushResult } from "../replica/replica.ts";
 import type { ObjectStore } from "./store.ts";
 import { TelemetryScope } from "@destack/telemetry";
 
@@ -350,8 +349,7 @@ export class Outbox {
             );
             const origins = new Map(pending.map((entry) => [entry.id, entry.origin]));
             try {
-                const chain = await this.#chain(home);
-                const remote = present(
+                const { remote, chain } = present(
                     await this.#store.remoteOf(nth(nth(mutations, 0).calls, 0)),
                     `the remote reaching '${home}'`,
                 );
@@ -469,13 +467,6 @@ export class Outbox {
             ObjectType.find(this.#store.replicated, call),
             `the followed type of '${call.type.type}'`,
         );
-    }
-
-    /** Read the scopes the replica of a home reads, nearest first. */
-    #chain(home: string): Promise<readonly string[]> {
-        const name = Shape.replicaName(QUERIES_PUBLICATION);
-
-        return new dataflow.Replica({ name, scope: home, tables: [] }).chain(this.#store.database);
     }
 
     /** Wrap a queued mutation as pushed: a branch's edits as one call to the branch. */

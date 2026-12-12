@@ -3341,6 +3341,14 @@ export class ObjectStore {
                     throw error;
                 }
                 outcomes.push({ id: mutation.id, outcome: { error: failure.error } });
+
+                // log the refusal
+                this.instruments.log.warn("destack.object.mutation.refused", {
+                    "destack.object.mutation.id": mutation.id,
+                    "destack.object.mutation.method": nth(mutation.calls, 0).method,
+                    "error.type": failure.error.reason,
+                    "error.message": failure.error.message,
+                });
             }
         }
 
@@ -3434,23 +3442,21 @@ export class ObjectStore {
             caller,
         );
 
-        // read the stored row and the row the call writes
+        // read the stored and written rows
         const id = typeof call.input["id"] === "string" ? call.input["id"] : undefined;
         const stored =
             id === undefined
                 ? undefined
                 : await this.database.snapshot().read(object.table).findFirst({ where: { id } });
-        const fields = Object.entries({ ...stored, ...call.input });
-        const written = Row.parse(
-            Object.fromEntries(fields.filter(([, value]) => value !== undefined)),
-        );
+        const table = object.table[TABLE];
+        const written = Row.parse(table.row({ ...stored, scope, ...call.input }));
 
         // require the grant to allow both rows
-        authorization.requireGranted({
+        await authorization.requireGranted({
             object,
             name: call.method,
             ...(id === undefined ? {} : { id }),
-            rows: stored === undefined ? [written] : [Row.parse(stored), written],
+            rows: stored === undefined ? [written] : [Row.parse(table.row(stored)), written],
         });
     }
 
@@ -3483,7 +3489,7 @@ export class ObjectStore {
             release: object.package.version,
             edition: Edition.of(object.conversions(name)),
         };
-        const home = await this.remoteOf(call);
+        const home = (await this.remoteOf(call))?.remote;
         if (home === undefined) {
             throw ObjectError.of(
                 "HOME_HANDLER_REQUIRED",
@@ -3501,33 +3507,53 @@ export class ObjectStore {
         return object !== undefined && !this.objects.some((served) => served.same(object));
     }
 
-    /** Find the remote taking a change of replicated rows, else the store's remote. */
-    async remoteOf(call: sync.Call): Promise<ObjectRemote | undefined> {
-        // find the replica of the call's table in its scope
+    /** Find the remote and chain of the followed replica of a call's table. */
+    async #replicaOf(
+        call: sync.Call,
+    ): Promise<{ readonly remote: ObjectRemote; readonly chain: readonly string[] } | undefined> {
+        // list the followed replicas of the call's table
         const object = this.typeOf(call);
-        const scope = object?.readScope(call.method, call.input);
-        const entries = await this.sink.followed();
-        const home = entries.find(({ subscription, publisher }) => {
+        if (object === undefined) {
+            return undefined;
+        }
+        const scope = object.readScope(call.method, call.input);
+        const followed = (await this.sink.followed()).flatMap(({ subscription, publisher }) => {
             const replica = this.source.buildReplica(subscription);
+            const isReplicating =
+                ObjectRemote.is(publisher) && replica.tables.includes(object.table);
 
-            return (
-                ObjectRemote.is(publisher) &&
-                replica.scope === scope &&
-                object !== undefined &&
-                replica.tables.includes(object.table)
-            );
+            return isReplicating ? [{ replica, remote: publisher }] : [];
         });
 
-        // take the replica's own remote
-        const publisher = home?.publisher;
-        if (publisher !== undefined && ObjectRemote.is(publisher)) {
-            return publisher;
+        // prefer the replica of the call's scope, else one that relays it
+        const own = followed.find((entry) => entry.replica.scope === scope);
+        const ordered = own === undefined ? followed : [own];
+        for (const entry of ordered) {
+            const chain = await entry.replica.chain(this.database);
+            if (entry === own || chain.includes(scope)) {
+                return { remote: entry.remote, chain };
+            }
+        }
+
+        return undefined;
+    }
+
+    /** Find the remote taking a call, with the chain of the replica relaying it. */
+    async remoteOf(
+        call: sync.Call,
+    ): Promise<{ readonly remote: ObjectRemote; readonly chain: readonly string[] } | undefined> {
+        // take the replica's remote and chain
+        const followed = await this.#replicaOf(call);
+        if (followed !== undefined) {
+            return followed;
         }
 
         // call a scope outside the chain at its home's remote, else the store's remote
+        const scope = this.typeOf(call)?.readScope(call.method, call.input);
         const homed = scope === undefined ? undefined : await this.#home(scope);
+        const remote = homed ?? this.subscriber?.remote;
 
-        return homed ?? this.subscriber?.remote;
+        return remote === undefined ? undefined : { remote, chain: [] };
     }
 
     /** Find the remote of a scope's home outside the store's chain, absent for one within it. */
@@ -3598,7 +3624,7 @@ export class ObjectStore {
         }
 
         // reach the home through the remote of its replica
-        const remote = await this.remoteOf(nth(mutation.calls, 0));
+        const remote = (await this.remoteOf(nth(mutation.calls, 0)))?.remote;
         if (remote === undefined) {
             throw ObjectError.of(
                 "REPLICA_RECEIVER_REQUIRED",

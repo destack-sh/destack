@@ -30,6 +30,9 @@ const OTHER_SPACE_ID = schema
     .identifier("space")
     .parse("space-01996ab0-0000-7000-8000-00000000b00f");
 
+/** A person scope outside the notes' chain. */
+const PERSON_ID = schema.identifier("user").parse("user-01996ab0-0000-7000-8000-00000000a11c");
+
 /** More follows than a browser opens HTTP/1.1 connections to one origin, which is six. */
 const FOLLOWS = 8;
 
@@ -376,6 +379,45 @@ test("refuse pushes outside the scope", async () => {
         "SCOPE_OUTSIDE_REQUEST_NOT_FOUND",
         `scope '${OTHER_SPACE_ID}' in the request's scope not found`,
     ]);
+});
+
+test("answer the watermark of a home outside the chain", async () => {
+    // connect as alice's person scope, with the space as a home
+    const served = await serveNotes();
+    const options = {
+        url: TEST_CONNECTION_URL,
+        authorize: served.authorize(users.alice),
+        websocket: served.websocket(users.alice),
+        environment: served.environment,
+    };
+    const home = ObjectConnection.open({ ...options, scope: spaceId });
+    const connection = ObjectConnection.open({ ...options, scope: PERSON_ID, homes: () => home });
+
+    // push a notebook to the space
+    const pushed = await connection.push(spaceId, {
+        mutations: [
+            {
+                id: RequestId.create(served.environment),
+                calls: [
+                    {
+                        type: notebook.typeReference,
+                        method: "create",
+                        release: notebook.package.version,
+                        edition: 1,
+                        input: { name: "Journal" },
+                    },
+                ],
+            },
+        ],
+        chain: [PERSON_ID, "universe"],
+    });
+
+    // expect the space's watermark
+    const watermark = await home.store.watermark({ scope: spaceId, homes: [] });
+    expect({
+        executed: pushed.outcomes.map((entry) => "value" in entry.outcome),
+        watermark: pushed.watermark,
+    }).toEqual({ executed: [true], watermark });
 });
 
 test("list and describe types lazily", async () => {
