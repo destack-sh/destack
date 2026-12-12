@@ -551,6 +551,7 @@ export class TestBucket implements AsyncDisposable {
                     id: spaceId,
                     scope: this.accountId,
                     name,
+                    title: name,
                     home: HOME,
                 }),
         );

@@ -624,6 +624,7 @@ export class TestComputer implements AsyncDisposable {
             session.client(accountPackage).space.create({
                 accountId,
                 name,
+                title: name,
                 machine: this.machine.id,
             }),
         );

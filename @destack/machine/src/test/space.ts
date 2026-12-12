@@ -938,6 +938,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 accountId: account,
                 id,
                 name,
+                title: name,
                 ...(home === undefined ? {} : { home }),
             });
         }
