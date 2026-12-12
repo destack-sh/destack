@@ -13,10 +13,10 @@ const TEXT = [
     "",
     "## 02 Core",
     "",
-    "| Package | What it does | Prior art |",
-    "|---|---|---|",
-    "| [`@destack/schema`](@destack/schema) | Declare schemas. | Zod |",
-    "| [`@destack/web`](@destack/web) | Build websites. | Next.js |",
+    "| Package                              | What it does     | Prior art |",
+    "| ------------------------------------ | ---------------- | --------- |",
+    "| [`@destack/schema`](@destack/schema) | Declare schemas. | Zod       |",
+    "| [`@destack/web`](@destack/web)       | Build websites.  | Next.js   |",
     "",
 ].join("\n");
 

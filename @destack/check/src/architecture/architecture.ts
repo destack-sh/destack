@@ -16,7 +16,7 @@ const SCOPE_DIRECTORY = /^@destack\/[^/]+$/u;
 const LAYER_HEADING = /^## (?:\d+ )?(.+)$/u;
 
 /** A package's row: its linked name, its description and its prior art. */
-const PACKAGE_ROW = /^\| \[`(@[^`]+)`\]\([^)]*\) \| (.+?) \| [^|]* \|$/u;
+const PACKAGE_ROW = /^\|\s*\[`(@[^`]+)`\]\([^)]*\)\s*\|\s*(.+?)\s*\|[^|]*\|$/u;
 
 /** A workspace package as the architecture checks it. */
 export interface ArchitecturePackage {
