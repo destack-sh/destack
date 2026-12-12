@@ -9,27 +9,27 @@ import { Tray } from "./tray.ts";
 /** The language the tray shows in: the one its messages are written in. */
 const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
 
-/** The space the machine serves shown by its name. */
+/** A space the machine serves. */
 const NOTES = schema.identifier("space").parse("space-019f5530-8000-7000-8000-000000000001");
 
-/** The space the machine serves shown by its title. */
+/** Another space the machine serves. */
 const PERSONAL = schema.identifier("space").parse("space-019f5530-8000-7000-8000-000000000002");
 
 /** The machine a space moves to. */
 const CLOUD = schema.identifier("machine").parse("machine-019f5530-8000-7000-8000-000000000003");
 
-/** The space shown by its title. */
+/** The personal space. */
 const PERSONAL_SPACE = { id: PERSONAL, name: "personal", title: "Personal" };
 
-/** The space shown by its name. */
-const NOTES_SPACE = { id: NOTES, name: "notes", title: null };
+/** The notes space. */
+const NOTES_SPACE = { id: NOTES, name: "notes", title: "Notes" };
 
-/** The placement of the space shown by its title. */
+/** The placement of the personal space. */
 const PERSONAL_PLACEMENT = schema
     .identifier("placement")
     .parse("placement-019f5530-8000-7000-8000-000000000004");
 
-/** The placement of the space shown by its name. */
+/** The placement of the notes space. */
 const NOTES_PLACEMENT = schema
     .identifier("placement")
     .parse("placement-019f5530-8000-7000-8000-000000000005");
@@ -68,7 +68,7 @@ test("list served spaces", async () => {
     expect({ ...view, entries: titles(view.entries), opened }).toEqual({
         status: "serving",
         tooltip: "Destack: ⁨Serving 2 spaces⁩",
-        entries: ["(Serving 2 spaces)", "notes", "Personal"],
+        entries: ["(Serving 2 spaces)", "Notes", "Personal"],
         opened: [NOTES, PERSONAL],
     });
 });
@@ -104,14 +104,14 @@ test("rank machine states", () => {
             [
                 "syncing",
                 "Destack: ⁨Syncing 2 spaces⁩",
-                ["(Syncing 2 spaces)", "notes", "⁨Personal⁩ (Syncing)"],
+                ["(Syncing 2 spaces)", "Notes", "⁨Personal⁩ (Syncing)"],
             ],
-            ["paused", "Destack: ⁨Paused⁩", ["(Paused)", "notes", "⁨Personal⁩ (Syncing)"]],
-            ["offline", "Destack: ⁨Offline⁩", ["(Offline)", "notes", "⁨Personal⁩ (Syncing)"]],
+            ["paused", "Destack: ⁨Paused⁩", ["(Paused)", "Notes", "⁨Personal⁩ (Syncing)"]],
+            ["offline", "Destack: ⁨Offline⁩", ["(Offline)", "Notes", "⁨Personal⁩ (Syncing)"]],
             [
                 "error",
                 "Destack: ⁨This computer left its account⁩",
-                ["(This computer left its account)", "notes", "Personal"],
+                ["(This computer left its account)", "Notes", "Personal"],
             ],
             [
                 "error",
