@@ -50,16 +50,12 @@ export class StripeClient {
             ...(isRead ? {} : { body: form }),
         });
 
-        // refuse a missing object as missing, and any other error answer with Stripe's message
+        // refuse a failed answer with Stripe's message
         const body: unknown = await response.json();
-        if (response.status === 404) {
-            throw FinanceError.of(
-                "STRIPE_NOT_FOUND",
-                `stripe answered '${readMessage(body)}': path '${path}' not found`,
-            );
-        } else if (!response.ok || typeof body !== "object" || body === null) {
-            throw FinanceError.of(
-                "STRIPE_UNREACHABLE",
+        if (!response.ok || typeof body !== "object" || body === null) {
+            throw FinanceError.peer(
+                "PROVIDER",
+                response.status,
                 `could not call stripe ${method} '${path}': status ${response.status} '${readMessage(body)}'`,
             );
         }

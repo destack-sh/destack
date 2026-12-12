@@ -10,9 +10,9 @@ export const FinanceError = defineErrorFamily({
         METER_NOT_FOUND: {},
         PRICE_NOT_FOUND: {},
         PRODUCT_NOT_FOUND: {},
+        PROVIDER_NOT_FOUND: {},
         SELLER_NOT_FOUND: {},
         SKU_NOT_FOUND: {},
-        STRIPE_NOT_FOUND: {},
 
         // exists
         SUBSCRIPTION_EXISTS: {},
@@ -48,11 +48,15 @@ export const FinanceError = defineErrorFamily({
 
         // unavailable
         PERIOD_UNAVAILABLE: {},
+        PROVIDER_UNAVAILABLE: {},
         SELLER_UNAVAILABLE: {},
         USAGE_UNAVAILABLE: {},
 
         // unreachable
-        STRIPE_UNREACHABLE: {},
+        PROVIDER_UNREACHABLE: {},
+
+        // broken
+        PROVIDER_BROKEN: {},
     },
 });
 
