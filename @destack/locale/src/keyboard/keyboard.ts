@@ -1,5 +1,5 @@
 import { KeyPress, EVENT_KEY_NAMES } from "./press.ts";
-import { Shortcut, type Stroke, SYMBOL_KEY } from "./shortcut.ts";
+import { Shortcut, Stroke, SYMBOL_KEY } from "./shortcut.ts";
 
 /** The user agents of platforms whose `mod` key is Command. */
 const COMMAND_PLATFORM = /Mac|iPhone|iPad/u;
@@ -22,10 +22,10 @@ const MODIFIERS: Readonly<Record<string, string>> = {
     shift: "Shift",
 };
 
-/** The symbols Command platforms label named keys with, after Apple's menus. */
+/** The labels of named keys on Command platforms, after Apple's menus and key caps. */
 const COMMAND_KEY_LABELS: Readonly<Record<string, string>> = {
     enter: "↵",
-    escape: "⎋",
+    escape: "Esc",
     tab: "⇥",
     backspace: "⌫",
     delete: "⌦",
@@ -162,6 +162,31 @@ export class Keyboard {
             metaKey: modifiers.has("meta") || (hasMod && this.isCommand),
             shiftKey: isShifted,
         };
+    }
+
+    /** Read the stroke of a key press, or undefined for a modifier alone. */
+    stroke(press: KeyPress): Stroke | undefined {
+        // read the key, and read a symbol as its typed character
+        const name = KeyPress.name(press);
+        const isSymbol = SYMBOL_KEY.test(KeyPress.typed(press));
+        const key = isSymbol ? KeyPress.typed(press) : name;
+        const isAltGraph = isSymbol && !this.isCommand && press.ctrlKey && press.altKey;
+
+        // read the modifiers in the order strokes write them
+        const held = {
+            mod: this.isCommand ? press.metaKey : press.ctrlKey && !isAltGraph,
+            ctrl: this.isCommand && press.ctrlKey,
+            alt: !isSymbol && press.altKey,
+            shift: !isSymbol && press.shiftKey,
+            meta: !this.isCommand && press.metaKey,
+        };
+        const modifiers = Object.entries(held).flatMap(([modifier, isHeld]) =>
+            isHeld ? [modifier] : [],
+        );
+        const stroke = [...modifiers, key].join("+");
+
+        // skip a modifier alone and an invalid stroke
+        return KeyPress.isModifier(press) || !Stroke.safeParse(stroke).success ? undefined : stroke;
     }
 
     /** Report whether a key press presses a stroke. */
