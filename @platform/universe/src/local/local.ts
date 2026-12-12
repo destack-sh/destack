@@ -95,6 +95,9 @@ export const USAGE =
 /** The default local universe's universe port, which its other ports follow. */
 const UNIVERSE_PORT = 4100;
 
+/** The package receiving a space's telemetry, which the operator's space installs. */
+const OBSERVABILITY = "@destack/observability";
+
 /** The local universe without `--universe`: database destack_local, target/local. */
 const DEFAULT_NAME = "local";
 
@@ -464,6 +467,10 @@ export class LocalUniverse {
                 this.print("setup", `published ${name}`);
             }),
         );
+
+        // receive the operator's space's telemetry
+        await this.cli(["install", OBSERVABILITY, "--yes"]);
+        this.print("setup", `installed ${OBSERVABILITY}`);
     }
 
     /** Report whether someone is signed in on the universe's device. */
