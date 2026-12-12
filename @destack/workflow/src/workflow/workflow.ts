@@ -48,8 +48,6 @@ export interface Workflow<
 > extends Declaration {
     /** The declaration kind. */
     readonly kind: "workflow";
-    /** Where its runs live: in a space, or in the universe. */
-    readonly scope: "space" | "universe";
     /** The schema of a run's input. */
     readonly input: schema.Schema<Input>;
     /** The workflow as people read it, such as in a list of workflows. */
@@ -126,8 +124,6 @@ export interface WorkflowDefinition<
     readonly name: Name;
     /** The workflow's name as people read it, such as in a run's history. */
     readonly title: Message;
-    /** Where its runs live: in a space by default, or in the universe. */
-    readonly scope?: "space" | "universe";
     /** The schema of a run's input. */
     readonly input: schema.Schema<Input>;
     /** The schema of a run's output, `NO_OUTPUT` for a workflow returning nothing. */
@@ -174,12 +170,10 @@ export function defineWorkflow<
         );
     }
 
-    // declare the runs, their steps and the triggers starting them, where the workflow places them
-    const placement = definition.scope ?? "space";
-    const scope = placement === "universe" ? "universe" : space;
-    const run = declareRun(name, scope, definition.expiring?.after, module);
-    const step = declareStep(name, scope, run, module);
-    const trigger = declareTrigger(name, scope, module);
+    // declare the runs, their steps and the triggers starting them in a space
+    const run = declareRun(name, definition.expiring?.after, module);
+    const step = declareStep(name, run, module);
+    const trigger = declareTrigger(name, module);
 
     // wait for grant requests and the run's steps
     const waits = [
@@ -195,7 +189,6 @@ export function defineWorkflow<
         name,
         title: definition.title,
         package: owner,
-        scope: placement,
         input: definition.input,
         output: definition.output,
         waits,
@@ -231,18 +224,17 @@ export function recorded(value: unknown): JsonValue {
 /** Declare a workflow's runs, which their actor controls and the store advances. */
 function declareRun(
     name: string,
-    scope: typeof space | "universe",
     expiring: Duration | undefined,
     module: ModuleMetadata | undefined,
 ) {
-    // place the runs in a space or in the universe, advanced by their code through its role
+    // place the runs in a space, advanced by their code through its role
     return defineObject(
         {
             name: `${name}-run`,
             plural: `${name}-runs`,
             title: t`${plural(argument("count"), { one: "Run", other: "Runs" })}`,
             identity: "run",
-            scope,
+            scope: space,
             fields: {
                 /** The run's input, as the workflow's input schema reads it. */
                 input: field.json(schema.json()),
@@ -391,12 +383,7 @@ function declareRun(
 }
 
 /** Declare a workflow's steps, each recording its output, failure or wake time. */
-function declareStep(
-    name: string,
-    scope: typeof space | "universe",
-    run: RunType,
-    module: ModuleMetadata | undefined,
-) {
+function declareStep(name: string, run: RunType, module: ModuleMetadata | undefined) {
     // nest the steps in their run, advanced as it is
     return defineObject(
         {
@@ -404,7 +391,7 @@ function declareStep(
             plural: `${name}-steps`,
             title: t`${plural(argument("count"), { one: "Step", other: "Steps" })}`,
             identity: "step",
-            scope,
+            scope: space,
             fields: {
                 /** The step's name, unique within its run. */
                 name: field.string().immutable(),
@@ -499,11 +486,7 @@ function declareStep(
 }
 
 /** Declare a workflow's triggers: declared ones, and schedules a space's managers create. */
-function declareTrigger(
-    name: string,
-    scope: typeof space | "universe",
-    module: ModuleMetadata | undefined,
-) {
+function declareTrigger(name: string, module: ModuleMetadata | undefined) {
     // place the triggers beside the runs
     return defineObject(
         {
@@ -511,7 +494,7 @@ function declareTrigger(
             plural: `${name}-triggers`,
             title: t`${plural(argument("count"), { one: "Trigger", other: "Triggers" })}`,
             identity: "trigger",
-            scope,
+            scope: space,
             fields: {
                 /** The trigger's name, unique in its space. */
                 name: field.string(schema.string().min(1)).immutable(),
