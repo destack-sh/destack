@@ -352,6 +352,7 @@ export class TestFinance {
                 accountId: ids.buyer,
                 id,
                 name,
+                title: name,
             });
         }
 
