@@ -704,12 +704,15 @@ export class Log {
         // require a logged database and an open transaction
         const { dialect } = this.database;
         const after = selection.after ?? 0;
-        const identity = this.database.driver.transaction?.identity;
-        const transaction = await identity?.id();
+        const active = this.database.driver.transaction;
         if (dialect === "sqlite" && this.database.state.logging !== "logged") {
             throw new TypeError("cannot read written changes of an unlogged database");
         }
-        if (identity === undefined || (dialect === "sqlite" && transaction === undefined)) {
+        if (active === undefined || (active.written.size === 0 && active.scripted.size === 0)) {
+            return { changes: [], after };
+        }
+        const transaction = await active.identity?.id();
+        if (active.identity === undefined || (dialect === "sqlite" && transaction === undefined)) {
             return { changes: [], after };
         }
 
