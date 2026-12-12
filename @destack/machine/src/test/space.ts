@@ -863,30 +863,32 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const record = SpaceRecord.parse(simulation.restored(MOUNTS.record));
         const value = spaceWorldOf(fixture.world.value).parse(record.value);
 
-        // reopen its databases and its spaces' volumes
+        // reopen its databases and its spaces' volumes in parallel
         const opened = { simulation, environment: simulation.environment(UNIVERSE_NODE) };
-        const databases = {
-            universe: await TestDatabase.open(Universe.database, {
+        const [universe, machine, ...volumeEntries] = await Promise.all([
+            TestDatabase.open(Universe.database, {
                 ...opened,
                 scope: Scope.universe.id,
                 mount: MOUNTS.universe,
             }),
-            machine: await TestDatabase.open(TestMachine.database, {
+            TestDatabase.open(TestMachine.database, {
                 ...opened,
                 mount: MOUNTS.machine,
             }),
-        };
-        const volumes = new Map<string, TestDatabase>();
-        for (const space of record.volumes) {
-            volumes.set(
-                space,
-                await TestDatabase.open(TestSpace.#base(fixture.options), {
-                    ...opened,
-                    scope: space,
-                    mount: `volume/${space}`,
-                }),
-            );
-        }
+            ...record.volumes.map(
+                async (space) =>
+                    [
+                        space,
+                        await TestDatabase.open(TestSpace.#base(fixture.options), {
+                            ...opened,
+                            scope: space,
+                            mount: `volume/${space}`,
+                        }),
+                    ] as const,
+            ),
+        ]);
+        const databases = { universe, machine };
+        const volumes = new Map<string, TestDatabase>(volumeEntries);
 
         return await TestSpace.#restore({ simulation, databases, volumes, value }, options);
     }
@@ -996,15 +998,13 @@ export class TestSpace implements AsyncDisposable, TestScope {
             world: value.machine,
         });
         defer(async () => {
-            // close the universe and the machine, then their databases
+            // close the universe and the machine, then their databases and copied volumes in parallel
             await closing.disposeAsync();
-            await databases.machine.close();
-            await databases.universe.close();
-
-            // close the spaces' databases the restore copied
-            for (const volume of copy.volumes.values()) {
-                await volume.close();
-            }
+            await Promise.all([
+                databases.machine.close(),
+                databases.universe.close(),
+                ...[...copy.volumes.values()].map((volume) => volume.close()),
+            ]);
         });
 
         // hold each space's written database on the machine before it follows
