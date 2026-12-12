@@ -270,6 +270,8 @@ interface RowListing {
     readonly binding: RowBinding;
     /** What reading the parameters read. */
     readonly reads: ReadSet;
+    /** What scanning the source table read. */
+    readonly scan: ReadSet;
     /** Each source row's entry, by key name. */
     readonly rows: ReadonlyMap<string, RowEntry>;
 }
@@ -5727,14 +5729,35 @@ export class ObjectStore {
             changes !== undefined &&
             previous !== undefined &&
             !changes.some((change) => previous.reads.touches(change));
+        if (
+            isReused &&
+            !changes.some(
+                (change) =>
+                    previous.scan.touches(change) ||
+                    [...previous.rows.values()].some((entry) => entry.reads.touches(change)),
+            )
+        ) {
+            view.reads?.add(previous.reads);
+            view.reads?.add(previous.scan);
+            for (const entry of previous.rows.values()) {
+                view.reads?.add(entry.reads);
+            }
+
+            return [...previous.rows.values()].flatMap((entry) =>
+                entry.shape === undefined ? [] : [entry.shape],
+            );
+        }
         const read = isReused ? previous : await this.#bind(rowShape, view);
         view.reads?.add(read.reads);
 
         // read the rows of the store's database the keys come from, in identifier order
         const table = rowShape.from.table;
+        const scan = new ReadSet();
         const rows = await view
+            .recording(scan)
             .read(table)
             .findMany({ where: read.binding.where ?? {}, orderBy: { id: "asc" } });
+        view.reads?.add(scan);
 
         // list the source rows the commit changed, whose keys read again
         const changed = new Set(
@@ -5764,7 +5787,7 @@ export class ObjectStore {
                 return entry.shape === undefined ? [] : [entry.shape];
             }),
         );
-        this.#rowListings.set(rowShape, { ...read, rows: listed });
+        this.#rowListings.set(rowShape, { ...read, scan, rows: listed });
 
         return keys.flat();
     }
