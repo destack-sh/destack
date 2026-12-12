@@ -776,8 +776,8 @@ function getCommand(noun: DiscoveryType, id: string): Command {
 
 /** Build the command that calls one method, on an object or on the collection. */
 function methodCommand(noun: DiscoveryType, method: string, id: string | undefined): Command {
-    // describe the method by its title, else by its name
-    const { title } = noun.type.method(method);
+    // describe the method by its action's title, else its own, else by its name
+    const title = noun.type.actionTitle(method, []) ?? noun.type.method(method).title;
 
     return {
         description:
@@ -815,6 +815,7 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                           noun,
                           method,
                           result,
+                          id,
                           await noun.context(context, remote),
                       ),
             );
@@ -901,7 +902,7 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
             await context.terminal.print(
                 given.isJson
                     ? JSON.stringify(result)
-                    : await renderResult(context, noun, call.method, result, acting),
+                    : await renderResult(context, noun, call.method, result, target, acting),
             );
         },
     };
@@ -1035,6 +1036,7 @@ async function renderResult(
     noun: DiscoveryType,
     method: string,
     result: JsonValue,
+    addressed: string | undefined,
     acting: ActionContext,
 ): Promise<string> {
     // show what a method without a changed object returned
@@ -1049,7 +1051,9 @@ async function renderResult(
     }
 
     // say what happened to the object, by its title, with its identifier beside it
-    const { id } = schema.looseObject({ id: schema.string().exactOptional() }).parse(row.data);
+    //  or the addressed one for a result without the object, such as a deletion's
+    const returned = schema.looseObject({ id: schema.string().exactOptional() }).parse(row.data);
+    const id = returned.id ?? addressed;
     const title = noun.type.presentation.title;
     const named = title === undefined ? undefined : row.data[title];
     const subject = typeof named === "string" ? `${noun.name} '${named}'` : noun.name;

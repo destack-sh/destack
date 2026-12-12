@@ -283,7 +283,7 @@ Usage: destack card <command>
   new-ideas           New Ideas Card
   <id>                Show one of the cards
   <id> download       Download a file
-  <id> update         Call card.update
+  <id> update         Edit
   <id> pin            Pin
   <id> relationships  Call card.relationships
   <id> grant          Call card.grant
