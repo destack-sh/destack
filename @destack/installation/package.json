@@ -14,8 +14,7 @@
         "./workload": "./src/workload/index.ts",
         "./stack": "./src/stack/index.ts",
         "./error": "./src/error/index.ts",
-        "./build": "./src/build/index.ts",
-        "./setting": "./src/setting/index.ts"
+        "./build": "./src/build/index.ts"
     },
     "dependencies": {
         "@destack/access": "workspace:*",
