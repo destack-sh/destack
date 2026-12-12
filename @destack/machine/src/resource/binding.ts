@@ -968,20 +968,32 @@ export class Binder {
     }
 
     /** Write desired states and approval threshold for every changed resource in a space. */
-    async specifyAll(store: ObjectStore, scope: Identifier<"space">): Promise<void> {
+    async specifyAll(
+        store: ObjectStore,
+        scope: Identifier<"space">,
+        known?: {
+            readonly approval?: (typeof space.table.$inferSelect)["approval"];
+            readonly installed?: readonly Installation[];
+            readonly revisions?: ReadonlyMap<string, InstallationRevision>;
+        },
+    ): Promise<void> {
         // read the primary space's approval threshold, leaving non-primary spaces untouched
         const connection = store.database;
-        const [served] = await connection
-            .select({ approval: space.table.approval })
-            .from(space.table)
-            .where(and(eq(space.table.id, scope), Space.primary.where()));
-        if (served === undefined) {
-            return;
+        let approval = known?.approval;
+        if (approval === undefined) {
+            const [served] = await connection
+                .select({ approval: space.table.approval })
+                .from(space.table)
+                .where(and(eq(space.table.id, scope), Space.primary.where()));
+            if (served === undefined) {
+                return;
+            }
+            approval = served.approval;
         }
 
         // read the space's installations, live deployments and their revisions once for all resources
         const snapshot = connection.snapshot();
-        const spaceConsumers = await readSpaceConsumers(snapshot, scope);
+        const spaceConsumers = await readSpaceConsumers(snapshot, scope, known);
         const replicated =
             this.#replicated === undefined ? [] : [await this.#writeReplicated(store)];
 
@@ -994,7 +1006,7 @@ export class Binder {
                     replicated,
                     object,
                     row,
-                    served.approval,
+                    approval,
                 );
 
                 return input === undefined ? [] : [object.call("specify", input)];
@@ -1045,11 +1057,14 @@ export class Binder {
     }
 
     /** Declare the tables main replicates once it applied them. */
-    async declareReplicas(store: ObjectStore, scope: Identifier<"space">): Promise<void> {
+    async declareReplicas(
+        store: ObjectStore,
+        scope: Identifier<"space">,
+    ): Promise<Database | undefined> {
         // read the space's main database
         const main = await Database.mainMaybe(store.database.snapshot(), scope);
         if (main === undefined) {
-            return;
+            return undefined;
         }
 
         // declare them once main applied every desired state
@@ -1057,6 +1072,8 @@ export class Binder {
         if (desired.join() === main.appliedStates.join()) {
             store.database.state.declare(this.#replicatedTables);
         }
+
+        return main;
     }
 
     /** Migrate the space's own database to its desired states at the call's commit. */
@@ -1159,27 +1176,34 @@ interface ConsumedStates {
 async function readSpaceConsumers(
     reader: Pick<Snapshot, "read">,
     scope: Identifier<"space">,
+    known?: {
+        readonly installed?: readonly Installation[];
+        readonly revisions?: ReadonlyMap<string, InstallationRevision>;
+    },
 ): Promise<SpaceConsumers> {
-    // read the space's installations and its available deployments
-    const installed = await reader.read(installation.table).findMany({ where: { scope } });
+    // read the space's installations (unless already loaded) and its available deployments
+    const installed =
+        known?.installed ?? (await reader.read(installation.table).findMany({ where: { scope } }));
     const deployed = await reader
         .read(deployment.table)
         .findMany({ where: { ...Deployment.available(), scope } });
 
-    // read their revisions once
+    // read only the revisions not already loaded for this snapshot
+    const knownRevisions = known?.revisions;
     const ids = [
         ...installed.flatMap((row) => (row.desired === null ? [] : [row.desired.id])),
         ...deployed.map((entry) => entry.installationRevision.id),
     ];
-    const revisions = new Map(
-        ids.length === 0
-            ? []
-            : (
-                  await reader
-                      .read(installationRevision.table)
-                      .findMany({ where: { id: { in: [...new Set(ids)] } } })
-              ).map((revision) => [revision.id, revision] as const),
-    );
+    const missing = [...new Set(ids)].filter((id) => !(knownRevisions?.has(id) ?? false));
+    const revisions = new Map<string, InstallationRevision>(knownRevisions ?? []);
+    if (missing.length > 0) {
+        const fetched = await reader
+            .read(installationRevision.table)
+            .findMany({ where: { id: { in: missing } } });
+        for (const revision of fetched) {
+            revisions.set(revision.id, revision);
+        }
+    }
 
     return { installed, deployed, revisions };
 }

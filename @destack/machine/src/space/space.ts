@@ -1691,10 +1691,13 @@ export class Space {
         binder: Binder,
         reconciliation: Reconciliation,
     ): Promise<void> {
-        // read the account the space's replicated row places it in, once it arrived
+        // read the account and approval threshold from the space's row once
         const start = this.#current();
         const [row] = await this.database
-            .select({ account: accountObject.space.table.scope })
+            .select({
+                account: accountObject.space.table.scope,
+                approval: accountObject.space.table.approval,
+            })
             .from(accountObject.space.table)
             .where(eq(accountObject.space.table.id, this.id));
         const partitions = row === undefined ? start.partitions : this.partitions(row.account);
@@ -1706,36 +1709,52 @@ export class Space {
             return;
         }
 
-        // plan and resolve all installations to fixed point before specifying resources
+        // plan and resolve all installations to fixed point before specifying resources, sharing each snapshot
         let transientError: Error | undefined;
+        let state = await InstallationController.readState(store, this.id);
         for (let pass = 0; pass < 16; pass += 1) {
             const planned = await InstallationController.planAll(
                 this,
                 store,
                 binder,
                 reconciliation,
+                state,
             );
+            state = planned.state;
             transientError ??= planned.error;
-            const resolved = await InstallationController.resolveSpace(this, store, reconciliation);
+            const resolved = await InstallationController.resolveSpace(
+                this,
+                store,
+                reconciliation,
+                state,
+            );
             if (!resolved && !planned.isChanged) {
                 break;
             }
+            if (resolved) {
+                state = await InstallationController.readState(store, this.id);
+            }
         }
 
-        // specify every changed resource of the space in one batch
-        await binder.specifyAll(store, this.id);
+        // specify every changed resource of the space in one batch, reusing the loaded installations
+        await binder.specifyAll(store, this.id, {
+            ...(row === undefined ? {} : { approval: row.approval }),
+            installed: state.rows,
+            revisions: state.revisions,
+        });
 
         // deploy every ready installation before updating the object store
-        const deployError = await InstallationController.deployAll(
+        const deployed = await InstallationController.deployAll(
             this,
             store,
             binder,
             reconciliation,
+            state,
         );
-        transientError ??= deployError;
+        transientError ??= deployed.error;
 
         // apply the converged installations to the object store once when the served set may have moved
-        const serveKey = await this.#serveStateKey();
+        const serveKey = Space.#serveKeyOf(deployed.rows, deployed.main);
         if (this.#servedState?.start !== start || this.#servedState.key !== serveKey) {
             await this.#reconcile(reconciliation.signal);
             this.#servedState = { start, key: await this.#serveStateKey() };

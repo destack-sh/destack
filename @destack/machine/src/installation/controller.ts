@@ -13,6 +13,7 @@ import {
     type InstallationImage,
     type InstallationInputs,
     InstallationWait,
+    type PackageRequirement,
     type ResourceRequirement,
     InstallationPresentation,
 } from "@destack/installation/object";
@@ -170,6 +171,16 @@ type InstallationCall =
 /** Why an application refuses to deploy a build, the lasting failure its Synced records. */
 type Refusal = FamilyError<InstallationReason>;
 
+/** One snapshot of a space's installations and desired revisions for a reconcile pass. */
+export interface InstallationState {
+    /** The snapshot these rows were read from. */
+    readonly snapshot: Pick<Snapshot, "read">;
+    /** Every installation row in the space. */
+    readonly rows: readonly Installation[];
+    /** The targeted revisions of those installations, by identifier. */
+    readonly revisions: ReadonlyMap<string, InstallationRevision>;
+}
+
 /** The controller of an installation: it follows the installation's releases and deploys them. */
 export class InstallationController {
     /** The application's installation. */
@@ -320,18 +331,16 @@ export class InstallationController {
         ].map((watch) => ({ ...watch, isObserving: true }));
     }
 
-    /** Plan every installation in a space whose target or bindings moved. */
-    static async planAll(
-        served: Space,
+    /** Read every installation and desired revision of a space in two queries. */
+    static async readState(
         store: ObjectStore,
-        binder: Binder,
-        reconciliation: Reconciliation,
-    ): Promise<{ readonly isChanged: boolean; readonly error: Error | undefined }> {
-        // read every installation, desired revision and build of the space in three queries
+        spaceId: Identifier<"space">,
+    ): Promise<InstallationState> {
+        // read the space's installations and their targeted revisions once
         const snapshot = store.database.snapshot();
         const rows = await snapshot
             .read(installation.table)
-            .findMany({ where: { scope: served.id } });
+            .findMany({ where: { scope: spaceId } });
         const revisionIds = rows.flatMap((row) => (row.desired === null ? [] : [row.desired.id]));
         const revisions = new Map(
             revisionIds.length === 0
@@ -342,6 +351,25 @@ export class InstallationController {
                           .findMany({ where: { id: { in: revisionIds } } })
                   ).map((revision) => [revision.id, revision] as const),
         );
+
+        return { snapshot, rows, revisions };
+    }
+
+    /** Plan every installation in a space whose target or bindings moved. */
+    static async planAll(
+        served: Space,
+        store: ObjectStore,
+        binder: Binder,
+        reconciliation: Reconciliation,
+        state?: InstallationState,
+    ): Promise<{
+        readonly isChanged: boolean;
+        readonly error: Error | undefined;
+        readonly state: InstallationState;
+    }> {
+        // reuse the pre-read installations and desired revisions, reading their builds once
+        const current = state ?? (await InstallationController.readState(store, served.id));
+        const { snapshot, rows, revisions } = current;
         const buildIds = [...new Set([...revisions.values()].map((revision) => revision.build.id))];
         const builds = new Map(
             buildIds.length === 0
@@ -370,7 +398,7 @@ export class InstallationController {
             }
         }
         if (pending.length === 0) {
-            return { isChanged: false, error: undefined };
+            return { isChanged: false, error: undefined, state: current };
         }
 
         // plan all pending installations in one mutation, falling back per row if any fails
@@ -394,12 +422,9 @@ export class InstallationController {
             }
         }
 
-        // check whether any planned installation changed its desired revision or released plan
-        const afterRows = await store.database
-            .snapshot()
-            .read(installation.table)
-            .findMany({ where: { scope: served.id } });
-        const afterById = new Map(afterRows.map((each) => [each.id, each]));
+        // re-read once after planning to check whether any desired revision or plan finalizer moved
+        const afterState = await InstallationController.readState(store, served.id);
+        const afterById = new Map(afterState.rows.map((each) => [each.id, each]));
         const isChanged = pending.some((row) => {
             const after = afterById.get(row.id);
 
@@ -410,7 +435,7 @@ export class InstallationController {
             );
         });
 
-        return { isChanged, error: firstError };
+        return { isChanged, error: firstError, state: afterState };
     }
 
     /** Plan several installations in one mutation, returning false to fall back per row. */
@@ -641,10 +666,21 @@ export class InstallationController {
         served: Space,
         store: ObjectStore,
         reconciliation: Reconciliation,
+        state?: InstallationState,
     ): Promise<boolean> {
-        // read the space's installations, what they require, and what is missing or unrequired
-        const snapshot = store.database.snapshot();
-        const { installed, requirements } = await served.requirements(snapshot);
+        // derive live installations and their targeted requirements from the shared snapshot
+        const spaceState = state ?? (await InstallationController.readState(store, served.id));
+        const installed = spaceState.rows.filter((row) => row.deletedAt === null);
+        const own = new Set<PackageId>(Object.values(BOOTSTRAP_PACKAGES).map((each) => each.id));
+        const requirements: PackageRequirement[] = [];
+        for (const row of installed) {
+            const revision =
+                row.desired === null ? undefined : spaceState.revisions.get(row.desired.id);
+            if (revision !== undefined) {
+                const required = Installation.requires(row, revision);
+                requirements.push(...required.filter((each) => !own.has(each.package.id)));
+            }
+        }
         const resolved = Installation.resolve(installed, requirements);
 
         // skip removing automatic installations while any live one has no desired revision yet
@@ -723,41 +759,37 @@ export class InstallationController {
         store: ObjectStore,
         binder: Binder,
         reconciliation: Reconciliation,
-    ): Promise<Error | undefined> {
-        // declare the tables main replicates once applied before deploying
-        await binder.declareReplicas(store, served.id);
+        state?: InstallationState,
+    ): Promise<{
+        readonly error: Error | undefined;
+        readonly rows: readonly Installation[];
+        readonly main: Database | undefined;
+    }> {
+        // declare the tables main replicates once applied before deploying, reusing the main row
+        let currentMain = await binder.declareReplicas(store, served.id);
         let firstError: Error | undefined;
         const failed = new Set<string>();
         const tried = new Set<string>();
+        let currentRows: readonly Installation[] = state?.rows ?? [];
 
         // deploy ready installations in waves so dependencies unblocking siblings finish in one pass
         for (let pass = 0; pass < 16; pass += 1) {
-            const snapshot = store.database.snapshot();
-            const rows = await snapshot
-                .read(installation.table)
-                .findMany({ where: { scope: served.id } });
-            const main = await Database.mainMaybe(snapshot, served.id);
+            const passState =
+                pass === 0 && state !== undefined
+                    ? state
+                    : await InstallationController.readState(store, served.id);
+            const { snapshot, rows, revisions } = passState;
+            currentRows = rows;
+            const main = pass === 0 ? currentMain : await Database.mainMaybe(snapshot, served.id);
+            currentMain = main;
             const appliedMain = new Set(main?.appliedStates ?? []);
             const isMainAutoMigrating =
                 main !== undefined &&
                 main.plan === null &&
-                [...main.states, ...main.drainingStates].some((state) => !appliedMain.has(state));
-            const desiredRevisions = isMainAutoMigrating
-                ? new Map(
-                      (
-                          await snapshot.read(installationRevision.table).findMany({
-                              where: {
-                                  id: {
-                                      in: rows.flatMap((row) =>
-                                          row.desired === null ? [] : [row.desired.id],
-                                      ),
-                                  },
-                              },
-                          })
-                      ).map((revision) => [revision.id, revision] as const),
-                  )
-                : undefined;
-            // read the releases of every package required by any applied installation once per pass
+                [...main.states, ...main.drainingStates].some((each) => !appliedMain.has(each));
+            const desiredRevisions = isMainAutoMigrating ? revisions : undefined;
+
+            // resolve the releases of every required package from the already-loaded installations
             const requiredPackages = [
                 ...new Set(
                     rows.flatMap((row) =>
@@ -767,7 +799,13 @@ export class InstallationController {
                     ),
                 ),
             ];
-            const releases = await served.releases(snapshot, requiredPackages);
+            const releases = await InstallationController.#releasesOf(
+                served,
+                snapshot,
+                rows,
+                revisions,
+                requiredPackages,
+            );
             const ready: { readonly row: Installation; readonly stale: readonly Staleness[] }[] =
                 [];
             for (const row of rows) {
@@ -821,10 +859,12 @@ export class InstallationController {
             }
 
             // check which installations progressed and retry any waiting for a build
-            const afterRows = await store.database
-                .snapshot()
+            const afterSnapshot = store.database.snapshot();
+            const afterRows = await afterSnapshot
                 .read(installation.table)
                 .findMany({ where: { scope: served.id } });
+            currentRows = afterRows;
+            currentMain = await Database.mainMaybe(afterSnapshot, served.id);
             const afterById = new Map(afterRows.map((each) => [each.id, each]));
             let isProgressed = false;
             for (const { row } of ready) {
@@ -860,7 +900,66 @@ export class InstallationController {
             }
         }
 
-        return firstError;
+        return { error: firstError, rows: currentRows, main: currentMain };
+    }
+
+    /** Resolve the release each required package runs from already-loaded installations. */
+    static async #releasesOf(
+        served: Space,
+        snapshot: Pick<Snapshot, "read">,
+        rows: readonly Installation[],
+        revisions: ReadonlyMap<string, InstallationRevision>,
+        packageIds: readonly PackageId[],
+    ): Promise<Record<string, string | null>> {
+        // answer empty without querying
+        if (packageIds.length === 0) {
+            return {};
+        }
+
+        // fetch only applied revision identifiers not already in the desired-revisions map
+        const live = rows.filter((row) => row.deletedAt === null);
+        const byPackage = new Map(live.map((row) => [row.packageId, row]));
+        const missingIds = packageIds.flatMap((packageId) => {
+            const row = byPackage.get(packageId);
+            const running = row === undefined ? null : (Installation.revision(row) ?? row.desired);
+
+            return running !== null && !revisions.has(running.id) ? [running.id] : [];
+        });
+        const fetched =
+            missingIds.length === 0
+                ? new Map<string, InstallationRevision>()
+                : new Map(
+                      (
+                          await snapshot
+                              .read(installationRevision.table)
+                              .findMany({ where: { scope: served.id, id: { in: missingIds } } })
+                      ).map((revision) => [revision.id, revision] as const),
+                  );
+
+        // take an installation's applied release, else the release it pins, else the distribution's
+        return Object.fromEntries(
+            packageIds.map((packageId) => {
+                // find the package's installation and the release it runs or pins
+                const row = byPackage.get(packageId);
+                const pinned = row?.source.kind === "release" ? row.source.version : undefined;
+                const running =
+                    row === undefined ? null : (Installation.revision(row) ?? row.desired);
+
+                // take the distribution's release for a distribution package
+                const isDistributed = row === undefined || row.source.kind === "distribution";
+                const distributed = isDistributed
+                    ? served.machine.distribution.release(packageId)?.package.version
+                    : undefined;
+                const release =
+                    (running === null
+                        ? undefined
+                        : (revisions.get(running.id) ?? fetched.get(running.id))?.release) ??
+                    pinned ??
+                    distributed;
+
+                return [packageId, release ?? null];
+            }),
+        );
     }
 
     /** Deploy a wave of installations in one mutation, returning false to fall back per row. */
