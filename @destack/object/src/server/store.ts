@@ -3350,14 +3350,14 @@ export class ObjectStore {
             return false;
         }
 
-        // forward calls another home serves
+        // forward a call of a type another store serves, or in a scope only another home holds
+        const view = this.database.snapshot();
         const isElsewhere = async (call: sync.Call) => {
             const scope = this.typeOf(call)?.readScope(call.method, call.input);
+            const [held] = scope === undefined ? [] : await Scope.read(view, [scope]);
 
             return (
-                scope !== undefined &&
-                scope !== this.scope &&
-                (await this.#home(scope)) !== undefined
+                scope !== undefined && held === undefined && (await this.#home(scope)) !== undefined
             );
         };
         for (const call of transaction.calls) {
