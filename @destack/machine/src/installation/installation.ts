@@ -82,8 +82,8 @@ export interface InstallationOptions extends RevisionOptions {
 /** Implement installations: create, update and delete them, and grant tokens. */
 export function implementInstallations(options: InstallationOptions) {
     return installation.implement({
-        // plan each space's installations once their specs or what they follow change
-        controllers: [planController(options)],
+        // plan each installation once its spec changes, and resolve each space's required packages
+        controllers: [planController(options), resolveController(options)],
         methods: {
             create: async (call, next) => {
                 // identify it by its scope and name, as readers derive it
@@ -332,7 +332,24 @@ function planController(options: InstallationOptions): ObjectController<typeof i
     };
 }
 
-/** Plan an installation: target its revision, then install what its space requires. */
+/** Install the packages a space's installations require, and remove those nothing requires. */
+function resolveController(options: InstallationOptions): ObjectController<typeof installation> {
+    return {
+        name: "resolve",
+        by: ["scope"],
+        reads: [
+            { table: installation.table, fields: ["desiredId", "deletedAt"], isObserving: true },
+        ],
+        reconcile: async (reconciliation) => {
+            const [row] = reconciliation.rows;
+            if (row !== undefined) {
+                await resolve(row.scope, reconciliation, options);
+            }
+        },
+    };
+}
+
+/** Plan an installation: target its revision, failing the pass on a transient failure. */
 async function planInstallation(
     reconciliation: ObjectReconciliation<typeof installation>,
     options: InstallationOptions,
@@ -343,9 +360,6 @@ async function planInstallation(
         return;
     }
     const failure = await planOne(row, reconciliation, options);
-
-    // install the missing and remove the unrequired, whose own changes plan them
-    await resolve(row.scope, reconciliation, options);
 
     // fail the pass by a transient failure, so the loop retries it
     if (failure !== undefined) {
@@ -400,13 +414,38 @@ async function resolve(
     const snapshot = reconciliation.database.snapshot();
     const { installed, requirements } = await options.space.requirements(snapshot);
     const resolved = Installation.resolve(installed, requirements);
-    if (resolved.missing.length + resolved.unrequired.length === 0) {
+
+    // skip removing automatic installations while any live one has no desired revision yet
+    const isSettled = installed.every((row) => row.desired !== null);
+    const unrequired = isSettled ? resolved.unrequired : [];
+    if (resolved.missing.length + unrequired.length === 0) {
         return;
     }
 
-    // install the missing: the distribution's release of a package it has, else the requiring build's
+    // expand missing distribution packages transitively so one mutation installs the whole closure
     const { distribution } = options.space.machine;
-    const installs = resolved.missing.map((requirement) => {
+    const known = new Set<PackageId>([
+        ...installed.map((row) => row.packageId),
+        ...resolved.missing.map((requirement) => requirement.package.id),
+    ]);
+    const missing = [...resolved.missing];
+    for (let index = 0; index < missing.length; index += 1) {
+        const current = nth(missing, index);
+        const shipped = distribution.release(current.package.id);
+        if (shipped === undefined || !(await options.space.isPulled(shipped.image))) {
+            continue;
+        }
+        const dependencies = await InstallationTarget.dependencies(shipped.image, options.space);
+        for (const dependency of dependencies) {
+            if (!known.has(dependency.package.id)) {
+                known.add(dependency.package.id);
+                missing.push({ by: current.by, package: dependency.package });
+            }
+        }
+    }
+
+    // install the missing: the distribution's release of a package it has, else the requiring build's
+    const installs = missing.map((requirement) => {
         const { id, name, version } = requirement.package;
         const source =
             distribution.release(id) === undefined
@@ -421,9 +460,7 @@ async function resolve(
             kind: "automatic",
         });
     });
-    const removals = resolved.unrequired.map((row) =>
-        installation.call("delete", installation.target(row)),
-    );
+    const removals = unrequired.map((row) => installation.call("delete", installation.target(row)));
 
     // log what the space installs and removes as a change of its state, then apply both in one mutation
     options.space.machine.scope.log.info("destack.installation.resolved", {
@@ -431,8 +468,8 @@ async function resolve(
         "destack.installation.requirements": requirements.map(
             (each) => `${each.by.name} requires ${each.package.name}`,
         ),
-        "destack.installation.missing": resolved.missing.map((each) => each.package.name),
-        "destack.installation.unrequired": resolved.unrequired.map((each) => each.name),
+        "destack.installation.missing": missing.map((each) => each.package.name),
+        "destack.installation.unrequired": unrequired.map((each) => each.name),
     });
     await reconciliation.mutate([...installs, ...removals]);
 }
