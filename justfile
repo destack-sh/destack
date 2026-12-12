@@ -92,7 +92,7 @@ check-package directory *arguments:
     cd "{{justfile_directory()}}/@destack/cli"
     bun run --silent dev check "{{justfile_directory()}}/{{directory}}" {{arguments}}
 
-# test a package, its unit tier with --fast, its bench tier with --bench, or given files
+# test a package, its unit tier with --fast, its scenario tier with --scenario, its bench tier with --bench, or given files
 test directory *arguments:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -102,6 +102,8 @@ test directory *arguments:
     for argument in {{arguments}}; do
         if [ "$argument" = --fast ]; then
             options+=(--tier unit)
+        elif [ "$argument" = --scenario ]; then
+            options+=(--tier scenario)
         elif [ "$argument" = --bench ]; then
             options+=(--tier bench)
         else
@@ -111,6 +113,10 @@ test directory *arguments:
     # run the package's tests through its plan
     cd "{{justfile_directory()}}/@destack/cli"
     bun run --silent dev test "{{justfile_directory()}}/{{directory}}" ${options[@]+"${options[@]}"} ${files[@]+"${files[@]}"}
+
+# build the workspace packages and fixture images into the shared build store once
+build-test-store:
+    @cd "{{justfile_directory()}}/@destack/machine" && bun --preload @destack/package/bun/preload -e 'import { TestDistribution } from "./src/computer/test/distribution.ts"; await TestDistribution.warm();'
 
 # bench every package's scenarios --count times in one run, then print the medians
 bench *arguments:

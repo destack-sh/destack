@@ -13,18 +13,23 @@ env:
     DESTACK_CI_STORE: https://27c0d00fb3a27a4ccbf46a3cceab9301.r2.cloudflarestorage.com/destack-ci
     DESTACK_CI_STORE_KEY_ID: ${{ secrets.DESTACK_CI_STORE_KEY_ID }}
     DESTACK_CI_STORE_TOKEN: ${{ secrets.DESTACK_CI_STORE_TOKEN }}
+    # the shared build cache populated by Build and restored by Scenario and Browser runners
+    DESTACK_CACHE_DIRECTORY: /home/runner/.cache/destack
 
 concurrency:
-    group: ${{ github.workflow }}-check-${{ github.event.pull_request.number || github.ref }}
+    group: ${{ github.workflow }}-check-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-    repository:
-        name: Check the repository, schedule the packages
+    prepare:
+        name: Prepare
         runs-on: ubuntu-24.04
         timeout-minutes: 10
         outputs:
-            runners: ${{ steps.schedule.outputs.runners }}
+            check: ${{ steps.schedule.outputs.check }}
+            unit: ${{ steps.schedule.outputs.unit }}
+            scenario: ${{ steps.schedule.outputs.scenario }}
+            browser: ${{ steps.schedule.outputs.browser }}
         steps:
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,27 +43,99 @@ jobs:
               uses: ./.github/actions/build-toolchain
             - name: Check the workflows, the repository's documents and the shared settings
               run: just check-repository
-            - name: Divide every package across the runners
+            - name: Schedule the packages by tier
               id: schedule
               run: |
                   # shellcheck disable=SC2046
-                  runners="$(just schedule $(just packages))"
-                  echo "runners=$runners" >> "$GITHUB_OUTPUT"
-                  jq --raw-output '.[] | "runner \(.runner): \(.milliseconds / 1000 | round) s, " + ([.work[].package] | join(" "))' <<< "$runners"
+                  scheduled="$(just schedule $(just packages))"
+                  for tier in check unit scenario browser; do
+                      runners="$(jq --compact-output ".$tier" <<< "$scheduled")"
+                      echo "$tier=$runners" >> "$GITHUB_OUTPUT"
+                      jq --raw-output ".[] | \"  \(.label) (\(.milliseconds / 1000 | round) s)\"" <<< "$runners"
+                  done
+
+    build:
+        name: Build
+        needs: [prepare]
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  fetch-depth: 0
+                  filter: tree:0
+            - name: Set up the toolchain
+              uses: ./.github/actions/setup-toolchain
+            - name: Restore the previous build store
+              id: build-cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ${{ env.DESTACK_CACHE_DIRECTORY }}
+                  key: build-${{ github.sha }}
+                  restore-keys: |
+                      build-
+            - name: Build workspace packages and fixture images
+              if: steps.build-cache.outputs.cache-hit != 'true'
+              run: just build-test-store
+            - name: Save the build store for scenario runners
+              if: steps.build-cache.outputs.cache-hit != 'true'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ${{ env.DESTACK_CACHE_DIRECTORY }}
+                  key: build-${{ github.sha }}
 
     check:
-        name: Check ${{ matrix.runner }} of ${{ strategy.job-total }}
-        needs: [repository]
+        name: ${{ matrix.label }}
+        needs: [prepare]
+        if: needs.prepare.outputs.check != '[]'
         runs-on: ubuntu-24.04
-        timeout-minutes: 20
+        timeout-minutes: 15
         strategy:
             fail-fast: false
             matrix:
-                include: ${{ fromJSON(needs.repository.outputs.runners) }}
+                include: ${{ fromJSON(needs.prepare.outputs.check) }}
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  fetch-depth: 0
+                  filter: tree:0
+            - name: Set up the toolchain
+              uses: ./.github/actions/setup-toolchain
+            - name: Check packages
+              env:
+                  PACKAGES: ${{ toJSON(matrix.packages) }}
+              run: |
+                  failed=()
+                  while read -r package; do
+                      echo "::group::$package"
+                      just check-package "$package" || failed+=("$package checks")
+                      echo "::endgroup::"
+                  done < <(jq --raw-output '.[]' <<< "$PACKAGES")
+                  if [ "${#failed[@]}" -gt 0 ]; then
+                      for title in "${failed[@]}"; do
+                          echo "::error::check failed: $title"
+                          echo "- check failed: $title" >> "$GITHUB_STEP_SUMMARY"
+                      done
+                      exit 1
+                  fi
+
+    unit:
+        name: ${{ matrix.label }}
+        needs: [prepare]
+        if: needs.prepare.outputs.unit != '[]'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        strategy:
+            fail-fast: false
+            matrix:
+                include: ${{ fromJSON(needs.prepare.outputs.unit) }}
         steps:
             - name: Start the test PostgreSQL without durability
               if: contains(matrix.databases, 'postgresql')
-              # pull and start it in the background while the runner sets up, on a host port Docker picks
               run: |
                   docker run --detach --name postgres --publish 127.0.0.1::5432 --env POSTGRES_HOST_AUTH_METHOD=trust \
                       postgres:18 -c fsync=off -c synchronous_commit=off -c full_page_writes=off > /dev/null 2>&1 &
@@ -66,17 +143,12 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-                  # fetch every commit and tag, as source derives its version from the last release tag
                   fetch-depth: 0
-                  # fetch commits alone, as git fetches the trees and blobs the checkout reads
                   filter: tree:0
             - name: Set up the toolchain
               uses: ./.github/actions/setup-toolchain
-              with:
-                  isBrowsing: ${{ matrix.isBrowsing }}
             - name: Wait for the test PostgreSQL
               if: contains(matrix.databases, 'postgresql')
-              # poll its TCP port each second for at most a minute, as the image's setup server listens on a socket alone
               run: |
                   for _ in $(seq 60); do
                       if docker exec postgres pg_isready --host 127.0.0.1 --quiet 2> /dev/null; then
@@ -89,28 +161,17 @@ jobs:
                   docker logs postgres
                   echo "the test PostgreSQL did not start within a minute" >&2
                   exit 1
-            - name: Run the checks
+            - name: Run unit tests
               env:
                   WORK: ${{ toJSON(matrix.work) }}
               run: |
-                  # run each package and go on past failures
                   failed=()
                   while read -r item; do
                       package="$(jq --raw-output .package <<< "$item")"
-                      mapfile -t files < <(jq --raw-output '.files[]' <<< "$item")
                       echo "::group::$package"
-
-                      # check the package on its one runner, then test its files when scheduled
-                      if [ "$(jq --raw-output .isChecked <<< "$item")" = true ]; then
-                          just check-package "$package" || failed+=("$package checks")
-                      fi
-                      if [ "$(jq --raw-output .isTested <<< "$item")" = true ]; then
-                          just test "$package" "${files[@]}" || failed+=("$package tests")
-                      fi
+                      just test "$package" --fast || failed+=("$package unit tests")
                       echo "::endgroup::"
                   done < <(jq --compact-output '.[]' <<< "$WORK")
-
-                  # name the failures and fail the job
                   if [ "${#failed[@]}" -gt 0 ]; then
                       for title in "${failed[@]}"; do
                           echo "::error::check failed: $title"
@@ -119,18 +180,165 @@ jobs:
                       exit 1
                   fi
             - name: Keep the traces of failed tests
-              # a failed or hung test states where its traces are, which leave with the runner otherwise
               if: failure()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: traces-${{ matrix.runner }}
+                  name: traces-unit-${{ strategy.job-index }}
+                  path: "@*/*/.destack/test/trace/"
+                  include-hidden-files: true
+                  if-no-files-found: ignore
+                  retention-days: 7
+
+    scenario:
+        name: ${{ matrix.label }}
+        needs: [prepare, build]
+        if: needs.prepare.outputs.scenario != '[]'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 20
+        strategy:
+            fail-fast: false
+            matrix:
+                include: ${{ fromJSON(needs.prepare.outputs.scenario) }}
+        steps:
+            - name: Start the test PostgreSQL without durability
+              if: contains(matrix.databases, 'postgresql')
+              run: |
+                  docker run --detach --name postgres --publish 127.0.0.1::5432 --env POSTGRES_HOST_AUTH_METHOD=trust \
+                      postgres:18 -c fsync=off -c synchronous_commit=off -c full_page_writes=off > /dev/null 2>&1 &
+            - name: Check out repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  fetch-depth: 0
+                  filter: tree:0
+            - name: Set up the toolchain
+              uses: ./.github/actions/setup-toolchain
+            - name: Restore the shared build store
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ${{ env.DESTACK_CACHE_DIRECTORY }}
+                  key: build-${{ github.sha }}
+                  fail-on-cache-miss: true
+            - name: Wait for the test PostgreSQL
+              if: contains(matrix.databases, 'postgresql')
+              run: |
+                  for _ in $(seq 60); do
+                      if docker exec postgres pg_isready --host 127.0.0.1 --quiet 2> /dev/null; then
+                          port="$(docker port postgres 5432/tcp | cut -d: -f2)"
+                          echo "DESTACK_TEST_POSTGRES=postgres://postgres@127.0.0.1:$port/destack_test" >> "$GITHUB_ENV"
+                          exit 0
+                      fi
+                      sleep 1
+                  done
+                  docker logs postgres
+                  echo "the test PostgreSQL did not start within a minute" >&2
+                  exit 1
+            - name: Run scenario tests
+              env:
+                  WORK: ${{ toJSON(matrix.work) }}
+              run: |
+                  failed=()
+                  while read -r item; do
+                      package="$(jq --raw-output .package <<< "$item")"
+                      mapfile -t files < <(jq --raw-output '.files[]' <<< "$item")
+                      echo "::group::$package"
+                      just test "$package" --scenario ${files[@]+"${files[@]}"} || failed+=("$package scenario tests")
+                      echo "::endgroup::"
+                  done < <(jq --compact-output '.[]' <<< "$WORK")
+                  if [ "${#failed[@]}" -gt 0 ]; then
+                      for title in "${failed[@]}"; do
+                          echo "::error::check failed: $title"
+                          echo "- check failed: $title" >> "$GITHUB_STEP_SUMMARY"
+                      done
+                      exit 1
+                  fi
+            - name: Keep the traces of failed tests
+              if: failure()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: traces-scenario-${{ strategy.job-index }}
+                  path: "@*/*/.destack/test/trace/"
+                  include-hidden-files: true
+                  if-no-files-found: ignore
+                  retention-days: 7
+
+    browser:
+        name: ${{ matrix.label }}
+        needs: [prepare, build]
+        if: needs.prepare.outputs.browser != '[]'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 20
+        strategy:
+            fail-fast: false
+            matrix:
+                include: ${{ fromJSON(needs.prepare.outputs.browser) }}
+        steps:
+            - name: Start the test PostgreSQL without durability
+              if: contains(matrix.databases, 'postgresql')
+              run: |
+                  docker run --detach --name postgres --publish 127.0.0.1::5432 --env POSTGRES_HOST_AUTH_METHOD=trust \
+                      postgres:18 -c fsync=off -c synchronous_commit=off -c full_page_writes=off > /dev/null 2>&1 &
+            - name: Check out repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  fetch-depth: 0
+                  filter: tree:0
+            - name: Set up the toolchain
+              uses: ./.github/actions/setup-toolchain
+              with:
+                  isBrowsing: "true"
+            - name: Restore the shared build store
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ${{ env.DESTACK_CACHE_DIRECTORY }}
+                  key: build-${{ github.sha }}
+                  fail-on-cache-miss: true
+            - name: Wait for the test PostgreSQL
+              if: contains(matrix.databases, 'postgresql')
+              run: |
+                  for _ in $(seq 60); do
+                      if docker exec postgres pg_isready --host 127.0.0.1 --quiet 2> /dev/null; then
+                          port="$(docker port postgres 5432/tcp | cut -d: -f2)"
+                          echo "DESTACK_TEST_POSTGRES=postgres://postgres@127.0.0.1:$port/destack_test" >> "$GITHUB_ENV"
+                          exit 0
+                      fi
+                      sleep 1
+                  done
+                  docker logs postgres
+                  echo "the test PostgreSQL did not start within a minute" >&2
+                  exit 1
+            - name: Run browser scenarios
+              env:
+                  WORK: ${{ toJSON(matrix.work) }}
+              run: |
+                  failed=()
+                  while read -r item; do
+                      package="$(jq --raw-output .package <<< "$item")"
+                      mapfile -t files < <(jq --raw-output '.files[]' <<< "$item")
+                      echo "::group::$package"
+                      just test "$package" --scenario "${files[@]}" || failed+=("$package browser scenarios")
+                      echo "::endgroup::"
+                  done < <(jq --compact-output '.[]' <<< "$WORK")
+                  if [ "${#failed[@]}" -gt 0 ]; then
+                      for title in "${failed[@]}"; do
+                          echo "::error::check failed: $title"
+                          echo "- check failed: $title" >> "$GITHUB_STEP_SUMMARY"
+                      done
+                      exit 1
+                  fi
+            - name: Keep the traces of failed tests
+              if: failure()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: traces-browser-${{ strategy.job-index }}
                   path: "@*/*/.destack/test/trace/"
                   include-hidden-files: true
                   if-no-files-found: ignore
                   retention-days: 7
 
     macos:
-        name: Test updates on macOS
+        name: "macOS: update"
         runs-on: macos-15
         timeout-minutes: 10
         steps:
@@ -138,9 +346,7 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-                  # fetch every commit and tag, as source derives its version from the last release tag
                   fetch-depth: 0
-                  # fetch commits alone, as git fetches the trees and blobs the checkout reads
                   filter: tree:0
             - name: Set up
               uses: ./.github/actions/setup
