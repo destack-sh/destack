@@ -149,9 +149,6 @@ const STATE_DIRECTORIES = ["universe", "machines", WORKERD_DIRECTORY, "distribut
 /** How long the local universe's machine may take to answer after it starts, in milliseconds. */
 const MACHINE_START_MILLISECONDS = 30_000;
 
-/** How long to wait between asks whether the local universe's machine answers, in milliseconds. */
-const MACHINE_POLL_MILLISECONDS = 100;
-
 /** The machine's liveness probe, which answers once it runs. */
 const LIVENESS = "/livez";
 
@@ -1062,53 +1059,63 @@ export class LocalUniverse {
         // stop a machine a client started on the universe's directory, which outlives a universe that stopped hard
         const { environment } = this;
         const { home } = this;
-        if ((await ComputerDevice.inspect(home.directory, environment)).kind === "running") {
-            await new MachineProcess(home.directory, environment).stop();
+        const machine = new MachineProcess(home.directory, environment);
+        const deadline = environment.clock.timeout(MACHINE_START_MILLISECONDS);
+        if (
+            (await ComputerDevice.inspect(home.directory, environment, deadline)).kind === "running"
+        ) {
+            await machine.stop();
         }
 
-        // run the checkout's program as its machine against the universe, printing its lines
+        // pass on the variables the checkout's program reads
         const inherited = INHERITED.flatMap((variable) => {
             const value = environment.process.variables[variable];
 
             return value === undefined ? [] : [[variable, value] as const];
         });
-        const child = LocalProcess.start(
-            "machine",
-            {
-                command: [
-                    environment.process.executable,
-                    "run",
-                    "--preload",
-                    fileURLToPath(import.meta.resolve("@destack/package/bun/preload")),
-                    "--no-env-file",
-                    join(CHECKOUT, "@destack/cli/src/main.ts"),
-                    ...Release.arguments("machine"),
-                ],
-                directory: join(CHECKOUT, "@destack/cli"),
-                variables: {
-                    ...Object.fromEntries(inherited),
-                    ...this.variables,
-                    DESTACK_DIRECTORY: home.directory,
-                    DESTACK_PORT: String(this.ports.machine),
-                },
-                print: (name, line) => this.print(name, line),
-            },
-            environment,
-        );
+        // start it, waiting for its notification that it serves until it exits or the deadline passes
+        let child: LocalProcess | undefined;
+        try {
+            await machine.listen(deadline, undefined, async () => {
+                // run the checkout's program as its machine against the universe, printing its lines
+                const started = LocalProcess.start(
+                    "machine",
+                    {
+                        command: [
+                            environment.process.executable,
+                            "run",
+                            "--preload",
+                            fileURLToPath(import.meta.resolve("@destack/package/bun/preload")),
+                            "--no-env-file",
+                            join(CHECKOUT, "@destack/cli/src/main.ts"),
+                            ...Release.arguments("machine"),
+                        ],
+                        directory: join(CHECKOUT, "@destack/cli"),
+                        variables: {
+                            ...Object.fromEntries(inherited),
+                            ...this.variables,
+                            DESTACK_DIRECTORY: home.directory,
+                            DESTACK_PORT: String(this.ports.machine),
+                        },
+                        print: (name, line) => this.print(name, line),
+                    },
+                    environment,
+                );
+                child = started;
 
-        // wait until it answers, refusing a machine that exits or stays silent
-        const { clock } = environment;
-        const deadline = clock.now() + MACHINE_START_MILLISECONDS;
-        while ((await ComputerDevice.inspect(home.directory, environment)).kind !== "running") {
-            const code = await Promise.race([child.exited, clock.sleep(MACHINE_POLL_MILLISECONDS)]);
-            if (typeof code === "number" || clock.now() > deadline) {
-                await child[Symbol.asyncDispose]();
-                throw new Error("the local universe's machine did not start: read its lines above");
-            }
+                // end the wait once it exits
+                const exited = new AbortController();
+                void started.exited.then(() => exited.abort());
+
+                return exited.signal;
+            });
+        } catch (error) {
+            await child?.[Symbol.asyncDispose]();
+            throw error;
         }
         this.print("machine", `http://${LOOPBACK}:${this.ports.machine}`);
 
-        return child;
+        return present(child, "the local universe's machine");
     }
 
     /** Serve a computer's requests and sockets once it starts, and the universe's at its origin. */
