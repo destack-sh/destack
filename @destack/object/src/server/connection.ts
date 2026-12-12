@@ -131,7 +131,7 @@ export class ObjectConnectionServer {
         // run the procedure in a context of its own, its caller verified for this call
         const context = new RequestContext(called, await this.#authenticate(called));
         const { response } = await this.#procedures().handle(
-            { ...request, body: () => Promise.resolve(request.body) },
+            { ...request, signal, body: () => Promise.resolve(request.body) },
             { context },
         );
         if (response === undefined) {

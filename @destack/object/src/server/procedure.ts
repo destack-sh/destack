@@ -118,9 +118,14 @@ export class ProcedureCall<State extends Context> {
 
     /** Read how a failure ends the call. */
     #end(error: unknown): ProcedureEnding {
-        // end as cancelled when the caller aborts
+        // end as closed once the caller aborts
         if (this.context.signal?.aborted === true) {
-            return { outcome: "cancelled" };
+            const closed = CallError.http("CLIENT_CLOSED_REQUEST", {
+                message: "the caller closed the call",
+                cause: error,
+            });
+
+            return { outcome: "cancelled", error: closed };
         }
 
         // report any other failure
