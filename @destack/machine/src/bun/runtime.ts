@@ -108,6 +108,9 @@ export class BunRuntime implements Runtime {
     /** The runtime's spans and durations. */
     readonly #scope: TelemetryScope;
 
+    /** Imported root exports cached by image digest and export specifier. */
+    readonly #imported = new Map<string, Promise<unknown>>();
+
     /** Run instances below a directory, calling addresses through the machine's egress. */
     constructor(options: {
         /** The directory of each instance's files. */
@@ -154,33 +157,49 @@ export class BunRuntime implements Runtime {
 
     /** Import an export of an image's root with this process's builtins, absent for none. */
     import(image: Digest, specifier: string): Promise<unknown> {
-        return this.#scope.span("destack.runtime.import", {}, async () => {
-            // take none of a root without the export
-            const read = await this.#packages.image(image);
-            const build = await this.#packages.contents(read.root);
-            const exported = (await build.exports(BUN_RUNTIME))[specifier];
-            if (exported === undefined) {
-                return undefined;
-            }
+        // reuse an immutable export already imported by this runtime
+        const key = `${image}\0${specifier}`;
+        const cached = this.#imported.get(key);
+        if (cached !== undefined) {
+            return cached;
+        }
+        const loading = this.#scope
+            .span("destack.runtime.import", {}, async () => {
+                // take none of a root without the export
+                const read = await this.#packages.image(image);
+                const build = await this.#packages.contents(read.root);
+                const exported = (await build.exports(BUN_RUNTIME))[specifier];
+                if (exported === undefined) {
+                    return undefined;
+                }
 
-            // import a builtin's export as this process's own instance in one real operation, never a second copy
-            const shared = BunRuntime.#shared(build.manifest.package.name, specifier);
-            if (this.#program.shares(shared)) {
-                return await this.#environment.scheduler.run(() => this.#program.module(shared));
-            }
+                // import a builtin's export as this process's own instance in one real operation, never a second copy
+                const shared = BunRuntime.#shared(build.manifest.package.name, specifier);
+                if (this.#program.shares(shared)) {
+                    return await this.#environment.scheduler.run(() =>
+                        this.#program.module(shared),
+                    );
+                }
 
-            // link the builtins to this process's own and import the export
-            const directory = await this.#build(image);
-            const imports = await this.#imports(read);
+                // link the builtins to this process's own and import the export
+                const directory = await this.#build(image);
+                const imports = await this.#imports(read);
 
-            // load the modules as one real operation, completed in order whether the host loaded them before or not
-            return await this.#environment.scheduler.run(async () => {
-                await this.#program.link(imports);
-                const module: unknown = await import(join(directory, exported.path));
+                // load the modules as one real operation, completed in order whether the host loaded them before or not
+                return await this.#environment.scheduler.run(async () => {
+                    await this.#program.link(imports);
+                    const module: unknown = await import(join(directory, exported.path));
 
-                return module;
+                    return module;
+                });
+            })
+            .catch((error: unknown) => {
+                this.#imported.delete(key);
+                throw error;
             });
-        });
+        this.#imported.set(key, loading);
+
+        return loading;
     }
 
     /** List the modules the builds Bun loads of an image may load: imports and Bun exports. */
