@@ -37,6 +37,7 @@ import { TestDatabase } from "@destack/db/test";
 import { DeviceReplica } from "@destack/object/device";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import accountPackage from "@destack/account/package";
+import objectPackage from "@destack/object/package";
 import { TABLE, and, eq } from "@destack/db";
 import * as accountObject from "@destack/account/object";
 import type { Login } from "@destack/account/native";
@@ -354,6 +355,46 @@ test("relay the enclosing user", async () => {
                 : [],
         ),
     ).toEqual([[owner, ["email", "emailVerified", "login", "suspendedAt"]]]);
+});
+
+test("call the universe for a person under an installation's grant", async () => {
+    // grant the installation to list the owner's spaces, as Home's main capability does
+    const { fixture, notes } = await serveInstallation();
+    const { owner } = fixture;
+    const granted = await owner.client(objectPackage).grant.create({
+        scope: owner.id,
+        delegate: notes,
+        permissions: [{ permission: user.permission("open") }],
+    });
+
+    // list them through the space's account remote, as the installation acting for the owner
+    const connections = new DisposableStack();
+    onTestFinished(() => connections.dispose());
+    const remote = (await fixture.space).remote(connections);
+    const signer = {
+        subject: owner.subject,
+        actors: [notes],
+        grants: [{ id: granted.id, scope: owner.id, permissions: granted.permissions }],
+    };
+    const called = await remote.call(
+        Scope.universe.id,
+        user.call("spaces", { id: owner.id }),
+        signer,
+    );
+
+    // list the owner's personal space and the three spaces of the example account, its home first
+    expect(called).toEqual({
+        items: [
+            {
+                account: Account.personal(owner.id),
+                address: "@account-c8fa9e7f8722",
+                id: expect.any(String),
+            },
+            { account: ids.account, address: "@example", id: Account.home(ids.account) },
+            { account: ids.account, address: "@example/other", id: expect.any(String) },
+            { account: ids.account, address: "@example/space", id: ids.space },
+        ],
+    });
 });
 
 /** Serve a space with one installation below its account, next to another space of the account. */
