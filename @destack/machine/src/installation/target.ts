@@ -489,6 +489,21 @@ export class InstallationTarget {
         };
     }
 
+    /** List the installable builds an image requires, a protocol's by its implementing server. */
+    static async dependencies(
+        image: Digest,
+        reading: Pick<Space, "builds" | "machine" | "read">,
+    ): Promise<PackageBuild[]> {
+        // read the image's root and entries, then resolve its installable Destack dependencies
+        const opened = await reading.builds.image(image);
+        const reader = await reading.builds.contents(opened.root);
+        const entries = await BuildImage.entries(opened, (digest) => reading.builds.get(digest));
+        const requires = await InstallationTarget.#requires(reader, entries, reading.machine);
+        const root = BuildManifest.package(reader.manifest).id;
+
+        return await InstallationTarget.#dependencies(requires, root, reading);
+    }
+
     /** List the builds a space installs for an image's requirements, a protocol's by its server. */
     static async #dependencies(
         requires: Readonly<Record<string, DependencyRelease>>,
