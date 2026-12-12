@@ -465,11 +465,23 @@ export class ObjectConnection implements ObjectRemote {
         }
     }
 
-    /** Call the store serving the scope, counted as the world's work. */
+    /** Call the store serving the scope as the world's work, again once a refusal is resolved. */
     async #call<Value>(
         send: (store: ProcedureClient<ObjectStoreProcedures>) => Promise<Value>,
     ): Promise<Value> {
-        return await this.#options.environment.scheduler.task(async () => await this.#send(send));
+        // count the call as the world's work
+        const { environment, consent } = this.#options;
+        const call = () => environment.scheduler.task(async () => await this.#send(send));
+        try {
+            return await call();
+        } catch (error) {
+            // call again once the caller resolved the refusal, outside the world's work as a person may answer it
+            if (consent !== undefined && (await consent(error))) {
+                return await call();
+            }
+
+            throw error;
+        }
     }
 
     /** Send a call to the store serving the scope, at its machine once the scope moved. */
@@ -477,7 +489,7 @@ export class ObjectConnection implements ObjectRemote {
         send: (store: ProcedureClient<ObjectStoreProcedures>) => Promise<Value>,
     ): Promise<Value> {
         try {
-            return await this.#socket.call(send);
+            return await send(this.#socket.store);
         } catch (error) {
             // rethrow anything but a move to a machine this connection can reach
             const moved = CallError.data(error, "MISDIRECTED_REQUEST");
@@ -491,7 +503,7 @@ export class ObjectConnection implements ObjectRemote {
             this.#moved?.close();
             this.#moved = new ObjectConnectionSocket(this.#options, async () => url);
 
-            return this.#moved.call(send);
+            return await send(this.#moved.store);
         }
     }
 
@@ -590,23 +602,6 @@ class ObjectConnectionSocket {
         this.#live?.close();
         this.#live = undefined;
         this.#opened = undefined;
-    }
-
-    /** Call the store, again once the caller resolved a refusal. */
-    async call<Value>(
-        send: (store: ProcedureClient<ObjectStoreProcedures>) => Promise<Value>,
-    ): Promise<Value> {
-        try {
-            return await send(this.store);
-        } catch (error) {
-            // call again once the caller resolved the refusal
-            const { consent } = this.#options;
-            if (consent !== undefined && (await consent(error))) {
-                return send(this.store);
-            }
-
-            throw error;
-        }
     }
 
     /** Read the socket open now, opening one once the last closed. */
