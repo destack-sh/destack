@@ -111,6 +111,7 @@ A `Setting` answers its value and its resolutions.
 ### Groups
 
 `defineSettingGroup` declares a heading with an icon, and each setting points at its group.
+A setting and its group come from the same package, and builds list each group as a `setting-group` declaration.
 
 ```ts
 import { t } from "@destack/locale";
@@ -123,9 +124,6 @@ export const editor = defineSettingGroup({
     icon: "text-cursor",
 });
 ```
-
-A setting and its group come from the same package.
-Builds list each group as a `setting-group` declaration.
 
 ### Scopes
 
