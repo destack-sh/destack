@@ -46,11 +46,12 @@ export function TextDiagram(properties: {
     /** The diagram code. */
     readonly code: string;
 }): JSX.Element {
-    // render the diagram as SVG, keeping its drawing alone
+    // render the diagram as SVG, following its code before the first await
     const drawn = createMemo(async () => {
+        const { code } = properties;
         const { renderAsync } = await import("pele/lazy");
 
-        return clean((await renderAsync(properties.code, { responsive: true })).svg);
+        return clean((await renderAsync(code, { responsive: true })).svg);
     });
 
     return (
