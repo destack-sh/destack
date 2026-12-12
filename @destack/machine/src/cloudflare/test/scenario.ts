@@ -277,7 +277,6 @@ class Space {
                             name: `app-${name}`,
                             source: { kind: "release", version: MODULE.package.version },
                             version: MODULE_RELEASE,
-                            allowed: [],
                             createdAt: 0,
                             updatedAt: 0,
                         }),
