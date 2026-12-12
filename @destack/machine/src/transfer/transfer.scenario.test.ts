@@ -585,7 +585,16 @@ test("authorize a move by step-up", async () => {
         outcomes,
         revoked: await refusal(fence(space, bound)),
     }).toEqual({
-        challenge: ["UNAUTHORIZED", { assurance: 2, maxAge: 900_000 }],
+        challenge: [
+            "UNAUTHORIZED",
+            {
+                permission: stackObject.transfer.permission("create"),
+                scope: space,
+                objectId: null,
+                assurance: 2,
+                maxAge: 900_000,
+            },
+        ],
         moved: [computer.machine.id, peer.machine.id],
         outcomes: [
             [
