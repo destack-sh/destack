@@ -2507,12 +2507,7 @@ export class Space {
             universe: (await machine.universe()).origin,
             build: reader,
             resources,
-            keys: await machine.scope.span("destack.space.serve.context.root", {}, async () =>
-                InstallationRoot.open(
-                    await InstallationRoot.derive(identity, id),
-                    machine.environment.crypto,
-                ),
-            ),
+            keys: InstallationRoot.lazy(identity, id, machine.environment.crypto),
             fetch: (request) => network.fetch(request),
             environment: {
                 clock,
