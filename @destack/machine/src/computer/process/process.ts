@@ -65,15 +65,18 @@ export class MachineProcess {
     readonly environment: MachineHost;
     /** The owner's loopback connection to the running machine. */
     readonly loopback: Loopback;
+    /** The machine's log file. */
+    readonly log: string;
 
     /** The telemetry of the launches and shutdowns. */
     readonly #scope: TelemetryScope;
 
     /** Address the machine process of a state directory. */
     constructor(directory: string, environment: MachineHost) {
-        // take the directory and the environment, with the telemetry and the loopback on them
+        // take the directory, its log, the environment, its telemetry and the loopback
         this.directory = directory;
         this.environment = environment;
+        this.log = join(directory, LOG_FILE);
         this.#scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
         this.loopback = new Loopback(directory, environment, new Bookmark());
     }
@@ -155,7 +158,7 @@ export class MachineProcess {
             // let the OS supervisor start a registered machine
             const autostart = await Autostart.of(this.directory, this.environment);
             if (autostart.isSupervised && (await autostart.isRegistered())) {
-                await this.listen(signal, join(this.directory, LOG_FILE), async () => {
+                await this.listen(signal, this.log, async () => {
                     await autostart.start();
 
                     return undefined;
@@ -289,16 +292,16 @@ export class MachineProcess {
                   ];
 
         // start the machine, stopping it when its start fails
-        const log = { file: join(this.directory, LOG_FILE) };
+        const output = { file: this.log };
         let child: ReturnType<typeof process.spawn> | undefined;
         try {
-            await this.listen(signal, log.file, async () => {
+            await this.listen(signal, this.log, async () => {
                 // spawn it writing its output to its log, independently of the launching terminal
                 const spawned = process.spawn([executable, ...runArguments], {
                     isDetached: true,
                     stdin: "ignore",
-                    stdout: log,
-                    stderr: log,
+                    stdout: output,
+                    stderr: output,
                     variables,
                 });
                 child = spawned;
