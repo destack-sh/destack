@@ -528,6 +528,31 @@ function handlePlan(handler: ActionHandler<PlanInputs>): void {
 /** The inputs of planning the week. */
 type PlanInputs = typeof plan extends Action<infer Inputs> ? Inputs : never;
 
+test("read where actions run in a computation", () => {
+    // attach a host, then read its context
+    const actions = new ActionRegistry();
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    const space = principal.space.reference(
+        Scope.universe.id,
+        "space-01996ab0-0000-7000-8000-000000000002",
+    );
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map(),
+            scope: space.id,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        closing.signal,
+    );
+    const { tab } = testWorld();
+    const read = createRoot(() => createMemo(() => actions.context(tab).scope));
+
+    expect(read()).toEqual(space.id);
+});
+
 test("report failed actions", async () => {
     // run an action whose error is declared, then one whose error is not
     const told: [string, string | undefined][] = [];

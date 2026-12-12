@@ -5,14 +5,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import { PageUndo } from "./undo.ts";
 import { isServer } from "@solidjs/web";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
-import {
-    type Accessor,
-    createMemo,
-    createSignal,
-    onCleanup,
-    type Setter,
-    useContext,
-} from "solid-js";
+import { type Accessor, createSignal, onCleanup, type Setter, useContext } from "solid-js";
 import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
 import {
     Keyboard,
@@ -285,8 +278,6 @@ export class ActionRegistry {
     readonly #keys: Readonly<Record<DeclarationKey, readonly Keybinding[]>>;
     /** The page's environment, which spans each run, absent off a page. */
     readonly #environment: BrowserEnvironment | undefined;
-    /** The attached host, pending until the page attaches. */
-    readonly #attached: Accessor<ActionHost>;
     /** The strokes a person types of shortcuts pressed after one another. */
     readonly sequence = new ShortcutSequence();
     /** Another page's keybindings, which this page runs there after its own. */
@@ -320,15 +311,6 @@ export class ActionRegistry {
         const [attachments, setAttachments] = createSignal(0, { ownedWrite: true });
         this.#attachments = attachments;
         this.#setAttachments = setAttachments;
-        this.#attached = createMemo(
-            async () => {
-                // follow the attachments, pending until the first
-                attachments();
-
-                return this.#host ?? (await Promise.withResolvers<never>().promise);
-            },
-            { lazy: true, transparent: true },
-        );
 
         // follow where the person is
         const [last, setLast] = createSignal<Element | null>(null, { ownedWrite: true });
@@ -1224,8 +1206,9 @@ export class ActionRegistry {
 
     /** Read where actions run now: for the person, in the page's space. */
     context(environment: BrowserEnvironment): ActionContext {
-        // read the attached host, which a server render attaches before it starts
-        const host = isServer && this.#host === undefined ? unmounted() : this.#attached();
+        // read the host, which every page attaches before it renders
+        this.#attachments();
+        const host = this.#host ?? unmounted();
         const { packageId, type, scope, id } = host.person;
 
         return {
