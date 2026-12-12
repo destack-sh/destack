@@ -91,6 +91,7 @@ async function connect(actions: ActionRegistry) {
             "status.show": ignore,
             "status.hide": ignore,
             "sync.set": ignore,
+            "content.show": ignore,
         },
         signal,
     );

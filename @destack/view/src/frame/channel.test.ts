@@ -37,6 +37,7 @@ function openPair(run: (action: DeclarationReference) => void) {
             "status.show": ignore,
             "status.hide": ignore,
             "sync.set": (sync) => void synced.push(sync),
+            "content.show": ignore,
         },
         closing.signal,
     );

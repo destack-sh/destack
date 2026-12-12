@@ -37,6 +37,10 @@ const styles = style.create({
         display: "block",
         inlineSize: "100%",
     },
+    // leave the shell's ground until the app paints, as a page loading shows nothing yet
+    hidden: {
+        visibility: "hidden",
+    },
 });
 
 /** Frame an installation's view on its own origin, opened through the page's open path. */
@@ -111,9 +115,16 @@ export function FrameElement(properties: {
         { signal: closing.signal },
     );
 
+    // fail on a refused launch, else on a refused connect, which leaves the app hidden
+    const failed = () => {
+        const refusal = properties.frame.refusal();
+
+        return failure() ?? (refusal === null ? undefined : Failure.of(refusal));
+    };
+
     return (
         <Show
-            when={failure()}
+            when={failed()}
             keyed
             fallback={
                 <Show when={location()}>
@@ -123,7 +134,11 @@ export function FrameElement(properties: {
                             src={at()}
                             title={properties.title}
                             allow="clipboard-read; clipboard-write; fullscreen"
-                            {...style.attrs([styles.frame, properties.xstyle])}
+                            {...style.attrs([
+                                styles.frame,
+                                !properties.frame.isShown() && styles.hidden,
+                                properties.xstyle,
+                            ])}
                         />
                     )}
                 </Show>

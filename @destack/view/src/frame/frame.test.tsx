@@ -195,6 +195,26 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
         });
 });
 
+test("show an app once it paints, hiding it again while its next document loads", async () => {
+    // connect the frame's app, and read whether it shows before and after it paints
+    const { element, frame, closing } = frameApp();
+    const first = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    await expect.poll(() => first.called.lifecycles.length).toBe(1);
+    flush();
+    const shown = [frame.isShown()];
+    first.channel.notify("content.show", {});
+    await expect.poll(() => (flush(), frame.isShown())).toBe(true);
+    shown.push(frame.isShown());
+
+    // open the channel of the app's next document
+    const next = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    await expect.poll(() => next.called.lifecycles.length).toBe(1);
+    flush();
+    shown.push(frame.isShown());
+
+    expect(shown).toEqual([false, true, false]);
+});
+
 test("refuse a connect from another origin than the app's first", async () => {
     // connect the app, then its window again from another origin
     const { element, frame, closing } = frameApp();

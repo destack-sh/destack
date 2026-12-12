@@ -4,7 +4,7 @@ import { type DeclarationKey, DeclarationReference } from "@destack/package/decl
 import { present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { type ActionRegistry, useActions } from "../page/action.ts";
-import { useMount, type ViewHost } from "../page/context.ts";
+import { useEnvironment, useMount, type ViewHost } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { useSync, type ViewSync } from "../scope/sync.ts";
 import { createComponent, isServer, type JSX } from "../solid/component.ts";
@@ -15,6 +15,7 @@ import {
     createSignal,
     onBrowser,
     onCleanup,
+    onSettled,
     untrack,
 } from "../solid/reactive.ts";
 import { type StatusEntry, useStatuses } from "../status/status.ts";
@@ -190,6 +191,11 @@ export class Shell {
         this.#channel.notify("focus.leave", { direction });
     }
 
+    /** Tell the shell the app painted its first content. */
+    showContent(): void {
+        this.#channel.notify("content.show", {});
+    }
+
     /** Tell the shell the height of the app's content. */
     resize(height: number): void {
         this.#channel.notify("size.set", { height });
@@ -267,11 +273,15 @@ export function ShellRoot(properties: {
     const { signal } = closing;
     const { host } = properties;
     const shell = isServer ? null : new Shell(host, useActions(), signal);
+    const environment = useEnvironment();
 
-    // connect the app to its shell in the browser alone
+    // connect the app to its shell in the browser alone, showing it once its first render paints
     onBrowser(() => {
         if (shell !== null) {
             connect(shell, host, signal);
+            onSettled(() => {
+                environment.display.frame().then(() => shell.showContent(), globalThis.reportError);
+            });
         }
     });
 

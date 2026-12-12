@@ -46,6 +46,8 @@ export class Frame {
     readonly size: Accessor<number | null>;
     /** Why the shell refused the app's last connect, null once a channel opens. */
     readonly refusal: Accessor<TypeError | null>;
+    /** Whether the app painted its first content since it last opened a channel. */
+    readonly isShown: Accessor<boolean>;
     /** What the shell does for the app. */
     readonly #shell: FrameShell;
     /** Set what the app says of itself. */
@@ -56,6 +58,7 @@ export class Frame {
         readonly sync: (sync: FrameSync) => void;
         readonly size: (height: number | null) => void;
         readonly refusal: (refusal: TypeError | null) => void;
+        readonly isShown: (isShown: boolean) => void;
     };
     /** How present the shell shows the app, which a new channel learns. */
     #lifecycle: FrameLifecycle = "active";
@@ -82,12 +85,14 @@ export class Frame {
         );
         const [size, setSize] = createSignal<number | null>(null, owned);
         const [refusal, setRefusal] = createSignal<TypeError | null>(null, owned);
+        const [isShown, setShown] = createSignal(false, owned);
         this.location = location;
         this.document = document;
         this.actions = actions;
         this.sync = sync;
         this.size = size;
         this.refusal = refusal;
+        this.isShown = isShown;
         this.#set = {
             location: (next) => void setLocation(next),
             document: (next) => void setDocument(next),
@@ -95,6 +100,7 @@ export class Frame {
             sync: (next) => void setSync(next),
             size: (next) => void setSize(next),
             refusal: (next) => void setRefusal(next),
+            isShown: (next) => void setShown(next),
         };
     }
 
@@ -134,6 +140,7 @@ export class Frame {
             "status.hide": ({ status }: { readonly status: DeclarationReference }) =>
                 this.statuses.hide(status),
             "sync.set": (sync: FrameSync) => this.#set.sync(sync),
+            "content.show": () => this.#set.isShown(true),
         };
     }
 
@@ -147,6 +154,7 @@ export class Frame {
     #open(channel: FrameChannel<"shell">): void {
         // forget what the app said before, and forward the shell's keybindings and lifecycle
         this.#set.refusal(null);
+        this.#set.isShown(false);
         this.statuses.clear();
         this.#set.actions([]);
         channel.notify("keybindings.forward", { keybindings: [...this.#keybindings] });

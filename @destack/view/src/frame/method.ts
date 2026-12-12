@@ -245,6 +245,8 @@ export const FRAME_METHODS = {
     }),
     /** Set the app's sync. */
     "sync.set": FrameMethod.define({ from: "frame", parameters: FrameSync }),
+    /** Show the app's content once its first render paints, which the shell hides until then. */
+    "content.show": FrameMethod.define({ from: "frame", parameters: schema.object({}) }),
 };
 
 /** The name of a method of the frame protocol. */
