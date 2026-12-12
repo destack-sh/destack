@@ -119,8 +119,8 @@ const LOCAL_RUNTIMES = ["bun", "workerd"] as const;
 /** Where a local universe's managed machines run. */
 export type LocalRuntime = (typeof LOCAL_RUNTIMES)[number];
 
-/** The apps a fresh universe publishes from their checkouts in the main universe's directory. */
-const APPS = ["@destack/home", "@destack/tasks"] as const;
+/** The packages a fresh universe publishes from their checkouts in the main universe. */
+const PACKAGES = ["@destack/home", "@destack/tasks", "@destack/pages"] as const;
 
 /** The invitations the cli's `invited --json` lists, as the operator's login reads them. */
 const Invited = schema.array(
@@ -442,7 +442,7 @@ export class LocalUniverse {
         return stack.move();
     }
 
-    /** Set up a universe without a signed-in device: sign in, seed and publish the apps. */
+    /** Set up a universe without a signed-in device: sign in, seed and publish the packages. */
     async #setUp(
         signal: AbortSignal,
         initial?: { readonly version: string; readonly build: PlatformBuild },
@@ -453,15 +453,15 @@ export class LocalUniverse {
         }
         await this.#wait(LIVENESS, this.#regions(), signal);
 
-        // sign the operator in, seed the platform's home, then publish each app from its checkout
+        // sign the operator in, seed the platform's home, then publish each package from its checkout
         await this.#login();
         await this.#seed(initial);
         const release = new Profile("release");
         const main = new UniverseHome(release, release.universe, this.environment.host.home);
         await Promise.all(
-            APPS.map(async (app) => {
-                await this.cli(["publish", main.checkout(`/${app}.git`), "--yes"]);
-                this.print("setup", `published ${app}`);
+            PACKAGES.map(async (name) => {
+                await this.cli(["publish", main.checkout(`/${name}.git`), "--yes"]);
+                this.print("setup", `published ${name}`);
             }),
         );
     }
