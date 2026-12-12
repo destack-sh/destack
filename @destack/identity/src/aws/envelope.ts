@@ -40,7 +40,7 @@ export class Envelope {
         configuration: EnvelopeConfiguration,
         owner: string,
         credentials: AwsCredentials | undefined,
-        environment: Pick<Environment, "clock" | "crypto" | "network">,
+        environment: Pick<Environment, "clock" | "crypto" | "network" | "telemetry">,
     ) {
         // keep the configuration and the owner
         this.configuration = configuration;

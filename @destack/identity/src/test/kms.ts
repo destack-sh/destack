@@ -36,8 +36,8 @@ const NONCE_BYTES = 12;
 
 /** A KMS in memory: one AES key, its ciphertexts bound to their key id and encryption context. */
 export class TestKms {
-    /** The clock, WebCrypto and randomness it answers with. */
-    readonly environment: Pick<Environment, "clock" | "crypto" | "random">;
+    /** The environment it answers in. */
+    readonly environment: Pick<Environment, "clock" | "crypto" | "random" | "telemetry">;
     /** The operations called, in order. */
     readonly operations: string[] = [];
     /** The key encrypting every data key. */
@@ -46,7 +46,7 @@ export class TestKms {
     readonly #signer: AwsSigner;
 
     /** Start a KMS with a fresh key in an environment. */
-    constructor(environment: Pick<Environment, "clock" | "crypto" | "random">) {
+    constructor(environment: Pick<Environment, "clock" | "crypto" | "random" | "telemetry">) {
         // keep the environment, a fresh key and the signer of the accepted credentials
         this.environment = environment;
         this.#key = environment.crypto.importKey(

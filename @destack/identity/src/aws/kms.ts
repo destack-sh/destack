@@ -1,4 +1,4 @@
-import type { Environment, Network } from "@destack/environment";
+import { Deadline, type Environment, type Network } from "@destack/environment";
 import { schema } from "@destack/schema";
 import { IdentityError } from "../error/index.ts";
 import { type KeyringEnvironment, LocalKeyring } from "../keyring/index.ts";
@@ -9,9 +9,6 @@ const SERVICE = "kms";
 
 /** The JSON protocol version of KMS's API. */
 const CONTENT_TYPE = "application/x-amz-json-1.1";
-
-/** How long a KMS call may take before it refuses, in milliseconds. */
-const TIMEOUT_MILLISECONDS = 10_000;
 
 /** The data key spec of a root key: 256 bits, as `LocalKeyring` imports them. */
 const KEY_SPEC = "AES_256";
@@ -68,8 +65,8 @@ export interface AwsKmsOptions {
     readonly endpoint: string;
     /** The signing credentials. */
     readonly credentials: AwsCredentials;
-    /** The network calls go through, the clock their timeouts run on, and the signing WebCrypto. */
-    readonly environment: Pick<Environment, "clock" | "crypto"> & {
+    /** The environment the calls run in. */
+    readonly environment: Pick<Environment, "clock" | "crypto" | "telemetry"> & {
         readonly network: Pick<Network, "fetch">;
     };
 }
@@ -200,9 +197,13 @@ export class AwsKms {
             new Date(environment.clock.now()),
         );
 
-        // post it within the timeout, reading a lapsed or lost call as unavailable
-        const signal = environment.clock.timeout(TIMEOUT_MILLISECONDS);
+        // post it until the deadline
+        const { signal } = Deadline.request(
+            environment.telemetry.context.active(),
+            environment.clock,
+        );
         const request = new Request(url.href, { method: "POST", headers, body, signal });
+        // read a lost call as unavailable
         let response: Response;
         try {
             response = await environment.network.fetch(request);
