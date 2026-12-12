@@ -105,6 +105,9 @@ export const LogClaim = {
 /** The default page size of a log read, in changes. */
 const PAGE_LIMIT = 1000;
 
+/** The time a change may outlive its window, batching compactions, as autovacuum_naptime. */
+const COMPACTION_INTERVAL_MILLISECONDS = 60_000;
+
 /** The hex digits of a layout digest: 128 bits, with negligible collisions among tables. */
 const LAYOUT_LENGTH = 32;
 
@@ -1122,7 +1125,7 @@ export class Log {
     }
 
     /**
-     * Delete old changes no checkpoint of their table keeps; answer when the next left expires.
+     * Delete old changes no checkpoint of their table keeps; answer when compacting is due again.
      *
      * History tables keep the changes that rewind their rows to each mark.
      */
@@ -1131,8 +1134,11 @@ export class Log {
         const window = now - before;
         const windowOf = Log.#window(this.database.state.tables, window);
 
+        // remove expired changes in batches, up to an interval past their window
+        const interval = sql`CAST(${COMPACTION_INTERVAL_MILLISECONDS} AS BIGINT)`;
+
         return await this.database.transaction(async (transaction) => {
-            // find the commit of the newest removable change and when the next windowed change expires
+            // find the commit of the newest removable change and when the next windowed change is due
             const log = sql.relation(LOG);
             const starts = sql.relation(LOG_START);
             const unstarted = (entry: SQL) =>
@@ -1140,16 +1146,16 @@ export class Log {
             const [newestRow] = await transaction.all(sql`
                 SELECT
                     (SELECT min(sequence) FROM ${log} WHERE kind = 'commit' AND sequence > removable.sequence) AS sequence,
-                    removable."expiresAt"
+                    removable."dueAt"
                 FROM (
                     SELECT max(CASE WHEN changed_at < ${now} - ${windowOf(sql`"table"`)} THEN sequence END) AS sequence,
-                        min(changed_at + ${windowOf(sql`"table"`)}) AS "expiresAt"
+                        min(changed_at + ${windowOf(sql`"table"`)}) + ${interval} AS "dueAt"
                     FROM ${log} AS entry
                     WHERE entry.retention IN ('window', 'checkpoint', 'history') AND ${unstarted(sql`entry`)}
                 ) AS removable
             `);
             const newest = LogColumn.nullableInteger(newestRow?.["sequence"]);
-            const next = LogColumn.nullableInteger(newestRow?.["expiresAt"]) ?? undefined;
+            const next = LogColumn.nullableInteger(newestRow?.["dueAt"]) ?? undefined;
             if (newest === null) {
                 return next;
             }
@@ -1288,14 +1294,14 @@ export class Log {
                 ON CONFLICT ("table") DO UPDATE SET sequence = excluded.sequence
             `);
 
-            // read when the next windowed change left expires
+            // read when the next windowed change left is due
             const [nextRow] = await transaction.all(sql`
-                SELECT min(entry.changed_at + ${windowOf(sql`entry."table"`)}) AS "expiresAt"
+                SELECT min(entry.changed_at + ${windowOf(sql`entry."table"`)}) + ${interval} AS "dueAt"
                 FROM ${log} AS entry
                 WHERE entry.retention IN ('window', 'history') AND ${unstarted(sql`entry`)}
             `);
 
-            return LogColumn.nullableInteger(nextRow?.["expiresAt"]) ?? undefined;
+            return LogColumn.nullableInteger(nextRow?.["dueAt"]) ?? undefined;
         });
     }
 

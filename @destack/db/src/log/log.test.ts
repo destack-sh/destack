@@ -430,7 +430,7 @@ test("compact past the window", async () => {
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
     const logged = clock.now();
 
-    // compact at once, wait without statements until the change is older than the window, then remove it, none left
+    // compact at once, wait without statements until the change is an interval past the window, then remove it
     const counted = async (due: number, now: number) => {
         const before = await Recording.read(simulation.telemetry);
         const next = await database.log.compactIfDue(window, due, now);
@@ -443,12 +443,44 @@ test("compact past the window", async () => {
         };
     };
     const compacted = await counted(0, logged);
-    const waiting = await counted(compacted.next, logged + window);
-    const due = await counted(compacted.next, logged + window + 1);
+    const waiting = await counted(compacted.next, logged + window + 60_000);
+    const due = await counted(compacted.next, logged + window + 60_001);
     expect({ compacted, waiting, due }).toEqual({
-        compacted: { next: logged + window, statements: 2 },
-        waiting: { next: logged + window, statements: 0 },
-        due: { next: logged + 2 * window + 1, statements: 9 },
+        compacted: { next: logged + window + 60_000, statements: 2 },
+        waiting: { next: logged + window + 60_000, statements: 0 },
+        due: { next: logged + 2 * window + 60_001, statements: 9 },
+    });
+});
+
+test("compact expiring changes in batches", async () => {
+    const { database, clock, simulation } = await open();
+    const window = 60_000;
+    await database.transaction((transaction) => transaction.insert(note).values(first).execute());
+    const logged = clock.now();
+    const { sequence: afterFirst } = await database.log.position();
+    await simulation.jump(logged + 61_000);
+    await database.transaction((transaction) =>
+        transaction
+            .insert(note)
+            .values({ ...first, id: "b" })
+            .execute(),
+    );
+
+    // remove the first an interval past its window, leaving the second due an interval past its own
+    const next = await database.log.compactIfDue(window, 0, logged + window + 60_001);
+    const kept = await database.log.read({ tables: [note], after: afterFirst });
+    expect({
+        next,
+        kept: kept.changes.map((change) => change.key),
+        all: await refusal(database.log.read({ tables: [note], after: 0 })),
+    }).toEqual({
+        next: logged + 61_000 + window + 60_000,
+        kept: [{ id: "b" }],
+        all: [
+            "NOT_FOUND",
+            "CHANGES_NOT_FOUND",
+            "changes after '0' not found: they were compacted, so list the tables again",
+        ],
     });
 });
 
@@ -469,7 +501,7 @@ test("compact a table past its own shorter window", async () => {
         notes: notes.changes.map((change) => change.key),
         readings: await refusal(database.log.read({ tables: [reading], after: 0 })),
     }).toEqual({
-        next: logged + window,
+        next: logged + window + 60_000,
         notes: [{ id: "a" }],
         readings: [
             "NOT_FOUND",
