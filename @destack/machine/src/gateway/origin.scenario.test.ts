@@ -38,6 +38,7 @@ import {
     shareable,
     Address,
 } from "@destack/object";
+import { comment } from "@destack/social/object";
 import { ObjectCollection, ObjectFileClient, ObjectConnection } from "@destack/object/client";
 import { describeObject, describePackage } from "@destack/object/inspect";
 import { eq } from "@destack/db";
@@ -468,6 +469,7 @@ const article = defineObject(
             /** The title. */
             title: field.string(schema.string().min(1)),
         },
+        attachments: [comment.attach({ by: "comment" })],
         traits: [presentable({}), shareable({ isPublic: true })],
     },
     (method) => ({
@@ -493,6 +495,7 @@ const articlesPackage = definePackage(
                     user: {
                         space: [
                             article.permission("read"),
+                            article.permission("comment"),
                             article.permission("write"),
                             article.permission("manage"),
                         ],
@@ -553,7 +556,10 @@ function articlesBuild(crypto: Crypto): Promise<BuildReader> {
             [reader.entrypoint, new TextEncoder().encode("export {};\n")],
             [reader.render.module, new TextEncoder().encode("export {};\n")],
         ]),
-        tables: describedTables(declared, articles.id, KNOWN_TYPES),
+        tables: describedTables(declared, articles.id, [
+            ...KNOWN_TYPES,
+            ...article.attachments.map((attachment) => attachment.object),
+        ]),
         outputs: {
             browser: {
                 runtime: "browser",
@@ -1541,28 +1547,27 @@ test("read another installation's objects with every permission", async () => {
             });
             const page = await openPage(opened, address);
 
-            return page.connect(opened.spaceId);
+            return { page, store: page.connect(opened.spaceId) };
         };
 
         // write a note as the owner through notes
         const written = await connect("notes", "home");
-        await written.run(note, "create", { slug: "groceries", title: "Groceries" });
+        await written.store.run(note, "create", { slug: "groceries", title: "Groceries" });
 
         return { opened, tasks: await connect("tasks", "board") };
     };
     const own = await connectTasks(tasksPackage);
     const every = await connectTasks(delegatedTasksPackage);
 
-    // refuse the notes to tasks with its own permissions, and list them with every permission
-    const { owner } = own.opened.computer.world;
+    // refuse notes outside the tasks grant, and list them under a full grant
     expect({
-        own: await refusal(own.tasks.list(note)),
-        every: (await every.tasks.list(note)).map((row) => row["title"]),
+        own: await refusal(own.tasks.store.list(note)),
+        every: (await every.tasks.store.list(note)).map((row) => row["title"]),
     }).toEqual({
         own: [
             "FORBIDDEN",
-            "PERMISSION_DENIED",
-            `permission 'note.list' is forbidden: user 'universe/${owner.id}' cannot list notes in '${own.opened.spaceId}'`,
+            "GRANT_DENIED",
+            `'list' on note in '${own.opened.spaceId}' is forbidden: outside grant '${own.tasks.page.grant.id}'`,
         ],
         every: ["Groceries"],
     });
@@ -1661,6 +1666,30 @@ test("ask for consent at Home", async () => {
         permissions: ["write", "write"],
         returned: "/editor",
     });
+});
+
+test("comment on an article under the articles grant", async () => {
+    // create an article as the owner
+    const home = await openHome();
+    await install(home, await articlesBuild(home.computer.environment.crypto), "articles");
+    const address = ViewAddress.of({
+        space: home.address,
+        installation: "articles",
+        view: "reader",
+        path: "/",
+    });
+    const page = await openPage(home, address);
+    const owner = page.connect(home.spaceId);
+    const created = Identified.parse(await owner.run(article, "create", { title: "Roadmap" }));
+
+    // list and create its comments
+    const parent = { packageId: articles.id, type: article.name, id: created.id };
+    const before = await refusal(owner.list(comment));
+    const commented = await refusal(
+        owner.run(comment, "create", { parent, body: [{ text: "Ship it" }] }),
+    );
+
+    expect({ before, commented }).toEqual({ before: "done", commented: "done" });
 });
 
 test("share articles by link and with anyone", async () => {

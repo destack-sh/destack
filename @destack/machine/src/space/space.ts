@@ -67,6 +67,7 @@ import {
     PackageMount,
     type ProcedureRouter,
     Provisioned,
+    type Signer,
     SpaceMount,
 } from "@destack/object";
 import {
@@ -1291,6 +1292,20 @@ export class Space {
         const signed = (signer: Subject = this.principal) =>
             connect(Subject.key(signer), () => this.identityOf(signer).granted);
 
+        // sign as the space or an installation, or act for a person under the needed grant
+        const caller = async (signer: Signer, call: sync.Call) => {
+            // sign by keys as the space or an installation
+            const { subject } = signer;
+            if (Subject.same(subject, this.principal) || principal.installation.is(subject)) {
+                return signed(subject);
+            }
+
+            // act for the person, reusing the connection of the same grant
+            const represented = await this.represent(signer, [call]);
+
+            return connect(represented.key, () => represented.credential);
+        };
+
         // follow as a person under their follow grant
         const followed = (person: Subject) =>
             connect(`follow ${Subject.key(person)}`, () => this.follower(person));
@@ -1339,9 +1354,9 @@ export class Space {
             apply: (subscription, pages, signer) =>
                 // publish the space's rows as the space, or as their signer
                 signed(signer?.subject).apply(subscription, pages),
-            call: (scope, call, signer) =>
+            call: async (scope, call, signer) =>
                 // ask the universe as the machine, and for the space as the query's signer
-                (signer === undefined ? machine : signed(signer.subject)).call(scope, call),
+                (signer === undefined ? machine : await caller(signer, call)).call(scope, call),
             broadcast: (scope, object, event, signer) =>
                 // send as the machine, or as the event's signer
                 (signer === undefined ? machine : signed(signer.subject)).broadcast(
@@ -1406,6 +1421,34 @@ export class Space {
         const space = principal.space.reference(Scope.universe.id, this.id);
 
         return this.identityOf(space).onBehalfOf(subject, requested);
+    }
+
+    /** Act for a person or delegate under the grant the calls need. */
+    async represent(
+        signer: Signer,
+        calls: readonly sync.Call[],
+    ): Promise<{ readonly key: string; readonly credential: Credential }> {
+        // request the grant the calls need
+        const permissions = await Promise.all(calls.map((call) => this.permission(call)));
+        const requested = await this.requested(permissions);
+
+        // key the person, their actors and grants, and the request
+        const { subject, actors, grants } = signer;
+        const key = JSON.stringify([
+            Subject.key(subject),
+            actors.map((actor) => Subject.key(actor)),
+            grants.map((grant) => grant.id),
+            requested,
+        ]);
+
+        // exchange as the last grant's actor, or else as the space
+        const acting =
+            grants.length === 0
+                ? this.principal
+                : present(actors[grants.length - 1], "the actor of the last grant");
+        const caller = this.#subject({ ...Caller.of(subject), actors, grants });
+
+        return { key, credential: this.identityOf(acting).onBehalfOf(caller, requested) };
     }
 
     /** Find the object a value names in the space: by identifier, live key, or former key. */
