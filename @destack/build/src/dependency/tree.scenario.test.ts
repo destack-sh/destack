@@ -350,7 +350,7 @@ test("link the engine packages an engine app imports", async () => {
         await Workspace.open(lamp, compilers, { resolver })
     ).package(lamp, "release");
     const builtin = await store.image(
-        await library.image(await (await library.build({ outputs })).digest(), {}),
+        await library.image(await (await library.build({ outputs })).digest(), {}, "root"),
     );
 
     // build and image the app as a machine builds a checkout, its own account's members alone
@@ -361,7 +361,7 @@ test("link the engine packages an engine app imports", async () => {
     });
     const app = await workspace.package(workspace.directory, "release");
     const image = await store.image(
-        await app.image(await (await app.build({ outputs })).digest(), {}),
+        await app.image(await (await app.build({ outputs })).digest(), {}, "root"),
     );
 
     // compile the app alone, linking the engine's library, which the app's runtime tree places
@@ -550,7 +550,7 @@ test("stamp the toolchain's version only within its closure", async () => {
     const build = await workspacePackage.build({
         outputs: { bun: { kind: "module", runtime: "bun" } },
     });
-    const image = await workspacePackage.image(await build.digest(), { versions });
+    const image = await workspacePackage.image(await build.digest(), { versions }, "root");
     const { manifest } = await store.root(image);
 
     // record the running toolchain's version, as the package builds on none of the toolchain's

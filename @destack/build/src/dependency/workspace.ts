@@ -114,13 +114,7 @@ export type WorkspaceBuildOptions = Omit<
 export type WorkspaceGraphMode = "none" | "root" | "all";
 
 /** The options a workspace's members share. */
-export type WorkspaceMemberOptions = Pick<
-    WorkspaceBuildOptions,
-    "signal" | "timeout" | "versions"
-> & {
-    /** Which members get code graphs indexed: none on images, root on image. */
-    readonly graph?: WorkspaceGraphMode;
-};
+export type WorkspaceMemberOptions = Pick<WorkspaceBuildOptions, "signal" | "timeout" | "versions">;
 
 /** The compilers a workspace builds with, and their store. */
 export type WorkspaceCompilers = Pick<
@@ -1099,10 +1093,13 @@ export class WorkspacePackage {
     }
 
     /** Make an image of the root's build with every build it runs with. */
-    async image(root: Digest, shared: WorkspaceMemberOptions): Promise<Digest> {
-        // build the members it runs with, attaching only the root's graph unless skipped
+    async image(
+        root: Digest,
+        shared: WorkspaceMemberOptions,
+        graph: WorkspaceGraphMode,
+    ): Promise<Digest> {
+        // build the members it runs with, attaching the graphs asked for
         const members = await this.#storeEach(shared, this.#dependencies);
-        const graph = shared.graph ?? "root";
         if (graph === "all") {
             await Promise.all([
                 this.attachGraph(root, members),
@@ -1122,7 +1119,7 @@ export class WorkspacePackage {
     /** Make the host of the builtin members, as a layer hosts the builtins it ships. */
     async host(shared: WorkspaceMemberOptions): Promise<BuildHost> {
         // image each builtin member with the builds it runs with
-        const imaged = [...(await this.images({ ...shared, graph: "none" })).values()];
+        const imaged = [...(await this.images(shared, "none")).values()];
         const roles = await Promise.all(
             imaged.map(async ({ build }) => (await this.workspace.manifest(build.manifest)).role),
         );
@@ -1135,6 +1132,7 @@ export class WorkspacePackage {
     /** Build an image of every member by name. */
     async images(
         shared: WorkspaceMemberOptions,
+        graph: WorkspaceGraphMode,
     ): Promise<ReadonlyMap<string, { readonly build: DependencyBuild; readonly image: Digest }>> {
         // pre-warm compilers for multi-package builds to overlap worker boot with npm install
         const warmed =
@@ -1148,7 +1146,6 @@ export class WorkspacePackage {
         // start every member's build and store the npm packages
         const started = this.#startEach(shared, this.members);
         const installed = this.#storeInstalled();
-        const graph = shared.graph ?? "root";
 
         // make each member's image once its closure is built
         const imaged = this.members.map(async (member) => {

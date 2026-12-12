@@ -31,7 +31,7 @@ export async function buildAndLock(store: LocalBuildStore, directory: string) {
     // store it, and make an image of it with every build it runs with
     const root = await store.put(build);
 
-    return await opened.image(root, {});
+    return await opened.image(root, {}, "root");
 }
 ```
 
@@ -59,12 +59,12 @@ export async function buildBoth(opened: WorkspacePackage) {
 Each unit compiles only on a key miss, in the mode its package opens in.
 A `development` build has scenario pages and warm bundles and stamps the root at the toolchain's version; a `release` build ships.
 
-| Verb                                      | What it does                                                |
-| ----------------------------------------- | ----------------------------------------------------------- |
-| `WorkspacePackage.build(request)`         | builds the root with given outputs                          |
-| `WorkspacePackage.imageUnits(options)`    | builds and makes an image of every unit, by name            |
-| `WorkspacePackage.image(root, options)`   | makes an image of a root build with every build it requires |
-| `WorkspacePackage.declarations`, `.index` | evaluates the root's declarations or indexes its code       |
+| Verb                                           | What it does                                                                           |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `WorkspacePackage.build(request)`              | builds the root with given outputs                                                     |
+| `WorkspacePackage.imageUnits(options)`         | builds and makes an image of every unit, by name                                       |
+| `WorkspacePackage.image(root, options, graph)` | makes an image of a root build with every build it requires, with the graphs asked for |
+| `WorkspacePackage.declarations`, `.index`      | evaluates the root's declarations or indexes its code                                  |
 
 A checkout's `bunfig.toml` routes each Destack scope to `$DESTACK_REGISTRY`, which every Bun run sets to the universe's npm address.
 Every other scope resolves from npm, and an install refuses a package the universe serves under a scope the bunfig leaves to npm.

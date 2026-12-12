@@ -284,7 +284,7 @@ test("pin the compiler version", async () => {
     ).package(application, "release");
     const versions = { [LIBRARY]: PINNED_RELEASE, [APPLICATION]: PINNED_RELEASE };
     const built = await opened.build({ outputs: OUTPUTS });
-    const image = await opened.image(await built.digest(), { versions });
+    const image = await opened.image(await built.digest(), { versions }, "root");
 
     // pair the version with its image: changed output takes a new COMPILER_CACHE_KEY and this digest
     expect({ version: COMPILER_CACHE_KEY, image }).toEqual({
@@ -316,7 +316,7 @@ test("build members once", async () => {
         const built = await opened.build({ outputs: OUTPUTS });
         const inputs = await opened.storeDependencies({});
         const member = present(inputs[LIBRARY], "the library member");
-        const image = await store.image(await opened.image(await built.digest(), {}));
+        const image = await store.image(await opened.image(await built.digest(), {}, "root"));
 
         return { built, library: member.manifest, image };
     };
@@ -465,7 +465,7 @@ test("leave builtins out of an app's image", async () => {
         await Workspace.open(application, compilers)
     ).package(application, "release");
     const built = await opened.build({ outputs: OUTPUTS });
-    const image = await store.image(await opened.image(await built.digest(), {}));
+    const image = await store.image(await opened.image(await built.digest(), {}, "root"));
 
     // hold the application's build alone, listing the builtin for the host
     expect({ builds: image.builds, builtins: image.builtins }).toEqual({
@@ -530,7 +530,7 @@ test("refuse stale caches", async () => {
         await Workspace.open(application, compilers)
     ).package(application, "release");
     const built = await fresh.build({ outputs: OUTPUTS });
-    const image = await store.image(await fresh.image(await built.digest(), {}));
+    const image = await store.image(await fresh.image(await built.digest(), {}, "root"));
     const dependency = present(BuildImage.resolve(image, image.root, LIBRARY), "the library build");
     const source = await (await store.contents(dependency)).load("src/greeting.ts");
 
@@ -567,7 +567,7 @@ test("build against outside releases", async () => {
     ).package(libraryDirectory, "release");
     const released = await releasing.build({ outputs: OUTPUTS });
     const manifest = await released.digest();
-    const release = await releasing.image(manifest, {});
+    const release = await releasing.image(manifest, {}, "root");
 
     // install a copy of it into an application whose workspace has no library member
     await copyUnit("member-application", application, files);
@@ -609,7 +609,7 @@ test("build against outside releases", async () => {
     const built = await resolving.build({ outputs: OUTPUTS });
 
     // require the release's range
-    const image = await store.image(await resolving.image(await built.digest(), {}));
+    const image = await store.image(await resolving.image(await built.digest(), {}, "root"));
     expect({
         refused,
         asked,
@@ -647,7 +647,7 @@ test("require declared releases nothing imports", async () => {
     ).package(libraryDirectory, "release");
     const released = await releasing.build({ outputs: OUTPUTS });
     const manifest = await released.digest();
-    const release = await releasing.image(manifest, {});
+    const release = await releasing.image(manifest, {}, "root");
 
     // install it into an application that declares it but never imports it
     await copyUnit("member-application", application, files);
@@ -681,7 +681,7 @@ test("require declared releases nothing imports", async () => {
     const root = await built.digest();
     expect({
         requires: built.manifest.requires,
-        image: await store.image(await resolving.image(root, {})),
+        image: await store.image(await resolving.image(root, {}, "root")),
     }).toEqual({
         requires: { [LIBRARY]: "workspace:*" },
         image: BuildImage.of(root, { [root]: { [LIBRARY]: manifest }, [manifest]: {} }),
@@ -816,7 +816,7 @@ test("stamp a development build at the version given", async () => {
     ).package(application, "development");
     const built = await opened.build({ outputs: OUTPUTS });
     const versions = { [APPLICATION]: "2026.11.0", [LIBRARY]: "2026.11.0" };
-    const image = await store.image(await opened.image(await built.digest(), { versions }));
+    const image = await store.image(await opened.image(await built.digest(), { versions }, "root"));
 
     // stamp the application and its library at the release, the mode deciding the bundles alone
     const stamped = await Promise.all(
@@ -916,7 +916,7 @@ test("run an application on a library linked from another checkout", async () =>
         await Workspace.open(second.application, compilers)
     ).package(second.application, "release");
     const built = await opened.build({ outputs: OUTPUTS });
-    const image = await store.image(await opened.image(await built.digest(), {}));
+    const image = await store.image(await opened.image(await built.digest(), {}, "root"));
     const tree = await store.tree(image, "bun");
 
     // expect the library's npm package placed in its tree, where the library resolves it
