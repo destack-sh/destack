@@ -50,6 +50,9 @@ const SPACE = [4, 8, 12, 16, 24, 32, 40, 48, 64];
 /** The control heights of tokens.json. */
 const SIZE = [24, 32, 40, 48];
 
+/** The icon sizes of tokens.json, by their custom property's name. */
+const ICON = { base: 16, lg: 20 };
+
 /** The panel and overlay widths of tokens.json, by their custom property's name. */
 const WIDTH = {
     column: 272,
@@ -102,10 +105,14 @@ function pixels(length: number): string {
     return `${Number(length.toFixed(3))}px`;
 }
 
-/** List the scaled custom properties of the width family. */
-function widths(factor: number): [string, string][] {
-    return Object.entries(WIDTH).map(([name, length]) => [
-        `--destack-width-${name}`,
+/** List the scaled custom properties of a family whose tokens have names. */
+function keyed(
+    family: string,
+    lengths: Readonly<Record<string, number>>,
+    factor: number,
+): [string, string][] {
+    return Object.entries(lengths).map(([name, length]) => [
+        `--destack-${family}-${name}`,
         pixels(length * factor),
     ]);
 }
@@ -675,6 +682,8 @@ test("emit custom properties", () => {
         "--destack-size-2": "32px",
         "--destack-size-3": "40px",
         "--destack-size-4": "48px",
+        "--destack-icon-base": "16px",
+        "--destack-icon-lg": "20px",
         "--destack-radius-1": "3px",
         "--destack-radius-2": "4px",
         "--destack-radius-3": "6px",
@@ -753,10 +762,11 @@ test("apply personal overrides", () => {
     ).toEqual({
         "color-scheme": "dark",
         ...LARGEST_TEXT,
-        // spacing and control heights grow with density and the text, widths with density alone
+        // spacing, control heights and icons grow with density and the text, widths with density alone
         ...Object.fromEntries(scaled("space", SPACE, 1.125 * TEXT_SCALES.xxxLarge)),
         ...Object.fromEntries(scaled("size", SIZE, 1.125 * TEXT_SCALES.xxxLarge)),
-        ...Object.fromEntries(widths(1.125)),
+        ...Object.fromEntries(keyed("icon", ICON, 1.125 * TEXT_SCALES.xxxLarge)),
+        ...Object.fromEntries(keyed("width", WIDTH, 1.125)),
         "--destack-motion-scale": "0",
     });
     expect(style["--destack-swatch-accent-solid"]).toBe(color("solid"));
@@ -795,7 +805,8 @@ test("apply radius scale and fonts", () => {
         ...Object.fromEntries(text),
         ...Object.fromEntries(scaled("space", SPACE, 0.9)),
         ...Object.fromEntries(scaled("size", SIZE, 0.9)),
-        ...Object.fromEntries(widths(0.9)),
+        ...Object.fromEntries(keyed("icon", ICON, 0.9)),
+        ...Object.fromEntries(keyed("width", WIDTH, 0.9)),
         ...Object.fromEntries(scaled("radius", [3, 4, 6, 8, 12, 16], 1.35)),
         "--destack-radius-full": "13498.65px",
     });

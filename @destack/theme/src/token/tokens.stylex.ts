@@ -494,6 +494,14 @@ export const size = defineConsts({
     "4": "var(--destack-size-4)",
 });
 
+/** Icon sizes beside text, scaled like the control heights. */
+export const icon = defineConsts({
+    /** Icons in rows, tabs, menus and buttons, beside 13 to 14 pixel text. */
+    base: "var(--destack-icon-base)",
+    /** Icons that stand alone as a place, such as a rail's. */
+    lg: "var(--destack-icon-lg)",
+});
+
 /** Widths of panels and overlays, scaled by the scaling and density. */
 export const width = defineConsts({
     /** A popover's width. */

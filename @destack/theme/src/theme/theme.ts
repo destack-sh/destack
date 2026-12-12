@@ -544,9 +544,10 @@ export class Theme {
             case "color":
             case "swatch":
                 return undefined;
-            // grow spacing and control heights with the text, so rows fit larger text
+            // grow spacing, control heights and icons with the text, so rows fit larger text
             case "space":
             case "size":
+            case "icon":
                 return scaling * density * TEXT_SCALES[display.textSize];
             case "width":
                 return scaling * density;

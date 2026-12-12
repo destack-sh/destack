@@ -38,6 +38,7 @@ test("declare token families", () => {
         "weight",
         "space",
         "size",
+        "icon",
         "width",
         "radius",
         "stroke",
