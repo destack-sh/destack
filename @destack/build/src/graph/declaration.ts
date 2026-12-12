@@ -114,11 +114,9 @@ export class DeclarationGraph {
             );
     }
 
-    /** List the package's declarations and the members they derive, by moniker. */
+    /** List the package's declarations and their members, in the order modules made them. */
     list(): graph.Declaration[] {
-        return [...this.#declarations.values()]
-            .flat()
-            .toSorted((left, right) => Ordinal.compare(left.moniker, right.moniker));
+        return [...this.#declarations.values()].flat();
     }
 
     /** List a module's declarations by moniker. */

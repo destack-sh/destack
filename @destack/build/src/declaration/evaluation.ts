@@ -317,7 +317,8 @@ async function evaluateProject(
     );
     const seen = new Set<unknown>();
     const inLists: unknown[] = [];
-    const declarations: DeclarationExport[] = [];
+    const found: (readonly [number, DeclarationExport])[] = [];
+    const order = new Map(evaluated.recorded.map(([value], index) => [value, index]));
     const owner = project.packageJson.package;
     for (const [index, [, file]] of exports.entries()) {
         const namespace = present(evaluated.entries[index], `the namespace of ${file}`);
@@ -346,11 +347,19 @@ async function evaluateProject(
                     describeDeclaration(value, located, evaluated, project),
                 );
                 if (description !== undefined) {
-                    declarations.push({ description, file, export: name });
+                    found.push([
+                        present(order.get(value), `the order of ${name}`),
+                        { description, file, export: name },
+                    ]);
                 }
             }
         }
     }
+
+    // list the declarations in the order their modules made them, which their packages' indexes set
+    const declarations = found
+        .toSorted(([left], [right]) => left - right)
+        .map(([, declaration]) => declaration);
 
     // take the listed declarations no export of their own declares as exported, unnamed
     for (const element of inLists) {
