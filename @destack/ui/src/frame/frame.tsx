@@ -125,7 +125,10 @@ export function Frame(properties: FrameProperties): JSX.Element {
                     >
                         {properties.children}
                     </SidebarProvider>
-                    <ActionDialog />
+                    {/* Dialogs of actions, which a sidebar leaves to where the person works */}
+                    <Show when={part !== "navigation"}>
+                        <ActionDialog />
+                    </Show>
                     <ActionMenu />
                     <ShortcutDialog />
                     <ShortcutHint />
