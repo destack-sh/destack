@@ -22,4 +22,27 @@ export const InstallationRoot = {
 
         return Derivation.of(await Derivation.root(root, crypto), crypto);
     },
+
+    /** Derive and open an installation's root on first use, reusing it thereafter. */
+    lazy(space: Pick<Deriver, "derive">, installation: string, crypto: Crypto): Deriver {
+        // derive once on the first call, clearing a failed derivation so a retry can succeed
+        let opened: Promise<Deriver> | undefined;
+        const open = () => {
+            if (opened === undefined) {
+                opened = InstallationRoot.derive(space, installation)
+                    .then((bytes) => InstallationRoot.open(bytes, crypto))
+                    .catch((error: unknown) => {
+                        opened = undefined;
+                        throw error;
+                    });
+            }
+
+            return opened;
+        };
+
+        return {
+            derive: async (label) => (await open()).derive(label),
+            derivePrivateKey: async (label) => (await open()).derivePrivateKey(label),
+        };
+    },
 };
