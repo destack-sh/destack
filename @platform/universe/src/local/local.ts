@@ -628,19 +628,14 @@ export class LocalUniverse {
 
         // build the checkout's releases for release at the version the forge releases next, as a deploy's prepare reads it
         const released = await PlatformBuild.releases(CHECKOUT, environment);
-        const version = await PlatformBuild.next(
-            session,
-            deployment.universe.origin,
-            environment,
-            released,
-        );
+        const version = await PlatformBuild.next(session, environment, released);
         await using build = await PlatformBuild.build(CHECKOUT, environment, {
             version,
             mode: "release",
         });
 
         // publish the changed ones at the checkout's commit, then ship them to the serving universe
-        const isReleased = await build.publish(session, deployment.universe.origin, {
+        const isReleased = await build.publish(session, {
             commit: await readCommit(CHECKOUT, environment),
         });
         if (target === "distribution") {

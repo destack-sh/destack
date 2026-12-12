@@ -101,7 +101,7 @@ export async function publishPlatform(
         version: releaseVersion(environment),
         mode: "release",
     });
-    await build.publish(session, deployment.universe.origin, { commit });
+    await build.publish(session, { commit });
 }
 
 /** Install the publishers' forges as this computer's operator: `platform forge <universe>`. */

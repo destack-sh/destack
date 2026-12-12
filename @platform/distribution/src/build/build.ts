@@ -1,9 +1,9 @@
 import { TelemetryScope } from "@destack/telemetry";
 import { join } from "node:path";
-import { Account, account } from "@destack/account/object";
+import { Account, account, PlacementEndpoint } from "@destack/account/object";
 import type { Session } from "@destack/account/client";
 import { AccountError } from "@destack/account/error";
-import { LATEST_CHANNEL, Claim, PackageMount, RetryAfter, SpaceMount } from "@destack/object";
+import { LATEST_CHANNEL, Claim, PackageMount } from "@destack/object";
 import {
     CompilerPool,
     LocalBuildStore,
@@ -15,7 +15,7 @@ import {
 } from "@destack/build";
 import type { BundleMode } from "@destack/package/build";
 import { BuildError } from "@destack/build/error";
-import type { Clock, Environment, Network } from "@destack/environment";
+import type { Environment } from "@destack/environment";
 import {
     DISTRIBUTION_LAYER,
     DISTRIBUTION_MANIFEST,
@@ -44,16 +44,6 @@ import accountPackage from "@destack/account/package";
 
 /** The prefix of a layer written beside the asset layers before it moves under its digest. */
 const ASSETS_STAGING = ".staging";
-
-/**
- * How long a home may take to serve its forge, in milliseconds.
- *
- * A minute for the machine's directory to sync, and half a minute for the home to start.
- */
-const SERVE_MILLISECONDS = 90_000;
-
-/** The status a machine answers to move a request to the machine serving its space, RFC 9110. */
-const PLACED_STATUS = 307;
 
 /** The checkout's store of first-party releases, which every universe and target shares. */
 export const RELEASES_DIRECTORY = "target/releases";
@@ -287,7 +277,7 @@ export class PlatformBuild implements AsyncDisposable {
     }
 
     /** Publish each image into its account's forge, answering whether it released any. */
-    async publish(session: Session, universe: string, options: PublishOptions): Promise<boolean> {
+    async publish(session: Session, options: PublishOptions): Promise<boolean> {
         // refuse a development build, whose source versions no forge releases
         if (this.mode !== "release") {
             throw new Error(
@@ -303,7 +293,7 @@ export class PlatformBuild implements AsyncDisposable {
             {},
             async (span) => {
                 // leave the forges as they are while every package's latest release holds its content
-                if (await this.#isReleased(session, universe)) {
+                if (await this.#isReleased(session)) {
                     span.setAttribute("platform.release.unchanged", true);
 
                     return false;
@@ -315,7 +305,6 @@ export class PlatformBuild implements AsyncDisposable {
                     // find the handle's images its forge has yet to release
                     const { registry, home, owner, url, fetch } = await PlatformBuild.#registry(
                         session,
-                        universe,
                         handle,
                         environment,
                     );
@@ -360,16 +349,11 @@ export class PlatformBuild implements AsyncDisposable {
     }
 
     /** Report whether every package's latest release holds its built content, as stored here. */
-    async #isReleased(session: Session, universe: string): Promise<boolean> {
+    async #isReleased(session: Session): Promise<boolean> {
         const { environment } = this.store;
         for (const { handle, names } of PlatformBuild.#runs(this.releases)) {
             // read the release each package's latest channel follows, in two queries
-            const { registry, home } = await PlatformBuild.#registry(
-                session,
-                universe,
-                handle,
-                environment,
-            );
+            const { registry, home } = await PlatformBuild.#registry(session, handle, environment);
             const packages = names.map((name) => ({
                 name,
                 id: BuildManifest.package(found(this.releases, name).manifest).id,
@@ -420,7 +404,6 @@ export class PlatformBuild implements AsyncDisposable {
     /** Ask the forges for the version every released package may take next, the highest. */
     static async next(
         session: Session,
-        universe: string,
         environment: Environment,
         names: readonly string[],
     ): Promise<string> {
@@ -430,7 +413,6 @@ export class PlatformBuild implements AsyncDisposable {
         for (const [handle, named] of handles) {
             const { registry, home, owner } = await PlatformBuild.#registry(
                 session,
-                universe,
                 handle,
                 environment,
             );
@@ -455,12 +437,7 @@ export class PlatformBuild implements AsyncDisposable {
     }
 
     /** Open the forge of a handle's account at the machine serving its home, as the session. */
-    static async #registry(
-        session: Session,
-        universe: string,
-        handle: string,
-        environment: Environment,
-    ) {
+    static async #registry(session: Session, handle: string, environment: Environment) {
         // find the handle's account and its home, which serves its forge
         const accounts = session.client(accountPackage);
         const claimed = await accounts.claim.owner(Claim.key(account, "handle", [handle]));
@@ -471,9 +448,8 @@ export class PlatformBuild implements AsyncDisposable {
         const home = Account.home(owner.id);
 
         // call the forge at the machine serving the home, as the session bound to the home
-        const { clock, network } = environment;
-        const mount = await PlatformBuild.#locate(SpaceMount.url(universe, home), network, clock);
-        const url = `${mount}${PackageMount.path(registryPackage.id)}`;
+        const located = await accounts.space.locate({ accountId: owner.id, id: home });
+        const url = `${PlacementEndpoint.host(located).url}${PackageMount.path(registryPackage.id)}`;
         const fetch = session.fetch(registryPackage.id, { partition: home });
         const registry = ObjectCollection.http(registryPackage, { url, fetch }, environment);
         PlatformBuild.#log(environment, "platform.forge.located", handle, {
@@ -493,25 +469,6 @@ export class PlatformBuild implements AsyncDisposable {
     ): void {
         const { log } = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
         log.info(name, { "platform.release.handle": handle, ...attributes });
-    }
-
-    /** Locate a space's mount at the machine serving it, following one move. */
-    static async #locate(
-        address: string,
-        network: Pick<Network, "fetch">,
-        clock: Clock,
-    ): Promise<string> {
-        // ask while the home starts, leaving the answer's body unread
-        const deadline = clock.now() + SERVE_MILLISECONDS;
-        const send = () => network.fetch(new Request(address, { redirect: "manual" }));
-        const response = await RetryAfter.wait(send, clock, deadline);
-        await response.body?.cancel();
-
-        // follow a move to the machine serving it
-        const location = response.headers.get("location");
-        const isMoved = response.status === PLACED_STATUS && location !== null;
-
-        return isMoved ? new URL(location, address).href : address;
     }
 
     /** Group releases by handle, each handle after the handles its releases require. */
