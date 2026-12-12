@@ -186,12 +186,12 @@ const task = defineObject(
     (method) => ({ create: method.create({ permission: "read" }) }),
 );
 
-/** A reader's private favourite mark, one per object. */
-const favourite = defineObject(
+/** A reader's private favorite mark, one per object. */
+const favorite = defineObject(
     {
-        name: "favourite",
-        plural: "favourites",
-        title: t`${plural(argument("count"), { one: "Favourite", other: "Favourites" })}`,
+        name: "favorite",
+        plural: "favorites",
+        title: t`${plural(argument("count"), { one: "Favorite", other: "Favorites" })}`,
         scope: space,
         fields: { reader: field.reference(principal.user).caller() },
         constraints: {
@@ -202,11 +202,11 @@ const favourite = defineObject(
         },
         access: {
             permissions: {
-                read: intersection(relation("reader"), through("parent", "favourite")),
-                write: intersection(relation("reader"), through("parent", "favourite")),
+                read: intersection(relation("reader"), through("parent", "favorite")),
+                write: intersection(relation("reader"), through("parent", "favorite")),
             },
         },
-        traits: [nested({ in: "any", add: "favourite" })],
+        traits: [nested({ in: "any", add: "favorite" })],
     },
     (method) => ({
         create: method.create(),
@@ -214,7 +214,7 @@ const favourite = defineObject(
     }),
 );
 
-/** Boards shared with viewers who may mark them as a favourite. */
+/** Boards shared with viewers who may mark them as a favorite. */
 const board = defineObject(
     {
         name: "board",
@@ -222,7 +222,7 @@ const board = defineObject(
         title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller() },
-        attachments: [favourite.attach({ by: "read" })],
+        attachments: [favorite.attach({ by: "read" })],
         access: {
             relations: { viewer: { subjects: [user] } },
             permissions: {
@@ -423,8 +423,8 @@ test("attach across packages", async () => {
     ]);
 });
 
-test("keep favourites private", async () => {
-    const { call, host, as } = await serveObjects({ favourite, board });
+test("keep favorites private", async () => {
+    const { call, host, as } = await serveObjects({ favorite, board });
 
     // let the owner and a viewer each mark the board, once
     const plans = await call(board, "create", {});
@@ -433,22 +433,22 @@ test("keep favourites private", async () => {
         relation: "viewer",
         subject: principal.user.reference("universe", users.bob),
     });
-    const mine = await call(favourite, "create", host(board, plans.id));
-    expect(await refusal(call(favourite, "create", host(board, plans.id)))).toEqual([
+    const mine = await call(favorite, "create", host(board, plans.id));
+    expect(await refusal(call(favorite, "create", host(board, plans.id)))).toEqual([
         "CONFLICT",
         "OBJECT_EXISTS",
-        "'favourite' with the same 'parent and reader' already exists",
+        "'favorite' with the same 'parent and reader' already exists",
     ]);
     as(users.bob);
-    const theirs = await call(favourite, "create", host(board, plans.id));
+    const theirs = await call(favorite, "create", host(board, plans.id));
 
     // show each reader only their mark, and refuse one to a reader of nothing
-    const listed = async () => (await call(favourite, "list", {})).items.map((item) => item.id);
+    const listed = async () => (await call(favorite, "list", {})).items.map((item) => item.id);
     expect(await listed()).toEqual([theirs.id]);
     as(users.alice);
     expect(await listed()).toEqual([mine.id]);
     as(users.carol);
-    expect(await refusal(call(favourite, "create", host(board, plans.id)))).toEqual([
+    expect(await refusal(call(favorite, "create", host(board, plans.id)))).toEqual([
         "NOT_FOUND",
         "NOT_FOUND",
         `board '${plans.id}' not found`,

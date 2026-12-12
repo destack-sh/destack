@@ -1,7 +1,7 @@
 import { ObjectReference } from "@destack/sync";
 import { Duration, type Identifier, present, schema } from "@destack/schema";
 import { boolean, type ColumnBuilder, index, uniqueIndex } from "@destack/db";
-import type { ObjectType, PermissionOf } from "../object/object.ts";
+import type { Attachment, ObjectType, PermissionOf } from "../object/object.ts";
 import { field, type FieldOf } from "../field/field.ts";
 import { type TraitBehavior, callableTrait } from "./trait.ts";
 
@@ -29,6 +29,8 @@ export type NestedDefinition<
     readonly add: ParentPermission<Permissions, Parent>;
     /** The permission moving an object to another parent. */
     readonly move?: Permissions;
+    /** The attachments a host takes with these objects. */
+    readonly with?: readonly Attachment[];
 };
 
 /** The permissions of a parent: its type's, the type's own in a tree, any for attachments. */

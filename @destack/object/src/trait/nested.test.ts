@@ -1,9 +1,16 @@
-import { Scope } from "@destack/sync";
-import { testSimulation } from "../test/index.ts";
+import { RequestId, Scope } from "@destack/sync";
+import { serversOf, testEvents, testSimulation } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
-import { expect, onTestFinished, test } from "@destack/test";
-import { principal, accessRelationship, Relationship } from "@destack/access";
-import { eq, Table } from "@destack/db";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { principal, accessRelationship, Relationship, through } from "@destack/access";
+import { defineDatabase, eq, Table } from "@destack/db";
+import { argument, plural, t } from "@destack/locale";
+import { subjectContext, testCallKey } from "@destack/object/test";
+import { defineObject, field, nested, tablesOf } from "../index.ts";
+import { ObjectStore } from "../server/store.ts";
+import { openSpace, space, spacePrincipal } from "../test/space.ts";
+import { request } from "../../tests/fixture/request.ts";
+import objectPackage from "../package.ts";
 import { TestDatabase } from "@destack/db/test";
 import { schema, Uuid } from "@destack/schema";
 import { comment, folder, objectDatabase, task } from "../../tests/fixture/schema.ts";
@@ -105,10 +112,96 @@ test("store and delete trees", async () => {
                 name: "Projects",
             }),
     );
-    const nested = await database
+    const children = await database
         .select()
         .from(folder.table)
         .where(eq(folder.table.parentId, root));
-    expect(nested.map((row) => row.name)).toEqual(["Projects"]);
+    expect(children.map((row) => row.name)).toEqual(["Projects"]);
     expect([comment.parent?.object, folder.parent?.object]).toEqual([task, folder]);
+});
+
+/** Shelves that space writers fill. */
+const shelf = defineObject(
+    {
+        name: "shelf",
+        plural: "shelves",
+        title: t`${plural(argument("count"), { one: "Shelf", other: "Shelves" })}`,
+        scope: space,
+        fields: { name: field.string() },
+        access: { permissions: ["write"] },
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** Books on a shelf, which restrict the shelf's deletion. */
+const book = defineObject(
+    {
+        name: "book",
+        plural: "books",
+        title: t`${plural(argument("count"), { one: "Book", other: "Books" })}`,
+        scope: space,
+        fields: { title: field.string() },
+        access: { permissions: { write: through("parent", "write") } },
+        traits: [nested({ in: shelf, delete: "restrict", add: "write" })],
+    },
+    (method) => ({ create: method.create() }),
+);
+
+test("refuse a child of a missing parent", async () => {
+    // serve the shelves and books to the space
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { shelf, book }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([shelf, book]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: shelf.package },
+    });
+    const controller = new AbortController();
+    onTestFinished(() => controller.abort());
+    const context = subjectContext(spacePrincipal(spaceId), spaceId, {
+        environment: world,
+        signal: controller.signal,
+    });
+
+    // put a book on a shelf, then refuse one on a shelf that does not exist
+    const missing = `shelf-${Uuid.v7(world)}`;
+    const create = (parent: string) =>
+        request(
+            store,
+            book,
+            "create",
+            spaceId,
+            { requestId: RequestId.create(world), parent: { id: parent }, title: "Dune" },
+            context,
+        );
+    const kept = await request(
+        store,
+        shelf,
+        "create",
+        spaceId,
+        { requestId: RequestId.create(world), name: "Fiction" },
+        context,
+    );
+    const shelved = await create(kept.id);
+    const refused = await refusal(create(missing));
+    expect([shelved.parent.id, refused]).toEqual([
+        kept.id,
+        ["NOT_FOUND", "NOT_FOUND", `shelf '${missing}' not found`],
+    ]);
 });

@@ -816,6 +816,8 @@ type ObjectParent =
           readonly add: string;
           /** Delete objects with their parent, trash them with it, or refuse deleting it. */
           readonly delete: "cascade" | "trash" | "restrict";
+          /** The attachments a host takes with these objects. */
+          readonly with: readonly Attachment[];
       }
     | undefined;
 
@@ -1734,6 +1736,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     ? `${layout.kind}-${Casing.kebab(layout.by)}`
                     : layout.kind,
             title: ObjectLayout.titles[layout.kind],
+            hasNested: true,
             layout,
         }));
     }
@@ -1761,13 +1764,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         context: ActionContext,
         window?: TimeScale,
     ): Query {
-        // meet the view's condition where it runs, show only a tree's top objects unless it nests,
-        //  and leave out the finished objects the view hides
+        // meet the view's condition, show a tree's top objects or the asked children,
+        //  and hide the finished objects the view hides
         const bound =
             view.where === undefined ? undefined : ActionContext.bind(view.where, context);
         const { tree } = this;
+        const asked = Object.keys(query.where ?? {});
+        const isParented =
+            tree !== undefined && (asked.includes("parent") || asked.includes(tree.parent));
         const top =
-            tree === undefined || view.hasNested === true
+            tree === undefined || view.hasNested === true || isParented
                 ? []
                 : [this.table[TABLE].compare(tree.parent, { isNull: true })];
         const unfinished =
@@ -2465,7 +2471,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const settable = this.#settable();
         const derived = Object.keys(this.methods).flatMap((name) => {
             // title the method when clients call it on an object
-            const title = this.#actionTitle(name, rows);
+            const title = this.actionTitle(name, rows);
 
             return covered.has(name) ||
                 this.#isSetterCovered(name, settable) ||
@@ -2823,7 +2829,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Title a method people run on objects, absent for one they do not run from a list. */
-    #actionTitle(name: string, rows: readonly JsonObject[]): Message | undefined {
+    actionTitle(name: string, rows: readonly JsonObject[]): Message | undefined {
         // title a transition by the state it enters
         const method = this.method(name);
         const machine = Object.entries(this.fields).find(
@@ -2840,11 +2846,28 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     return typeof value === "string" && transition?.from.includes(value) === true;
                 });
 
-            return transition !== undefined && isLeft ? t`Move to ${transition.to}` : undefined;
+            // read the entered state
+            const entered = this.entered(name);
+
+            return entered !== undefined && isLeft ? t`Move to ${entered}` : undefined;
         }
 
         // title a custom method by its declaration, and the built-in ones by their kind
         return method.kind === "custom" ? method.title : METHOD_TITLES[method.kind];
+    }
+
+    /** Read the title of the state a transition enters, or its stored name. */
+    entered(name: string): Message | string | undefined {
+        // find the state machine of the transition
+        const machine = Object.values(this.fields).find(
+            (field) => field.machine?.transitions[name] !== undefined,
+        )?.machine;
+        const transition = machine?.transitions[name];
+        if (transition === undefined) {
+            return undefined;
+        }
+
+        return machine?.states?.[transition.to]?.title ?? transition.to;
     }
 
     /** Report whether a name is one of the object's declared permissions. */
@@ -3273,7 +3296,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }
         }
 
-        return { object: this, by: options.by, label: options.label, types };
+        return {
+            object: this,
+            by: options.by,
+            label: options.label,
+            types,
+            with: present(this.parent, "an attachment's nesting").with,
+        };
     }
 
     /** The object types of plain reference relations, read by the type's permissions. */
@@ -4280,14 +4309,31 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             identity: definition.identity ?? definition.name,
             scope: definition.scope ?? [],
             fields: definition.fields ?? {},
-            attachments: [
+            attachments: ObjectType.#attachments([
                 ...(definition.attachments ?? []),
                 ...(definition.tracked === undefined
                     ? []
                     : [definition.tracked.activity.attach({ by: definition.tracked.by })]),
-            ],
+            ]),
             indexes: definition.indexes ?? {},
         };
+    }
+
+    /** List the declared attachments and the ones each brings, once per type. */
+    static #attachments(declared: readonly Attachment[]): Attachment[] {
+        // add each brought attachment once
+        const found = [...declared];
+        const known = new Set(found.map((attachment) => attachment.object.sqlName));
+        for (let index = 0; index < found.length; index++) {
+            for (const brought of nth(found, index).with) {
+                if (!known.has(brought.object.sqlName)) {
+                    known.add(brought.object.sqlName);
+                    found.push(brought);
+                }
+            }
+        }
+
+        return found;
     }
 
     /** List the types some types refer to or live in, transitively, leaving out the given ones. */
@@ -5120,6 +5166,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 once: definition.nested.once ?? false,
                 add: definition.nested.add,
                 delete: definition.nested.delete ?? "cascade",
+                with: definition.nested.with ?? [],
             }
         );
     }
@@ -5146,6 +5193,8 @@ export interface AttachmentOptions {
 export interface Attachment<Object extends ObjectType = ObjectType> {
     /** The attachment type, nested in any parent. */
     readonly object: Object;
+    /** The attachments a host takes with this one. */
+    readonly with: readonly Attachment[];
     /** The host permission whose holders attach. */
     readonly by: string;
     /** What people call the attachments on a host, absent where they show as no property. */

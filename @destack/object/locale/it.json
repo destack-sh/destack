@@ -201,6 +201,12 @@
             "locations": ["src/trait/tracked.ts"],
             "translation": "Ripristina versione"
         },
+        "1o4fwm3s024wb": {
+            "source": "Suspend",
+            "context": "action",
+            "locations": ["src/trait/suspendable.ts"],
+            "translation": "Sospendi"
+        },
         "1orpmuzljq6ln": {
             "source": "Change {$field}",
             "context": "action",
@@ -446,7 +452,7 @@
         "2eld37waqf0ll": {
             "source": "Edit",
             "context": "action",
-            "locations": ["src/object/object.ts", "src/trait/text.ts"],
+            "locations": ["src/object/object.ts"],
             "translation": "Modifica"
         },
         "2fhragur8e6oq": {
@@ -608,12 +614,6 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Segnala come obsoleto"
         },
-        "30yf1c83tbzl1": {
-            "source": "Change",
-            "context": "action",
-            "locations": ["src/trait/suspendable.ts"],
-            "translation": "Modifica"
-        },
         "31am9ga9u31xm": {
             "source": "Expire",
             "context": "action",
@@ -698,6 +698,12 @@
             "locations": ["src/claim/method.ts"],
             "translation": "Rilascia"
         },
+        "3hz4n4qogiki": {
+            "source": "Resume",
+            "context": "action",
+            "locations": ["src/trait/suspendable.ts"],
+            "translation": "Riprendi"
+        },
         "3i327ebyp8rql": {
             "source": "Kind",
             "context": "label",
@@ -761,6 +767,12 @@
             ],
             "locations": ["src/text/object.ts"],
             "translation": ".input {$count :number} .match $count one {{Nodo di testo}} * {{Nodi di testo}}"
+        },
+        "3pahpf30r1b0c": {
+            "source": "Edit text",
+            "context": "action",
+            "locations": ["src/trait/text.ts"],
+            "translation": "Modifica testo"
         },
         "3pkunq1f8n2m8": {
             "source": "the last 30 days",

@@ -439,11 +439,11 @@ export class ActionInput {
 
     /** Read the input of each item of a list value. */
     static item(value: ActionValue): ActionValue | undefined {
-        // read the items of an array schema, named or not
+        // read the items of an array schema, named, registered or not
         if (value.kind !== "json") {
             return undefined;
         }
-        const list = SchemaReference.resolve(value.schema, {});
+        const list = SchemaReference.resolve(value.schema, OBJECT_SCHEMAS);
         const items: JsonValue | undefined = list["items"];
         if (list["type"] !== "array" || items === undefined || !JsonValue.isObject(items)) {
             return undefined;

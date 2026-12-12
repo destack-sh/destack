@@ -50,11 +50,14 @@ export const Suspendable = {
         kind: "suspend" | "resume",
         permission: Permission,
     ): Method<{ kind: "custom"; permission: Permission; mutates: true }> {
+        // title it by its kind, and undo it by the other kind
         const inverse = kind === "suspend" ? "resume" : "suspend";
+        const title =
+            kind === "suspend" ? t.context("action")`Suspend` : t.context("action")`Resume`;
 
         return method
             .mutation({
-                title: t.context("action")`Change`,
+                title,
                 permission,
                 inverse,
                 isPredicted: false,
