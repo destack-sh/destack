@@ -2,6 +2,7 @@ import { JsonValue, schema } from "@destack/schema";
 import {
     CALL_ERROR_STATUSES,
     CallErrorCode,
+    CODE_CONDITIONS,
     DomainError,
     ErrorCondition,
     FamilyError,
@@ -12,14 +13,6 @@ const TRANSIENT_CONDITIONS: ReadonlySet<ErrorCondition> = new Set([
     "CONFLICT",
     "MOVED",
     "UNAVAILABLE",
-]);
-
-/** The codes of failures a later or rerouted attempt may not meet (RFC 9110, 6585). */
-const TRANSIENT_CODES: ReadonlySet<CallErrorCode> = new Set([
-    "TIMEOUT",
-    "MISDIRECTED_REQUEST",
-    "TOO_MANY_REQUESTS",
-    "SERVICE_UNAVAILABLE",
 ]);
 
 /** The error codes of failed connections in Node and Bun, which a retry may reach. */
@@ -134,6 +127,10 @@ export const Failure = Object.assign(failureSchema, {
                 ...wait,
             };
         }
+        // read an abort as its owner cancelling the call
+        else if (error instanceof DOMException && error.name === "AbortError") {
+            return Failure.http("CLIENT_CLOSED_REQUEST", error.message);
+        }
         // read a failed connection as the peer being unavailable
         else if (Failure.isUnavailable(error)) {
             return Failure.http("SERVICE_UNAVAILABLE", error.message);
@@ -198,25 +195,32 @@ export const Failure = Object.assign(failureSchema, {
         );
     },
 
-    /** Report whether a thrown value refuses for good: declared, and no later attempt succeeds. */
+    /** Report whether a thrown value refuses for good: declared, lasting and uncancelled. */
     isRefusal(error: unknown): error is Error {
-        return (
-            error instanceof Error &&
-            Failure.isDeclared(error) &&
-            !Failure.isTransient(Failure.of(error))
-        );
+        // refuse only a declared failure
+        if (!(error instanceof Error) || !Failure.isDeclared(error)) {
+            return false;
+        }
+
+        // refuse a lasting failure its caller did not cancel
+        const failure = Failure.of(error);
+
+        return !Failure.isTransient(failure) && Failure.condition(failure) !== "CANCELLED";
     },
 
-    /** Report whether a later attempt may succeed, by the reason's condition, else by the code. */
-    isTransient(failure: Pick<Failure, "code" | "reason" | "retryAfter">): boolean {
-        const condition = ErrorCondition.find(failure.reason);
+    /** Read a failure's condition: an HTTP failure's by its code, a package's by its reason. */
+    condition(failure: Pick<Failure, "code" | "reason" | "domain">): ErrorCondition {
+        return failure.domain === HTTP_DOMAIN
+            ? CODE_CONDITIONS[failure.code]
+            : ErrorCondition.of(failure.reason);
+    },
 
-        // read a failure without a condition by its code
-        if (condition === undefined) {
-            return TRANSIENT_CODES.has(failure.code);
-        }
+    /** Report whether a later attempt may succeed, by the failure's condition. */
+    isTransient(failure: Pick<Failure, "code" | "reason" | "domain" | "retryAfter">): boolean {
+        const condition = Failure.condition(failure);
+
         // retry an exhausted resource only when it says when (AIP-194 RetryInfo)
-        else if (condition === "EXHAUSTED") {
+        if (condition === "EXHAUSTED") {
             return failure.retryAfter !== undefined;
         }
         // retry a lost race, a move or an unavailable peer

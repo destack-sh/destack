@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { CallErrorCode, type DomainError } from "./error.ts";
+import { CallErrorCode, type DomainError, ERROR_CONDITIONS } from "./error.ts";
 import { Failure, FailureReason } from "./failure.ts";
 
 /** A domain failure whose code differs from the call error it converts to. */
@@ -193,6 +193,74 @@ test("read refused connections", () => {
     ]);
 });
 
+test("read aborts as cancelled calls", () => {
+    const aborted = new DOMException("signal is aborted without reason", "AbortError");
+    const cancelled = Failure.of(aborted);
+
+    // read the abort as a cancelled call, neither transient nor refused
+    expect({
+        cancelled,
+        condition: Failure.condition(cancelled),
+        isTransient: Failure.isTransient(cancelled),
+        isRefusal: Failure.isRefusal(aborted),
+    }).toEqual({
+        cancelled: {
+            code: "CLIENT_CLOSED_REQUEST",
+            reason: "CLIENT_CLOSED_REQUEST",
+            domain: "http",
+            message: "signal is aborted without reason",
+        },
+        condition: "CANCELLED",
+        isTransient: false,
+        isRefusal: false,
+    });
+});
+
+test("read conditions from codes", () => {
+    // read each reasonless code's condition, and whether a later attempt may pass it
+    const read = CallErrorCode.codes.map((code) => {
+        const failure = Failure.http(code, "failed");
+
+        return [code, Failure.condition(failure), Failure.isTransient(failure)];
+    });
+
+    // read each code a condition answers with back to a condition answering with it
+    const answered = new Set<CallErrorCode>(Object.values(ERROR_CONDITIONS));
+    const unmirrored = CallErrorCode.codes.filter(
+        (code) =>
+            answered.has(code) &&
+            ERROR_CONDITIONS[Failure.condition(Failure.http(code, "failed"))] !== code,
+    );
+
+    expect({ read, unmirrored }).toEqual({
+        read: [
+            ["BAD_REQUEST", "INVALID", false],
+            ["UNAUTHORIZED", "UNAUTHENTICATED", false],
+            ["PAYMENT_REQUIRED", "BLOCKED", false],
+            ["FORBIDDEN", "DENIED", false],
+            ["NOT_FOUND", "NOT_FOUND", false],
+            ["METHOD_NOT_SUPPORTED", "UNSUPPORTED", false],
+            ["NOT_ACCEPTABLE", "UNSUPPORTED", false],
+            ["TIMEOUT", "UNAVAILABLE", true],
+            ["CONFLICT", "CONFLICT", true],
+            ["GONE", "NOT_FOUND", false],
+            ["PRECONDITION_FAILED", "BLOCKED", false],
+            ["PAYLOAD_TOO_LARGE", "EXHAUSTED", false],
+            ["UNSUPPORTED_MEDIA_TYPE", "INVALID", false],
+            ["MISDIRECTED_REQUEST", "MOVED", true],
+            ["UNPROCESSABLE_CONTENT", "INVALID", false],
+            ["TOO_MANY_REQUESTS", "EXHAUSTED", false],
+            ["CLIENT_CLOSED_REQUEST", "CANCELLED", false],
+            ["INTERNAL_SERVER_ERROR", "BROKEN", false],
+            ["NOT_IMPLEMENTED", "UNSUPPORTED", false],
+            ["BAD_GATEWAY", "UNREACHABLE", false],
+            ["SERVICE_UNAVAILABLE", "UNAVAILABLE", true],
+            ["GATEWAY_TIMEOUT", "UNREACHABLE", false],
+        ],
+        unmirrored: [],
+    });
+});
+
 test("declare error kinds", () => {
     const closed = Object.assign(new TypeError("the socket closed"), { code: "ConnectionClosed" });
     const reset = Object.assign(new Error("reset"), { code: "ECONNRESET" });
@@ -276,11 +344,14 @@ test("retry recoverable failures", () => {
     const limited = {
         code: "TOO_MANY_REQUESTS",
         reason: "RATE_EXHAUSTED",
+        domain: "@destack/test",
         retryAfter: 1000,
     } as const;
 
     expect([
-        ...reasons.map((reason) => Failure.isTransient({ code: "BAD_REQUEST", reason })),
+        ...reasons.map((reason) =>
+            Failure.isTransient({ code: "BAD_REQUEST", reason, domain: "@destack/test" }),
+        ),
         Failure.isTransient(limited),
     ]).toEqual([true, true, true, false, false, false, false, false, true]);
 });

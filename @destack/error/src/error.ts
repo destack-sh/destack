@@ -99,6 +99,39 @@ export const ERROR_CONDITIONS = {
 /** A condition a reason ends with. */
 export type ErrorCondition = keyof typeof ERROR_CONDITIONS;
 
+/** The condition of each call error code, for a failure whose reason ends with none. */
+export const CODE_CONDITIONS = {
+    // map after google.rpc.Code's HTTP mapping, 409 as ABORTED after Google's API clients
+    BAD_REQUEST: "INVALID",
+    UNAUTHORIZED: "UNAUTHENTICATED",
+    FORBIDDEN: "DENIED",
+    NOT_FOUND: "NOT_FOUND",
+    CONFLICT: "CONFLICT",
+    TOO_MANY_REQUESTS: "EXHAUSTED",
+    CLIENT_CLOSED_REQUEST: "CANCELLED",
+    INTERNAL_SERVER_ERROR: "BROKEN",
+    NOT_IMPLEMENTED: "UNSUPPORTED",
+    SERVICE_UNAVAILABLE: "UNAVAILABLE",
+    GATEWAY_TIMEOUT: "UNREACHABLE",
+
+    // map after Google's API clients
+    PRECONDITION_FAILED: "BLOCKED",
+    METHOD_NOT_SUPPORTED: "UNSUPPORTED",
+
+    // map after RFC 9110: a client may repeat a timed out request, and retry a misdirected one elsewhere
+    TIMEOUT: "UNAVAILABLE",
+    MISDIRECTED_REQUEST: "MOVED",
+
+    // map the remaining codes to the condition whose code they refine
+    PAYMENT_REQUIRED: "BLOCKED",
+    NOT_ACCEPTABLE: "UNSUPPORTED",
+    GONE: "NOT_FOUND",
+    PAYLOAD_TOO_LARGE: "EXHAUSTED",
+    UNSUPPORTED_MEDIA_TYPE: "INVALID",
+    UNPROCESSABLE_CONTENT: "INVALID",
+    BAD_GATEWAY: "UNREACHABLE",
+} as const satisfies Readonly<Record<CallErrorCode, ErrorCondition>>;
+
 /** A reason: what failed, then its condition, such as INSTALLATION_NOT_FOUND. */
 export type Reason = `${string}_${ErrorCondition}`;
 
