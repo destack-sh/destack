@@ -825,7 +825,7 @@ export class LocalUniverse {
         await keychain(ROOT_KEYS).save(id, keys.rootKey);
         await keychain(MACHINE_KEYS).save(id, keys.key);
 
-        // listen first, unavailable until it starts
+        // listen first, unavailable until it starts, and stop accepting requests before the computer closes
         let started: Computer | undefined;
         const origin = new URL(deployment.machineOrigin(region));
         const listener = environment.server.http({
@@ -834,44 +834,49 @@ export class LocalUniverse {
             idleTimeout: Computer.idleTimeout,
             ...this.#listen(() => started, universe),
         });
-        stack.defer(async () => listener.stop(true));
 
         // start it enrolled as a managed machine of the platform's account in the region
-        const directory = join(this.directory, "machines", name);
-        await new MachineProcess(directory, environment).createDirectory();
-        const enrollment: MachineEnrollment = {
-            kind: "managed",
-            accountId,
-            universe: deployment.universe.toJSON(),
-            status: "enrolled",
-        };
-        const located = await environment.files.realPath(directory);
-        started = stack.use(
-            await Computer.start({
-                isolation: "sandbox",
-                directory: located,
-                universe: deployment.universe.origin,
-                port: Number(origin.port),
-                environment,
-                localObjects: DESKTOP_OBJECTS,
-                ...distribution,
-                trees: Computer.ownedTrees(located),
-                keychain,
-                toolchain: async () => Toolchain.workspace(),
-                configure: configurePackage,
-                machineId: id,
-                enrollment,
-                process: {
-                    version: deployment.name,
-                    pid: environment.process.id,
-                    startedAt: environment.clock.now(),
-                },
-                shutdown: () =>
-                    this.scope.log.info("platform.machine.signaled", {
-                        "platform.machine.name": name,
-                    }),
-            }),
-        );
+        try {
+            const directory = join(this.directory, "machines", name);
+            await new MachineProcess(directory, environment).createDirectory();
+            const enrollment: MachineEnrollment = {
+                kind: "managed",
+                accountId,
+                universe: deployment.universe.toJSON(),
+                status: "enrolled",
+            };
+            const located = await environment.files.realPath(directory);
+            started = stack.use(
+                await Computer.start({
+                    isolation: "sandbox",
+                    directory: located,
+                    universe: deployment.universe.origin,
+                    port: Number(origin.port),
+                    environment,
+                    localObjects: DESKTOP_OBJECTS,
+                    ...distribution,
+                    trees: Computer.ownedTrees(located),
+                    keychain,
+                    toolchain: async () => Toolchain.workspace(),
+                    configure: configurePackage,
+                    machineId: id,
+                    enrollment,
+                    process: {
+                        version: deployment.name,
+                        pid: environment.process.id,
+                        startedAt: environment.clock.now(),
+                    },
+                    shutdown: () =>
+                        this.scope.log.info("platform.machine.signaled", {
+                            "platform.machine.name": name,
+                        }),
+                }),
+            );
+            stack.defer(async () => listener.stop(true));
+        } catch (error) {
+            await listener.stop(true);
+            throw error;
+        }
 
         return started;
     }
