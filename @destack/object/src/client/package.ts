@@ -1,4 +1,4 @@
-import { type ClientContext, createORPCClient, ErrorEvent, mapEventIterator } from "@orpc/client";
+import { type ClientContext, createORPCClient, mapEventIterator } from "@orpc/client";
 import { isAsyncIteratorObject } from "@orpc/shared";
 import { CallError } from "../error/call.ts";
 import { markCaptured } from "@destack/telemetry";
@@ -84,16 +84,16 @@ function linkCall<Context extends ClientContext>(
         fetch: (request) => environment.network.fetch(request),
         ...options,
         plugins: [new ClientRetryPlugin(), ...(options.plugins ?? [])],
-        customErrorResponseBodyDecoder: answeredError,
+        customErrorResponseBodyDecoder: decodeErrorBody,
         interceptors: [
             async (call) => {
-                // read a streamed failure with its reason and domain, as an answered one reads
+                // read a stream's failure event with its reason and domain, as a failure body reads
                 const output: unknown = await call.next();
 
                 return isAsyncIteratorObject(output)
                     ? mapEventIterator(output, {
                           value: async (value: unknown) => value,
-                          error: async (error: unknown) => streamedError(error),
+                          error: async (error: unknown) => CallError.fromEvent(error) ?? error,
                       })
                     : output;
             },
@@ -172,13 +172,8 @@ export function procedureHeaders(
     };
 }
 
-/** Read a stream's failure event as its call error. */
-function streamedError(error: unknown): unknown {
-    return error instanceof ErrorEvent ? (CallError.fromJson(error.data) ?? error) : error;
-}
-
-/** Read a server's answered failure, leaving a malformed answer to the link's failure. */
-function answeredError(body: unknown) {
+/** Read a server's failure body, leaving a malformed body to the link's failure. */
+function decodeErrorBody(body: unknown) {
     // build the failure with its reason and domain
     const error = CallError.fromJson(body);
     if (error !== undefined && error.status >= 500) {

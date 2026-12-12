@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/client";
+import { ErrorEvent, ORPCError } from "@orpc/client";
 import { expect, test } from "@destack/test";
 import { schema } from "@destack/schema";
 import { CallError } from "./call.ts";
@@ -30,6 +30,32 @@ test("decode call errors", () => {
         ["MISDIRECTED_REQUEST", "MISDIRECTED_REQUEST", "http", 421, { machine: "machine-1" }],
         undefined,
     ]);
+});
+
+test("read failure events", () => {
+    // send a starting server's refusal as a stream's failure event, beside another failure
+    const refused = ObjectError.of("SERVER_UNAVAILABLE", "server 'host' is unavailable: starting", {
+        retryAfter: 1000,
+    });
+    const event = new ErrorEvent({ data: CallError.of(refused)?.toJSON() });
+
+    // expect the event's whole body with its wait, and nothing for the other failure
+    expect({
+        decoded: CallError.fromEvent(event)?.toJSON(),
+        other: CallError.fromEvent(new TypeError("the socket closed")),
+    }).toEqual({
+        decoded: {
+            defined: true,
+            code: "SERVICE_UNAVAILABLE",
+            status: 503,
+            message: "server 'host' is unavailable: starting",
+            data: undefined,
+            reason: "SERVER_UNAVAILABLE",
+            domain: "@destack/object",
+            retryAfter: 1000,
+        },
+        other: undefined,
+    });
 });
 
 test("read misdirected answers", async () => {

@@ -1,4 +1,5 @@
 import {
+    ErrorEvent,
     fallbackORPCErrorStatus,
     ORPCError,
     type ORPCErrorCode,
@@ -172,6 +173,11 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
         });
     }
 
+    /** Read a stream's failure event as its call error, absent for any other failure. */
+    static fromEvent(error: unknown): CallError<string, unknown> | undefined {
+        return error instanceof ErrorEvent ? CallError.fromJson(error.data) : undefined;
+    }
+
     /** Read the status a code declares, else 500. */
     static status(code: ORPCErrorCode): number {
         const statuses: Readonly<Record<string, number>> = CALL_ERROR_STATUSES;
@@ -186,7 +192,7 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
             known !== undefined &&
             known.status >= 400 &&
             known.status < 500 &&
-            !Failure.isTransient(Failure.of(known));
+            Failure.isRefusal(known);
 
         return isRefused ? known : undefined;
     }

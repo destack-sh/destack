@@ -858,11 +858,10 @@ class ObjectConnectionSocket {
                       // read the failure from the event it arrived in, as oRPC read it or left it
                       const cause = error instanceof ORPCError ? error.cause : undefined;
                       const refused =
-                          error instanceof ErrorEvent
-                              ? CallError.fromJson(error.data)
-                              : cause instanceof ErrorEvent
-                                ? CallError.fromJson(serializer.deserialize(cause.data))
-                                : undefined;
+                          CallError.fromEvent(error) ??
+                          (cause instanceof ErrorEvent
+                              ? CallError.fromJson(serializer.deserialize(cause.data))
+                              : undefined);
 
                       return ended() ?? refused ?? error;
                   },
