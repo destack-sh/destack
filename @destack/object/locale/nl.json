@@ -452,7 +452,7 @@
         "2eld37waqf0ll": {
             "source": "Edit",
             "context": "action",
-            "locations": ["src/object/object.ts", "src/trait/text.ts"],
+            "locations": ["src/object/object.ts"],
             "translation": "Bewerken"
         },
         "2fhragur8e6oq": {
@@ -767,6 +767,12 @@
             ],
             "locations": ["src/text/object.ts"],
             "translation": ".input {$count :number} .match $count one {{Tekstknooppunt}} * {{Tekstknooppunten}}"
+        },
+        "3pahpf30r1b0c": {
+            "source": "Edit text",
+            "context": "action",
+            "locations": ["src/trait/text.ts"],
+            "translation": "Tekst bewerken"
         },
         "3pkunq1f8n2m8": {
             "source": "the last 30 days",

@@ -160,7 +160,7 @@ export const Text = {
             output: typeof Undo;
             mutates: true;
         }>({
-            title: t.context("action")`Edit`,
+            title: t.context("action")`Edit text`,
             kind: "edit",
             permission: required,
             mutates: true,
