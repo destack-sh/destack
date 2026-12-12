@@ -1,5 +1,5 @@
-import type { RowImage, Select } from "@destack/db";
-import type { Transaction, Snapshot } from "@destack/db/database";
+import { TABLE, type RowImage, type Select } from "@destack/db";
+import { type DatabaseConnection, Snapshot, type Transaction } from "@destack/db/database";
 import { SyncError } from "../error/index.ts";
 import type { ObjectReference } from "./reference.ts";
 import { scopeTable } from "./table.ts";
@@ -35,6 +35,18 @@ const UNIVERSE_ROW: RowImage<typeof scopeTable> = {
     movedTo: null,
 };
 
+/** The SQL name of the scope table. */
+const SCOPE_TABLE = scopeTable[TABLE].sqlName;
+
+/** Per-database cache of committed scope rows, invalidated on writes to `scopeTable`. */
+const SCOPE_CACHE = new WeakMap<
+    DatabaseConnection["state"],
+    {
+        readonly version: number;
+        readonly rows: Map<string, RowImage<typeof scopeTable> | undefined>;
+    }
+>();
+
 /** A scope's chain, storage cap and transfer fence, read from and written to its row. */
 export const Scope = {
     table: scopeTable,
@@ -47,10 +59,7 @@ export const Scope = {
     ): Promise<RowImage<typeof scopeTable>[]> {
         // read the stored rows, and the universe's when asked
         const stored = ids.filter((id) => id !== UNIVERSE_ID);
-        const rows =
-            stored.length === 0
-                ? []
-                : await reader.read(scopeTable).findMany({ where: { scope: { in: stored } } });
+        const rows = stored.length === 0 ? [] : await readStoredScopes(reader, stored);
 
         return ids.includes(UNIVERSE_ID) ? [...rows, UNIVERSE_ROW] : rows;
     },
@@ -217,4 +226,68 @@ export interface ScopeLink {
     readonly isCapped: boolean;
     /** The machine a transfer moves the scope to, while fenced. */
     readonly movedTo: string | undefined;
+}
+
+/** Read stored scope rows by identifier, reusing committed rows on live snapshots. */
+async function readStoredScopes(
+    reader: Pick<Snapshot, "read">,
+    ids: readonly string[],
+): Promise<RowImage<typeof scopeTable>[]> {
+    // read directly outside live snapshots or when the scope table is not commit-versioned
+    const version = scopeVersion(reader);
+    if (version === undefined || !(reader instanceof Snapshot)) {
+        return await reader.read(scopeTable).findMany({ where: { scope: { in: [...ids] } } });
+    }
+
+    // reuse cached rows at the same commit version and fetch only missing identifiers
+    const { state } = reader.database;
+    let cached = SCOPE_CACHE.get(state);
+    if (cached === undefined || cached.version !== version) {
+        cached = { version, rows: new Map() };
+        SCOPE_CACHE.set(state, cached);
+    }
+    const missing = [...new Set(ids)].filter((id) => !cached.rows.has(id));
+    if (missing.length > 0) {
+        const fetched = await reader
+            .read(scopeTable)
+            .findMany({ where: { scope: { in: missing } } });
+        if (scopeVersion(reader) === version) {
+            const byId = new Map(fetched.map((row) => [row.scope, row] as const));
+            for (const id of missing) {
+                cached.rows.set(id, byId.get(id));
+            }
+        } else {
+            return await reader.read(scopeTable).findMany({ where: { scope: { in: [...ids] } } });
+        }
+    }
+
+    // collect the matching rows in identifier order, deduplicated
+    const result: RowImage<typeof scopeTable>[] = [];
+    for (const id of new Set(ids)) {
+        const row = cached.rows.get(id);
+        if (row !== undefined) {
+            result.push(row);
+        }
+    }
+
+    return result;
+}
+
+/** Read the scope table's commit version for a live snapshot, absent when uncacheable. */
+function scopeVersion(reader: Pick<Snapshot, "read">): number | undefined {
+    // cache only live snapshots outside transactions when the watch versions the scope table
+    if (!(reader instanceof Snapshot) || !reader.isLive) {
+        return undefined;
+    }
+    const { database } = reader;
+    const { commits } = database.state;
+    if (
+        database.driver.transaction !== undefined ||
+        !commits.isComplete ||
+        !commits.isVersioned(SCOPE_TABLE)
+    ) {
+        return undefined;
+    }
+
+    return commits.versions([SCOPE_TABLE])[0];
 }
