@@ -659,7 +659,10 @@ export class Prediction {
             }
 
             // wait for the next such commit
-            await database.log.waitUntil(isWritten, signal, { generation });
+            await database.log.waitUntil(isWritten, signal, {
+                generation,
+                tables: [mutation, replicaPosition],
+            });
         }
         signal.throwIfAborted();
     }
@@ -694,18 +697,50 @@ export class Prediction {
             }
 
             // wait for the next such commit
-            await database.log.waitUntil(isWritten, signal, { generation });
+            await database.log.waitUntil(isWritten, signal, { generation, tables: [mutation] });
         }
         signal.throwIfAborted();
     }
 
     /** Wait until a committed mutation is pending. */
-    wait(database: DatabaseConnection, signal: AbortSignal): Promise<void> {
-        return database.log.waitUntil(
-            async () => (await this.pending(database, { limit: 1 })).length > 0,
-            signal,
-            { tables: [mutation, replicaPosition] },
-        );
+    async wait(database: DatabaseConnection, signal: AbortSignal): Promise<void> {
+        // wait only on mutation writes while the outbox is empty, else also on replica positions
+        for (;;) {
+            await database.log.waitUntil(
+                async () =>
+                    (
+                        await database
+                            .select({ id: mutation.id })
+                            .from(mutation)
+                            .where(ne(mutation.state, "rejected"))
+                            .limit(1)
+                    ).length > 0,
+                signal,
+                { tables: [mutation] },
+            );
+            let isPending = false;
+            await database.log.waitUntil(
+                async () => {
+                    // stop once a mutation is pending, or return to waiting on mutations when the outbox empties
+                    isPending = (await this.pending(database, { limit: 1 })).length > 0;
+                    if (isPending) {
+                        return true;
+                    }
+                    const [queued] = await database
+                        .select({ id: mutation.id })
+                        .from(mutation)
+                        .where(ne(mutation.state, "rejected"))
+                        .limit(1);
+
+                    return queued === undefined;
+                },
+                signal,
+                { tables: [mutation, replicaPosition] },
+            );
+            if (isPending) {
+                return;
+            }
+        }
     }
 
     /** Record an executed mutation's home position, settling it once a replica reflects it. */
