@@ -4,7 +4,8 @@ import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import { railMarker } from "./rail.stylex.ts";
 import { media } from "@destack/style/media.stylex";
-import { createUniqueId, type JSX, omit, Show, untrack } from "@destack/view";
+import { createUniqueId, type JSX, merge, omit, Show, untrack } from "@destack/view";
+import { FrameRegion } from "../region/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import {
@@ -127,17 +128,44 @@ export function Rail(properties: RailElementProperties<HTMLElement>): JSX.Elemen
 
 /** Render the top of a rail, as high as a pane's header, such as a space's mark. */
 export function RailHeader(properties: RailElementProperties<HTMLDivElement>): JSX.Element {
-    return renderElement("div", "rail-header", properties, styles.header);
+    return renderElement(
+        "div",
+        "rail-header",
+        merge(properties, {
+            get children() {
+                return <FrameRegion>{properties.children}</FrameRegion>;
+            },
+        }),
+        styles.header,
+    );
 }
 
 /** Render a rail's places, scrolling when they overflow. */
 export function RailContent(properties: RailElementProperties<HTMLDivElement>): JSX.Element {
-    return renderElement("div", "rail-content", properties, styles.content);
+    return renderElement(
+        "div",
+        "rail-content",
+        merge(properties, {
+            get children() {
+                return <FrameRegion>{properties.children}</FrameRegion>;
+            },
+        }),
+        styles.content,
+    );
 }
 
 /** Render the foot of a rail, as high as the status bar, such as the person's account. */
 export function RailFooter(properties: RailElementProperties<HTMLDivElement>): JSX.Element {
-    return renderElement("div", "rail-footer", properties, styles.footer);
+    return renderElement(
+        "div",
+        "rail-footer",
+        merge(properties, {
+            get children() {
+                return <FrameRegion>{properties.children}</FrameRegion>;
+            },
+        }),
+        styles.footer,
+    );
 }
 
 /** The properties of a rail's place: a link or button named by its label, marked while shown. */

@@ -36,6 +36,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
+import { FrameRegion } from "../region/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 import { Hover, Move } from "../interaction/index.ts";
 import {
@@ -916,21 +917,48 @@ export function SidebarInset(
 export function SidebarHeader(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderElement("div", "sidebar-header", properties, styles.header);
+    return renderElement(
+        "div",
+        "sidebar-header",
+        merge(properties, {
+            get children() {
+                return <FrameRegion>{properties.children}</FrameRegion>;
+            },
+        }),
+        styles.header,
+    );
 }
 
 /** Render the bottom of the sidebar. */
 export function SidebarFooter(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderElement("div", "sidebar-footer", properties, styles.footer);
+    return renderElement(
+        "div",
+        "sidebar-footer",
+        merge(properties, {
+            get children() {
+                return <FrameRegion>{properties.children}</FrameRegion>;
+            },
+        }),
+        styles.footer,
+    );
 }
 
 /** Render the scrolling middle of the sidebar with its groups. */
 export function SidebarContent(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderElement("div", "sidebar-content", properties, styles.content);
+    return renderElement(
+        "div",
+        "sidebar-content",
+        merge(properties, {
+            get children() {
+                return <FrameRegion>{properties.children}</FrameRegion>;
+            },
+        }),
+        styles.content,
+    );
 }
 
 /** Render a search or filter field of the sidebar, an input sized to it. */
