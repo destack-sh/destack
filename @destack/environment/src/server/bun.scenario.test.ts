@@ -112,3 +112,41 @@ test("discard sends once a socket closes", async () => {
         await listener.stop(true);
     }
 });
+
+test("discard waiting sends once a socket closes", async () => {
+    // send past the buffer limit, and tell when every send settles and the socket closes
+    const sent = Promise.withResolvers<string>();
+    const closed = Promise.withResolvers<void>();
+    const listener = BunServer.http<undefined>({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: () => ({ attachment: undefined }),
+        websocket: {
+            open: (socket) => {
+                const sending = async () => {
+                    for (let index = 0; index < MESSAGE_COUNT; index++) {
+                        await socket.send(new Uint8Array(MESSAGE_BYTES).fill(index));
+                    }
+                };
+                sending().then(
+                    () => sent.resolve("discarded"),
+                    (error: unknown) => sent.resolve(String(error)),
+                );
+            },
+            message: () => {},
+            close: () => closed.resolve(),
+        },
+    });
+
+    // close the socket on its first message, while the server waits for a drain
+    try {
+        const socket = new WebSocket(listener.url.href.replace(/^http/u, "ws"));
+        socket.addEventListener("message", () => socket.close(), { once: true });
+        await closed.promise;
+
+        // expect the waiting sends to settle without a refusal
+        expect(await sent.promise).toEqual("discarded");
+    } finally {
+        await listener.stop(true);
+    }
+});
