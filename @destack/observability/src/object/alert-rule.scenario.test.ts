@@ -187,6 +187,36 @@ test("fire events conditions", async () => {
     });
 });
 
+test("fire events conditions over a compacted log", async () => {
+    await using fixture = await TestObservability.open();
+    const now = fixture.clock.now();
+
+    // compact the space's log, so its events start past zero before the events cursor first reads them
+    const { database } = fixture.space;
+    await database.log.compact(now + 1, now);
+    const store = await fixture.space.store();
+    const tables = store.objects
+        .filter((object) => object.storage === "events")
+        .map((object) => object.table);
+    const { sequence } = await database.log.position();
+    expect(await refusal(() => database.log.range({ tables, after: 0 }, sequence))).toEqual([
+        "NOT_FOUND",
+        "CHANGES_NOT_FOUND",
+        "changes after '0' not found: they were compacted, so list the tables again",
+    ]);
+
+    // log three errors and watch them
+    await fixture.post("logs", fixture.emitter.logs(errors(now)));
+    await rule(fixture, "Errors", ERROR_COUNT);
+
+    // fire from the oldest retained change on
+    const client = fixture.member.client(observabilityPackage);
+    const statuses = async () =>
+        (await client.alert.findMany({ scope: ids.space })).map((each) => each.status);
+    await fixture.simulation.waitUntil(async () => (await statuses()).join() === "firing");
+    expect(await statuses()).toEqual(["firing"]);
+});
+
 test("refuse invalid alert rules", async () => {
     // call an installation from a rule grouping by nothing, and watch a type no package serves here
     await using fixture = await TestObservability.open();

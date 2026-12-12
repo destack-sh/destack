@@ -333,10 +333,14 @@ export class AlertRule {
             tables,
             batch: { age: EVALUATION_MILLISECONDS },
             take: async () => {
-                // read the scopes appended in past the cursor through the log's head
+                // place the cursor at the oldest retained change unless placed, as the log may start past zero
                 const { database } = store;
                 const now = store.clock.now();
-                const after = (await database.log.checkpoint(EVENTS_CURSOR)) ?? 0;
+                await database.log.place({ name: EVENTS_CURSOR, tables }, now);
+
+                // read the scopes appended in past the cursor through the log's head
+                const placed = await database.log.checkpoint(EVENTS_CURSOR);
+                const after = present(placed, "the placed alert events cursor");
                 const { sequence } = await database.log.position();
                 const changes = await database.log.range({ tables, after }, sequence);
                 const scopes = new Set(
