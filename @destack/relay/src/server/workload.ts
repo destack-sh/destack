@@ -98,6 +98,7 @@ async function serveRoot(
         environment: context.environment,
         region: host.region,
         synced: synced(store, shapes, context.signal),
+        isSynced: isSynced(store, shapes),
     });
 
     // serve the package, and project the tunnels' names from the replica in the store's loop
@@ -270,18 +271,21 @@ function synced(
     shapes: readonly Shape[],
     signal: AbortSignal,
 ): (watermarks: readonly Watermark[]) => Promise<void> {
-    // check each shape
-    const isSynced = async () => {
+    return async (watermarks) => {
+        // wait for the shapes, then the watermarks
+        await store.database.log.waitUntil(isSynced(store, shapes), signal);
+        await new ReplicaSet(store.database).waitAfter(watermarks, signal);
+    };
+}
+
+/** Read whether a store's replicas synced every shape. */
+function isSynced(store: ObjectStore, shapes: readonly Shape[]): () => Promise<boolean> {
+    return async () => {
+        // check each shape
         const each = await Promise.all(
             shapes.map((shape) => Shape.isSynced(store.database, shape, FOLLOWS)),
         );
 
         return each.every(Boolean);
-    };
-
-    return async (watermarks) => {
-        // wait for the shapes, then the watermarks
-        await store.database.log.waitUntil(isSynced, signal);
-        await new ReplicaSet(store.database).waitAfter(watermarks, signal);
     };
 }

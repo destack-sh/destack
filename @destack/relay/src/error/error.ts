@@ -1,4 +1,5 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
+import { RetryAfter } from "@destack/object";
 
 /** The relay package's failures, each reason with the call error code it answers. */
 export const RelayError = defineErrorFamily({
@@ -29,7 +30,7 @@ export const RelayError = defineErrorFamily({
         TUNNEL_MOVED: {},
 
         // unavailable
-        MACHINE_UNAVAILABLE: {},
+        MACHINE_UNAVAILABLE: { data: RetryAfter.partial() },
         TUNNEL_UNAVAILABLE: {},
         STREAMS_UNAVAILABLE: {},
 

@@ -35,6 +35,9 @@ export const HANDSHAKE_HEADER = "Destack-Handshake";
 /** How long a machine may take to answer a request's head: 100 s, Cloudflare's read timeout. */
 export const ANSWER_TIMEOUT_MILLISECONDS = 100_000;
 
+/** When a caller asks again for a machine not routable yet: 1 s, about a follow's round. */
+export const RECONNECT_RETRY_MILLISECONDS = 1000;
+
 /** The prefix of a machine's tunnel partition, beside the machine's identifier's UUID. */
 const PARTITION_PREFIX = "tunnel-";
 
@@ -324,7 +327,9 @@ export class Tunnel implements SocketHandler {
         await this.prune();
         const newest = this.#sockets.at(-1);
         if (newest === undefined) {
-            throw RelayError.of("MACHINE_UNAVAILABLE", "the machine is unavailable: disconnected");
+            throw RelayError.of("MACHINE_UNAVAILABLE", "the machine is unavailable: disconnected", {
+                data: { retryAfter: RECONNECT_RETRY_MILLISECONDS },
+            });
         } else if (newest.session.size >= MAX_STREAMS) {
             throw RelayError.of(
                 "STREAMS_UNAVAILABLE",
