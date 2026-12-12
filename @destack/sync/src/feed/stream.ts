@@ -422,7 +422,8 @@ export class Stream {
 
     /** Send a snapshot at the latest position and what followed, returning the last sequence. */
     async *#snapshot(signal: AbortSignal): AsyncGenerator<Page, number> {
-        // hydrate the queries before catching up
+        // wait for the feed to establish its in-memory window, then hydrate the queries before catching up
+        await this.#feed.ready(signal);
         const start = await this.#feed.database.log.position();
         this.#evaluation.forget(start);
         const last = yield* await this.#evaluation.hydrate(start);

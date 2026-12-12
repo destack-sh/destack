@@ -90,6 +90,10 @@ export class Feed implements Cache {
     #changes: Change[];
     /** The sequence before the oldest stored change. */
     #start: number;
+    /** The sequence from which tables declared mid-reading are stored in memory, by SQL name. */
+    readonly #lateStarts: Map<string, number>;
+    /** Settles once the current reading initializes its start position. */
+    #ready: Promise<void> | undefined;
     /** The sequence the stored changes arrive at, below zero before reading. */
     #sequence: number;
     /** The log and epoch the feed follows, absent while it reads none. */
@@ -141,6 +145,7 @@ export class Feed implements Cache {
         // start with empty state
         this.#changes = [];
         this.#start = Number.POSITIVE_INFINITY;
+        this.#lateStarts = new Map<string, number>();
         this.#sequence = -1;
         this.#followed = undefined;
         this.#waiting = new Set<() => void>();
@@ -600,11 +605,12 @@ export class Feed implements Cache {
         sequence: number,
     ): Promise<{ readonly changes: readonly Change[]; readonly sequence: number } | undefined> {
         // answer no changes from the routes when none of the watched tables and scopes changed
-        if (sequence >= this.#start && !this.#isTouched(Watch.routes(watches, []), sequence)) {
+        const isCovered = this.#covers(watches, sequence);
+        if (isCovered && !this.#isTouched(Watch.routes(watches, []), sequence)) {
             return { changes: [], sequence: Math.max(sequence, this.#sequence) };
         }
         // read stored changes from memory
-        else if (sequence >= this.#start) {
+        else if (isCovered) {
             return {
                 changes: this.#changes
                     .slice(this.#after(sequence))
@@ -627,7 +633,7 @@ export class Feed implements Cache {
         for (let sequence = after; sequence < through;) {
             // read from memory or a page of the log
             const read =
-                sequence >= this.#start && this.#sequence > sequence
+                this.#covers(watches, sequence) && this.#sequence > sequence
                     ? await this.changes(watches, sequence)
                     : await this.#logged(watches, sequence, reader);
             if (read === undefined) {
@@ -912,6 +918,23 @@ export class Feed implements Cache {
         }
     }
 
+    /** Wait until the active reading establishes its starting sequence, or the signal aborts. */
+    async ready(signal: AbortSignal): Promise<void> {
+        while (this.#start === Number.POSITIVE_INFINITY && this.#ready !== undefined) {
+            await abortable(this.#ready, signal);
+        }
+    }
+
+    /** Decide whether stored changes cover every watched table after a sequence. */
+    #covers(watches: readonly Watch[], sequence: number): boolean {
+        return (
+            sequence >= this.#start &&
+            watches.every(
+                (watch) => sequence >= (this.#lateStarts.get(watch.table[TABLE].sqlName) ?? 0),
+            )
+        );
+    }
+
     /** Decide whether some scopes changed past a sequence. */
     #isTouched(scopes: readonly string[], sequence: number): boolean {
         return (
@@ -951,14 +974,27 @@ export class Feed implements Cache {
     }
 
     /** Start reading the tables' changes and beating, replacing a reading under way. */
-    #read(): void {
+    #read(added?: readonly Table[]): void {
         // replace the reading under way
         this.#reading?.abort();
         const reading = new AbortController();
         this.#reading = reading;
         this.#failure = undefined;
+        let markReady: (() => void) | undefined;
+        const ready = new Promise<void>((resolve) => {
+            markReady = resolve;
+        });
+        this.#ready = ready;
+        const release = () => {
+            markReady?.();
+            markReady = undefined;
+            if (this.#ready === ready) {
+                this.#ready = undefined;
+            }
+        };
         const fail = (error: unknown) => {
             // report the failure to this reading's subscribers
+            release();
             if (this.#reading === reading && error !== reading.signal.reason) {
                 this.#failure =
                     error instanceof Error
@@ -967,7 +1003,7 @@ export class Feed implements Cache {
                 this.#wake();
             }
         };
-        this.#follow(reading.signal).catch(fail);
+        this.#follow(reading.signal, added, release).then(release, fail);
         this.#beat(reading.signal).catch(fail);
     }
 
@@ -982,7 +1018,7 @@ export class Feed implements Cache {
 
         // read them from now on
         if (this.#reading !== undefined) {
-            this.#read();
+            this.#read(added);
         }
     }
 
@@ -992,8 +1028,10 @@ export class Feed implements Cache {
         if (this.#subscribers === 0) {
             this.#reading?.abort();
             this.#reading = undefined;
+            this.#ready = undefined;
             this.#changes = [];
             this.#start = Number.POSITIVE_INFINITY;
+            this.#lateStarts.clear();
             this.#sequence = -1;
             this.#followed = undefined;
             this.#touched.clear();
@@ -1007,23 +1045,38 @@ export class Feed implements Cache {
     }
 
     /** Read each commit's changes into memory until the signal aborts. */
-    async #follow(signal: AbortSignal): Promise<void> {
-        // start at the latest position
-        const { log, epoch, sequence: latest } = await this.database.log.position();
-        if (signal.aborted) {
-            return;
+    async #follow(
+        signal: AbortSignal,
+        added: readonly Table[] | undefined,
+        onReady: () => void,
+    ): Promise<void> {
+        // start at the latest position, or resume from the followed sequence after declaring tables
+        let after = this.#sequence;
+        if (after < 0) {
+            const { log, epoch, sequence: latest } = await this.database.log.position();
+            if (signal.aborted) {
+                return;
+            }
+            this.#start = latest;
+            this.#sequence = latest;
+            this.#followed = { log, epoch };
+            this.#lateStarts.clear();
+            after = latest;
+            onReady();
+            this.#wake();
+        } else {
+            if (after > this.#start) {
+                for (const table of added ?? []) {
+                    this.#lateStarts.set(table[TABLE].sqlName, after);
+                }
+            }
+            onReady();
         }
-        this.#start = latest;
-        this.#sequence = latest;
-        this.#followed = { log, epoch };
-        this.#wake();
 
         // store each page and drop the oldest changes beyond the limit
-        for await (const page of this.database.log.follow(
-            { tables: this.tables, after: latest },
-            signal,
-            { isAdvancing: true },
-        )) {
+        for await (const page of this.database.log.follow({ tables: this.tables, after }, signal, {
+            isAdvancing: true,
+        })) {
             if (signal.aborted) {
                 return;
             }
@@ -1042,10 +1095,15 @@ export class Feed implements Cache {
                     }
                 }
 
-                // forget the routes touched before the start
+                // forget the routes and late table starts before the new start
                 for (const [route, touched] of this.#touched) {
                     if (touched <= this.#start) {
                         this.#touched.delete(route);
+                    }
+                }
+                for (const [table, tableStart] of this.#lateStarts) {
+                    if (tableStart <= this.#start) {
+                        this.#lateStarts.delete(table);
                     }
                 }
             }
