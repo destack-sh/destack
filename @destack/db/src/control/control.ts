@@ -1211,11 +1211,11 @@ export class ControlLoop {
                     }
                 }
                 isFirst = false;
-                for (const controller of active()) {
-                    if (!continued.has(controller)) {
-                        await this.#list(controller, "start");
-                    }
-                }
+                await Promise.all(
+                    active()
+                        .filter((controller) => !continued.has(controller))
+                        .map((controller) => this.#list(controller, "start")),
+                );
                 this.#followed = after;
                 this.#selected = after;
                 this.#isListed = true;
@@ -1331,11 +1331,11 @@ export class ControlLoop {
             });
 
             // list the jobs it did not continue
-            for (const job of active) {
-                if (!isResumed || !this.#continued.has(job)) {
-                    await this.#list(job, "activation");
-                }
-            }
+            await Promise.all(
+                active
+                    .filter((job) => !isResumed || !this.#continued.has(job))
+                    .map((job) => this.#list(job, "activation")),
+            );
         } finally {
             // settle the loop and the activated jobs
             for (const job of active) {
