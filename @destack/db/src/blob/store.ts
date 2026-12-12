@@ -604,6 +604,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
             for (let start = 0; start < retired.length; start += BATCH_DIGESTS) {
                 const batch = retired.slice(start, start + BATCH_DIGESTS);
                 await this.#delete(batch, cascading, now, grace);
+                await this.database.state.environment.scheduler.yield();
             }
         }
     }
