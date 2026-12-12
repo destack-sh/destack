@@ -58,7 +58,6 @@ export const firingAlert = defineNotification({
     description: t`An alert rule you follow fires.`,
     payload: AlertExcerpt,
     interruption: "timeSensitive",
-    preference: { channels: ["desktop", "push", "email"], delivery: "immediate" },
     content: { title: t`${argument("rule")}`, body: t`${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# alert", other: "# alerts" })}`,
 });
@@ -70,7 +69,6 @@ export const resolvedAlert = defineNotification({
     description: t`An alert of a rule you follow resolves.`,
     payload: AlertExcerpt,
     interruption: "passive",
-    preference: { channels: ["desktop"], delivery: "immediate" },
     content: { title: t`Resolved: ${argument("rule")}`, body: t`${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# alert", other: "# alerts" })} resolved`,
 });
