@@ -11,6 +11,7 @@ import {
     type WorkspacePackage,
     type WorkspaceGraphMode,
     BuildBundle,
+    type BuildBundleRuntime,
     BUNDLE_RUNTIMES,
     Linker,
 } from "@destack/build";
@@ -80,6 +81,8 @@ export type PlatformBuildOptions =
           readonly version: string;
           /** Build for release. */
           readonly mode: "release";
+          /** The bundle runtimes to link, defaulting to every release runtime. */
+          readonly runtimes?: readonly BuildBundleRuntime[];
       }
     | {
           /** The version every release takes, dev for unreleased builds. */
@@ -169,7 +172,7 @@ export class PlatformBuild implements AsyncDisposable {
         // bundle the platform, then each app, for each runtime the build's machines run
         const runtimes =
             options.mode === "release"
-                ? BUNDLE_RUNTIMES
+                ? (options.runtimes ?? BUNDLE_RUNTIMES)
                 : BuildBundle.runtimes(DistributionPlatform.targets(options.platform));
         const bundles = await new Linker(store).layer([...images.values()], runtimes);
 
