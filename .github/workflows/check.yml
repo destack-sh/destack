@@ -13,8 +13,6 @@ env:
     DESTACK_CI_STORE: https://27c0d00fb3a27a4ccbf46a3cceab9301.r2.cloudflarestorage.com/destack-ci
     DESTACK_CI_STORE_KEY_ID: ${{ secrets.DESTACK_CI_STORE_KEY_ID }}
     DESTACK_CI_STORE_TOKEN: ${{ secrets.DESTACK_CI_STORE_TOKEN }}
-    # the shared build cache populated by Build and restored by Scenario and Browser runners
-    DESTACK_CACHE_DIRECTORY: /home/runner/.cache/destack
 
 concurrency:
     group: ${{ github.workflow }}-check-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
@@ -59,6 +57,8 @@ jobs:
         needs: [prepare]
         runs-on: ubuntu-24.04
         timeout-minutes: 15
+        env:
+            DESTACK_CACHE_DIRECTORY: /home/runner/.cache/destack
         steps:
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -195,6 +195,8 @@ jobs:
         if: needs.prepare.outputs.scenario != '[]'
         runs-on: ubuntu-24.04
         timeout-minutes: 20
+        env:
+            DESTACK_CACHE_DIRECTORY: /home/runner/.cache/destack
         strategy:
             fail-fast: false
             matrix:
@@ -268,6 +270,8 @@ jobs:
         if: needs.prepare.outputs.browser != '[]'
         runs-on: ubuntu-24.04
         timeout-minutes: 20
+        env:
+            DESTACK_CACHE_DIRECTORY: /home/runner/.cache/destack
         strategy:
             fail-fast: false
             matrix:
