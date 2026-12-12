@@ -281,7 +281,6 @@ function scopeVersion(reader: Pick<Snapshot, "read">): number | undefined {
     }
     const { database } = reader;
     const { commits } = database.state;
-    commits.listen();
     if (
         database.driver.transaction !== undefined ||
         !commits.isComplete ||
