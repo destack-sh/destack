@@ -226,19 +226,23 @@ test("read the description's name", () => {
     ).toEqual(["tags", "tags", "tags", null, null]);
 });
 
-test("resolve a description to its root's definition", () => {
+test("resolve a description to its root's definition or registered schema", () => {
+    // resolve a named schema inline, the same schema by its registered id, and a plain one
     const named = schema.record(schema.string(), schema.number()).meta({ id: "counts" });
+    const registry = { counts: named };
+    const counts = {
+        type: "object",
+        propertyNames: { type: "string" },
+        additionalProperties: { type: "number" },
+    };
 
     expect(
-        [named, schema.string()].map((each) =>
-            SchemaReference.resolve(JsonValue.object(toJsonSchema(each))),
+        [toJsonSchema(named), toJsonSchema(named, registry), toJsonSchema(schema.string())].map(
+            (each) => SchemaReference.resolve(JsonValue.object(each), registry),
         ),
     ).toEqual([
-        {
-            type: "object",
-            propertyNames: { type: "string" },
-            additionalProperties: { type: "number" },
-        },
+        counts,
+        counts,
         { $schema: "https://json-schema.org/draft/2020-12/schema", type: "string" },
     ]);
 });

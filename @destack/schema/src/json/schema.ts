@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { HASH_ALGORITHMS, HASH_ENCODINGS, requireDeclarable } from "../validate/declarable.ts";
-import { canonicalize, type JsonObject, type JsonValue } from "./json.ts";
+import { canonicalize, type JsonObject, JsonValue } from "./json.ts";
 import { present } from "../presence/presence.ts";
 import { isJsonCheck, json, JSON_DESCRIPTION } from "../validate/json.ts";
 import { Pattern } from "#pattern";
@@ -156,15 +156,23 @@ export const SchemaReference = {
         );
     },
 
-    /** Read the schema a description's root stands for: its referred definition, else itself. */
-    resolve(description: JsonObject): JsonObject {
-        // read the document's own definition a root reference points at
+    /** Read the schema a description's root stands for: its definition or registered schema. */
+    resolve(description: JsonObject, registry: SchemaRegistry): JsonObject {
+        // read the document's own definition, or the registered schema, a root reference points at
         const name =
             typeof description["$ref"] === "string" ? SchemaReference.root(description) : null;
         const definitions: JsonValue | undefined = description["$defs"];
         const defined = name !== null && isJsonObject(definitions) ? definitions[name] : undefined;
+        const registered = name === null ? undefined : registry[name];
 
-        return isJsonObject(defined) ? defined : description;
+        // take the definition, else the registered schema's own, else the description
+        if (isJsonObject(defined)) {
+            return defined;
+        } else if (registered !== undefined) {
+            return SchemaReference.resolve(JsonValue.object(toJsonSchema(registered)), {});
+        }
+
+        return description;
     },
 
     /** Read the definition a description's root refers to, a nullable one's too, null for none. */
