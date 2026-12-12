@@ -23,7 +23,7 @@ import {
 import { Scope } from "@destack/sync";
 import { firstOnServer } from "../scope/query.ts";
 import { useActionContext, useClient, useQuery } from "../scope/index.ts";
-import { useEnvironment, useMount } from "../page/context.ts";
+import { useMount } from "../page/context.ts";
 import { createMemo } from "../solid/reactive.ts";
 import { connectBunSqlite } from "@destack/db/bun";
 import { type ObjectReplica, ObjectConnection, ObjectRemote } from "@destack/object/client";
@@ -405,7 +405,7 @@ test("stop a query's waiting read quietly when the reader cancels", async () => 
     expect([reported.map(String), contained]).toEqual([[], [failure]]);
 });
 
-test("stop a query's read quietly when its boundary renders again", async () => {
+test("keep a waiting query read when its boundary renders again", async () => {
     // open the scope on a client whose store never answers, so the query's read waits
     const reported = captureReports();
     const contained = captureLoggedErrors();
@@ -426,12 +426,13 @@ test("stop a query's read quietly when its boundary renders again", async () => 
         { database, objects, scope: CONTEXT.space, caller: CONTEXT.user, environment, remote },
         opened,
     );
-    const response = await renderTasks(Retried, environment, () => Promise.resolve(client));
 
-    // resolve the boundary's other value while the read waits, then pass the deadline
-    clock.advance(10);
+    // render the counter again as a label lands mid-read, then pass the deadline
+    const response = await renderTasks(Retried, environment, () => Promise.resolve(client));
     clock.advance(5000);
     await response.text();
+
+    // expect only the deadline's reports, naming the read that still waits
     expect([reported.map(String), contained]).toEqual([
         [
             "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
@@ -624,28 +625,25 @@ function captureReports(): unknown[] {
     return reported;
 }
 
-/** Show a value that resolves first beside the cards, under one boundary. */
+/** Show a label, then count the cards, under one boundary. */
 function Retried(): JSX.Element {
+    const label = createMemo(async () => await Promise.resolve("counted"));
+
     return createComponent(Loading, {
         fallback: "loading",
         get children() {
-            return createComponent(Counted, {});
+            return [label(), createComponent(Counted, {})];
         },
     });
 }
 
-/** Count the cards beside a label that resolves after a moment. */
+/** Count the cards beside a mark that lands while they read. */
 function Counted(): JSX.Element {
     const objects = useClient({ card });
-    const { clock } = useEnvironment();
     const cards = useQuery(() => objects.card.findMany({}));
-    const label = createMemo(async () => {
-        await clock.sleep(10);
+    const mark = createMemo(async () => await Promise.resolve(":"));
 
-        return "cards";
-    });
-
-    return `${cards().length} ${label()}`;
+    return `${mark()} ${cards().length} cards`;
 }
 
 /** Count the cards. */

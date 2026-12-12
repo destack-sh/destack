@@ -99,13 +99,11 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     // follow its plain reads until the next build or the mount's end
     const read = createMemo(
         () => {
-            // stop the follow at the next build
+            // stop a browser's follow at the next build, and a server's read with its render,
+            //  as the server's next render pass takes up a read the last pass started
             const { plain } = built().query;
             const mount = mounted();
-            const stopping = new AbortController();
-            const stopped = `query of '${plain.object.name}' is stopped: ${STOPPED_REASON}`;
-            onCleanup(() => stopping.abort(new DOMException(stopped, "AbortError")));
-            const signal = AbortSignal.any([stopping.signal, mount.signal]);
+            const signal = isServer ? mount.signal : stopAtCleanup(plain, mount.signal);
             const { view } = mount.context;
 
             return startOnRead(
@@ -293,6 +291,16 @@ function contextOf(
         installation,
         moment: Moment.of(environment),
     };
+}
+
+/** Stop a query's follow when its owner cleans up, or when the signal aborts. */
+function stopAtCleanup(query: ObjectQuery<unknown>, signal: AbortSignal): AbortSignal {
+    // abort with a reason naming the query
+    const stopping = new AbortController();
+    const stopped = `query of '${query.object.name}' is stopped: ${STOPPED_REASON}`;
+    onCleanup(() => stopping.abort(new DOMException(stopped, "AbortError")));
+
+    return AbortSignal.any([stopping.signal, signal]);
 }
 
 /** Follow one query until the signal aborts, or read it once complete in a server render. */
