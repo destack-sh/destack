@@ -512,6 +512,8 @@ export const width = defineConsts({
     toast: "var(--destack-width-toast)",
     /** The widest a page's main column runs: about 90 characters of body text. */
     page: "var(--destack-width-page)",
+    /** The widest a form's column runs: a 60-character description beside its control. */
+    form: "var(--destack-width-form)",
     /** The widest a block of centred text runs, such as an empty state's. */
     prose: "var(--destack-width-prose)",
     /** A vertical attachment tile's width. */
