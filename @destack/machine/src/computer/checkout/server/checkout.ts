@@ -281,11 +281,11 @@ export class CheckoutServer {
         try {
             row = await this.#checkout(installed, source.checkout, store, signal);
         } catch (error) {
-            // pass on a failure a new selection cannot fix
-            const failure = Failure.of(error);
-            if (!Failure.isDeclared(error) || Failure.isTransient(failure)) {
+            // pass on a failure a retry may resolve, or a cancel
+            if (!Failure.isRefusal(error)) {
                 throw error;
             }
+            const failure = Failure.of(error);
 
             // record it on the installation until it selects another source
             await this.#declare(installed, { outcome: "failed", failure });
@@ -372,11 +372,11 @@ export class CheckoutServer {
                     dependencies = undefined;
                     modules = new Set();
 
-                    // pass on a failure a save cannot fix
-                    const failure = Failure.of(error);
-                    if (!Failure.isDeclared(error) || Failure.isTransient(failure)) {
+                    // pass on a failure a retry may resolve, or a cancel
+                    if (!Failure.isRefusal(error)) {
                         throw error;
                     }
+                    const failure = Failure.of(error);
 
                     // record it on the checkout and its installation
                     await CheckoutServer.#observe(store, row.id, ObjectController.failed(failure));

@@ -1063,11 +1063,11 @@ export class InstallationController {
             throw error;
         }
 
-        // answer an undeclared or transient failure, which a retry may resolve
-        const failure = Failure.of(error);
-        if (!Failure.isDeclared(error) || Failure.isTransient(failure)) {
+        // answer a failure a retry may resolve, or its caller cancelled
+        if (!Failure.isRefusal(error)) {
             return error;
         }
+        const failure = Failure.of(error);
 
         // record a lasting one until the installation's next change
         await InstallationController.observe(target, reconciliation, () =>
