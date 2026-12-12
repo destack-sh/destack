@@ -5,6 +5,8 @@ import { Subscription } from "@destack/object/client";
 import { type DeviceReplica } from "@destack/object/device";
 import { type Message, message } from "@destack/message/client";
 import { notice, type Notice, Inbox, notification } from "@destack/notification/client";
+import { banners } from "@destack/notification/setting";
+import { deviceSetting } from "@destack/setting/object";
 import { type Identifier, present } from "@destack/schema";
 import type { BannerAction, Command } from "../shell/index.ts";
 import { DesktopError } from "../error/index.ts";
@@ -52,19 +54,21 @@ export class Banner {
         this.notice = fields.notice;
     }
 
-    /** Follow the messages a desktop shows and the inbox they tell of, read together. */
+    /** Follow a desktop's messages, its inbox and its banners setting. */
     static follow(
         inbox: DeviceReplica<{
             readonly notification: typeof notification;
             readonly notice: typeof notice;
             readonly message: typeof message;
         }>,
+        local: DeviceReplica<{ readonly deviceSetting: typeof deviceSetting }>,
         signal: AbortSignal,
     ) {
         return Subscription.latest(
             {
                 messages: inbox.message.findMany({ where: { status: { in: FOLLOWED_STATUSES } } }),
                 notifications: inbox.notification.findMany({ with: { notice: true } }),
+                own: local.deviceSetting.findMany({ where: banners.reference }),
             },
             signal,
         );
@@ -100,14 +104,21 @@ export class Banner {
         });
     }
 
+    /** List the new messages of the selected banners. */
+    static received(shown: ReadonlyMap<string, Banner>, selected: readonly Banner[]): string[] {
+        return selected.flatMap((banner) =>
+            banner.isDelivered || shown.has(banner.id) ? [] : [banner.id],
+        );
+    }
+
     /** Plan the shell commands that make the shown banners match the selected ones. */
     static plan(
         shown: ReadonlyMap<string, Banner>,
-        banners: readonly Banner[],
+        selected: readonly Banner[],
         capabilities: BannerCapabilities,
     ): Command[] {
         // withdraw the banners gone, on platforms whose banners withdraw
-        const ids = new Set<string>(banners.map((banner) => banner.id));
+        const ids = new Set<string>(selected.map((banner) => banner.id));
         const withdrawn = capabilities.isWithdrawable
             ? [...shown.keys()]
                   .filter((id) => !ids.has(id))
@@ -115,7 +126,7 @@ export class Banner {
             : [];
 
         // show each new banner the desktop never showed
-        const shows = banners.flatMap((banner): Command[] => {
+        const shows = selected.flatMap((banner): Command[] => {
             if (shown.has(banner.id) || banner.isDelivered) {
                 return [];
             }

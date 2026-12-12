@@ -10,7 +10,7 @@ import { notice, notification } from "@destack/notification/object";
 import { Bookmark } from "@destack/object/client";
 import { testSimulation } from "@destack/object/test";
 import { Identifier, present, schema } from "@destack/schema";
-import { setting } from "@destack/setting/object";
+import { deviceSetting, setting } from "@destack/setting/object";
 import { startSilentTelemetry } from "@destack/telemetry/test";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { expect, test } from "@destack/test";
@@ -109,6 +109,8 @@ async function signedIn(
                 throw error;
             },
             device: {
+                id: Identifier.create("device", environment),
+                local: await localObjects({ deviceSetting }, environment),
                 url: async (_session, address) => launched.url(address),
                 locate: refuse,
                 view: refuse,
