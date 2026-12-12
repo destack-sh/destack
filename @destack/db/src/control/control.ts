@@ -29,7 +29,7 @@ import {
 import { canonicalize, found, nth, present, schema, Uuid } from "@destack/schema";
 import { type Link, TelemetryScope } from "@destack/telemetry";
 import { PackageName } from "@destack/package";
-import { ErrorCondition, Failure } from "@destack/error";
+import { Failure } from "@destack/error";
 import {
     Clock,
     Notify,
@@ -2688,8 +2688,7 @@ export class ControlLoop {
             const { count: failed, failure } = found(failures, key);
             if (!Failure.isRefusal(error)) {
                 // retry a first lost race at once, as the winning commit is in, and back off from the second
-                const isLostRace =
-                    failed === 1 && ErrorCondition.find(failure.reason) === "CONFLICT";
+                const isLostRace = failed === 1 && Failure.condition(failure) === "CONFLICT";
                 const drawn = RetryPolicy.draw(`${job.name} ${key} ${failed}`);
                 const interval =
                     failure.retryAfter ??

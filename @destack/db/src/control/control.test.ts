@@ -286,7 +286,7 @@ test("reconcile pending rows", async () => {
             reconciled.push(row.id);
             if (row.id === "refused" && isRefusing) {
                 isRefusing = false;
-                throw Failure.error(Failure.http("CONFLICT", "refused"));
+                throw Failure.error(Failure.http("PRECONDITION_FAILED", "refused"));
             }
             await database.transaction((transaction) =>
                 transaction.update(job).set({ status: "done" }).where(eq(job.id, row.id)).execute(),
@@ -1084,7 +1084,7 @@ test("capture lasting transient failures", async () => {
                 throw Failure.error(Failure.http("SERVICE_UNAVAILABLE", "service unavailable"));
             } else if (id === "broken" && isBroken) {
                 isBroken = false;
-                throw Failure.error(Failure.http("CONFLICT", "broken"));
+                throw Failure.error(Failure.http("PRECONDITION_FAILED", "broken"));
             } else if (id === "misrouted" && isMisrouted) {
                 isMisrouted = false;
                 throw Failure.error({
