@@ -486,7 +486,7 @@ jobs:
                   key: release-store-${{ needs.prepare.outputs.commit }}
                   fail-on-cache-miss: true
             - name: Assume deploy role
-              uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+              uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
               with:
                   role-to-assume: arn:aws:iam::903685415634:role/destack-platform-deploy
                   role-session-name: deploy-${{ github.run_id }}
