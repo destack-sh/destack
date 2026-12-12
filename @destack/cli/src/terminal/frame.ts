@@ -3,6 +3,7 @@ import {
     Casing,
     Choice,
     Location,
+    Numbered,
     ObjectAppearance,
     type ObjectGroup,
     type ObjectType,
@@ -182,12 +183,15 @@ export class Frame {
                     byId.set(id, { type: addressed, row: { id }, address });
                 }
             }
-            // read the objects a column refers to through their type's noun, keeping each by id
+            // read the objects a column refers to through their type's noun, keeping each by id,
+            //  all of them for the key of identifiers, which an ancestor may give
             else if (listed !== undefined) {
                 const found = await listed.open(context);
                 const remote = await found.client(context);
                 const ids = [...reference.ids.keys()];
-                const objects = await remote.list(found.type, { where: { id: { in: ids } } });
+                const isKey = reference.column === noun.type.numbering?.key;
+                const where = isKey ? {} : { id: { in: ids } };
+                const objects = await remote.list(found.type, { where });
                 for (const object of objects) {
                     byId.set(schema.string().parse(object["id"]), {
                         type: found.type,
@@ -351,20 +355,19 @@ export class Frame {
         return ObjectAppearance.identifier(type, row, this.key(type, row));
     }
 
-    /** Read the key of the object a row's number counts within, none when it counts within none. */
+    /** Read the key a row's identifier starts with, none without one or without references. */
     key(type: ObjectType, row: JsonObject): string | undefined {
-        // find the owner among the frame's referenced rows, and read its key
-        const within = type.numbering?.field;
-        const id = within === undefined ? undefined : Frame.#identifier(type, within, row[within]);
-        const owner =
-            within === undefined || id === undefined
-                ? undefined
-                : this.references.get(within)?.get(id);
-        const keyed = owner?.type.keyed;
+        // read none without numbering, or for a program, which reads no references
+        const column = type.numbering?.key;
+        const referenced = column === undefined ? undefined : this.references.get(column);
+        if (type.numbering === undefined || (column !== undefined && referenced === undefined)) {
+            return undefined;
+        }
 
-        return owner === undefined || keyed === undefined
-            ? undefined
-            : schema.string().parse(owner.row[keyed]);
+        // walk up from the row's key object to the nearest key, else take the default
+        const rows = new Map([...(referenced ?? [])].map(([id, each]) => [id, each.row]));
+
+        return Numbered.keyOf(type, row, rows);
     }
 
     /** Draw rows as a table: a header, one row a line and their count, else tab-separated rows. */
