@@ -186,16 +186,16 @@ local *arguments:
     #!/usr/bin/env bash
     set -euo pipefail
     # take the release's version from the distribution, as a release run does, and its own universe
-    arguments=("$@")
-    if [ "${arguments[0]:-}" = "--release" ]; then
+    arguments=("${@:-universe}")
+    if [ "${arguments[0]}" = "--release" ]; then
         DESTACK_VERSION="$(bun run --silent --cwd @platform/distribution src/main.ts release version)"
         export DESTACK_VERSION
         arguments=("${arguments[1]:-universe}" --universe release "${arguments[@]:2}")
     fi
-    case "${arguments[0]:-universe}" in universe | reset | desktop) just postgres up ;; esac
+    case "${arguments[0]}" in universe | reset | desktop) just postgres up ;; esac
 
     # run the cli on a local universe with the variables it recorded when served
-    if [ "${arguments[0]:-}" = "cli" ]; then
+    if [ "${arguments[0]}" = "cli" ]; then
         name=local runtime=bun index=1
         while [[ "${arguments[index]:-}" == --universe || "${arguments[index]:-}" == --runtime ]]; do
             if [ "${arguments[index]}" = --universe ]; then name="${arguments[index + 1]}"; else runtime="${arguments[index + 1]}"; fi
@@ -213,7 +213,7 @@ local *arguments:
     fi
 
     # serve, and copy the output to target/<universe>.log
-    case "${arguments[0]:-universe}" in
+    case "${arguments[0]}" in
         universe | reset | desktop)
             name=local
             for index in "${!arguments[@]}"; do
