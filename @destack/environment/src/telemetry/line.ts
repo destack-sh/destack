@@ -224,7 +224,8 @@ export class LineExporter {
         // read the record's name, severity and time
         const name = record.eventName ?? textOf(record.body);
         const severity = String(record.severityText ?? SeverityNumber[record.severityNumber ?? 0]);
-        const [seconds] = record.hrTime;
+        const [seconds, nanoseconds] = record.hrTime;
+        const at = seconds * MILLISECONDS_PER_SECOND + nanoseconds / NANOSECONDS_PER_MILLISECOND;
 
         // join the record to the span it was written in, as span lines are
         const context = record.spanContext;
@@ -235,7 +236,7 @@ export class LineExporter {
                 : { trace_id: context.traceId, span_id: context.spanId }),
         };
 
-        return this.#render(seconds * MILLISECONDS_PER_SECOND, severity, name, attributes);
+        return this.#render(at, severity, name, attributes);
     }
 
     /** Render a record in the exporter's format: a readable line, or one JSON object. */
@@ -256,8 +257,8 @@ export class LineExporter {
 
     /** Format a line: time of day, severity, name, attributes as key=value, and any exception. */
     static format(at: number, severity: string, name: string, attributes: Attributes): string {
-        // stamp the time of day and list the attributes beside the exception's
-        const time = new Date(at).toISOString().slice(11, 19);
+        // stamp the time of day with milliseconds and list the attributes beside the exception's
+        const time = new Date(at).toISOString().slice(11, 23);
         const listed = LineExporter.attributes(
             Object.fromEntries(
                 Object.entries(attributes).filter(([key]) => !key.startsWith("exception.")),

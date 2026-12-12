@@ -15,7 +15,7 @@ test("write records as lines", async () => {
         new AsyncLocalStorageContextManager().enable(),
     );
     const logger = telemetry.loggers.getLogger("@example/notes");
-    const time = Date.UTC(2026, 10, 18, 12, 4, 31);
+    const time = Date.UTC(2026, 10, 18, 12, 4, 31, 456);
     logger.emit({
         eventName: "note.saved",
         timestamp: time,
@@ -38,11 +38,11 @@ test("write records as lines", async () => {
     // write the event, then the failure with its stack, each with its severity
     expect(lines).toEqual([
         [
-            '12:04:31 INFO  note.saved note.id=note-1 note.title="Plan the week" note.words=3\n',
+            '12:04:31.456 INFO  note.saved note.id=note-1 note.title="Plan the week" note.words=3\n',
             SeverityNumber.INFO,
         ],
         [
-            "12:04:31 ERROR exception TypeError: the note is gone\nTypeError: the note is gone\n    at save\n",
+            "12:04:31.456 ERROR exception TypeError: the note is gone\nTypeError: the note is gone\n    at save\n",
             SeverityNumber.ERROR,
         ],
     ]);
@@ -88,7 +88,7 @@ test("join records to the span they are written in", async () => {
         telemetry.meters.getMeter("@example/notes"),
         telemetry,
     );
-    const time = Date.UTC(2026, 10, 18, 12, 4, 31);
+    const time = Date.UTC(2026, 10, 18, 12, 4, 31, 456);
     const context = await span("notes.save", {}, (saving) => {
         logger.emit({
             eventName: "exception",
@@ -104,7 +104,7 @@ test("join records to the span they are written in", async () => {
 
     // write the exception with the trace and span it was written in
     expect(lines).toEqual([
-        `12:04:31 ERROR exception trace_id=${context.traceId} span_id=${context.spanId} TypeError: the note is gone\n`,
+        `12:04:31.456 ERROR exception trace_id=${context.traceId} span_id=${context.spanId} TypeError: the note is gone\n`,
     ]);
 });
 
@@ -152,7 +152,7 @@ test("write info spans and failed spans as lines", async () => {
     expect(
         lines.map((line) =>
             line
-                .replace(/^\d\d:\d\d:\d\d /u, "")
+                .replace(/^\d\d:\d\d:\d\d\.\d{3} /u, "")
                 .replace(/duration_ms=\d+/u, "duration_ms=…")
                 .replaceAll(/(?<==)[\da-f]{16,32}\b/gu, named),
         ),
@@ -194,7 +194,7 @@ test("write linked spans", async () => {
     expect(
         lines.map((line) =>
             line
-                .replace(/^\d\d:\d\d:\d\d /u, "")
+                .replace(/^\d\d:\d\d:\d\d\.\d{3} /u, "")
                 .replace(/duration_ms=\d+/u, "duration_ms=…")
                 .replaceAll(/(?<=[=,-])[\da-f]{16,32}\b/gu, named),
         ),

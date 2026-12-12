@@ -28,7 +28,7 @@ test("print development page records to the console", () => {
 
     // print the info record alone, and nothing of a release page
     expect([lines.mock.calls, ViewPage.log("2026.9.0", address)]).toEqual([
-        [["12:04:31 INFO  destack.page.mount destack.view.name=notes"]],
+        [["12:04:31.000 INFO  destack.page.mount destack.view.name=notes"]],
         undefined,
     ]);
 });
