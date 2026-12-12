@@ -23,7 +23,7 @@ import { ImportMap, RELATIVE_SPECIFIER } from "@destack/package/manifest";
 import { PLATFORM, type PlatformRegion, REGIONS } from "../platform/index.ts";
 import { CloudflareCredentials } from "./credential.ts";
 import { present, schema } from "@destack/schema";
-import { FileSystemError, HostAddress } from "@destack/environment";
+import { FileSystemError, HostAddress, HttpTransport } from "@destack/environment";
 
 /** The pause before asking again when nothing listens at a Worker's origin yet: 0.2 s. */
 const CONNECT_RETRY_MILLISECONDS = 200;
@@ -47,12 +47,6 @@ const BundleInputs = schema.object({
 });
 /** The digests of a bundle's inputs. */
 type BundleInputs = schema.Infer<typeof BundleInputs>;
-
-/** What a starting server answers: its reason and the pause before asking again. */
-const Starting = schema.looseObject({
-    reason: schema.literal("SERVER_UNAVAILABLE"),
-    data: schema.looseObject({ retryAfter: schema.number().int().positive() }),
-});
 
 /** The runtime's own modules, which a bundle leaves as imports. */
 const EXTERNAL = [/^cloudflare:/u, /^node:/u, /^bun(?::|$)/u, ...builtinModules];
@@ -635,20 +629,15 @@ export class WorkerScript {
                 return { retryAfter: CONNECT_RETRY_MILLISECONDS };
             }
 
-            // read a failure's body when it is JSON, as a starting server's is
-            const type = answered.headers.get("content-type") ?? "";
-            const isJson = !answered.ok && type.startsWith("application/json");
-            const body: unknown = isJson ? await answered.clone().json() : undefined;
+            // ask again after the wait a starting server states, or while a Worker it binds is unavailable
+            if (answered.status === UNAVAILABLE_STATUS) {
+                const stated = HttpTransport.retryAfter(answered, clock.now());
+                await answered.body?.cancel();
 
-            // ask again after the pause a starting server names, or while a Worker it binds is unavailable
-            const starting = Starting.safeParse(body).data;
-            if (starting !== undefined) {
-                return { answered, retryAfter: starting.data.retryAfter };
-            } else if (answered.status === UNAVAILABLE_STATUS) {
-                return { answered, retryAfter: CONNECT_RETRY_MILLISECONDS };
-            } else {
-                return { answered };
+                return { answered, retryAfter: stated ?? CONNECT_RETRY_MILLISECONDS };
             }
+
+            return { answered };
         };
         let reply = await ask();
         while (reply.retryAfter !== undefined) {
