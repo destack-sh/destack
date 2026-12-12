@@ -1714,37 +1714,37 @@ export class ObjectStore {
         };
 
         // trace each verb as a server call of the process, as a channel traces its own
-        const traced = traceCalls("server", PROCESS_SYSTEM, this.environment);
+        const trace = traceCalls("server", PROCESS_SYSTEM, this.environment);
 
         return {
             connection: new Observable<ObjectConnectionState>("online"),
             stream: (subscription, signal) =>
                 ObjectStore.#flatten(
-                    traced(["stream"], async () =>
+                    trace(["stream"], async () =>
                         this.source.publish(
                             { ...subscription, subject: subscription.subject ?? caller.subject },
                             signal,
                         ),
                     ),
                 ),
-            request: (subscription) => traced(["request"], () => this.source.request(subscription)),
+            request: (subscription) => trace(["request"], () => this.source.request(subscription)),
             apply: (subscription, pages, signer) =>
-                traced(["apply"], () => this.#applyAs(subscription, pages, callerOf(signer))),
+                trace(["apply"], () => this.#applyAs(subscription, pages, callerOf(signer))),
             push: (home, push) =>
-                traced(["push"], () =>
+                trace(["push"], () =>
                     this.#pushAs(home, push.mutations, callerOf(push.signer), {
                         ...(push.writerId === undefined ? {} : { writerId: push.writerId }),
                         ...(push.origin === undefined ? {} : { origin: push.origin }),
                     }),
                 ),
             call: (scope, call, signer) =>
-                traced(["call"], async () =>
+                trace(["call"], async () =>
                     schema
                         .json()
                         .parse(await this.query(callerOf(signer), this.#place(call, scope))),
                 ),
             broadcast: (scope, object, event, signer) =>
-                traced(["broadcast"], async () => {
+                trace(["broadcast"], async () => {
                     // send an event of a type served here to its readers, else through the remote toward its home
                     const served = this.objects.some(
                         (type) =>
@@ -1766,10 +1766,10 @@ export class ObjectStore {
                     }
                 }),
             reconnect: async () => {},
-            describe: () => traced(["describe"], () => this.describe()),
+            describe: () => trace(["describe"], () => this.describe()),
             declarations: (build, kind) =>
-                traced(["declarations"], () => this.declarations(build, kind)),
-            types: (types) => traced(["types"], async () => this.types(types)),
+                trace(["declarations"], () => this.declarations(build, kind)),
+            types: (types) => trace(["types"], async () => this.types(types)),
         };
     }
 

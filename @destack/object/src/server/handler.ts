@@ -170,11 +170,11 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
         options: HandlerOptions<State>,
         metas: ReadonlyMap<string, ProcedureMetadata>,
     ): NonNullable<OpenAPIHandlerOptions<State>["clientInterceptors"]> {
-        const traced = traceCalls("server", "orpc", options.environment);
+        const trace = traceCalls("server", "orpc", options.environment);
 
         return [
             (call) =>
-                traced(call.path, () => call.next(), {
+                trace(call.path, () => call.next(), {
                     labels: {
                         "destack.caller.version": RequestHandler.#observedRelease(
                             call.context.request,
