@@ -15,7 +15,7 @@ import {
     ObjectCollection,
     ObjectConnection,
 } from "@destack/object/client";
-import { type GrantClaim, GrantPermission, StepUp } from "@destack/access";
+import { AssuranceDenial, type GrantClaim, GrantPermission, type StepUp } from "@destack/access";
 import { Failure } from "@destack/error";
 import type { PackageId } from "@destack/package";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -247,7 +247,8 @@ export class Session<Principal extends Credential = Credential> {
         // sign the person in again as a step-up asks
         const { decide, elevate } = consent;
         if (refusal.reason === "ASSURANCE_UNAUTHENTICATED" && elevate !== undefined) {
-            const stepUp = StepUp.schema.parse(refusal.data);
+            const { assurance, maxAge } = AssuranceDenial.parse(refusal.data);
+            const stepUp: StepUp = { assurance, ...(maxAge === undefined ? {} : { maxAge }) };
 
             return { session: await elevate(stepUp), stepUp };
         }
