@@ -113,7 +113,6 @@ const machineError = defineErrorFamily({
         WORKLOAD_UNAVAILABLE: {},
 
         // unreachable
-        MACHINE_UNREACHABLE: {},
         MODULE_UNREACHABLE: {},
         OBJECT_UNREACHABLE: {},
         RUNTIME_ACTION_UNREACHABLE: {},

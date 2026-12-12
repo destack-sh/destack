@@ -41,23 +41,18 @@ const PRIVATE_MODE = 0o700;
 /** The permissions of the endpoint file, whose token only the person reads. */
 export const ENDPOINT_MODE = 0o600;
 
+// TODO #Incomplete: measure a cold first start and state it as this bound's source
+/** How long a machine's start may take, in milliseconds: a cold start, or another client's. */
+export const START_TIMEOUT_MILLISECONDS = 15_000;
+
 /** How long a stop may take to drain and close storage and telemetry, in milliseconds. */
 const STOP_TIMEOUT_MILLISECONDS = 15000;
-
-/** How long a client waits for another client's launch to finish, in milliseconds: two launches. */
-const START_LOCK_TIMEOUT_MILLISECONDS = 10000;
-
-/** How long a launched machine may take to answer, in milliseconds. */
-const LAUNCH_TIMEOUT_MILLISECONDS = 5000;
 
 /** The socket a starting client listens at for the machine's notification that it serves. */
 const READY_SOCKET = "ready.sock";
 
 /** The file in the machine's directory its output goes to. */
 const LOG_FILE = "machine.log";
-
-/** How long a machine the OS supervisor starts may take to answer: a launch plus scheduling. */
-const SUPERVISOR_TIMEOUT_MILLISECONDS = 10000;
 
 /** The version of the program this process runs. */
 const VERSION = import.meta.destack.package.version;
@@ -113,21 +108,27 @@ export class MachineProcess {
         }
     }
 
-    /** Start a program as a detached machine and wait until it accepts requests. */
+    /** Start a program as a detached machine, waiting until it serves or the signal aborts. */
     start(
+        signal: AbortSignal,
         program = this.environment.process.script,
         executable = this.environment.process.executable,
         isStandalone = this.environment.process.runtime.isStandalone,
     ): Promise<void> {
         return this.#scope.span("destack.machine.launch", {}, () =>
-            this.#start(program, executable, isStandalone),
+            this.#start(program, executable, isStandalone, signal),
         );
     }
 
     /** Start a detached machine unless one of this version answers, one launch at a time. */
-    async #start(program: string, executable: string, isStandalone: boolean): Promise<void> {
+    async #start(
+        program: string,
+        executable: string,
+        isStandalone: boolean,
+        signal: AbortSignal,
+    ): Promise<void> {
         // reuse an authenticated machine of this version that is already running
-        if ((await this.#version()) === VERSION) {
+        if ((await this.#version(signal)) === VERSION) {
             return;
         }
 
@@ -136,11 +137,11 @@ export class MachineProcess {
         const startup = await this.environment.files.lock(
             join(this.directory, "machine.start.lock"),
             "exclusive",
-            { signal: this.environment.clock.timeout(START_LOCK_TIMEOUT_MILLISECONDS) },
+            { signal },
         );
         try {
             // recheck once the startup lock is ours
-            const running = await this.#version();
+            const running = await this.#version(signal);
 
             // reuse a machine of this version
             if (running === VERSION) {
@@ -154,7 +155,7 @@ export class MachineProcess {
             // let the OS supervisor start a registered machine
             const autostart = await Autostart.of(this.directory, this.environment);
             if (autostart.isSupervised && (await autostart.isRegistered())) {
-                await this.#listen(SUPERVISOR_TIMEOUT_MILLISECONDS, async () => {
+                await this.listen(signal, join(this.directory, LOG_FILE), async () => {
                     await autostart.start();
 
                     return undefined;
@@ -162,7 +163,7 @@ export class MachineProcess {
             }
             // launch one detached otherwise
             else {
-                await this.#launch(isStandalone ? undefined : program, executable);
+                await this.#launch(isStandalone ? undefined : program, executable, signal);
             }
         } finally {
             await startup.close();
@@ -262,7 +263,11 @@ export class MachineProcess {
     }
 
     /** Launch one detached process while its caller has the startup lock. */
-    async #launch(program: string | undefined, executable: string): Promise<void> {
+    async #launch(
+        program: string | undefined,
+        executable: string,
+        signal: AbortSignal,
+    ): Promise<void> {
         // pass the system values and the configuration on, and no credentials
         const { process } = this.environment;
         const passed = ENVIRONMENT.flatMap((name) => {
@@ -287,7 +292,7 @@ export class MachineProcess {
         const log = { file: join(this.directory, LOG_FILE) };
         let child: ReturnType<typeof process.spawn> | undefined;
         try {
-            await this.#listen(LAUNCH_TIMEOUT_MILLISECONDS, async () => {
+            await this.listen(signal, log.file, async () => {
                 // spawn it writing its output to its log, independently of the launching terminal
                 const spawned = process.spawn([executable, ...runArguments], {
                     isDetached: true,
@@ -313,10 +318,18 @@ export class MachineProcess {
         }
     }
 
-    /** Listen at the ready socket while a machine starts, failing once it exits or times out. */
-    async #listen(timeout: number, start: () => Promise<AbortSignal | undefined>): Promise<void> {
+    /**
+     * Wait at the ready socket while a machine starts, until it exits or the signal aborts.
+     *
+     * The log is the file the machine's output goes to, absent when it goes to the caller's output.
+     */
+    async listen(
+        signal: AbortSignal,
+        log: string | undefined,
+        start: () => Promise<AbortSignal | undefined>,
+    ): Promise<void> {
         // listen at the ready socket before starting the machine, which notifies it once it serves
-        const { files, server, clock } = this.environment;
+        const { files, server } = this.environment;
         const path = join(this.directory, READY_SOCKET);
         await files.remove(path, { force: true });
         const ready = Promise.withResolvers<void>();
@@ -328,9 +341,9 @@ export class MachineProcess {
             },
         });
 
-        // start it, then wait for its notification, its exit or the timeout
+        // start it, then wait for its notification, its exit or the caller's abort
         const exited = (await start()) ?? new AbortController().signal;
-        const stopping = AbortSignal.any([clock.timeout(timeout), exited]);
+        const stopping = AbortSignal.any([signal, exited]);
         try {
             await Promise.race([ready.promise, waitAborted(stopping)]);
             if (!stopping.aborted) {
@@ -341,25 +354,27 @@ export class MachineProcess {
             await files.remove(path, { force: true });
         }
 
-        // read the last line the machine logged
-        const file = join(this.directory, LOG_FILE);
-        const log = (await files.exists(file)) ? await files.readTextFile(file) : "";
-        const last = log.trimEnd().split("\n").at(-1) ?? "";
+        // point at the last line the machine logged, or at the caller's output
+        const lines =
+            log !== undefined && (await files.exists(log)) ? await files.readTextFile(log) : "";
+        const last = lines.trimEnd().split("\n").at(-1) ?? "";
+        const output =
+            log === undefined ? "read its lines above" : `its log '${log}' ends with '${last}'`;
 
         // report a machine that exited or did not answer in time
         throw MachineError.of(
             "START_BROKEN",
             exited.aborted
-                ? `machine exited while starting: its log '${file}' ends with '${last}'`
-                : `machine did not answer within ${timeout} ms: its log '${file}' ends with '${last}'`,
+                ? `machine exited while starting: ${output}`
+                : `machine did not answer in time: ${output}`,
             { cause: stopping.reason },
         );
     }
 
     /** Read the version of the machine that answers, absent for a stopped machine. */
-    async #version(): Promise<string | undefined> {
+    async #version(signal: AbortSignal): Promise<string | undefined> {
         try {
-            return (await this.loopback.computer()).version;
+            return (await this.loopback.computer(signal)).version;
         } catch (error) {
             if (!MachineProcess.isUnavailable(error)) {
                 throw error;

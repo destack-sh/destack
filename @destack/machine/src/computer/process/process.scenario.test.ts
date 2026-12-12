@@ -9,6 +9,9 @@ const READY = join(import.meta.dirname, "test/ready.ts");
 /** A machine program that exits before it serves. */
 const EXIT = join(import.meta.dirname, "test/exit.ts");
 
+/** How long a test machine may take to start, in milliseconds. */
+const START_MILLISECONDS = 5000;
+
 test("start on the ready socket", async () => {
     // start a machine that publishes its endpoint, and one that exits at once
     const environment = testHost();
@@ -16,9 +19,10 @@ test("start on the ready socket", async () => {
     const started = await files.makeTemporaryDirectory("process-");
     const exited = await files.makeTemporaryDirectory("process-");
     const machine = new MachineProcess(started, environment);
-    await machine.start(READY, process.executable, false);
+    const signal = environment.clock.timeout(START_MILLISECONDS);
+    await machine.start(signal, READY, process.executable, false);
     const refused = await refusal(
-        new MachineProcess(exited, environment).start(EXIT, process.executable, false),
+        new MachineProcess(exited, environment).start(signal, EXIT, process.executable, false),
     );
 
     // ask the started machine's readiness: down with its reason, then ready

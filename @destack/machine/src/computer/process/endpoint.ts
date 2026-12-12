@@ -26,9 +26,6 @@ export const ENDPOINT_FORMAT = new Format("@destack/machine", "endpoint", {
 /** The file a running machine publishes its endpoint in, within its directory. */
 export const ENDPOINT_FILE = "machine.json";
 
-/** How long a status read may take, in milliseconds: a loopback round trip under load. */
-const STATUS_TIMEOUT_MILLISECONDS = 3000;
-
 /** The file a running machine locks, within its directory. */
 export const LOCK_FILE = "machine.lock";
 
@@ -149,20 +146,13 @@ export class Loopback {
         });
     }
 
-    /** Read the computer the running machine records, failing once it does not answer in time. */
-    async computer(): Promise<SelectRecord<typeof computer.table>> {
-        const { machine, device, port } = await this.read();
-        const signal = this.environment.clock.timeout(STATUS_TIMEOUT_MILLISECONDS);
+    /** Read the computer the running machine records, until the caller's signal aborts. */
+    async computer(signal?: AbortSignal): Promise<SelectRecord<typeof computer.table>> {
+        // read it until the caller's signal aborts, as ObjectQuery.watch waits
+        const { machine, device } = await this.read();
+        const read = this.connect(machinePackage).computer.get({ scope: device, id: machine });
 
-        return abortable(
-            this.connect(machinePackage).computer.get({ scope: device, id: machine }),
-            signal,
-            () =>
-                MachineError.of(
-                    "MACHINE_UNREACHABLE",
-                    `could not reach port ${port} of the local machine within ${STATUS_TIMEOUT_MILLISECONDS} ms`,
-                ),
-        );
+        return await abortable(read, signal ?? new AbortController().signal);
     }
 
     /** Ask the running machine to stop. */

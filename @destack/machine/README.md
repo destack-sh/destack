@@ -80,15 +80,16 @@ export async function isReady(space: Space, spaceId: Identifier<"space">) {
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
-import { MachineProcess } from "@destack/machine/computer";
+import { MachineProcess, START_TIMEOUT_MILLISECONDS } from "@destack/machine/computer";
 
 /** Start this computer's machine, or reuse the running one. */
 export async function startMachine(entry: string) {
-    // start the machine of the current release, and read it over loopback
+    // start the machine of the current release within its deadline, and read it over loopback
     const process = MachineProcess.current(BunEnvironment.system);
-    await process.start(entry);
+    const deadline = AbortSignal.timeout(START_TIMEOUT_MILLISECONDS);
+    await process.start(deadline, entry);
 
-    return await process.loopback.computer();
+    return await process.loopback.computer(deadline);
 }
 ```
 

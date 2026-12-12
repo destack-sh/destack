@@ -474,7 +474,11 @@ export class ComputerDevice<
     }
 
     /** Inspect existing local state without creating files or starting the machine. */
-    static async inspect(home: string, environment: Environment<"files">): Promise<MachineStatus> {
+    static async inspect(
+        home: string,
+        environment: Environment<"files">,
+        signal?: AbortSignal,
+    ): Promise<MachineStatus> {
         // tell a computer without a machine from one whose machine is stopped
         if (!(await environment.files.exists(join(home, DATABASE_FILE)))) {
             return { kind: "absent" };
@@ -484,7 +488,7 @@ export class ComputerDevice<
         try {
             return {
                 kind: "running",
-                computer: await new Loopback(home, environment, new Bookmark()).computer(),
+                computer: await new Loopback(home, environment, new Bookmark()).computer(signal),
             };
         } catch (error) {
             if (MachineError.is(error, "MACHINE_UNAVAILABLE")) {
