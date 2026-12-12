@@ -10,8 +10,6 @@ import {
 import { type Audience, type Invalidation, Watch } from "@destack/sync/dataflow";
 import {
     AccessContext,
-    AccessError,
-    PermissionReference,
     type Permission,
     throughRelations,
     decisionTables,
@@ -33,9 +31,10 @@ import {
     type LogPosition,
 } from "@destack/db";
 import { type Snapshot, Transaction } from "@destack/db/database";
-import { canonicalize, Digest, type DigestCrypto } from "@destack/schema";
+import { canonicalize, Digest, type DigestCrypto, present } from "@destack/schema";
 import { type ObjectStorage, ObjectType } from "../object/object.ts";
 import type { Authorization } from "./authorization.ts";
+import { ObjectError } from "../error/error.ts";
 import type { ObjectStore } from "./store.ts";
 
 /** The columns that store a row's parent. */
@@ -255,7 +254,7 @@ export class Follower implements Audience {
         return await this.#authorization.candidates(listed.object, listed.listing, listed.required);
     }
 
-    /** Refuse a query of a type whose `list` the caller's grants do not give. */
+    /** Refuse a query of a type whose `list` the caller's grant does not give. */
     requireListed(table: Table): void {
         // allow unlisted tables and grantable listings
         const listed = this.#listed(table);
@@ -264,18 +263,15 @@ export class Follower implements Audience {
             return;
         }
 
-        // refuse the listing
-        const target = {
-            type: listed.object.name,
-            plural: listed.object.plural,
-            scope: this.#scope,
-            state: "scope",
-        } as const;
-        const caller = access.context.subject;
-        throw AccessError.of(
-            "PERMISSION_DENIED",
-            PermissionReference.forbidden(listed.listing, target, caller),
-            { data: PermissionReference.denial(listed.listing, target) },
+        // refuse the listing outside the grant, as a permission its person can give
+        const grant = present(access.context.grants.at(-1), "the grant of a limited caller");
+        const scope = this.#scope;
+        throw ObjectError.of(
+            "GRANT_DENIED",
+            `'${listed.listing.name}' on ${listed.object.name} in '${scope}' is forbidden: outside grant '${grant.id}'`,
+            {
+                data: { permission: listed.listing, scope, objectId: null, grant: grant.id },
+            },
         );
     }
 
