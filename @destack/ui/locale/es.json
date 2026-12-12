@@ -920,12 +920,6 @@
             "locations": ["src/scroll-area/scroll-area.scenario.tsx"],
             "translation": "Una larga lista de etiquetas en una región desplazable."
         },
-        "1chkw4vmgcw6f": {
-            "source": "Filter…",
-            "context": "label",
-            "locations": ["src/filter/input.tsx"],
-            "translation": "Filtrar…"
-        },
         "1cikq0mz87xhl": {
             "source": "Monthly",
             "context": "option",
@@ -3330,7 +3324,7 @@
         "250neue5x5c29": {
             "source": "Search…",
             "context": "label",
-            "locations": ["src/object-picker/object-picker.tsx"],
+            "locations": ["src/filter/input.tsx", "src/object-picker/object-picker.tsx"],
             "translation": "Buscar…"
         },
         "25255rhd3ci7o": {
@@ -4964,7 +4958,11 @@
         "2nvadoov1dhbb": {
             "source": "Search",
             "context": "label",
-            "locations": ["src/command/command.tsx", "src/search-field/search-field.tsx"],
+            "locations": [
+                "src/command/command.tsx",
+                "src/filter/input.tsx",
+                "src/search-field/search-field.tsx"
+            ],
             "translation": "Buscar"
         },
         "2nw9vrchtgeil": {
@@ -6874,12 +6872,6 @@
             "context": "label",
             "locations": ["src/value-field/money.tsx"],
             "translation": "Moneda"
-        },
-        "3cruh5fxu4i2p": {
-            "source": "Filter",
-            "context": "label",
-            "locations": ["src/filter/input.tsx"],
-            "translation": "Filtrar"
         },
         "3ctwvx309byvk": {
             "source": "Quarter",

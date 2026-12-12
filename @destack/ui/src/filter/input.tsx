@@ -102,7 +102,7 @@ export function FilterInput(properties: FilterInputProperties): JSX.Element {
     const control = useFilter();
     const locale = useLocale();
     const form = createMemo(() => new FilterText(control, locale));
-    const label = () => properties["aria-label"] ?? locale.render(t.context("label")`Filter`);
+    const label = () => properties["aria-label"] ?? locale.render(t.context("label")`Search`);
     const [draft, setDraft] = createSignal<string | undefined>(undefined, { ownedWrite: true });
     const written = () => draft() ?? form().print();
     const segments = createMemo(() => segmentsOf(written(), form().read(written()).tokens));
@@ -176,7 +176,7 @@ export function FilterInput(properties: FilterInputProperties): JSX.Element {
                         {/* Field */}
                         <AutocompleteInput
                             aria-label={label()}
-                            placeholder={locale.render(t.context("label")`Filter…`)}
+                            placeholder={locale.render(t.context("label")`Search…`)}
                             {...omit(properties, "xstyle")}
                             type="text"
                             variant="plain"
