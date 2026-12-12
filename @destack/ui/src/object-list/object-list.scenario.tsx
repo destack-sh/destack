@@ -323,6 +323,17 @@ export const objectListOpen = defineScenario({
     ],
 });
 
+/** Move into the list with j from anywhere on the page. */
+export const objectListEnter = defineScenario({
+    of: ObjectList,
+    interaction: viewInteraction,
+    name: "enter",
+    description: t`Move into the list with j from the page, landing on its first note.`,
+    from: objectListNotes,
+    parameters: {},
+    when: [{ press: "j", then: [{ focused: {}, is: "Pricing page" }] }],
+});
+
 /** Rename a note while the list shows it, its row following. */
 export const objectListRename = defineScenario({
     of: ObjectList,

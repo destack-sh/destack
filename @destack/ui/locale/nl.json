@@ -7949,6 +7949,11 @@
             "locations": ["src/menu/menu.tsx"],
             "translation": "Weigert het item waar de actie nu niet kan worden uitgevoerd."
         },
+        "3qge23j3o18yh": {
+            "source": "Move into the list with j from the page, landing on its first note.",
+            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "translation": "Met j vanaf de pagina de lijst in gaan en op de eerste notitie landen."
+        },
         "3qp43zfw2nice": {
             "source": "Open a page from an option, leave it with Backspace, and run a choice on it.",
             "locations": ["src/command/command.scenario.tsx"],

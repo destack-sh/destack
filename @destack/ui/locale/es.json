@@ -7949,6 +7949,11 @@
             "locations": ["src/menu/menu.tsx"],
             "translation": "Rechaza el elemento cuando su acción no puede ejecutarse ahora."
         },
+        "3qge23j3o18yh": {
+            "source": "Move into the list with j from the page, landing on its first note.",
+            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "translation": "Entrar en la lista con j desde la página, llegando a su primera nota."
+        },
         "3qp43zfw2nice": {
             "source": "Open a page from an option, leave it with Backspace, and run a choice on it.",
             "locations": ["src/command/command.scenario.tsx"],
