@@ -21,6 +21,13 @@ const paint = defineAction({
     input: { items, color: field.enum(["red", "blue"]).labeled(t`Color`) },
 });
 
+/** Set when notes are due. */
+const schedule = defineAction({
+    name: "schedule",
+    title: t`Schedule`,
+    input: { items, due: field.date().labeled(t`Due`) },
+});
+
 /** Add a note, on nothing. */
 const add = defineAction({ name: "add", title: t`Add note` });
 
@@ -42,6 +49,12 @@ function drawNotes() {
                 }),
             );
             onCleanup(actions.handle(paint, record("paint")));
+            onCleanup(
+                actions.handle(schedule, {
+                    ...record("schedule"),
+                    chosen: () => ["2026-12-03"],
+                }),
+            );
             onCleanup(actions.handle(duplicateItems, record("duplicate")));
             onCleanup(actions.handle(openItem, record("open")));
             onCleanup(actions.handle(add, record("add")));
@@ -122,7 +135,7 @@ test("run a grouped item action", async () => {
 
     expect({ isTaken, titles, moves, ran }).toEqual({
         isTaken: true,
-        titles: ["Open", "Move", "Paint", "Duplicate", "Delete"],
+        titles: ["Open", "Move", "Paint", "Schedule", "Duplicate", "Delete"],
         moves: ["UpShift+Alt+↑", "DownShift+Alt+↓"],
         ran: [
             ["duplicate", { items: ["b"] }],
@@ -154,4 +167,28 @@ test("open under the current item", async () => {
         titles: "Open",
         ran: [["open", { items: ["a"] }]],
     });
+});
+
+test("run an item action with the day picked in its submenu", async () => {
+    // open the due submenu at the first note, on the day the note has
+    const { container, ran } = drawNotes();
+    askAt(container.querySelector("[data-key=a]"));
+    const due = [...document.querySelectorAll<HTMLElement>("[data-menu-item]")].find(
+        (item) => item.firstChild?.textContent === "Schedule",
+    );
+    due?.click();
+    await wait(0);
+    flush();
+
+    // pick the tenth
+    [...document.querySelectorAll<HTMLButtonElement>("button")]
+        .find(
+            (button) =>
+                button.getAttribute("aria-label")?.startsWith("Thursday, December 10") === true,
+        )
+        ?.click();
+    await wait(0);
+    flush();
+
+    expect(ran).toEqual([["schedule", { items: ["a"], due: "2026-12-10" }]]);
 });

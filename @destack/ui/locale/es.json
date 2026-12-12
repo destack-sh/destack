@@ -4036,6 +4036,11 @@
             "locations": ["src/data-table/data-table.tsx"],
             "translation": "Ir a la última página"
         },
+        "2cdawmfipz788": {
+            "source": "Pick another view by its tab.",
+            "locations": ["src/object-view/object-view.scenario.tsx"],
+            "translation": "Elegir otra vista por su pestaña."
+        },
         "2cjbribfl7umg": {
             "source": "A name with buttons that change, keep and leave it, and an empty one.",
             "locations": ["src/editable/editable.scenario.tsx"],
