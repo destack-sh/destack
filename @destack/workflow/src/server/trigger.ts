@@ -24,7 +24,8 @@ import {
     refuseInput,
 } from "@destack/object";
 import type { MountFetch, ObjectStore } from "@destack/object/server";
-import { RequestId, type Call, Scope, type Subject } from "@destack/sync";
+import { space } from "@destack/account/object";
+import { RequestId, type Call, type Subject } from "@destack/sync";
 import type { ServerContext } from "@destack/object/workload";
 import { Failure } from "@destack/error";
 import { Attribution, Manager } from "@destack/access";
@@ -47,7 +48,7 @@ import { WebhookServer } from "./webhook.ts";
 /** The parts of a workflow its triggers start runs through. */
 type StartedWorkflow<Input> = Pick<
     Workflow<Input>,
-    "name" | "package" | "scope" | "input" | "start" | "run" | "trigger" | "triggers"
+    "name" | "package" | "input" | "start" | "run" | "trigger" | "triggers"
 >;
 
 /** The most missed occurrences a schedule looks back over at once. */
@@ -350,7 +351,10 @@ export class TriggerServer<Input> {
         // read the row by the space and the name
         const { trigger } = this.#workflow;
 
-        return await database.snapshot().read(trigger.table).findFirst({ where: { scope, name } });
+        return await database
+            .snapshot()
+            .read(trigger.table)
+            .findFirst({ where: { scope: space.identifier(scope), name } });
     }
 
     /** Read a trigger's identity, which names its log checkpoint and derives its requests. */
@@ -370,11 +374,9 @@ export class TriggerServer<Input> {
         await log.drop(this.snapshotCheckpoint(name));
     }
 
-    /** Read the scope the workflow's runs live in: the store's space, or the universe. */
+    /** Read the scope the workflow's runs live in: the store's space. */
     scope(store: Pick<ObjectStore, "space">): string {
-        return this.#workflow.scope === "universe"
-            ? Scope.universe.id
-            : present(store.space, `the space ${this.#workflow.name} runs in`);
+        return present(store.space, `the space ${this.#workflow.name} runs in`);
     }
 
     /** The workflow the triggers start, as controllers read it. */

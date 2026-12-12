@@ -85,7 +85,7 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
                 ? []
                 : await context.read(workflow.run).findMany({
                       where: {
-                          scope: context.scope,
+                          scope: schema.identifier("space").parse(context.scope),
                           key,
                           state: { in: [...LIVE_STATES] },
                       },
