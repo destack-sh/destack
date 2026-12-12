@@ -62,7 +62,7 @@ export class Custody {
     /** Generate keys in the clear for local runs and rehearsals, which deploy nothing. */
     static async local(
         machines: readonly string[],
-        environment: Pick<Environment, "clock" | "crypto" | "network" | "random">,
+        environment: Pick<Environment, "clock" | "crypto" | "network" | "random" | "telemetry">,
     ): Promise<Custody> {
         // keep plain root keysets and plain machine keys under the local envelope
         const local = { kind: "local" } as const;
@@ -193,7 +193,7 @@ export class Custody {
         id: string,
         configuration: EnvelopeConfiguration,
         credentials: AwsCredentials | undefined,
-        environment: Pick<Environment, "clock" | "crypto" | "network" | "random">,
+        environment: Pick<Environment, "clock" | "crypto" | "network" | "random" | "telemetry">,
     ): Promise<MachineKeys> {
         const envelope = new Envelope(
             configuration,
