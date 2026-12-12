@@ -216,8 +216,15 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
     /** Stop a step past its limit. */
     async halt(): Promise<string> {
-        // sample the page's stacks, then close the browser
+        // sample the page's stacks, and save the halted step's profile when the run profiles
         const stacks = await this.#tab.debugger.stacks();
+        if (this.#profiler !== undefined) {
+            const { profile } = await this.#profiler.send("Profiler.stop");
+            const name = `step-${String(this.#steps)}.cpuprofile`;
+            await Driver.save(this.#scenario, name, schema.json().parse(profile));
+        }
+
+        // close the browser
         await this.#tab.browser.close();
 
         return `the page ran:\n${stacks}`;

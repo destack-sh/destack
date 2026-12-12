@@ -53,3 +53,24 @@ test("read the value of a select", () => {
 
     expect(value).toBe("Europe/Zurich");
 });
+
+test("refuse a target that matches several elements at once", async () => {
+    // draw two links of one name, counting each wait
+    const container = document.createElement("div");
+    container.innerHTML = `<a href="/terms">Dictionary</a><a href="/dictionary">Dictionary</a>`;
+    document.body.append(container);
+    let waits = 0;
+    const screen = new Screen(container, async () => {}, {
+        sleep: async () => void (waits += 1),
+    });
+
+    // fail once the page settles, since a person cannot tell which link the step means
+    const found = screen.find({ role: "link", name: "Dictionary" });
+    await expect(found).rejects.toThrow(
+        new TypeError(`{"role":"link","name":"Dictionary"} matches '2' elements`),
+    );
+    container.remove();
+
+    // wait only the one frame settling the page takes
+    expect(waits).toBe(1);
+});

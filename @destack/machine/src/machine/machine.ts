@@ -29,7 +29,7 @@ import { IdentityRegistry } from "@destack/account/identity";
 import * as accountObject from "@destack/account/object";
 import { Account, Identity, Key, placement } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
-import { Cache, eq, Table, type SelectRecord } from "@destack/db";
+import { Cache, eq, TABLE, Table, type SelectRecord } from "@destack/db";
 import type {
     BlobUpload,
     DatabaseConnection,
@@ -1901,24 +1901,51 @@ export class Machine {
         const announced = this.#announceServing(signal);
         try {
             // follow the replicas of this machine's status and the placements here until stopped
+            const watched = [
+                accountObject.machine.table[TABLE].sqlName,
+                placement.table[TABLE].sqlName,
+            ];
             let replicated = "";
-            const isChanged = async () => canonicalize(await this.#replicated()) !== replicated;
+            let current:
+                | {
+                      readonly status:
+                          | SelectRecord<typeof accountObject.machine.table>["status"]
+                          | undefined;
+                      readonly placements: readonly SelectRecord<typeof placement.table>[];
+                  }
+                | undefined;
+            let isFirst = true;
+            const isChanged = async (tables: ReadonlySet<string>) => {
+                // skip commits that wrote neither machine status nor placements
+                if (!isFirst && !watched.some((name) => tables.has(name))) {
+                    return false;
+                }
+                isFirst = false;
+
+                // read the status and placements once and check whether they moved
+                const next = await this.#replicated();
+                const serialized = canonicalize(next);
+                if (serialized === replicated) {
+                    return false;
+                }
+                current = next;
+                replicated = serialized;
+
+                return true;
+            };
             while (!signal.aborted) {
                 // wait for a change
                 await this.database.log.waitUntil(isChanged, signal);
-
-                // read the replicas
-                const current = await this.#replicated();
-                replicated = canonicalize(current);
+                const latest = present(current, "the machine's replicated state");
 
                 // open a personal machine's tunnel while enrolled
                 const isEnrolled = await this.isEnrolled();
-                if (current.status !== undefined && isEnrolled) {
+                if (latest.status !== undefined && isEnrolled) {
                     tunnel ??= await this.#openTunnel();
                 }
 
                 // serve the spaces, then report caught up
-                await this.#reconcile(current);
+                await this.#reconcile(latest);
                 synced();
             }
             signal.throwIfAborted();

@@ -606,10 +606,12 @@ export class InstallationController {
             }
         }
 
-        // plan an installation whose pulled build's required space settings or bindings changed
+        // plan an installation whose release or channel build is not pulled on this machine yet
         if (!(await served.isPulled(image))) {
-            return false;
+            return row.source.kind === "release" || row.source.kind === "channel";
         }
+
+        // plan when required space settings or bindings changed
         const required = await served.machine
             .image(image)
             .requiredSettings(async () =>
@@ -755,6 +757,17 @@ export class InstallationController {
                       ).map((revision) => [revision.id, revision] as const),
                   )
                 : undefined;
+            // read the releases of every package required by any applied installation once per pass
+            const requiredPackages = [
+                ...new Set(
+                    rows.flatMap((row) =>
+                        row.inputs === null
+                            ? []
+                            : Object.keys(row.inputs.requirements).map((id) => PackageId.parse(id)),
+                    ),
+                ),
+            ];
+            const releases = await served.releases(snapshot, requiredPackages);
             const ready: { readonly row: Installation; readonly stale: readonly Staleness[] }[] =
                 [];
             for (const row of rows) {
@@ -772,7 +785,7 @@ export class InstallationController {
                 ) {
                     continue;
                 }
-                const stale = await InstallationController.#stale(served, store, row);
+                const stale = await InstallationController.#stale(served, store, row, releases);
                 if (stale.length > 0) {
                     ready.push({ row, stale });
                 }
@@ -960,6 +973,7 @@ export class InstallationController {
         served: Space,
         store: ObjectStore,
         row: Installation,
+        releases: Readonly<Record<string, string | null>>,
     ): Promise<readonly Staleness[]> {
         // require it live and applied at its latest change, on an image the machine has
         const applied = row.inputs;
@@ -975,7 +989,7 @@ export class InstallationController {
 
         // compare what it would apply against now, input by input
         const snapshot = store.database.snapshot();
-        const inputs = await InstallationController.#current(served, snapshot, applied);
+        const inputs = InstallationController.#current(served, applied, releases);
         const changed = INSTALLATION_INPUTS.filter(
             (key) => canonicalize(inputs[key]) !== canonicalize(applied[key]),
         );
@@ -989,18 +1003,20 @@ export class InstallationController {
     }
 
     /** Read what applied inputs would be now, under their image, features and required packages. */
-    static async #current(
-        served: Pick<Space, "machine" | "builds" | "releases">,
-        reader: Pick<Snapshot, "read">,
+    static #current(
+        served: Pick<Space, "machine">,
         applied: InstallationInputs,
-    ): Promise<InstallationInputs> {
-        const packageIds = Object.keys(applied.requirements).map((id) => PackageId.parse(id));
+        releases: Readonly<Record<string, string | null>>,
+    ): InstallationInputs {
+        const requirements = Object.fromEntries(
+            Object.keys(applied.requirements).map((id) => [id, releases[id] ?? null]),
+        );
 
         return {
             machine: served.machine.describe(),
             image: InstallationController.#image(served, applied.image.digest),
             features: applied.features,
-            requirements: await served.releases(reader, packageIds),
+            requirements,
         };
     }
 
@@ -1229,7 +1245,9 @@ export class InstallationController {
 
         // flush any pending presentation or version fields when no new revision was targeted
         if (Object.keys(pending).length > 0) {
-            await call.observe(installation, target, { fields: pending }, DEPLOY_CONDITION);
+            await call.mutate(call.self, [
+                Report.call(installation, target, { fields: pending }, DEPLOY_CONDITION),
+            ]);
         }
 
         return isRetargeted;

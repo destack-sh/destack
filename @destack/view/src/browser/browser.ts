@@ -185,21 +185,27 @@ class BrowserMount {
         return new BrowserMount(mounted, tabs, connections, election);
     }
 
-    /** Attach a page's actions to the mount's scopes once its tabs open. */
+    /** Attach a page's actions to the mount's person now, and to its scopes once its tabs open. */
     async follow(actions: ActionRegistry, signal: AbortSignal): ReturnType<typeof openTabs> {
-        // attach them once the tabs open
-        const opened = await this.tabs;
+        // attach the person and space before the page renders, opening scopes once the tabs open
         const { context } = this.mount;
+        const page = {
+            scope: context.space,
+            installation: context.installation,
+            person: context.user,
+        };
         actions.attach(
             {
-                clients: opened.tabs,
-                open: opened.open,
-                scope: context.space,
-                installation: context.installation,
-                person: context.user,
+                ...page,
+                clients: new Map(),
+                open: async (scope, closing) => await (await this.tabs).open(scope, closing),
             },
             signal,
         );
+
+        // attach the clients once the tabs open
+        const opened = await this.tabs;
+        actions.attach({ ...page, clients: opened.tabs, open: opened.open }, signal);
 
         return opened;
     }
@@ -246,8 +252,9 @@ async function attach(
     );
     signal.addEventListener("abort", () => void opened.close(), { once: true });
 
-    // run its actions in its own registry
+    // run its actions in its own registry, attached before it renders
     const actions = page.actions.adopt(host.element, { keys: view.keys, environment }, signal);
+    const attaching = opened.follow(actions, signal);
 
     // render the view
     const loaded = await ViewPage.open(view, declared);
@@ -290,7 +297,7 @@ async function attach(
     signal.addEventListener("abort", stop, { once: true });
 
     // follow its scopes once its tabs open
-    const { ready } = await opened.follow(actions, signal);
+    const { ready } = await attaching;
     await ready;
 }
 
@@ -416,6 +423,7 @@ export async function mount(
                 ownedWrite: true,
             });
             const actions = new ActionRegistry({ keybindings, keys: view.keys, environment });
+            const attaching = opened.follow(actions, stopping.signal);
             const dispose = await instruments.span("destack.page.hydrate", {}, () =>
                 hydrate(
                     () =>
@@ -479,7 +487,7 @@ export async function mount(
             window.addEventListener("pagehide", () => void unmount(), { once: true });
 
             // follow the device once its tabs open: its scopes, undo across them and the person's presentation
-            const { tabs, ready } = await opened.follow(actions, stopping.signal);
+            const { tabs, ready } = await attaching;
             const following =
                 visiting ??
                 Presentation.follow(

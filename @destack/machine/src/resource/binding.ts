@@ -89,6 +89,8 @@ export class Binder {
     readonly #objects: ReadonlyMap<string, ObjectBindingKind>;
     /** The state of the tables every space's main database replicates. */
     readonly #replicated: DatabaseState | undefined;
+    /** The blob digest of the replicated state, written once per binder. */
+    #replicatedDigest: Promise<Digest> | undefined;
     /** The tables every space's main database replicates. */
     readonly #replicatedTables: readonly Table[];
 
@@ -981,7 +983,7 @@ export class Binder {
         const snapshot = connection.snapshot();
         const spaceConsumers = await readSpaceConsumers(snapshot, scope);
         const replicated =
-            this.#replicated === undefined ? [] : [await store.blobs.writeJson(this.#replicated)];
+            this.#replicated === undefined ? [] : [await this.#writeReplicated(store)];
 
         // specify every changed resource of each bindable kind in one mutation per kind
         for (const object of this.#resourceObjects()) {
@@ -1005,6 +1007,17 @@ export class Binder {
                 );
             }
         }
+    }
+
+    /** Write the binder's replicated database state once and reuse its blob digest. */
+    #writeReplicated(store: ObjectStore): Promise<Digest> {
+        const replicated = present(this.#replicated, "the binder's replicated state");
+        this.#replicatedDigest ??= store.blobs.writeJson(replicated).catch((error: unknown) => {
+            this.#replicatedDigest = undefined;
+            throw error;
+        });
+
+        return this.#replicatedDigest;
     }
 
     /** List the objects of the bindable resource kinds. */

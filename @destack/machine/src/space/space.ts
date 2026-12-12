@@ -71,6 +71,7 @@ import {
 } from "@destack/object";
 import {
     AccessContext,
+    accessGrant,
     type Authentication,
     Caller,
     CONTAINED,
@@ -383,6 +384,10 @@ export class Space {
         | undefined;
     /** The last reconciled installation state key for the current start. */
     #servedState: { readonly start: SpaceStart; readonly key: string } | undefined;
+    /** The last clean reconcile pass that left the log unchanged, to skip duplicate wakes. */
+    #converged:
+        | { readonly start: SpaceStart; readonly sequence: number; readonly at: number }
+        | undefined;
     /** The space's running workload, once started. */
     #instance: WorkloadInstance | undefined;
     /** The space store's side of its machine's sockets, absent where the runtime keeps them. */
@@ -1584,50 +1589,58 @@ export class Space {
             each.kind === "host" && each.server !== undefined ? [each.server] : [],
         );
 
-        // serve each installation in the store or in its isolate, keeping the earlier ones
+        // serve each installation in the store or in its isolate in parallel, keeping the earlier ones
+        const started = await Promise.all(
+            installed.map(async (entry, index) => {
+                // reuse an earlier run and its connections, starting a failed or new one again with its own
+                const key = present(keys[index], "the installation's key");
+                const load = present(
+                    loaded[index],
+                    `the load of installation ${entry.installation.id}`,
+                );
+                const earlierRun = earlier.get(key);
+                const kept = earlierRun?.outcome;
+                const isKept = kept !== undefined && kept.kind !== "failed";
+                const connections =
+                    isKept && earlierRun !== undefined
+                        ? earlierRun.connections
+                        : start.connections.use(new DisposableStack());
+                const outcome =
+                    isKept && kept !== undefined
+                        ? kept
+                        : await this.machine.scope
+                              .span(
+                                  "destack.space.serve.start",
+                                  new InstallationTarget(entry.installation, this).attributes,
+                                  () =>
+                                      this.#serve(entry, load, {
+                                          signal,
+                                          trusted,
+                                          connections,
+                                          context: start.context,
+                                      }),
+                              )
+                              .catch((error: unknown) => {
+                                  // report an installation that fails to start, and start the space without it
+                                  this.#reportFailed(
+                                      entry.installation,
+                                      "its server did not start",
+                                      error,
+                                  );
+
+                                  return { kind: "failed", reason: "StartFailed", error } as const;
+                              });
+
+                return { entry, key, connections, load, outcome };
+            }),
+        );
+
+        // collect the started servers and isolates in installation order
         const runs = new Map<string, InstallationRun>();
         const servers: PackageServer[] = [];
         const isolates: Isolate[] = [];
         const serving = new Map<Identifier<"installation">, Serving>();
-        for (const [index, entry] of installed.entries()) {
-            const key = present(keys[index], "the installation's key");
-            const load = present(
-                loaded[index],
-                `the load of installation ${entry.installation.id}`,
-            );
-            // reuse an earlier run and its connections, starting a failed or new one again with its own
-            const earlierRun = earlier.get(key);
-            const kept = earlierRun?.outcome;
-            const isKept = kept !== undefined && kept.kind !== "failed";
-            const connections =
-                isKept && earlierRun !== undefined
-                    ? earlierRun.connections
-                    : start.connections.use(new DisposableStack());
-            const outcome =
-                isKept && kept !== undefined
-                    ? kept
-                    : await this.machine.scope
-                          .span(
-                              "destack.space.serve.start",
-                              new InstallationTarget(entry.installation, this).attributes,
-                              () =>
-                                  this.#serve(entry, load, {
-                                      signal,
-                                      trusted,
-                                      connections,
-                                      context: start.context,
-                                  }),
-                          )
-                          .catch((error: unknown) => {
-                              // report an installation that fails to start, and start the space without it
-                              this.#reportFailed(
-                                  entry.installation,
-                                  "its server did not start",
-                                  error,
-                              );
-
-                              return { kind: "failed", reason: "StartFailed", error } as const;
-                          });
+        for (const { entry, key, connections, load, outcome } of started) {
             runs.set(key, { installationId: entry.installation.id, connections, load, outcome });
 
             // serve each installation in its store or its isolate, else record why it failed
@@ -1687,8 +1700,20 @@ export class Space {
         binder: Binder,
         reconciliation: Reconciliation,
     ): Promise<void> {
-        // read the account the space's replicated row places it in, once it arrived
+        // skip a repeated wake at the exact same log sequence and clock time as a converged no-op pass
         const start = this.#current();
+        const before = (await this.database.log.position()).sequence;
+        const at = this.machine.clock.now();
+        if (
+            this.#converged !== undefined &&
+            this.#converged.start === start &&
+            this.#converged.sequence === before &&
+            this.#converged.at === at
+        ) {
+            return;
+        }
+
+        // read the account the space's replicated row places it in, once it arrived
         const [row] = await this.database
             .select({ account: accountObject.space.table.scope })
             .from(accountObject.space.table)
@@ -1739,8 +1764,13 @@ export class Space {
 
         // rethrow any transient failure after healthy installations converged so the loop retries
         if (transientError !== undefined) {
+            this.#converged = undefined;
             throw transientError;
         }
+
+        // record a clean pass that left the log unchanged so duplicate wakes at the same sequence skip
+        const after = (await this.database.log.position()).sequence;
+        this.#converged = after === before ? { start, sequence: after, at } : undefined;
     }
 
     /** Build a compact key of this space's installations to skip redundant store serves. */
@@ -2118,7 +2148,18 @@ export class Space {
             delegator: principal.space.reference(Scope.universe.id, target.scope),
             delegate: principal.installation.reference(target.scope, target.id),
         };
-        await this.database.log.waitUntil(async () => {
+        const watched = [
+            installation.table[TABLE].sqlName,
+            ...(isLent ? [accessGrant[TABLE].sqlName] : []),
+        ];
+        let isFirst = true;
+        await this.database.log.waitUntil(async (tables) => {
+            // skip commits that touched neither the installation nor its grant table
+            if (!isFirst && !watched.some((name) => tables.has(name))) {
+                return false;
+            }
+            isFirst = false;
+
             // read the installation's applied revision and the grant it borrows by
             const snapshot = this.database.snapshot();
             const [row] = await snapshot

@@ -1,10 +1,9 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { text } from "@destack/theme/text";
-import { color, motion, radius, shadow, space } from "@destack/theme/tokens.stylex";
+import { color, radius, space } from "@destack/theme/tokens.stylex";
 import type { JSX } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
-import { tileMarker } from "./tile.stylex.ts";
 
 /** The width of a tile: its media, with room for a title of about twelve characters. */
 const TILE_WIDTH = "6rem";
@@ -14,9 +13,6 @@ const MEDIA_SIZE = "3.5rem";
 
 /** The size of a tile's icon: three fifths of its media. */
 const ICON_SIZE = "2.125rem";
-
-/** How far a hovered tile's media rises off the page. */
-const LIFT = "-2px";
 
 /** The styles of a tile and its parts. */
 const styles = style.create({
@@ -34,34 +30,16 @@ const styles = style.create({
             ":hover": { default: null, [media.hover]: color.hover },
         },
     },
-    // stand the icon on a raised card, lit from the top, as a key on a keyboard
+    // set the icon on a flat plate
     media: {
         display: "grid",
         placeItems: "center",
         inlineSize: MEDIA_SIZE,
         blockSize: MEDIA_SIZE,
         borderRadius: radius[6],
-        backgroundColor: color.card,
-        backgroundImage: `linear-gradient(to bottom, transparent, ${color.muted})`,
-        boxShadow: {
-            default: shadow.raised,
-            [style.when.ancestor(":hover", tileMarker)]: {
-                default: null,
-                [media.hover]: shadow.overlay,
-            },
-        },
+        backgroundColor: color.muted,
         color: color.foreground,
         fontSize: ICON_SIZE,
-        transform: {
-            default: null,
-            [style.when.ancestor(":hover", tileMarker)]: {
-                default: null,
-                [media.hover]: `translateY(${LIFT})`,
-            },
-        },
-        transitionProperty: "transform, box-shadow",
-        transitionDuration: motion.durationShort,
-        transitionTimingFunction: motion.easingStandard,
     },
     title: {
         maxInlineSize: "100%",
@@ -84,7 +62,7 @@ export type TileProperties = Omit<JSX.AnchorHTMLAttributes<HTMLAnchorElement>, "
 
 /** Render a tile that opens what it shows, such as an app: its media over its title. */
 export function Tile(properties: TileProperties): JSX.Element {
-    return renderElement("a", "tile", properties, [tileMarker, styles.tile]);
+    return renderElement("a", "tile", properties, styles.tile);
 }
 
 /** Render a tile's icon on its plate. */

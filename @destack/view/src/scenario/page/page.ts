@@ -237,13 +237,13 @@ export class SyntheticScreen {
     async act(step: SetStep | Step | CallStep | SimulationStep): Promise<void> {
         // focus, point, click, scroll or press as a person
         if ("focus" in step) {
-            (await this.screen.reach(step.focus)).focus();
+            (await this.screen.find(step.focus)).focus();
         } else if ("click" in step) {
-            this.#pointer.move(await this.screen.reach(step.click), step.position);
+            this.#pointer.move(await this.screen.find(step.click), step.position);
             this.#pointer.press(step.button);
             this.#pointer.release();
         } else if ("pointerMove" in step) {
-            this.#pointer.move(await this.screen.reach(step.pointerMove), step.position);
+            this.#pointer.move(await this.screen.find(step.pointerMove), step.position);
         } else if ("pointerDown" in step) {
             this.#pointer.press(step.pointerDown.button);
         } else if ("pointerUp" in step) {
@@ -254,12 +254,12 @@ export class SyntheticScreen {
         // type into the focus, or the target focused first as a browser does before the key
         else if ("press" in step) {
             if (step.target !== undefined) {
-                (await this.screen.reach(step.target)).focus();
+                (await this.screen.find(step.target)).focus();
                 flush();
             }
             this.#keyboard.press(step.press);
         } else if ("fill" in step) {
-            this.#keyboard.fill(await this.screen.reach(step.fill), step.value);
+            this.#keyboard.fill(await this.screen.find(step.fill), step.value);
         }
         // refuse composing, which needs a browser's input method
         else if ("compose" in step) {
@@ -355,7 +355,7 @@ export class SyntheticScreen {
         const element =
             step.target === undefined
                 ? this.screen.container.ownerDocument.activeElement
-                : await this.screen.reach(step.target);
+                : await this.screen.find(step.target);
 
         // take the one action of the name the page runs there
         const found = this.#frame.actions.actions(element).filter(({ name }) => name === step.run);

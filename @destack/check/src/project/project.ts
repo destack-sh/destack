@@ -389,8 +389,11 @@ export class Project {
             SPACE_VARIABLE,
             WATCH_VARIABLE,
         } = await import("@destack/test/plan");
-        const halved = Math.floor(process.availableParallelism() / 2);
-        const workers = Math.max(1, Math.min(MOST_WORKERS, halved));
+        const available =
+            process.variables["CI"] === "true"
+                ? process.availableParallelism() - 1
+                : Math.floor(process.availableParallelism() / 2);
+        const workers = Math.max(1, Math.min(MOST_WORKERS, available));
         const tiers = options.tiers ?? DEFAULT_TIERS;
 
         // run the tests, of one database's projects when given

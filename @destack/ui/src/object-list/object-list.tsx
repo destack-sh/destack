@@ -403,12 +403,27 @@ export type ObjectListProperties<Row extends ObjectRow> =
 export function ObjectList<Row extends ObjectRow>(
     properties: ObjectListProperties<Row>,
 ): JSX.Element {
-    // move into the list with j and k from anywhere on the page, once it has rows
+    // move into the list with j and k from anywhere on the page, while it has rows
     const actions = useActions();
     const grid = properties.control.grid;
-    const isFilled = () => grid.collection.size() > 0;
-    onCleanup(actions.handle(nextItem, { isEnabled: isFilled, run: () => grid.enter(1) }));
-    onCleanup(actions.handle(previousItem, { isEnabled: isFilled, run: () => grid.enter(-1) }));
+    createEffect(
+        () => grid.collection.size() > 0,
+        (isFilled) => {
+            // skip an empty list
+            if (!isFilled) {
+                return undefined;
+            }
+
+            // handle j and k until the list empties
+            const stopNext = actions.handle(nextItem, { run: () => grid.enter(1) });
+            const stopPrevious = actions.handle(previousItem, { run: () => grid.enter(-1) });
+
+            return () => {
+                stopNext();
+                stopPrevious();
+            };
+        },
+    );
 
     // create the list's objects from it, and from the page where no part nearer starts any
     const starting = () => new Place().with(creating(properties.control.object), {});

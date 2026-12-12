@@ -1682,10 +1682,10 @@ test("create and trash in bulk efficiently", async () => {
     ];
     const [trashHalf, trashThousand] = [await trash(500), await trash(1000)];
 
-    // create any batch for as many statements as one, and trash with one access read per 500 labels
+    // create and trash any batch for as many statements as one
     expect({ create: [createHalf, createThousand], trash: trashThousand }).toEqual({
         create: [createOne, createOne],
-        trash: trashHalf + 1,
+        trash: trashHalf,
     });
 });
 
