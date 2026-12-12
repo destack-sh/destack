@@ -210,6 +210,29 @@ export class InstallationWatch {
         this.context = context;
     }
 
+    /** Read the installation's current status, resources and pending plan. */
+    async read(): Promise<InstallationStatus> {
+        // read the installation, its resources, and its pending plan when awaiting approval
+        const { id, space, context } = this;
+        const stack = await context.package(installationPackage, await context.place(space));
+        const installed = await stack.installation.get({ scope: space, id });
+        const resources = await stack.installation.resources({ scope: space, id });
+        const isAwaiting =
+            installation.progress(installed) === "approval" ||
+            resources.some((resource) => resource.cause?.progress === "approval");
+        const plan = isAwaiting ? await stack.installation.plan({ scope: space, id }) : null;
+
+        return new InstallationStatus({
+            installation: installed,
+            resources,
+            version: describeVersion(installed),
+            plan:
+                plan === null || plan.approval === null
+                    ? null
+                    : { ...plan, approval: plan.approval },
+        });
+    }
+
     /** Follow the installation's status with its resources, and the plan it waits on. */
     async *statuses(signal?: AbortSignal): AsyncGenerator<InstallationStatus> {
         // open the space's installations, approvals and resources as the person until the follow ends

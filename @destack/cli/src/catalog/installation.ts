@@ -275,10 +275,13 @@ export const planCommand: CommandBody = {
             id: present(name, "the installation argument"),
         });
         const live = context.terminal.live(json);
-        for await (const status of new InstallationWatch(id, space, context).statuses()) {
+        const watch = new InstallationWatch(id, space, context);
+        if (options["watch"] !== true) {
+            const status = await watch.read();
             await live.show(status.show(json, context));
-            if (options["watch"] !== true) {
-                break;
+        } else {
+            for await (const status of watch.statuses()) {
+                await live.show(status.show(json, context));
             }
         }
     },
