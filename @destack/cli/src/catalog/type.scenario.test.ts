@@ -279,7 +279,7 @@ test("call cards from the command line", async () => {
 
 Usage: destack card <command>
 
-  new                 Call card.create
+  new                 New card
   new-ideas           New Ideas Card
   <id>                Show one of the cards
   <id> download       Download a file
@@ -295,7 +295,7 @@ Usage: destack card <command>
 
   -h, --help              Show help
 `,
-        create: `Call card.create
+        create: `New card
 
 Usage: destack card create
 
