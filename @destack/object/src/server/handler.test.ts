@@ -364,7 +364,8 @@ test("withhold streamed values after access revocation", async () => {
 
 test("cancel calls the caller aborts", async () => {
     // wait until the caller aborts
-    const world = testSimulation().environment("test");
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
     const waiting = [Promise.withResolvers<void>(), Promise.withResolvers<void>()] as const;
     const outcomes: string[] = [];
     const procedures = {
@@ -440,8 +441,9 @@ test("cancel calls the caller aborts", async () => {
     watching.abort();
     await reading;
 
-    // record both as cancelled
-    expect(outcomes).toEqual(["cancelled", "cancelled"]);
+    // record both as cancelled, capturing no exception for the caller's own abort
+    const captured = simulation.telemetry.logs.filter((record) => record.eventName === "exception");
+    expect({ outcomes, captured }).toEqual({ outcomes: ["cancelled", "cancelled"], captured: [] });
 });
 
 test("answer by error code", async () => {
