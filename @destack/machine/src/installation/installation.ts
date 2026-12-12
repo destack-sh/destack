@@ -6,6 +6,7 @@ import {
     Installation,
     installation,
     installationRevision,
+    type InstallationPlan,
     Build,
     DEPLOY_CONDITION,
     InstallationPresentation,
@@ -25,6 +26,7 @@ import {
     principal,
 } from "@destack/access";
 import {
+    approval,
     type MethodCall,
     type MethodCallOf,
     type ObjectType,
@@ -143,6 +145,55 @@ export function implementInstallations(options: InstallationOptions) {
                 const digest = await Plan.digest(plan, call.environment.crypto);
 
                 return { plan, digest, approval: await rollout.find(call, digest) };
+            },
+            watch: async function* (call) {
+                // watch the installation, its approvals and the space's resource tables
+                const tables = [
+                    installation.table,
+                    approval.table,
+                    ...options.resources.map((resource) => resource.table),
+                ];
+                let previous: string | undefined;
+                while (!call.signal.aborted) {
+                    // stop cleanly once the installation is removed
+                    const [installed] = await call.read(installation.table).findMany({
+                        where: { id: call.target.id },
+                        limit: 1,
+                    });
+                    if (installed === undefined) {
+                        return;
+                    }
+
+                    // read its resources, and its pending plan while awaiting approval
+                    const found = await Installation.resources(call, options.resources, installed);
+                    const resources = found.map(({ object, row }) => ({
+                        type: object.name,
+                        id: row.id,
+                        name: row.name,
+                        cause: object.cause(row),
+                    }));
+                    const isAwaiting =
+                        installation.progress(installed) === "approval" ||
+                        resources.some((resource) => resource.cause?.progress === "approval");
+                    let plan: InstallationPlan | null = null;
+                    if (isAwaiting) {
+                        const rollout = await Rollout.read(call, options.resources, installed);
+                        const built = rollout.plan();
+                        const digest = await Plan.digest(built, call.environment.crypto);
+                        plan = { plan: built, digest, approval: await rollout.find(call, digest) };
+                    }
+
+                    // yield when the state changed
+                    const state = { installation: installed, resources, plan };
+                    const serialized = canonicalize(state);
+                    if (serialized !== previous) {
+                        previous = serialized;
+                        yield state;
+                    }
+
+                    // wait for the next commit to a watched table
+                    await call.wait(tables);
+                }
             },
             reconcile: {
                 prepare: async (call) => {

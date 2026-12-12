@@ -1,13 +1,10 @@
 import accountPackage from "@destack/account/package";
 import { InstallationFollow } from "@destack/installation/client";
-import { bucket, database, installation } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
-import { approval } from "@destack/object";
 import { ObjectCollection } from "@destack/object/client";
 import { BuildManifest } from "@destack/package/manifest";
 import { type Identifier, present } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
-import { vault } from "@destack/vault/object";
 import type { Login } from "@destack/account/native";
 import { TestComputer, TestDistribution } from "@destack/machine/computer/test";
 import { HOME, TestWorld } from "../test/world.ts";
@@ -16,23 +13,15 @@ import * as scenarios from "../scenario/home.ts";
 /** The milliseconds a follow waits for an install, the same as TestComputer.install. */
 const INSTALL_MILLISECONDS = 45_000;
 
-/** Open a space's installations as a person, and follow one of them until the stack closes. */
+/** Open a space's stack client as a person, and follow one of its installations. */
 async function openFollow(
     computer: TestComputer,
     login: Login["row"],
     spaceId: Identifier<"space">,
-    stack: AsyncDisposableStack,
 ) {
-    // open the space's installations, approvals and resources as the person
+    // connect to the space's stack package as the person
     const { device } = computer;
     const session = await device.session(login.id);
-    const resources = { database, bucket, vault };
-    const replica = await device.open(
-        session,
-        { space: spaceId },
-        { installation, approval, ...resources },
-        stack,
-    );
     const host = await device.host({ space: spaceId });
     const stacks = ObjectCollection.http(
         installationPackage,
@@ -40,9 +29,8 @@ async function openFollow(
         device.environment,
     );
 
-    // follow an installation through them
-    const follow = (id: Identifier<"installation">) =>
-        new InstallationFollow(id, spaceId, replica, stacks, Object.values(resources));
+    // follow an installation through it
+    const follow = (id: Identifier<"installation">) => new InstallationFollow(id, spaceId, stacks);
 
     return { session, stacks, follow };
 }
@@ -56,8 +44,7 @@ test("follow an installation until served, refusing a waiting plan", async () =>
         login,
         space: spaceId,
     } = await TestComputer.serve(world, world.owner.account, "journal");
-    await using stack = new AsyncDisposableStack();
-    const { session, stacks, follow } = await openFollow(computer, login, spaceId, stack);
+    const { session, stacks, follow } = await openFollow(computer, login, spaceId);
     await session
         .client(accountPackage)
         .space.update({ accountId: world.owner.account, id: spaceId, approval: "safe" });
@@ -103,8 +90,7 @@ test("refuse a failed installation in a follow", async () => {
         login,
         space: spaceId,
     } = await TestComputer.serve(world, world.owner.account, "binder");
-    await using stack = new AsyncDisposableStack();
-    const { stacks, follow } = await openFollow(computer, login, spaceId, stack);
+    const { stacks, follow } = await openFollow(computer, login, spaceId);
 
     // install the binders, with sheets that need binder history
     const build = await TestDistribution.fixture("binder");
@@ -140,7 +126,7 @@ test("refuse a failed installation in a follow", async () => {
     });
 });
 
-test("refuse a follow whose replica closed", async () => {
+test("refuse a follow whose signal aborts", async () => {
     // open the owner's space and follow it
     const world = await TestWorld.open(scenarios.home);
     const home = await world.computer(HOME);
@@ -149,10 +135,9 @@ test("refuse a follow whose replica closed", async () => {
         login,
         space: spaceId,
     } = await TestComputer.serve(world, world.owner.account, "journal");
-    const stack = new AsyncDisposableStack();
-    const { stacks, follow } = await openFollow(computer, login, spaceId, stack);
+    const { stacks, follow } = await openFollow(computer, login, spaceId);
 
-    // install the journal, and close the replica while following it
+    // install the journal, and stop the follow before it is served
     const build = await TestDistribution.fixture("journal");
     await home.publish(TestDistribution.imageOf("journal"));
     const created = await stacks.installation.create({
@@ -161,13 +146,11 @@ test("refuse a follow whose replica closed", async () => {
         name: "journal",
         source: { kind: "channel", channel: "latest" },
     });
-    const following = follow(created.id).served(computer.clock.timeout(INSTALL_MILLISECONDS));
-    await stack.disposeAsync();
+    const controller = new AbortController();
+    const following = follow(created.id).served(controller.signal);
+    controller.abort();
 
-    // refuse the follow once its replica closes
-    expect(await refusal(world.simulation.wait(following))).toEqual([
-        "PRECONDITION_FAILED",
-        "REPLICA_BLOCKED",
-        `cannot follow '${created.id}': the replica closed before it was served`,
-    ]);
+    // refuse the follow once its signal aborts
+    const [status, code] = await refusal(world.simulation.wait(following));
+    expect([status, code]).toEqual(["SERVICE_UNAVAILABLE", "FOLLOW_UNAVAILABLE"]);
 });

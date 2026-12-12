@@ -1,11 +1,8 @@
 import { TelemetryScope } from "@destack/telemetry";
 import { testHost } from "@destack/test/host";
 import { bucket, installation, Instance } from "@destack/installation/object";
-import * as stackObject from "@destack/installation/object";
 import { InstallationFollow } from "@destack/installation/client";
-import { vault } from "@destack/vault/object";
 import {
-    approval,
     type CallInput,
     type InstanceOf,
     type ObjectType,
@@ -836,25 +833,9 @@ export class TestComputer implements AsyncDisposable {
         installationId: Identifier<"installation">,
         name: string,
     ): Promise<void> {
-        // open the space's installations, approvals and resources as the person
-        const { device } = this;
-        const session = await device.session(login);
-        await using opened = new AsyncDisposableStack();
-        const resources = { database: stackObject.database, bucket, vault };
-        const replica = await device.open(
-            session,
-            { space: spaceId },
-            { installation, approval, ...resources },
-            opened,
-        );
+        // follow the installation over its watch stream until served
         const stack = await this.#objects(login, spaceId);
-        const follow = new InstallationFollow(
-            installationId,
-            spaceId,
-            replica,
-            stack,
-            Object.values(resources),
-        );
+        const follow = new InstallationFollow(installationId, spaceId, stack);
 
         // follow it until served, describing the world past the deadline
         const deadline = this.clock.timeout(INSTALL_MILLISECONDS);
