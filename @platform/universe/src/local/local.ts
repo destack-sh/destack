@@ -149,7 +149,10 @@ const Invited = schema.array(
 const WORKERD_DIRECTORY = "workerd";
 
 /** The directories of a local universe's state, which a reset removes. */
-const STATE_DIRECTORIES = ["universe", "machines", WORKERD_DIRECTORY, "distribution"] as const;
+const STATE_DIRECTORIES = ["universe", "machines", WORKERD_DIRECTORY] as const;
+
+/** The region a local Bun universe runs by default: the platform's own. */
+const LOCAL_REGIONS = REGIONS.filter((region) => region.code === PLATFORM.regionId);
 
 /** How long the local universe's machine may take to answer after it starts, in milliseconds. */
 const MACHINE_START_MILLISECONDS = 30_000;
@@ -252,8 +255,9 @@ export class LocalUniverse {
                 ? new UniverseHome(profile, origin, user)
                 : new UniverseHome(profile, origin, user, resolve(directory, "device"));
 
-        // deploy the platform at the universe's ports
-        this.deployment = Deployment.local(ports, environment);
+        // deploy the platform at the universe's ports, one region on Bun and every region on workerd
+        const regions = runtime === "bun" ? LOCAL_REGIONS : REGIONS;
+        this.deployment = Deployment.local(ports, environment, regions);
         this.environment = environment;
         this.scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     }
@@ -428,7 +432,7 @@ export class LocalUniverse {
         if (!(await environment.files.exists(manifest))) {
             const version = Version.first(environment.clock.now());
             const build = stack.use(
-                await PlatformBuild.build(CHECKOUT, environment, { version, mode: "release" }),
+                await PlatformBuild.build(CHECKOUT, environment, this.#buildOptions(version)),
             );
             await this.#linkDistribution(build);
             initial = { version, build };
@@ -602,7 +606,14 @@ export class LocalUniverse {
 
     /** List the origins of the regions' managed machines. */
     #regions(): string[] {
-        return REGIONS.map((region) => this.deployment.machineOrigin(region));
+        return this.deployment.regions.map((region) => this.deployment.machineOrigin(region));
+    }
+
+    /** Describe how this universe builds the platform: browser on Bun, all runtimes on workerd. */
+    #buildOptions(version: string): PlatformBuildOptions {
+        return this.runtime === "bun"
+            ? { version, mode: "release", runtimes: ["browser"] }
+            : { version, mode: "release" };
     }
 
     /** Read the origin of this computer's machine. */
@@ -708,10 +719,7 @@ export class LocalUniverse {
             initial !== undefined && initial.version === version
                 ? initial.build
                 : owned.use(
-                      await PlatformBuild.build(CHECKOUT, environment, {
-                          version,
-                          mode: "release",
-                      }),
+                      await PlatformBuild.build(CHECKOUT, environment, this.#buildOptions(version)),
                   );
 
         // publish the changed ones at the checkout's commit, then ship them to the serving universe
@@ -741,7 +749,7 @@ export class LocalUniverse {
         );
         await this.#administer((pool) => pool.drop(this.database, environment));
 
-        // remove the universe's state and the distribution it ran, leaving the content-addressed build store
+        // remove the universe's state, keeping the built distribution and content-addressed build store
         for (const state of STATE_DIRECTORIES) {
             const path = join(this.directory, state);
             await environment.files.remove(path, { recursive: true, force: true });
@@ -761,7 +769,7 @@ export class LocalUniverse {
     async custody(): Promise<Custody> {
         const { environment } = this;
         const machines = await Promise.all(
-            REGIONS.map(async (region) => {
+            this.deployment.regions.map(async (region) => {
                 // derive the machine's key from its fixed root keys
                 const { id } = region.machine;
                 const rootKey = LocalUniverse.#rootKey(region);
@@ -826,7 +834,7 @@ export class LocalUniverse {
         const owner = await new Directory(universe.database.snapshot()).account(PLATFORM.handle);
         const accountId = present(owner, "the platform's account");
         await Promise.all(
-            REGIONS.map(async (region) => {
+            this.deployment.regions.map(async (region) => {
                 // start the region's machine and wait until it answers healthy
                 const served = region.code === PLATFORM.regionId ? universe.listening : undefined;
                 const machine = await this.#startCloud(
