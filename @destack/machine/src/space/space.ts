@@ -1774,6 +1774,12 @@ export class Space {
             .read(installation.table)
             .findMany({ where: { scope: this.id } });
         const main = await Database.mainMaybe(snapshot, this.id);
+
+        return Space.#serveKeyOf(rows, main);
+    }
+
+    /** Format a compact key from already-loaded installations and main database rows. */
+    static #serveKeyOf(rows: readonly Installation[], main: Database | undefined): string {
         const mainKey = main === undefined ? "" : `${main.id}:${main.appliedStates.join(",")}`;
 
         return [
@@ -3356,11 +3362,8 @@ export class Space {
         }
 
         // read again after each change of installations and spaces, until it serves or the wait ends
-        const tables = new Set(
-            [installation.table, installation.table, accountObject.space.table].map(
-                (table) => table[TABLE].sqlName,
-            ),
-        );
+        const watched = [installation.table, accountObject.space.table];
+        const tables = new Set(watched.map((table) => table[TABLE].sqlName));
         const { environment } = this.machine;
         const deadline = Deadline.request(
             environment.telemetry.context.active(),
@@ -3378,7 +3381,7 @@ export class Space {
                 return served !== undefined;
             },
             waited,
-            { generation },
+            { generation, tables: watched },
         );
 
         // refuse as not served yet once the wait ends
@@ -3409,24 +3412,28 @@ export class Space {
     async waitServed(name: string, signal: AbortSignal): Promise<void> {
         // wake on changes of installations
         const installations = installation.table[TABLE].sqlName;
-        const waiting = this.database.log.waitUntil(async (tables) => {
-            // skip commits that change no installation
-            if (!tables.has(installations)) {
-                return false;
-            }
+        const waiting = this.database.log.waitUntil(
+            async (tables) => {
+                // skip commits that change no installation
+                if (!tables.has(installations)) {
+                    return false;
+                }
 
-            // read the installation by its name, current once this start serves its latest revision
-            const snapshot = this.database.snapshot();
-            const installed = await snapshot
-                .read(installation.table)
-                .findFirst({ where: { scope: this.id, name } });
+                // read the installation by its name, current once this start serves its latest revision
+                const snapshot = this.database.snapshot();
+                const installed = await snapshot
+                    .read(installation.table)
+                    .findFirst({ where: { scope: this.id, name } });
 
-            return (
-                installed !== undefined &&
-                installation.progress(installed) === "current" &&
-                Installation.isServed(installed)
-            );
-        }, signal);
+                return (
+                    installed !== undefined &&
+                    installation.progress(installed) === "current" &&
+                    Installation.isServed(installed)
+                );
+            },
+            signal,
+            { tables: [installation.table] },
+        );
 
         // refuse an unserved installation
         await waiting.catch((error: unknown) => {
