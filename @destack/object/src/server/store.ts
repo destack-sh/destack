@@ -1187,8 +1187,26 @@ export class ObjectStore {
                 })),
         );
 
+        // describe each other package the served builds run with, once, such as a library declaring settings
+        const listed = new Set([...served, ...unserved].map((each) => each.build));
+        const dependencies = await this.#dependencies();
+        const libraries = await Promise.all(
+            dependencies.map(async (build) => ({
+                packageId: BuildManifest.package(build.manifest).id,
+                scope: this.principal.id,
+                installation: null,
+                build: await build.digest(),
+                types: [],
+            })),
+        );
+        const unlisted = libraries.filter(
+            (each, index) =>
+                !listed.has(each.build) &&
+                libraries.findIndex((other) => other.build === each.build) === index,
+        );
+
         // list a protocol's packages alone to a caller connected through it, and digest the list
-        const packages = [...served, ...unserved].filter(
+        const packages = [...served, ...unserved, ...unlisted].filter(
             (each) => protocol === undefined || each.types.length > 0,
         );
         const digest = await Digest.of(JSON.stringify(packages), this.environment.crypto);
@@ -1196,17 +1214,49 @@ export class ObjectStore {
         return { digest, packages };
     }
 
-    /** Map the builds the store serves by their digests. */
+    /** Map the builds the store serves and the builds they run with by their digests. */
     async #builds(): Promise<Map<Digest, BuildReader>> {
-        // digest the build of each served package and isolate
+        // digest the build of each served package and isolate, and the builds they run with
         const sources = [
             ...this.#catalog.served.map((entry) => entry.source),
             ...this.#catalog.isolates,
         ];
-        const builds = sources.map((source) => ObjectStore.#build(source));
+        const builds = [
+            ...sources.map((source) => ObjectStore.#build(source)),
+            ...(await this.#dependencies()),
+        ];
         const digests = await Promise.all(builds.map((build) => build.digest()));
 
         return new Map(digests.map((digest, index) => [digest, nth(builds, index)]));
+    }
+
+    /** Read the package builds each served package and isolate runs with, from their images. */
+    async #dependencies(): Promise<BuildReader[]> {
+        const sources = [
+            ...this.#catalog.served.map((entry) => entry.source),
+            ...this.#catalog.isolates,
+        ];
+        const opened = await Promise.all(
+            sources.map(async (source) => await ObjectStore.#dependenciesOf(source)),
+        );
+
+        return opened.flat();
+    }
+
+    /** Read the package builds a served package or isolate runs with, none for local code. */
+    static async #dependenciesOf(source: PackageServer | Isolate): Promise<readonly BuildReader[]> {
+        // open an isolate's, then a builtin's or an installation's
+        if (!("kind" in source)) {
+            return await source.server.dependencies();
+        }
+        switch (source.kind) {
+            case "builtin":
+                return await source.dependencies();
+            case "installation":
+                return await source.server.dependencies();
+            case "local":
+                return [];
+        }
     }
 
     /** Read the build a served package runs from, refusing local code, which has none. */

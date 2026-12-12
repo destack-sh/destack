@@ -465,8 +465,15 @@ export class ObjectConnection implements ObjectRemote {
         }
     }
 
-    /** Call the store serving the scope, at its machine's own socket once the scope moved. */
+    /** Call the store serving the scope, counted as the world's work. */
     async #call<Value>(
+        send: (store: ProcedureClient<ObjectStoreProcedures>) => Promise<Value>,
+    ): Promise<Value> {
+        return await this.#options.environment.scheduler.task(async () => await this.#send(send));
+    }
+
+    /** Send a call to the store serving the scope, at its machine once the scope moved. */
+    async #send<Value>(
         send: (store: ProcedureClient<ObjectStoreProcedures>) => Promise<Value>,
     ): Promise<Value> {
         try {

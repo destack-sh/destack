@@ -58,6 +58,7 @@ export async function testBuiltin(implementation: PackageImplementation): Promis
         kind: "builtin",
         implementation,
         build: await testPackageBuild(implementation.package),
+        dependencies: async () => [],
     };
 }
 

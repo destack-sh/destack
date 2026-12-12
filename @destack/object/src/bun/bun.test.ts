@@ -61,7 +61,7 @@ test("refuse a start in a format the runner does not speak", async () => {
         egress: "http://127.0.0.1:1/egress",
         url: "https://example.test/",
         universe: "https://example.test",
-        telemetry: { sampling: 1, delay: 1 },
+        telemetry: { delay: 1 },
         root: "0".repeat(64),
         development: null,
     };

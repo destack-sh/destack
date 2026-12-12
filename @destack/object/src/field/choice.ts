@@ -26,6 +26,11 @@ export const ChoiceDefinition = schema.object({
 /** How a value of a field looks wherever it shows. */
 export type ChoiceDefinition = schema.Infer<typeof ChoiceDefinition>;
 
+/** How each value of an enum looks, by value, in a person's own words or translated messages. */
+export const ChoiceMap = schema.record(schema.string(), ChoiceDefinition);
+/** How each value of an enum looks, by value, in a person's own words or translated messages. */
+export type ChoiceMap = schema.Infer<typeof ChoiceMap>;
+
 /** A value a field stores one of, with how it looks where its declaration says. */
 export const FieldChoice = schema.object({
     /** The value: an enum's or a state's name, or an integer's number. */

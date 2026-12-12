@@ -55,7 +55,7 @@ import { Policy } from "@destack/access";
 import { FractionalIndex } from "./fractional-index.ts";
 import { type ObjectFileLimits, ObjectFile } from "../file/file.ts";
 import type { MethodVisibility } from "../method/method.ts";
-import { ChoiceDefinition, type ChoiceDefinitions, type FieldChoice } from "./choice.ts";
+import { ChoiceMap, type ChoiceDefinitions, type FieldChoice } from "./choice.ts";
 import { Choice } from "../presentation/choice.ts";
 
 import {
@@ -330,11 +330,6 @@ export const FIELD_MODIFIERS = [
     "guardWrite",
     "relate",
 ] as const;
-
-/** How each value of an enum looks, by value, in a person's own words or translated messages. */
-const ChoiceMap = schema.record(schema.string(), ChoiceDefinition);
-/** How each value of an enum looks, by value, in a person's own words or translated messages. */
-export type ChoiceMap = schema.Infer<typeof ChoiceMap>;
 
 /** The values an enum field stores: a list's, or a map's keys. */
 type EnumValueOf<Values> = Values extends readonly string[]

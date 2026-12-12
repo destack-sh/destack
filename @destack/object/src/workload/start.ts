@@ -4,7 +4,7 @@ import { ResourceBinding } from "@destack/resource";
 import { Format, schema } from "@destack/schema";
 
 /** The format of the workload protocol a host and a runner speak, offered in the start. */
-export const WORKLOAD_FORMAT = new Format("@destack/object", "workload", { current: 3, oldest: 3 });
+export const WORKLOAD_FORMAT = new Format("@destack/object", "workload", { current: 4, oldest: 4 });
 
 /** The header a machine marks a request it routed by hostname with, naming the route. */
 export const ROUTE_HEADER = "Destack-Route";
@@ -18,14 +18,12 @@ export const PARTITION_PARAMETER = "partition";
 /** The header carrying the head of the client's request a front door hands on. */
 export const CLIENT_HEAD_HEADER = "Destack-Client-Head";
 
-/** How a workload samples and batches its telemetry, as its machine resolves it. */
+/** How a workload batches its telemetry, as its machine resolves it. */
 export const WorkloadTelemetry = schema.object({
-    /** The share of traces sampled beside every failed or slow one, from 0 to 1. */
-    sampling: schema.number().min(0).max(1),
     /** How long spans and records batch before an export, in milliseconds. */
     delay: schema.number().int().positive(),
 });
-/** How a workload samples and batches its telemetry. */
+/** How a workload batches its telemetry. */
 export type WorkloadTelemetry = schema.Infer<typeof WorkloadTelemetry>;
 
 /** The first line a host writes to a runner's input, starting one workload of an installation. */
