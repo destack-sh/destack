@@ -907,6 +907,30 @@ test("restart with a channel's release installed", async () => {
     }).toEqual({ progress: "current", refusals: [] });
 });
 
+test("restart beside the forge of an installed release", async () => {
+    // install a published app in the owner's home, on the computer serving the forge
+    const world = await TestWorld.open(scenarios.home);
+    await world.act({ publish: "apps" });
+    await world.act({ install: "apps" });
+
+    // restart that computer, then wait until the home serves every installation again
+    await world.act({ restart: {} });
+    const restarted = await world.computer(HOME);
+    await world.simulation.idle();
+    const started = await restarted.machine.space(world.owner.home);
+
+    // deploy the installed release again on the start, reading it from the forge beside it
+    const rows = await started.database.snapshot().read(installation.table).findMany();
+    const behind = rows
+        .filter((row) => installation.progress(row) !== "current")
+        .map((row) => [row.name, installation.cause(row)?.condition?.message]);
+    expect({
+        installed: rows.some((row) => row.name === "apps"),
+        behind,
+        refusals: restarted.takeRefusals(),
+    }).toEqual({ installed: true, behind: [], refusals: [] });
+});
+
 /** Open a space shipping the boxes, a server binding a bucket, beside some test packages. */
 async function openBoxes(packages: readonly TestPackage[]) {
     // describe the boxes package and its bucket
