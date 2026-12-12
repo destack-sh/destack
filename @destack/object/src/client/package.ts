@@ -143,7 +143,8 @@ function linkCall<Context extends ClientContext>(
         ],
     });
 
-    return (path, input, callOptions) => traced(path, () => link.call(path, input, callOptions));
+    return (path, input, callOptions) =>
+        traced(path, () => link.call(path, input, callOptions), { signal: callOptions.signal });
 }
 
 /** Read the release and edition headers a call to a router's procedure sends. */

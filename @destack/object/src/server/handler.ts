@@ -175,7 +175,12 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
         return [
             (call) =>
                 traced(call.path, () => call.next(), {
-                    "destack.caller.version": RequestHandler.#observedRelease(call.context.request),
+                    labels: {
+                        "destack.caller.version": RequestHandler.#observedRelease(
+                            call.context.request,
+                        ),
+                    },
+                    signal: call.signal,
                 }),
             async (interception) => {
                 // check access before the handler

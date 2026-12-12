@@ -548,7 +548,8 @@ class ObjectConnectionSocket {
         const link = this.#link();
         const traced = traceCalls("client", "orpc", options.environment);
         const client = createORPCClient<ProcedureClient<typeof STORE_ROUTER>>({
-            call: (path, input, call) => traced(path, () => link.call(path, input, call)),
+            call: (path, input, call) =>
+                traced(path, () => link.call(path, input, call), { signal: call.signal }),
         });
         this.store = client.store;
     }

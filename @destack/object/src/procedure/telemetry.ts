@@ -12,7 +12,7 @@ export function traceCalls(
 ): <Result>(
     path: readonly string[],
     next: () => Promise<Result>,
-    labels?: Attributes,
+    call?: { readonly labels?: Attributes; readonly signal?: AbortSignal | undefined },
 ) => Promise<Result> {
     // declare the statements per call, by method, as the procedure tree bounds the methods
     const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
@@ -23,7 +23,7 @@ export function traceCalls(
     return <Result>(
         path: readonly string[],
         next: () => Promise<Result>,
-        labels: Attributes = {},
+        call: { readonly labels?: Attributes; readonly signal?: AbortSignal | undefined } = {},
     ): Promise<Result> => {
         // run the call in a span named by its method, its labels on the span alone
         const method = path.join("/");
@@ -32,7 +32,7 @@ export function traceCalls(
 
         return scope.span(
             method,
-            { ...bounded, ...labels },
+            { ...bounded, ...call.labels },
             async () => {
                 // answer the call, then record the statements it ran on the server
                 const result = await next();
@@ -43,7 +43,12 @@ export function traceCalls(
 
                 return result;
             },
-            { kind, duration, isDetached: true },
+            {
+                kind,
+                duration,
+                isDetached: true,
+                ...(call.signal === undefined ? {} : { signal: call.signal }),
+            },
         );
     };
 }
