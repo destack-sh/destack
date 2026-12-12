@@ -117,6 +117,8 @@ export class Deployment {
     readonly name: string;
     /** The universe's address: its origin, such as https://destack.app, and its domains. */
     readonly universe: UniverseOrigin;
+    /** The regions this deployment runs managed machines in. */
+    readonly regions: readonly PlatformRegion[];
     /** Each region's managed machine's origin, by region code. */
     readonly machines: Readonly<Record<RegionCode, string>>;
     /** Each region's relay origin, where machines open their tunnels, by region code. */
@@ -140,6 +142,7 @@ export class Deployment {
             Deployment,
             | "name"
             | "universe"
+            | "regions"
             | "machines"
             | "relays"
             | "jurisdictions"
@@ -152,6 +155,7 @@ export class Deployment {
         // keep the values, the host and its telemetry
         this.name = values.name;
         this.universe = values.universe;
+        this.regions = values.regions;
         this.machines = values.machines;
         this.relays = values.relays;
         this.jurisdictions = values.jurisdictions;
@@ -180,13 +184,14 @@ export class Deployment {
             {
                 name,
                 universe,
-                machines: Deployment.#regions((region) =>
+                regions: REGIONS,
+                machines: Deployment.#regions(REGIONS, (region) =>
                     universe.url(`${region.machine.name}--platform.${machine}`),
                 ),
-                relays: Deployment.#regions((region) =>
+                relays: Deployment.#regions(REGIONS, (region) =>
                     universe.url(`relay-${region.code}.${machine}`),
                 ),
-                jurisdictions: Deployment.#regions((region) => region.jurisdiction),
+                jurisdictions: Deployment.#regions(REGIONS, (region) => region.jurisdiction),
                 mail: { kind: "ses", region: MAIL_REGION, from: MAIL_FROM },
                 payments: "stripe",
                 logFormat: "json",
@@ -196,7 +201,11 @@ export class Deployment {
     }
 
     /** Read the deployment of the local universe listening on loopback ports. */
-    static local(ports: LocalPorts, environment: Environment<HostCapability>): Deployment {
+    static local(
+        ports: LocalPorts,
+        environment: Environment<HostCapability>,
+        regions: readonly PlatformRegion[] = REGIONS,
+    ): Deployment {
         // serve on loopback, each relay at its machine's port, no region in a jurisdiction
         const port = (region: PlatformRegion) =>
             present(ports.machines[region.code], `the port of ${region.code}`);
@@ -208,12 +217,17 @@ export class Deployment {
                     `http://${LOCAL_DOMAIN}:${ports.universe}`,
                     LOCAL_DOMAINS,
                 ),
-                machines: Deployment.#regions((region) => `http://${LOOPBACK}:${port(region)}`),
+                regions,
+                machines: Deployment.#regions(
+                    regions,
+                    (region) => `http://${LOOPBACK}:${port(region)}`,
+                ),
                 relays: Deployment.#regions(
+                    regions,
                     (region) =>
                         `http://relay-${region.code}.${LOCAL_DOMAINS.machine}:${port(region)}`,
                 ),
-                jurisdictions: Deployment.#regions(() => "none"),
+                jurisdictions: Deployment.#regions(regions, () => "none"),
                 mail: { kind: "print" },
                 payments: "none",
                 logFormat: "line",
@@ -605,7 +619,7 @@ export class Deployment {
         const rates = Object.fromEntries(
             UNIT_SKUS.map((sku) => [sku.meterKey, DeclarationReference.key(sku.reference)]),
         );
-        const machines = REGIONS.map((region) => ({
+        const machines = this.regions.map((region) => ({
             id: region.machine.id,
             name: region.machine.name,
             regionId: region.code,
@@ -617,7 +631,7 @@ export class Deployment {
         }));
 
         return {
-            regions: REGIONS.map((region) => ({
+            regions: this.regions.map((region) => ({
                 code: region.code,
                 name: region.name,
                 relay: this.relayOrigin(region),
@@ -652,9 +666,10 @@ export class Deployment {
 
     /** Map each region to a value. */
     static #regions<Value>(
+        regions: readonly PlatformRegion[],
         value: (region: PlatformRegion) => Value,
     ): Readonly<Record<RegionCode, Value>> {
-        return Object.fromEntries(REGIONS.map((region) => [region.code, value(region)]));
+        return Object.fromEntries(regions.map((region) => [region.code, value(region)]));
     }
 
     /** Declare the platform's domains, and the hostnames its home's routes serve on. */
