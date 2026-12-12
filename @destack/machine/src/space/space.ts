@@ -128,7 +128,6 @@ import {
 import { BucketKind } from "@destack/bucket";
 import type { CatalogueBucketHost } from "@destack/bucket/provider";
 import { ResourceContext } from "@destack/resource/context";
-import { Entitlement } from "@destack/finance/object";
 import {
     Bookmark,
     type ObjectClient,
@@ -1599,15 +1598,12 @@ export class Space {
                     ],
                 },
                 // the main database
-                { table: database.table, fields: ["name"], where: { name: MAIN_DATABASE } },
-                { table: deployment.table, fields: ["status"] },
+                {
+                    table: database.table,
+                    fields: ["name", "states", "drainingStates", "appliedStates"],
+                    where: { name: MAIN_DATABASE },
+                },
                 { table: accountObject.space.table, fields: ["scope"], where: { id: this.id } },
-                ...Entitlement.watches.map(({ table, fields }) => ({
-                    table,
-                    fields,
-                    isListing: true,
-                })),
-                ...binder.watches(),
             ].map((watch) => ({ ...watch, isObserving: true })),
             // leave a suspended space alone
             reconcile: async (rows, { signal }) => {
