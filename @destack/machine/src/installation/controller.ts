@@ -606,10 +606,12 @@ export class InstallationController {
             }
         }
 
-        // plan an installation whose pulled build's required space settings or bindings changed
+        // plan an installation whose release or channel build is not pulled on this machine yet
         if (!(await served.isPulled(image))) {
-            return false;
+            return row.source.kind === "release" || row.source.kind === "channel";
         }
+
+        // plan when required space settings or bindings changed
         const required = await served.machine
             .image(image)
             .requiredSettings(async () =>
@@ -1229,7 +1231,9 @@ export class InstallationController {
 
         // flush any pending presentation or version fields when no new revision was targeted
         if (Object.keys(pending).length > 0) {
-            await call.observe(installation, target, { fields: pending }, DEPLOY_CONDITION);
+            await call.mutate(call.self, [
+                Report.call(installation, target, { fields: pending }, DEPLOY_CONDITION),
+            ]);
         }
 
         return isRetargeted;
