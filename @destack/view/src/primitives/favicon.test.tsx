@@ -292,7 +292,7 @@ test("keep the favicon on failure", async () => {
         [
             [
                 "BAD_GATEWAY",
-                "FAVICON_LOAD_UNREACHABLE",
+                "FAVICON_UNREACHABLE",
                 "could not load favicon image 'error:missing.png'",
             ],
         ],

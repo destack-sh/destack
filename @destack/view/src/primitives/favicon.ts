@@ -513,7 +513,7 @@ async function drawBase(
                 () =>
                     reject(
                         ViewError.of(
-                            "FAVICON_LOAD_UNREACHABLE",
+                            "FAVICON_UNREACHABLE",
                             `could not load favicon image '${href}'`,
                         ),
                     ),

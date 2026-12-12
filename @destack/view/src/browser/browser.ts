@@ -712,8 +712,9 @@ async function fetchCatalogs(
             const request = new Request(`${options.origin}${path}`);
             const response = await options.environment.network.fetch(request);
             if (!response.ok) {
-                throw ViewError.of(
-                    "CATALOG_UNREACHABLE",
+                throw ViewError.peer(
+                    "CATALOG",
+                    response.status,
                     `could not read the catalog at '${path}': status ${response.status}`,
                 );
             }

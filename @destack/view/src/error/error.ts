@@ -25,6 +25,7 @@ export const ViewError = defineErrorFamily({
         SOURCE_INVALID: {},
         TYPE_INVALID: {},
         VIEW_INVALID: {},
+        CATALOG_NOT_FOUND: {},
         OBJECT_NOT_FOUND: {},
         SCREEN_NOT_FOUND: {},
         VIEW_NOT_FOUND: {},
@@ -53,16 +54,18 @@ export const ViewError = defineErrorFamily({
         SHARE_UNSUPPORTED: {},
 
         // unavailable
+        CATALOG_UNAVAILABLE: {},
         GEOLOCATION_UNAVAILABLE: {},
         QUERY_UNAVAILABLE: {},
         RENDER_UNAVAILABLE: {},
 
         // unreachable
         CATALOG_UNREACHABLE: {},
-        FAVICON_LOAD_UNREACHABLE: {},
+        FAVICON_UNREACHABLE: {},
         PRERENDER_UNREACHABLE: {},
 
         // broken
+        CATALOG_BROKEN: {},
         LOCATION_BROKEN: {},
         PAGE_CONTEXT_BROKEN: {},
     },
