@@ -611,13 +611,22 @@ export class Access {
         row: Row,
         related: Related | undefined,
     ): Gate | undefined {
-        const object = {
-            scope: this.scope,
+        const object = Access.object(this.scope, mapping, row);
+
+        return this.allows(permission, object, related) ? this.blocked(permission) : "grant";
+    }
+
+    /** Read a row in a scope as a grant object. */
+    static object(
+        scope: string,
+        mapping: TableMapping,
+        row: Row,
+    ): GrantObject & Pick<ObjectReference, "id"> {
+        return {
+            scope,
             id: TableMapping.text(row, mapping.id),
             matches: (where: JsonCondition) => Access.matches(where, mapping, row),
         };
-
-        return this.allows(permission, object, related) ? this.blocked(permission) : "grant";
     }
 
     /** Decide a grant's condition on a row. */

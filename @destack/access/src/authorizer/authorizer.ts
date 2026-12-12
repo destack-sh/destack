@@ -52,7 +52,7 @@ import { type Context, TelemetryScope } from "@destack/telemetry";
 import type { RowAccess } from "./schema.ts";
 import { ScopeChain } from "./chain.ts";
 import { CHAIN_PUBLICATION } from "../replica/replica.ts";
-import { AccessSchema } from "./schema.ts";
+import { AccessSchema, LAG_BEATS } from "./schema.ts";
 
 /** The SQL names of the replica tables a live check reads, which a cached access reads too. */
 const REPLICA_TABLES = [...replicaRecordTables, replicaKey].map((table) => table[TABLE].sqlName);
@@ -191,11 +191,12 @@ export class Authorizer {
         }
     }
 
-    /** Create the error for a stale replica. */
+    /** Create the error for a stale replica, asking again at the next heartbeat page. */
     static #stale(stale: ReplicaRecord, lag: number): Error {
         return AccessError.of(
             "REPLICA_UNAVAILABLE",
             `access replica '${stale.name}' of '${stale.scope}' is unavailable: its last page is older than ${lag} ms`,
+            { retryAfter: lag / LAG_BEATS },
         );
     }
 
@@ -1182,6 +1183,21 @@ export class Authorizer {
                 { data: PermissionReference.denial(permission, target) },
             )
         );
+    }
+
+    /** Report whether a caller's grants allow a permission on a row. */
+    async allows(
+        snapshot: Snapshot,
+        permission: PermissionReference,
+        mapping: TableMapping,
+        row: Row,
+        access: Access,
+    ): Promise<boolean> {
+        // read the related rows, then decide the row
+        const related = await this.#derived(snapshot, permission, mapping, row);
+        const object = Access.object(access.scope, mapping, row);
+
+        return access.allows(permission, object, related);
     }
 
     /** Read the gate a request fails on a row before any grant. */
