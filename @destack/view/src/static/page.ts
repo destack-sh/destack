@@ -157,14 +157,14 @@ export class ViewPage {
         ViewRootProperties,
         "actions" | "localization" | "environment" | "components" | "sprite" | "hostWait"
     > {
-        // wait for a host until the render's lifetime ends
+        // wait for a host, named once the render's lifetime ends
         const { name } = this.view;
         const hostWait = new HostWait(
             lifetime === undefined
                 ? undefined
                 : {
                       signal: lifetime,
-                      refuse: () =>
+                      expired: () =>
                           ViewError.of(
                               "RENDER_UNAVAILABLE",
                               `render of view '${name}' is unavailable: it waits for a host that never comes`,

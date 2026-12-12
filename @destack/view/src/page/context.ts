@@ -189,34 +189,34 @@ export class ViewModule {
 /** What a hostless render's reads wait on: a host that never comes. */
 const HOSTLESS = new Promise<never>(() => {});
 
-/** A render's wait for a host: forever, or until the render's lifetime ends. */
+/** A render's wait for a host: forever, reported once the render's lifetime ends. */
 export class HostWait {
-    /** The render's lifetime and its refusal, absent to wait forever. */
-    readonly lifetime: { readonly signal: AbortSignal; readonly refuse: () => unknown } | undefined;
+    /** The render's lifetime and what its end reports, absent to wait without a report. */
+    readonly lifetime:
+        | { readonly signal: AbortSignal; readonly expired: () => unknown }
+        | undefined;
     /** The wait the reads share, made on the first, since Solid retries a read until it settles. */
     #waiting: Accessor<never> | undefined;
 
-    /** Wait for a host, within a render's lifetime when given. */
-    constructor(lifetime?: { readonly signal: AbortSignal; readonly refuse: () => unknown }) {
+    /** Wait for a host, reported at the end of a render's lifetime when given. */
+    constructor(lifetime?: { readonly signal: AbortSignal; readonly expired: () => unknown }) {
         this.lifetime = lifetime;
     }
 
-    /** Fail a read without a host. */
+    /** Hold a read without a host pending, which ends the page with its fallbacks. */
     fail(): never {
-        // refuse a read once the lifetime ended
+        // name the wait once the render's deadline passes
         const { lifetime } = this;
-        if (lifetime?.signal.aborted === true) {
-            throw lifetime.refuse();
+        if (this.#waiting === undefined && lifetime !== undefined) {
+            abortable(HOSTLESS, lifetime.signal).catch(() => {
+                if (ViewError.is(lifetime.signal.reason, "RENDER_UNAVAILABLE")) {
+                    globalThis.reportError(lifetime.expired());
+                }
+            });
         }
 
         // wait on one shared wait, a source of its own that Solid retries the reads on
-        this.#waiting ??= createRoot(() =>
-            createMemo(async () =>
-                lifetime === undefined
-                    ? await HOSTLESS
-                    : await abortable(HOSTLESS, lifetime.signal, lifetime.refuse),
-            ),
-        );
+        this.#waiting ??= createRoot(() => createMemo(async () => await HOSTLESS));
 
         return this.#waiting();
     }

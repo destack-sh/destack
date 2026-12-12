@@ -220,13 +220,9 @@ test("fail on refused scopes", async () => {
     const response = await renderTasks(Cards, testHost(), () => failing);
     const html = await response.text();
 
-    // expect the page ended, the refusal reported, and its render contained twice
+    // expect the page ended, the refusal reported, and its render contained once
     const failure = `[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: TypeError: scope 'space-home' is unreachable`;
-    expect([html.endsWith("</html>"), reported, contained]).toEqual([
-        true,
-        [refused],
-        [failure, failure],
-    ]);
+    expect([html.endsWith("</html>"), reported, contained]).toEqual([true, [refused], [failure]]);
 });
 
 test("show a declared refusal as its state", async () => {
@@ -250,7 +246,7 @@ test("show a declared refusal as its state", async () => {
     const html = await response.text();
 
     // expect the page to ask the visitor to sign in, the refusal logged at info, none reported,
-    //  and its render contained twice
+    //  and its render contained once
     const logged = lines.map((line) => line.split(/\s+/u).slice(1, 5));
     const failure =
         "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: authentication required: a visitor cannot open 'space'";
@@ -265,7 +261,7 @@ test("show a declared refusal as its state", async () => {
             ],
         ],
         [],
-        [failure, failure],
+        [failure],
     ]);
 });
 
@@ -282,7 +278,7 @@ test("fail at the render deadline", async () => {
     );
 
     // pass the deadline after the shell streamed: the page ends with its boundaries' templates and
-    //  scripts, and the render and the card query it waits for are reported
+    //  scripts, the render and the card query it waits for are reported, and nothing is contained
     clock.advance(5000);
     const html = await response.text();
     const tail = html.slice(html.indexOf("</html>") + "</html>".length);
@@ -296,9 +292,7 @@ test("fail at the render deadline", async () => {
             "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
             "FamilyError: render of view 'tasks' is unavailable: its query of 'card' is not ready after 5000 ms",
         ],
-        [
-            "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: render of view 'tasks' is unavailable: its query of 'card' is not ready after 5000 ms",
-        ],
+        [],
     ]);
 });
 
@@ -330,14 +324,10 @@ test("end a render its reader cancels before closing its scopes", async () => {
     await reader.cancel("navigated away");
     await closed.promise;
 
-    // expect both reads to stop on the reader's reason before the scopes close, nothing reported, and the render contained twice
+    // expect both reads to stop on the reader's reason before the scopes close, nothing reported, and the render contained once
     const stopped = "read stopped: navigated away";
     const failure = "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: navigated away";
-    expect([events, reported, contained]).toEqual([
-        [stopped, stopped, "closed"],
-        [],
-        [failure, failure],
-    ]);
+    expect([events, reported, contained]).toEqual([[stopped, stopped, "closed"], [], [failure]]);
 });
 
 test("report waiting queries", async () => {
@@ -363,7 +353,7 @@ test("report waiting queries", async () => {
     );
     const response = await renderTasks(Cards, environment, () => Promise.resolve(client));
 
-    // pass the deadline: the query is refused, then the page ends
+    // pass the deadline: the query is named as pending, then the page ends with its fallbacks
     clock.advance(5000);
     await response.text();
     expect([reported.map(String), contained]).toEqual([
@@ -371,9 +361,7 @@ test("report waiting queries", async () => {
             "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
             "FamilyError: render of view 'tasks' is unavailable: its query of 'card' is not ready after 5000 ms",
         ],
-        [
-            "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: render of view 'tasks' is unavailable: its query of 'card' is not ready after 5000 ms",
-        ],
+        [],
     ]);
 });
 
@@ -384,7 +372,7 @@ test("name a pending read at the render deadline", async () => {
     const clock = new SimulatedClock(0);
     const response = await renderTasks(Waiting, { ...testHost(), clock }, unreachable);
 
-    // pass the deadline: the render is reported, then the read by what it reads
+    // pass the deadline: the render is reported, then the pending read by what it reads
     clock.advance(5000);
     await response.text();
     expect([reported.map(String), contained]).toEqual([
@@ -392,9 +380,7 @@ test("name a pending read at the render deadline", async () => {
             "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
             "FamilyError: render of view 'tasks' is unavailable: its setting 'theme' is not ready after 5000 ms",
         ],
-        [
-            "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: render of view 'tasks' is unavailable: its setting 'theme' is not ready after 5000 ms",
-        ],
+        [],
     ]);
 });
 
@@ -436,7 +422,7 @@ test("end a render without a mount at its deadline", async () => {
         null,
     );
 
-    // pass the deadline: the page ends, the render reported, then its reads of the host
+    // pass the deadline: the page ends, the render reported, then its pending reads of the host
     clock.advance(5000);
     await response.text();
     expect([reported.map(String), contained]).toEqual([
@@ -444,9 +430,7 @@ test("end a render without a mount at its deadline", async () => {
             "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
             "FamilyError: render of view 'tasks' is unavailable: it waits for a host that never comes",
         ],
-        [
-            "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: render of view 'tasks' is unavailable: it waits for a host that never comes",
-        ],
+        [],
     ]);
 });
 
@@ -486,7 +470,7 @@ test("show a type the home does not describe as not found", async () => {
     const html = await response.text();
 
     // expect the page to say so, the refusal logged at info, none reported,
-    //  and its render contained twice
+    //  and its render contained once
     const logged = lines.map((line) => line.split(/\s+/u).slice(1, 5));
     const failure =
         "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: object type card of 'tasks' not found";
@@ -494,7 +478,7 @@ test("show a type the home does not describe as not found", async () => {
         "Nothing here",
         [["INFO", "exception", "error.type=NOT_FOUND", "destack.error.reason=TYPE_NOT_FOUND"]],
         [],
-        [failure, failure],
+        [failure],
     ]);
 });
 

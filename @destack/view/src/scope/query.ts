@@ -398,41 +398,60 @@ export function firstOnServer<Value>(
         throw new TypeError("a followed value ended without a first value");
     })();
 
-    // refuse it at the render's deadline by what it reads, else stop with the render's reason
+    // name it past the render's deadline at once and leave it pending, which ends the page with
+    //  its fallbacks, else stop with the render's reason
     const mount = mounted();
-    const refuse = (): unknown =>
-        ViewError.is(mount.signal.reason, "RENDER_UNAVAILABLE")
-            ? ViewError.of(
-                  "RENDER_UNAVAILABLE",
-                  `render of view '${mount.context.view}' is unavailable: its ${read.kind} '${read.name}' is not ready after ${RENDER_DEADLINE} ms`,
-              )
-            : mount.signal.reason;
 
-    return abortable(first, mount.signal, refuse);
+    return abortable(first, mount.signal).catch(async (error: unknown) => {
+        expire(
+            mount.signal,
+            error,
+            `render of view '${mount.context.view}' is unavailable: its ${read.kind} '${read.name}' is not ready after ${RENDER_DEADLINE} ms`,
+        );
+
+        return await pending<Value>();
+    });
 }
 
-/** Read a query once on the server, refusing it once the signal aborts before it is ready. */
+/** Read a query once on the server, pending past the render's deadline. */
 export async function readOnce<Value>(
     query: ObjectQuery<Value>,
     view: string,
     signal: AbortSignal,
 ): Promise<Value> {
-    // refuse the render at its deadline, else stop with the render's reason
+    // read the rows once the replica has them, naming a read past the render's deadline at once,
+    //  then close the query
     const live = query.subscribe();
-    const refuse = (): unknown =>
-        ViewError.is(signal.reason, "RENDER_UNAVAILABLE")
-            ? ViewError.of(
-                  "RENDER_UNAVAILABLE",
-                  `render of view '${view}' is unavailable: its query of '${query.object.name}' is not ready after ${RENDER_DEADLINE} ms`,
-              )
-            : signal.reason;
-
-    // read the rows once the replica has them, then close the query
     try {
-        await abortable(live.ready, signal, refuse);
+        await abortable(live.ready, signal);
 
-        return await abortable(live.read(), signal, refuse);
+        return await abortable(live.read(), signal);
+    } catch (error: unknown) {
+        expire(
+            signal,
+            error,
+            `render of view '${view}' is unavailable: its query of '${query.object.name}' is not ready after ${RENDER_DEADLINE} ms`,
+        );
     } finally {
         await live.close();
     }
+
+    // leave it pending, which ends the page with its fallbacks
+    return await pending<Value>();
+}
+
+/** Name a read still pending at the render's deadline, else fail with any other reason. */
+function expire(signal: AbortSignal, error: unknown, read: string): void {
+    // fail with any other reason
+    if (!ViewError.is(signal.reason, "RENDER_UNAVAILABLE")) {
+        throw error;
+    }
+
+    // name what the page still waits for
+    globalThis.reportError(ViewError.of("RENDER_UNAVAILABLE", read));
+}
+
+/** Wait for a value that never comes, as a read past the render's deadline does. */
+async function pending<Value>(): Promise<Value> {
+    return await Promise.withResolvers<Value>().promise;
 }

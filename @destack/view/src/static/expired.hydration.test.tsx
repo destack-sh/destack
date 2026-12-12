@@ -57,22 +57,18 @@ test("finish an expired render in the browser", async () => {
     await changed(document.body, () => text(document.body) === "2 rows", READ_TIME);
 
     // expect the fallback streamed in a closed document, the rows read in the browser,
-    //  the sprite and the later nodes in place, and the expired render contained on the server
+    //  the sprite and the later nodes in place, and the deadline and its pending read reported on the server
+    // NOTE #Cleanup: the template of the fragment the server never sent stays in the body
     const read = { body: tags(document.body), text: text(document.body) };
     expect([served, read, warn.mock.calls, reported.map(String), contained]).toEqual([
-        {
-            body: ["TEMPLATE", "SPAN", "svg", "SCRIPT", "TEMPLATE", "SCRIPT", "SCRIPT"],
-            text: "loading",
-        },
-        { body: ["P", "svg", "SCRIPT", "SCRIPT", "SCRIPT"], text: "2 rows" },
+        { body: ["TEMPLATE", "SPAN", "svg", "SCRIPT"], text: "loading" },
+        { body: ["TEMPLATE", "P", "svg", "SCRIPT"], text: "2 rows" },
         [],
         [
             "FamilyError: render of view 'rows' is unavailable: has not ended within 5000 ms",
             "FamilyError: render of view 'rows' is unavailable: its setting 'rows' is not ready after 5000 ms",
         ],
-        [
-            "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: render of view 'rows' is unavailable: its setting 'rows' is not ready after 5000 ms",
-        ],
+        [],
     ]);
 });
 

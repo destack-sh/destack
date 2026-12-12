@@ -1,6 +1,5 @@
 import * as solid from "solid-js";
-import { ViewError } from "../error/error.ts";
-import { createComponent, dynamic, isServer, type JSX } from "./component.ts";
+import { createComponent, dynamic, type JSX } from "./component.ts";
 
 /** The element marking a fallback as loading and busy, which lays out as its children do. */
 const Busy = dynamic(() => "span");
@@ -28,27 +27,7 @@ export function Loading(properties: LoadingProperties): JSX.Element {
             },
         });
 
-    // take a failure: show the fallback past the deadline, else pass it on once, then retry
-    let raised: unknown;
-    const caught = (failure: unknown, reset: () => void): JSX.Element => {
-        // show the fallback where the render's deadline passed
-        if (ViewError.is(failure, "RENDER_UNAVAILABLE")) {
-            return expired(reset, busy);
-        }
-        // pass a new failure on to the outer boundary
-        else if (failure !== raised) {
-            raised = failure;
-            throw failure;
-        }
-        // load the children anew once the outer boundary retries
-        else {
-            reset();
-
-            return undefined;
-        }
-    };
-
-    // load the children, catching their failures
+    // load the children, leaving their failures to the boundary that shows them
     return createComponent(solid.Loading, {
         get on() {
             return properties.on;
@@ -57,25 +36,7 @@ export function Loading(properties: LoadingProperties): JSX.Element {
             return busy();
         },
         get children() {
-            return createComponent(solid.Errored, {
-                fallback: (failure: () => unknown, reset: () => void) => caught(failure(), reset),
-                get children() {
-                    return properties.children;
-                },
-            });
+            return properties.children;
         },
     });
-}
-
-/** Show the fallback of children the render's deadline passed, loading them in the browser. */
-function expired(reset: () => void, busy: () => JSX.Element): JSX.Element {
-    // show the fallback the server streamed, before any owner the browser adds
-    const shown = busy();
-
-    // load the children anew in the browser once the page hydrated
-    if (!isServer) {
-        solid.onSettled(reset);
-    }
-
-    return shown;
 }

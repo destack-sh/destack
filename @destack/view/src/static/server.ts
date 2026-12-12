@@ -20,6 +20,9 @@ import { createRequestEvent, createSSRResponse, renderToStream } from "@solidjs/
 import { ViewPage } from "./page.ts";
 import { IconSpriteStream } from "../page/sprite.ts";
 
+/** The reason a render ends at its deadline, quiet as Solid takes it: the page ends as planned. */
+const EXPIRED = { quiet: true };
+
 /** The origin a render addresses its packages at, which no call reaches (RFC 6761 .invalid). */
 const UNRENDERED_ORIGIN = "https://render.invalid";
 
@@ -188,8 +191,11 @@ export class ViewServer {
         const { provideRequestEvent } = await import("@solidjs/web/storage");
         const event = createRequestEvent(request);
         let failure: { readonly error: unknown } | undefined;
+        const deadline = new AbortController();
         const stream = provideRequestEvent(event, () =>
             renderToStream(() => page.render(mounted, root), {
+                // end the page at the render's deadline, with the fallbacks of what still loads
+                signal: deadline.signal,
                 // report each render error and send the page a declared one
                 onError: (error: unknown, site) => {
                     // stop quietly where the page's reader cancelled the render
@@ -235,6 +241,7 @@ export class ViewServer {
             if (lifetime.state === "expired") {
                 outcome = "expired";
                 globalThis.reportError(signal.reason);
+                deadline.abort(EXPIRED);
             }
         };
         signal.addEventListener("abort", expire, { once: true });

@@ -48,7 +48,6 @@ test("hydrate a refused query's error in place", async () => {
     await changed(document.body, () => document.body.querySelector("main") !== null, SHOW_TIME);
 
     // keep the served error view in the document, hydrated on its keys, the refusal contained on the server
-    // NOTE #Suspicious: the server reports the one contained refusal three times, once per render pass?
     const hydrated = document.body.querySelector("main")?.outerHTML;
     const refused =
         "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: Failure: note 'notes' is forbidden: ada cannot read";
@@ -56,6 +55,6 @@ test("hydrate a refused query's error in place", async () => {
         true,
         true,
         [],
-        [refused, refused, refused],
+        [refused],
     ]);
 });
