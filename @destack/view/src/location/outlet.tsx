@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { creating, ObjectInput, Place } from "@destack/object";
-import { present, type schema } from "@destack/schema";
+import { canonicalize, present, type schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
@@ -131,11 +131,11 @@ function followShell<State extends schema.Object>(
         return Object.values(screen.objects(parameters)).at(-1);
     });
 
-    // tell the shown object's title and icon, else the view's title
+    // tell the shown object's title and icon, else the view's title, once each changes
     const object = useObject(shown);
     const context = useActionContext();
     const localization = useLocale();
-    createEffect(
+    const document = createMemo(
         () => {
             // fall back to the view's title without an object
             const found = object();
@@ -152,8 +152,9 @@ function followShell<State extends schema.Object>(
                 object: present(shown(), "the shown object"),
             };
         },
-        (document) => shell.describe(document),
+        { equals: (before, after) => canonicalize(before) === canonicalize(after) },
     );
+    createEffect(document, (described) => shell.describe(described));
 
     // move to the screen showing an object of its type, for the shell
     onCleanup(
