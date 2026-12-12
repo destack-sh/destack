@@ -46,8 +46,8 @@ import { useLocale } from "../page/locale.ts";
 
 /** The span attribute with the items a query's value shows, one for a value of another shape. */
 const ITEMS_ATTRIBUTE = "destack.view.items";
-/** The message of the reason a followed query stops with. */
-const STOPPED_REASON = "query is stopped: its reader built it again or went";
+/** Why a followed query stops, after the query it names. */
+const STOPPED_REASON = "its reader built it again or went";
 /** The mark a followed query takes once the replica has it whole or goes offline. */
 const ANSWERED: unique symbol = Symbol("answered");
 
@@ -103,7 +103,8 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
             const { plain } = built().query;
             const mount = mounted();
             const stopping = new AbortController();
-            onCleanup(() => stopping.abort(new DOMException(STOPPED_REASON, "AbortError")));
+            const stopped = `query of '${plain.object.name}' is stopped: ${STOPPED_REASON}`;
+            onCleanup(() => stopping.abort(new DOMException(stopped, "AbortError")));
             const signal = AbortSignal.any([stopping.signal, mount.signal]);
             const { view } = mount.context;
 
