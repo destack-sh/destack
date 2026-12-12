@@ -59,20 +59,16 @@ export function Outlet<State extends schema.Object>(
         }),
     );
 
-    // show the screen's component, which the view loaded with its root, with its parameters
+    // show the screen's component with the parameters of its own location
     const screens = present(useContext(ScreensContext), "the screens of a mounted view");
     const shown = createMemo(() => {
-        const { screen } = location();
+        const { screen, parameters } = location();
         const component = present(
             screens.components.get(screen),
             `the component of screen '${screen.path}'`,
         );
 
-        return createComponent(screenComponent(component), {
-            get parameters() {
-                return location().parameters;
-            },
-        });
+        return createComponent(screenComponent(component), { parameters });
     });
 
     // reset focus once each move to another path settles, as the Navigation API's focusReset does
