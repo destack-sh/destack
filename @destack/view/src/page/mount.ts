@@ -68,10 +68,10 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
     // read a page without a mount through the render's wait for a host
     const unmounted = (wait: HostWait) =>
         createComponent(ViewMountContext, {
-            value: () => wait.fail(),
+            value: () => wait.wait(),
             get children() {
                 return createComponent(DescriptionContext, {
-                    value: () => wait.fail(),
+                    value: () => wait.wait(),
                     get children() {
                         return localized();
                     },

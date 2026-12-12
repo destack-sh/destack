@@ -33,14 +33,21 @@ import {
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { useContext } from "solid-js";
 import { useReplica } from "./replica.ts";
-import { type Accessor, createMemo, createSignal, onCleanup, untrack } from "../solid/reactive.ts";
+import {
+    type Accessor,
+    createMemo,
+    createSignal,
+    isHydrating,
+    onCleanup,
+    untrack,
+} from "../solid/reactive.ts";
 import { isServer } from "../solid/component.ts";
 import { useLocale } from "../page/locale.ts";
 
 /** The span attribute with the items a query's value shows, one for a value of another shape. */
 const ITEMS_ATTRIBUTE = "destack.view.items";
-/** The message of the reason a followed query stops with. */
-const STOPPED_REASON = "query is stopped: its reader built it again or went";
+/** The reason a followed query stops. */
+const STOPPED_REASON = "its reader built it again or went";
 /** The mark a followed query takes once the replica has it whole or goes offline. */
 const ANSWERED: unique symbol = Symbol("answered");
 
@@ -71,8 +78,10 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
             .catch(reportError);
     };
 
-    // track whether the replica has the whole query, complete at once on the server
-    const [isComplete, setComplete] = createSignal(isServer, { ownedWrite: true });
+    // track whether the replica has the whole query
+    const [isComplete, setComplete] = createSignal(isServer || isHydrating(), {
+        ownedWrite: true,
+    });
     let latest: Promise<void> | undefined;
     const complete = (ready: Promise<void>) => {
         latest = ready;
@@ -89,12 +98,10 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     // follow its plain reads until the next build or the mount's end
     const read = createMemo(
         () => {
-            // stop the follow at the next build
+            // stop a browser's follow at the next build, a server's read with the render
             const { plain } = built().query;
             const mount = mounted();
-            const stopping = new AbortController();
-            onCleanup(() => stopping.abort(new DOMException(STOPPED_REASON, "AbortError")));
-            const signal = AbortSignal.any([stopping.signal, mount.signal]);
+            const signal = isServer ? mount.signal : stopAtCleanup(plain, mount.signal);
             const { view } = mount.context;
 
             return startOnRead(
@@ -151,10 +158,13 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
 
     // open each type's replica on first use
     const opened = async (object: ObjectType): Promise<ObjectReplica> => {
-        // wait for the replica, then follow its connection
+        // wait for the replica
         const { replica } = present(replicas.get(object), `the replica of ${object.name}`)();
-        const node = await replica;
-        connections.add(node.$connection, mounted().signal);
+        const mount = mounted();
+        const node = await (isServer ? openOnce(replica, object, mount) : replica);
+
+        // follow its connection
+        connections.add(node.$connection, mount.signal);
 
         return node;
     };
@@ -284,6 +294,16 @@ function contextOf(
     };
 }
 
+/** Stop a query's follow at cleanup or on the signal. */
+function stopAtCleanup(query: ObjectQuery<unknown>, signal: AbortSignal): AbortSignal {
+    // abort with the query's object in the reason
+    const stopping = new AbortController();
+    const stopped = `query of '${query.object.name}' is stopped: ${STOPPED_REASON}`;
+    onCleanup(() => stopping.abort(new DOMException(stopped, "AbortError")));
+
+    return AbortSignal.any([stopping.signal, signal]);
+}
+
 /** Follow one query until the signal aborts, or read it once complete in a server render. */
 export async function* follow<Value>(
     query: ObjectQuery<Value>,
@@ -398,41 +418,79 @@ export function firstOnServer<Value>(
         throw new TypeError("a followed value ended without a first value");
     })();
 
-    // refuse it at the render's deadline by what it reads, else stop with the render's reason
+    // report it at the render's deadline, else stop with the render's reason
     const mount = mounted();
-    const refuse = (): unknown =>
-        ViewError.is(mount.signal.reason, "RENDER_UNAVAILABLE")
-            ? ViewError.of(
-                  "RENDER_UNAVAILABLE",
-                  `render of view '${mount.context.view}' is unavailable: its ${read.kind} '${read.name}' is not ready after ${RENDER_DEADLINE} ms`,
-              )
-            : mount.signal.reason;
 
-    return abortable(first, mount.signal, refuse);
+    return abortable(first, mount.signal).catch(async (error: unknown) => {
+        expire(
+            mount.signal,
+            error,
+            `render of view '${mount.context.view}' is unavailable: its ${read.kind} '${read.name}' is not ready after ${RENDER_DEADLINE} ms`,
+        );
+
+        return await pending<Value>();
+    });
 }
 
-/** Read a query once on the server, refusing it once the signal aborts before it is ready. */
+/** Read a query once on the server. */
 export async function readOnce<Value>(
     query: ObjectQuery<Value>,
     view: string,
     signal: AbortSignal,
 ): Promise<Value> {
-    // refuse the render at its deadline, else stop with the render's reason
+    // read the rows once the replica has them
     const live = query.subscribe();
-    const refuse = (): unknown =>
-        ViewError.is(signal.reason, "RENDER_UNAVAILABLE")
-            ? ViewError.of(
-                  "RENDER_UNAVAILABLE",
-                  `render of view '${view}' is unavailable: its query of '${query.object.name}' is not ready after ${RENDER_DEADLINE} ms`,
-              )
-            : signal.reason;
-
-    // read the rows once the replica has them, then close the query
     try {
-        await abortable(live.ready, signal, refuse);
+        await abortable(live.ready, signal);
 
-        return await abortable(live.read(), signal, refuse);
+        return await abortable(live.read(), signal);
+    } catch (error: unknown) {
+        expire(
+            signal,
+            error,
+            `render of view '${view}' is unavailable: its query of '${query.object.name}' is not ready after ${RENDER_DEADLINE} ms`,
+        );
     } finally {
         await live.close();
     }
+
+    // leave it pending
+    return await pending<Value>();
+}
+
+/** Wait for a type's replica on the server. */
+async function openOnce(
+    replica: Promise<ObjectReplica>,
+    object: ObjectType,
+    mount: ViewMount,
+): Promise<ObjectReplica> {
+    // take the replica once open
+    try {
+        return await abortable(replica, mount.signal);
+    } catch (error: unknown) {
+        expire(
+            mount.signal,
+            error,
+            `render of view '${mount.context.view}' is unavailable: its replica of '${object.name}' is not open after ${RENDER_DEADLINE} ms`,
+        );
+    }
+
+    // leave it pending
+    return await pending<ObjectReplica>();
+}
+
+/** Report a read pending at the render's deadline, else fail. */
+function expire(signal: AbortSignal, error: unknown, read: string): void {
+    // fail on another reason
+    if (!ViewError.is(signal.reason, "RENDER_UNAVAILABLE")) {
+        throw error;
+    }
+
+    // report the read
+    globalThis.reportError(ViewError.of("RENDER_UNAVAILABLE", read));
+}
+
+/** Wait forever. */
+async function pending<Value>(): Promise<Value> {
+    return await Promise.withResolvers<Value>().promise;
 }

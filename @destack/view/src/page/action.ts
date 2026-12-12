@@ -1213,7 +1213,7 @@ export class ActionRegistry {
         this.#attachments();
         const host = this.#host;
         if (host === undefined) {
-            this.#hostWait.fail();
+            this.#hostWait.wait();
         }
         const { packageId, type, scope, id } = host.person;
 

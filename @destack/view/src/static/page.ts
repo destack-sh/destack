@@ -164,7 +164,7 @@ export class ViewPage {
                 ? undefined
                 : {
                       signal: lifetime,
-                      refuse: () =>
+                      expired: () =>
                           ViewError.of(
                               "RENDER_UNAVAILABLE",
                               `render of view '${name}' is unavailable: it waits for a host that never comes`,
