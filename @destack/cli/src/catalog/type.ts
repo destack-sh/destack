@@ -21,7 +21,7 @@ import { Interrupt } from "../command/failure.ts";
 import type { CommandContext } from "../command/context.ts";
 import type { Live } from "../terminal/index.ts";
 
-import { type FileFlag, FlagSet, INPUT_OPTION, LIST_OPTIONS } from "./flag.ts";
+import { type FileFlag, FlagSet, INPUT_OPTION, LIST_OPTIONS, SEARCH_OPTION } from "./flag.ts";
 import type { DiscoveryEntry } from "./discovery.ts";
 import type { DiscoveryStore } from "@destack/object/client";
 import {
@@ -198,7 +198,10 @@ function listCommand(noun: DiscoveryType): CommandBody {
     return {
         isJson: true,
         get options() {
-            return { ...FlagSet.rows(noun.type).options(), ...LIST_OPTIONS };
+            // offer a search where the type is searchable
+            const searched = noun.type.definition.searchable === undefined ? {} : SEARCH_OPTION;
+
+            return { ...FlagSet.rows(noun.type).options(), ...LIST_OPTIONS, ...searched };
         },
         async run(call, context) {
             // read the keys the flags give as identifiers
@@ -776,8 +779,15 @@ function getCommand(noun: DiscoveryType, id: string): Command {
 
 /** Build the command that calls one method, on an object or on the collection. */
 function methodCommand(noun: DiscoveryType, method: string, id: string | undefined): Command {
+    // describe the method by its title, else as a create or a call
+    const title = noun.type.actionTitle(method, []) ?? noun.type.method(method).title;
+    const fallback =
+        noun.type.method(method).kind === "create"
+            ? `New ${noun.name}`
+            : `Call ${noun.name}.${method}`;
+
     return {
-        description: `Call ${noun.name}.${method}`,
+        description: title === undefined ? fallback : SOURCE_LOCALIZATION.render(title),
         isJson: true,
         get options() {
             return {
@@ -811,6 +821,7 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                           noun,
                           method,
                           result,
+                          id,
                           await noun.context(context, remote),
                       ),
             );
@@ -897,7 +908,7 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
             await context.terminal.print(
                 given.isJson
                     ? JSON.stringify(result)
-                    : await renderResult(context, noun, call.method, result, acting),
+                    : await renderResult(context, noun, call.method, result, target, acting),
             );
         },
     };
@@ -1031,11 +1042,18 @@ async function renderResult(
     noun: DiscoveryType,
     method: string,
     result: JsonValue,
+    addressed: string | undefined,
     acting: ActionContext,
 ): Promise<string> {
+    // word a transition by the state it enters, and any other method by its kind
+    const entered = noun.type.entered(method);
+    const word =
+        entered === undefined
+            ? RESULT_WORDS[noun.type.method(method).kind]
+            : `Moved to ${typeof entered === "string" ? entered : SOURCE_LOCALIZATION.render(entered)}`;
+
     // show what a method without a changed object returned
     const row = schema.jsonObject().safeParse(result);
-    const word = RESULT_WORDS[noun.type.method(method).kind];
     if (!row.success) {
         return JSON.stringify(result);
     } else if (word === undefined) {
@@ -1044,8 +1062,9 @@ async function renderResult(
         return frame.record(row.data, noun.type);
     }
 
-    // say what happened to the object, by its title, with its identifier beside it
-    const { id } = schema.looseObject({ id: schema.string().exactOptional() }).parse(row.data);
+    // say what happened to the object, by its title and identifier
+    const returned = schema.looseObject({ id: schema.string().exactOptional() }).parse(row.data);
+    const id = returned.id ?? addressed;
     const title = noun.type.presentation.title;
     const named = title === undefined ? undefined : row.data[title];
     const subject = typeof named === "string" ? `${noun.name} '${named}'` : noun.name;
