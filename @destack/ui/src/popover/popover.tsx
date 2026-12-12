@@ -535,7 +535,7 @@ export class PopoverControl<Payload = unknown> {
             if (content instanceof HTMLDialogElement) {
                 TopLayer.of(content).close(content);
             } else {
-                content.hidePopover();
+                TopLayer.of(content).hidePopover(content);
             }
         }
         this.#isShown = isOpen;

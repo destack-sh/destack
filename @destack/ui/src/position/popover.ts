@@ -41,6 +41,6 @@ export class PositionPopover {
     /** Hide it and stop placing it. */
     hide(): void {
         this.#unplace();
-        this.content.hidePopover();
+        TopLayer.of(this.content).hidePopover(this.content);
     }
 }

@@ -95,6 +95,13 @@ export class TopLayer {
         this.#drain();
     }
 
+    /** Hide a popover unless the platform already hid it. */
+    hidePopover(element: HTMLElement): void {
+        if (element.matches(":popover-open")) {
+            element.hidePopover();
+        }
+    }
+
     /** Follow a popover's toggles, holding other shows while the platform shows or hides it. */
     watch(element: HTMLElement, scheduler: Scheduler): void {
         // follow each popover once, its listeners going with it

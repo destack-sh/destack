@@ -559,7 +559,7 @@ export class MenuControl<Payload = unknown> {
         } else {
             this.#dismissal.stop();
             this.#unplace();
-            content.hidePopover();
+            TopLayer.of(content).hidePopover(content);
 
             // move the focus where the owner asks
             const finalFocus = untrack(() => this.#options.finalFocus);

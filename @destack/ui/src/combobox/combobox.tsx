@@ -267,7 +267,7 @@ export class ComboboxControl {
             );
         } else {
             this.#unplace();
-            this.#content.hidePopover();
+            TopLayer.of(this.#content).hidePopover(this.#content);
         }
     }
 
