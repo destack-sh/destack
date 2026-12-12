@@ -7,7 +7,7 @@ import { schema } from "@destack/schema";
 import { FlagSet } from "./flag.ts";
 import { argument, plural, t } from "@destack/locale";
 
-/** A task with a person assigned, a due time, a priority and a state. */
+/** A task with a person assigned, a due time, a start date, a priority and a state. */
 const task = defineObject(
     {
         name: "task",
@@ -18,6 +18,7 @@ const task = defineObject(
             title: field.string(schema.string().min(1)),
             assignee: field.reference(principal.user).optional(),
             due: field.time().optional(),
+            start: field.date().optional(),
             priority: field.enum(["low", "normal", "high"]).default("normal"),
             status: field.state({
                 initial: "open",
@@ -114,6 +115,7 @@ test("build input from flags", async () => {
         "title",
         "assignee",
         "due",
+        "start",
         "priority",
         "status",
     ]);
@@ -155,6 +157,32 @@ test("read relative days", () => {
         Date.UTC(2026, 9, 24, 22, 0),
         Date.UTC(2026, 9, 25, 23, 0),
         Date.UTC(2026, 9, 24, 22, 0),
+    ]);
+});
+
+test("read days as dates", async () => {
+    // stand at 23:30 UTC on 24 October 2026, already the 25th in Zurich
+    const flags = FlagSet.input(task, "create");
+    const filter = flags.filter(undefined, Date.UTC(2026, 9, 24, 23, 30), "Europe/Zurich");
+
+    // read a day as its local date, and a date as itself
+    expect([
+        flags.options()["start"]?.argument,
+        flags.input({ start: "@today" }, {}, filter),
+        flags.input({ start: "@tomorrow" }, {}, filter),
+        flags.input({ start: "2026-11-02" }, {}, filter),
+    ]).toEqual([
+        "date|@day",
+        { start: "2026-10-25" },
+        { start: "2026-10-26" },
+        { start: "2026-11-02" },
+    ]);
+
+    // refuse a day the calendar lacks
+    expect(await refusal(() => flags.input({ start: "2026-13-40" }, {}, filter))).toEqual([
+        "BAD_REQUEST",
+        "USAGE_INVALID",
+        "'start' is invalid: takes a date, such as 2026-10-09 or @friday",
     ]);
 });
 

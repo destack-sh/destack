@@ -297,12 +297,17 @@ export class FileFlag extends Flag {
     }
 }
 
-/** A flag of a time field, taking a date or a day such as @tomorrow. */
-export class TimeFlag extends Flag {
-    /** Refer to a time field by its name and path. */
-    constructor(name: string, path: readonly string[], label: string | undefined) {
+/** A flag of a time or date field, taking a date or a day such as @tomorrow. */
+export class DayFlag extends Flag {
+    /** Refer to a time or date field by its name and path, reading an instant or a date. */
+    constructor(
+        name: string,
+        path: readonly string[],
+        label: string | undefined,
+        type: "integer" | "string",
+    ) {
         super(name, path, {
-            type: "integer",
+            type,
             isKeyed: false,
             ...(label === undefined ? {} : { label }),
         });
@@ -457,7 +462,7 @@ export class FlagSet {
     /**
      * Read how filters and flags read the type's fields.
      *
-     * `@me` is the person, days are their local midnight, and dates apply to time fields.
+     * `@me` is the person, days are their local midnight, and dates apply to time and date fields.
      */
     filter(userId: string | undefined, now: number, timeZone: string): FilterOptions {
         // read now and today in the person's time zone
@@ -626,7 +631,7 @@ export class FlagSet {
         });
     }
 
-    /** Convert a literal for its field: a date for time, a person's key for a subject. */
+    /** Convert a literal for its field: an instant, a date, or a person's key. */
     #convert(path: readonly string[], literal: Comparable, timeZone: string): Comparable {
         const field = path.length === 1 ? this.type.fields[nth(path, 0)] : undefined;
 
@@ -646,6 +651,21 @@ export class FlagSet {
             }
 
             return instant;
+        }
+        // read a day as its date in the time zone, refusing text the calendar lacks
+        else if (field?.type === "date" && typeof literal !== "boolean") {
+            const date =
+                typeof literal === "number"
+                    ? TimeZone.date(timeZone, literal)
+                    : PlainDate.safeParse(literal).data;
+            if (date === undefined) {
+                throw CliError.of(
+                    "USAGE_INVALID",
+                    `'${path.join(".")}' is invalid: takes a date, such as 2026-10-09 or @friday`,
+                );
+            }
+
+            return date;
         }
         // key a person for a subject field of people
         else if (
@@ -685,12 +705,14 @@ export class FlagSet {
             const label = prefix.length === 0 ? Flag.labelOf(type.fields[property]) : undefined;
             const labeled = label === undefined ? {} : { label };
 
-            // take a file, sent from a path, and a time, written as a date or a day
+            // take a file, sent from a path, and a time or a date, written as a date or a day
             const field = isNested && prefix.length === 0 ? type.fields[property] : undefined;
             if (field?.limits !== undefined) {
                 return [new FileFlag(name, path, field.limits, label)];
             } else if (prefix.length === 0 && type.fields[property]?.type === "time") {
-                return [new TimeFlag(name, path, label)];
+                return [new DayFlag(name, path, label, "integer")];
+            } else if (prefix.length === 0 && type.fields[property]?.type === "date") {
+                return [new DayFlag(name, path, label, "string")];
             }
 
             // take a scalar, a reference by its identifier, and the scalars of a structured value where nested
