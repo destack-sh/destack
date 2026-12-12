@@ -17,6 +17,8 @@ export const BucketError = defineErrorFamily({
         // not found
         BUCKET_NOT_FOUND: {},
         KEY_NOT_FOUND: {},
+        S3_NOT_FOUND: {},
+        SOURCE_NOT_FOUND: {},
         UPLOAD_NOT_FOUND: {},
 
         // invalid
@@ -60,10 +62,16 @@ export const BucketError = defineErrorFamily({
 
         // unavailable
         BUCKET_UNAVAILABLE: {},
+        S3_UNAVAILABLE: {},
+        SOURCE_UNAVAILABLE: {},
 
         // unreachable
         S3_UNREACHABLE: {},
         SOURCE_UNREACHABLE: {},
+
+        // broken
+        S3_BROKEN: {},
+        SOURCE_BROKEN: {},
     },
 });
 

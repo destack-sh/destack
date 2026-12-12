@@ -139,8 +139,9 @@ export const S3Answer = {
         const code = STATUS_ERROR_CODES[status];
 
         return code === undefined
-            ? BucketError.of(
-                  "S3_UNREACHABLE",
+            ? BucketError.peer(
+                  "S3",
+                  status,
                   `could not read a document from the bucket's status ${status} answer`,
               )
             : S3Answer.read(code, message);

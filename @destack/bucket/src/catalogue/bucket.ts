@@ -207,8 +207,9 @@ export class CatalogueBucket implements S3Bucket, AsyncDisposable {
         // stream the file from its source
         const response = await this.#storage.environment.network.fetch(new Request(url));
         if (!response.ok) {
-            throw BucketError.of(
-                "SOURCE_UNREACHABLE",
+            throw BucketError.peer(
+                "SOURCE",
+                response.status,
                 `could not fetch file '${key}' from its source: HTTP ${response.status}`,
             );
         }
