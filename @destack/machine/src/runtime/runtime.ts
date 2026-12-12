@@ -387,7 +387,7 @@ export class InstanceRegistry<
             "destack.runtime.start",
             attributes,
             () => launch(identify, abort.signal),
-            { duration: { attributes: this.#runtime } },
+            { duration: { attributes: this.#runtime }, signal: abort.signal },
         );
         const starting = launched
             .then(
@@ -420,8 +420,8 @@ export class InstanceRegistry<
         instanceId: Identifier<"instance">,
         drain: (running: Running) => Promise<void>,
     ): Promise<void> {
-        // abort a start in progress, then take the instance off the running ones once it settled
-        this.#aborts.get(instanceId)?.abort(new Error("the instance stopped while it started"));
+        // cancel a start in progress, then take the instance off the running ones once it settled
+        this.#aborts.get(instanceId)?.abort();
         await this.settle(instanceId);
         this.#ends.delete(instanceId);
         const running = this.#running.get(instanceId);

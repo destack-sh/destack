@@ -31,6 +31,9 @@ interface Running {
     readonly secret: string;
 }
 
+/** The status code of a span that did not fail, as OpenTelemetry's `SpanStatusCode.UNSET`. */
+const UNSET_STATUS = 0;
+
 /** The instance the registry starts. */
 const spec = {
     instanceId: schema
@@ -63,6 +66,35 @@ test("start an instance once", async () => {
         [spec, false],
         true,
     ]);
+});
+
+test("cancel a start once its instance stops", async () => {
+    // start an instance whose launch waits until it is cancelled, then stop it
+    const simulation = testSimulation();
+    const registry = new InstanceRegistry<Running>("test", simulation.telemetry);
+    const launch = (_identify: (secret: string) => void, signal: AbortSignal) =>
+        new Promise<Running>((_resolve, reject) => {
+            signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        });
+    const ended = registry.start(spec, launch).then(
+        () => "done",
+        (error: unknown) => (error instanceof Error ? error.name : "thrown"),
+    );
+    await registry.stop(spec.instanceId, async () => {});
+
+    // expect the start to end as cancelled, which is not a fault of it
+    const starts = simulation.telemetry.spans.filter(
+        (span) => span.name === "destack.runtime.start",
+    );
+    expect({
+        ended: await ended,
+        starts: starts.map((span) => [span.status.code, span.attributes["error.type"]]),
+        isRunning: registry.isRunning(spec.instanceId),
+    }).toEqual({
+        ended: "AbortError",
+        starts: [[UNSET_STATUS, "CLIENT_CLOSED_REQUEST"]],
+        isRunning: false,
+    });
 });
 
 test("manage instance secrets", async () => {
