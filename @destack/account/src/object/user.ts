@@ -59,6 +59,7 @@ export const user = defineObject(
                 act: relation("self"),
                 write: relation("self"),
                 follow: relation("self"),
+                open: relation("self"),
                 contact: relation("home"),
                 delegate: relation("self"),
                 impersonate: relation("delegate"),
@@ -94,7 +95,7 @@ export const user = defineObject(
         }),
         invited: method.query({
             title: t.context("action")`List invitations`,
-            permission: "write",
+            permission: "open",
             output: schema.object({
                 /** The pending invitations to the user or the user's verified email. */
                 items: schema.array(Invitation.schema),
@@ -102,7 +103,7 @@ export const user = defineObject(
         }),
         spaces: method.query({
             title: t.context("action")`List spaces`,
-            permission: "write",
+            permission: "open",
             output: schema.object({
                 /** The spaces the user can open, their accounts' and others', by address. */
                 items: schema.array(
