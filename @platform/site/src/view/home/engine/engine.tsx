@@ -40,7 +40,7 @@ const CODE_INK = "#ffffff";
 const heading: SectionHeading = {
     title: "the universal software engine",
     highlight: ["software engine"],
-    sentence: "make serious custom apps on one standardised pipeline",
+    sentence: "use open standard apps, make serious custom apps, in one standardised pipeline",
 };
 
 /** Show the engine at work: your piano app, its parts x-rayed beside its code. */
