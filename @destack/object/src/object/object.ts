@@ -2840,17 +2840,28 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     return typeof value === "string" && transition?.from.includes(value) === true;
                 });
 
-            // name the entered state by its title, else as stored
-            const entered =
-                transition === undefined
-                    ? undefined
-                    : (machine?.[1].machine?.states?.[transition.to]?.title ?? transition.to);
+            // name the entered state
+            const entered = this.entered(name);
 
             return entered !== undefined && isLeft ? t`Move to ${entered}` : undefined;
         }
 
         // title a custom method by its declaration, and the built-in ones by their kind
         return method.kind === "custom" ? method.title : METHOD_TITLES[method.kind];
+    }
+
+    /** Title the state a transition enters, as stored when untitled, absent for other methods. */
+    entered(name: string): Message | string | undefined {
+        // find the machine whose transition the method is
+        const machine = Object.values(this.fields).find(
+            (field) => field.machine?.transitions[name] !== undefined,
+        )?.machine;
+        const transition = machine?.transitions[name];
+        if (transition === undefined) {
+            return undefined;
+        }
+
+        return machine?.states?.[transition.to]?.title ?? transition.to;
     }
 
     /** Report whether a name is one of the object's declared permissions. */

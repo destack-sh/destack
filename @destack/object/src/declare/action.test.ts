@@ -1315,6 +1315,14 @@ test("title a transition by the state it enters", () => {
         undefined,
         "Move to \u2068done\u2069",
     ]);
+
+    // title the entered state alone, as stored when untitled
+    const entered = [step.entered("finish"), step.entered("reopen"), ticket.entered("finish")];
+    expect(
+        entered.map((title) =>
+            title === undefined || typeof title === "string" ? title : localization.render(title),
+        ),
+    ).toEqual(["Done", "To do", "done"]);
 });
 
 test("offer preset actions", () => {
