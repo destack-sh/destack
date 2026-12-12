@@ -46,6 +46,8 @@ interface BindingsEntry {
     readonly objects: Promise<"all" | readonly ObjectReference[]>;
     /** The relationship table's commit version before the read. */
     readonly version: number;
+    /** The log position the read dates from, absent while the watch knew none. */
+    readonly position: LogPosition | undefined;
     /** The rows the read scanned, added to each later call's reads. */
     readonly reads: ReadSet;
 }
@@ -244,14 +246,10 @@ export class AuthorizerCache {
         snapshot: Snapshot,
         authority: Authority,
     ): Promise<"all" | readonly ObjectReference[]> {
-        // read at a position, or while the watch misses commits, every time
+        // read while the watch misses commits every time
         const { commits } = snapshot.database.state;
         commits.listen();
-        if (
-            snapshot.position !== undefined ||
-            !commits.isComplete ||
-            !commits.isVersioned(RELATIONSHIPS)
-        ) {
+        if (!commits.isComplete || !commits.isVersioned(RELATIONSHIPS)) {
             return await Lookup.bindings(snapshot, authority);
         }
 
@@ -262,18 +260,37 @@ export class AuthorizerCache {
             return await Lookup.bindings(snapshot, authority);
         }
 
-        // take a cached read no commit changed since, adding its reads
+        // take a cached read no commit changed since, at the head or any later position in the same epoch
         const known = this.#bindings.get(authority);
         const version = nth(commits.versions([RELATIONSHIPS]), 0);
-        if (known?.version === version) {
+        const isCurrent =
+            known?.version === version &&
+            (snapshot.position === undefined ||
+                (known.position !== undefined &&
+                    snapshot.position.log === known.position.log &&
+                    snapshot.position.epoch === known.position.epoch &&
+                    snapshot.position.sequence >= known.position.sequence));
+        if (known !== undefined && isCurrent) {
             snapshot.reads?.add(known.reads);
 
             return await known.objects;
         }
 
+        // read past positions without overwriting the head cache unless the position is at the head
+        const head = commits.position;
+        const isAtHead =
+            snapshot.position === undefined ||
+            (head !== undefined &&
+                snapshot.position.log === head.log &&
+                snapshot.position.epoch === head.epoch &&
+                snapshot.position.sequence === head.sequence);
+        if (!isAtHead) {
+            return await Lookup.bindings(snapshot, authority);
+        }
+
         // read it, which calls meanwhile reuse, and drop it from the cache when it fails
         const objects = Lookup.bindings(snapshot, authority);
-        const entry = { objects, version, reads };
+        const entry = { objects, version, position: snapshot.position ?? head, reads };
         this.#bindings.set(authority, entry);
         objects.catch(() => {
             if (this.#bindings.get(authority) === entry) {
