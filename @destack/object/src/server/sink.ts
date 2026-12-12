@@ -381,22 +381,27 @@ export class ObjectSink {
         const position = await database.log.position();
         const changes = await this.#changes(position.sequence, version);
 
-        // list again when a change touches what the last listing read
+        // list again when a change touches what the last listing read, advancing the checkpoint only then
         const reads = this.#listedReads;
         const touched = changes?.filter((change) => reads.touches(change));
         const isUntouched = touched?.length === 0 && evictions === this.#listedEvictions;
-        if (!isUntouched) {
-            const tables = touched?.map((change) => change.table[TABLE].sqlName) ?? [];
-            const attributes = {
-                "destack.replica.reason": this.#reason(version, touched),
-                "destack.replica.touched": [...new Set(tables)],
-            };
-            this.#listedReads = await database.state.scope.span(
-                "destack.replica.request.list",
-                attributes,
-                () => this.#list(subscriber, changes),
-            );
+        if (isUntouched) {
+            this.#listed = position.sequence;
+            this.#listedVersion = version;
+            this.#listedEvictions = evictions;
+
+            return;
         }
+        const tables = touched?.map((change) => change.table[TABLE].sqlName) ?? [];
+        const attributes = {
+            "destack.replica.reason": this.#reason(version, touched),
+            "destack.replica.touched": [...new Set(tables)],
+        };
+        this.#listedReads = await database.state.scope.span(
+            "destack.replica.request.list",
+            attributes,
+            () => this.#list(subscriber, changes),
+        );
 
         // move past the changes
         this.#listed = position.sequence;
