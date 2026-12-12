@@ -221,8 +221,9 @@ export class TunnelClient {
         const url = new URL(TUNNEL_METADATA_PATH, tunnel);
         const response = await this.#options.environment.network.fetch(new Request(url.href));
         if (!response.ok) {
-            throw TunnelError.of(
-                "METADATA_UNREACHABLE",
+            throw TunnelError.peer(
+                "SERVER",
+                response.status,
                 `could not read tunnel metadata from '${url.href}': HTTP ${response.status}`,
             );
         }
@@ -435,8 +436,9 @@ export class TunnelClient {
             }),
         );
         if (!response.ok) {
-            throw TunnelError.of(
-                "RENEWAL_UNREACHABLE",
+            throw TunnelError.peer(
+                "SERVER",
+                response.status,
                 `could not renew the tunnel: HTTP ${response.status} '${await response.text()}'`,
             );
         }
