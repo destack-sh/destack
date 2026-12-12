@@ -1,6 +1,6 @@
 import type { SelectRecord, Table, RelationalQueryBuilder } from "@destack/db";
 import type { PermissionReference, Decision } from "@destack/access";
-import type { JsonValue } from "@destack/schema";
+import type { JsonObject, JsonValue } from "@destack/schema";
 import type * as sync from "@destack/sync";
 import type { EventRequest, LookupRequest } from "../hook/record.ts";
 import type { BranchEntry } from "../branch/entry.ts";
@@ -38,6 +38,10 @@ export interface Session {
         over: readonly BranchWrite[],
         calls: readonly BranchEntry[],
     ) => Promise<readonly BranchWrite[]>;
+    /** Update the hook's target in the mutation, answering its row. */
+    readonly update: (changes: JsonObject) => Promise<JsonObject>;
+    /** Remove the hook's target in the mutation. */
+    readonly remove: () => Promise<void>;
     /** Take the position of the mutation's next derived identifier. */
     readonly takePosition: () => Promise<number>;
 }

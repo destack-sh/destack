@@ -243,6 +243,11 @@ export class HookServer implements NonNullable<WorkloadImplementation["hook"]> {
                 schema
                     .array(Subject)
                     .parse(await this.#request(mutation, { kind: "lookup", lookup })),
+            update: async (changes) =>
+                JsonValue.object(await this.#request(mutation, { kind: "update", changes })),
+            remove: async () => {
+                await this.#request(mutation, { kind: "remove" });
+            },
             takePosition: async () =>
                 schema
                     .number()

@@ -363,6 +363,16 @@ export const SessionRequest = schema.object({
             lookup: LookupRequest,
         }),
         schema.object({
+            /** Update the hook's target. */
+            kind: schema.literal("update"),
+            /** The changed columns. */
+            changes: JsonObject,
+        }),
+        schema.object({
+            /** Remove the hook's target. */
+            kind: schema.literal("remove"),
+        }),
+        schema.object({
             /** Take the position of the mutation's next derived identifier. */
             kind: schema.literal("position"),
         }),

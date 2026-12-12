@@ -95,6 +95,7 @@ const card = defineObject(
             permission: "write",
             input: schema.object({ text: schema.string() }),
         }),
+        discard: method.mutation({ title: t`Discard`, permission: "write" }),
         stamp: method.update({ fields: ["name"], visibility: "package" }),
         mark: method.update({ fields: ["name"], visibility: "installation" }),
     }),
@@ -751,6 +752,60 @@ test("use hook session capabilities", async () => {
             ["session 1", "position", { kind: "position" }],
             ["session 1", "answer", 0],
             ["session 1", "answer", { name: "Plan" }],
+        ],
+    });
+});
+
+test("change a target from an isolated mutation", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // remark by renaming the card in place, and discard it by removing it, as an app's own methods do
+    const { store, exchange } = await serveCards(
+        world,
+        definePackage({
+            ...testIdentity,
+            objects: [
+                card.implement({
+                    methods: {
+                        remark: async (call) =>
+                            call.update({ name: `${call.target.name}: ${call.input.text}` }),
+                        discard: async (call) => {
+                            await call.remove();
+
+                            return call.target;
+                        },
+                    },
+                }),
+            ],
+        }),
+    );
+    const created = await run(store, card.call("create", { spaceId, name: "Plan" }));
+    const remarked = await run(
+        store,
+        card.call("remark", { spaceId, id: created.id, text: "ship it" }),
+    );
+    await run(store, card.call("discard", { spaceId, id: created.id }));
+    const listed = await store.query(
+        userContext(users.alice, spaceId, { environment: world }).access(),
+        card.call("list", { spaceId }),
+    );
+
+    // run the update and the removal at the store, each in its hook's session
+    expect({
+        remarked: [remarked.name, remarked["revision"]],
+        listed: listed.items,
+        exchange: exchange.filter(([, kind]) => kind !== "handle"),
+    }).toEqual({
+        remarked: ["Plan: ship it", 2],
+        listed: [],
+        exchange: [
+            ["session 1", "update", { kind: "update", changes: { name: "Plan: ship it" } }],
+            ["session 1", "answer", { name: "Plan: ship it" }],
+            ["session 1", "answer", { name: "Plan: ship it" }],
+            ["session 2", "remove", { kind: "remove" }],
+            ["session 2", "answer", null],
+            ["session 2", "answer", { name: "Plan: ship it" }],
         ],
     });
 });

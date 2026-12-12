@@ -178,6 +178,22 @@ export class Isolate {
 
             return null;
         }
+        // update the hook's target as the store does
+        else if (asked.kind === "update" && context.isTargeted()) {
+            const { table } = context.object;
+
+            return Table.json(table, await context.update(Table.parse(table, asked.changes)));
+        }
+        // remove the hook's target
+        else if (asked.kind === "remove" && context.isTargeted()) {
+            await context.remove();
+
+            return null;
+        }
+        // refuse a change to a call without a target
+        else if (asked.kind === "update" || asked.kind === "remove") {
+            throw new TypeError(`'${context.object.name}.${context.name}' has no target`);
+        }
         // take the transaction's next position
         else if (asked.kind === "position") {
             return context.takePosition();

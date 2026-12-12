@@ -478,7 +478,9 @@ export class MethodCall<
     /** The store executing the call at its home or predicting it, refusing a sandbox's call. */
     get execution(): Execution {
         if (this.#location.kind !== "store") {
-            throw new TypeError(`'${this.object.name}.${this.name}' executes only in its store`);
+            throw new TypeError(
+                `'${this.object.name}.${this.name}' has no store execution in a sandbox`,
+            );
         }
 
         return this.#location;
@@ -1041,6 +1043,15 @@ export class MethodCall<
         this: MethodCall<{ readonly table: Recorded }, unknown>,
         changes: Readonly<Partial<InsertRecord<Recorded>>>,
     ): Promise<SelectRecord<Recorded>> {
+        // update through a sandbox's store, which runs this update there
+        const location = this.#location;
+        if (location.kind === "sandbox") {
+            const { table } = this.object;
+            const row = await location.session.update(Table.json(table, Row.parse(changes)));
+
+            return Table.parse(table, row);
+        }
+
         // number a target at the method issuing its number, or anew once moved
         const numbered =
             this.object.numbering === undefined
@@ -1049,7 +1060,6 @@ export class MethodCall<
         const revised = this.revised({ ...changes, ...numbered });
 
         // require the grant to allow the written row
-        const location = this.#location;
         if (location.kind === "store" && !location.isPredicted) {
             const written = Row.parse({ ...this.target, ...revised });
             await location.authorization.requireWrittenWithinGrant(
@@ -1132,6 +1142,14 @@ export class MethodCall<
 
     /** Delete the target at the loaded revision. */
     async remove(this: MethodCall<{ readonly table: Table }, unknown>): Promise<void> {
+        // remove through a sandbox's store, which runs this removal there
+        const location = this.#location;
+        if (location.kind === "sandbox") {
+            await location.session.remove();
+
+            return;
+        }
+
         // remove the loaded target through the mutation, whose commit refuses a target changed since
         const table: Table = this.object.table;
         await this.write({ table, before: await this.#current(), after: null });
@@ -1240,6 +1258,16 @@ export class MethodCall<
         throw new TypeError(
             `'${this.object.name}.${this.name}' can only act as itself in its store`,
         );
+    }
+
+    /** Report whether the call has a target, typing it. */
+    isTargeted(): this is MethodCall<
+        { readonly table: Table },
+        unknown,
+        string,
+        SelectRecord<Table>
+    > {
+        return this.target !== undefined;
     }
 
     /** Report whether stacks can declare the call's records, typing its target. */
