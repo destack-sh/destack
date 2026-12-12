@@ -243,12 +243,14 @@ export function classes(container: Element): string[] {
     return [...container.children].map((child) => child.className);
 }
 
-/** Show and hide popovers by a `data-popover-open` attribute with their anchor's slot. */
+/** Show and hide popovers by a `data-popover-open` attribute, which `:popover-open` matches. */
 export function stubPopovers(): void {
     // keep the prototype's own members to restore
     const prototype = HTMLElement.prototype;
     const show = Object.getOwnPropertyDescriptor(prototype, "showPopover");
     const hide = Object.getOwnPropertyDescriptor(prototype, "hidePopover");
+    const matches = Object.getOwnPropertyDescriptor(Element.prototype, "matches");
+    const match = Element.prototype.matches;
 
     // mark a shown popover with the slot of the element it anchors to, firing its toggle
     Object.defineProperty(prototype, "showPopover", {
@@ -270,13 +272,25 @@ export function stubPopovers(): void {
         },
     });
 
+    // match a shown popover as the platform's open popover
+    Object.defineProperty(Element.prototype, "matches", {
+        configurable: true,
+        value(this: Element, selectors: string) {
+            return match.call(this, selectors.replaceAll(":popover-open", "[data-popover-open]"));
+        },
+    });
+
     // toggle the popover a clicked button targets, as its default action
     document.addEventListener("click", toggleTarget);
 
-    // restore the prototype and the document after the test
+    // restore the prototypes and the document after the test
     onTestFinished(() => {
+        // restore the popover verbs and the match
         restore(prototype, "showPopover", show);
         restore(prototype, "hidePopover", hide);
+        restore(Element.prototype, "matches", matches);
+
+        // stop toggling targets
         document.removeEventListener("click", toggleTarget);
     });
 }
