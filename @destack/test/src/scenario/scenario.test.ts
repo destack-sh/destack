@@ -3,7 +3,14 @@ import { defineInteraction, defineScenario, Scenario, SetStep } from "@destack/s
 import type { Simulation } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
 import { expect, test } from "vitest";
-import { checkDeterminism, Driver, type DriverType, format, type Playthrough } from "./scenario.ts";
+import {
+    checkDeterminism,
+    Driver,
+    type DriverType,
+    format,
+    type Playthrough,
+    STEP_LIMIT,
+} from "./scenario.ts";
 import { Recording } from "./recording.ts";
 
 /** A tally's step: marking it once, or unmarking it once, which an empty tally refuses. */
@@ -329,6 +336,35 @@ function point(name: string, attributes: Record<string, string>, value: number) 
     return { name, host: undefined, attributes, value };
 }
 
+test("halt a step past its limit", async () => {
+    // hang on the second mark, halting with where it ran
+    await using started = await Driver.start(createTallyMarkTwice, TallyDriver);
+    let marks = 0;
+    const driver: Driver<Marking, Marks> = {
+        ...started,
+        async act(step) {
+            // count the marks, and hang on the second
+            if ("mark" in step) {
+                marks += 1;
+            }
+            if (marks === 2) {
+                return await new Promise<void>(() => {});
+            }
+
+            return await started.act(step);
+        },
+        halt: async () => "the tally ran: mark",
+    };
+    const { failures } = await Driver.play(driver, createTallyMarkTwice, {
+        tier: "scenario",
+        files: {},
+        limit: 50,
+    });
+
+    // fail the hung step with the halt's report, and skip the steps after it
+    expect(failures).toEqual(['{"mark":{}}: did not finish within 50 ms\nthe tally ran: mark']);
+});
+
 test("count statements and wakes", () => {
     // record two selects of one table, a transaction, and a job woken twice by a table
     const select = { "db.operation.name": "SELECT", "db.collection.name": "note" };
@@ -357,5 +393,9 @@ test("count statements and wakes", () => {
 async function playthrough(scenario: Scenario, tier: "scenario" | "bench"): Promise<Playthrough> {
     await using driver = await Driver.start(scenario, TallyDriver);
 
-    return await Driver.play(driver, scenario, { tier, files: {} });
+    return await Driver.play(driver, scenario, {
+        tier,
+        files: {},
+        limit: STEP_LIMIT,
+    });
 }
