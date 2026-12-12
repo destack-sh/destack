@@ -5,18 +5,15 @@ import {
     type JSX,
     Match,
     omit,
-    onBrowser,
     Outlet,
     useContext,
     useLink,
     useLocale,
-    useLocation,
     useSetting,
     Show,
     Switch,
 } from "@destack/view";
-import { FrameLocation, useHost, useShell } from "@destack/view/frame";
-import { present } from "@destack/schema";
+import { useHost } from "@destack/view/frame";
 import type { ObjectReference } from "@destack/sync";
 import { color } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
@@ -183,17 +180,8 @@ export function FrameTitle(properties: HeaderElementProperties): JSX.Element {
 export function FrameMain(): JSX.Element {
     const { view, part } = useFrame();
 
-    // show no screen as the sidebar, following the shell's tab of the view in the browser
+    // show no screen as the sidebar, whose entries the shell sends as its focused tab moves
     if (part === "navigation") {
-        onBrowser(() => {
-            const shell = present(useShell(), "the shell of a frame's navigation");
-            const [location, navigate] = useLocation(view);
-            shell.follow(
-                () => FrameLocation.of(location()),
-                (at) => navigate.path(at.path, at.objects, { history: "replace" }),
-            );
-        });
-
         return <></>;
     }
 
