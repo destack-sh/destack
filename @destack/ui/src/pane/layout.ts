@@ -129,6 +129,27 @@ export type PaneLayout = {
     readonly empty: "close" | "keep";
 };
 
+/** A change of a layout, as one of its verbs with that verb's arguments. */
+export type PaneChange =
+    // focus
+    | { readonly verb: "select"; readonly item: string }
+    | { readonly verb: "activate"; readonly pane: string }
+    | { readonly verb: "maximize"; readonly pane: string }
+    | { readonly verb: "restore" }
+
+    // items and panes
+    | { readonly verb: "open"; readonly item: string | PaneItem; readonly place: PanePlace }
+    | { readonly verb: "close"; readonly item: string }
+    | { readonly verb: "remove"; readonly pane: string }
+    | { readonly verb: "dock"; readonly pane: string; readonly place: PanePlace }
+
+    // arrangement
+    | { readonly verb: "resize"; readonly at: PanePath; readonly sizes: readonly number[] }
+    | { readonly verb: "distribute"; readonly at: PanePath | null }
+    | { readonly verb: "place"; readonly float: string; readonly bounds: PaneBox }
+    | { readonly verb: "empty"; readonly empty: PaneLayout["empty"] }
+    | { readonly verb: "arrange"; readonly shape: PaneShape };
+
 /** A layout while a verb takes panes out, which settle gives a pane again. */
 type PaneDraft = Omit<PaneLayout, "root" | "active"> & {
     /** The panes side by side, absent once the last went. */
@@ -141,8 +162,8 @@ type PaneDraft = Omit<PaneLayout, "root" | "active"> & {
 export interface PaneTree {
     /** The panes. */
     readonly root: PaneNode;
-    /** The id of the float, undefined side by side. */
-    readonly float: string | undefined;
+    /** The id of the float, null side by side. */
+    readonly float: string | null;
     /** Where it is. */
     readonly bounds: PaneBox;
     /** How high it floats, zero side by side. */
@@ -197,12 +218,12 @@ export interface PanePlacement {
 }
 
 /** Where a split is in a layout. */
-export interface PanePath {
-    /** The id of the float it is in, undefined side by side. */
-    readonly float: string | undefined;
+export type PanePath = {
+    /** The id of the float it is in, null side by side. */
+    readonly float: string | null;
     /** The places of the splits down to it, from the root. */
     readonly path: readonly number[];
-}
+};
 
 /** The line between two parts of a split. */
 export interface PaneEdge extends PanePath {
@@ -239,6 +260,14 @@ const TILE_RADIUS = 1;
 /** The schema of a share of a group's size. */
 const shareSchema = schema.number().min(0).max(1);
 
+/** The schema of a box as shares of the group's size. */
+const boxSchema: schema.Schema<PaneBox> = schema.object({
+    start: shareSchema,
+    top: shareSchema,
+    width: shareSchema,
+    height: shareSchema,
+});
+
 /** The schema of an item. */
 const itemSchema: schema.Schema<PaneItem> = schema.object({
     id: schema.string().min(1),
@@ -271,12 +300,7 @@ const layoutSchema: schema.Schema<PaneLayout> = schema.object({
             schema.object({
                 id: schema.string().min(1),
                 root: nodeSchema,
-                bounds: schema.object({
-                    start: shareSchema,
-                    top: shareSchema,
-                    width: shareSchema,
-                    height: shareSchema,
-                }),
+                bounds: boxSchema,
             }),
         )
         .readonly(),
@@ -285,10 +309,110 @@ const layoutSchema: schema.Schema<PaneLayout> = schema.object({
     empty: schema.enum(["close", "keep"]),
 });
 
+/** The schema of a place for an item or a pane. */
+const placeSchema: schema.Schema<PanePlace> = schema.union([
+    schema.object({
+        kind: schema.literal("item"),
+        pane: schema.string().min(1),
+        index: schema.number().int().min(0).exactOptional(),
+    }),
+    schema.object({
+        kind: schema.literal("side"),
+        pane: schema.string().min(1).exactOptional(),
+        side: schema.enum(["start", "end", "top", "bottom"]),
+    }),
+    schema.object({ kind: schema.literal("float"), bounds: boxSchema }),
+]);
+
+/** The schema of where a split is. */
+const pathSchema: schema.Schema<PanePath> = schema.object({
+    float: schema.string().min(1).nullable(),
+    path: schema.array(schema.number().int().min(0)).readonly(),
+});
+
+/** The schema of a shape of panes. */
+const shapeSchema: schema.Schema<PaneShape> = schema.lazy(() =>
+    schema.union([
+        schema.literal("pane"),
+        schema.object({
+            direction: schema.enum(["horizontal", "vertical"]),
+            parts: schema.array(shapeSchema).readonly(),
+            sizes: schema.array(shareSchema).readonly(),
+        }),
+    ]),
+);
+
+/** The schema of a change, which checks one sent to an owner that saves it. */
+const changeSchema = schema.discriminatedUnion("verb", [
+    schema.object({ verb: schema.literal("select"), item: schema.string().min(1) }),
+    schema.object({ verb: schema.literal("activate"), pane: schema.string().min(1) }),
+    schema.object({ verb: schema.literal("maximize"), pane: schema.string().min(1) }),
+    schema.object({ verb: schema.literal("restore") }),
+    schema.object({
+        verb: schema.literal("open"),
+        item: schema.union([schema.string().min(1), itemSchema]),
+        place: placeSchema,
+    }),
+    schema.object({ verb: schema.literal("close"), item: schema.string().min(1) }),
+    schema.object({ verb: schema.literal("remove"), pane: schema.string().min(1) }),
+    schema.object({
+        verb: schema.literal("dock"),
+        pane: schema.string().min(1),
+        place: placeSchema,
+    }),
+    schema.object({
+        verb: schema.literal("resize"),
+        at: pathSchema,
+        sizes: schema.array(shareSchema).readonly(),
+    }),
+    schema.object({ verb: schema.literal("distribute"), at: pathSchema.nullable() }),
+    schema.object({
+        verb: schema.literal("place"),
+        float: schema.string().min(1),
+        bounds: boxSchema,
+    }),
+    schema.object({ verb: schema.literal("empty"), empty: schema.enum(["close", "keep"]) }),
+    schema.object({ verb: schema.literal("arrange"), shape: shapeSchema }),
+]);
+
 /** The verbs of layouts, each of which returns another layout, and their schema. */
 export const PaneLayout = {
     /** The schema of a layout, which checks one stored as JSON. */
     schema: layoutSchema,
+    /** The schema of a change, which checks one sent to an owner that saves it. */
+    changeSchema: changeSchema satisfies schema.Schema<PaneChange>,
+
+    /** Make a change: run its verb with its arguments. */
+    apply(layout: PaneLayout, change: PaneChange): PaneLayout {
+        switch (change.verb) {
+            case "select":
+                return PaneLayout.select(layout, change.item);
+            case "activate":
+                return PaneLayout.activate(layout, change.pane);
+            case "maximize":
+                return PaneLayout.maximize(layout, change.pane);
+            case "restore":
+                return PaneLayout.restore(layout);
+            case "open":
+                return PaneLayout.open(layout, change.item, change.place);
+            case "close":
+                return PaneLayout.close(layout, change.item);
+            case "remove":
+                return PaneLayout.remove(layout, change.pane);
+            case "dock":
+                return PaneLayout.dock(layout, change.pane, change.place);
+            case "resize":
+                return PaneLayout.resize(layout, change.at, change.sizes);
+            case "distribute":
+                return PaneLayout.distribute(layout, change.at ?? undefined);
+            case "place":
+                return PaneLayout.place(layout, change.float, change.bounds);
+            case "empty":
+                return PaneLayout.empty(layout, change.empty);
+            case "arrange":
+                return PaneLayout.arrange(layout, change.shape);
+        }
+    },
 
     /** Lay out panes in a row, each with its items. */
     of(...panes: readonly (readonly (string | PaneItem)[])[]): PaneLayout {
@@ -372,7 +496,7 @@ export const PaneLayout = {
             height: index + 1,
         }));
 
-        return [{ root: layout.root, float: undefined, bounds: WHOLE, height: 0 }, ...floats];
+        return [{ root: layout.root, float: null, bounds: WHOLE, height: 0 }, ...floats];
     },
 
     /** List the panes in the order they are read. */
@@ -664,7 +788,7 @@ export const PaneLayout = {
     /** Read the pane on a side of another, the nearest its middle. */
     neighbor(layout: PaneLayout, pane: string, side: PaneSide): PaneLeaf | undefined {
         // look across the side it shares with others
-        const own = PaneLayout.floatOf(layout, pane)?.id;
+        const own = PaneLayout.floatOf(layout, pane)?.id ?? null;
         const tree = PaneLayout.trees(layout).find(({ float }) => float === own);
         const placements = tree === undefined ? [] : placementsOf(tree.root, tree.bounds);
         const from = placements.find((each) => each.pane.id === pane)?.box;
@@ -744,9 +868,9 @@ function placeIn(layout: PaneLayout): PanePlace {
 /** Replace every tree. */
 function mapTrees(
     layout: PaneLayout,
-    change: (root: PaneNode, float: string | undefined) => PaneNode,
+    change: (root: PaneNode, float: string | null) => PaneNode,
 ): PaneLayout {
-    const root = change(layout.root, undefined);
+    const root = change(layout.root, null);
     const floats = layout.floats.map((float) => ({ ...float, root: change(float.root, float.id) }));
 
     return layoutOf(root, floats, layout.active, layout.maximized, layout.empty);

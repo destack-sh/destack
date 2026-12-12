@@ -5,7 +5,7 @@ import { type JSX, untrack, useEnvironment, useLocale } from "@destack/view";
 import { Frame, type FrameBounds } from "../interaction/index.ts";
 import { FrameSides } from "../floating-panel/index.ts";
 import { LEAST, type PaneGroupControl, usePaneGroup } from "./control.ts";
-import { PaneLayout, type PaneBox, type PaneFloat } from "./layout.ts";
+import type { PaneBox, PaneFloat } from "./layout.ts";
 
 /** The layers each float takes: its frame, its panes, their contents, their lines and its sides. */
 export const LAYERS = 5;
@@ -73,7 +73,7 @@ export function frameOf(group: PaneGroupControl, float: () => PaneFloat | undefi
             onChange: (bounds) => {
                 const id = untrack(float)?.id;
                 if (id !== undefined) {
-                    group.change((layout) => PaneLayout.place(layout, id, shareOf(bounds, room())));
+                    group.change({ verb: "place", float: id, bounds: shareOf(bounds, room()) });
                 }
             },
             direction: () => locale.direction,

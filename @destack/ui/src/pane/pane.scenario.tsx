@@ -71,7 +71,7 @@ function Editor(): JSX.Element {
     return (
         <PaneGroup
             layout={layout()}
-            onLayoutChange={setLayout}
+            onLayoutChange={(change) => setLayout((all) => PaneLayout.apply(all, change))}
             href={(item) => `?file=${item.value}`}
             xstyle={styles.window}
             content={(item) => (
@@ -115,7 +115,7 @@ function Files(): JSX.Element {
     return (
         <PaneGroup
             layout={layout()}
-            onLayoutChange={setLayout}
+            onLayoutChange={(change) => setLayout((all) => PaneLayout.apply(all, change))}
             onMove={(move) =>
                 move.items.length === 0
                     ? setLayout((all) => PaneMove.apply(all, move))
@@ -153,7 +153,7 @@ function Tiles(): JSX.Element {
     return (
         <PaneGroup
             layout={layout()}
-            onLayoutChange={setLayout}
+            onLayoutChange={(change) => setLayout((all) => PaneLayout.apply(all, change))}
             xstyle={styles.window}
             content={(item) => <div {...style.attrs(styles.tile)}>{item().value} today</div>}
         >
@@ -193,7 +193,7 @@ function Custom(): JSX.Element {
     return (
         <PaneGroup
             layout={layout()}
-            onLayoutChange={setLayout}
+            onLayoutChange={(change) => setLayout((all) => PaneLayout.apply(all, change))}
             xstyle={styles.window}
             content={(item) => <div {...style.attrs(styles.tile)}>{item().value}</div>}
         >

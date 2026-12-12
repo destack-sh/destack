@@ -8,6 +8,7 @@ import {
     PaneEmpty,
     PaneGroup,
     PaneLayout,
+    type PaneChange,
     type PaneGroupControl,
     type PaneMove,
     PaneTabsList,
@@ -27,7 +28,7 @@ function renderGroup(start: PaneLayout, onMove?: (move: PaneMove) => void) {
         () => (
             <PaneGroup
                 layout={layout()}
-                onLayoutChange={setLayout}
+                onLayoutChange={(change) => setLayout((all) => PaneLayout.apply(all, change))}
                 {...(onMove === undefined ? {} : { onMove })}
                 content={(item) => {
                     built.push(item().id);
@@ -207,8 +208,8 @@ test("edit layout by keys", () => {
 });
 
 test("apply same-moment changes in order", () => {
-    let layout = PaneLayout.of(["a", "b", "c"]);
-    const given: PaneLayout[] = [];
+    const layout = PaneLayout.of(["a", "b", "c"]);
+    const given: PaneChange[] = [];
     let control: PaneGroupControl | undefined;
     const Probe = (): JSX.Element => {
         control = usePaneGroup();
@@ -216,7 +217,7 @@ test("apply same-moment changes in order", () => {
         return null;
     };
     render(() => (
-        <PaneGroup layout={layout} onLayoutChange={(next) => given.push(next)}>
+        <PaneGroup layout={layout} onLayoutChange={(change) => given.push(change)}>
             {() => (
                 <Pane>
                     <Probe />
@@ -226,9 +227,15 @@ test("apply same-moment changes in order", () => {
     ));
     control?.close("b");
     control?.close("c");
-    layout = given.at(-1) ?? layout;
 
-    expect(openIn(layout)).toEqual(["a"]);
+    // give the owner each change, which composes in order
+    expect(given).toEqual([
+        { verb: "close", item: "b" },
+        { verb: "close", item: "c" },
+    ]);
+    expect(openIn(given.reduce((all, change) => PaneLayout.apply(all, change), layout))).toEqual([
+        "a",
+    ]);
 });
 
 test("open a closed pane's tabs again", () => {
@@ -240,7 +247,10 @@ test("open a closed pane's tabs again", () => {
         return null;
     };
     render(() => (
-        <PaneGroup layout={layout()} onLayoutChange={setLayout}>
+        <PaneGroup
+            layout={layout()}
+            onLayoutChange={(change) => setLayout((all) => PaneLayout.apply(all, change))}
+        >
             {() => (
                 <Pane>
                     <Probe />
@@ -272,7 +282,7 @@ test("pop a tab into a window", () => {
     const { container } = render(() => (
         <PaneGroup
             layout={layout()}
-            onLayoutChange={setLayout}
+            onLayoutChange={(change) => setLayout((all) => PaneLayout.apply(all, change))}
             href={(item) => `/files/${item.value}`}
         >
             {() => (

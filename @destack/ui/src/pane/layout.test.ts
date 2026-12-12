@@ -1,6 +1,13 @@
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { PaneLayout, type PaneNode, type PanePlace, PaneShape, type PaneSide } from "./layout.ts";
+import {
+    type PaneChange,
+    PaneLayout,
+    type PaneNode,
+    type PanePlace,
+    PaneShape,
+    type PaneSide,
+} from "./layout.ts";
 
 /** Write a part of a layout. */
 function writeNode(node: PaneNode): string {
@@ -450,4 +457,56 @@ test("change what an item shows in its place", () => {
             { id: "b", value: "b" },
         ],
     ]);
+});
+
+test("make each change through its verb, and store it as JSON", () => {
+    const layout = PaneLayout.open(PaneLayout.of(["a", "b"], ["c"]), "d", {
+        kind: "float",
+        bounds: { start: 0.1, top: 0.1, width: 0.5, height: 0.5 },
+    });
+    const float = present(layout.floats[0], "a float");
+    const floating = present(PaneLayout.paneOf(layout, "d"), "the pane of d").id;
+    const at = { float: null, path: [] };
+    const changes: readonly (readonly [PaneChange, PaneLayout])[] = [
+        [{ verb: "select", item: "b" }, PaneLayout.select(layout, "b")],
+        [{ verb: "activate", pane: "pane-2" }, PaneLayout.activate(layout, "pane-2")],
+        [{ verb: "maximize", pane: "pane-2" }, PaneLayout.maximize(layout, "pane-2")],
+        [{ verb: "restore" }, PaneLayout.restore(layout)],
+        [
+            {
+                verb: "open",
+                item: { id: "e", value: "e" },
+                place: { kind: "item", pane: "pane-1" },
+            },
+            PaneLayout.open(layout, { id: "e", value: "e" }, { kind: "item", pane: "pane-1" }),
+        ],
+        [{ verb: "close", item: "a" }, PaneLayout.close(layout, "a")],
+        [{ verb: "remove", pane: "pane-2" }, PaneLayout.remove(layout, "pane-2")],
+        [
+            {
+                verb: "dock",
+                pane: floating,
+                place: { kind: "side", side: "end" },
+            },
+            PaneLayout.dock(layout, floating, {
+                kind: "side",
+                side: "end",
+            }),
+        ],
+        [{ verb: "resize", at, sizes: [0.3, 0.7] }, PaneLayout.resize(layout, at, [0.3, 0.7])],
+        [{ verb: "distribute", at: null }, PaneLayout.distribute(layout)],
+        [
+            { verb: "place", float: float.id, bounds: { start: 0, top: 0, width: 1, height: 1 } },
+            PaneLayout.place(layout, float.id, { start: 0, top: 0, width: 1, height: 1 }),
+        ],
+        [{ verb: "empty", empty: "keep" }, PaneLayout.empty(layout, "keep")],
+        [{ verb: "arrange", shape: "pane" }, PaneLayout.arrange(layout, "pane")],
+    ];
+
+    // run each change as its verb, and read it back from JSON unchanged
+    for (const [change, expected] of changes) {
+        const json = PaneLayout.changeSchema.parse(JSON.parse(JSON.stringify(change)));
+        expect(json).toEqual(change);
+        expect(PaneLayout.apply(layout, json)).toEqual(expected);
+    }
 });

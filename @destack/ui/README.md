@@ -545,7 +545,7 @@ export function Files() {
             </button>
             <PaneGroup
                 layout={layout()}
-                onLayoutChange={setLayout}
+                onLayoutChange={(change) => setLayout((all) => PaneLayout.apply(all, change))}
                 content={(item) => <textarea aria-label={item().value} />}
             />
         </>

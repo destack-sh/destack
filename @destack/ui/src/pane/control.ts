@@ -22,6 +22,7 @@ import type { TabsControl } from "../tabs/index.ts";
 import { PANE_TYPE, PaneDrag } from "./drag.ts";
 import { handlePanes } from "./handle.ts";
 import {
+    type PaneChange,
     type PaneLeaf,
     type PaneEdge,
     type PaneItem,
@@ -74,31 +75,38 @@ export interface PaneMove {
 
 /** The verbs of moves. */
 export const PaneMove = {
-    /** Make a move in a layout: open what comes from another part, close what goes to a window. */
-    apply(layout: PaneLayout, move: PaneMove): PaneLayout {
+    /** Read the change a move makes: open what comes from another part, close what goes away. */
+    change(layout: PaneLayout, move: PaneMove): PaneChange | undefined {
         // refuse what only the owner opens, and move a pane
         if (move.items.length > 0) {
             throw new RangeError(`pane move of ${move.type} is invalid: its owner opens it`);
         } else if (move.place.kind === "window") {
             return move.isCopied
-                ? layout
+                ? undefined
                 : move.type === PANE_TYPE
-                  ? PaneLayout.remove(layout, move.id)
-                  : PaneLayout.close(layout, move.id);
+                  ? { verb: "remove", pane: move.id }
+                  : { verb: "close", item: move.id };
         } else if (move.type === PANE_TYPE) {
-            return PaneLayout.dock(layout, move.id, move.place);
+            return { verb: "dock", pane: move.id, place: move.place };
         }
         const pane = PaneLayout.paneOf(layout, move.id);
         const item = pane?.items.find(({ id }) => id === move.id);
 
         // open a copy under an id of its own, else move it, or open it
         return move.isCopied && item !== undefined
-            ? PaneLayout.open(
-                  layout,
-                  { id: PaneLayout.freeItem(layout, item.value), value: item.value },
-                  move.place,
-              )
-            : PaneLayout.open(layout, move.id, move.place);
+            ? {
+                  verb: "open",
+                  item: { id: PaneLayout.freeItem(layout, item.value), value: item.value },
+                  place: move.place,
+              }
+            : { verb: "open", item: move.id, place: move.place };
+    },
+
+    /** Make a move in a layout. */
+    apply(layout: PaneLayout, move: PaneMove): PaneLayout {
+        const change = PaneMove.change(layout, move);
+
+        return change === undefined ? layout : PaneLayout.apply(layout, change);
     },
 };
 
@@ -114,9 +122,9 @@ export interface PaneInset {
     readonly bottom: number;
 }
 
-/** A change of a layout, and the owner's layout it was made of. */
-interface PaneChange {
-    /** The owner's layout the change was made of. */
+/** A layout shown ahead of the owner's, and the owner's layout it was made of. */
+interface PanePrediction {
+    /** The owner's layout the prediction was made of. */
     readonly given: PaneLayout;
     /** The layout after the change. */
     readonly next: PaneLayout;
@@ -136,8 +144,8 @@ export interface PaneClosed {
 export interface PaneGroupOptions {
     /** Where each pane is, and what it has open. */
     readonly layout: PaneLayout;
-    /** Save a changed layout, a refusal of a promise it gives reported. */
-    readonly onLayoutChange?: (layout: PaneLayout) => unknown;
+    /** Save a change of the layout, a refusal of a promise it gives reported. */
+    readonly onLayoutChange?: (change: PaneChange) => unknown;
     /** What an item is called, its value by default. */
     readonly label?: (item: PaneItem) => JSX.Element;
     /** Read the address an item opens at in a window of its own, none without one. */
@@ -195,11 +203,11 @@ export class PaneGroupControl {
         change: (insets: ReadonlyMap<string, PaneInset>) => ReadonlyMap<string, PaneInset>,
     ) => void;
     /** Read the last change and the layout it was made of, shown until the owner gives another. */
-    readonly #pending: Accessor<PaneChange | undefined>;
+    readonly #pending: Accessor<PanePrediction | undefined>;
     /** Replace the last change. */
-    readonly #setPending: (change: PaneChange) => void;
+    readonly #setPending: (prediction: PanePrediction) => void;
     /** The last change, at once for the next one, as signals show writes after a flush. */
-    #latest: PaneChange | undefined;
+    #latest: PanePrediction | undefined;
     /** The element of the group. */
     #element: HTMLElement | undefined;
 
@@ -209,11 +217,11 @@ export class PaneGroupControl {
         this.options = options;
         this.manager = manager;
         this.prefix = createUniqueId();
-        const [pending, setPending] = createSignal<PaneChange | undefined>(undefined, {
+        const [pending, setPending] = createSignal<PanePrediction | undefined>(undefined, {
             ownedWrite: true,
         });
         this.#pending = pending;
-        this.#setPending = (change) => void setPending(change);
+        this.#setPending = (prediction) => void setPending(prediction);
         // show one pane where they do not fit, none before they are laid out
         const [size, setSize] = createSignal<PaneSize | undefined>(undefined, {
             ownedWrite: true,
@@ -311,16 +319,16 @@ export class PaneGroupControl {
         return this.options.onLayoutChange === undefined && this.options.onMove === undefined;
     }
 
-    /** Change the layout, shown at once while the owner saves it. */
-    change(change: (layout: PaneLayout) => PaneLayout): void {
+    /** Change the layout, shown at once while the owner saves the change. */
+    change(change: PaneChange): void {
         // show the change until the owner gives another layout, reporting the owner's failure
         const given = untrack(() => this.options.layout);
         const before = this.#latest?.given === given ? this.#latest.next : given;
-        const next = change(before);
+        const next = PaneLayout.apply(before, change);
         if (next !== before) {
             this.#latest = { given, next };
             this.#setPending(this.#latest);
-            Promise.resolve(this.options.onLayoutChange?.(next)).catch(reportError);
+            Promise.resolve(this.options.onLayoutChange?.(change)).catch(reportError);
         }
     }
 
@@ -340,7 +348,7 @@ export class PaneGroupControl {
         // follow a tab that another list draws from now on
         const pane = untrack(() => PaneLayout.paneOf(this.layout(), item))?.id;
         const isTaken = untrack(() => this.isSingle() && this.layout().active !== pane);
-        this.change((layout) => PaneLayout.select(layout, item));
+        this.change({ verb: "select", item });
         if (isTaken && pane !== undefined) {
             this.focus(pane);
         }
@@ -348,14 +356,19 @@ export class PaneGroupControl {
 
     /** Make a move, or hand it on, settled once an owner making it renders it. */
     async move(move: PaneMove): Promise<void> {
-        // make it, unless the owner does, once its window opened
+        // hand it to the owner, else make it once its window opened
         const before = this.#latest;
-        const settled =
-            this.options.onMove !== undefined
-                ? this.options.onMove(move)
-                : move.place.kind !== "window" || this.#open(move.id, move.place)
-                  ? this.change((layout) => PaneMove.apply(layout, move))
-                  : undefined;
+        let settled: unknown;
+        if (this.options.onMove !== undefined) {
+            settled = this.options.onMove(move);
+        }
+        // make its change, a copy to a window changing nothing
+        else if (move.place.kind !== "window" || this.#open(move.id, move.place)) {
+            const change = untrack(() => PaneMove.change(this.layout(), move));
+            if (change !== undefined) {
+                this.change(change);
+            }
+        }
 
         // go on where it landed, once a menu it came from gave the focus back
         const landed = this.#latest === before ? undefined : this.#latest?.next.active;
@@ -424,7 +437,7 @@ export class PaneGroupControl {
         const closed = pane?.items[at];
         if (pane !== undefined && closed !== undefined) {
             this.#setClosed((all) => [...all, { item: closed, pane: pane.id, index: at }]);
-            this.change((layout) => PaneLayout.close(layout, item));
+            this.change({ verb: "close", item });
         }
     }
 
@@ -433,16 +446,13 @@ export class PaneGroupControl {
         // remember them in order
         const items = untrack(() => PaneLayout.pane(this.layout(), pane))?.items ?? [];
         this.#setClosed((all) => [...all, ...items.map((item, index) => ({ item, pane, index }))]);
-        this.change((layout) => PaneLayout.remove(layout, pane));
+        this.change({ verb: "remove", pane });
     }
 
     /** Cover the others with a pane, or uncover them. */
     toggleMaximized(pane: string): void {
-        this.change((layout) =>
-            layout.maximized === pane
-                ? PaneLayout.restore(layout)
-                : PaneLayout.maximize(layout, pane),
-        );
+        const isMaximized = untrack(() => this.layout().maximized === pane);
+        this.change(isMaximized ? { verb: "restore" } : { verb: "maximize", pane });
     }
 
     /** Open the item closed last again where it stood, or in the active pane. */
@@ -454,13 +464,11 @@ export class PaneGroupControl {
             return;
         }
         this.#setClosed((all) => all.slice(0, -1));
-        this.change((layout) =>
-            PaneLayout.open(layout, last.item, {
-                kind: "item",
-                pane: last.pane,
-                index: last.index,
-            }),
-        );
+        this.change({
+            verb: "open",
+            item: last.item,
+            place: { kind: "item", pane: last.pane, index: last.index },
+        });
     }
 
     /** Move the focus to a pane: its selected tab, else what takes the focus in it first. */
@@ -579,32 +587,28 @@ export class PaneGroupControl {
 
     /** Move the line between two parts to a share of their box, each at its least or more. */
     resize(edge: PaneEdge, share: number): void {
-        this.change((layout) => {
-            // read the split and the room both parts have
-            const split = PaneLayout.node(layout, edge);
-            const bounds = this.#element?.getBoundingClientRect();
-            if (split?.kind !== "split" || bounds === undefined) {
-                return layout;
-            }
-            const isInline = edge.direction === "horizontal";
-            const room = isInline ? bounds.width * edge.box.width : bounds.height * edge.box.height;
-            const [before, after] = split.children.slice(edge.index, edge.index + 2);
-            if (before === undefined || after === undefined || room === 0) {
-                return layout;
-            }
+        // read the split and the room both parts have
+        const split = untrack(() => PaneLayout.node(this.layout(), edge));
+        const bounds = this.#element?.getBoundingClientRect();
+        if (split?.kind !== "split" || bounds === undefined) {
+            return;
+        }
+        const isInline = edge.direction === "horizontal";
+        const room = isInline ? bounds.width * edge.box.width : bounds.height * edge.box.height;
+        const [before, after] = split.children.slice(edge.index, edge.index + 2);
+        if (before === undefined || after === undefined || room === 0) {
+            return;
+        }
 
-            // keep both at their least lengths
-            const least = this.leastOf(before, edge.direction) / room;
-            const most = 1 - this.leastOf(after, edge.direction) / room;
-            const kept = least > most ? edge.share : Math.min(Math.max(share, least), most);
-            const both = (split.sizes[edge.index] ?? 0) + (split.sizes[edge.index + 1] ?? 0);
+        // keep both at their least lengths
+        const least = this.leastOf(before, edge.direction) / room;
+        const most = 1 - this.leastOf(after, edge.direction) / room;
+        const kept = least > most ? edge.share : Math.min(Math.max(share, least), most);
+        const both = (split.sizes[edge.index] ?? 0) + (split.sizes[edge.index + 1] ?? 0);
+        const sizes = split.sizes.toSpliced(edge.index, 2, both * kept, both * (1 - kept));
 
-            return PaneLayout.resize(
-                layout,
-                edge,
-                split.sizes.toSpliced(edge.index, 2, both * kept, both * (1 - kept)),
-            );
-        });
+        // change the split's sizes
+        this.change({ verb: "resize", at: { float: edge.float, path: edge.path }, sizes });
     }
 
     /** Read the least length of a node along an axis, in pixels. */

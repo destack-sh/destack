@@ -417,12 +417,12 @@ export function Pane(properties: PaneProperties): JSX.Element {
                     },
                     onFocusIn: () => {
                         if (!untrack(isActive)) {
-                            group.change((layout) => PaneLayout.activate(layout, id));
+                            group.change({ verb: "activate", pane: id });
                         }
                     },
                     onPointerDown: () => {
                         if (!untrack(isActive)) {
-                            group.change((layout) => PaneLayout.activate(layout, id));
+                            group.change({ verb: "activate", pane: id });
                         }
                     },
                 },
@@ -614,7 +614,7 @@ function PaneHost(properties: {
     const activate = (): void => {
         const current = untrack(pane);
         if (current !== undefined && untrack(group.layout.bind(group)).active !== current.id) {
-            group.change((layout) => PaneLayout.activate(layout, current.id));
+            group.change({ verb: "activate", pane: current.id });
         }
     };
 
@@ -763,7 +763,8 @@ function PaneHandle(properties: {
             onDblClick: () => {
                 // even out the parts of the split
                 const edge = untrack(() => properties.edge);
-                group.animate(() => group.change((layout) => PaneLayout.distribute(layout, edge)));
+                const at = { float: edge.float, path: edge.path };
+                group.animate(() => group.change({ verb: "distribute", at }));
                 element?.focus();
             },
         }),
@@ -809,8 +810,8 @@ function PaneAim(): JSX.Element {
 }
 
 /** Read how high a float is, zero side by side. */
-function heightOf(layout: PaneLayout, float: string | undefined): number {
-    return float === undefined ? 0 : layout.floats.findIndex(({ id }) => id === float) + 1;
+function heightOf(layout: PaneLayout, float: string | null): number {
+    return float === null ? 0 : layout.floats.findIndex(({ id }) => id === float) + 1;
 }
 
 /** Report whether two shares are the same but for rounding. */

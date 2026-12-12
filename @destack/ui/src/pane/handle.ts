@@ -110,7 +110,7 @@ export function handlePanes(
             (pane) => {
                 const next = PaneLayout.neighbor(group.layout(), pane, side());
                 if (next !== undefined) {
-                    group.change((layout) => PaneLayout.activate(layout, next.id));
+                    group.change({ verb: "activate", pane: next.id });
                     group.focus(next.id);
                 }
             },
@@ -216,14 +216,13 @@ export function handlePanes(
             keepEmptyPanes,
             () => true,
             () =>
-                group.change((layout) =>
-                    PaneLayout.empty(layout, layout.empty === "keep" ? "close" : "keep"),
-                ),
+                group.change({
+                    verb: "empty",
+                    empty: group.layout().empty === "keep" ? "close" : "keep",
+                }),
             () => group.layout().empty === "keep",
         ),
-        onPane(evenPanes, hasSeveral, () =>
-            group.change((layout) => PaneLayout.distribute(layout)),
-        ),
+        onPane(evenPanes, hasSeveral, () => group.change({ verb: "distribute", at: null })),
     ];
 }
 
