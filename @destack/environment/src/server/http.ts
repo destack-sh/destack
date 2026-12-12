@@ -1,5 +1,6 @@
 import type { Attributes } from "@opentelemetry/api";
 import { HttpMethod, HttpTransport } from "../network/transport.ts";
+import { MILLISECONDS_PER_SECOND, RETRY_AFTER_HEADER } from "../network/retry.ts";
 import type { SocketListener, SocketListenOptions } from "../network/socket/socket.ts";
 import { ENVIRONMENT_SCOPE, SpanRunner } from "../telemetry/runner.ts";
 import { Telemetry } from "../telemetry/telemetry.ts";
@@ -29,6 +30,12 @@ export class HttpServer implements Server {
             telemetry.meters.getMeter(ENVIRONMENT_SCOPE),
             telemetry,
         );
+    }
+
+    /** Write the wait before a retry on headers, in whole seconds (RFC 9110 10.2.3). */
+    static retryAfter(headers: Headers, milliseconds: number): void {
+        const seconds = Math.ceil(milliseconds / MILLISECONDS_PER_SECOND);
+        headers.set(RETRY_AFTER_HEADER, String(seconds));
     }
 
     /** Read the untraced server below a server, itself when untraced. */
@@ -64,11 +71,9 @@ export class HttpServer implements Server {
                         async (span) => {
                             // answer the request, an accepted upgrade answering no response
                             const answered = await options.fetch(request, peer);
-                            const status =
-                                answered instanceof Response
-                                    ? answered.status
-                                    : SWITCHING_PROTOCOLS;
-                            outcome = HttpTransport.answered(span, status, SERVER_ERROR_STATUS);
+                            const response =
+                                answered instanceof Response ? answered : SWITCHING_PROTOCOLS;
+                            outcome = HttpTransport.answered(span, response, SERVER_ERROR_STATUS);
 
                             return answered;
                         },

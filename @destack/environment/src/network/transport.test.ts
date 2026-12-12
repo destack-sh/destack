@@ -1,8 +1,9 @@
 import { expect, test } from "@destack/test";
-import { SpanKind } from "@opentelemetry/api";
+import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { testSimulation } from "@destack/test/world";
 import { Network } from "./network.ts";
 import { HttpTransport } from "./transport.ts";
+import { HttpServer } from "../server/http.ts";
 
 /** Name a span's end of a call. */
 function kindOf(kind: SpanKind): string {
@@ -10,7 +11,7 @@ function kindOf(kind: SpanKind): string {
 }
 
 test("trace requests at both ends", async () => {
-    // serve a path back and a missing one as not found, then fetch both across the world
+    // serve a path back, a missing one as not found, and a starting and a broken one as unavailable
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 0, 1) });
     const server = simulation.environment("server");
     server.server.http({
@@ -18,12 +19,17 @@ test("trace requests at both ends", async () => {
         port: 443,
         fetch: (request) => {
             const { pathname } = new URL(request.url);
+            const answers: Record<string, ResponseInit> = {
+                "/missing": { status: 404 },
+                "/starting": { status: 503, headers: { "retry-after": "1" } },
+                "/broken": { status: 503 },
+            };
 
-            return new Response(pathname, { status: pathname === "/missing" ? 404 : 200 });
+            return new Response(pathname, answers[pathname] ?? { status: 200 });
         },
     });
     const { network } = simulation.environment("client");
-    for (const path of ["/found", "/missing"]) {
+    for (const path of ["/found", "/missing", "/starting", "/broken"]) {
         await simulation.wait(network.fetch(new Request(`https://server.test${path}`)));
     }
 
@@ -35,6 +41,7 @@ test("trace requests at both ends", async () => {
         kind: kindOf(span.kind),
         status: span.attributes["http.response.status_code"],
         error: span.attributes["error.type"],
+        failed: span.status.code === SpanStatusCode.ERROR,
         parent:
             span.parentSpanContext === undefined
                 ? "none"
@@ -46,17 +53,26 @@ test("trace requests at both ends", async () => {
         ),
     );
 
-    // expect a server span inside each client span, the missing path a client error alone
+    // expect a server span inside each client span, the missing path a client error alone,
+    //  and an unavailable answer failing both ends unless it states a wait
+    const found = { name: "GET", status: 200, error: undefined, failed: false };
+    const missing = { name: "GET", status: 404 };
+    const starting = { name: "GET", status: 503, error: "503", failed: false };
+    const broken = { name: "GET", status: 503, error: "503", failed: true };
     expect({ traced, counts }).toEqual({
         traced: [
-            { name: "GET", kind: "server", status: 200, error: undefined, parent: "client" },
-            { name: "GET", kind: "client", status: 200, error: undefined, parent: "none" },
-            { name: "GET", kind: "server", status: 404, error: undefined, parent: "client" },
-            { name: "GET", kind: "client", status: 404, error: "404", parent: "none" },
+            { ...found, kind: "server", parent: "client" },
+            { ...found, kind: "client", parent: "none" },
+            { ...missing, kind: "server", error: undefined, failed: false, parent: "client" },
+            { ...missing, kind: "client", error: "404", failed: true, parent: "none" },
+            { ...starting, kind: "server", parent: "client" },
+            { ...starting, kind: "client", parent: "none" },
+            { ...broken, kind: "server", parent: "client" },
+            { ...broken, kind: "client", parent: "none" },
         ],
         counts: {
-            "http.client.request.duration.count": 2,
-            "http.server.request.duration.count": 2,
+            "http.client.request.duration.count": 4,
+            "http.server.request.duration.count": 4,
         },
     });
 });
@@ -109,3 +125,59 @@ test("propagate trace headers selectively", async () => {
     // expect the page to keep its trace from the other origin, which a preflight would refuse
     expect(sent).toEqual([true, false, true]);
 });
+
+test("roundtrip wait headers", () => {
+    // write a wait of one and a half seconds
+    const stated = new Headers();
+    HttpServer.retryAfter(stated, 1500);
+
+    // round the wait up to two seconds, read a date as the wait until it, and nothing for any other value
+    const now = Date.parse("Wed, 21 Oct 2026 07:28:00 GMT");
+    const read = (value?: string) =>
+        HttpTransport.retryAfter(
+            { headers: new Headers(value === undefined ? {} : { "retry-after": value }) },
+            now,
+        );
+    expect([
+        stated.get("retry-after"),
+        HttpTransport.retryAfter({ headers: stated }, now),
+        read("Wed, 21 Oct 2026 07:28:30 GMT"),
+        read("Wed, 21 Oct 2026 07:27:00 GMT"),
+        read(),
+        read("soon"),
+        read("Mon, 99 Foo 2026 99:99:99 GMT"),
+    ]).toEqual(["2", 2000, 30_000, 0, undefined, undefined, undefined]);
+});
+
+test("retry while starting", async () => {
+    // expect the served answer within the deadline, and the starting one once the next wait passes it
+    expect([await waitUntil(5000), await waitUntil(1500)]).toEqual([
+        [200, 3, 2000],
+        [503, 2, 1000],
+    ]);
+});
+
+/** Answer a request as a server starting for its first two attempts, then as serving. */
+function answerStarting(attempt: number): Response {
+    return attempt < 2
+        ? new Response(null, { status: 503, headers: { "retry-after": "1" } })
+        : new Response("served");
+}
+
+/** Wait on the starting server until a deadline, reading the answer, attempts and time passed. */
+async function waitUntil(deadline: number): Promise<number[]> {
+    // advance the clock by each wait
+    let now = 0;
+    let attempts = 0;
+    const clock = {
+        now: () => now,
+        sleep: async (milliseconds: number) => void (now += milliseconds),
+    };
+    const response = await HttpTransport.wait(
+        async () => answerStarting(attempts++),
+        clock,
+        deadline,
+    );
+
+    return [response.status, attempts, now];
+}

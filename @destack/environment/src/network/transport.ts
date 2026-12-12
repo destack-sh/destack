@@ -2,7 +2,9 @@ import { type Attributes, type Span, SpanStatusCode } from "@opentelemetry/api";
 import { ENVIRONMENT_SCOPE, SpanRunner } from "../telemetry/runner.ts";
 import { Telemetry } from "../telemetry/telemetry.ts";
 import type { ClientSocket, FetchOptions, Network } from "./network.ts";
+import type { Clock } from "../clock/clock.ts";
 import { copyRequest } from "./request.ts";
+import { MILLISECONDS_PER_SECOND, RETRY_AFTER_HEADER } from "./retry.ts";
 import type { ConnectOptions, Socket, SocketAddress } from "./socket/socket.ts";
 
 /** The HTTP methods of RFC 9110 and RFC 5789, which spans and durations state as they are. */
@@ -20,6 +22,15 @@ const HTTP_METHODS: ReadonlySet<string> = new Set([
 
 /** The lowest status a client counts as failed: any 4xx or 5xx, as OpenTelemetry sets. */
 const CLIENT_ERROR_STATUS = 400;
+
+/** The status of a server that is starting or otherwise unavailable (RFC 9110 15.6.4). */
+const UNAVAILABLE_STATUS = 503;
+
+/** A wait in whole seconds, the first form Retry-After takes (RFC 9110 10.2.3). */
+const SECONDS = /^\d+$/u;
+
+/** An HTTP date in the IMF-fixdate form senders generate (RFC 9110 5.6.7). */
+const HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/u;
 
 /** The default ports of URL schemes, which a URL without a port uses. */
 const DEFAULT_PORTS: Readonly<Record<string, number>> = { "http:": 80, "https:": 443 };
@@ -67,19 +78,67 @@ export class HttpTransport implements Network {
         return url.port === "" ? (DEFAULT_PORTS[url.protocol] ?? 0) : Number(url.port);
     }
 
-    /** Note an answered status on a span, failing it from a lowest failing status. */
-    static answered(span: Span, status: number, failing: number): Attributes {
+    /** Note an answer's status on a span, failing it unless it states a wait. */
+    static answered(span: Span, answer: Response | number, failing: number): Attributes {
         // describe the status, and its failure from the lowest failing status
+        const status = typeof answer === "number" ? answer : answer.status;
         const failed = status >= failing ? { "error.type": String(status) } : {};
         const outcome = { "http.response.status_code": status, ...failed };
 
-        // note it on the span, failing the span with it
+        // note it on the span, failing the span with it unless it asks the caller to come back later
+        const isWaitStated = typeof answer !== "number" && answer.headers.has(RETRY_AFTER_HEADER);
         span.setAttributes(outcome);
-        if (status >= failing) {
+        if (status >= failing && !isWaitStated) {
             span.setStatus({ code: SpanStatusCode.ERROR });
         }
 
         return outcome;
+    }
+
+    /** Read the wait a response states from now, in milliseconds: whole seconds, or a date. */
+    static retryAfter(response: Pick<Response, "headers">, now: number): number | undefined {
+        // read whole seconds, else a valid date as the wait until it
+        const header = response.headers.get(RETRY_AFTER_HEADER) ?? "";
+        const date = HTTP_DATE.test(header) ? Date.parse(header) : Number.NaN;
+        if (SECONDS.test(header)) {
+            return Number(header) * MILLISECONDS_PER_SECOND;
+        } else if (Number.isFinite(date)) {
+            return Math.max(0, date - now);
+        } else {
+            return undefined;
+        }
+    }
+
+    /** Send a request again after each wait a starting server states, until a deadline. */
+    static async wait(
+        send: () => Promise<Response>,
+        clock: Pick<Clock, "now" | "sleep">,
+        deadline: number,
+        signal?: AbortSignal,
+    ): Promise<Response> {
+        // send again while a 503 states a wait that ends before the deadline
+        let response = await send();
+        for (
+            let wait = HttpTransport.#startingRetryAfter(response, clock.now());
+            wait !== undefined && clock.now() + wait <= deadline;
+            wait = HttpTransport.#startingRetryAfter(response, clock.now())
+        ) {
+            await response.body?.cancel();
+            await clock.sleep(wait, signal);
+            response = await send();
+        }
+
+        return response;
+    }
+
+    /** Read the wait a starting server states, absent for another answer. */
+    static #startingRetryAfter(response: Response, now: number): number | undefined {
+        const wait =
+            response.status === UNAVAILABLE_STATUS
+                ? HttpTransport.retryAfter(response, now)
+                : undefined;
+
+        return wait !== undefined && wait > 0 ? wait : undefined;
     }
 
     /** Send a request in its span with its trace, its duration by method, scheme and status. */
@@ -112,7 +171,7 @@ export class HttpTransport implements Network {
                 }
                 const copy = copyRequest(request, { headers });
                 const response = await this.source.fetch(copy, options);
-                outcome = HttpTransport.answered(span, response.status, CLIENT_ERROR_STATUS);
+                outcome = HttpTransport.answered(span, response, CLIENT_ERROR_STATUS);
 
                 return response;
             },
