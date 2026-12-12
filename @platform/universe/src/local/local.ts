@@ -1105,7 +1105,10 @@ export class LocalUniverse {
 
                 // end the wait once it exits
                 const exited = new AbortController();
-                void started.exited.then(() => exited.abort());
+                started.exited.then(
+                    () => exited.abort(),
+                    () => exited.abort(),
+                );
 
                 return exited.signal;
             });
