@@ -1,6 +1,6 @@
-import { defineErrorFamily, type ReasonOf } from "@destack/error";
+import { defineErrorFamily, type ReasonOf, RetryAfter } from "@destack/error";
 import { InstallationName } from "@destack/object";
-import { ERROR_DATA, RetryAfter } from "@destack/object/error";
+import { ERROR_DATA } from "@destack/object/error";
 import { schema } from "@destack/schema";
 
 /** The machine package's failures, each reason with the call error code it answers. */

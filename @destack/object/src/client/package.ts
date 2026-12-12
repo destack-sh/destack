@@ -1,7 +1,7 @@
 import { type ClientContext, createORPCClient, ErrorEvent, mapEventIterator } from "@orpc/client";
 import { isAsyncIteratorObject } from "@orpc/shared";
 import { CallError } from "../error/call.ts";
-import { RetryAfter } from "../error/detail.ts";
+import { RetryAfter } from "@destack/error";
 import { markCaptured } from "@destack/telemetry";
 import { OpenAPILink, type OpenAPILinkOptions } from "@orpc/openapi-client/fetch";
 import { ClientRetryPlugin } from "@orpc/client/plugins";

@@ -1,12 +1,11 @@
 import { type Clock, type Environment, STATE_ATTRIBUTE } from "@destack/environment";
-import { Failure } from "@destack/error";
+import { Failure, RetryAfter } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import { implement } from "./handler.ts";
 import { health, HealthDescription, HealthStatus } from "../health/index.ts";
 import type { schema } from "@destack/schema";
 import { Observable } from "../client/observable.ts";
 import { ObjectError } from "../error/index.ts";
-import { RetryAfter } from "../error/detail.ts";
 
 /** The milliseconds a starting server asks its callers to wait before they retry. */
 export const STARTING_RETRY_MILLISECONDS = 1000;

@@ -2,7 +2,7 @@ import type { Environment } from "@destack/environment";
 import { Digest } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { CallError } from "../error/index.ts";
-import { RetryAfter } from "../error/detail.ts";
+import { RetryAfter } from "@destack/error";
 import { ObjectFileInput, ObjectFile, PART_BYTES, ObjectFilePart } from "./file.ts";
 
 /** How many parts of a file are sent at once, as browsers open six connections to a host. */

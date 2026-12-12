@@ -1,4 +1,4 @@
-import { Failure } from "@destack/error";
+import { Failure, RetryAfter } from "@destack/error";
 import { type DigestCrypto, Uuid } from "@destack/schema";
 import type { PackageId } from "@destack/package";
 import { type Health, STARTING_RETRY_MILLISECONDS } from "./health.ts";
@@ -11,7 +11,6 @@ import type { ResourceContext } from "@destack/resource/context";
 import type { ProcedureRouter } from "../procedure/index.ts";
 
 import { CallError } from "../error/index.ts";
-import { RetryAfter } from "../error/detail.ts";
 import {
     LINK_SECRET_HEADER,
     RequestContext,

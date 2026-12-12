@@ -18,7 +18,7 @@ import { ObjectError } from "../error/error.ts";
 import { WORKLOAD_EXPORT } from "../workload/index.ts";
 import { LineExporter } from "@destack/environment/line";
 import { ObjectConnection, STARTING_WAIT_MILLISECONDS } from "../client/index.ts";
-import { RetryAfter } from "../error/detail.ts";
+import { RetryAfter } from "@destack/error";
 import { BunEnvironment } from "@destack/environment/bun";
 import { TelemetryScope } from "@destack/telemetry";
 

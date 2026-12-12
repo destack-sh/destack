@@ -1,6 +1,5 @@
-import { defineErrorFamily, type ReasonOf } from "@destack/error";
+import { defineErrorFamily, type ReasonOf, RetryAfter } from "@destack/error";
 import { t } from "@destack/locale";
-import { RetryAfter } from "@destack/object";
 
 /** The account package's failures, each reason with the call error code it answers. */
 export const AccountError = defineErrorFamily({

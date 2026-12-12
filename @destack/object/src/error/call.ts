@@ -18,8 +18,9 @@ import {
     type CallErrorCode,
     FailureReason,
     HTTP_DOMAIN,
+    RetryAfter,
 } from "@destack/error";
-import { PartitionRoute, RetryAfter, ScopeMove } from "./detail.ts";
+import { PartitionRoute, ScopeMove } from "./detail.ts";
 import { refuseInput } from "./error.ts";
 
 /** The failures every procedure declares to oRPC, by status alone, keeping a thrown one as is. */

@@ -1,5 +1,5 @@
-import { defineErrorFamily, type ReasonOf } from "@destack/error";
-import { RetryAfter, ScopeMove } from "@destack/object";
+import { defineErrorFamily, type ReasonOf, RetryAfter } from "@destack/error";
+import { ScopeMove } from "@destack/object";
 
 /** The installation package's failures, each reason with the call error code it answers. */
 export const InstallationError = defineErrorFamily({

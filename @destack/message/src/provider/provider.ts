@@ -1,5 +1,6 @@
 import type { Clock } from "@destack/environment";
-import { type Fetch, RetryAfter } from "@destack/object";
+import { RetryAfter } from "@destack/error";
+import { type Fetch } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";

@@ -1,13 +1,6 @@
-import { defineErrorFamily, type FamilyError, type ReasonOf } from "@destack/error";
+import { defineErrorFamily, type FamilyError, type ReasonOf, RetryAfter } from "@destack/error";
 import { ValidationError, type SchemaIssue } from "@orpc/contract";
-import {
-    ApprovalDenial,
-    GrantDenial,
-    Issues,
-    PartitionRoute,
-    RetryAfter,
-    ScopeMove,
-} from "./detail.ts";
+import { ApprovalDenial, GrantDenial, Issues, PartitionRoute, ScopeMove } from "./detail.ts";
 import { schema } from "@destack/schema";
 import { Denial } from "@destack/access";
 
