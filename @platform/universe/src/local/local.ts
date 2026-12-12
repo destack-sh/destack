@@ -391,7 +391,11 @@ export class LocalUniverse {
         }
 
         // watch the distribution before starting, so a publish while it starts rolls it too
-        const watched = await environment.files.watch(this.distribution, { signal });
+        const watching = new AbortController();
+        stack.defer(() => watching.abort());
+        const watched = await environment.files.watch(this.distribution, {
+            signal: AbortSignal.any([signal, watching.signal]),
+        });
         const changes = watched[Symbol.asyncIterator]();
         let shipped = await this.#manifest();
 
