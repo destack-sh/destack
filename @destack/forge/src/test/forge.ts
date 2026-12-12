@@ -489,6 +489,7 @@ export class TestForge {
             accountId,
             id,
             name: `space-${id.slice(-12)}`,
+            title: `space-${id.slice(-12)}`,
         });
         await this.simulation.idle();
 
