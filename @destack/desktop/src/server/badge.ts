@@ -1,5 +1,6 @@
-import { type notice, Inbox, type InboxRow, type notification } from "@destack/notification/client";
+import { type notice, Inbox, type notification, type receipt } from "@destack/notification/client";
 import type { message } from "@destack/message/client";
+import { Subscription } from "@destack/object/client";
 import type { DeviceReplica } from "@destack/object/device";
 import type { Shell } from "../shell/index.ts";
 
@@ -13,26 +14,28 @@ export class Badge {
         this.#shell = shell;
     }
 
-    /** Count an inbox's unread notifications of every space and app. */
-    static count(rows: readonly InboxRow[], now: number): number {
-        return new Inbox(rows, now).unread();
-    }
-
     /** Show the inbox's unread count as it changes, until aborted or its client fails. */
     async follow(
         inbox: DeviceReplica<{
             readonly notification: typeof notification;
             readonly notice: typeof notice;
             readonly message: typeof message;
+            readonly receipt: typeof receipt;
         }>,
         signal: AbortSignal,
     ): Promise<void> {
-        // show each new count of unread notifications
+        // show each new count of unread notifications, as the notifications or receipts change
         const { clock } = inbox.$environment;
-        const rows = inbox.notification.findMany({ with: { notice: true } }).watch(signal);
+        const followed = Subscription.latest(
+            {
+                notifications: inbox.notification.findMany({ with: { notice: true } }),
+                receipts: inbox.receipt.findMany(),
+            },
+            signal,
+        );
         let shown: number | undefined;
-        for await (const read of rows) {
-            const count = Badge.count(read, clock.now());
+        for await (const { notifications, receipts } of followed) {
+            const count = new Inbox(notifications, receipts, clock.now()).unread();
             if (count !== shown) {
                 shown = count;
                 await this.show(count);

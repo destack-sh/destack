@@ -12,7 +12,7 @@ import { deviceSetting, setting } from "@destack/setting/object";
 import { banners } from "@destack/notification/setting";
 import type { SelectRecord } from "@destack/db";
 import { message } from "@destack/message/client";
-import { notice, Inbox, type InboxRow, notification } from "@destack/notification/client";
+import { notice, Inbox, notification, receipt } from "@destack/notification/client";
 import { OBSERVABILITY_PACKAGE } from "@destack/observability/client";
 import { type Identifier, present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
@@ -92,6 +92,7 @@ export class Workbench {
         readonly notification: typeof notification;
         readonly notice: typeof notice;
         readonly message: typeof message;
+        readonly receipt: typeof receipt;
     }>;
     /** This computer's machine and the account's spaces, replicated for the tray. */
     readonly account: DeviceReplica<{
@@ -231,7 +232,7 @@ export class Workbench {
         const inbox = await desktop.device.open(
             session,
             home,
-            { notification, notice, message },
+            { notification, notice, message, receipt },
             opened,
         );
         const account = await desktop.device.open(
@@ -369,12 +370,11 @@ export class Workbench {
     /** Show the new banners of this client's unread messages, and record them received. */
     async showBanners(
         messages: Parameters<typeof Banner.select>[0],
-        rows: readonly InboxRow[],
+        inbox: Inbox,
         own: readonly SelectRecord<typeof deviceSetting.table>[],
     ): Promise<void> {
         // select the banners of unread messages and the banners setting
-        const now = this.inbox.$environment.clock.now();
-        const selected = Banner.select(messages, new Inbox(rows, now), this.#client);
+        const selected = Banner.select(messages, inbox, this.#client);
         const device = this.#desktop.device.id;
         const isShown = banners.resolve({ scope: device }, [], [device], own).value;
 
@@ -503,8 +503,9 @@ export class Workbench {
     /** Show the banners at each change of the inbox and its messages, until stopped. */
     async #followBanners(signal: AbortSignal): Promise<void> {
         const followed = Banner.follow(this.inbox, this.#desktop.device.local, signal);
-        for await (const { messages, notifications, own } of followed) {
-            await this.showBanners(messages, notifications, own);
+        for await (const { messages, notifications, receipts, own } of followed) {
+            const now = this.inbox.$environment.clock.now();
+            await this.showBanners(messages, new Inbox(notifications, receipts, now), own);
         }
     }
 

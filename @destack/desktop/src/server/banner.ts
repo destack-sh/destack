@@ -4,7 +4,13 @@ import type { Workbench } from "../workload/workbench.ts";
 import { Subscription } from "@destack/object/client";
 import { type DeviceReplica } from "@destack/object/device";
 import { type Message, message } from "@destack/message/client";
-import { notice, type Notice, Inbox, notification } from "@destack/notification/client";
+import {
+    notice,
+    type Notice,
+    Inbox,
+    notification,
+    type receipt,
+} from "@destack/notification/client";
 import { banners } from "@destack/notification/setting";
 import { deviceSetting } from "@destack/setting/object";
 import { type Identifier, present } from "@destack/schema";
@@ -60,6 +66,7 @@ export class Banner {
             readonly notification: typeof notification;
             readonly notice: typeof notice;
             readonly message: typeof message;
+            readonly receipt: typeof receipt;
         }>,
         local: DeviceReplica<{ readonly deviceSetting: typeof deviceSetting }>,
         signal: AbortSignal,
@@ -68,6 +75,7 @@ export class Banner {
             {
                 messages: inbox.message.findMany({ where: { status: { in: FOLLOWED_STATUSES } } }),
                 notifications: inbox.notification.findMany({ with: { notice: true } }),
+                receipts: inbox.receipt.findMany(),
                 own: local.deviceSetting.findMany({ where: banners.reference }),
             },
             signal,

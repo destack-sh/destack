@@ -70,7 +70,7 @@ const AUDIT = {
     detachedFields: [],
 };
 
-/** A mention's notice as the home's replica stores it, for the person and from Bob. */
+/** A mention's notice as the home's replica stores it, on its own document. */
 function stored(occurred: Banner["notice"]): Notice {
     return {
         ...AUDIT,
@@ -79,7 +79,7 @@ function stored(occurred: Banner["notice"]): Notice {
             packageId: PACKAGE,
             type: "document",
             scope: HOME,
-            id: "document-019f5530-8000-7000-8000-000000000008",
+            id: occurred.id.replace("notice-", "document-"),
         },
         recipient: {
             packageId: PACKAGE,
@@ -111,18 +111,13 @@ function notificationOf(noticeId: string): Identifier<"notification"> {
     return schema.identifier("notification").parse(noticeId.replace("notice-", "notification-"));
 }
 
-/** A person's state of a notice: when they read and archived it. */
-function inboxState(
-    occurred: Banner["notice"],
-    readAt: number | null,
-    archivedAt: number | null,
-): Notification {
+/** A person's state of a notice: when they archived it. */
+function inboxState(occurred: Banner["notice"], archivedAt: number | null): Notification {
     return {
         ...AUDIT,
         id: notificationOf(occurred.id),
         scope: HOME,
         notice: notice.reference(HOME, occurred.id),
-        readAt,
         archivedAt,
         snoozedUntil: null,
         plannedAt: OCCURRED_AT,
@@ -233,15 +228,16 @@ test("select unread messages", () => {
     // run in a separate world
     const world = testSimulation().environment("test");
 
-    // store three notices and their notifications: unread, read, and archived
+    // store three notices and their notifications: unread, read through its document's receipt, and archived
     const unread = occurrence("notice-019f5530-8000-7000-8000-000000000001", "the intro?");
     const read = occurrence("notice-019f5530-8000-7000-8000-000000000002", "the outro?");
     const archived = occurrence("notice-019f5530-8000-7000-8000-000000000003", "the title?");
     const rows = [
-        { ...inboxState(unread, null, null), notice: stored(unread) },
-        { ...inboxState(read, OCCURRED_AT + 1, null), notice: stored(read) },
-        { ...inboxState(archived, null, OCCURRED_AT + 1), notice: stored(archived) },
+        { ...inboxState(unread, null), notice: stored(unread) },
+        { ...inboxState(read, null), notice: stored(read) },
+        { ...inboxState(archived, OCCURRED_AT + 1), notice: stored(archived) },
     ];
+    const receipts = [{ object: stored(read).parent, readAt: OCCURRED_AT + 1 }];
 
     // send a message of each to this desktop, one to another desktop, and one by email
     const desktop = { channel: "desktop", client: CLIENT } as const;
@@ -258,7 +254,7 @@ test("select unread messages", () => {
     ];
 
     // select the unread one to this desktop, received already
-    expect(Banner.select(messages, new Inbox(rows, OCCURRED_AT), CLIENT)).toEqual([
+    expect(Banner.select(messages, new Inbox(rows, receipts, OCCURRED_AT), CLIENT)).toEqual([
         new Banner({
             id: "message-019f5530-8000-7000-8000-000000000011",
             isDelivered: true,
