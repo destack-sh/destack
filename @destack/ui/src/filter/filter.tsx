@@ -90,9 +90,6 @@ const styles = style.create({
         borderBlockEndStyle: "solid",
         borderBlockEndColor: color.border,
     },
-    root: {
-        minWidth: 0,
-    },
     filter: {
         display: "flex",
         flexWrap: "wrap",
@@ -196,10 +193,13 @@ const ItemContext = createContext<(() => FilterEntry) | null>(null);
 /** The place of a condition among those of its set, null outside a vertical list. */
 const IndexContext = createContext<(() => number) | null>(null);
 
-/** The properties of a filter, with its element's attributes. */
+/** The properties of a filter: its parts, laid out by the caller, else its element's attributes. */
 export type FilterProperties = FilterOptions &
-    Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | keyof FilterOptions> &
-    ElementProperties;
+    (
+        | { readonly children: JSX.Element }
+        | (Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "children" | keyof FilterOptions> &
+              ElementProperties)
+    );
 
 /** Render a condition a person edits: its parts, or those of a usual filter. */
 export function Filter(properties: FilterProperties): JSX.Element {
@@ -209,6 +209,21 @@ export function Filter(properties: FilterProperties): JSX.Element {
     const control = new FilterControl(properties, (value, typed) =>
         actions.search(value, typed, undefined, locale),
     );
+
+    // clear the conditions while any are set
+    onCleanup(
+        actions.handle(clearFilter, {
+            isEnabled: () => control.root().items.length > 0,
+            run: () => control.clear(),
+        }),
+    );
+
+    // give composed parts the filter alone, as they lay themselves out where the caller puts them
+    if ("children" in properties) {
+        return <FilterContext value={control}>{properties.children}</FilterContext>;
+    }
+
+    // else draw the usual parts in a row, as a group
     const rest = omit(
         properties,
         "filters",
@@ -217,32 +232,21 @@ export function Filter(properties: FilterProperties): JSX.Element {
         "value",
         "defaultValue",
         "onValueChange",
-        "children",
-    );
-    // lay the usual parts out in a row, and leave the layout of composed ones to the caller, seen without building them
-    const isComposed = "children" in properties;
-    onCleanup(
-        actions.handle(clearFilter, {
-            isEnabled: () => control.root().items.length > 0,
-            run: () => control.clear(),
-        }),
     );
 
     return (
         <FilterContext value={control}>
-            {renderElement("div", "filter", rest, isComposed ? styles.root : styles.filter, {
+            {renderElement("div", "filter", rest, styles.filter, {
                 role: "group" as const,
                 "aria-label": locale.render(t.context("title")`Filter`),
-                get children() {
-                    return contentOr(properties, () => (
-                        <>
-                            <FilterList />
-                            <FilterAdd />
-                            <FilterMatch />
-                            <FilterClear />
-                        </>
-                    ));
-                },
+                children: (
+                    <>
+                        <FilterList />
+                        <FilterAdd />
+                        <FilterMatch />
+                        <FilterClear />
+                    </>
+                ),
             })}
         </FilterContext>
     );
