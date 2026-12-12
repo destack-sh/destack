@@ -876,7 +876,7 @@ export class Gateway {
             headers: { "content-type": "application/json" },
             body: JSON.stringify(render),
         });
-        const local = this.#space.views(installationId);
+        const local = await this.#space.views(installationId);
         if (local !== undefined) {
             return await local.fetch(sent);
         }
