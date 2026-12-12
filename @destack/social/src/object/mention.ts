@@ -26,7 +26,6 @@ export const mentioned = defineNotification({
     description: t`Someone mentions you in a text.`,
     payload: Passage,
     interruption: "active",
-    preference: { channels: ["desktop", "push", "email"], delivery: "immediate" },
     content: { title: t.context("title")`New mention`, body: t`${argument("text")}` },
     summary: t`${plural(argument("count"), { one: "# mention", other: "# mentions" })}`,
     actions: [],
