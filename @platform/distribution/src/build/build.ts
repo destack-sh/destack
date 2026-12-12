@@ -109,6 +109,8 @@ export class PlatformBuild implements AsyncDisposable {
     readonly images: ReadonlyMap<string, Digest>;
     /** The version every release takes. */
     readonly version: string;
+    /** Whether the build is for release, or a development build at source versions. */
+    readonly mode: BundleMode;
     /** The platform and app bundles of each runtime. */
     readonly bundles: readonly BuildBundle[];
     /** What closes the store, then collects it once a day. */
@@ -121,6 +123,7 @@ export class PlatformBuild implements AsyncDisposable {
         releases: ReadonlyMap<string, BuildReader>,
         images: ReadonlyMap<string, Digest>,
         version: string,
+        mode: BundleMode,
         bundles: readonly BuildBundle[],
     ) {
         // keep the build's parts
@@ -129,6 +132,7 @@ export class PlatformBuild implements AsyncDisposable {
         this.releases = releases;
         this.images = images;
         this.version = version;
+        this.mode = mode;
         this.bundles = bundles;
     }
 
@@ -185,7 +189,7 @@ export class PlatformBuild implements AsyncDisposable {
         // hand the store to the build, which closes it
         const owned = opened.move();
 
-        return new PlatformBuild(owned, store, releases, images, version, bundles);
+        return new PlatformBuild(owned, store, releases, images, version, mode, bundles);
     }
 
     /** Build an image of each member of the packages. */
@@ -284,8 +288,16 @@ export class PlatformBuild implements AsyncDisposable {
 
     /** Publish each image into its account's forge, answering whether it released any. */
     async publish(session: Session, universe: string, options: PublishOptions): Promise<boolean> {
+        // refuse a development build, whose source versions no forge releases
+        if (this.mode !== "release") {
+            throw new Error(
+                "cannot publish a development build: its packages have source versions",
+            );
+        }
+
         // publish in a span, which records the releases once they succeed
         const { environment } = this.store;
+
         return await TelemetryScope.of(import.meta.destack.package, environment.telemetry).span(
             "platform.release.publish",
             {},
