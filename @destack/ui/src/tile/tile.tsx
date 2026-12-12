@@ -2,7 +2,8 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { text } from "@destack/theme/text";
 import { color, radius, space } from "@destack/theme/tokens.stylex";
-import type { JSX } from "@destack/view";
+import { type IconSky, TILE_SCALE } from "@destack/icon";
+import { type JSX, omit } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The width of a tile: its media, with room for a title of about twelve characters. */
@@ -41,6 +42,11 @@ const styles = style.create({
         color: color.foreground,
         fontSize: ICON_SIZE,
     },
+    // set a colour icon on its sky, the sky showing around it
+    sky: (gradient: string) => ({
+        backgroundImage: gradient,
+        fontSize: `calc(${MEDIA_SIZE} * ${String(TILE_SCALE)})`,
+    }),
     title: {
         maxInlineSize: "100%",
         overflow: "hidden",
@@ -68,6 +74,19 @@ export function Tile(properties: TileProperties): JSX.Element {
 /** Render a tile's icon on its plate. */
 export function TileMedia(properties: TileElementProperties<HTMLSpanElement>): JSX.Element {
     return renderElement("span", "tile-media", properties, styles.media);
+}
+
+/** Render a tile's colour icon on its sky. */
+export function TileSky(
+    properties: TileElementProperties<HTMLSpanElement> & {
+        /** The sky. */
+        readonly sky: IconSky;
+    },
+): JSX.Element {
+    return renderElement("span", "tile-sky", omit(properties, "sky"), () => [
+        styles.media,
+        styles.sky(properties.sky.gradient),
+    ]);
 }
 
 /** Render a tile's title, cut short to its width. */

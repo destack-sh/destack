@@ -1952,6 +1952,11 @@
             "locations": ["src/file-item/limits.ts"],
             "translation": "{$p0} dépasse {$p1}"
         },
+        "1oczi90nz1x6c": {
+            "source": "A space's apps as tiles with their colour icons, each on its own sky.",
+            "locations": ["src/tile/tile.scenario.tsx"],
+            "translation": "Les apps d'un espace en tuiles avec leurs icônes en couleur, chacune sur son propre ciel."
+        },
         "1odlyxu5lll5f": {
             "source": "Choose…",
             "context": "option",
