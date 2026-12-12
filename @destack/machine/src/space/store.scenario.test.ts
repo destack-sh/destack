@@ -359,7 +359,7 @@ test("relay the enclosing user", async () => {
 
 test("call the universe for a person under an installation's grant", async () => {
     // grant the installation to list the owner's spaces, as Home's main capability does
-    const { fixture, notes } = await serveInstallation();
+    const { fixture, notes, other } = await serveInstallation();
     const { owner } = fixture;
     const granted = await owner.client(objectPackage).grant.create({
         scope: owner.id,
@@ -388,10 +388,10 @@ test("call the universe for a person under an installation's grant", async () =>
             {
                 account: Account.personal(owner.id),
                 address: `@${fixture.owner.handle}`,
-                id: expect.any(String),
+                id: Account.home(Account.personal(owner.id)),
             },
             { account: ids.account, address: "@example", id: Account.home(ids.account) },
-            { account: ids.account, address: "@example/other", id: expect.any(String) },
+            { account: ids.account, address: "@example/other", id: other.scope },
             { account: ids.account, address: "@example/space", id: ids.space },
         ],
     });
