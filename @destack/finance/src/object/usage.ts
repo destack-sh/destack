@@ -43,7 +43,6 @@ export const usageLimit = defineNotification({
             usage: schema.number().min(0),
         }),
     interruption: "timeSensitive",
-    preference: { channels: ["desktop", "push", "email"], delivery: "immediate" },
     content: {
         title: t`${argument("feature")} ${select(argument("state"), {
             near: `at ${NEAR_SHARE * 100} percent`,
