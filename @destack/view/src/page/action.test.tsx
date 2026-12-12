@@ -1061,7 +1061,7 @@ test("ask for missing values", async () => {
 
         const values = answers.shift();
 
-        return values === undefined ? undefined : { values, isAgain: false };
+        return values === undefined ? undefined : { values, again: null };
     });
 
     // put the page's card after another twice, then add one, asked and given
@@ -1082,6 +1082,34 @@ test("ask for missing values", async () => {
     });
 });
 
+test("ask again while creating more", async () => {
+    // add a card and ask for more, then cancel the next one
+    const { actions, state } = await openPage();
+    const questions: (readonly [string[], boolean])[] = [];
+    const isCancelled = Promise.withResolvers<void>();
+    actions.prompt(async ({ asked, isAgain }: ActionQuestion) => {
+        questions.push([asked.map(({ name }) => name), isAgain]);
+        if (isAgain) {
+            isCancelled.resolve();
+
+            return undefined;
+        }
+
+        return { values: { title: "Dates" }, again: {} };
+    });
+    await actions.run(add, null);
+    await isCancelled.promise;
+
+    // expect a second question for the title, asked again while creating more
+    expect({ questions, state: await state() }).toEqual({
+        questions: [
+            [["title"], false],
+            [["title"], true],
+        ],
+        state: [["Apples open", "Bread open", "Dates open"], ["Cheese open"]],
+    });
+});
+
 test("confirm permanent removal", async () => {
     // remove the page's card by its own method, first with nobody to ask
     const { actions, cards, state } = await openPage();
@@ -1092,7 +1120,7 @@ test("confirm permanent removal", async () => {
         throw new TypeError("the page offers no delete");
     }
     const refused = await actions.run(remove, null).catch((error: unknown) => String(error));
-    actions.prompt(async () => ({ values: {}, isAgain: false }));
+    actions.prompt(async () => ({ values: {}, again: null }));
     await actions.run(remove, null);
 
     expect({ refused, state: await state() }).toEqual({

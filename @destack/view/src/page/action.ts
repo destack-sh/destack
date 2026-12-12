@@ -200,6 +200,8 @@ export interface ActionQuestion {
     readonly asked: readonly ActionInput[];
     /** Where the person was. */
     readonly element: Element | null;
+    /** Whether it asks again once the last answer ran, as forms creating more do. */
+    readonly isAgain: boolean;
 }
 
 /** Ask a person before an action runs, answering what they give, absent once they cancel. */
@@ -209,8 +211,8 @@ export type ActionPrompt = (question: ActionQuestion) => Promise<ActionAnswer | 
 export const ActionAnswer = schema.object({
     /** The values they give. */
     values: schema.jsonObject(),
-    /** Whether the action asks again at the same place once it runs, as forms creating more do. */
-    isAgain: schema.boolean(),
+    /** The values the next question starts from once the action runs, null to ask no more. */
+    again: schema.jsonObject().nullable(),
 });
 /** What a person answers a question with. */
 export type ActionAnswer = schema.Infer<typeof ActionAnswer>;
@@ -1559,10 +1561,20 @@ export class ActionRegistry {
      *
      * Answer the result of each call, none for a handled action, absent once the person cancels.
      */
-    async run<Inputs extends ActionInputs>(
+    run<Inputs extends ActionInputs>(
         action: Action<Inputs>,
         element: Element | null,
         given: Partial<ValuesOf<Inputs>> = {},
+    ): Promise<readonly unknown[] | undefined> {
+        return this.#run(action, element, JsonValue.object(given), false);
+    }
+
+    /** Run an action where a person is, asking again after an answer that creates more. */
+    async #run(
+        action: Action,
+        element: Element | null,
+        given: JsonObject,
+        isAgain: boolean,
     ): Promise<readonly unknown[] | undefined> {
         // find the handler the element chooses, else the client calling the method
         const key = DeclarationReference.key(action.reference);
@@ -1573,21 +1585,20 @@ export class ActionRegistry {
             throw new TypeError(`the page runs no action '${key}' now`);
         }
 
-        // resolve the inputs, and ask for those left and before removing anything for good
-        const own = JsonValue.object(given);
-        const first = this.#resolve(action, element, own);
+        // resolve the inputs, and ask for those left, while creating more, or before removing for good
+        const first = this.#resolve(action, element, given);
         const asked =
             first.asked.length === 0
                 ? first.asked
                 : await this.#writable(action, first.values, first.asked);
         const answer =
-            asked.length > 0 || call?.isDestructive === true
-                ? await this.answer({ action, values: first.values, asked, element })
-                : { values: {}, isAgain: false };
+            asked.length > 0 || isAgain || call?.isDestructive === true
+                ? await this.answer({ action, values: first.values, asked, element, isAgain })
+                : { values: {}, again: null };
         if (answer === undefined) {
             return undefined;
         }
-        const resolved = this.#resolve(action, element, { ...own, ...answer.values });
+        const resolved = this.#resolve(action, element, { ...given, ...answer.values });
 
         // span the run from its settled inputs to the frame painting its result
         const ran = this.#span(key);
@@ -1606,9 +1617,12 @@ export class ActionRegistry {
                       )
                     : await this.#hand(action, handler, element, resolved);
 
-            // ask again at the same place where the person goes on, as when creating more
-            if (answer.isAgain) {
-                this.start(action, element, given);
+            // ask again at the same place from the values the person goes on with, as when creating more
+            const { again } = answer;
+            if (again !== null) {
+                void this.#run(action, element, { ...given, ...again }, true).catch(
+                    (error: unknown) => this.fail(ActionRegistry.change(action), error),
+                );
             }
 
             return results;

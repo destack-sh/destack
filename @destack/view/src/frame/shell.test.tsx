@@ -39,7 +39,7 @@ const NOTE = ObjectReference.parse({
 const write = defineAction({ name: "write", title: t`Write`, input: { title: schema.string() } });
 
 /** The answer the shell gives each prompt. */
-const ANSWER = { values: { title: "Plan" }, isAgain: false };
+const ANSWER = { values: { title: "Plan" }, again: null };
 
 /** Bind a shortcut to an action of the shell. */
 function shellKey(key: string, name: string): Keybinding {
@@ -244,7 +244,7 @@ test("prompt in the shell from a framed sidebar, running the action with the ans
     await actions.run(write, null);
 
     expect({ prompted, written }).toEqual({
-        prompted: [{ action: write.reference, values: {}, asked: ["title"] }],
+        prompted: [{ action: write.reference, values: {}, asked: ["title"], isAgain: false }],
         written: [{ title: "Plan" }],
     });
 });
@@ -264,12 +264,19 @@ test("answer the shell's prompt through the page's own", async () => {
         action: write.reference,
         values: { title: "Draft" },
         asked: ["title"],
+        isAgain: true,
     });
 
     expect({ answer, questions }).toEqual({
         answer: ANSWER,
         questions: [
-            { action: write, values: { title: "Draft" }, asked: write.inputs, element: null },
+            {
+                action: write,
+                values: { title: "Draft" },
+                asked: write.inputs,
+                element: null,
+                isAgain: true,
+            },
         ],
     });
 });

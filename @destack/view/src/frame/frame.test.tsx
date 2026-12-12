@@ -58,10 +58,11 @@ const QUESTION: FrameQuestion = {
     action: { packageId: TASK.packageId, name: "write" },
     values: {},
     asked: ["title"],
+    isAgain: false,
 };
 
 /** The answer the shell gives each prompt. */
-const ANSWER = { values: { title: "Plan" }, isAgain: false };
+const ANSWER = { values: { title: "Plan" }, again: null };
 
 /** Frame an app, recording what the shell does for it, until the test ends. */
 function frameApp() {

@@ -102,7 +102,7 @@ export class Shell {
 
                 return null;
             },
-            "action.prompt": async ({ action, values, asked }) => {
+            "action.prompt": async ({ action, values, asked, isAgain }) => {
                 // prompt where the person last was, for the inputs the question names
                 const found = actions.require(action);
                 const inputs = asked.map((name) =>
@@ -116,6 +116,7 @@ export class Shell {
                     values,
                     asked: inputs,
                     element: actions.last(),
+                    isAgain,
                 });
 
                 return answer ?? null;
@@ -163,6 +164,7 @@ export class Shell {
                     action: question.action.reference,
                     values: question.values,
                     asked: question.asked.map((input) => input.name),
+                    isAgain: question.isAgain,
                 });
 
                 return answer ?? undefined;

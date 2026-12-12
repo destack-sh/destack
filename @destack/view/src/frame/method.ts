@@ -10,7 +10,7 @@ import { ActionAnswer } from "../page/action.ts";
 import { StatusEntry } from "../status/status.ts";
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 15, oldest: 15 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 16, oldest: 16 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -67,6 +67,8 @@ export const FrameQuestion = schema.object({
     values: schema.jsonObject(),
     /** The names of the inputs the person still gives. */
     asked: schema.array(schema.string().min(1)),
+    /** Whether it asks again once the last answer ran, as forms creating more do. */
+    isAgain: schema.boolean(),
 });
 /** A question for the person before an action runs. */
 export type FrameQuestion = schema.Infer<typeof FrameQuestion>;
