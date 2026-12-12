@@ -231,6 +231,7 @@ test("refuse invalid handshakes", async () => {
         view: computer.universe.storage.database.snapshot(),
         fetch: async () => new Response(null),
         synced: async () => {},
+        isSynced: async () => true,
         environment: computer.environment,
         region: "eu",
     };
@@ -266,6 +267,7 @@ test("refuse invalid handshakes", async () => {
     const waited: Watermark[] = [];
     const waiting = new Relay({
         ...options,
+        isSynced: async () => true,
         synced: async (watermarks) => {
             waited.push(...watermarks);
         },
@@ -343,6 +345,7 @@ test("refuse other regions", async () => {
         view: (await us.memory()).snapshot(),
         fetch: async () => new Response(null),
         synced: async () => {},
+        isSynced: async () => true,
         environment: computer.environment,
         region: "us",
     });
@@ -798,6 +801,7 @@ test("close moved tunnels", async () => {
         view: computer.universe.storage.database.snapshot(),
         fetch: async () => new Response(null),
         synced: async () => {},
+        isSynced: async () => true,
         environment: computer.environment,
         region: "eu",
     });

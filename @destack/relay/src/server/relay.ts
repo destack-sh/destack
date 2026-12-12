@@ -34,6 +34,7 @@ import { RelayError } from "../error/index.ts";
 import { PackageId } from "@destack/package";
 import relayPackage from "../package.ts";
 import {
+    RECONNECT_RETRY_MILLISECONDS,
     HANDSHAKE_HEADER,
     type Handshake,
     STANDING_ERRORS,
@@ -64,6 +65,8 @@ export interface RelayOptions {
     readonly environment: Pick<Environment, "clock" | "crypto" | "network" | "telemetry">;
     /** Wait until the replicas synced and reached some watermarks. */
     readonly synced: (watermarks: readonly Watermark[]) => Promise<void>;
+    /** Read whether the replicas hold every shape, so the directory lists every machine. */
+    readonly isSynced: () => Promise<boolean>;
     /** The region whose accounts' machines tunnel to the relay. */
     readonly region: RegionCode;
 }
@@ -82,6 +85,8 @@ export class Relay {
     readonly #view: Snapshot;
     /** Wait until the replicas synced and reached some watermarks. */
     readonly #synced: (watermarks: readonly Watermark[]) => Promise<void>;
+    /** Read whether the replicas hold every shape, so the directory lists every machine. */
+    readonly #isSynced: () => Promise<boolean>;
 
     /** The directory over the replica, which resolves names, handles and placements. */
     readonly #directory: Directory;
@@ -112,6 +117,7 @@ export class Relay {
         // resolve handles and names through the replicas
         this.#view = options.view;
         this.#synced = options.synced;
+        this.#isSynced = options.isSynced;
         this.#directory = new Directory(options.view);
         this.#clock = options.environment.clock;
         this.#telemetry = options.environment.telemetry;
@@ -478,18 +484,37 @@ export class Relay {
 
     /** Find where a machine's requests go. */
     async #destination(machineId: Identifier<"machine">): Promise<Destination> {
-        // refuse a machine without an answering endpoint, by its name while the directory has it
+        // refuse a machine without an answering endpoint, with a wait while it may reconnect
         const published = await this.#view
             .read(endpoint.table)
             .findFirst({ where: { parent: { id: machineId } } });
         if (published === undefined || !Endpoint.isAnswering(published, this.#clock.now())) {
             const named = await this.#machine(machineId);
-            throw RelayError.of(
-                "MACHINE_UNAVAILABLE",
-                named === undefined
-                    ? `machine '${machineId}' is unavailable: not in the directory`
-                    : `'${named.name}' is unavailable: disconnected`,
-            );
+            const retry = { retryAfter: RECONNECT_RETRY_MILLISECONDS };
+
+            // wait for a known machine to reconnect its tunnel
+            if (named !== undefined) {
+                throw RelayError.of(
+                    "MACHINE_UNAVAILABLE",
+                    `'${named.name}' is unavailable: disconnected`,
+                    retry,
+                );
+            }
+            // wait for the directory's first sync to learn the machine
+            else if (!(await this.#isSynced())) {
+                throw RelayError.of(
+                    "MACHINE_UNAVAILABLE",
+                    `machine '${machineId}' is unavailable: the directory is syncing`,
+                    retry,
+                );
+            }
+            // refuse a machine the synced directory lacks
+            else {
+                throw RelayError.of(
+                    "MACHINE_UNAVAILABLE",
+                    `machine '${machineId}' is unavailable: not in the directory`,
+                );
+            }
         }
 
         // route through its tunnel here, else to the relay with its tunnel or its own URL
