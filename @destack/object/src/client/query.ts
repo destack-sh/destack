@@ -429,6 +429,7 @@ async function* watchEither<Value>(
     let second:
         | Promise<IteratorResult<{ readonly value: Value; readonly position: db.LogPosition }>>
         | undefined;
+    let lastSecond: Value | undefined;
     try {
         while (!signal.aborted) {
             const { isFirst, result } = await Promise.race([
@@ -447,6 +448,7 @@ async function* watchEither<Value>(
                 stopping.abort();
                 stopping = new AbortController();
                 second = undefined;
+                lastSecond = undefined;
                 yield result.value;
                 if (isNothing(result.value.value)) {
                     other = opened(open, AbortSignal.any([signal, stopping.signal]));
@@ -458,9 +460,12 @@ async function* watchEither<Value>(
             else if (result.done === true) {
                 second = undefined;
             }
-            // yield the other's value
+            // yield the other's value when it changed
             else {
-                yield result.value;
+                if (result.value.value !== lastSecond) {
+                    lastSecond = result.value.value;
+                    yield result.value;
+                }
                 second = other?.next();
             }
         }
