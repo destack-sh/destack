@@ -473,7 +473,7 @@ class ScenarioServer {
 
             return type === MODULE_TYPE && typeof body === "string" ? body : undefined;
         });
-        const own = page.stylesheets.map((path) => `/${path}`);
+        const own = page.stylesheets.map((path) => resolution.url(root, path));
 
         return {
             script,
