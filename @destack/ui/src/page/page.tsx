@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, radius, space, stroke, weight, width } from "@destack/theme/tokens.stylex";
+import { color, font, radius, space, stroke, weight, width } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, omit } from "@destack/view";
 import {
     type ComponentProperties,
@@ -102,10 +102,11 @@ const styles = style.create({
         display: "flex",
         justifySelf: "start",
     },
-    // stretch the title and description to the header's width
+    // stretch the title and description to the header's width, the title in the display face
     title: {
         justifySelf: "stretch",
         margin: 0,
+        fontFamily: font.display,
         fontWeight: weight.semibold,
     },
     description: {

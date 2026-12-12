@@ -5,7 +5,7 @@ import { ObjectReference } from "@destack/sync";
 import { text } from "@destack/theme/text";
 import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
-import { color, font, radius, space, weight } from "@destack/theme/tokens.stylex";
+import { color, radius, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
@@ -80,7 +80,6 @@ const styles = style.create({
         gap: space[2],
     },
     heading: {
-        fontFamily: font.display,
         fontWeight: weight.semibold,
         color: color.foreground,
     },

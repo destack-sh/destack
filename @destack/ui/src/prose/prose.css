@@ -56,6 +56,7 @@
     /* style the prose's own elements, leaving the kit's parts among them as they are */
     @scope ([data-slot="prose"]) to (:scope [data-slot]) {
         /* set headings in the theme's title styles */
+        /* set the document's headlines in the theme's display face, its h4 as body text */
         :scope :where(h1, h2, h3, h4) {
             margin-block-end: 0;
             color: var(--destack-color-foreground);
@@ -63,7 +64,7 @@
         }
 
         :scope :where(h1) {
-            font-family: var(--destack-text-2xl-font-family);
+            font-family: var(--destack-font-display);
             font-size: var(--destack-text-2xl-font-size);
             font-weight: var(--destack-text-2xl-font-weight);
             line-height: var(--destack-text-2xl-line-height);
@@ -71,7 +72,7 @@
         }
 
         :scope :where(h2) {
-            font-family: var(--destack-text-xl-font-family);
+            font-family: var(--destack-font-display);
             font-size: var(--destack-text-xl-font-size);
             font-weight: var(--destack-text-xl-font-weight);
             line-height: var(--destack-text-xl-line-height);
@@ -79,7 +80,7 @@
         }
 
         :scope :where(h3) {
-            font-family: var(--destack-text-lg-font-family);
+            font-family: var(--destack-font-display);
             font-size: var(--destack-text-lg-font-size);
             font-weight: var(--destack-text-lg-font-weight);
             line-height: var(--destack-text-lg-line-height);

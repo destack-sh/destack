@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { field } from "@destack/object";
 import * as style from "@destack/style";
-import { color, radius, size, space, weight, width } from "@destack/theme/tokens.stylex";
+import { color, font, radius, size, space, weight, width } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type JSX, omit } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
@@ -41,7 +41,9 @@ const styles = style.create({
         justifyContent: "center",
         marginBottom: space[2],
     },
+    // set the headline of the empty place in the theme's display face, as a page's title
     title: {
+        fontFamily: font.display,
         fontWeight: weight.medium,
     },
     description: {
