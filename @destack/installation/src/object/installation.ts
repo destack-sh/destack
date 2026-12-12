@@ -232,6 +232,32 @@ export const InstallationInputs = schema.object({
 /** What a deploy applies a revision against. */
 export type InstallationInputs = schema.Infer<typeof InstallationInputs>;
 
+/** One resource an installation manages, owns or binds, with what keeps it from current. */
+export const InstallationResource = schema.object({
+    /** The resource's object type, by name. */
+    type: schema.string().min(1),
+    /** The resource's identifier. */
+    id: schema.string().min(1),
+    /** The resource's name. */
+    name: schema.string().min(1),
+    /** The condition keeping it from current, null once current. */
+    cause: Standing.nullable(),
+});
+/** One resource an installation manages, owns or binds. */
+export type InstallationResource = schema.Infer<typeof InstallationResource>;
+
+/** A plan waiting for approval on an installation, with its digest and open approval. */
+export const InstallationPlan = schema.object({
+    /** The steps waiting, across the installation, those it manages and resources. */
+    plan: Plan,
+    /** The plan's digest, which an approval gives. */
+    digest: Digest,
+    /** The approval its change request asks of the space managers, null until open. */
+    approval: schema.identifier("approval").nullable(),
+});
+/** A plan waiting for approval on an installation. */
+export type InstallationPlan = schema.Infer<typeof InstallationPlan>;
+
 /** A package installed in a space at a source, under a name. */
 export const installation = defineObject(
     {
@@ -390,31 +416,27 @@ export const installation = defineObject(
         resources: method.query({
             title: t.context("action")`Resources`,
             permission: "read",
-            output: schema.array(
-                schema.object({
-                    /** The resource's object type, by name. */
-                    type: schema.string().min(1),
-                    /** The resource's identifier. */
-                    id: schema.string().min(1),
-                    /** The resource's name. */
-                    name: schema.string().min(1),
-                    /** The condition keeping it from current, null once current. */
-                    cause: Standing.nullable(),
-                }),
-            ),
+            output: schema.array(InstallationResource),
         }),
 
         /** Read the plan waiting for approval with the digest that approves it. */
         plan: method.query({
             title: t.context("action")`Plan`,
             permission: "read",
+            output: InstallationPlan,
+        }),
+
+        /** Watch the installation's state, resources and pending plan as they change. */
+        watch: method.stream({
+            title: t.context("action")`Watch`,
+            permission: "read",
             output: schema.object({
-                /** The steps waiting, across the installation, those it manages and resources. */
-                plan: Plan,
-                /** The plan's digest, which an approval gives. */
-                digest: Digest,
-                /** The approval its change request asks of the space managers, null until open. */
-                approval: schema.identifier("approval").nullable(),
+                /** The installation. */
+                installation: method.row,
+                /** The resources the installation manages, owns or binds. */
+                resources: schema.array(InstallationResource),
+                /** The plan awaiting approval, null unless one awaits it. */
+                plan: InstallationPlan.nullable(),
             }),
         }),
 

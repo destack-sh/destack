@@ -1,11 +1,4 @@
-import {
-    approval,
-    type InstanceOf,
-    type ObjectType,
-    type ResultOf,
-    type Standing,
-} from "@destack/object";
-import { type ObjectReplica, Subscription } from "@destack/object/client";
+import { CallError, type InstanceOf, type ResultOf, type Standing } from "@destack/object";
 import { type Identifier, present } from "@destack/schema";
 import { InstallationError } from "../error/index.ts";
 import { Installation, installation } from "../object/index.ts";
@@ -21,74 +14,52 @@ export interface InstallationFollowState {
     readonly plan: ResultOf<typeof installation, "plan"> | null;
 }
 
-/** One installation of a space as a person follows it, through a replica of the space. */
+/** One installation of a space as a person follows it, over its server watch stream. */
 export class InstallationFollow {
     /** The installation. */
     readonly id: Identifier<"installation">;
     /** The space the installation is in. */
     readonly space: Identifier<"space">;
-    /** The replica of the space with its installations, approvals and resources. */
-    readonly #replica: Pick<ObjectReplica, "$collection">;
     /** The stack package's client in the space. */
     readonly #stack: StackClient;
-    /** The resource types whose changes in the space wake the follow. */
-    readonly #resources: readonly ObjectType[];
 
-    /** Follow an installation of a space through a replica, waking on its resource types. */
-    constructor(
-        id: Identifier<"installation">,
-        spaceId: Identifier<"space">,
-        replica: Pick<ObjectReplica, "$collection">,
-        stack: StackClient,
-        resources: readonly ObjectType[],
-    ) {
+    /** Follow an installation of a space through the stack package client. */
+    constructor(id: Identifier<"installation">, spaceId: Identifier<"space">, stack: StackClient) {
         // set the fields
         this.id = id;
         this.space = spaceId;
-        this.#replica = replica;
         this.#stack = stack;
-        this.#resources = resources;
     }
 
     /** Follow the installation's state with its resources and the plan awaiting approval. */
     async *states(signal: AbortSignal): AsyncGenerator<InstallationFollowState> {
-        // wake on each change of the installation, a requested approval or a resource of the space
+        // stream states from the space until removed or stopped, aborting on early return
         const { id, space: spaceId } = this;
-        const replica = this.#replica;
-        const changes = Object.fromEntries(
-            this.#resources.map((type) => [type.name, replica.$collection(type).findMany()]),
+        const watching = new AbortController();
+        const stop = AbortSignal.any([signal, watching.signal]);
+        const stream = await CallError.found(
+            this.#stack.installation.watch({ scope: spaceId, id }, { signal: stop }),
         );
-        const followed = Subscription.latest(
-            {
-                installed: replica.$collection(installation).findFirst({ where: { id } }),
-                asked: replica.$collection(approval).findMany({ where: { state: "requested" } }),
-                resources: {
-                    watch: (watching: AbortSignal) => Subscription.latest(changes, watching),
-                },
-            },
-            signal,
-        );
-        for await (const { installed } of followed) {
-            // refuse an installation gone
-            if (installed === undefined) {
-                throw InstallationError.of(
-                    "INSTALLATION_NOT_FOUND",
-                    `installation '${id}' of '${spaceId}' not found`,
-                );
+        if (stream === undefined) {
+            throw InstallationError.of(
+                "INSTALLATION_NOT_FOUND",
+                `installation '${id}' of '${spaceId}' not found`,
+            );
+        }
+        try {
+            for await (const state of stream) {
+                yield state;
             }
+        } finally {
+            watching.abort();
+        }
 
-            // read the resources it manages, owns or binds
-            const resources = await this.#stack.installation.resources({ scope: spaceId, id });
-
-            // read the plan while the installation or a resource awaits approval
-            const isAwaiting =
-                installation.progress(installed) === "approval" ||
-                resources.some((resource) => resource.cause?.progress === "approval");
-            const plan = isAwaiting
-                ? await this.#stack.installation.plan({ scope: spaceId, id })
-                : null;
-
-            yield { installation: installed, resources, plan };
+        // refuse an installation removed while followed
+        if (!signal.aborted) {
+            throw InstallationError.of(
+                "INSTALLATION_NOT_FOUND",
+                `installation '${id}' of '${spaceId}' not found`,
+            );
         }
     }
 
@@ -130,14 +101,8 @@ export class InstallationFollow {
             throw InstallationFollow.#stopped(this.id, latest, error);
         }
 
-        // report a stopped follow, else refuse a closed replica
-        if (signal.aborted) {
-            throw InstallationFollow.#stopped(this.id, latest, signal.reason);
-        }
-        throw InstallationError.of(
-            "REPLICA_BLOCKED",
-            `cannot follow '${this.id}': the replica closed before it was served`,
-        );
+        // report a stopped follow
+        throw InstallationFollow.#stopped(this.id, latest, signal.reason);
     }
 
     /** Refuse a follow its signal stopped, describing where the installation stood. */
