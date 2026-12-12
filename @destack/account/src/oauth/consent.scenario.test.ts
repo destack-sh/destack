@@ -309,7 +309,7 @@ test("ask consent of every delegate without a grant", async () => {
     const consent = (delegate: typeof notes) => [
         "BAD_REQUEST",
         "CONSENT_REQUIRED",
-        `the token endpoint refused the request: consent_required: consent is required: '${owner.id}' has not granted '${delegate.id}' what the call needs`,
+        `the token endpoint refused the request: consent_required: consent is required: '${owner.id}' has not granted '${delegate.id}' 'client.read'`,
     ];
     expect({ within, outside, unbound, homeDelegate, homePerson, grants }).toEqual({
         within: consent(inbox),
