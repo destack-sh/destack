@@ -250,7 +250,12 @@ export function stubPopovers(): void {
     const show = Object.getOwnPropertyDescriptor(prototype, "showPopover");
     const hide = Object.getOwnPropertyDescriptor(prototype, "hidePopover");
     const matches = Object.getOwnPropertyDescriptor(Element.prototype, "matches");
-    const match = Element.prototype.matches;
+    const original: unknown = matches?.value;
+    if (typeof original !== "function") {
+        throw new TypeError("element matches method is missing");
+    }
+    const match = (element: Element, selectors: string): boolean =>
+        Boolean(Reflect.apply(original, element, [selectors]));
 
     // mark a shown popover with the slot of the element it anchors to, firing its toggle
     Object.defineProperty(prototype, "showPopover", {
@@ -276,7 +281,7 @@ export function stubPopovers(): void {
     Object.defineProperty(Element.prototype, "matches", {
         configurable: true,
         value(this: Element, selectors: string) {
-            return match.call(this, selectors.replaceAll(":popover-open", "[data-popover-open]"));
+            return match(this, selectors.replaceAll(":popover-open", "[data-popover-open]"));
         },
     });
 
