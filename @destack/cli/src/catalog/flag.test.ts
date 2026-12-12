@@ -2,7 +2,7 @@ import { space } from "@destack/account/object";
 import { expect, test, refusal } from "@destack/test";
 import { principal, relation, union } from "@destack/access";
 import { Filter } from "@destack/db";
-import { defineObject, field } from "@destack/object";
+import { defineObject, field, nested } from "@destack/object";
 import { schema } from "@destack/schema";
 import { FlagSet } from "./flag.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -42,6 +42,20 @@ const card = defineObject(
         title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
         scope: space,
         fields: { title: field.string(), owner: field.subject().optional() },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** A step nested under another step, which a flag takes as its parent's identifier. */
+const step = defineObject(
+    {
+        name: "step",
+        plural: "steps",
+        title: t`${plural(argument("count"), { one: "Step", other: "Steps" })}`,
+        scope: space,
+        fields: { title: field.string() },
+        traits: [nested({ in: "self", optional: true, add: "write" })],
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
     (method) => ({ create: method.create() }),
@@ -164,4 +178,14 @@ test("take a subject flag", async () => {
         addressed: { owner: ben },
         cleared: { owner: null },
     });
+});
+
+test("take a parent flag by its identifier", () => {
+    // offer one flag for the parent, writing its identifier as the reference
+    const flags = FlagSet.input(step, "create");
+    const filter = flags.filter("user-1", NOW, "UTC");
+    expect([
+        Object.keys(flags.options()),
+        flags.input({ title: "Draft", parent: "step-1" }, {}, filter),
+    ]).toEqual([["parent", "title"], { title: "Draft", parent: { id: "step-1" } }]);
 });

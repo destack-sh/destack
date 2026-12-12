@@ -89,6 +89,9 @@ const RESERVED: ReadonlySet<string> = new Set([
     ...Object.keys(GLOBAL_OPTIONS),
 ]);
 
+/** The input property of a row's parent, which methods find by its identifier. */
+const PARENT = "parent";
+
 /** The days of `@name`, by their offset from today. */
 const RELATIVE_DAYS: Readonly<Record<string, number>> = { yesterday: -1, today: 0, tomorrow: 1 };
 
@@ -654,7 +657,8 @@ export class FlagSet {
             // take a scalar, a reference by its identifier, and the scalars of a structured value where nested
             const scalar = FlagSet.#scalar(alternatives);
             const isReference =
-                prefix.length === 0 && (type.fields[property]?.reference ?? "none") !== "none";
+                prefix.length === 0 &&
+                (property === PARENT || (type.fields[property]?.reference ?? "none") !== "none");
             const parts = isReference ? FlagSet.#properties(alternatives) : undefined;
             const identifier =
                 parts?.["id"] === undefined ? undefined : FlagSet.#scalar(parts["id"]);
