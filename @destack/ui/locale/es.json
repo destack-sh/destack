@@ -307,6 +307,11 @@
             "locations": ["src/floating-panel/floating-panel.scenario.tsx"],
             "translation": "Un panel de notas que se mueve por su cabecera y cambia de tamaño por sus lados."
         },
+        "13x56wl9p2zem": {
+            "source": "As wide as body text reads well.",
+            "locations": ["src/page/page.tsx"],
+            "translation": "Tan ancha como se lee bien el texto."
+        },
         "13yclj9bt0rcp": {
             "source": "Image",
             "context": "option",
@@ -4426,6 +4431,7 @@
             "source": "Width",
             "context": "label",
             "locations": [
+                "src/page/page.tsx",
                 "src/popover/popover.tsx",
                 "src/value-field/size.tsx",
                 "src/value-field/text.tsx"
@@ -6637,6 +6643,11 @@
             "locations": ["src/hover-card/hover-card.scenario.tsx"],
             "translation": "La tarjeta de perfil de la mención, abierta bajo la mención."
         },
+        "3auyxnrrvtsvm": {
+            "source": "As wide as a row of a description beside its control.",
+            "locations": ["src/page/page.tsx"],
+            "translation": "Tan ancha como una fila con una descripción junto a su control."
+        },
         "3av9nkhvniq6c": {
             "source": "Between",
             "context": "option",
@@ -7859,6 +7870,11 @@
             "locations": ["src/value-field/paint.tsx"],
             "translation": "Añadir capa"
         },
+        "3pgdnehu5vx9k": {
+            "source": "How wide the page's column runs.",
+            "locations": ["src/page/page.tsx"],
+            "translation": "Qué tan ancha es la columna de la página."
+        },
         "3pjjb4kpdlzxd": {
             "source": "Put on shelf",
             "locations": ["src/action/action-menu.scenario.tsx"],
@@ -8491,6 +8507,12 @@
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Cargando emojis…"
         },
+        "5vj0uwmj1zyy": {
+            "source": "Form",
+            "context": "option",
+            "locations": ["src/page/page.tsx"],
+            "translation": "Formulario"
+        },
         "5y1o8ehjxcpy": {
             "source": "Layer {$p0}",
             "context": "label",
@@ -9052,6 +9074,12 @@
                 "src/value-field/transition.tsx"
             ],
             "translation": "Duración"
+        },
+        "ds7vyn3ozh93": {
+            "source": "Page",
+            "context": "option",
+            "locations": ["src/page/page.tsx"],
+            "translation": "Página"
         },
         "duc78c6rk3w1": {
             "source": "Move a person's appearance to this device.",
