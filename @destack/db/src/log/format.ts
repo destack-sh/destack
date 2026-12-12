@@ -10,4 +10,4 @@ export const STAMP = "__destack_stamp";
 export const DATABASE_MANAGER = "database";
 
 /** The format of a database on disk: its log's tables. */
-export const DATABASE_FORMAT = new Format("@destack/db", "database", { current: 8, oldest: 8 });
+export const DATABASE_FORMAT = new Format("@destack/db", "database", { current: 9, oldest: 9 });
