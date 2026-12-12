@@ -135,6 +135,12 @@ const SIDE_STOPS = [0, 0.55, 0.84, 1] as const;
 /** How far below a strip its horizon lies, in strip heights, keeping its text on deeper sky. */
 const STRIP_FOOT = 1.8;
 
+/** How strongly the grain blends into the sky in soft light, strongest in its mid tones. */
+const GRAIN_OPACITY = 0.5;
+
+/** The side of the grain tile in pixels: 65k pixels, wide enough to hide its repeat. */
+const GRAIN_TILE = 256;
+
 /** How far the sky's colours turn toward a fully tinted theme's hue: a third, still a sky. */
 const TINT_SHARE = 1 / 3;
 
@@ -153,6 +159,10 @@ export interface SkyLook {
     readonly tint: number;
     /** The chroma of a theme's tint that turns the colours fully. */
     readonly tintChroma: number;
+    /** How strongly the grain lies over the sky, from 0 to 1. */
+    readonly grain: number;
+    /** The side of the noise tile the grain repeats, in pixels. */
+    readonly grainTile: number;
 }
 
 /** The brand's sky: soft twilights over a glowing horizon. */
@@ -162,6 +172,8 @@ const LOOK: SkyLook = {
     strip: STRIP_FOOT,
     tint: TINT_SHARE,
     tintChroma: TINT_CHROMA,
+    grain: GRAIN_OPACITY,
+    grainTile: GRAIN_TILE,
 };
 
 /**
@@ -712,6 +724,40 @@ function paintSky(
         context.arc(sunAt.x, sunAt.y, radius, 0, Math.PI * 2);
         context.fill();
     }
+
+    // draw a tile of grain around mid grey from a fixed seed, so it holds still between paints
+    const grainSide = look.grainTile;
+    const tile = new OffscreenCanvas(grainSide, grainSide);
+    const tileContext = tile.getContext("2d");
+    if (tileContext === null) {
+        throw new TypeError("the sky's grain needs a 2d canvas");
+    }
+    const grain = tileContext.createImageData(grainSide, grainSide);
+    let seed = 1;
+    const random = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+
+        return seed / 4294967296;
+    };
+    for (let at = 0; at < grain.data.length; at += 4) {
+        // sum three draws for a bell curve around mid grey, lighter and darker alike
+        const value = Math.round(((random() + random() + random()) / 3) * 255);
+        grain.data.set([value, value, value, 255], at);
+    }
+    tileContext.putImageData(grain, 0, 0);
+
+    // blend it in soft light at the device's own pixels, so it deepens mid tones and spares the extremes
+    const pattern = context.createPattern(tile, "repeat");
+    if (pattern === null) {
+        throw new TypeError("the sky's grain needs a pattern");
+    }
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.globalCompositeOperation = "soft-light";
+    context.globalAlpha = look.grain;
+    context.fillStyle = pattern;
+    context.fillRect(0, 0, context.canvas.width, context.canvas.height);
+    context.restore();
 }
 
 /** Paint the sky over the viewer on every sky canvas once loaded, then each interval and resize. */
