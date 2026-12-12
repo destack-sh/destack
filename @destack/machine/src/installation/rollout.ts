@@ -226,11 +226,9 @@ export class Rollout {
         const found =
             request === undefined
                 ? undefined
-                : await reader
-                      .read(approval.table)
-                      .findFirst({
-                          where: { scope: this.target.scope, parent: { id: request.id } },
-                      });
+                : await reader.read(approval.table).findFirst({
+                      where: { scope: this.target.scope, parent: { id: request.id } },
+                  });
 
         return found?.id ?? null;
     }
