@@ -22,9 +22,8 @@ import financePackage from "@destack/finance/package";
 import vaultPackage from "@destack/vault/package";
 import settingPackage from "@destack/setting/package";
 import installationPackage from "@destack/installation/package";
-import { bucket, database, installation, type route } from "@destack/installation/object";
+import { type route } from "@destack/installation/object";
 import { InstallationFollow } from "@destack/installation/client";
-import { approval } from "@destack/object";
 import forgePackage, { FORGE_INSTALLATION } from "@destack/forge/package";
 import { vault } from "@destack/vault/object";
 import type { Identifier } from "@destack/schema";
@@ -260,7 +259,7 @@ export class Deployment {
 
         // install each one, which Home brings later
         for (const handle of [PLATFORM.handle, ...PLATFORM.publishers]) {
-            await Deployment.#forge(device, session, handle, opened);
+            await Deployment.#forge(device, session, handle);
         }
     }
 
@@ -378,7 +377,6 @@ export class Deployment {
         device: ComputerDevice<LoopbackCredential>,
         session: Session<UserIdentity>,
         handle: string,
-        opened: AsyncDisposableStack,
     ): Promise<void> {
         // find the forge at the machine serving the account's home
         const owner = await Deployment.#owner(session, handle);
@@ -402,20 +400,7 @@ export class Deployment {
             }));
 
         // follow the forge until it serves its current revision, refusing its failure, or the wait runs out
-        const resources = { database, bucket };
-        const followed = await device.open(
-            session,
-            { space: home },
-            { installation, approval, ...resources },
-            opened,
-        );
-        const follow = new InstallationFollow(
-            id,
-            home,
-            followed,
-            installations,
-            Object.values(resources),
-        );
+        const follow = new InstallationFollow(id, home, installations);
         await follow.served(AbortSignal.timeout(INSTALL_MILLISECONDS));
     }
 
