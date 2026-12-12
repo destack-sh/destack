@@ -225,19 +225,30 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
         // compare each stored part given, and an absent part as null for a whole value
         const given = this.#given(name, value);
         const isWhole = this.schema.safeParse({ ...this.constants, ...given }).success;
-        const matched: [string, JsonValue][] = Object.entries({
-            ...this.shared,
-            ...this.parts,
-        }).flatMap(([part, column]): [string, JsonValue][] => {
+        let isSimple = true;
+        const simple: Record<string, JsonCondition[string]> = {};
+        const matched: Record<string, JsonValue> = {};
+        for (const [part, column] of Object.entries({ ...this.shared, ...this.parts })) {
             const each = given[part];
             if (each !== undefined) {
-                return [[column, each]];
+                matched[column] = each;
+                if (
+                    typeof each === "string" ||
+                    typeof each === "number" ||
+                    typeof each === "boolean"
+                ) {
+                    simple[column] = each;
+                } else {
+                    isSimple = false;
+                }
+            } else if (isWhole) {
+                matched[column] = { isNull: true };
+                simple[column] = { isNull: true };
             }
+        }
 
-            return isWhole ? [[column, { isNull: true }]] : [];
-        });
-
-        return Condition.schema.parse(Object.fromEntries(matched));
+        // skip full condition schema parsing when every matched part is a scalar or null check
+        return isSimple ? simple : Condition.schema.parse(matched);
     }
 
     /** Read a value's parts, refusing a value that is no object or changes a constant part. */
