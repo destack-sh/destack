@@ -1124,6 +1124,18 @@ A page imports each descendant stylesheet once.
 @import "@destack/ui/prose.css";
 ```
 
+## Conventions
+
+### Copy
+
+The kit's texts follow the copy conventions of [`@destack/locale`](../locale#copy), and stay general so that apps rarely replace them.
+
+| Text        | Shape                    | Write             |
+| ----------- | ------------------------ | ----------------- |
+| icon button | its action, as its label | "Clear search"    |
+| field       | its name, as its label   | "Search settings" |
+| empty list  | what found nothing       | "No results."     |
+
 ## Comparison
 
 ### shadcn/ui

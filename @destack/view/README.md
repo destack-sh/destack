@@ -1033,6 +1033,19 @@ Import a part of a kit by name, or the whole module as a namespace when a part h
 | `import { BoardItem } from "@destack/ui/board"` | by default                          |
 | `import * as board from "@destack/ui/board"`    | a part has the same name as `board` |
 
+### Copy
+
+Views follow the copy conventions of [`@destack/locale`](../locale#copy).
+Pages show people their state.
+`Failure` messages are for developers: lowercase, without a period.
+
+| Text              | Shape                               | Write                                               |
+| ----------------- | ----------------------------------- | --------------------------------------------------- |
+| state title       | what happened, without a period     | "Nothing here"                                      |
+| state description | what to do                          | "Ask whoever runs this space to share it with you." |
+| empty state       | what is missing, then how to add it | "No notes yet. Create one with ⌘N."                 |
+| no results        | what found nothing                  | "No terms match these filters."                     |
+
 ## Comparison
 
 ### Next.js

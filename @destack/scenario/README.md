@@ -185,6 +185,7 @@ Name a state by what it shows, in this order in its module, and a run by what ha
 ### Descriptions
 
 Describe a state by what it shows, and a run by what happens, verb first.
+Descriptions follow the copy conventions of [`@destack/locale`](../locale#copy).
 
 | Kind  | Description                                     |
 | ----- | ----------------------------------------------- |
