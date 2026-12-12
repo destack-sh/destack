@@ -280,8 +280,9 @@ export class BrowserClient {
         }
         // refuse any other failure
         else if (!response.ok) {
-            throw AccountError.of(
-                "HOST_UNREACHABLE",
+            throw AccountError.peer(
+                "HOST",
+                response.status,
                 `could not bind the client at the host: HTTP ${response.status}`,
             );
         }
@@ -302,8 +303,9 @@ export class BrowserClient {
             }),
         );
         if (response.status !== expected) {
-            throw AccountError.of(
-                "HOST_UNREACHABLE",
+            throw AccountError.peer(
+                "HOST",
+                response.status,
                 `could not call '${path}' at the host: HTTP ${response.status} '${await response.text()}'`,
             );
         }

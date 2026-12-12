@@ -138,7 +138,7 @@ export const TokenSet = {
     refreshToken(tokens: TokenSet): string {
         if (tokens.refreshToken === null) {
             throw AccountError.of(
-                "REFRESH_TOKEN_UNREACHABLE",
+                "ISSUER_UNREACHABLE",
                 "could not read a refresh token from the issuer",
             );
         }
@@ -243,8 +243,9 @@ export class Issuer {
         const [path] = METADATA_PATHS;
         const response = await this.#fetch(new Request(`${this.url}${path}`));
         if (!response.ok) {
-            throw AccountError.of(
-                "METADATA_UNREACHABLE",
+            throw AccountError.peer(
+                "ISSUER",
+                response.status,
                 `could not read the issuer's metadata: status ${response.status}`,
             );
         }
@@ -424,8 +425,9 @@ export class Issuer {
             resource: PackageId.resource(accountPackage.id),
         });
         if (!response.ok) {
-            throw AccountError.of(
-                "DEVICE_CODE_UNREACHABLE",
+            throw AccountError.peer(
+                "ISSUER",
+                response.status,
                 `could not get a device code from the issuer: status ${response.status}`,
             );
         }
@@ -529,8 +531,9 @@ export class Issuer {
             client_id: clientId,
         });
         if (!response.ok) {
-            throw AccountError.of(
-                "REVOCATION_UNREACHABLE",
+            throw AccountError.peer(
+                "ISSUER",
+                response.status,
                 `could not revoke the token at the issuer: status ${response.status}`,
             );
         }
@@ -733,7 +736,7 @@ export class Issuer {
         // refuse a sign-in without an ID token
         if (granted.id_token === undefined) {
             throw AccountError.of(
-                "ID_TOKEN_UNREACHABLE",
+                "ISSUER_UNREACHABLE",
                 "could not read an ID token from the issuer",
             );
         }
@@ -741,7 +744,7 @@ export class Issuer {
         // refuse an ID token without a payload
         const [, payload] = granted.id_token.split(".");
         if (payload === undefined) {
-            throw AccountError.of("ID_TOKEN_UNREACHABLE", "could not parse the issuer's ID token");
+            throw AccountError.of("ISSUER_UNREACHABLE", "could not parse the issuer's ID token");
         }
 
         // read the person from its claims, trusted as the token endpoint's answer (OIDC Core 3.1.3.7)
@@ -790,7 +793,7 @@ export class Issuer {
         const parsed = definition.safeParse(value);
         if (!parsed.success) {
             throw AccountError.of(
-                "ANSWER_UNREACHABLE",
+                "ISSUER_UNREACHABLE",
                 `could not read the issuer's answer: status ${response.status}`,
             );
         }

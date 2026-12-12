@@ -10,12 +10,6 @@ export const SECOND_MILLISECONDS = 1000;
 /** The media type of a JSON answer (RFC 8259 11). */
 const JSON_TYPE = "application/json";
 
-/** The status of an endpoint asked too often, which a later call may not meet (RFC 6585 4). */
-const TOO_MANY_REQUESTS_STATUS = 429;
-
-/** The first status of a server's own failure, which a later call may not meet (RFC 9110 15.6). */
-const SERVER_ERROR_STATUS = 500;
-
 /** The JWT type of a request object (RFC 9101 10.8). */
 export const REQUEST_OBJECT_TYPE = "oauth-authz-req+jwt";
 
@@ -153,26 +147,13 @@ export const TokenResponse = Object.assign(
             const reason =
                 oauth?.success === true ? OAuthErrorCode.reason(oauth.data.error) : undefined;
 
-            // fail as unavailable on a limit or a failure of the endpoint's own, with the wait it states
-            const isKnown = oauth?.success === true && reason !== undefined;
-            const isFailing =
-                response.status === TOO_MANY_REQUESTS_STATUS ||
-                response.status >= SERVER_ERROR_STATUS;
-            if (!isKnown && isFailing) {
-                const retryAfter = HttpTransport.retryAfter(response, now);
-
-                return AccountError.of(
-                    "TOKEN_ENDPOINT_UNAVAILABLE",
-                    `token endpoint is unavailable: answered '${response.status}'`,
-                    retryAfter === undefined ? {} : { retryAfter },
-                );
-            }
-
-            // fail as a bad gateway on any other answer without a known OAuth error
+            // read any other answer by its status
             if (oauth?.success !== true || reason === undefined) {
-                return AccountError.of(
-                    "TOKEN_ENDPOINT_UNREACHABLE",
+                return AccountError.peer(
+                    "ISSUER",
+                    response.status,
                     `could not call the token endpoint: ${response.status} '${text}'`,
+                    { retryAfter: HttpTransport.retryAfter(response, now) },
                 );
             }
 

@@ -298,8 +298,9 @@ async function exchange(
     const request = new Request(PROVIDERS[id].token, { method: "POST", headers, body });
     const response = await environment.network.fetch(request);
     if (!response.ok) {
-        throw AccountError.of(
-            "TOKEN_ENDPOINT_UNREACHABLE",
+        throw AccountError.peer(
+            "PROVIDER",
+            response.status,
             `could not exchange the code at '${id}': ${response.status}`,
         );
     }
@@ -343,8 +344,9 @@ async function github(
         new Request(`https://api.github.com${path}`, { headers }),
     );
     if (!response.ok) {
-        throw AccountError.of(
-            "ANSWER_UNREACHABLE",
+        throw AccountError.peer(
+            "PROVIDER",
+            response.status,
             `could not read '${path}' from github: ${response.status}`,
         );
     }

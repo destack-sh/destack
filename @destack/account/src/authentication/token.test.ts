@@ -44,29 +44,25 @@ test("classify token refusals", async () => {
             "the token endpoint refused the request: access_denied: machine is disabled",
         ],
         [
-            "BAD_GATEWAY",
-            "TOKEN_ENDPOINT_UNREACHABLE",
+            "INTERNAL_SERVER_ERROR",
+            "ISSUER_BROKEN",
             `could not call the token endpoint: 400 '{"error":"server_busy"}'`,
         ],
+        ["NOT_FOUND", "ISSUER_NOT_FOUND", "could not call the token endpoint: 404 'not found'"],
         [
             "BAD_GATEWAY",
-            "TOKEN_ENDPOINT_UNREACHABLE",
-            "could not call the token endpoint: 404 'not found'",
+            "ISSUER_UNREACHABLE",
+            "could not call the token endpoint: 500 'upstream failed'",
         ],
         [
             "SERVICE_UNAVAILABLE",
-            "TOKEN_ENDPOINT_UNAVAILABLE",
-            "token endpoint is unavailable: answered '500'",
+            "ISSUER_UNAVAILABLE",
+            "could not call the token endpoint: 503 'starting'",
         ],
         [
             "SERVICE_UNAVAILABLE",
-            "TOKEN_ENDPOINT_UNAVAILABLE",
-            "token endpoint is unavailable: answered '503'",
-        ],
-        [
-            "SERVICE_UNAVAILABLE",
-            "TOKEN_ENDPOINT_UNAVAILABLE",
-            "token endpoint is unavailable: answered '429'",
+            "ISSUER_UNAVAILABLE",
+            "could not call the token endpoint: 429 'slow down'",
         ],
     ]);
 });
@@ -90,8 +86,8 @@ test("read token endpoint waits", async () => {
     );
 
     expect(waits).toEqual([
-        ["TOKEN_ENDPOINT_UNAVAILABLE", 2000, true],
-        ["TOKEN_ENDPOINT_UNAVAILABLE", 5000, true],
-        ["TOKEN_ENDPOINT_UNAVAILABLE", undefined, true],
+        ["ISSUER_UNAVAILABLE", 2000, true],
+        ["ISSUER_UNAVAILABLE", 5000, true],
+        ["ISSUER_UNREACHABLE", undefined, true],
     ]);
 });
