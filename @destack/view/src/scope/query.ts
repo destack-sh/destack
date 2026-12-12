@@ -2,13 +2,14 @@ import { account, space, user } from "@destack/account/object";
 import { Moment } from "@destack/db";
 import {
     type ActionContext,
-    type ObjectAppearance,
+    ObjectAppearance,
     type ObjectRow,
+    Numbered,
     ObjectConnectionSet,
     type ObjectConnectionState,
     type ObjectType,
 } from "@destack/object";
-import { mapValues, present } from "@destack/schema";
+import { mapValues, present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import {
     ObjectCollection,
@@ -137,6 +138,24 @@ export function useAppearance(type: ObjectType): (row: ObjectRow) => ObjectAppea
         const context = { ...actions.context(environment), scope: row.scope };
 
         return type.appearance(row, context, locale);
+    };
+}
+
+/** Read the identifiers people use for a type's objects, such as LAUNCH-214, with live keys. */
+export function useIdentifier(type: ObjectType): (row: ObjectRow) => string {
+    // follow the objects giving the keys, such as projects, when identifiers have a key
+    const keyType = type.numbering === undefined ? undefined : Numbered.keyType(type);
+    const client = keyType === undefined ? undefined : useClient({ key: keyType });
+    const keys = client === undefined ? undefined : useQuery(() => client.key.findMany({}));
+    const byId = createMemo(
+        () => new Map(keys?.().map((row) => [schema.string().parse(row["id"]), row]) ?? []),
+    );
+
+    return (row) => {
+        // read the key from the row's key object up through its parents, else the default
+        const key = type.numbering === undefined ? undefined : Numbered.keyOf(type, row, byId());
+
+        return ObjectAppearance.identifier(type, row, key);
     };
 }
 
