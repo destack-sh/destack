@@ -635,11 +635,10 @@ export class LocalUniverse {
             environment,
             released,
         );
-        await using build = await PlatformBuild.build(
-            CHECKOUT,
-            environment,
-            this.#options(version),
-        );
+        await using build = await PlatformBuild.build(CHECKOUT, environment, {
+            version,
+            mode: "release",
+        });
 
         // publish the changed ones at the checkout's commit, then ship them to the serving universe
         const isReleased = await build.publish(session, deployment.universe.origin, {
