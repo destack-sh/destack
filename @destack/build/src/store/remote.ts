@@ -303,8 +303,9 @@ export class RemoteBuildStore {
             return called;
         }
 
-        return BuildError.of(
-            "STORE_UNREACHABLE",
+        return BuildError.peer(
+            "STORE",
+            response.status,
             `could not call '${new URL(request.url).pathname}': HTTP ${response.status} '${answer}'`,
         );
     }

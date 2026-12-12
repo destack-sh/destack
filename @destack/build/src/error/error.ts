@@ -33,6 +33,7 @@ export const BuildError = defineErrorFamily({
         GRAPH_NOT_FOUND: {},
         MANIFEST_NOT_FOUND: {},
         MEMBER_NOT_FOUND: {},
+        STORE_NOT_FOUND: {},
 
         // conflict
         ATTACHMENT_CONFLICT: {},
@@ -61,6 +62,9 @@ export const BuildError = defineErrorFamily({
         // unsupported
         MANIFEST_FORMAT_UNSUPPORTED: {},
 
+        // unavailable
+        STORE_UNAVAILABLE: {},
+
         // unreachable
         COMPILER_UNREACHABLE: {},
         STORE_UNREACHABLE: {},
@@ -73,6 +77,7 @@ export const BuildError = defineErrorFamily({
         CHECKOUT_BROKEN: {},
         COMPILER_BROKEN: {},
         INVARIANT_BROKEN: {},
+        STORE_BROKEN: {},
     },
     audience: "host",
 });
