@@ -894,10 +894,13 @@ function spawn(
 function resultOf(response: BuildResponse): BuildResult {
     if (response.error !== undefined) {
         const { failure: described, audience } = response.error;
-        const { code, reason, domain, message, data } = described;
-        const failure = new FamilyError({ domain, reason, code, data, audience }, message, {
-            cause: response.error.cause,
-        });
+        const failure = new FamilyError(
+            { ...described, data: described.data, audience },
+            described.message,
+            {
+                cause: response.error.cause,
+            },
+        );
         if (response.error.stack !== undefined) {
             failure.stack = response.error.stack;
         }
