@@ -194,15 +194,15 @@ export class Schedule {
 
         return new Schedule({
             check,
-            unit: packTests("Unit", unitItems, TARGET_FAST_MILLISECONDS, MOST_FAST_RUNNERS),
+            unit: packTests("test.unit", unitItems, TARGET_FAST_MILLISECONDS, MOST_FAST_RUNNERS),
             scenario: packTests(
-                "Scenario",
+                "test.scenario",
                 scenarioItems,
                 TARGET_SCENARIO_MILLISECONDS,
                 MOST_SCENARIO_RUNNERS,
             ),
             browser: packTests(
-                "Browser",
+                "test.browser",
                 browserItems,
                 TARGET_SCENARIO_MILLISECONDS,
                 MOST_BROWSER_RUNNERS,
@@ -231,7 +231,7 @@ function packChecks(
             const packages = bin.items.map((item) => item.package).toSorted();
 
             return {
-                label: labelOf("Check", packages),
+                label: labelOf("check", packages),
                 milliseconds: Math.round(bin.weight),
                 packages,
             };

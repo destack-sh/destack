@@ -42,10 +42,10 @@ test("schedule a package by its recorded durations", async () => {
         scenario: schedule.scenario,
         browser: schedule.browser,
     }).toEqual({
-        check: [{ label: "Check: check", milliseconds: 9_000, packages: ["@destack/check"] }],
+        check: [{ label: "check: check", milliseconds: 9_000, packages: ["@destack/check"] }],
         unit: [
             {
-                label: "Unit: check",
+                label: "test.unit: check",
                 milliseconds: 100 * unitFiles.length,
                 databases: ["sqlite"],
                 work: [{ package: "@destack/check", files: [] }],
