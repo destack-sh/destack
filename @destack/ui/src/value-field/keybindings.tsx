@@ -20,7 +20,7 @@ import {
     type JSX,
     Show,
     useActions,
-    useDescription,
+    useObjectStoreDescription,
     useLocale,
 } from "@destack/view";
 import { Button } from "../button/index.ts";
@@ -190,7 +190,7 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
     // list the rows of every declared action
     const locale = useLocale();
     const actions = useActions();
-    const description = useDescription();
+    const description = useObjectStoreDescription();
     const rows = createMemo(async () => await KeybindingRow.list(description()));
 
     // read the person's combinations

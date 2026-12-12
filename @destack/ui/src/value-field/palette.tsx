@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import type { Choice } from "@destack/object";
 import { schema } from "@destack/schema";
 import { PaletteSources } from "@destack/view/palette";
-import { createMemo, type JSX, useDescription, useLocale } from "@destack/view";
+import { createMemo, type JSX, useObjectStoreDescription, useLocale } from "@destack/view";
 import { ChoiceItems } from "./input.tsx";
 import type { ValueInputProperties } from "./value-field.tsx";
 
@@ -10,7 +10,7 @@ import type { ValueInputProperties } from "./value-field.tsx";
 export function PaletteSourcesInput(properties: ValueInputProperties): JSX.Element {
     // read the sources: windows, spaces, recent objects and each package with views
     const locale = useLocale();
-    const description = useDescription();
+    const description = useObjectStoreDescription();
     const packages = createMemo(async () => {
         const served = description();
 
