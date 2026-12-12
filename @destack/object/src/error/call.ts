@@ -8,7 +8,7 @@ import {
 import { type MaybeOptionalOptions, resolveMaybeOptionalOptions } from "@orpc/shared";
 
 import { JsonValue, present, schema } from "@destack/schema";
-import type { Environment } from "@destack/environment";
+import { type Environment, HttpServer } from "@destack/environment";
 import { recordSpanException, TelemetryScope, trace } from "@destack/telemetry";
 import { ValidationError } from "@orpc/contract";
 import {
@@ -19,7 +19,7 @@ import {
     FailureReason,
     HTTP_DOMAIN,
 } from "@destack/error";
-import { PartitionRoute, RetryAfter, ScopeMove } from "./detail.ts";
+import { PartitionRoute, ScopeMove } from "./detail.ts";
 import { refuseInput } from "./error.ts";
 
 /** The failures every procedure declares to oRPC, by status alone, keeping a thrown one as is. */
@@ -41,8 +41,6 @@ export const DECLARED_ERRORS = {
 export const ERROR_DATA = {
     /** Where the call's scope is served: another machine, or another partition. */
     MISDIRECTED_REQUEST: schema.union([ScopeMove, PartitionRoute]),
-    /** How long until the call may be retried. */
-    TOO_MANY_REQUESTS: RetryAfter,
 } as const;
 
 /** What a call failure has beside its code, as gRPC's ErrorInfo beside its status. */
@@ -53,6 +51,8 @@ export type CallErrorOptions<Data> = ORPCErrorOptions<Data> & {
     readonly domain: string;
     /** The readable message. */
     readonly message: string;
+    /** The milliseconds until a retry, absent for none. */
+    readonly retryAfter?: number | undefined;
 };
 
 /** A failure's JSON body: oRPC's, with its reason and domain when a package gave one. */
@@ -71,6 +71,8 @@ const CallErrorJson = schema.object({
     reason: FailureReason.exactOptional(),
     /** The package whose reason it is. */
     domain: schema.string().min(1).exactOptional(),
+    /** The milliseconds until a retry. */
+    retryAfter: schema.number().nonnegative().exactOptional(),
 });
 
 /** A call failure: its code and status, its reason within its domain, a message and details. */
@@ -79,6 +81,8 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
     readonly reason: string;
     /** The package whose reason it is. */
     readonly domain: string;
+    /** The milliseconds until a retry, absent for none. */
+    readonly retryAfter: number | undefined;
 
     /** Create a failure with the status its code declares. */
     constructor(code: Code, ...rest: MaybeOptionalOptions<CallErrorOptions<Data>>) {
@@ -90,9 +94,10 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
             defined: options.defined ?? Object.hasOwn(DECLARED_ERRORS, code),
         });
 
-        // record its reason within its domain
+        // record its reason within its domain, and its wait
         this.reason = FailureReason.parse(options.reason);
         this.domain = options.domain;
+        this.retryAfter = options.retryAfter;
     }
 
     /** Describe a failure no package gave a reason, as HTTP's: its code is its reason. */
@@ -103,12 +108,44 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
         return new CallError(code, { ...options, reason: code, domain: HTTP_DOMAIN });
     }
 
-    /** Write the failure's body: oRPC's, with its reason and domain. */
+    /** Write the failure's body: oRPC's, with its reason, domain and wait. */
     override toJSON(): ORPCErrorJSON<Code, Data> & {
         readonly reason: string;
         readonly domain: string;
+        readonly retryAfter?: number;
     } {
-        return { ...super.toJSON(), reason: this.reason, domain: this.domain };
+        return {
+            ...super.toJSON(),
+            reason: this.reason,
+            domain: this.domain,
+            ...(this.retryAfter === undefined ? {} : { retryAfter: this.retryAfter }),
+        };
+    }
+
+    /** Copy the wait a failure's body states into its response's Retry-After header. */
+    static async withRetryAfter(response: Response): Promise<Response> {
+        // leave a success
+        if (response.ok) {
+            return response;
+        }
+
+        // read the failure's wait from its body, leaving a body that is no failure
+        const body: unknown = await response
+            .clone()
+            .json()
+            .catch(() => undefined);
+        const retryAfter = CallErrorJson.safeParse(body).data?.retryAfter;
+        if (retryAfter === undefined) {
+            return response;
+        }
+        const headers = new Headers(response.headers);
+        HttpServer.retryAfter(headers, retryAfter);
+
+        return new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers,
+        });
     }
 
     /** Read a failure from its body, a body without a reason as HTTP's, with a cause if given. */
@@ -120,7 +157,7 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
         }
 
         // read it with its reason, one without as HTTP's
-        const { reason, domain, ...read } = parsed.data;
+        const { reason, domain, retryAfter, ...read } = parsed.data;
 
         return new CallError(read.code, {
             ...(reason === undefined || domain === undefined
@@ -128,6 +165,7 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
                 : { reason, domain }),
             message: read.message,
             data: read.data,
+            retryAfter,
             status: read.status,
             defined: read.defined,
             ...options,
@@ -232,13 +270,14 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
         }
         // build a domain failure's call error with the failure as its cause
         else if (DomainError.is(error)) {
-            const { code, reason, domain, message, data } = error.toCallError();
+            const { code, reason, domain, message, data, retryAfter } = error.toCallError();
 
             return new CallError<CallErrorCode, JsonValue | undefined>(code, {
                 reason,
                 domain,
                 message,
                 data,
+                retryAfter,
                 cause: error,
             });
         }
@@ -291,7 +330,9 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
         // answer the reported error with its status
         const reported = CallError.report(error, telemetry);
         const response = Response.json(reported.toJSON(), { status: reported.status });
-        RetryAfter.write(response.headers, reported.data);
+        if (reported.retryAfter !== undefined) {
+            HttpServer.retryAfter(response.headers, reported.retryAfter);
+        }
 
         return response;
     }

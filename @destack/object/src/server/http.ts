@@ -11,7 +11,6 @@ import type { ResourceContext } from "@destack/resource/context";
 import type { ProcedureRouter } from "../procedure/index.ts";
 
 import { CallError } from "../error/index.ts";
-import { RetryAfter } from "../error/detail.ts";
 import {
     LINK_SECRET_HEADER,
     RequestContext,
@@ -417,7 +416,7 @@ export class Server implements AsyncDisposable {
             );
         }
 
-        return context.observed.attach(await RetryAfter.attach(result.response));
+        return context.observed.attach(await CallError.withRetryAfter(result.response));
     }
 
     /** Refuse new work, drain requests and dispose resources, once. */

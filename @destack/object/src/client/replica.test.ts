@@ -2493,9 +2493,7 @@ test("back off after dropped connections", async () => {
         push: async (home, push, signal) => {
             attempts.push(clock.now());
             if (attempts.length <= 2) {
-                throw SyncError.of("CONNECTION_UNAVAILABLE", "connection is unavailable: dropped", {
-                    data: {},
-                });
+                throw SyncError.of("CONNECTION_UNAVAILABLE", "connection is unavailable: dropped");
             }
 
             return await alice.push(home, push, signal);

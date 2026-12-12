@@ -1875,9 +1875,7 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Build the failure of a send the node could not answer, which the party retries. */
     static #unavailable(message: string): Error {
-        return ObjectError.of("SERVER_UNAVAILABLE", message, {
-            data: {},
-        });
+        return ObjectError.of("SERVER_UNAVAILABLE", message);
     }
 }
 

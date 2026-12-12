@@ -82,7 +82,7 @@ test("rate-limit posts per author", async () => {
         (error: unknown) => {
             const known = CallError.of(error);
 
-            return known === undefined ? error : [known.code, known.message, known.data];
+            return known === undefined ? error : [known.code, known.message, known.retryAfter];
         },
     );
     await write(users.bob);
@@ -93,6 +93,6 @@ test("rate-limit posts per author", async () => {
     expect(third).toEqual([
         "TOO_MANY_REQUESTS",
         "'post.create' exceeds its limit of 2 calls per 60000 ms",
-        { retryAfter: 30_000 },
+        30_000,
     ]);
 });

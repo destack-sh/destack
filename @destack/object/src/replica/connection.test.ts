@@ -204,7 +204,7 @@ test("keep the wait a failed credential exchange states", async () => {
                     "SERVER_UNAVAILABLE",
                     "server is unavailable: it is starting",
                     {
-                        data: { retryAfter: STARTING_RETRY_MILLISECONDS },
+                        retryAfter: STARTING_RETRY_MILLISECONDS,
                     },
                 );
             }
@@ -226,7 +226,7 @@ test("keep the wait a failed credential exchange states", async () => {
     // expect the connection's failure to state the server's wait, which logs it as a change
     expect({
         reason: failed?.reason,
-        retryAfter: failed === undefined ? undefined : Failure.retryAfter(failed),
+        retryAfter: failed === undefined ? undefined : failed.retryAfter,
     }).toEqual({ reason: "CONNECTION_UNAVAILABLE", retryAfter: STARTING_RETRY_MILLISECONDS });
 });
 
@@ -242,9 +242,9 @@ test("digest the store's connection beside its format", async () => {
 
     // compare the digest beside the tag: a changed connection takes a raised number and a new digest
     expect(await STORE_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.store/2",
-        oldest: 2,
-        digest: "afa11421b3d18e622f9e7c1126c21b8c1a4b533b9003cb69253ddf72c142227c",
+        format: "destack.object.store/3",
+        oldest: 3,
+        digest: "0e6b4afe12be9b3866be3131142345c262c2272457f8ea143d9fdafd89893b18",
     });
 });
 

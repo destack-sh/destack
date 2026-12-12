@@ -82,7 +82,7 @@ export class ObjectFileServer {
             throw ObjectError.of(
                 "RATE_EXHAUSTED",
                 `caller '${caller}' exceeds its limit of ${rate.count} parts per ${Duration.milliseconds(rate.every)} ms`,
-                { data: { retryAfter } },
+                { retryAfter },
             );
         }
 

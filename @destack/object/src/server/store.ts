@@ -1884,7 +1884,7 @@ export class ObjectStore {
                 throw ObjectError.of(
                     "REPLICA_UNAVAILABLE",
                     `replica of '${shape.scope}' is unavailable: still syncing`,
-                    { data: { retryAfter: REPLICA_RETRY_MILLISECONDS }, cause: error },
+                    { retryAfter: REPLICA_RETRY_MILLISECONDS, cause: error },
                 );
             });
     }
@@ -2494,7 +2494,7 @@ export class ObjectStore {
         return ObjectError.of(
             "REPLICA_UNAVAILABLE",
             `access of '${this.scope}' is unavailable: its outside chains are syncing`,
-            { cause: error, data: { retryAfter: REPLICA_RETRY_MILLISECONDS } },
+            { cause: error, retryAfter: REPLICA_RETRY_MILLISECONDS },
         );
     }
 
@@ -4053,7 +4053,7 @@ export class ObjectStore {
 
                 // refuse a late watermark
                 throw ObjectError.of("REPLICA_UNAVAILABLE", await this.#late(watermark, history), {
-                    data: { retryAfter: REPLICA_RETRY_MILLISECONDS },
+                    retryAfter: REPLICA_RETRY_MILLISECONDS,
                     cause: error,
                 });
             });
@@ -4271,7 +4271,7 @@ export class ObjectStore {
                     throw ObjectError.of(
                         "RATE_EXHAUSTED",
                         `'${object.name}.${name}' exceeds its limit of ${rate.count} calls per ${Duration.milliseconds(rate.every)} ms`,
-                        { data: { retryAfter } },
+                        { retryAfter },
                     );
                 }
             }

@@ -1,8 +1,7 @@
-import type { Environment } from "@destack/environment";
+import { type Environment, HttpTransport } from "@destack/environment";
 import { Digest } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { CallError } from "../error/index.ts";
-import { RetryAfter } from "../error/detail.ts";
 import { ObjectFileInput, ObjectFile, PART_BYTES, ObjectFilePart } from "./file.ts";
 
 /** How many parts of a file are sent at once, as browsers open six connections to a host. */
@@ -291,7 +290,7 @@ class PartUpload implements Upload {
 
             // refuse what no retry changes, a server over its rate saying when one does
             const due =
-                answer?.status === 429 ? RetryAfter.read(answer.headers, clock.now()) : undefined;
+                answer?.status === 429 ? HttpTransport.retryAfter(answer, clock.now()) : undefined;
             const isLast = attempt === PART_ATTEMPTS && due === undefined;
             if (answer !== undefined && (isLast || !RETRIED.has(answer.status))) {
                 throw await PartUpload.failure(answer);

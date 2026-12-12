@@ -1,13 +1,6 @@
 import { defineErrorFamily, type FamilyError, type ReasonOf } from "@destack/error";
 import { ValidationError, type SchemaIssue } from "@orpc/contract";
-import {
-    ApprovalDenial,
-    GrantDenial,
-    Issues,
-    PartitionRoute,
-    RetryAfter,
-    ScopeMove,
-} from "./detail.ts";
+import { ApprovalDenial, GrantDenial, Issues, PartitionRoute, ScopeMove } from "./detail.ts";
 import { schema } from "@destack/schema";
 import { Denial } from "@destack/access";
 
@@ -175,7 +168,7 @@ export const ObjectError = defineErrorFamily({
         VERSION_BLOCKED: {},
 
         // exhausted
-        RATE_EXHAUSTED: { data: RetryAfter },
+        RATE_EXHAUSTED: {},
         STORAGE_EXHAUSTED: {},
 
         // moved
@@ -186,8 +179,8 @@ export const ObjectError = defineErrorFamily({
         BUILD_FILE_UNAVAILABLE: {},
         CONNECTION_UNAVAILABLE: {},
         DATABASE_UNAVAILABLE: {},
-        REPLICA_UNAVAILABLE: { data: RetryAfter.partial() },
-        SERVER_UNAVAILABLE: { data: RetryAfter.partial() },
+        REPLICA_UNAVAILABLE: {},
+        SERVER_UNAVAILABLE: {},
         SETTLEMENT_UNAVAILABLE: {},
         WAKE_UP_UNAVAILABLE: {},
         WORKLOAD_UNAVAILABLE: {},

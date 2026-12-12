@@ -136,7 +136,7 @@ test("set Retry-After", () => {
     const { telemetry } = testSimulation().environment("test");
     const limited = CallError.response(
         ObjectError.of("RATE_EXHAUSTED", "call rate exceeds its limit", {
-            data: { retryAfter: 1500 },
+            retryAfter: 1500,
         }),
         telemetry,
     );
@@ -152,5 +152,37 @@ test("set Retry-After", () => {
     ]).toEqual([
         [429, "2"],
         [503, null],
+    ]);
+});
+
+test("copy waits into Retry-After", async () => {
+    // answer a limited call as a procedure does: its refusal as JSON, without the header
+    const limited = new CallError("TOO_MANY_REQUESTS", {
+        reason: "RATE_EXHAUSTED",
+        domain: import.meta.destack.package.name,
+        message: "call rate exceeds its limit",
+        retryAfter: 1500,
+    }).toJSON();
+    const answers = await Promise.all(
+        [
+            Response.json(limited, { status: 429 }),
+            Response.json({ text: "hello" }),
+            new Response("unavailable", { status: 503 }),
+        ].map((response) => CallError.withRetryAfter(response)),
+    );
+
+    // set it on the refusal alone, keeping each answer's status and body
+    expect(
+        await Promise.all(
+            answers.map(async (response) => [
+                response.status,
+                response.headers.get("retry-after"),
+                await response.text(),
+            ]),
+        ),
+    ).toEqual([
+        [429, "2", JSON.stringify(limited)],
+        [200, null, JSON.stringify({ text: "hello" })],
+        [503, null, "unavailable"],
     ]);
 });

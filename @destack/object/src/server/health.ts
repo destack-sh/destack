@@ -1,4 +1,10 @@
-import { type Clock, type Environment, STATE_ATTRIBUTE } from "@destack/environment";
+import {
+    type Clock,
+    type Environment,
+    HttpServer,
+    HttpTransport,
+    STATE_ATTRIBUTE,
+} from "@destack/environment";
 import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import { implement } from "./handler.ts";
@@ -6,7 +12,9 @@ import { health, HealthDescription, HealthStatus } from "../health/index.ts";
 import type { schema } from "@destack/schema";
 import { Observable } from "../client/observable.ts";
 import { ObjectError } from "../error/index.ts";
-import { RetryAfter } from "../error/detail.ts";
+
+/** The state of a server that does not listen yet, which a probe reads as starting. */
+const NOT_LISTENING = { status: "starting", reason: "the server does not listen yet" } as const;
 
 /** The milliseconds a starting server asks its callers to wait before they retry. */
 export const STARTING_RETRY_MILLISECONDS = 1000;
@@ -113,7 +121,7 @@ export class Health {
         return ObjectError.of(
             "SERVER_UNAVAILABLE",
             `server '${this.name}' is unavailable: ${status}: ${detail}`,
-            { data: status === "starting" ? { retryAfter: STARTING_RETRY_MILLISECONDS } : {} },
+            status === "starting" ? { retryAfter: STARTING_RETRY_MILLISECONDS } : {},
         );
     }
 
@@ -124,50 +132,45 @@ export class Health {
         deadline: number,
         signal?: AbortSignal,
     ): Promise<HealthState> {
-        // ask again after each pause that ends before the deadline
-        let asked = await Health.#ask(send, clock.now());
-        while (asked.pause !== undefined && clock.now() + asked.pause <= deadline) {
-            await clock.sleep(asked.pause, signal);
-            asked = await Health.#ask(send, clock.now());
-        }
+        // wait through a starting server, then read its state
+        const answered = await HttpTransport.wait(() => Health.#ask(send), clock, deadline, signal);
 
-        return asked.state;
+        return await Health.#read(answered);
     }
 
-    /** Ask a server's probe once, with the pause a starting server asks for. */
-    static async #ask(
-        send: () => Promise<Response>,
-        now: number,
-    ): Promise<{ readonly state: HealthState; readonly pause: number | undefined }> {
+    /** Ask a server's probe once, a server that does not listen yet answering as starting. */
+    static async #ask(send: () => Promise<Response>): Promise<Response> {
         try {
-            // read an accepted probe as up
-            const answered = await send();
-            const pause = RetryAfter.pause(answered, now);
-            const body = (await answered.text()).trim();
-            if (answered.ok) {
-                return { state: { status: "up", reason: body }, pause: undefined };
-            }
-
-            // read the status and reason of a refusal
-            const [line = ""] = body.split("\n");
-            const [named = "", ...reason] = line.split(": ");
-            const status = HealthStatus.safeParse(named);
-            if (!status.success) {
-                throw new TypeError(
-                    `probe answer is invalid: status ${answered.status} with '${line}'`,
-                );
-            }
-
-            return { state: { status: status.data, reason: reason.join(": ") }, pause };
+            return await send();
         } catch (error) {
-            // read a server that does not listen yet as starting
+            // answer for a server that does not listen yet
             if (!Failure.isUnavailable(error)) {
                 throw error;
             }
-            const state = { status: "starting", reason: "the server does not listen yet" } as const;
 
-            return { state, pause: STARTING_RETRY_MILLISECONDS };
+            return Health.#answer(NOT_LISTENING, false, false);
         }
+    }
+
+    /** Read the state a probe answered: up, or the status and reason of a refusal. */
+    static async #read(answered: Response): Promise<HealthState> {
+        // read an accepted probe as up
+        const body = (await answered.text()).trim();
+        if (answered.ok) {
+            return { status: "up", reason: body };
+        }
+
+        // read the status and reason of a refusal
+        const [line = ""] = body.split("\n");
+        const [named = "", ...reason] = line.split(": ");
+        const status = HealthStatus.safeParse(named);
+        if (!status.success) {
+            throw new TypeError(
+                `probe answer is invalid: status ${answered.status} with '${line}'`,
+            );
+        }
+
+        return { status: status.data, reason: reason.join(": ") };
     }
 
     /** Answer liveness and readiness probes, a refused readiness with its reason. */
@@ -195,9 +198,14 @@ export class Health {
             return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
         }
 
+        return Health.#answer(state, path === "/livez", request.method === "HEAD");
+    }
+
+    /** Answer a liveness or readiness probe for a state. */
+    static #answer(state: HealthState, isLiveness: boolean, isHead: boolean): Response {
         // check liveness or readiness
         const { status, reason } = state;
-        const ready = path === "/livez" ? status !== "stopped" : status === "up";
+        const ready = isLiveness ? status !== "stopped" : status === "up";
         const body = ready ? "ok\n" : `${status}: ${reason}\n`;
 
         // answer a server still starting with when to ask again, as its refusals do
@@ -206,13 +214,10 @@ export class Health {
             "cache-control": "no-store",
         });
         if (!ready && status === "starting") {
-            RetryAfter.write(headers, { retryAfter: STARTING_RETRY_MILLISECONDS });
+            HttpServer.retryAfter(headers, STARTING_RETRY_MILLISECONDS);
         }
 
-        return new Response(request.method === "HEAD" ? null : body, {
-            status: ready ? 200 : 503,
-            headers,
-        });
+        return new Response(isHead ? null : body, { status: ready ? 200 : 503, headers });
     }
 }
 
