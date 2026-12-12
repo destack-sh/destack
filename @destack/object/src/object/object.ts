@@ -1761,13 +1761,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         context: ActionContext,
         window?: TimeScale,
     ): Query {
-        // meet the view's condition where it runs, show only a tree's top objects unless it nests,
-        //  and leave out the finished objects the view hides
+        // meet the view's condition where it runs, show only a tree's top objects unless it nests
+        //  or the query asks for a parent's children, and leave out the finished objects the view hides
         const bound =
             view.where === undefined ? undefined : ActionContext.bind(view.where, context);
         const { tree } = this;
+        const asked = Object.keys(query.where ?? {});
+        const isParented =
+            tree !== undefined && (asked.includes("parent") || asked.includes(tree.parent));
         const top =
-            tree === undefined || view.hasNested === true
+            tree === undefined || view.hasNested === true || isParented
                 ? []
                 : [this.table[TABLE].compare(tree.parent, { isNull: true })];
         const unfinished =

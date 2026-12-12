@@ -108,6 +108,7 @@ test("extend list queries", () => {
     };
     const list = { name: "list", title: t`List`, layout: { kind: "list" as const } };
     const top = { parent: { id: { isNull: true } } };
+    const children = { where: { parent: { id: "task-1" } } };
 
     expect({
         board: task.viewed(board, query, {
@@ -128,6 +129,12 @@ test("extend list queries", () => {
             installation: undefined,
             moment: { now: 0, timeZone: "UTC" },
         }),
+        children: task.viewed(list, children, {
+            subject: undefined,
+            scope: "space-1",
+            installation: undefined,
+            moment: { now: 0, timeZone: "UTC" },
+        }),
         calendar: ObjectLayout.query({ kind: "calendar", by: "dueAt" }, query, task, "UTC", window),
         dates: ObjectLayout.query({ kind: "calendar", by: "dueOn" }, query, task, "UTC", {
             start: Date.UTC(2026, 11, 1),
@@ -140,6 +147,8 @@ test("extend list queries", () => {
         board: { where: { AND: [query.where, top] }, orderBy: { state: "asc" } },
         list: { where: { AND: [query.where, top] } },
         nested: query,
+        // list a parent's children whatever the view nests
+        children,
         calendar: { where: { AND: [query.where, { dueAt: { gte: 100, lt: 200 } }] } },
         dates: {
             where: { AND: [query.where, { dueOn: { gte: "2026-12-01", lt: "2027-01-01" } }] },
