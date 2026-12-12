@@ -2840,7 +2840,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     return typeof value === "string" && transition?.from.includes(value) === true;
                 });
 
-            return transition !== undefined && isLeft ? t`Move to ${transition.to}` : undefined;
+            // name the entered state by its title, else as stored
+            const entered =
+                transition === undefined
+                    ? undefined
+                    : (machine?.[1].machine?.states?.[transition.to]?.title ?? transition.to);
+
+            return entered !== undefined && isLeft ? t`Move to ${entered}` : undefined;
         }
 
         // title a custom method by its declaration, and the built-in ones by their kind

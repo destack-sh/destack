@@ -1268,6 +1268,55 @@ test("leave out what setters cover", () => {
     expect(names).toEqual(["step.setTitle", "step.setState"]);
 });
 
+test("title a transition by the state it enters", () => {
+    // title the states of steps, leaving the states of tickets untitled
+    const transitions = {
+        finish: { from: ["todo"], to: "done", permission: "write" },
+        reopen: { from: ["done"], to: "todo", permission: "write" },
+    };
+    const step = defineObject({
+        name: "step",
+        plural: "steps",
+        title: t`${plural(argument("count"), { one: "Step", other: "Steps" })}`,
+        scope: device,
+        fields: {
+            state: field.state({
+                initial: "todo",
+                final: ["done"],
+                states: {
+                    todo: { title: t.context("option")`To do` },
+                    done: { title: t.context("option")`Done` },
+                },
+                transitions,
+            }),
+        },
+        access: { permissions: { write: none() } },
+    });
+    const ticket = defineObject({
+        name: "ticket",
+        plural: "tickets",
+        title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+        scope: device,
+        fields: { state: field.state({ initial: "todo", final: ["done"], transitions }) },
+        access: { permissions: { write: none() } },
+    });
+
+    // name the entered state by its title, else as stored, isolated from the sentence around it
+    const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
+    const titled = [
+        step.actionTitle("finish", [{ id: "step-1", state: "todo" }]),
+        step.actionTitle("reopen", [{ id: "step-1", state: "done" }]),
+        step.actionTitle("finish", [{ id: "step-1", state: "done" }]),
+        ticket.actionTitle("finish", [{ id: "ticket-1", state: "todo" }]),
+    ].map((title) => (title === undefined ? undefined : localization.render(title)));
+    expect(titled).toEqual([
+        "Move to \u2068Done\u2069",
+        "Move to \u2068To do\u2069",
+        undefined,
+        "Move to \u2068done\u2069",
+    ]);
+});
+
 test("offer preset actions", () => {
     // close teams by a preset, and rename them by one of the fields an edit takes
     const owner = { package: notes };
