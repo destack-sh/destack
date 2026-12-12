@@ -258,6 +258,11 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return scenarios.filter((each, index) => index === 0 || combined.includes(each.name));
     }
 
+    /** Build the workspace packages and fixture images into the shared build store once. */
+    static async warm(): Promise<void> {
+        await TestDistribution.#build({});
+    }
+
     /** Open the run's images of the platform and the fixture Home, and the builds a test adds. */
     static async open(
         host: Environment<"files" | "process" | "host">,
