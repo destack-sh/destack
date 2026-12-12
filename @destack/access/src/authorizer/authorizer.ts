@@ -714,6 +714,14 @@ export class Authorizer {
             return { isAllowed: false };
         }
 
+        // allow a caller whose scope chain or row fields already grant the permission
+        if (this.#permitsRow(permission, mapping, row, access)) {
+            return {
+                isAllowed: true,
+                ...(access.until === undefined ? {} : { until: access.until }),
+            };
+        }
+
         // read the permission's tuple tree on the object
         const tree = await reading.tree(permission, row, mapping);
         const until = earliest([access.until, Authorizer.#grantsUntil(Tree.flatten(tree), access)]);
@@ -749,6 +757,111 @@ export class Authorizer {
             if (!decision.isAllowed) {
                 await this.#refuse(snapshot, permission, target, access);
             }
+        }
+    }
+
+    /** Decide whether an ungated permission holds on a row without reading relationships. */
+    #permitsRow(
+        permission: PermissionReference,
+        mapping: TableMapping,
+        row: Row,
+        access: Access,
+        seen: ReadonlySet<string> = new Set(),
+    ): boolean {
+        // refuse delegated grants and blocked gates
+        if (access.permissions !== undefined || access.blocked(permission) !== undefined) {
+            return false;
+        }
+
+        // allow a caller whose scope chain grants the permission on the row's scope
+        if (access.has(permission) && TableMapping.scope(mapping, row) === access.scope) {
+            return true;
+        }
+
+        // check the permission's own expression on same-type rows without reading relationships
+        if (mapping.policy !== this.schema.policy(permission)) {
+            return false;
+        }
+        const key = PermissionReference.key(permission);
+        if (seen.has(key)) {
+            return false;
+        }
+        const within = new Set([...seen, key]);
+
+        return this.#permitsExpression(
+            this.schema.expression(permission),
+            mapping,
+            row,
+            access,
+            within,
+        );
+    }
+
+    /** Decide whether an expression holds on a row from its fields and the caller's authority. */
+    #permitsExpression(
+        expression: AccessExpression,
+        mapping: TableMapping,
+        row: Row,
+        access: Access,
+        seen: ReadonlySet<string>,
+    ): boolean {
+        switch (expression.kind) {
+            case "relation": {
+                // allow a field relation or a stated relation set matching the caller's authority
+                const field = mapping.relations[expression.name];
+                if (field !== undefined) {
+                    const value = row[field.column];
+
+                    return (
+                        value !== null &&
+                        value !== undefined &&
+                        access.authority.isMember(
+                            Reader.fieldSubject(this.schema, expression.name, mapping, field, row),
+                        )
+                    );
+                }
+
+                return access.authority.isMember({
+                    ...Reader.object(mapping, row),
+                    relation: expression.name,
+                });
+            }
+            case "self": {
+                // allow the principal the row represents
+                const object = Reader.object(mapping, row);
+                const subject =
+                    mapping.policy.definition.isGlobal === true
+                        ? { ...object, scope: Scope.universe.id }
+                        : object;
+
+                return access.authority.isMember(subject);
+            }
+            case "permission":
+                return this.#permitsRow(
+                    mapping.policy.permission(expression.name),
+                    mapping,
+                    row,
+                    access,
+                    seen,
+                );
+            case "union":
+                return expression.expressions.some((each) =>
+                    this.#permitsExpression(each, mapping, row, access, seen),
+                );
+            case "intersection":
+                return expression.expressions.every((each) =>
+                    this.#permitsExpression(each, mapping, row, access, seen),
+                );
+            case "contained":
+            case "context":
+            case "exclusion":
+            case "granters":
+            case "none":
+            case "readers":
+            case "resource":
+            case "subjectSet":
+            case "through":
+                return false;
         }
     }
 
@@ -1055,41 +1168,61 @@ export class Authorizer {
             reader.record(enclosed.scopes);
         }
 
-        // read the rows' grant trees
-        const decided = zip(zip(rows, accesses), await reader.trees(permission, rows));
-        const until = earliest([
-            access.until,
-            ...decided.map(([[, evaluated], tree]) =>
-                earliest([evaluated.until, Authorizer.#grantsUntil(Tree.flatten(tree), evaluated)]),
-            ),
-        ]);
+        // allow rows the caller's scope chain or row fields already grant, reading grant trees only for the rest
+        const evaluatedRows = zip(rows, accesses);
+        const unchecked = evaluatedRows.flatMap(([row, evaluated], position) =>
+            Authorizer.#isListed(mapping, row, evaluated) &&
+            this.#permitsRow(permission, mapping, row, evaluated)
+                ? []
+                : [{ position, row, evaluated }],
+        );
+        if (unchecked.length === 0) {
+            const until = earliest([access.until, ...accesses.map((evaluated) => evaluated.until)]);
 
-        // gate each row by the caller's credential, elevation and suspension
+            return {
+                permitted: new Set(rows.map((_, position) => position)),
+                ...(until === undefined ? {} : { until }),
+                refused: { gate: 0, chain: 0, tree: 0 },
+            };
+        }
+
+        // read the unchecked rows' grant trees and gates
+        const trees = await reader.trees(
+            permission,
+            unchecked.map(({ row }) => row),
+        );
         const gates = await Promise.all(
-            decided.map(([[row, evaluated]]) =>
+            unchecked.map(({ row, evaluated }) =>
                 this.#gate(snapshot, permission, mapping, row, evaluated),
             ),
         );
+        const until = earliest([
+            access.until,
+            ...accesses.map((evaluated) => evaluated.until),
+            ...zip(unchecked, trees).map(([{ evaluated }, tree]) =>
+                Authorizer.#grantsUntil(Tree.flatten(tree), evaluated),
+            ),
+        ]);
 
-        // decide each row at its first refusing step: the gate, the caller's chain, then the grant tree
-        const steps = decided.map(([[row, evaluated], tree], position) => {
+        // decide each unchecked row at its first refusing step: the gate, the caller's chain, then the grant tree
+        const steps: ("permitted" | "gate" | "chain" | "tree")[] = rows.map(() => "permitted");
+        for (const [index, [{ position, row, evaluated }, tree]] of zip(
+            unchecked,
+            trees,
+        ).entries()) {
             // refused at the gate
-            if (gates[position] !== undefined) {
-                return "gate";
+            if (gates[index] !== undefined) {
+                steps[position] = "gate";
             }
             // outside the caller's chain
             else if (!Authorizer.#isListed(mapping, row, evaluated)) {
-                return "chain";
+                steps[position] = "chain";
             }
             // without a tree allowing the caller
             else if (!Tree.permits(tree, evaluated)) {
-                return "tree";
+                steps[position] = "tree";
             }
-            // permitted
-            else {
-                return "permitted";
-            }
-        });
+        }
 
         // allow the permitted rows, counting the refused ones by step
         const permitted = steps.flatMap((step, position) =>

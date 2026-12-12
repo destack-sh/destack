@@ -656,12 +656,12 @@ export class Reader {
             if (value === null || value === undefined) {
                 return [];
             }
-            const subject = this.#fieldSubject(name, mapping, field, row);
+            const subject = Reader.fieldSubject(this.#authorizer.schema, name, mapping, field, row);
 
             return [
                 {
                     subject,
-                    object: Reader.#object(mapping, row),
+                    object: Reader.object(mapping, row),
                     path: [...trail.path, `field ${field.column} holding relation ${name}`],
                     arrows: trail.arrows,
                 },
@@ -670,7 +670,7 @@ export class Reader {
 
         // grant to the accepted subjects of the relation's relationships, and to the members of its set
         const relationships = await this.#rowRelationships(mapping, row);
-        const object = Reader.#object(mapping, row);
+        const object = Reader.object(mapping, row);
         const members = {
             subject: { ...object, relation: name },
             object,
@@ -693,7 +693,8 @@ export class Reader {
     }
 
     /** Read a field's subject: an identifier of the one type, or typed columns. */
-    #fieldSubject(
+    static fieldSubject(
+        accessSchema: Authorizer["schema"],
         name: string,
         mapping: TableMapping,
         field: TableMapping["relations"][string],
@@ -703,7 +704,7 @@ export class Reader {
 
         // type the identifier by the one type the relation accepts
         if (columns === undefined) {
-            const type = this.#authorizer.schema.onlySubject(mapping.policy, name);
+            const type = accessSchema.onlySubject(mapping.policy, name);
 
             return {
                 packageId: type.packageId,
@@ -948,7 +949,7 @@ export class Reader {
         trail: Trail,
     ): Promise<Tuple[]> {
         // collect the covering bindings, leaving those inside the row, which cover what the row contains
-        const id = Reader.#object(mapping, row).id;
+        const id = Reader.object(mapping, row).id;
         const bindings = [
             ...(await this.#covering(mapping, row)),
             ...(await this.#scopeBindings(
@@ -1167,7 +1168,7 @@ export class Reader {
         mapping: TableMapping,
         row: Row,
     ): Promise<SelectRecord<typeof accessRelationship>[]> {
-        return this.#relationships(Reader.#object(mapping, row));
+        return this.#relationships(Reader.object(mapping, row));
     }
 
     /** Read every relationship on one object once. */
@@ -1298,7 +1299,7 @@ export class Reader {
     }
 
     /** Reference a mapped row's object. */
-    static #object(mapping: TableMapping, row: Row): ObjectReference {
+    static object(mapping: TableMapping, row: Row): ObjectReference {
         const definition = mapping.policy.definition;
 
         return {
