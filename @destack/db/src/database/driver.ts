@@ -108,9 +108,8 @@ export class DatabaseDriver {
                 },
                 session,
             );
-        const isSqlite = this.session.dialect === "sqlite";
         const measured =
-            target === active && (this.transaction !== undefined || isSqlite)
+            this.transaction !== undefined && target === active
                 ? invoke
                 : context.bind(target, invoke);
         const reported = () => this.session.turn(measured);
