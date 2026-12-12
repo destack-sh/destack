@@ -1359,7 +1359,7 @@ test("fail on failed sources", async () => {
     );
     expect(await refusal(empty)).toEqual([
         "BAD_GATEWAY",
-        "STREAM_UNREACHABLE",
+        "SOURCE_UNREACHABLE",
         "could not read a page from the source of 'inbox' before the stream ended",
     ]);
 });

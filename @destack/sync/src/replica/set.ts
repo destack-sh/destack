@@ -27,7 +27,7 @@ import { schema, canonicalize, found } from "@destack/schema";
 import { PublicationAudience, type SubscriptionRecord } from "./publication.ts";
 import { Subject } from "../call/subject.ts";
 import { scopeTable } from "../scope/table.ts";
-import { abortable, abortTrace } from "@destack/environment";
+import { abortable, abortTrace, Deadline } from "@destack/environment";
 import {
     replica,
     replicaScope,
@@ -37,9 +37,6 @@ import {
     replicaKey,
     type ReplicaDirection,
 } from "./table.ts";
-
-/** The longest wait for watermarks: 5 s, above sub-second replica lag. */
-const AFTER_TIMEOUT_MILLISECONDS = 5000;
 
 /** The scopes each of a replica's tables' rows live in, by the table's SQL name. */
 type ReplicaLiving = Record<string, string[]>;
@@ -641,14 +638,16 @@ export class ReplicaSet {
 
     /** Wait until the replicas reach each watermark of their scopes. */
     async waitAfter(watermarks: readonly Watermark[], signal: AbortSignal): Promise<void> {
+        // wait until the deadline
         const site = abortTrace.begin();
-        const { clock } = this.database.state.environment;
+        const { clock, telemetry } = this.database.state.environment;
+        const deadline = Deadline.request(telemetry.context.active(), clock);
+        const waited = AbortSignal.any([signal, deadline.signal]);
         for (const watermark of watermarks) {
             // wait for the scope's replicas
             const replicas = await this.including([watermark.scope]);
-            const bounded = AbortSignal.any([signal, clock.timeout(AFTER_TIMEOUT_MILLISECONDS)]);
             if (replicas.length > 0) {
-                await this.waitAt(replicas, watermark, bounded).catch((error: unknown) => {
+                await this.waitAt(replicas, watermark, waited).catch((error: unknown) => {
                     abortTrace.throwIfAborted(signal, site);
                     throw SyncError.of(
                         "REPLICA_UNAVAILABLE",

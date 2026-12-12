@@ -1251,7 +1251,7 @@ export class Replica {
                 // reject a stream that ends without a page, other than one whose credential lapsed
                 else if (!isReceived && end.kind !== "lapsed" && !signal.aborted) {
                     throw SyncError.of(
-                        "STREAM_UNREACHABLE",
+                        "SOURCE_UNREACHABLE",
                         `could not read a page from the source of '${this.scope}' before the stream ended`,
                     );
                 }
@@ -1769,7 +1769,7 @@ export class Replica {
             // refuse a table outside the replica
             else if (table === undefined) {
                 throw SyncError.of(
-                    "STREAM_UNREACHABLE",
+                    "SOURCE_UNREACHABLE",
                     `could not apply page table '${change.table}' outside replica '${this.name}'`,
                 );
             }
@@ -1941,7 +1941,7 @@ export class Replica {
             // refuse a retained group without a row count
             else if (result.rows === undefined) {
                 throw SyncError.of(
-                    "STREAM_UNREACHABLE",
+                    "SOURCE_UNREACHABLE",
                     `could not read the rows of a group of '${result.query}' in the page`,
                 );
             }

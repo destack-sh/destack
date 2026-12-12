@@ -27,7 +27,7 @@ export const SyncError = defineErrorFamily({
         REPLICA_UNAVAILABLE: {},
 
         // unreachable
-        STREAM_UNREACHABLE: {},
+        SOURCE_UNREACHABLE: {},
     },
 });
 
