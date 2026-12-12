@@ -117,13 +117,13 @@ test("keep the host's parameters in the addresses a page moves to", () => {
     const main = defineView({
         name: "main",
         title: t`Main`,
-        categories: ["main", "navigation"],
+        categories: ["main"],
         screens: first.all,
         component: async () => ({ default: () => <p /> }),
     });
 
-    // address the board from a page a shell opened as navigation, with a parameter of another owner
-    const host = "host=https%3A%2F%2Fhome.example.test&category=navigation";
+    // address the board from a page a shell opened on a panel, with a parameter of another owner
+    const host = "host=https%3A%2F%2Fhome.example.test&category=main&panel=navigation";
     expect(shown(main, first.board, `/main/tasks?${host}&token=launch`)).toEqual(
         `/tasks /board?${host}`,
     );

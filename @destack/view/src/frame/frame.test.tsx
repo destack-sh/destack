@@ -386,7 +386,7 @@ test("join a framed app's sync with its view's, and dismiss its refusal in the a
         return null;
     };
     render(() => (
-        <MountRoot mount={{ ...framedMount("main"), host: null }}>
+        <MountRoot mount={{ ...framedMount(null), host: null }}>
             <Framing />
         </MountRoot>
     ));

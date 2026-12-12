@@ -13,6 +13,7 @@ export const ViewError = defineErrorFamily({
         MULTIPLE_THEMES_INVALID: {},
         OBJECT_INVALID: {},
         PAGE_INVALID: {},
+        PANEL_INVALID: {},
         PRERENDER_INVALID: {},
         RENDER_INVALID: {},
         RESPONSE_INVALID: {},

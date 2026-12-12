@@ -11,7 +11,6 @@ import { FrameChannel } from "./channel.ts";
 import { Frame } from "./frame.ts";
 import type { FramePlacement, FrameQuestion } from "./method.ts";
 import { MemoryNavigation } from "@destack/environment/browser";
-import type { ViewCategory } from "@destack/package/manifest";
 import { peek, Shell } from "./shell.tsx";
 
 /** Where the test opens an object: in the pane beside, taking focus. */
@@ -58,7 +57,7 @@ function ignore(): undefined {
 }
 
 /** Open an app's shell on a page's actions, taking its connect as the page framing it does. */
-async function connect(actions: ActionRegistry, category: ViewCategory = "main") {
+async function connect(actions: ActionRegistry, panel: string | null = null) {
     // take the port the shell sends its parent, closing both ends after the test
     const closing = new AbortController();
     onTestFinished(() => closing.abort());
@@ -74,7 +73,7 @@ async function connect(actions: ActionRegistry, category: ViewCategory = "main")
         }
     };
     const shell = new Shell(
-        { kind: "frame", origin: "https://home.example.test", category },
+        { kind: "frame", origin: "https://home.example.test", category: "main", panel },
         { base: "", view: "main" },
         actions,
         { navigation: new MemoryNavigation("https://tasks.example.test/main") },
@@ -235,8 +234,8 @@ test("run the shell's keys in the shell after the app's own", async () => {
     });
 });
 
-test("prompt in the shell from a framed sidebar, running the action with the answer", async () => {
-    // run an action missing its title in a sidebar
+test("prompt in the shell from a framed panel, running the action with the answer", async () => {
+    // run an action missing its title in a panel
     const actions = new ActionRegistry();
     const written: unknown[] = [];
     actions.handle(write, { run: ({ values }) => void written.push(values) });
@@ -310,6 +309,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
             element,
             url: "https://tasks.example.test/main",
             category: "main",
+            panel: null,
         },
         { base: "", view: "main" },
         new ActionRegistry(),

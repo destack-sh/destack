@@ -27,7 +27,7 @@ const Notes = await notes.load(FALLBACKS);
 /** Show the view's start screen in a page a shell opens as its main part. */
 export function Framed() {
     return (
-        <MountRoot mount={framedMount("main")}>
+        <MountRoot mount={framedMount(null)}>
             <Notes />
         </MountRoot>
     );

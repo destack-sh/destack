@@ -12,7 +12,12 @@ import type { LocaleTag } from "@destack/locale";
 import type { TimeZone } from "@destack/schema";
 import type { ComponentDefaults } from "@destack/theme";
 import { ViewCategory } from "@destack/package";
-import { CATEGORY_PARAMETER, HOST_PARAMETER, type ViewContext } from "../declare/context.ts";
+import {
+    CATEGORY_PARAMETER,
+    HOST_PARAMETER,
+    PANEL_PARAMETER,
+    type ViewContext,
+} from "../declare/context.ts";
 import type { View } from "../declare/view.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
 import type { ActionRegistry } from "./action.ts";
@@ -91,6 +96,8 @@ export type ViewHost =
           readonly origin: string;
           /** The category the shell opens the view in. */
           readonly category: ViewCategory;
+          /** The panel of the view the shell opens, null for its screens. */
+          readonly panel: string | null;
       }
     | {
           readonly kind: "mount";
@@ -104,6 +111,8 @@ export type ViewHost =
           readonly url: string;
           /** The category the shell opens the view in. */
           readonly category: ViewCategory;
+          /** The panel of the view the shell opens, null for its screens. */
+          readonly panel: string | null;
       };
 
 /** The page hosting a view. */
@@ -122,15 +131,16 @@ export const ViewHost = {
             throw new TypeError(`host '${given}' is invalid: must be an address`);
         }
 
-        // open it as the main view unless the shell gives another category
+        // open it as the main view unless the shell gives another category, and its screens unless it gives a panel
         const category = ViewCategory.parse(address.searchParams.get(CATEGORY_PARAMETER) ?? "main");
+        const panel = address.searchParams.get(PANEL_PARAMETER);
 
-        return { kind: "frame", origin: host.origin, category };
+        return { kind: "frame", origin: host.origin, category, panel };
     },
 
     /** Read the parameters a host gives a page's address, which the page keeps as it moves. */
     parameters(address: URL): [string, string][] {
-        return [HOST_PARAMETER, CATEGORY_PARAMETER].flatMap((name) => {
+        return [HOST_PARAMETER, CATEGORY_PARAMETER, PANEL_PARAMETER].flatMap((name) => {
             const value = address.searchParams.get(name);
 
             return value === null ? [] : [[name, value]];

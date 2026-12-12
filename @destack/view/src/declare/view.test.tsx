@@ -1,4 +1,4 @@
-import { expect, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { none } from "@destack/access";
 import {
     Keybinding,
@@ -104,6 +104,14 @@ test("describe a view without loading it", () => {
                     component: () => Promise.reject(new Error("loaded")),
                 }),
             ],
+            panels: [
+                {
+                    name: "outline",
+                    title: t`Outline`,
+                    region: "end",
+                    component: () => Promise.reject(new Error("loaded")),
+                },
+            ],
             categories: ["home"],
             audience: "person",
             packages: [counter],
@@ -112,7 +120,7 @@ test("describe a view without loading it", () => {
         { package: notes },
     );
 
-    // describe the name, screens, categories, packages and the client mode it renders in by default, and keep the package and opened types
+    // describe the name, screens, panels, categories, packages and the client mode it renders in by default, and keep the package and opened types
     expect([view.package, view.objects, describeView(view)]).toEqual([
         notes,
         [note],
@@ -127,6 +135,7 @@ test("describe a view without loading it", () => {
                     priority: "default",
                 },
             ],
+            panels: [{ name: "outline", title: t`Outline`, region: "end" }],
             opens: [{ packageId: note.package.id, type: "note" }],
             categories: ["home"],
             audience: "person",
@@ -134,6 +143,29 @@ test("describe a view without loading it", () => {
             keys: {},
             render: { mode: "client" },
         },
+    ]);
+});
+
+test("refuse two panels of one name", async () => {
+    // declare a view with two outlines
+    const outline = {
+        name: "outline",
+        title: t`Outline`,
+        region: "end",
+        component: () => Promise.reject(new Error("loaded")),
+    } as const;
+    const declared = () =>
+        defineView({
+            name: "notes",
+            title: t`Notes`,
+            panels: [outline, { ...outline, region: "start" }],
+            component: () => Promise.reject(new Error("loaded")),
+        });
+
+    expect(await refusal(declared)).toEqual([
+        "BAD_REQUEST",
+        "PANEL_INVALID",
+        "panel 'outline' is invalid: view 'notes' declares it twice",
     ]);
 });
 

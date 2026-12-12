@@ -3,12 +3,13 @@ import { ViewRender } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import type { View, ViewDeclaration } from "../declare/view.ts";
 
-/** Describe a view by its name, title, types, roles, places, packages, keys and render mode. */
+/** Describe a view by its name, title, screens, panels, types, roles, packages, keys and render. */
 export function describeView(view: View): ViewDeclaration {
     return {
         name: view.name,
         title: view.title,
         screens: view.screens.map((screen) => screen.describe()),
+        panels: view.panels.map(({ name, title, region }) => ({ name, title, region })),
         opens: view.objects.map((object) => ({ packageId: object.package.id, type: object.name })),
         categories: [...view.categories],
         audience: view.audience,

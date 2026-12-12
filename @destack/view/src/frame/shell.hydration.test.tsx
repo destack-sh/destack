@@ -6,7 +6,7 @@ import { Hosted } from "./shell.fixture.tsx";
 /** The server's HTML of the framed page. */
 const { Hosted: html = "" } = await renderOnServer("src/frame/shell.fixture.tsx");
 
-test("hydrate a framed page in the category its server rendered", () => {
+test("hydrate a framed page on the panel its server rendered", () => {
     // frame the page, collecting the warnings hydration gives and the connects it sends its shell
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const connects: string[] = [];
@@ -21,10 +21,10 @@ test("hydrate a framed page in the category its server rendered", () => {
     const warnings = [...warn.mock.calls];
     warn.mockRestore();
 
-    // render the host's category on both sides, connecting to the shell in the browser alone
+    // render the host's panel on both sides, connecting to the shell in the browser alone
     expect([html, container.textContent, warnings, connects]).toEqual([
-        "<p _hk=0000000100>opened as <!--$-->navigation<!--/--></p>",
-        "opened as navigation",
+        "<p _hk=0000000100>opened on <!--$-->navigation<!--/--></p>",
+        "opened on navigation",
         [],
         ["https://home.example.test"],
     ]);

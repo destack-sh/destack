@@ -6,6 +6,7 @@ import { DeclarationName, defineKind, ModuleMetadata, type PackageVersion } from
 import { DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { type ScenarioLayout } from "@destack/scenario";
 import {
+    type PanelRegion,
     type ViewAudience,
     type ViewCategory,
     ViewDescription,
@@ -130,6 +131,8 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     readonly objects?: readonly ObjectType[];
     /** The view's screens, the first matching a path showing it. */
     readonly screens?: readonly Screen[];
+    /** The view's panels, which a shell draws beside its tabs. */
+    readonly panels?: readonly Panel[];
     /** The view's own state, which its address's query writes. */
     readonly state?: State;
     /** The roles clients open the view in, such as a person's start view. */
@@ -150,6 +153,18 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     readonly error?: () => Promise<{ readonly default: Component<ErrorFallbackProperties> }>;
     /** How the view renders, in the browser when absent. */
     readonly render?: ViewRender;
+}
+
+/** A panel of a view: a part a shell draws on its own frame, in a region beside the view's tabs. */
+export interface Panel {
+    /** The name, unique among the view's panels. */
+    readonly name: string;
+    /** The title, as people and screen readers read it on the panel's frame. */
+    readonly title: Message;
+    /** The region the panel sits in. */
+    readonly region: PanelRegion;
+    /** Load the module whose default export draws the panel. */
+    readonly component: () => Promise<{ readonly default: Component }>;
 }
 
 /** What a view's error part draws with: how the view failed, and a way to try again. */
@@ -392,16 +407,23 @@ export function defineScreen<
     );
 }
 
-/** The screens a view loaded with its root, and the parts drawn while one waits or fails. */
+/** The screens and panels a view loaded with its root, and what draws while one waits or fails. */
 export class ViewScreens {
     /** The component of each screen. */
     readonly components: ReadonlyMap<Screen, Component<never>>;
+    /** The component of each panel. */
+    readonly panels: ReadonlyMap<Panel, Component>;
     /** The parts drawn while the view or a screen waits or fails. */
     readonly fallbacks: ViewFallbacks;
 
     /** Create the screens of a loaded view. */
-    constructor(components: ReadonlyMap<Screen, Component<never>>, fallbacks: ViewFallbacks) {
+    constructor(
+        components: ReadonlyMap<Screen, Component<never>>,
+        panels: ReadonlyMap<Panel, Component>,
+        fallbacks: ViewFallbacks,
+    ) {
         this.components = components;
+        this.panels = panels;
         this.fallbacks = fallbacks;
     }
 
@@ -452,6 +474,8 @@ export class View<State extends schema.Object = schema.Object> {
     readonly objects: readonly ObjectType[];
     /** The view's screens, the first matching a path showing it. */
     readonly screens: readonly Screen[];
+    /** The view's panels, which a shell draws beside its tabs. */
+    readonly panels: readonly Panel[];
     /** The schema of the view's own state. */
     readonly state: State;
     /** The roles clients open the view in. */
@@ -492,6 +516,7 @@ export class View<State extends schema.Object = schema.Object> {
         this.title = definition.title;
         this.objects = definition.objects ?? [];
         this.screens = definition.screens ?? [];
+        this.panels = definition.panels ?? [];
         this.state = state;
         this.categories = definition.categories ?? [];
         this.actions = definition.actions ?? [];
@@ -503,6 +528,16 @@ export class View<State extends schema.Object = schema.Object> {
         this.loading = definition.loading;
         this.error = definition.error;
         this.render = definition.render ?? { mode: "client" };
+
+        // refuse two panels of one name
+        const names = this.panels.map(({ name }) => name);
+        const repeated = names.find((name, index) => names.indexOf(name) !== index);
+        if (repeated !== undefined) {
+            throw ViewError.of(
+                "PANEL_INVALID",
+                `panel '${repeated}' is invalid: view '${this.name}' declares it twice`,
+            );
+        }
 
         // read where its scenarios open it: a path below it and some of its state
         const properties = schema.object({
@@ -583,16 +618,25 @@ export class View<State extends schema.Object = schema.Object> {
 
     /** Load the view's root: its component inside its error and loading parts, with its screens. */
     async load(fallbacks: ViewFallbacks): Promise<Component> {
-        // load the three parts and the screens together, the runtime's parts where the view declares none
-        const [shown, waiting, failing, ...screens] = await Promise.all([
-            this.component(),
-            this.loading?.() ?? { default: fallbacks.loading },
-            this.error?.() ?? { default: fallbacks.error },
-            ...this.screens.map(
-                async (screen) => [screen, (await screen.component()).default] as const,
+        // load the three parts, the screens and the panels together, the runtime's parts where the view declares none
+        const [[shown, waiting, failing], screens, panels] = await Promise.all([
+            Promise.all([
+                this.component(),
+                this.loading?.() ?? { default: fallbacks.loading },
+                this.error?.() ?? { default: fallbacks.error },
+            ]),
+            Promise.all(
+                this.screens.map(
+                    async (screen) => [screen, (await screen.component()).default] as const,
+                ),
+            ),
+            Promise.all(
+                this.panels.map(
+                    async (panel) => [panel, (await panel.component()).default] as const,
+                ),
             ),
         ]);
-        const loaded = new ViewScreens(new Map(screens), {
+        const loaded = new ViewScreens(new Map(screens), new Map(panels), {
             loading: waiting.default,
             error: failing.default,
         });

@@ -58,6 +58,9 @@ export const HOST_PARAMETER = "host";
 /** The query parameter of a framed page with the category its shell opens its view in. */
 export const CATEGORY_PARAMETER = "category";
 
+/** The query parameter of a framed page with the panel of its view its shell opens. */
+export const PANEL_PARAMETER = "panel";
+
 /** The query parameter of a page naming the lowest level its console logs, such as `debug`. */
 export const LOG_PARAMETER = "log";
 

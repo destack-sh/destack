@@ -8,8 +8,8 @@ function unreached(): never {
     throw new TypeError("the test mount reaches nothing");
 }
 
-/** Take the mount of a page a shell at Home opens in a category. */
-export function framedMount(category: "navigation" | "main"): ViewMount {
+/** Take the mount of a page a shell at Home opens, on one of its panels or on its screens. */
+export function framedMount(panel: string | null): ViewMount {
     return ViewMount.detached({
         context: {
             installation: "installation-tasks",
@@ -30,6 +30,6 @@ export function framedMount(category: "navigation" | "main"): ViewMount {
         clients: () => new Map(),
         signal: new AbortController().signal,
         open: unreached,
-        host: { kind: "frame", origin: "https://home.example.test", category },
+        host: { kind: "frame", origin: "https://home.example.test", category: "main", panel },
     });
 }

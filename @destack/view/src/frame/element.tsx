@@ -6,7 +6,7 @@ import type { Address } from "@destack/object";
 import { OpenPath } from "../declare/address.ts";
 import { ComponentDefaultsContext } from "../declare/component.ts";
 import type { ViewCategory } from "@destack/package";
-import { CATEGORY_PARAMETER, ViewContext } from "../declare/context.ts";
+import { CATEGORY_PARAMETER, PANEL_PARAMETER, ViewContext } from "../declare/context.ts";
 import { useActions } from "../page/action.ts";
 import { CONSENT_EVENT, useEnvironment, useMount, type ViewMount } from "../page/context.ts";
 import { ErrorFallback } from "../page/fallback.tsx";
@@ -49,6 +49,8 @@ export function FrameElement(properties: {
     readonly address: Address;
     /** The category the frame opens the view in. */
     readonly category: ViewCategory;
+    /** The panel of the view the frame opens, its screens when absent. */
+    readonly panel?: string;
     /** The revision the installation serves, whose change opens the view again. */
     readonly revision?: string | undefined;
     /** The frame's accessible name, such as the installation's title. */
@@ -82,12 +84,16 @@ export function FrameElement(properties: {
             signal,
         ).then(
             (launched) => {
-                // name the category the view opens in
+                // name the category the view opens in, and the panel it opens where given
                 const at = new URL(launched);
                 at.searchParams.set(
                     CATEGORY_PARAMETER,
                     untrack(() => properties.category),
                 );
+                const panel = untrack(() => properties.panel);
+                if (panel !== undefined) {
+                    at.searchParams.set(PANEL_PARAMETER, panel);
+                }
                 setFailure(undefined);
                 setLocation(at.href);
             },
@@ -156,6 +162,8 @@ export function MountElement(properties: {
     readonly address: Address;
     /** The category the element opens the view in. */
     readonly category: ViewCategory;
+    /** The panel of the view the element opens, its screens when absent. */
+    readonly panel?: string;
     /** The element's accessible name, such as the installation's title. */
     readonly title: string;
     /** The mounted app as the shell sees it. */
@@ -223,6 +231,7 @@ export function MountElement(properties: {
                     element,
                     url,
                     category: untrack(() => properties.category),
+                    panel: untrack(() => properties.panel) ?? null,
                 },
                 actions,
                 locale: () => localization.tag,

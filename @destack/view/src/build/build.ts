@@ -184,6 +184,7 @@ export const viewExtension: BuildExtension = {
                 stylesheets: pageStylesheets(compilation, bundle, view),
                 sandbox,
                 screens: view.screens,
+                panels: view.panels,
                 opens: view.opens,
                 categories: view.categories,
                 audience: view.audience,
@@ -363,6 +364,8 @@ export interface LocatedView extends DeclarationModule {
     readonly name: string;
     /** The view's screens. */
     readonly screens: ViewDescription["screens"];
+    /** The view's panels. */
+    readonly panels: ViewDescription["panels"];
     /** The object types the view opens. */
     readonly opens: ViewDescription["opens"];
     /** The roles clients open the view in. */
@@ -401,6 +404,7 @@ export function locate(compilation: ViewPackage): LocatedView[] {
             name: declaration.name,
             ...compilation.locate(declaration),
             screens: ViewDescription.shape.screens.parse(description["screens"]),
+            panels: ViewDescription.shape.panels.parse(description["panels"]),
             opens: ViewDescription.shape.opens.parse(description["opens"]),
             categories: ViewDescription.shape.categories.parse(description["categories"]),
             audience: ViewDescription.shape.audience.parse(description["audience"]),

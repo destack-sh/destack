@@ -33,6 +33,7 @@ test("describe a static view lazily", () => {
         name: "site",
         title: view.title,
         screens: [],
+        panels: [],
         opens: [],
         categories: [],
         audience: "person",

@@ -245,6 +245,7 @@ test("generate a view's mount", async () => {
                     priority: "default",
                 },
             ],
+            panels: [],
             opens: [
                 { packageId: owner.id, type: "note" },
                 { packageId: social.id, type: "comment" },
@@ -471,6 +472,7 @@ test("generate a view's mount", async () => {
                             priority: "default",
                         },
                     ],
+                    panels: [],
                     opens: [
                         { packageId: owner.id, type: "note" },
                         { packageId: social.id, type: "comment" },

@@ -157,8 +157,8 @@ export class Shell {
             environment.navigation,
         );
 
-        // prompt where the person works from a framed sidebar, whose dialogs stay in its column
-        if (host.kind === "frame" && host.category === "navigation") {
+        // prompt where the person works from a panel, whose dialogs stay out of its column
+        if (host.panel !== null) {
             const stop = actions.prompt(async (question) => {
                 const answer = await this.#channel.request("action.prompt", {
                     action: question.action.reference,
