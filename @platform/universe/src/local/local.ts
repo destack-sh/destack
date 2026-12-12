@@ -378,15 +378,16 @@ export class LocalUniverse {
         };
         const mail = LocalTransport.file(this.mail, environment.files);
 
-        // write this checkout's distribution unless a publish wrote one
+        // write this checkout's distribution unless a publish wrote one, saving it for initial seed
         const manifest = join(this.distribution, DISTRIBUTION_MANIFEST);
+        let initial: { readonly version: string; readonly build: PlatformBuild } | undefined;
         if (!(await environment.files.exists(manifest))) {
-            await using build = await PlatformBuild.build(
-                CHECKOUT,
-                environment,
-                this.#options(releaseVersion(environment)),
+            const version = releaseVersion(environment);
+            const build = stack.use(
+                await PlatformBuild.build(CHECKOUT, environment, this.#options(version)),
             );
             await this.#linkDistribution(build);
+            initial = { version, build };
         }
 
         // watch the distribution before starting, so a publish while it starts rolls it too
@@ -400,7 +401,8 @@ export class LocalUniverse {
             await using started = await this.#start(definition, custody, mail);
 
             // set a fresh universe up, then wait until every machine serves
-            await this.#setUp(signal);
+            await this.#setUp(signal, initial);
+            initial = undefined;
             await this.#wait(READINESS, [...this.#regions(), this.#computer()], signal);
             if (signal.aborted) {
                 break;
@@ -441,7 +443,10 @@ export class LocalUniverse {
     }
 
     /** Set up a universe without a signed-in device: sign in, seed and publish the apps. */
-    async #setUp(signal: AbortSignal): Promise<void> {
+    async #setUp(
+        signal: AbortSignal,
+        initial?: { readonly version: string; readonly build: PlatformBuild },
+    ): Promise<void> {
         // keep a universe someone signed in on, else wait until the regions' machines answer
         if (await this.#isSignedIn()) {
             return;
@@ -450,13 +455,15 @@ export class LocalUniverse {
 
         // sign the operator in, seed the platform's home, then publish each app from its checkout
         await this.#login();
-        await this.#seed();
+        await this.#seed(initial);
         const release = new Profile("release");
         const main = new UniverseHome(release, release.universe, this.environment.host.home);
-        for (const app of APPS) {
-            await this.cli(["publish", main.checkout(`/${app}.git`), "--yes"]);
-            this.print("setup", `published ${app}`);
-        }
+        await Promise.all(
+            APPS.map(async (app) => {
+                await this.cli(["publish", main.checkout(`/${app}.git`), "--yes"]);
+                this.print("setup", `published ${app}`);
+            }),
+        );
     }
 
     /** Report whether someone is signed in on the universe's device. */
@@ -520,7 +527,10 @@ export class LocalUniverse {
     }
 
     /** Install the forges, publish to them, then seed what the releases grant, as the operator. */
-    async #seed(): Promise<void> {
+    async #seed(initial?: {
+        readonly version: string;
+        readonly build: PlatformBuild;
+    }): Promise<void> {
         // open the universe's device, signed in as the operator
         const { home } = this;
         await using device = await ComputerDevice.open({
@@ -531,7 +541,7 @@ export class LocalUniverse {
 
         // install the forges, publish to them, then seed
         await this.deployment.forge(device);
-        await this.publish("forge");
+        await this.publish("forge", initial);
         await this.deployment.seed(device);
     }
 
@@ -547,17 +557,22 @@ export class LocalUniverse {
 
     /** Wait until each machine answers a probe, printing why one does not by the deadline. */
     async #wait(probe: string, origins: readonly string[], signal: AbortSignal): Promise<void> {
-        // probe each machine until it answers or the deadline passes
+        // probe each machine in parallel until it answers or the deadline passes
         const { clock, network } = this.environment;
         const deadline = clock.now() + READY_MILLISECONDS;
-        for (const origin of origins) {
-            // print why a machine does not answer, and serve anyway
-            const send = () => network.fetch(new Request(`${origin}${probe}`, { signal }));
-            const { status, reason } = await Health.poll(send, clock, deadline, signal);
-            if (status !== "up") {
-                this.print("waiting", `${origin} does not answer ${probe}: ${status}: ${reason}`);
-            }
-        }
+        await Promise.all(
+            origins.map(async (origin) => {
+                // print why a machine does not answer, and serve anyway
+                const send = () => network.fetch(new Request(`${origin}${probe}`, { signal }));
+                const { status, reason } = await Health.poll(send, clock, deadline, signal);
+                if (status !== "up") {
+                    this.print(
+                        "waiting",
+                        `${origin} does not answer ${probe}: ${status}: ${reason}`,
+                    );
+                }
+            }),
+        );
     }
 
     /** Wait for a manifest other than the one shipped, absent once the watch ends. */
@@ -617,7 +632,10 @@ export class LocalUniverse {
     }
 
     /** Publish the checkout's releases as a deploy does, answering whether it released any. */
-    async publish(target: PublishTarget): Promise<boolean> {
+    async publish(
+        target: PublishTarget,
+        initial?: { readonly version: string; readonly build: PlatformBuild },
+    ): Promise<boolean> {
         // sign in as the local release client, whose issuer the serving universe answers
         const { deployment, environment } = this;
         const publisher = await this.#publisher();
@@ -627,7 +645,7 @@ export class LocalUniverse {
             { universe: deployment.universe.origin, send, bookmark: new Bookmark(), environment },
         );
 
-        // build the checkout's releases for release at the version the forge releases next, as a deploy's prepare reads it
+        // reuse the initial build when its version matches, else build at the version the forge releases next
         const released = await PlatformBuild.releases(CHECKOUT, environment);
         const version = await PlatformBuild.next(
             session,
@@ -635,11 +653,13 @@ export class LocalUniverse {
             environment,
             released,
         );
-        await using build = await PlatformBuild.build(
-            CHECKOUT,
-            environment,
-            this.#options(version),
-        );
+        await using owned = new AsyncDisposableStack();
+        const build =
+            initial !== undefined && initial.version === version
+                ? initial.build
+                : owned.use(
+                      await PlatformBuild.build(CHECKOUT, environment, this.#options(version)),
+                  );
 
         // publish the changed ones at the checkout's commit, then ship them to the serving universe
         const isReleased = await build.publish(session, deployment.universe.origin, {
@@ -759,27 +779,30 @@ export class LocalUniverse {
             "url.full": deployment.universe.origin,
         });
 
-        // start each managed machine of the platform's account on the distribution, and wait until it serves
+        // start each managed machine of the platform's account in parallel on the distribution
         const distribution = { manifest, layer };
         const owner = await new Directory(universe.database.snapshot()).account(PLATFORM.handle);
         const accountId = present(owner, "the platform's account");
-        for (const region of REGIONS) {
-            const served = region.code === PLATFORM.regionId ? universe.listening : undefined;
-            const machine = await this.#startCloud(
-                region,
-                accountId,
-                distribution,
-                custody,
-                served,
-                stack,
-            );
-            const window = environment.clock.timeout(MACHINE_SERVE_MILLISECONDS);
-            await machine.machine.health.waitUp(window);
-            this.scope.log.info("platform.machine.started", {
-                "platform.machine.name": region.machine.name,
-                "url.full": deployment.machineOrigin(region),
-            });
-        }
+        await Promise.all(
+            REGIONS.map(async (region) => {
+                // start the region's machine and wait until it answers healthy
+                const served = region.code === PLATFORM.regionId ? universe.listening : undefined;
+                const machine = await this.#startCloud(
+                    region,
+                    accountId,
+                    distribution,
+                    custody,
+                    served,
+                    stack,
+                );
+                const window = environment.clock.timeout(MACHINE_SERVE_MILLISECONDS);
+                await machine.machine.health.waitUp(window);
+                this.scope.log.info("platform.machine.started", {
+                    "platform.machine.name": region.machine.name,
+                    "url.full": deployment.machineOrigin(region),
+                });
+            }),
+        );
 
         return stack.move();
     }
