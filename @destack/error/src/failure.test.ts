@@ -216,6 +216,29 @@ test("read aborts as cancelled calls", () => {
     });
 });
 
+test("read passed deadlines as transient timeouts", () => {
+    const passed = new DOMException("The operation timed out.", "TimeoutError");
+    const timedOut = Failure.of(passed);
+
+    // read a passed deadline as a transient gateway timeout
+    expect({
+        timedOut,
+        condition: Failure.condition(timedOut),
+        isTransient: Failure.isTransient(timedOut),
+        isRefusal: Failure.isRefusal(passed),
+    }).toEqual({
+        timedOut: {
+            code: "GATEWAY_TIMEOUT",
+            reason: "GATEWAY_TIMEOUT",
+            domain: "http",
+            message: "The operation timed out.",
+        },
+        condition: "UNREACHABLE",
+        isTransient: true,
+        isRefusal: false,
+    });
+});
+
 test("read conditions from codes", () => {
     // read each reasonless code's condition, and whether a later attempt may pass it
     const read = CallErrorCode.codes.map((code) => {
@@ -253,9 +276,9 @@ test("read conditions from codes", () => {
             ["CLIENT_CLOSED_REQUEST", "CANCELLED", false],
             ["INTERNAL_SERVER_ERROR", "BROKEN", false],
             ["NOT_IMPLEMENTED", "UNSUPPORTED", false],
-            ["BAD_GATEWAY", "UNREACHABLE", false],
+            ["BAD_GATEWAY", "UNREACHABLE", true],
             ["SERVICE_UNAVAILABLE", "UNAVAILABLE", true],
-            ["GATEWAY_TIMEOUT", "UNREACHABLE", false],
+            ["GATEWAY_TIMEOUT", "UNREACHABLE", true],
         ],
         unmirrored: [],
     });
@@ -336,7 +359,7 @@ test("retry recoverable failures", () => {
         "SCOPE_MOVED",
         "SERVER_UNAVAILABLE",
         "STORAGE_EXHAUSTED",
-        "RESPONSE_UNREACHABLE",
+        "SOURCE_UNREACHABLE",
         "BUILD_BLOCKED",
         "NOTE_NOT_FOUND",
         "RECORD_BROKEN",
@@ -353,5 +376,5 @@ test("retry recoverable failures", () => {
             Failure.isTransient({ code: "BAD_REQUEST", reason, domain: "@destack/test" }),
         ),
         Failure.isTransient(limited),
-    ]).toEqual([true, true, true, false, false, false, false, false, true]);
+    ]).toEqual([true, true, true, false, true, false, false, false, true]);
 });

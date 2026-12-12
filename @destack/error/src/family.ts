@@ -5,6 +5,7 @@ import {
     ERROR_CONDITIONS,
     ErrorCondition,
     FamilyError,
+    type PeerCondition,
 } from "./error.ts";
 import { Failure } from "./failure.ts";
 
@@ -113,6 +114,31 @@ export class ErrorFamily<Reasons extends ReasonDeclarations> {
                 code: present(this.#codes.get(reason), `the code of ${reason}`),
                 data,
                 retryAfter: options?.retryAfter,
+                audience: this.audience,
+            },
+            message,
+            options?.cause === undefined ? undefined : { cause: options.cause },
+        );
+    }
+
+    /** Create the failure of a peer's failed status, with the wait it asks for. */
+    peer<const Peer extends string>(
+        peer: `${Peer}_${PeerCondition}` extends keyof Reasons ? Peer : never,
+        status: number,
+        message: string,
+        options?: ErrorOptions & { readonly retryAfter?: number | undefined },
+    ): FamilyError<`${Peer}_${PeerCondition}`> {
+        // read the condition, and the wait of an unavailable peer
+        const condition = ErrorCondition.peer(status);
+        const reason = `${peer}_${condition}` as const;
+
+        return new FamilyError(
+            {
+                domain: this.domain,
+                reason,
+                code: ErrorFamily.code(reason),
+                data: undefined,
+                retryAfter: condition === "UNAVAILABLE" ? options?.retryAfter : undefined,
                 audience: this.audience,
             },
             message,

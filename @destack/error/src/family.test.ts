@@ -159,3 +159,40 @@ test("declare family audiences", () => {
         "host",
     ]);
 });
+
+test("read a peer's failed statuses as a gateway", () => {
+    const SyncError = defineErrorFamily(
+        {
+            reasons: {
+                SOURCE_NOT_FOUND: {},
+                SOURCE_UNAVAILABLE: {},
+                SOURCE_UNREACHABLE: {},
+                SOURCE_BROKEN: {},
+            },
+        },
+        { package: { name: "@destack/sync" } },
+    );
+    const read = (status: number) =>
+        Failure.of(SyncError.peer("SOURCE", status, "could not read", { retryAfter: 2000 }));
+
+    // read each status as a gateway
+    expect(
+        [404, 410, 429, 503, 408, 500, 502, 200, 400, 401, 403].map((status) => {
+            const failure = read(status);
+
+            return [status, failure.reason, failure.retryAfter, Failure.isTransient(failure)];
+        }),
+    ).toEqual([
+        [404, "SOURCE_NOT_FOUND", undefined, false],
+        [410, "SOURCE_NOT_FOUND", undefined, false],
+        [429, "SOURCE_UNAVAILABLE", 2000, true],
+        [503, "SOURCE_UNAVAILABLE", 2000, true],
+        [408, "SOURCE_UNREACHABLE", undefined, true],
+        [500, "SOURCE_UNREACHABLE", undefined, true],
+        [502, "SOURCE_UNREACHABLE", undefined, true],
+        [200, "SOURCE_UNREACHABLE", undefined, true],
+        [400, "SOURCE_BROKEN", undefined, false],
+        [401, "SOURCE_BROKEN", undefined, false],
+        [403, "SOURCE_BROKEN", undefined, false],
+    ]);
+});

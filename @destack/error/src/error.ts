@@ -132,6 +132,12 @@ export const CODE_CONDITIONS = {
     BAD_GATEWAY: "UNREACHABLE",
 } as const satisfies Readonly<Record<CallErrorCode, ErrorCondition>>;
 
+/** The conditions a gateway reports for a peer's failed status, after gRPC's HTTP mapping. */
+export type PeerCondition = "NOT_FOUND" | "UNAVAILABLE" | "UNREACHABLE" | "BROKEN";
+
+/** The statuses of a peer asking for a later attempt: overloaded or limiting (RFC 9110 15.6.4). */
+const PEER_UNAVAILABLE_STATUSES: ReadonlySet<number> = new Set([429, 503]);
+
 /** A reason: what failed, then its condition, such as INSTALLATION_NOT_FOUND. */
 export type Reason = `${string}_${ErrorCondition}`;
 
@@ -155,6 +161,27 @@ export const ErrorCondition = {
         }
 
         return found;
+    },
+
+    /** Read the condition of a peer's failed status, after gRPC's HTTP mapping. */
+    peer(status: number): PeerCondition {
+        // answer a missing resource as missing
+        const code = CallErrorCode.of(status);
+        if (code === "NOT_FOUND" || code === "GONE") {
+            return "NOT_FOUND";
+        }
+        // answer a peer asking for a wait as unavailable
+        else if (PEER_UNAVAILABLE_STATUSES.has(status)) {
+            return "UNAVAILABLE";
+        }
+        // read any other fault, timeout or answer as unreachable
+        else if (CallErrorCode.isFault(code) || code === "TIMEOUT") {
+            return "UNREACHABLE";
+        }
+        // read any other refusal as the gateway's own fault
+        else {
+            return "BROKEN";
+        }
     },
 
     /** Find the condition a reason ends with, the longest when several match. */

@@ -8,11 +8,12 @@ import {
     FamilyError,
 } from "./error.ts";
 
-/** The conditions a later attempt may get past: a lost race, a move, an outage. */
+/** The conditions a later attempt may get past: a lost race, a move, an outage, a lost peer. */
 const TRANSIENT_CONDITIONS: ReadonlySet<ErrorCondition> = new Set([
     "CONFLICT",
     "MOVED",
     "UNAVAILABLE",
+    "UNREACHABLE",
 ]);
 
 /** The error codes of failed connections in Node and Bun, which a retry may reach. */
@@ -131,6 +132,10 @@ export const Failure = Object.assign(failureSchema, {
         else if (error instanceof DOMException && error.name === "AbortError") {
             return Failure.http("CLIENT_CLOSED_REQUEST", error.message);
         }
+        // read a passed deadline as google.rpc.Code's DEADLINE_EXCEEDED, its HTTP 504
+        else if (error instanceof DOMException && error.name === "TimeoutError") {
+            return Failure.http("GATEWAY_TIMEOUT", error.message);
+        }
         // read a failed connection as the peer being unavailable
         else if (Failure.isUnavailable(error)) {
             return Failure.http("SERVICE_UNAVAILABLE", error.message);
@@ -223,7 +228,7 @@ export const Failure = Object.assign(failureSchema, {
         if (condition === "EXHAUSTED") {
             return failure.retryAfter !== undefined;
         }
-        // retry a lost race, a move or an unavailable peer
+        // retry a lost race, a move, an unavailable or unreachable peer
         else {
             return TRANSIENT_CONDITIONS.has(condition);
         }
