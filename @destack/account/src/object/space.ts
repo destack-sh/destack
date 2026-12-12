@@ -77,8 +77,8 @@ export const space = defineObject(
         fields: {
             /** The unique address within the account. */
             name: field.string(SpaceName),
-            /** The display text, absent to show the name. */
-            title: field.string(schema.string().min(1).max(TITLE_LENGTH)).optional(),
+            /** The display text. */
+            title: field.string(schema.string().min(1).max(TITLE_LENGTH)),
             /** The least risk a resource plan waits for approval at. */
             approval: field.enum(RISKS).default("backward-incompatible"),
             /** The app the space installs at its creation and opens at. */

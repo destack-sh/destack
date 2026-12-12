@@ -513,6 +513,7 @@ test("exchange installation tokens", async () => {
         accountId,
         id: sibling,
         name: `space-${sibling.slice(-12)}`,
+        title: `space-${sibling.slice(-12)}`,
         machine: siblingMachine.machineId,
     });
     const automation = principal.installation.reference(

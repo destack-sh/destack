@@ -137,6 +137,7 @@ export const TestDirectory = {
             id: placed.space,
             scope: placed.scope,
             name: `placed-${placed.space.slice(-12)}`,
+            title: `placed-${placed.space.slice(-12)}`,
             home: HOME,
             createdAt: now,
             updatedAt: now,

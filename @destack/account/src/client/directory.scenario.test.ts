@@ -187,6 +187,7 @@ test("read a space's address", async () => {
     const notes = await owner.client(accountPackage).space.create({
         accountId: personal.id,
         name: "notes",
+        title: "notes",
     });
     const founder = await fixture.signIn("founder@example.com");
     const organization = await founder.client(accountPackage).organization.create({
@@ -197,6 +198,7 @@ test("read a space's address", async () => {
     const board = await founder.client(accountPackage).space.create({
         accountId: organization.payer,
         name: "board",
+        title: "board",
     });
 
     // add a member to the organization

@@ -1351,6 +1351,7 @@ export class TestAccount implements AsyncDisposable {
             accountId: target.id,
             id: spaceId,
             name: `space-${spaceId.slice(-12)}`,
+            title: `space-${spaceId.slice(-12)}`,
             machine: enrolled.machineId,
         });
 

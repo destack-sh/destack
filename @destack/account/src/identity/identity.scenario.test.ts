@@ -100,6 +100,7 @@ async function place(
         accountId: ids.account,
         id,
         name: `space-${id.slice(-12)}`,
+        title: `space-${id.slice(-12)}`,
         machine: machineId,
     });
 }

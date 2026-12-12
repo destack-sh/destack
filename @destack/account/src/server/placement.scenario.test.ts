@@ -70,6 +70,7 @@ async function openPlacement() {
     const created = await owner.client(accountPackage).space.create({
         accountId,
         name: "notes",
+        title: "notes",
         machine: identity.machineId,
     });
     const placed = await fixture.database
@@ -427,6 +428,7 @@ test("follow the chain as a space", async () => {
     const rival = await owner.client(accountPackage).space.create({
         accountId: otherId,
         name: "rival",
+        title: "rival",
         machine: outsider.subject.id,
     });
     await fixture.startIdentity(laptop, opened.local);
@@ -625,6 +627,7 @@ test("refuse moving a machine's local space", async () => {
     const created = await owner.client(accountPackage).space.create({
         accountId,
         name: "laptop-local",
+        title: "laptop-local",
         machine: identity.machineId,
         role: "local",
     });
@@ -778,6 +781,7 @@ test("replicate work to its machine", async () => {
     const created = await owner.client(accountPackage).space.create({
         accountId,
         name: "work",
+        title: "work",
         machine: schema.identifier("machine").parse(serving.subject.id),
     });
     const placed = await locate(serving, accountId, created.id);
@@ -826,6 +830,7 @@ test("remove delegated grants", async () => {
     const created = await owner.client(accountPackage).space.create({
         accountId,
         name: "work",
+        title: "work",
     });
 
     // grant an installation of each space and another person
