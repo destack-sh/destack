@@ -14,8 +14,12 @@ export const FeedPublisher = {
             // stream the queries from the follower's position
             stream: (subscription, signal) =>
                 feed.subscribe(queries(subscription), subscription.after, signal),
-            // record nothing, as an in-process follower's stream follows its own queries
-            request: async () => {},
+            // beat the feed when a follower waits for a position, as a real store's request does
+            request: async (subscription) => {
+                if (subscription.waiting !== undefined) {
+                    feed.beat();
+                }
+            },
         };
     },
 };
