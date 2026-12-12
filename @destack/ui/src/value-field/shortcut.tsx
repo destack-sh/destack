@@ -27,7 +27,7 @@ const styles = style.create({
     },
 });
 
-/** Render the input of a shortcut, removable where the value may be none. */
+/** Render the framed input of a shortcut, removable where the value may be none. */
 export function ShortcutInput(properties: ValueInputProperties): JSX.Element {
     const locale = useLocale();
 
@@ -37,7 +37,7 @@ export function ShortcutInput(properties: ValueInputProperties): JSX.Element {
             onValueChange={properties.onValueChange}
             isRemovable={properties.required !== true}
             placeholder={locale.render(t.context("label")`Record shortcut`)}
-            variant="ghost"
+            variant="outline"
             size="sm"
             aria-label={properties["aria-label"]}
             aria-describedby={properties["aria-describedby"]}
