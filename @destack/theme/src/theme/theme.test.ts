@@ -315,11 +315,11 @@ test("raise contrast continuously", () => {
     expect(reads).toEqual([[], [], [], [], []]);
     expect(muted).toEqual(muted.toSorted((left, right) => left - right));
     expect(
-        standard.variables({ ...DEFAULT_DISPLAY, appearance: "light", contrast: 0.5 })[
+        standard.variables({ ...DEFAULT_DISPLAY, appearance: "light", contrast: "more" })[
             "--destack-color-muted-foreground"
         ],
     ).toBe(
-        `light-dark(${standard.resolve("light", 0.5).color("mutedForeground")}, ${standard.resolve("dark", 0.5).color("mutedForeground")})`,
+        `light-dark(${standard.resolve("light", 1).color("mutedForeground")}, ${standard.resolve("dark", 1).color("mutedForeground")})`,
     );
 });
 
@@ -356,7 +356,9 @@ test("draw named accents", () => {
         { package: notes },
     );
     const accented = (accent: string | null) =>
-        own.variables({ ...DEFAULT_DISPLAY, contrast: 0, accent })["--destack-swatch-accent-solid"];
+        own.variables({ ...DEFAULT_DISPLAY, contrast: "standard", accent })[
+            "--destack-swatch-accent-solid"
+        ];
 
     expect([accented(null), accented("blue"), accented("#be185d")]).toEqual([
         own.resolve("light", 0, "green").color("solid"),
@@ -500,7 +502,7 @@ test("resolve neutral roles", () => {
 
 test("emit swatch roles", () => {
     // read each swatch token's light and dark value and the theme's property at the standard contrast
-    const style = standard.variables({ ...DEFAULT_DISPLAY, contrast: 0 });
+    const style = standard.variables({ ...DEFAULT_DISPLAY, contrast: "standard" });
     const swatches = TOKENS.family("swatch").entries.map((entry) => {
         const light = entry.token.$type === "color" ? hex(entry.token.$value) : "";
         const dark =
@@ -723,7 +725,7 @@ test("apply personal overrides", () => {
         textSize: "xxxLarge",
         typeface: null,
         density: "spacious",
-        contrast: 1,
+        contrast: "more",
         motion: "reduced",
         accent: "green",
     } as const;

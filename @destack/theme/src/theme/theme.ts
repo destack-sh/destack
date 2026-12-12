@@ -178,48 +178,50 @@ export const ComponentDefaults = schema.object({
 export type ComponentDefaults = schema.Infer<typeof ComponentDefaults>;
 
 /** A theme as authored, every field beside the name optional. */
-export const ThemeDefinition = schema.object({
-    /** The name, package-local for a declared theme. */
-    name: ThemeName,
-    /** The seed of surfaces, text and lines, slate when absent. */
-    base: HexColor.exactOptional(),
-    /** The seed of primary actions, checked controls, focus and the first chart series. */
-    accent: Accent.exactOptional(),
-    /** The page, text and quiet fills by day and by night, which lines then follow. */
-    ground: schema
-        .object({
-            /** The ground by day. */
-            light: Ground,
-            /** The ground by night. */
-            dark: Ground,
-        })
-        .exactOptional(),
-    /** The seeds of the hues, the base for gray and Destack's own for each other one left out. */
-    hues: schema.partialRecord(Hue, HexColor).exactOptional(),
-    /** The corner treatment, medium when absent. */
-    radius: Radius.exactOptional(),
-    /** The interface scale, 100% when absent. */
-    scaling: Scaling.exactOptional(),
-    /** The font stacks of interface, heading and code text as CSS `font-family` values. */
-    fonts: schema
-        .object({
-            /** The interface font stack. */
-            text: schema.string().min(1).exactOptional(),
-            /** The heading font stack, the interface font when absent. */
-            display: schema.string().min(1).exactOptional(),
-            /** The code font stack. */
-            code: schema.string().min(1).exactOptional(),
-        })
-        .exactOptional(),
-    /** The text styles the theme changes, such as lighter headings for its font. */
-    text: schema.partialRecord(TextStyleName, TextOverride).exactOptional(),
-    /** The density a person's density setting overrides, regular when absent. */
-    density: Density.exactOptional(),
-    /** The roles the theme replaces after its ground, with a palette's tone or explicit colors. */
-    roles: schema.partialRecord(RoleName, RoleOverride).exactOptional(),
-    /** The defaults it gives components, such as the weight of every icon. */
-    components: schema.array(ComponentDefaults).exactOptional(),
-});
+export const ThemeDefinition = schema
+    .object({
+        /** The name, package-local for a declared theme. */
+        name: ThemeName,
+        /** The seed of surfaces, text and lines, slate when absent. */
+        base: HexColor.exactOptional(),
+        /** The seed of primary actions, checked controls, focus and the first chart series. */
+        accent: Accent.exactOptional(),
+        /** The page, text and quiet fills by day and by night, which lines then follow. */
+        ground: schema
+            .object({
+                /** The ground by day. */
+                light: Ground,
+                /** The ground by night. */
+                dark: Ground,
+            })
+            .exactOptional(),
+        /** The seeds of the hues: the base for gray, Destack's own for each one left out. */
+        hues: schema.partialRecord(Hue, HexColor).exactOptional(),
+        /** The corner treatment, medium when absent. */
+        radius: Radius.exactOptional(),
+        /** The interface scale, 100% when absent. */
+        scaling: Scaling.exactOptional(),
+        /** The font stacks of interface, heading and code text as CSS `font-family` values. */
+        fonts: schema
+            .object({
+                /** The interface font stack. */
+                text: schema.string().min(1).exactOptional(),
+                /** The heading font stack, the interface font when absent. */
+                display: schema.string().min(1).exactOptional(),
+                /** The code font stack. */
+                code: schema.string().min(1).exactOptional(),
+            })
+            .exactOptional(),
+        /** The text styles the theme changes, such as lighter headings for its font. */
+        text: schema.partialRecord(TextStyleName, TextOverride).exactOptional(),
+        /** The density a person's density setting overrides, regular when absent. */
+        density: Density.exactOptional(),
+        /** The roles the theme replaces after its ground, with a palette's tone or colors. */
+        roles: schema.partialRecord(RoleName, RoleOverride).exactOptional(),
+        /** The defaults it gives components, such as the weight of every icon. */
+        components: schema.array(ComponentDefaults).exactOptional(),
+    })
+    .meta({ id: "theme.theme", title: "Theme" });
 /** A theme as authored. */
 export type ThemeDefinition = schema.Infer<typeof ThemeDefinition>;
 
@@ -440,8 +442,8 @@ export class Theme {
 
     /** Resolve both appearances under a hue at a contrast, and at the most for the device's. */
     #pair(contrast: Contrast, hue: string | undefined): Pair {
-        // resolve the explicit or the standard level, and the most where the device sets it
-        const level = contrast === "system" ? 0 : contrast;
+        // resolve the most contrast where asked, else the standard, and the most where the device sets it
+        const level = contrast === "more" ? 1 : 0;
         const light = this.resolve("light", level, hue);
         const dark = this.resolve("dark", level, hue);
         const more =
