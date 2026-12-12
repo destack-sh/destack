@@ -4,7 +4,7 @@ import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import type { TestContext } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import type { Frame, Page, Response } from "playwright";
-import { REACH_INTERVAL, TEST_GLOBAL, type TestTarget } from "../scenario/page/screen.ts";
+import { FRAME_INTERVAL, TEST_GLOBAL, type TestTarget } from "../scenario/page/screen.ts";
 import type { ScreenTime } from "../scenario/page/page.ts";
 import { LOCATED_OBSERVATIONS, Locator, Observation, type Step } from "../scenario/index.ts";
 import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
@@ -371,8 +371,8 @@ export class BrowserScreen {
                 () => true,
                 () => true,
             );
-            while (!(await Promise.race([ended, clock.sleep(REACH_INTERVAL).then(() => false)]))) {
-                await this.page.clock.runFor(REACH_INTERVAL);
+            while (!(await Promise.race([ended, clock.sleep(FRAME_INTERVAL).then(() => false)]))) {
+                await this.page.clock.runFor(FRAME_INTERVAL);
             }
         }
     }
@@ -441,33 +441,33 @@ export class BrowserScreen {
             return { frame, locator, offset };
         }
 
-        // reach the frame element and wait until it shows
-        const reached = frame.evaluateHandle(
+        // find the frame element, waiting until it shows
+        const found = frame.evaluateHandle(
             async ([global, located]) => {
-                // find the screen's reach, then reach the frame
+                // find the frame through the page's screen
                 const targets: unknown = Reflect.get(globalThis, global);
                 const screen: unknown =
                     typeof targets === "object" && targets !== null
                         ? Reflect.get(targets, "screen")
                         : undefined;
-                const reach: unknown =
+                const find: unknown =
                     typeof screen === "object" && screen !== null
-                        ? Reflect.get(screen, "reach")
+                        ? Reflect.get(screen, "find")
                         : undefined;
-                if (typeof reach !== "function") {
+                if (typeof find !== "function") {
                     throw new TypeError("the page does not expose a screen");
                 }
-                const element: unknown = await Reflect.apply(reach, screen, [located]);
+                const element: unknown = await Reflect.apply(find, screen, [located]);
                 if (!(element instanceof HTMLElement)) {
-                    throw new TypeError("the screen did not reach an element");
+                    throw new TypeError("the screen did not find an element");
                 }
 
                 return element;
             },
             [TEST_GLOBAL, framed] as const,
         );
-        await this.#pass(reached);
-        const element = (await reached).asElement();
+        await this.#pass(found);
+        const element = (await found).asElement();
 
         // enter the page of the frame, at the position of the frame
         const entered = await element?.contentFrame();

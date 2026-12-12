@@ -27,13 +27,13 @@ const BIDI_CONTROLS = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
 const SHOWN_POPOVER = "[data-popover-open]";
 
 /** How long a step waits on a settled page for its target, Playwright's default expect timeout. */
-const REACH_TIMEOUT = 5000;
+const WAIT_TIMEOUT = 5000;
 
 /** The element a loading boundary shows while its content loads. */
 const LOADING = '[data-slot="loading"]';
 
 /** How often a waiting step looks for its target again, one frame at 60 Hz. */
-export const REACH_INTERVAL = 16;
+export const FRAME_INTERVAL = 16;
 
 /** A page's document as steps find their targets on it and observations read it. */
 export class Screen {
@@ -57,7 +57,7 @@ export class Screen {
         position?: { readonly x: number; readonly y: number },
     ): Promise<{ readonly x: number; readonly y: number }> {
         // scroll the element into view as a person does before pointing at it
-        const element = await this.reach(locator);
+        const element = await this.find(locator);
         element.scrollIntoView({ block: "nearest", inline: "nearest" });
         const box = element.getBoundingClientRect();
 
@@ -70,7 +70,7 @@ export class Screen {
     /** Move the focus to the element a locator matches. */
     async focus(locator: Locator, isSelecting: boolean): Promise<void> {
         // focus the element and select a field's text
-        const element = await this.reach(locator);
+        const element = await this.find(locator);
         element.focus();
         const isField =
             element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
@@ -122,16 +122,16 @@ export class Screen {
     /** Wait until the page's work and loading content settle, refusing loads past the timeout. */
     async settle(): Promise<void> {
         // pass a frame, so work a page defers past its paint runs on a paused clock too
-        await this.#clock.sleep(REACH_INTERVAL);
+        await this.#clock.sleep(FRAME_INTERVAL);
 
         // wait out the page's work, then each loading boundary's content
         await this.#idle();
         for (
             let waited = 0;
-            this.container.querySelector(LOADING) !== null && waited < REACH_TIMEOUT;
-            waited += REACH_INTERVAL
+            this.container.querySelector(LOADING) !== null && waited < WAIT_TIMEOUT;
+            waited += FRAME_INTERVAL
         ) {
-            await this.#clock.sleep(REACH_INTERVAL);
+            await this.#clock.sleep(FRAME_INTERVAL);
             await this.#idle();
         }
 
@@ -141,33 +141,34 @@ export class Screen {
         );
         if (loading.length > 0) {
             throw new TypeError(
-                `the page still loads after ${REACH_TIMEOUT} ms: ${JSON.stringify(loading)}`,
+                `the page still loads after ${WAIT_TIMEOUT} ms: ${JSON.stringify(loading)}`,
             );
         }
     }
 
     /** Find the one element a locator matches, waiting as a person would until it shows. */
-    async reach(locator: Locator): Promise<HTMLElement> {
-        // look again once the page settles, counting only the time waited on a settled page,
+    async find(locator: Locator): Promise<HTMLElement> {
+        // look again while nothing matches, counting only the time waited on a settled page,
         //  as settling takes as long as the page loads, by whichever clock drives it
         await this.settle();
         for (
             let waited = 0;
-            this.#count(locator) !== 1 && waited < REACH_TIMEOUT;
-            waited += REACH_INTERVAL
+            this.#count(locator) === 0 && waited < WAIT_TIMEOUT;
+            waited += FRAME_INTERVAL
         ) {
-            await this.#clock.sleep(REACH_INTERVAL);
+            await this.#clock.sleep(FRAME_INTERVAL);
             await this.settle();
         }
 
+        // take the one match, failing on several, since a person cannot tell which one the step means
         return this.locate(locator);
     }
 
-    /** Count the elements a locator matches, none when its scope does not match one. */
+    /** Count the elements a locator matches, else its scopes when they are not exactly one. */
     #count(locator: Locator): number {
         const scopes = locator.within === undefined ? 1 : this.#count(locator.within);
 
-        return scopes === 1 ? this.locateAll(locator).length : 0;
+        return scopes === 1 ? this.locateAll(locator).length : scopes;
     }
 
     /** Find the one element a locator matches. */
