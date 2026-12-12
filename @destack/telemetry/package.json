@@ -29,6 +29,7 @@
         "@opentelemetry/sdk-logs": "3.0.0",
         "@opentelemetry/resources": "3.0.0",
         "@opentelemetry/core": "3.0.0",
+        "@opentelemetry/context-async-hooks": "3.0.0",
         "@opentelemetry/otlp-transformer": "0.300.0",
         "@destack/error": "workspace:*",
         "@destack/locale": "workspace:*"
@@ -36,18 +37,13 @@
     "devDependencies": {
         "@destack/resource": "workspace:*",
         "@destack/test": "workspace:*",
-        "@opentelemetry/context-async-hooks": "3.0.0",
         "@types/node": "26.6.1"
     },
     "peerDependencies": {
-        "@destack/resource": "workspace:*",
-        "@opentelemetry/context-async-hooks": "3.0.0"
+        "@destack/resource": "workspace:*"
     },
     "peerDependenciesMeta": {
         "@destack/resource": {
-            "optional": true
-        },
-        "@opentelemetry/context-async-hooks": {
             "optional": true
         }
     }
