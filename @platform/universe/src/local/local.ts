@@ -674,19 +674,8 @@ export class LocalUniverse {
 
     /** Drop the universe's database, universe and managed machines, and erase its machine. */
     async reset(): Promise<void> {
-        // refuse while the universe runs
-        const { environment } = this;
-        const isRunning = await environment.network
-            .fetch(new Request(this.deployment.universe.issuer))
-            .then(
-                () => true,
-                () => false,
-            );
-        if (isRunning) {
-            throw new Error("stop just local before resetting it");
-        }
-
         // erase the universe's machine, refused while it runs, then the database
+        const { environment } = this;
         await Computer.erase(
             this.home.directory,
             (service) => new BunKeychain(service, environment.files, { kind: "system" }),
