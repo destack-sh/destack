@@ -56,6 +56,10 @@ export const MachineAction = schema.union([
 
     // releases
     schema.object({
+        /** Seed the platform on the home computer: the publisher, then the forge. */
+        seed: schema.object({}),
+    }),
+    schema.object({
         /** Publish a fixture package's build as the platform's operator. */
         publish: FixtureName,
     }),

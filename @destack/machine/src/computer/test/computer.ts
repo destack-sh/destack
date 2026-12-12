@@ -431,16 +431,12 @@ export class TestComputer implements AsyncDisposable {
         return started;
     }
 
-    /** Build the owner's home in a world: its cloud computer, the publisher and the forge. */
+    /** Build the owner's home in a world: its cloud computer, the owner signed in. */
     static async home(
         world: TestWorld,
         started: Omit<TestComputerOptions, "region" | "directory" | "keychains">,
         defer: Defer = onTestFinished,
-    ): Promise<{
-        readonly home: TestComputer;
-        readonly login: Login["row"];
-        readonly publisher: Identifier<"account">;
-    }> {
+    ): Promise<{ readonly home: TestComputer; readonly login: Login["row"] }> {
         // serve the owner's home on the cloud computer in a fresh state directory, the owner signed in on its device
         const { simulation, owner } = world;
         const state = await TestComputer.#directory(
@@ -454,19 +450,26 @@ export class TestComputer implements AsyncDisposable {
         const login = await computer.signIn(OWNER_EMAIL);
         await computer.ready(owner.home);
 
-        // serve the region's home and the publisher's, their stacks applied
+        // serve the owner account's home, its stack applied
         await computer.ready(Account.home(owner.account));
-        const publisher = await owner.organize(PUBLISHER.handle, PUBLISHER.name);
-        await computer.ready(Account.home(publisher));
 
-        // install the forge in the platform's home as its operator, as the platform's seed does
+        return { home: computer, login };
+    }
+
+    /** Seed the platform on a home computer as its seed does: the publisher, then the forge. */
+    async seed(world: TestWorld): Promise<Identifier<"account">> {
+        // serve the publisher's home, its stack applied
+        const publisher = await world.owner.organize(PUBLISHER.handle, PUBLISHER.name);
+        await this.ready(Account.home(publisher));
+
+        // install the forge in the platform's home as its operator
         const platform = await world.universe.platformHome();
-        await computer.ready(platform);
-        await simulation.wait(
-            TestDistribution.forge(platform, await world.universe.operator(), computer.machine),
+        await this.ready(platform);
+        await world.simulation.wait(
+            TestDistribution.forge(platform, await world.universe.operator(), this.machine),
         );
 
-        return { home: computer, login, publisher };
+        return publisher;
     }
 
     /** Start a computer from an image. */

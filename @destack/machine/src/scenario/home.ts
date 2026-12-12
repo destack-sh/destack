@@ -19,11 +19,11 @@ export const home = defineScenario({
     of: Machine,
     interaction: machineInteraction,
     name: "home",
-    description: t`Serve the owner's home on its cloud computer.`,
+    description: t`Serve the owner's home on its cloud computer, and seed the platform.`,
 
     from: universe,
     parameters: {},
-    when: [{ open: "home" }],
+    when: [{ open: "home" }, { seed: {} }],
 });
 
 /** The owner's home followed by three personal computers, which many scenarios start from. */
