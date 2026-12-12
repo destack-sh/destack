@@ -73,6 +73,10 @@ const styles = style.create({
         flexShrink: 0,
         gap: 0,
     },
+    // lay the tabs on the shell's chrome, as the rail and the sidebar beside it
+    strip: {
+        backgroundColor: color.sidebar,
+    },
     // stand as high as the rail's header, so its line runs on from it
     header: {
         boxSizing: "border-box",
@@ -509,7 +513,10 @@ export function PaneTabs(properties: PaneTabsProperties): JSX.Element {
         <Tabs control={tabs} xstyle={styles.tabs}>
             <PaneHeader
                 render={(bar) => (
-                    <Overflow {...bar} xstyle={tabsListVariants({ variant: "card" })} />
+                    <Overflow
+                        {...bar}
+                        xstyle={[tabsListVariants({ variant: "card" }), styles.strip]}
+                    />
                 )}
             >
                 {properties.children}

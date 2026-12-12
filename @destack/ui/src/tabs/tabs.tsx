@@ -420,10 +420,11 @@ const marks = style.create({
             ":is([data-orientation=vertical]:dir(rtl))": `inset calc(-1 * ${stroke.ring}) 0 0 ${color.foreground}`,
         },
     },
+    // the ground of the panels the strip is over
     card: {
         backgroundColor: {
-            default: color.selected,
-            ":hover": { default: null, [media.hover]: color.selected },
+            default: color.background,
+            ":hover": { default: null, [media.hover]: color.background },
             [media.forcedColors]: "Highlight",
         },
     },
