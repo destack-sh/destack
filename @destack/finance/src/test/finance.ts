@@ -216,20 +216,16 @@ export class TestFinance {
         const charging = options.provider;
         const implemented = Promise.withResolvers<FinanceDefinition>();
         const server = financeServer(charging, (definition) => implemented.resolve(definition));
-        const { space: home, world } = await TestSpace.copy(TestFinance.fixture(), {
+        const { space: home, world } = await TestSpace.copy(TestFinance.fixture(releases), {
             ...HOME_OPTIONS,
             servers: HOME_OPTIONS.servers.map((each) =>
                 each.package.id === financePackage.id ? server : each,
             ),
         });
 
-        // read the store the copy serves, and publish the releases while the fixture's sign-ins last
+        // read the store the copy serves
         const store = await home.store();
         const implementation = await implemented.promise;
-        for (const [owner, declared] of releases) {
-            const build = await TestFinance.release(owner, declared, home.environment.crypto);
-            await TestFinance.#publish(home, world.platformAccount, world.accounts.shop, build);
-        }
 
         // start at the test's start
         if (options.start !== undefined) {
@@ -246,18 +242,28 @@ export class TestFinance {
         });
     }
 
-    /** Define the fixture world every test copies. */
-    static fixture() {
+    /** Define the fixture world every test copies, with any shared releases published once. */
+    static fixture(
+        releases: readonly (readonly [PackageVersion, readonly (Feature | Meter | Sku)[]])[] = [],
+    ) {
+        const suffix = releases
+            .map(([owner]) => `${owner.id}-${owner.version}`.replaceAll(/[^a-zA-Z0-9-]+/gu, "-"))
+            .join("_");
+        const name = suffix === "" ? "finance" : `finance-${suffix}`;
+
         return TestSpace.fixture(HOME_OPTIONS, {
-            name: "finance",
+            name,
             value: FinanceWorld,
             spaces: [{ platform: true }],
-            write: (home) => TestFinance.#write(home),
+            write: (home) => TestFinance.#write(home, releases),
         });
     }
 
     /** Install finance in the platform's home, and create Example, the shop and their spaces. */
-    static async #write(home: TestSpace): Promise<FinanceWorld> {
+    static async #write(
+        home: TestSpace,
+        releases: readonly (readonly [PackageVersion, readonly (Feature | Meter | Sku)[]])[],
+    ): Promise<FinanceWorld> {
         // install the packages finance uses
         await home.serve();
         for (const installed of PACKAGES.filter((each) => each !== FINANCE)) {
@@ -364,8 +370,7 @@ export class TestFinance {
             .read(account.table)
             .findFirst({ where: { handle: PLATFORM_HANDLE } });
         const found = present(platform, "the platform's account");
-
-        return {
+        const world: FinanceWorld = {
             platform: found.id,
             platformAccount: account.reference(found.scope, found.id),
             accounts: {
@@ -374,6 +379,18 @@ export class TestFinance {
                 shop: account.reference(carol.subject.id, ids.shop),
             },
         };
+
+        // publish the shared package releases once into the fixture
+        for (const [releasePackage, declared] of releases) {
+            const build = await TestFinance.release(
+                releasePackage,
+                declared,
+                home.environment.crypto,
+            );
+            await TestFinance.#publish(home, world.platformAccount, world.accounts.shop, build);
+        }
+
+        return world;
     }
 
     /** The platform's home, where finance stores its rows. */
