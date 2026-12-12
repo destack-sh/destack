@@ -21,7 +21,7 @@ import {
     LogPosition,
     type Watermark,
 } from "@destack/db";
-import type { DatabaseConnection, Snapshot } from "@destack/db/database";
+import { type DatabaseConnection, ReadSet, Snapshot } from "@destack/db/database";
 import { SyncError } from "../error/error.ts";
 import { schema, canonicalize, found } from "@destack/schema";
 import { PublicationAudience, type SubscriptionRecord } from "./publication.ts";
@@ -212,10 +212,214 @@ export const ReplicaRecord = {
     },
 };
 
+/** The SQL names of the replica metadata tables read by find. */
+const FIND_TABLES = [
+    replica[TABLE].sqlName,
+    replicaPosition[TABLE].sqlName,
+    replicaSubscription[TABLE].sqlName,
+    replicaScope[TABLE].sqlName,
+];
+
+/** The SQL names of the replica metadata tables read by including. */
+const INCLUDING_TABLES = [...FIND_TABLES, replicaKey[TABLE].sqlName];
+
+/** The SQL name of the replica scope table read by isReplicated. */
+const SCOPE_TABLES = [replicaScope[TABLE].sqlName];
+
+/** A versioned map of cached values valid at unchanged table commit versions. */
+interface VersionedMap<Value> {
+    /** The commit versions of the tables when the map was populated. */
+    readonly versions: readonly number[];
+    /** The cached values by key. */
+    readonly entries: Map<string, { readonly value: Value }>;
+}
+
+/** A database's cached replica metadata, valid at unchanged table commit versions. */
+class ReplicaCache {
+    /** Cached `find` records by `name\0scope`. */
+    #found: VersionedMap<ReplicaRecord | undefined> | undefined;
+    /** Cached `including` results by joined scopes. */
+    #included: VersionedMap<readonly ReplicaRecord[]> | undefined;
+    /** Cached living scopes and `(scope, table)` pairs from `replicaScope`. */
+    #scopes:
+        | {
+              readonly versions: readonly number[];
+              readonly living: ReadonlySet<string>;
+              readonly tables: ReadonlySet<string>;
+          }
+        | undefined;
+
+    /** Read or populate a `find` entry when the watch versions all metadata tables. */
+    find(
+        database: DatabaseConnection,
+        name: string,
+        scope: string,
+        read: () => Promise<ReplicaRecord | undefined>,
+    ): Promise<ReplicaRecord | undefined> {
+        return this.#read(
+            database,
+            FIND_TABLES,
+            () => this.#found,
+            (next) => {
+                this.#found = next;
+            },
+            `${name}\0${scope}`,
+            read,
+        );
+    }
+
+    /** Read or populate an `including` entry when the watch versions all metadata tables. */
+    async including(
+        database: DatabaseConnection,
+        scopes: readonly string[],
+        read: () => Promise<ReplicaRecord[]>,
+    ): Promise<ReplicaRecord[]> {
+        return [
+            ...(await this.#read(
+                database,
+                INCLUDING_TABLES,
+                () => this.#included,
+                (next) => {
+                    this.#included = next;
+                },
+                scopes.join("\0"),
+                read,
+            )),
+        ];
+    }
+
+    /** Read or populate a keyed entry in a versioned cache map. */
+    async #read<Value>(
+        database: DatabaseConnection,
+        tables: readonly string[],
+        get: () => VersionedMap<Value> | undefined,
+        set: (next: VersionedMap<Value>) => void,
+        key: string,
+        read: () => Promise<Value>,
+    ): Promise<Value> {
+        // read directly inside a transaction or before the commit watch is complete
+        const versions = ReplicaCache.#versions(database, tables);
+        if (versions === undefined) {
+            return read();
+        }
+
+        // reuse a cached value at the same versions
+        const current = get();
+        if (current !== undefined && ReplicaCache.#same(current.versions, versions)) {
+            const cached = current.entries.get(key);
+            if (cached !== undefined) {
+                return cached.value;
+            }
+        } else {
+            set({ versions, entries: new Map() });
+        }
+
+        // read and cache only when no commit advanced the tables during the read
+        const value = await read();
+        const after = ReplicaCache.#versions(database, tables);
+        if (after !== undefined && ReplicaCache.#same(versions, after)) {
+            const latest = get();
+            if (latest === undefined || !ReplicaCache.#same(latest.versions, versions)) {
+                set({ versions, entries: new Map([[key, { value }]]) });
+            } else {
+                latest.entries.set(key, { value });
+            }
+        }
+
+        return value;
+    }
+
+    /** Report whether a scope or `(scope, table)` is replicated, absent when uncacheable. */
+    async isReplicated(
+        snapshot: Snapshot,
+        scope: string,
+        tableName: string | undefined,
+    ): Promise<boolean | undefined> {
+        // fall back for positioned snapshots, active SQL transactions or incomplete watches
+        const { database } = snapshot;
+        if (snapshot.position !== undefined) {
+            return undefined;
+        }
+        const versions = ReplicaCache.#versions(database, SCOPE_TABLES);
+        if (versions === undefined) {
+            return undefined;
+        }
+
+        // fall back when this snapshot wrote replicaScope, else record the exists read
+        const where = { living: scope, ...(tableName === undefined ? {} : { table: tableName }) };
+        const read = new ReadSet();
+        read.exists(replicaScope, where);
+        if ((await snapshot.touched(read)) !== undefined) {
+            return undefined;
+        }
+
+        // reuse the cached living scopes at the same version, else read all replicaScope rows once
+        if (this.#scopes === undefined || !ReplicaCache.#same(this.#scopes.versions, versions)) {
+            const rows = await database
+                .select({ living: replicaScope.living, table: replicaScope.table })
+                .from(replicaScope);
+            const after = ReplicaCache.#versions(database, SCOPE_TABLES);
+            const living = new Set(rows.map((row) => row.living));
+            const tables = new Set(rows.map((row) => `${row.living}\0${row.table}`));
+            if (after !== undefined && ReplicaCache.#same(versions, after)) {
+                this.#scopes = { versions, living, tables };
+            }
+            snapshot.reads?.add(read);
+
+            return tableName === undefined
+                ? living.has(scope)
+                : tables.has(`${scope}\0${tableName}`);
+        }
+
+        // record the read and answer from the cached index
+        snapshot.reads?.add(read);
+
+        return tableName === undefined
+            ? this.#scopes.living.has(scope)
+            : this.#scopes.tables.has(`${scope}\0${tableName}`);
+    }
+
+    /** Read commit versions for tables outside a transaction while the watch is complete. */
+    static #versions(
+        database: DatabaseConnection,
+        tables: readonly string[],
+    ): readonly number[] | undefined {
+        // start listening so subsequent reads can hit the cache
+        const { commits } = database.state;
+        commits.listen();
+        if (
+            database.driver.transaction !== undefined ||
+            !commits.isComplete ||
+            tables.some((table) => !commits.isVersioned(table))
+        ) {
+            return undefined;
+        }
+
+        return commits.versions(tables);
+    }
+
+    /** Report whether two commit version lists match element by element. */
+    static #same(left: readonly number[], right: readonly number[]): boolean {
+        return (
+            left.length === right.length && left.every((version, index) => version === right[index])
+        );
+    }
+}
+
 /** The replicas a database stores: their records, positions, marks and subscriptions. */
 export class ReplicaSet {
+    /** Cached replica metadata by database state. */
+    static readonly #caches = new WeakMap<DatabaseConnection["state"], ReplicaCache>();
     /** The database the replicas live in. */
     readonly database: DatabaseConnection;
+
+    /** Read the cache of a database connection, made on first use. */
+    static #cache(database: DatabaseConnection): ReplicaCache {
+        const known = ReplicaSet.#caches.get(database.state) ?? new ReplicaCache();
+        ReplicaSet.#caches.set(database.state, known);
+
+        return known;
+    }
 
     /** Read the replicas of a database. */
     constructor(database: DatabaseConnection) {
@@ -401,8 +605,20 @@ export class ReplicaSet {
         scope: string,
         table?: Table,
     ): Promise<boolean> {
-        // read one replica's row of the scope's rows of the table, or of any table
+        // reuse the cached replicaScope index for live snapshots when the watch is complete
         const name = table?.[TABLE].sqlName;
+        if (snapshot instanceof Snapshot) {
+            const cached = await ReplicaSet.#cache(snapshot.database).isReplicated(
+                snapshot,
+                scope,
+                name,
+            );
+            if (cached !== undefined) {
+                return cached;
+            }
+        }
+
+        // read one replica's row of the scope's rows of the table, or of any table
         const stored = await snapshot.read(replicaScope).findFirst({
             where: { living: scope, ...(name === undefined ? {} : { table: name }) },
         });
@@ -512,45 +728,49 @@ export class ReplicaSet {
 
     /** List the pulled replicas including some scopes' rows, in the scopes' order, each once. */
     async including(scopes: readonly string[]): Promise<ReplicaRecord[]> {
-        // read every replica with the scopes' rows it includes, a database having a few replicas
+        // reuse cached records at unchanged replica metadata commit versions
         const { database } = this;
-        const keys = new Map(scopes.map((scope) => [Key.name(scopeTable, { scope }), scope]));
-        const rows = await ReplicaSet.#including.select(database, {
-            keys: JSON.stringify([...keys.keys()]),
-        });
 
-        // pair each pulled replica with the scopes it replicates and the scopes whose rows it includes,
-        //  as a pushed one moves only once its publisher pushes
-        const pulled = rows.filter((row) => row.replica_subscription?.direction !== "push");
-        const pairs: { readonly scope: string; readonly record: ReplicaRecord }[] = [];
-        for (const {
-            replica: registration,
-            replica_position: position,
-            replica_subscription: subscription,
-            replica_key: included,
-            living,
-        } of pulled) {
-            const record = ReplicaSet.#merge(
-                registration,
-                position,
-                subscription,
-                ReplicaSet.#readLiving(living),
-            );
-            const matched = [
-                ...ReplicaSet.#livingScopes(record).filter((scope) => scopes.includes(scope)),
-                ...(included === null ? [] : [found(keys, included.key)]),
+        return ReplicaSet.#cache(database).including(database, scopes, async () => {
+            // read every replica with the scopes' rows it includes, a database having a few replicas
+            const keys = new Map(scopes.map((scope) => [Key.name(scopeTable, { scope }), scope]));
+            const rows = await ReplicaSet.#including.select(database, {
+                keys: JSON.stringify([...keys.keys()]),
+            });
+
+            // pair each pulled replica with the scopes it replicates and the scopes whose rows it includes,
+            //  as a pushed one moves only once its publisher pushes
+            const pulled = rows.filter((row) => row.replica_subscription?.direction !== "push");
+            const pairs: { readonly scope: string; readonly record: ReplicaRecord }[] = [];
+            for (const {
+                replica: registration,
+                replica_position: position,
+                replica_subscription: subscription,
+                replica_key: included,
+                living,
+            } of pulled) {
+                const record = ReplicaSet.#merge(
+                    registration,
+                    position,
+                    subscription,
+                    ReplicaSet.#readLiving(living),
+                );
+                const matched = [
+                    ...ReplicaSet.#livingScopes(record).filter((scope) => scopes.includes(scope)),
+                    ...(included === null ? [] : [found(keys, included.key)]),
+                ];
+                pairs.push(...matched.map((scope) => ({ scope, record })));
+            }
+
+            // list each replica once, in the order of the first scope it includes
+            const ordered = scopes.flatMap((scope) => pairs.filter((pair) => pair.scope === scope));
+
+            return [
+                ...new Map(
+                    ordered.map(({ record }) => [`${record.name} ${record.scope}`, record]),
+                ).values(),
             ];
-            pairs.push(...matched.map((scope) => ({ scope, record })));
-        }
-
-        // list each replica once, in the order of the first scope it includes
-        const ordered = scopes.flatMap((scope) => pairs.filter((pair) => pair.scope === scope));
-
-        return [
-            ...new Map(
-                ordered.map(({ record }) => [`${record.name} ${record.scope}`, record]),
-            ).values(),
-        ];
+        });
     }
 
     /** Report whether a home position arrived at a position of its log, refusing older history. */
@@ -639,28 +859,32 @@ export class ReplicaSet {
 
     /** Read a database's record of a named replica of a scope, absent before it follows. */
     async find(name: string, scope: string): Promise<ReplicaRecord | undefined> {
-        // read the replica's registration with its position, its subscription and its living scopes
+        // reuse cached record at unchanged replica metadata commit versions
         const { database } = this;
-        const [record] = await database
-            .select({
-                registration: replica,
-                position: replicaPosition,
-                subscription: replicaSubscription,
-                living: ReplicaSet.#livingText(database.dialect),
-            })
-            .from(replica)
-            .innerJoin(replicaPosition, POSITIONED)
-            .leftJoin(replicaSubscription, SUBSCRIBED)
-            .where(and(eq(replica.name, name), eq(replica.scope, scope)));
 
-        return record === undefined
-            ? undefined
-            : ReplicaSet.#merge(
-                  record.registration,
-                  record.position,
-                  record.subscription,
-                  ReplicaSet.#readLiving(record.living),
-              );
+        return ReplicaSet.#cache(database).find(database, name, scope, async () => {
+            // read the replica's registration with its position, its subscription and its living scopes
+            const [record] = await database
+                .select({
+                    registration: replica,
+                    position: replicaPosition,
+                    subscription: replicaSubscription,
+                    living: ReplicaSet.#livingText(database.dialect),
+                })
+                .from(replica)
+                .innerJoin(replicaPosition, POSITIONED)
+                .leftJoin(replicaSubscription, SUBSCRIBED)
+                .where(and(eq(replica.name, name), eq(replica.scope, scope)));
+
+            return record === undefined
+                ? undefined
+                : ReplicaSet.#merge(
+                      record.registration,
+                      record.position,
+                      record.subscription,
+                      ReplicaSet.#readLiving(record.living),
+                  );
+        });
     }
 
     /** Refuse relaying a replica before it has a position. */
