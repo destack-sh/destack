@@ -1584,50 +1584,58 @@ export class Space {
             each.kind === "host" && each.server !== undefined ? [each.server] : [],
         );
 
-        // serve each installation in the store or in its isolate, keeping the earlier ones
+        // serve each installation in the store or in its isolate in parallel, keeping the earlier ones
+        const started = await Promise.all(
+            installed.map(async (entry, index) => {
+                // reuse an earlier run and its connections, starting a failed or new one again with its own
+                const key = present(keys[index], "the installation's key");
+                const load = present(
+                    loaded[index],
+                    `the load of installation ${entry.installation.id}`,
+                );
+                const earlierRun = earlier.get(key);
+                const kept = earlierRun?.outcome;
+                const isKept = kept !== undefined && kept.kind !== "failed";
+                const connections =
+                    isKept && earlierRun !== undefined
+                        ? earlierRun.connections
+                        : start.connections.use(new DisposableStack());
+                const outcome =
+                    isKept && kept !== undefined
+                        ? kept
+                        : await this.machine.scope
+                              .span(
+                                  "destack.space.serve.start",
+                                  new InstallationTarget(entry.installation, this).attributes,
+                                  () =>
+                                      this.#serve(entry, load, {
+                                          signal,
+                                          trusted,
+                                          connections,
+                                          context: start.context,
+                                      }),
+                              )
+                              .catch((error: unknown) => {
+                                  // report an installation that fails to start, and start the space without it
+                                  this.#reportFailed(
+                                      entry.installation,
+                                      "its server did not start",
+                                      error,
+                                  );
+
+                                  return { kind: "failed", reason: "StartFailed", error } as const;
+                              });
+
+                return { entry, key, connections, load, outcome };
+            }),
+        );
+
+        // collect the started servers and isolates in installation order
         const runs = new Map<string, InstallationRun>();
         const servers: PackageServer[] = [];
         const isolates: Isolate[] = [];
         const serving = new Map<Identifier<"installation">, Serving>();
-        for (const [index, entry] of installed.entries()) {
-            const key = present(keys[index], "the installation's key");
-            const load = present(
-                loaded[index],
-                `the load of installation ${entry.installation.id}`,
-            );
-            // reuse an earlier run and its connections, starting a failed or new one again with its own
-            const earlierRun = earlier.get(key);
-            const kept = earlierRun?.outcome;
-            const isKept = kept !== undefined && kept.kind !== "failed";
-            const connections =
-                isKept && earlierRun !== undefined
-                    ? earlierRun.connections
-                    : start.connections.use(new DisposableStack());
-            const outcome =
-                isKept && kept !== undefined
-                    ? kept
-                    : await this.machine.scope
-                          .span(
-                              "destack.space.serve.start",
-                              new InstallationTarget(entry.installation, this).attributes,
-                              () =>
-                                  this.#serve(entry, load, {
-                                      signal,
-                                      trusted,
-                                      connections,
-                                      context: start.context,
-                                  }),
-                          )
-                          .catch((error: unknown) => {
-                              // report an installation that fails to start, and start the space without it
-                              this.#reportFailed(
-                                  entry.installation,
-                                  "its server did not start",
-                                  error,
-                              );
-
-                              return { kind: "failed", reason: "StartFailed", error } as const;
-                          });
+        for (const { entry, key, connections, load, outcome } of started) {
             runs.set(key, { installationId: entry.installation.id, connections, load, outcome });
 
             // serve each installation in its store or its isolate, else record why it failed
