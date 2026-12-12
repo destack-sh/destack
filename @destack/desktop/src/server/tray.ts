@@ -152,7 +152,7 @@ export class Tray {
             .map((placed) => {
                 const space = present(placed.space, `the space of placement ${placed.id}`);
 
-                return { placed, space, title: space.title ?? space.name };
+                return { placed, space, title: space.title };
             })
             .toSorted((left, right) => left.title.localeCompare(right.title))
             .map(({ placed, space, title }): MenuEntry => ({
