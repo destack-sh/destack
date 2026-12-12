@@ -2198,7 +2198,7 @@ test("stream the world's events under the telemetry tree", async () => {
 
     // expect the operation's completion as a debug line
     expect(lines.filter((line) => line.includes("destack.simulation.completion"))).toEqual([
-        "00:00:00 DEBUG destack.simulation.completion destack.simulation.order=0 destack.simulation.queue=short destack.simulation.draws=0\n",
+        "00:00:00.000 DEBUG destack.simulation.completion destack.simulation.order=0 destack.simulation.queue=short destack.simulation.draws=0\n",
     ]);
 });
 
