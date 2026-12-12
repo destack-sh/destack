@@ -357,8 +357,22 @@ export const Driver = {
                 });
             }
             try {
-                // take the step within its limit, halting the driver once the step runs past it
-                const taken = await within(take(driver, entry, process.usage, tier), limit);
+                // take the step within its limit, sampled when the run profiles outside the bench
+                const profiler =
+                    Driver.isProfiling() && tier !== "bench"
+                        ? await CpuProfiler.start()
+                        : undefined;
+                const taken = await within(take(driver, entry, process.usage, tier), limit).finally(
+                    async () => {
+                        // save the step's profile however the step ends
+                        const profile = await profiler?.stop();
+                        if (profile !== undefined) {
+                            await Driver.save(scenario, `${index}.cpuprofile`, profile);
+                        }
+                    },
+                );
+
+                // halt the driver once the step runs past its limit
                 if (taken === undefined) {
                     const halted = (await driver.halt?.()) ?? "";
                     failures.push(
