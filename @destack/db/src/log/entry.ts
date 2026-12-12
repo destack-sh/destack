@@ -1,6 +1,6 @@
 import type { Dialect } from "../dialect/dialect.ts";
 import { DatabaseError } from "../error/error.ts";
-import { LogColumn } from "./position.ts";
+import { LogColumn, type Watermark } from "./position.ts";
 
 /** One committed change as the log stores it. */
 export interface LogEntry {
@@ -56,5 +56,8 @@ export const LogEntry = {
     },
 };
 
-/** A committed entry, its sequence known. */
-export type SequencedEntry = LogEntry & { readonly sequence: number };
+/** A committed entry, its sequence and transaction watermarks known. */
+export type SequencedEntry = LogEntry & {
+    readonly sequence: number;
+    readonly after?: readonly Watermark[];
+};

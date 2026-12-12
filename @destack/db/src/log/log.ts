@@ -557,7 +557,12 @@ export class Log {
                 ? end
                 : Math.max(end, latestOf(bounds.logged, bounds.compacted));
 
-        return { changes, sequence, isLast: changes.length < limit };
+        return {
+            changes,
+            sequence,
+            isLast: changes.length < limit,
+            watermarks: watermarksOf(entries),
+        };
     }
 
     /** Record the open transaction's actor and watermarks. */
@@ -894,7 +899,12 @@ export class Log {
             ...decodeChange(entry, tableOf(tables, entry.table), dialect),
         }));
 
-        return { changes, sequence: page.sequence, isLast: page.isLast };
+        return {
+            changes,
+            sequence: page.sequence,
+            isLast: page.isLast,
+            watermarks: watermarksOf(page.entries),
+        };
     }
 
     /** Read a page of every table's entries past a sequence, completing its last transaction. */
@@ -1639,7 +1649,14 @@ function entryRead(shape: EntryShape): Statement {
                 ORDER BY sequence
                 ${shape.part === "rest" ? sql`` : sql`LIMIT ${value("limit")}`}
             )
-            SELECT bounds.logged, bounds."logStart", bounds.compacted, entries.*
+            SELECT bounds.logged, bounds."logStart", bounds.compacted, entries.*,
+                (
+                    SELECT begin.after FROM ${log} AS begin
+                    WHERE begin.sequence = ${dialectSQL({
+                        sqlite: sql`CAST(entries."transaction" AS INTEGER)`,
+                        postgresql: sql`CAST(entries."transaction" AS BIGINT)`,
+                    })} AND begin.kind = 'begin'
+                ) AS after
             FROM bounds
             LEFT JOIN entries ON 1 = 1
             ORDER BY entries.sequence
@@ -1782,12 +1799,51 @@ function presentEntries(
     rows: readonly Record<string, unknown>[],
     dialect: Dialect,
 ): SequencedEntry[] {
+    // parse each transaction's watermarks once across its entries in the page
+    const parsed = new Map<string, readonly Watermark[]>();
+
     return rows
         .filter((row) => row["sequence"] !== null)
-        .map((row) => ({
-            ...LogEntry.read(row, dialect),
-            sequence: LogColumn.integer(row["sequence"]),
-        }));
+        .map((row) => {
+            // decode the entry and attach its transaction's watermarks
+            const entry = LogEntry.read(row, dialect);
+            const { transaction } = entry;
+            let after: readonly Watermark[] = [];
+            if (transaction !== null) {
+                const known = parsed.get(transaction);
+                // reuse the transaction's watermarks once parsed
+                if (known !== undefined) {
+                    after = known;
+                }
+                // parse the begin row's watermark array once per transaction
+                else {
+                    const raw = row["after"];
+                    if (raw !== null && raw !== undefined) {
+                        const value: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
+                        after = schema.array(Watermark).parse(value);
+                    }
+                    parsed.set(transaction, after);
+                }
+            }
+
+            return {
+                ...entry,
+                sequence: LogColumn.integer(row["sequence"]),
+                after,
+            };
+        });
+}
+
+/** Collect each transaction's watermarks from a page's entries. */
+function watermarksOf(entries: readonly SequencedEntry[]): Map<string, readonly Watermark[]> {
+    const watermarks = new Map<string, readonly Watermark[]>();
+    for (const entry of entries) {
+        if (entry.transaction !== null && !watermarks.has(entry.transaction)) {
+            watermarks.set(entry.transaction, entry.after ?? []);
+        }
+    }
+
+    return watermarks;
 }
 
 /** Find the table an entry changed, failing for a table the selection does not read. */
