@@ -34,14 +34,14 @@ onSqlite(
         expect(described).toEqual([
             {
                 dialect: "sqlite",
-                format: "destack.db.database/8",
+                format: "destack.db.database/9",
                 tables: "2973374a61ea1d2d22a3a77fc7315931ece30ff62df4ae81668efeddd7c638ae",
                 triggerCacheKey: 7,
                 triggers: "b626af53586159d59c78ef99198f0e315d72f43c2eb3468a30ae174e7aa1f445",
             },
             {
                 dialect: "postgresql",
-                format: "destack.db.database/8",
+                format: "destack.db.database/9",
                 tables: "215855394f0bf065ff4fe80776e3c13fbc9458619f186410a0b5dc31ba732fdc",
                 triggerCacheKey: 6,
                 triggers: "97c383be013476866ef0728b194f551aebaaf5caaf25652cce66b177c370f2ab",
