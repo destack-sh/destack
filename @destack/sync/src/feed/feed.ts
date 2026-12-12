@@ -1082,6 +1082,17 @@ export class Feed implements Cache {
             }
             this.#changes.push(...page.changes);
             this.#sequence = page.sequence;
+
+            // seed watermarks read inline with the page
+            if (page.watermarks !== undefined) {
+                for (const [transaction, watermarks] of page.watermarks) {
+                    if (!this.#watermarks.has(transaction)) {
+                        this.#watermarks.set(transaction, Promise.resolve(watermarks));
+                    }
+                }
+            }
+
+            // route the changes and trim history past the memory bound
             const routed = this.#touch(page.changes);
             if (this.#changes.length > this.#memory) {
                 // drop the oldest changes, and the routes no later wait can tell apart from the start
