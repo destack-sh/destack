@@ -280,14 +280,14 @@ interface InstallationRun {
         | {
               readonly kind: "server";
               readonly server: PackageServer;
-              /** What renders its views in the store's process, absent without client views. */
-              readonly views: WorkloadImplementation["view"];
+              /** Starts what renders its views in the store's process. */
+              readonly views: () => Promise<WorkloadImplementation["view"]>;
           }
         | {
               readonly kind: "isolate";
               readonly isolate: Isolate;
-              /** What renders a trusted package's views in the store's process. */
-              readonly views: WorkloadImplementation["view"];
+              /** Starts what renders a trusted package's views in the store's process. */
+              readonly views: (() => Promise<WorkloadImplementation["view"]>) | undefined;
           }
         | {
               readonly kind: "failed";
@@ -377,8 +377,8 @@ export class Space {
     #runs:
         | { readonly start: SpaceStart; readonly runs: ReadonlyMap<string, InstallationRun> }
         | undefined;
-    /** What renders each installation's views in the store's process, by installation. */
-    #views: ReadonlyMap<Identifier<"installation">, NonNullable<WorkloadImplementation["view"]>> =
+    /** Starts what renders each installation's views in the store's process, by installation. */
+    #views: ReadonlyMap<Identifier<"installation">, () => Promise<WorkloadImplementation["view"]>> =
         new Map();
     /** The space's running workload, once started. */
     #instance: WorkloadInstance | undefined;
@@ -746,9 +746,11 @@ export class Space {
         });
     }
 
-    /** Find what renders an installation's views in the store's process, absent for none. */
-    views(installationId: Identifier<"installation">): WorkloadImplementation["view"] {
-        return this.#views.get(installationId);
+    /** Find what renders an installation's views in process, starting it on first use. */
+    async views(
+        installationId: Identifier<"installation">,
+    ): Promise<WorkloadImplementation["view"]> {
+        return await this.#views.get(installationId)?.();
     }
 
     /** The space as a principal. */
@@ -1906,8 +1908,8 @@ export class Space {
             const activation = (stopped: AbortSignal) =>
                 this.#activate(row, revisionId, isLent, AbortSignal.any([signal, stopped]));
 
-            // render its views in the store's process too, on the store's memory databases
-            const views = await this.#startViews(image, context, run.context);
+            // start its views in the store's process on first render, on the store's memory databases
+            const views = this.#startViews(image, context, run.context);
 
             const server = { ...context, activation };
 
@@ -1933,29 +1935,39 @@ export class Space {
                 connections,
             );
 
-            // render a trusted package's views in the store's process, as a server's
+            // start a trusted package's views in the store's process on first render, as a server's
             const views =
-                load.kind === "host"
-                    ? await this.#startViews(image, context, run.context)
-                    : undefined;
+                load.kind === "host" ? this.#startViews(image, context, run.context) : undefined;
 
             return { kind: "isolate", isolate: this.#isolate(row, context, declarations), views };
         }
     }
 
-    /** Start the views of an image in the store's process, absent without client views. */
+    /** Build a lazy starter for an image's in-process views, started on first render. */
     #startViews(
         image: Digest,
         server: ServerContext,
         context: WorkloadContext,
-    ): Promise<WorkloadImplementation["view"]> {
-        return this.machine.scope.span("destack.space.serve.views", {}, async () => {
-            const workload = await this.machine.views(image);
+    ): () => Promise<WorkloadImplementation["view"]> {
+        let started: Promise<WorkloadImplementation["view"]> | undefined;
 
-            return workload === undefined
-                ? undefined
-                : (await workload.start({ ...context, server })).view;
-        });
+        return () => {
+            // start the view workload once, forgetting a failed start so the next render retries
+            if (started === undefined) {
+                started = this.machine.scope.span("destack.space.serve.views", {}, async () => {
+                    const workload = await this.machine.views(image);
+
+                    return workload === undefined
+                        ? undefined
+                        : (await workload.start({ ...context, server })).view;
+                });
+                started.catch(() => {
+                    started = undefined;
+                });
+            }
+
+            return started;
+        };
     }
 
     /** Activate an installation once it applied its revision and has any grant it borrows by. */

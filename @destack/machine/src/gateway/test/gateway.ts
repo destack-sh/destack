@@ -87,7 +87,7 @@ export function openGateway(
             observe: options.observe ?? refuse("receive telemetry"),
             borrow,
             mounts: options.mounts ?? (() => []),
-            views: () => undefined,
+            views: async () => undefined,
             instance: { implements: () => false },
             universe: UNIVERSE,
             identityOf: () => {
