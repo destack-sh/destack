@@ -4,16 +4,13 @@ import { field } from "@destack/object";
 import { schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { type JSX, merge, omit } from "@destack/view";
+import { type JSX, omit } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
-
-/** The default width below which a switcher stacks, the space between, and its row limit. */
-const DEFAULTS = { threshold: "30rem" } as const;
 
 /** The styles of a switcher. */
 const styles = style.create({
@@ -29,6 +26,11 @@ const styles = style.create({
 
 /** The properties people change in a switcher's controls and inspector. */
 const SWITCHER_PROPERTIES = {
+    threshold: field
+        .string(schema.string())
+        .labeled(t.context("label")`Threshold`)
+        .described(t`The container width below which the elements stack, any CSS length.`)
+        .default("30rem"),
     space: SPACE.described(t`The space between the elements.`).default("4"),
     limit: field
         .integer(schema.number().int().min(1).max(9))
@@ -37,12 +39,9 @@ const SWITCHER_PROPERTIES = {
         .default(4),
 };
 
-/** The properties of a switcher besides its declared ones: its threshold and attributes. */
+/** The properties of a switcher besides its declared ones: its attributes. */
 export interface SwitcherAttributes
-    extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">, ElementProperties {
-    /** The container width below which the elements stack, any CSS length. */
-    readonly threshold?: string;
-}
+    extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">, ElementProperties {}
 
 /** Lay elements out in one row of equal widths. */
 export const Switcher = defineComponent({
@@ -51,16 +50,14 @@ export const Switcher = defineComponent({
     render(
         properties: RenderProperties<SwitcherAttributes, typeof SWITCHER_PROPERTIES>,
     ): JSX.Element {
-        const switcher = merge(DEFAULTS, properties);
-
         return renderElement(
             "div",
             "switcher",
-            omit(switcher, "threshold", "space", "limit"),
-            () => [styles.switcher, styles.layout(switcher.threshold, space[switcher.space])],
+            omit(properties, "threshold", "space", "limit"),
+            () => [styles.switcher, styles.layout(properties.threshold, space[properties.space])],
             {
                 get "data-limit"() {
-                    return switcher.limit;
+                    return properties.limit;
                 },
             },
         );

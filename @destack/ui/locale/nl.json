@@ -1509,7 +1509,7 @@
         },
         "1izlupbbu2lqy": {
             "source": "Correct a typed word with a keyboard that composes over it, as phone keyboards do.",
-            "locations": ["src/text-editor/text-editor.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
             "translation": "Een getypt woord verbeteren met een toetsenbord dat eroverheen samenstelt, zoals telefoontoetsenborden doen."
         },
         "1j3cdi9bjok12": {
@@ -1572,7 +1572,7 @@
         },
         "1jz23gv0vxq4d": {
             "source": "Italicize and link selected words from the bubble over them.",
-            "locations": ["src/text-editor/text-editor.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
             "translation": "Geselecteerde woorden cursief maken en koppelen vanuit de bel erboven."
         },
         "1k48s53dwfowd": {
@@ -1607,7 +1607,7 @@
         },
         "1kevv9f2j9rxt": {
             "source": "Jump to the end of a backlog that mounts only the cards in view, then move its last card across.",
-            "locations": ["src/board/board.scenario.tsx"],
+            "locations": ["src/board/board.browser.scenario.tsx"],
             "translation": "Naar het eind springen van een backlog die alleen de zichtbare kaarten koppelt, en dan de laatste kaart overzetten."
         },
         "1kily8tz61rs0": {
@@ -1779,7 +1779,7 @@
         },
         "1m0f6ytjceqk5": {
             "source": "Turn a line into a quote from the bubble's block select, then open its colors.",
-            "locations": ["src/text-editor/text-editor.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
             "translation": "Een regel via de blokkeuze van de bel in een citaat veranderen en dan de kleuren openen."
         },
         "1m1lwogmpqiyq": {
@@ -2112,7 +2112,7 @@
         },
         "1q7wgowpq1zex": {
             "source": "Lift the first of a thousand tasks and step it past the sixteen rows the list mounts, the list scrolling along.",
-            "locations": ["src/sortable/sortable.scenario.tsx"],
+            "locations": ["src/sortable/sortable.browser.scenario.tsx"],
             "translation": "De eerste van duizend taken optillen en voorbij de zestien gekoppelde rijen bewegen, de lijst scrolt mee."
         },
         "1q88r6sa0gv5z": {
@@ -2619,7 +2619,7 @@
         },
         "1wofujvg8bflg": {
             "source": "Tap the text with a finger and write lines with a phone keyboard that composes each word.",
-            "locations": ["src/text-editor/text-editor.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
             "translation": "Met een vinger op de tekst tikken en regels schrijven met een telefoontoetsenbord dat elk woord samenstelt."
         },
         "1wp183s4u3sr6": {
@@ -3794,7 +3794,7 @@
         },
         "2a6lofmz9kmg1": {
             "source": "Press the first of a thousand tasks, wheel the list a hundred rows on, and drop it there.",
-            "locations": ["src/sortable/sortable.scenario.tsx"],
+            "locations": ["src/sortable/sortable.browser.scenario.tsx"],
             "translation": "De eerste van duizend taken indrukken, de lijst honderd rijen verder scrollen en hem daar neerzetten."
         },
         "2a6pm07shdlye": {
@@ -3965,7 +3965,7 @@
         },
         "2bh52o9w70tt1": {
             "source": "Resize a part by the keys, and turn the image.",
-            "locations": ["src/cropper/cropper.scenario.tsx"],
+            "locations": ["src/cropper/cropper.browser.scenario.tsx"],
             "translation": "Een deel van grootte veranderen met de toetsen en de afbeelding draaien."
         },
         "2bj3280mn3y4w": {
@@ -4305,6 +4305,11 @@
             "source": "Leaves the focus where it is, and closes only when its owner closes it.",
             "locations": ["src/popover/popover.tsx"],
             "translation": "Laat de focus waar die is, en sluit alleen wanneer de eigenaar het sluit."
+        },
+        "2feejwxxqamwm": {
+            "source": "The container width below which the elements stack, any CSS length.",
+            "locations": ["src/switcher/switcher.tsx"],
+            "translation": "De containerbreedte waaronder de elementen onder elkaar komen, elke CSS-lengte."
         },
         "2ffqbsq5khs1b": {
             "source": "In line with the stream.",
@@ -6381,7 +6386,7 @@
         },
         "37ahvuhgqy6a1": {
             "source": "Zoom a plan in with the plus key, pan it with a horizontal wheel, and fit every task again with zero.",
-            "locations": ["src/timeline/timeline.scenario.tsx"],
+            "locations": ["src/timeline/timeline.browser.scenario.tsx"],
             "translation": "Een plan inzoomen met de plustoets, verschuiven met een horizontaal wiel en met nul alle taken weer passend maken."
         },
         "37dhnzpavpkos": {
@@ -6606,7 +6611,7 @@
         },
         "3a51coq5vu513": {
             "source": "Lift the first of a thousand tasks, step it past the rows the list mounts, and cancel with Escape.",
-            "locations": ["src/sortable/sortable.scenario.tsx"],
+            "locations": ["src/sortable/sortable.browser.scenario.tsx"],
             "translation": "De eerste van duizend taken optillen, voorbij de gekoppelde rijen bewegen en annuleren met Escape."
         },
         "3a66k8tr4txnp": {
@@ -6671,6 +6676,12 @@
             "source": "Move the highlight with the arrow keys past disabled options, stopping at the ends, and choose with Enter.",
             "locations": ["src/command/command.scenario.tsx"],
             "translation": "De markering met de pijltoetsen voorbij uitgeschakelde opties bewegen, aan de uiteinden stoppen en kiezen met Enter."
+        },
+        "3b0pjui6tilbm": {
+            "source": "Threshold",
+            "context": "label",
+            "locations": ["src/switcher/switcher.tsx"],
+            "translation": "Drempel"
         },
         "3b1ntbey3i4r8": {
             "source": "Whether the legend heads a section or reads as a label.",
@@ -7043,7 +7054,7 @@
         },
         "3eajh4ylmyclg": {
             "source": "Open a formula's TeX by pressing it, edit the TeX, then fold it by leaving.",
-            "locations": ["src/text-editor/text-editor.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
             "translation": "De TeX van een formule openen door erop te drukken, de TeX bewerken en dan bij het verlaten inklappen."
         },
         "3eerysz70bdc2": {
@@ -7583,7 +7594,7 @@
         },
         "3lvy6448x3615": {
             "source": "Zoom a picture below its frame by the keys, as far as it goes.",
-            "locations": ["src/cropper/cropper.scenario.tsx"],
+            "locations": ["src/cropper/cropper.browser.scenario.tsx"],
             "translation": "Een afbeelding onder het kader zoomen met de toetsen, zo ver als het gaat."
         },
         "3lw15h3dk2abk": {
@@ -7920,7 +7931,7 @@
         },
         "3pwwxqcn7k3zq": {
             "source": "Hide what does not fit, and show what is chosen from the menu in its place.",
-            "locations": ["src/overflow/overflow.scenario.tsx"],
+            "locations": ["src/overflow/overflow.browser.scenario.tsx"],
             "translation": "Verbergen wat niet past en wat in het menu gekozen is op die plek tonen."
         },
         "3pz3uvtb6l8kq": {
@@ -8515,7 +8526,7 @@
         },
         "5n7coblh5m43": {
             "source": "Send the lowest priorities to the menu in a narrow window, and list them there.",
-            "locations": ["src/status-bar/status-bar.scenario.tsx"],
+            "locations": ["src/status-bar/status-bar.browser.scenario.tsx"],
             "translation": "In een smal venster de laagste prioriteiten naar het menu sturen en ze daar opsommen."
         },
         "5nkhdpizneu": {
@@ -9393,7 +9404,7 @@
         },
         "gkklv42mvr8p": {
             "source": "Accept, then reject suggestions from the bar under the caret and by the keys.",
-            "locations": ["src/text-editor/text-editor.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
             "translation": "Suggesties accepteren en daarna weigeren via de balk onder de cursor en met de toetsen."
         },
         "glaxrjzjlha1": {
@@ -10648,7 +10659,7 @@
         },
         "wx2tgt1oa2xl": {
             "source": "Compose words with an input method, then write a heading and a list by their shortcuts.",
-            "locations": ["src/text-editor/text-editor.scenario.tsx"],
+            "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
             "translation": "Woorden samenstellen met een invoermethode en dan een kop en een lijst schrijven met hun sneltoetsen."
         },
         "x09dtd2jjxd4": {

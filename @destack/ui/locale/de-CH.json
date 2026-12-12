@@ -136,7 +136,7 @@
         },
         "2bh52o9w70tt1": {
             "source": "Resize a part by the keys, and turn the image.",
-            "locations": ["src/cropper/cropper.scenario.tsx"],
+            "locations": ["src/cropper/cropper.browser.scenario.tsx"],
             "translation": "Einen Ausschnitt mit den Tasten in der Grösse ändern und das Bild drehen."
         },
         "2cuutlyeyh0m5": {
@@ -229,7 +229,7 @@
         },
         "37ahvuhgqy6a1": {
             "source": "Zoom a plan in with the plus key, pan it with a horizontal wheel, and fit every task again with zero.",
-            "locations": ["src/timeline/timeline.scenario.tsx"],
+            "locations": ["src/timeline/timeline.browser.scenario.tsx"],
             "translation": "Einen Plan mit der Plustaste vergrössern, mit einem waagerechten Rad verschieben und mit Null wieder alle Aufgaben einpassen."
         },
         "3ak8ekoutuq3x": {
