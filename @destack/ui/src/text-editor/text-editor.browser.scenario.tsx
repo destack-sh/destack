@@ -1,0 +1,224 @@
+import { t } from "@destack/locale";
+import { defineScenario } from "@destack/scenario";
+import { TextEditor } from "./text-editor.tsx";
+import { viewInteraction } from "@destack/view/scenario";
+import {
+    notes,
+    textEditorDocument,
+    textEditorEmpty,
+    textEditorSuggestions,
+} from "./text-editor.scenario.tsx";
+
+/** The colors a color menu lists, once for the text and once for its background. */
+const COLORS = [
+    "Default",
+    "Gray",
+    "Brown",
+    "Red",
+    "Orange",
+    "Yellow",
+    "Green",
+    "Cyan",
+    "Blue",
+    "Purple",
+    "Pink",
+];
+
+/** Italicize and link selected words from the bubble over them. */
+export const textEditorFormatFromBubble = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "formatFromBubble",
+    description: t`Italicize and link selected words from the bubble over them.`,
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        ..."Read the plan".split("").map((key) => ({ press: key })),
+        ...[0, 1, 2, 3].map(() => ({ press: "Shift+ArrowLeft" })),
+        {
+            click: { role: "button", name: "Italic" },
+        },
+        { press: "ControlOrMeta+k" },
+        ..."https://destack.sh".split("").map((key) => ({ press: key })),
+        {
+            press: "Enter",
+            then: [
+                { attribute: "href", of: { role: "link" }, is: "https://destack.sh" },
+                { texts: { css: "[role=textbox] :is(em, i)" }, is: ["plan"] },
+            ],
+        },
+    ],
+});
+
+/** Turn a line into a quote from the bubble's block select, then open its colors. */
+export const textEditorTurnFromBubble = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "turnFromBubble",
+    description: t`Turn a line into a quote from the bubble's block select, then open its colors.`,
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        ..."Ship it".split("").map((key) => ({ press: key })),
+        ..."Ship it".split("").map(() => ({ press: "Shift+ArrowLeft" })),
+        {
+            click: { role: "button", name: "Turn into: Text" },
+        },
+        ..."quo".split("").map((key) => ({ press: key })),
+        {
+            click: { role: "menuitemradio", name: "Quote" },
+            then: [{ texts: { css: "blockquote" }, is: ["Ship it"] }],
+        },
+        {
+            click: { role: "button", name: "Color" },
+            then: [{ names: { role: "menuitemradio" }, is: [...COLORS, ...COLORS] }],
+        },
+    ],
+});
+
+/** Compose words with an input method, then write a heading and a list by their shortcuts. */
+export const textEditorCompose = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "compose",
+    description: t`Compose words with an input method, then write a heading and a list by their shortcuts.`,
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        { compose: ["k", "か", "かん", "漢字"] },
+        { compose: ["を"] },
+        {
+            press: "Enter",
+        },
+        { press: "#" },
+        { press: " " },
+        { compose: ["み", "見出", "見出し"] },
+        {
+            press: "Enter",
+        },
+        { press: "-" },
+        { press: " " },
+        {
+            compose: ["こ", "項目"],
+            then: [
+                {
+                    texts: { css: "[role=textbox] :is(p, h1, h2, h3, li)" },
+                    is: ["漢字を", "見出し", "項目"],
+                },
+            ],
+        },
+    ],
+});
+
+/** Tap the text with a finger and write lines with a phone keyboard that composes each word. */
+export const textEditorTapAndWrite = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "tapAndWrite",
+    description: t`Tap the text with a finger and write lines with a phone keyboard that composes each word.`,
+    from: textEditorEmpty,
+    globals: { pointer: "touch", width: 390 },
+    parameters: {},
+    when: [
+        { click: notes },
+        { compose: ["Pack", "Packing"] },
+        { compose: [" list"] },
+        { press: "Enter" },
+        { press: "-" },
+        { press: " " },
+        { compose: ["Ten", "Tent"] },
+        { press: "Backspace" },
+        {
+            compose: ["t"],
+        },
+        {
+            click: { text: "Packing list" },
+            then: [
+                {
+                    texts: { css: "[role=textbox] :is(p, h1, h2, h3, li)" },
+                    is: ["Packing list", "Tent"],
+                },
+            ],
+        },
+    ],
+});
+
+/** Correct a typed word with a keyboard that composes over it, as phone keyboards do. */
+export const textEditorCorrect = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "correct",
+    description: t`Correct a typed word with a keyboard that composes over it, as phone keyboards do.`,
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        ..."Ship teh".split("").map((key) => ({ press: key })),
+        {
+            compose: ["the"],
+            replace: 3,
+            then: [{ texts: { css: "[role=textbox] :is(p, h1, h2, h3, li)" }, is: ["Ship the"] }],
+        },
+    ],
+});
+
+/** Open a formula's TeX by pressing it, edit the TeX, then fold it by leaving. */
+export const textEditorEditMath = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "editMath",
+    description: t`Open a formula's TeX by pressing it, edit the TeX, then fold it by leaving.`,
+    from: textEditorDocument,
+    parameters: {},
+    when: [
+        {
+            pointerMove: { role: "heading", name: "Launch plan" },
+        },
+        { wheel: { deltaY: 700 } },
+        { wheel: { deltaY: 700 } },
+        {
+            click: { css: "math" },
+        },
+        ..."+1".split("").map((key) => ({ press: key })),
+        { click: { text: "Venue" }, then: [{ texts: { css: "math" }, is: ["∑i=1nti≤B2+1"] }] },
+    ],
+});
+
+/** Accept, then reject suggestions from the bar and with keys. */
+export const textEditorReviewSuggestions = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "reviewSuggestions",
+    description: t`Accept, then reject suggestions from the bar under the caret and by the keys.`,
+    from: textEditorSuggestions,
+    parameters: {},
+    when: [
+        {
+            click: { text: "twenty" },
+        },
+        {
+            click: { role: "button", name: "Accept suggestion" },
+        },
+        { click: { text: "ten" } },
+        {
+            press: "ControlOrMeta+Alt+Enter",
+        },
+        { click: { text: "Start with design partners." } },
+        {
+            click: { role: "button", name: "Reject suggestion" },
+            then: [
+                {
+                    texts: { css: "[role=textbox] p" },
+                    is: [
+                        "Ship the beta to the first twenty teams.",
+                        "Goals, audience and dates",
+                        "Small and early beats big and late.",
+                    ],
+                },
+            ],
+        },
+    ],
+});

@@ -531,7 +531,7 @@ export const textEditorEmpty = defineScenario({
 const title = { role: "textbox", name: "Title" };
 
 /** The empty text. */
-const notes = { role: "textbox", name: "Notes" };
+export const notes = { role: "textbox", name: "Notes" };
 
 /** Continue the todos with Enter, then leave them with Enter on an empty one. */
 export const textEditorContinueTodos = defineScenario({
@@ -612,52 +612,6 @@ export const textEditorTurnFromMenu = defineScenario({
         { press: "Enter" },
         ..."Goals".split("").map((key) => ({ press: key })),
         { press: "Escape" },
-    ],
-});
-
-/** Italicize and link selected words from the bubble over them. */
-export const textEditorFormatFromBubble = defineScenario({
-    of: TextEditor,
-    interaction: viewInteraction,
-    name: "formatFromBubble",
-    description: t`Italicize and link selected words from the bubble over them.`,
-    from: textEditorEmpty,
-    parameters: {},
-    when: [
-        { click: notes },
-        ..."Read the plan".split("").map((key) => ({ press: key })),
-        ...[0, 1, 2, 3].map(() => ({ press: "Shift+ArrowLeft" })),
-        {
-            click: { role: "button", name: "Italic" },
-        },
-        { press: "ControlOrMeta+k" },
-        ..."https://destack.sh".split("").map((key) => ({ press: key })),
-        { press: "Enter" },
-    ],
-});
-
-/** Turn a line into a quote from the bubble's block select, then open its colors. */
-export const textEditorTurnFromBubble = defineScenario({
-    of: TextEditor,
-    interaction: viewInteraction,
-    name: "turnFromBubble",
-    description: t`Turn a line into a quote from the bubble's block select, then open its colors.`,
-    from: textEditorEmpty,
-    parameters: {},
-    when: [
-        { click: notes },
-        ..."Ship it".split("").map((key) => ({ press: key })),
-        ..."Ship it".split("").map(() => ({ press: "Shift+ArrowLeft" })),
-        {
-            click: { role: "button", name: "Turn into: Text" },
-        },
-        ..."quo".split("").map((key) => ({ press: key })),
-        {
-            click: { role: "menuitemradio", name: "Quote" },
-        },
-        {
-            click: { role: "button", name: "Color" },
-        },
     ],
 });
 
@@ -830,104 +784,6 @@ export const textEditorReadDocument = defineScenario({
     ],
 });
 
-/** Compose words with an input method, then write a heading and a list by their shortcuts. */
-export const textEditorCompose = defineScenario({
-    of: TextEditor,
-    interaction: viewInteraction,
-    name: "compose",
-    description: t`Compose words with an input method, then write a heading and a list by their shortcuts.`,
-    from: textEditorEmpty,
-    parameters: {},
-    when: [
-        { click: notes },
-        { compose: ["k", "か", "かん", "漢字"] },
-        { compose: ["を"] },
-        {
-            press: "Enter",
-        },
-        { press: "#" },
-        { press: " " },
-        { compose: ["み", "見出", "見出し"] },
-        {
-            press: "Enter",
-        },
-        { press: "-" },
-        { press: " " },
-        {
-            compose: ["こ", "項目"],
-        },
-    ],
-});
-
-/** Tap the text with a finger and write lines with a phone keyboard that composes each word. */
-export const textEditorTapAndWrite = defineScenario({
-    of: TextEditor,
-    interaction: viewInteraction,
-    name: "tapAndWrite",
-    description: t`Tap the text with a finger and write lines with a phone keyboard that composes each word.`,
-    from: textEditorEmpty,
-    globals: { pointer: "touch", width: 390 },
-    parameters: {},
-    when: [
-        { click: notes },
-        { compose: ["Pack", "Packing"] },
-        { compose: [" list"] },
-        { press: "Enter" },
-        { press: "-" },
-        { press: " " },
-        { compose: ["Ten", "Tent"] },
-        { press: "Backspace" },
-        {
-            compose: ["t"],
-        },
-        {
-            click: { text: "Packing list" },
-        },
-    ],
-});
-
-/** Correct a typed word with a keyboard that composes over it, as phone keyboards do. */
-export const textEditorCorrect = defineScenario({
-    of: TextEditor,
-    interaction: viewInteraction,
-    name: "correct",
-    description: t`Correct a typed word with a keyboard that composes over it, as phone keyboards do.`,
-    from: textEditorEmpty,
-    parameters: {},
-    when: [
-        { click: notes },
-        ..."Ship teh".split("").map((key) => ({ press: key })),
-        {
-            compose: ["the"],
-            replace: 3,
-        },
-    ],
-});
-
-/** Open a formula's TeX by pressing it, edit the TeX, then fold it by leaving. */
-export const textEditorEditMath = defineScenario({
-    of: TextEditor,
-    interaction: viewInteraction,
-    name: "editMath",
-    description: t`Open a formula's TeX by pressing it, edit the TeX, then fold it by leaving.`,
-    from: textEditorDocument,
-    parameters: {},
-    when: [
-        {
-            pointerMove: { role: "heading", name: "Launch plan" },
-        },
-        { wheel: { deltaY: 700 } },
-        { wheel: { deltaY: 700 } },
-        {
-            click: { css: "math" },
-        },
-        ..."+1".split("").map((key) => ({ press: key })),
-        {
-            click: { text: "Venue" },
-        },
-    ],
-});
-
 /** Type, break and erase lines in a short document, as a baseline for long texts. */
 export const textEditorWriteDocument = defineScenario({
     of: TextEditor,
@@ -1014,32 +870,6 @@ export const textEditorShowOthers = defineScenario({
         ...Array.from({ length: 5 }, () => ({ press: "Shift+ArrowLeft" })),
         {
             press: "ControlOrMeta+Shift+m",
-        },
-    ],
-});
-
-/** Accept, then reject suggestions from the bar and with keys. */
-export const textEditorReviewSuggestions = defineScenario({
-    of: TextEditor,
-    interaction: viewInteraction,
-    name: "reviewSuggestions",
-    description: t`Accept, then reject suggestions from the bar under the caret and by the keys.`,
-    from: textEditorSuggestions,
-    parameters: {},
-    when: [
-        {
-            click: { text: "twenty" },
-        },
-        {
-            click: { role: "button", name: "Accept suggestion" },
-        },
-        { click: { text: "ten" } },
-        {
-            press: "ControlOrMeta+Alt+Enter",
-        },
-        { click: { text: "Start with design partners." } },
-        {
-            click: { role: "button", name: "Reject suggestion" },
         },
     ],
 });

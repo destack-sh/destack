@@ -114,7 +114,7 @@ export const statusBarNarrow = defineScenario({
 });
 
 /** The menu of the statuses that do not fit. */
-const MORE = { role: "button", name: "More" } as const;
+export const MORE = { role: "button", name: "More" } as const;
 
 /** Reach the bar's buttons by the keys, its other items only telling. */
 export const statusBarFocus = defineScenario({
@@ -152,21 +152,6 @@ export const statusBarPanel = defineScenario({
                 { visible: { text: "Import contacts" }, is: true },
                 { visible: { text: "Send invoices" }, is: true },
             ],
-        },
-    ],
-});
-
-/** Send the lowest priorities to the menu in a narrow window, and list them there. */
-export const statusBarOverflow = defineScenario({
-    of: StatusBar,
-    interaction: viewInteraction,
-    name: "overflow",
-    description: t`Send the lowest priorities to the menu in a narrow window, and list them there.`,
-    from: statusBarNarrow,
-    parameters: {},
-    when: [
-        {
-            click: MORE,
         },
     ],
 });

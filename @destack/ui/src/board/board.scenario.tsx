@@ -391,19 +391,3 @@ export const boardLongPressAndDragAcrossColumns = defineScenario({
         },
     ],
 });
-
-/** Jump to the end of a long column by keys, past the cards in view, and move its last card. */
-export const boardWalkLongColumn = defineScenario({
-    of: Board,
-    interaction: viewInteraction,
-    name: "walkLongColumn",
-    description: t`Jump to the end of a backlog that mounts only the cards in view, then move its last card across.`,
-    from: boardLongBacklog,
-    parameters: {},
-    when: [
-        { focus: { role: "option", name: "Ticket 1" } },
-        { press: "End" },
-        { wait: 50 },
-        { press: "Alt+Shift+ArrowRight" },
-    ],
-});

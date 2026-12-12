@@ -221,29 +221,7 @@ function Labels(properties: PropertiesOf<typeof Overflow>): JSX.Element {
 }
 
 /** The button that opens the menu of what does not fit. */
-const more = { css: "[data-slot=overflow-menu-trigger]" };
-
-/** Hide what does not fit, and show what is chosen from the menu in its place. */
-export const overflowChooseHidden = defineScenario({
-    of: Overflow,
-    interaction: viewInteraction,
-    name: "chooseHidden",
-    description: t`Hide what does not fit, and show what is chosen from the menu in its place.`,
-    from: overflowNarrow,
-    parameters: {},
-    when: [
-        {
-            focus: { role: "tab", name: "Overview" },
-        },
-        {
-            click: more,
-        },
-        { click: { role: "menuitem", name: "Billing" } },
-        {
-            wait: 200,
-        },
-    ],
-});
+export const more = { css: "[data-slot=overflow-menu-trigger]" };
 
 /** Show no menu where everything fits. */
 export const overflowShowAll = defineScenario({

@@ -42,7 +42,6 @@ import { Label } from "../label/index.ts";
 import { Stack } from "../stack/index.ts";
 import { Switch } from "../switch/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
-import { viewInteraction } from "@destack/view/scenario";
 
 /** The styles of the trace's rows and the plan's toolbar. */
 const styles = style.create({
@@ -600,25 +599,4 @@ export const timelineBarAddonTime = defineScenario({
 });
 
 /** The first task's row. */
-const row = { css: "[data-slot=timeline-row][data-key=design]" };
-
-/** Zoom a plan in with a key and the wheel, pan it, and fit it again. */
-export const timelineZoomAndPan = defineScenario({
-    of: Timeline,
-    interaction: viewInteraction,
-    name: "zoomAndPan",
-    description: t`Zoom a plan in with the plus key, pan it with a horizontal wheel, and fit every task again with zero.`,
-    from: timelinePlan,
-    parameters: {},
-    when: [
-        { focus: row },
-        {
-            press: "+",
-        },
-        { pointerMove: { css: "[data-slot=timeline-body]" } },
-        {
-            wheel: { deltaX: 300 },
-        },
-        { press: "0", target: row },
-    ],
-});
+export const row = { css: "[data-slot=timeline-row][data-key=design]" };

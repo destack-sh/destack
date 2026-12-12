@@ -16,7 +16,6 @@ import {
     CropperViewport,
     CropperZoom,
 } from "./cropper.tsx";
-import { viewInteraction } from "@destack/view/scenario";
 
 /** The styles of the examples. */
 const styles = style.create({
@@ -163,35 +162,4 @@ export const cropperGridThirds = defineScenario({
             },
         },
     ],
-});
-
-/** The frame around the part. */
-const frame = { css: "[data-slot=cropper-selection]" };
-
-/** Resize a part by the keys, and turn the image. */
-export const cropperResize = defineScenario({
-    of: Cropper,
-    interaction: viewInteraction,
-    name: "resize",
-    description: t`Resize a part by the keys, and turn the image.`,
-    from: cropperPhoto,
-    parameters: {},
-    when: [
-        { focus: frame },
-        { press: "Alt+Shift+ArrowRight" },
-        {
-            click: { role: "button", name: "Rotate right" },
-        },
-    ],
-});
-
-/** Zoom a picture below its frame by the keys, as far as it goes. */
-export const cropperZoom = defineScenario({
-    of: Cropper,
-    interaction: viewInteraction,
-    name: "zoom",
-    description: t`Zoom a picture below its frame by the keys, as far as it goes.`,
-    from: cropperProfile,
-    parameters: {},
-    when: [{ focus: frame }, { press: "+" }, { press: "-" }, { press: "-" }],
 });
