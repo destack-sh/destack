@@ -213,11 +213,9 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             // build the scenarios' images outside the tests' timeouts, except for an override's files
             const restored = (await TestRun.isOverride(project)) ? [] : scenarios;
             await TestDistribution.#phase("scenarios", async () => {
-                // build the root scenario first so sibling scenarios restore from it in parallel
-                const [first, ...others] = restored;
-                if (first !== undefined) {
-                    await Driver.image(first, TestWorld);
-                    await Promise.all(others.map((each) => Driver.image(each, TestWorld)));
+                // build each scenario alone, its root first, as each step's limit counts the whole process
+                for (const each of restored) {
+                    await Driver.image(each, TestWorld);
                 }
             });
 
