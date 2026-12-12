@@ -71,6 +71,7 @@ import {
 } from "@destack/object";
 import {
     AccessContext,
+    accessGrant,
     type Authentication,
     Caller,
     CONTAINED,
@@ -2126,20 +2127,26 @@ export class Space {
             delegator: principal.space.reference(Scope.universe.id, target.scope),
             delegate: principal.installation.reference(target.scope, target.id),
         };
-        await this.database.log.waitUntil(async () => {
-            // read the installation's applied revision and the grant it borrows by
-            const snapshot = this.database.snapshot();
-            const [row] = await snapshot
-                .read(installation.table)
-                .findMany({ where: { id: target.id } });
-            const isApplied = row !== undefined && Installation.revision(row)?.id === revisionId;
-            const isGranted =
-                !isLent ||
-                (await Grant.find(snapshot, parties, this.machine.environment.clock.now())) !==
-                    undefined;
+        const tables = isLent ? [installation.table, accessGrant] : [installation.table];
+        await this.database.log.waitUntil(
+            async () => {
+                // read the installation's applied revision and the grant it borrows by
+                const snapshot = this.database.snapshot();
+                const [row] = await snapshot
+                    .read(installation.table)
+                    .findMany({ where: { id: target.id } });
+                const isApplied =
+                    row !== undefined && Installation.revision(row)?.id === revisionId;
+                const isGranted =
+                    !isLent ||
+                    (await Grant.find(snapshot, parties, this.machine.environment.clock.now())) !==
+                        undefined;
 
-            return isApplied && isGranted;
-        }, signal);
+                return isApplied && isGranted;
+            },
+            signal,
+            { tables },
+        );
     }
 
     /** Bind a package's declared resources and secrets to the host's clients for it. */
