@@ -22,6 +22,9 @@ export const TOKEN_LIFETIME_MILLISECONDS = 60000;
 
 /** The longest lifetime a caller may ask for: ten minutes, as a machine's tunnel token lasts. */
 export const MAX_TOKEN_LIFETIME_MILLISECONDS = 10 * 60_000;
+
+/** The verified bearer tokens cached per verifier, oldest evicted first. */
+const VERIFIED_TOKENS = 256;
 /** The credential kind of a machine's key. */
 export const MACHINE_KEY = "machine-key";
 /** The credential kind of an installation's key. */
@@ -146,6 +149,16 @@ export class TokenVerifier {
         string,
         { readonly set: string; readonly lookup: Promise<KeyLookup> }
     >();
+    /** Verified bearer tokens by audience and token string, keyed to the issuer's key set. */
+    readonly #verified = new Map<
+        string,
+        {
+            readonly issuer: string;
+            readonly keys: string;
+            readonly partition: string | undefined;
+            readonly authentication: Authentication;
+        }
+    >();
 
     /** Create the verifier. */
     constructor(options: TokenVerifierOptions) {
@@ -175,9 +188,31 @@ export class TokenVerifier {
 
     /** Verify a token's signature, claims, partition and client. */
     async #verify(token: string, verification: TokenVerification): Promise<Authentication> {
-        // verify the signature and registered claims by the token's trusted issuer
+        // resolve the token's issuer and reuse a prior verification under the same key set
         const { audience, now, partition } = verification;
-        const { payload, issuer } = await this.#verifySignature(token, verification);
+        const { name, issuer, keys } = await this.#resolveIssuer(token);
+        const cacheKey = `${audience}\0${token}`;
+        const cached = this.#verified.get(cacheKey);
+        if (cached !== undefined && cached.issuer === name && cached.keys === keys) {
+            if (partition !== undefined && cached.partition !== partition) {
+                throw AccessError.of(
+                    "TOKEN_UNAUTHENTICATED",
+                    "authentication required: access token claims do not verify",
+                );
+            }
+            Credential.requireCurrent(
+                cached.authentication.credential,
+                audience,
+                now,
+                cached.partition,
+            );
+            TokenIssuerAuthority.require(issuer.authority, cached.authentication);
+
+            return cached.authentication;
+        }
+
+        // verify the signature and registered claims by the token's trusted issuer
+        const payload = await this.#verifySignature(token, name, issuer, verification);
 
         // parse the claims and check the partition and the client
         const result = AccessToken.safeParse(payload);
@@ -221,12 +256,47 @@ export class TokenVerifier {
             expiresAt: Math.min(claims.exp * 1000, verifiedAt + MAX_TOKEN_LIFETIME_MILLISECONDS),
             tokenId: claims.jti,
         };
+        const authentication: Authentication = { caller, credential };
+
+        // cache the verified token under its issuer's key set, keeping the map bounded
+        this.#verified.set(cacheKey, {
+            issuer: name,
+            keys,
+            partition: claims.partition,
+            authentication,
+        });
+        if (this.#verified.size > VERIFIED_TOKENS) {
+            const oldest = this.#verified.keys().next().value;
+            if (oldest !== undefined) {
+                this.#verified.delete(oldest);
+            }
+        }
 
         // require it current and within its issuer's authority
         Credential.requireCurrent(credential, audience, now, claims.partition);
-        TokenIssuerAuthority.require(issuer.authority, { caller, credential });
+        TokenIssuerAuthority.require(issuer.authority, authentication);
 
-        return { caller, credential };
+        return authentication;
+    }
+
+    /** Resolve a token's trusted issuer and serialised key set, refusing an untrusted issuer. */
+    async #resolveIssuer(
+        token: string,
+    ): Promise<{ readonly name: string; readonly issuer: TokenTrust; readonly keys: string }> {
+        try {
+            const name = Bearer.issuer(token);
+            const issuer = name === undefined ? undefined : await this.options.issuers(name);
+            if (name === undefined || issuer === undefined) {
+                throw IdentityError.of(
+                    "ISSUER_UNAUTHENTICATED",
+                    "authentication required: the token's issuer is not trusted",
+                );
+            }
+
+            return { name, issuer, keys: JSON.stringify(issuer.keys) };
+        } catch (error) {
+            throw Bearer.refusal(error, "TOKEN_UNAUTHENTICATED", "invalid access token");
+        }
     }
 
     /** Find an issuer's lookup of a key set, importing a changed set's keys once. */
@@ -249,22 +319,14 @@ export class TokenVerifier {
         return lookup;
     }
 
-    /** Verify a token's signature and registered claims by its trusted issuer, returning both. */
+    /** Verify a token's signature and registered claims by its trusted issuer. */
     async #verifySignature(
         token: string,
+        name: string,
+        issuer: TokenTrust,
         { audience, now }: TokenVerification,
-    ): Promise<{ readonly payload: unknown; readonly issuer: TokenTrust }> {
+    ): Promise<unknown> {
         try {
-            // resolve the token's issuer, refusing one the verifier does not trust
-            const name = Bearer.issuer(token);
-            const issuer = name === undefined ? undefined : await this.options.issuers(name);
-            if (name === undefined || issuer === undefined) {
-                throw IdentityError.of(
-                    "ISSUER_UNAUTHENTICATED",
-                    "authentication required: the token's issuer is not trusted",
-                );
-            }
-
             // verify the signature and registered claims by its keys
             const { claims } = await Jwt.verify(
                 token,
@@ -282,7 +344,7 @@ export class TokenVerifier {
                 this.options.environment.crypto,
             );
 
-            return { payload: claims, issuer };
+            return claims;
         } catch (error) {
             throw Bearer.refusal(error, "TOKEN_UNAUTHENTICATED", "invalid access token");
         }
