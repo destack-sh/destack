@@ -247,7 +247,6 @@ export class WorkloadRunner implements AsyncDisposable {
         );
 
         return exporter.options(runner.workload.package, {
-            ratio: start.telemetry.sampling,
             local: runner.log,
             delay: start.telemetry.delay,
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
@@ -273,6 +272,8 @@ export class WorkloadRunner implements AsyncDisposable {
             scope: start.scope,
             ...(start.partition === undefined ? {} : { partition: start.partition }),
             build,
+            // NOTE #Incomplete: a workload process describes only its root build, since its start does not carry an image
+            dependencies: async () => [],
             distribution: new Distribution([], new Set()),
             layer: BuildLayer.empty(),
             settings: start.settings,

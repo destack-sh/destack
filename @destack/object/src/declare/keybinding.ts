@@ -45,6 +45,13 @@ export const KeybindingKey = schema.union([
 /** The name a person's key combination for a keybinding is stored under. */
 export type KeybindingKey = schema.Infer<typeof KeybindingKey>;
 
+/** A person's shortcuts by keybinding, null where unbound. */
+export const Keybindings = schema
+    .record(KeybindingKey, Shortcut.nullable())
+    .meta({ id: "object.keybindings", title: "Keybindings" });
+/** A person's shortcuts by keybinding. */
+export type Keybindings = schema.Infer<typeof Keybindings>;
+
 /** Key combinations that run an action with some input values, where focus allows. */
 const keybinding = schema.object({
     /** The action they run. */

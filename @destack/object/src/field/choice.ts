@@ -45,8 +45,3 @@ export const FieldChoice = schema.object({
 });
 /** A value a field stores one of, with how it looks where its declaration says. */
 export type FieldChoice = schema.Infer<typeof FieldChoice>;
-
-/** How each value of a field looks, by value, as code declares it in translated messages. */
-export type ChoiceDefinitions = Readonly<
-    Record<string, ChoiceDefinition & { readonly title: Message; readonly description?: Message }>
->;

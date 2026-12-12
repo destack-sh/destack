@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { schema, JsonValue, toJsonSchema } from "@destack/schema";
+import { schema, JsonValue, PlainTime, toJsonSchema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { field } from "../field/index.ts";
 import { ActionInput } from "./input.ts";
@@ -37,6 +37,25 @@ test("read an enum as choices and a union as JSON", () => {
     ]).toEqual([
         { kind: "choice", choices: [{ value: "small" }, { value: "large" }] },
         { kind: "json", schema: JsonValue.object(toJsonSchema(union)) },
+    ]);
+});
+
+test("read what a list's items take", () => {
+    // read choices and a named time, and read items of lists only
+    const channels = ActionInput.of("channels", schema.array(schema.enum(["push", "email"])));
+    const times = ActionInput.of("times", schema.array(PlainTime));
+    const ratio = ActionInput.of("ratio", schema.number());
+
+    expect([channels, times, ratio].map((input) => ActionInput.item(input.value))).toEqual([
+        { kind: "choice", choices: [{ value: "push" }, { value: "email" }] },
+        {
+            kind: "json",
+            schema: {
+                $ref: "#/$defs/schema.plainTime",
+                $defs: JsonValue.object(toJsonSchema(schema.array(PlainTime)))["$defs"],
+            },
+        },
+        undefined,
     ]);
 });
 

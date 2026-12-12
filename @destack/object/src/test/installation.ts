@@ -44,6 +44,7 @@ export async function testServerContext(
             { role: "app", package: owner },
             environment.crypto,
         ),
+        dependencies: async () => [],
         distribution: new Distribution([], new Set()),
         layer: BuildLayer.empty(),
         settings: {},

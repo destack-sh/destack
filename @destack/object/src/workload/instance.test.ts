@@ -70,6 +70,7 @@ const serverIn = async (world: Environment): Promise<ServerContext> => ({
     scope: "space-01996ab0-0000-7000-8000-000000000001",
     build: await MemoryBuild.write(new Map(), { role: "app", package: first }, world.crypto),
     environment: world,
+    dependencies: async () => [],
     distribution: new Distribution([], new Set()),
     layer: BuildLayer.empty(),
     settings: {},

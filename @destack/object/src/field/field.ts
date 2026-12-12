@@ -55,7 +55,7 @@ import { Policy } from "@destack/access";
 import { FractionalIndex } from "./fractional-index.ts";
 import { type ObjectFileLimits, ObjectFile } from "../file/file.ts";
 import type { MethodVisibility } from "../method/method.ts";
-import { ChoiceDefinition, type ChoiceDefinitions, type FieldChoice } from "./choice.ts";
+import { ChoiceDefinition, type FieldChoice } from "./choice.ts";
 import { Choice } from "../presentation/choice.ts";
 
 import {
@@ -183,7 +183,7 @@ export interface StateMachine {
     /** The states the work ends in, such as done, which a transition such as reopen may leave. */
     readonly final: readonly string[];
     /** How each state looks, by state, as stored without it. */
-    readonly states?: ChoiceDefinitions;
+    readonly states?: Readonly<Record<string, ChoiceDefinition>>;
     /** Transitions by method name. */
     readonly transitions: Readonly<
         Record<
@@ -289,7 +289,7 @@ export type FieldSource =
           readonly builder: "enum";
           readonly arguments: readonly [
               values: readonly [string, ...string[]],
-              choices?: ChoiceMap,
+              choices?: Readonly<Record<string, ChoiceDefinition>>,
           ];
       }
     | {
@@ -330,11 +330,6 @@ export const FIELD_MODIFIERS = [
     "guardWrite",
     "relate",
 ] as const;
-
-/** How each value of an enum looks, by value, in a person's own words or translated messages. */
-const ChoiceMap = schema.record(schema.string(), ChoiceDefinition);
-/** How each value of an enum looks, by value, in a person's own words or translated messages. */
-export type ChoiceMap = schema.Infer<typeof ChoiceMap>;
 
 /** The values an enum field stores: a list's, or a map's keys. */
 type EnumValueOf<Values> = Values extends readonly string[]
@@ -656,7 +651,7 @@ interface FieldOptions<Configuration extends FieldConfiguration> {
     /** How people read a number field's values. */
     readonly format?: NumberFormat;
     /** The values an integer field takes, with how each looks. */
-    readonly choices?: ChoiceMap;
+    readonly choices?: Readonly<Record<string, ChoiceDefinition>>;
     /** Whether a subject field accepts the subjects and sets other types contribute. */
     readonly isOpen?: boolean;
     /** Whether a reference points into its object's own scope, storing no scope of its own. */
@@ -706,7 +701,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     /** How people read a number field's values, absent for plain numbers and other fields. */
     readonly format: NumberFormat | undefined;
     /** The values an integer field takes, with how each looks, absent for any whole number. */
-    readonly #choices: ChoiceMap | undefined;
+    readonly #choices: Readonly<Record<string, ChoiceDefinition>> | undefined;
     /** The schema of the field's merge patches once built, null for a field of no JSON object. */
     #patch: schema.Schema<JsonValue> | null | undefined;
     /** The schema of the field's values in JSON once built. */
@@ -1619,7 +1614,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     }
 
     /** Define an integer field taking some numbers, each with how it looks. */
-    static chosen(choices: ChoiceDefinitions): FieldOf<{ value: number }> {
+    static chosen(choices: Readonly<Record<string, ChoiceDefinition>>): FieldOf<{ value: number }> {
         // refuse a key that is no whole number
         const values = Object.keys(choices).map(Number);
         if (values.length === 0 || values.some((value) => !Number.isInteger(value))) {
@@ -2019,7 +2014,9 @@ export const field = {
     string,
 
     /** A whole number within the exactly representable range, or that a schema validates. */
-    integer(validator?: schema.Schema<number> | ChoiceDefinitions): FieldOf<{ value: number }> {
+    integer(
+        validator?: schema.Schema<number> | Readonly<Record<string, ChoiceDefinition>>,
+    ): FieldOf<{ value: number }> {
         // take some numbers, each with how it looks, as an enum takes strings
         if (validator !== undefined && !(validator instanceof schema.Schema)) {
             return Field.chosen(validator);
@@ -2108,9 +2105,13 @@ export const field = {
     },
 
     /** One of a fixed set of strings: a list, or each value with how it looks. */
-    enum<const Values extends readonly [string, ...string[]] | ChoiceDefinitions>(
+    enum<
+        const Values extends
+            | readonly [string, ...string[]]
+            | Readonly<Record<string, ChoiceDefinition>>,
+    >(
         values: Values,
-        choices?: ChoiceDefinitions,
+        choices?: Readonly<Record<string, ChoiceDefinition>>,
     ): FieldOf<{ value: EnumValueOf<Values> }> {
         // read the values in order, of a map by its keys
         const isList = Array.isArray(values);
@@ -2120,7 +2121,10 @@ export const field = {
         }
         const names: [string, ...string[]] = [first, ...rest];
         const given = isList ? choices : values;
-        const looks = given === undefined ? undefined : ChoiceMap.parse(given);
+        const looks =
+            given === undefined
+                ? undefined
+                : schema.record(schema.string(), ChoiceDefinition).parse(given);
 
         return new Field<FieldConfigurationOf<{ value: EnumValueOf<Values> }>>({
             source: { builder: "enum", arguments: looks === undefined ? [names] : [names, looks] },

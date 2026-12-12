@@ -9,6 +9,7 @@ import {
     PlainDate,
     present,
     schema,
+    SchemaReference,
     toJsonSchema,
 } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
@@ -434,6 +435,25 @@ export class ActionInput {
         typeOf: (reference: ObjectTypeReference) => ObjectType,
     ): readonly ObjectType[] | "any" {
         return types === "any" ? "any" : types.map((each) => typeOf(each));
+    }
+
+    /** Read the input of each item of a list value. */
+    static item(value: ActionValue): ActionValue | undefined {
+        // read the items of an array schema, named or not
+        if (value.kind !== "json") {
+            return undefined;
+        }
+        const list = SchemaReference.resolve(value.schema, {});
+        const items: JsonValue | undefined = list["items"];
+        if (list["type"] !== "array" || items === undefined || !JsonValue.isObject(items)) {
+            return undefined;
+        }
+
+        // copy the document's definitions to the items
+        const definitions = value.schema["$defs"];
+        const item = definitions === undefined ? items : { ...items, $defs: definitions };
+
+        return ActionInput.ofSchema("item", item, "required").value;
     }
 
     /** Read an input a JSON Schema takes. */

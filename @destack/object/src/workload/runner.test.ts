@@ -131,7 +131,7 @@ const start: WorkloadStart = {
     egress: "http://host.test/.destack/workload/egress",
     url: "https://notes--home.test",
     universe: "https://destack.test",
-    telemetry: { sampling: 1, delay: 5000 },
+    telemetry: { delay: 5000 },
 };
 
 /** The world the runners' telemetry starts in, its failures and identifiers its own. */

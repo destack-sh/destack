@@ -122,6 +122,8 @@ export type PackageServer =
           readonly implementation: PackageImplementation;
           /** The build of the package. */
           readonly build: BuildReader;
+          /** Open the dependency builds of its image. */
+          readonly dependencies: () => Promise<readonly BuildReader[]>;
       }
     | {
           /** Serve the package as an installation. */

@@ -24,7 +24,8 @@ const address = schema
     .regex(
         ADDRESS_PATTERN,
         "addresses are an @account or a segment, then /segments of letters, digits, ._~- and %XX, then an optional ?query",
-    );
+    )
+    .meta({ id: "object.address", title: "Address" });
 
 /** A location as people write it. */
 export const Address = Object.assign(address, {

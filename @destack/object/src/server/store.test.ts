@@ -1318,6 +1318,7 @@ async function serveInstalledNotes(world: Environment) {
                 throw new TypeError("the fixture streams no replicas");
             },
         }),
+        dependencies: async () => [],
         distribution: new Distribution([], new Set()),
         layer: BuildLayer.empty(),
         settings: {},

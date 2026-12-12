@@ -132,6 +132,8 @@ export interface ServerContext {
     readonly partition?: string;
     /** The build the installation's deployment runs. */
     readonly build: BuildReader;
+    /** Open the dependency builds of the deployment's image. */
+    readonly dependencies: () => Promise<readonly BuildReader[]>;
     /** The releases the host ships, which its builtins serve without a push. */
     readonly distribution: Distribution;
     /** The builds the host has on disk, which the installation's stores read in place. */
