@@ -1,4 +1,5 @@
 import type { DeclarationReference } from "@destack/package/declare";
+import type { ViewPath } from "@destack/package/manifest";
 import type { ObjectReference } from "@destack/sync";
 import { type JsonObject, present } from "@destack/schema";
 import { createContext, useContext } from "../solid/context.ts";
@@ -6,20 +7,29 @@ import { type Accessor, createEffect, createSignal } from "../solid/reactive.ts"
 import type { ActionRegistry } from "../page/action.ts";
 import { StatusRegistry, type StatusEntry } from "../status/status.ts";
 import type { Keybinding } from "@destack/object";
+import type { LocationState } from "../location/location.ts";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import type {
     FrameAction,
     FrameDirection,
     FrameDocument,
+    FrameEntry,
     FrameEdge,
     FrameLifecycle,
-    FrameLocation,
     FrameSync,
     FramePlacement,
 } from "./method.ts";
 
-/** What a shell does for a framed app: open objects, handle its keys, and take focus back. */
+/** What a shell does for a framed app: move its entries, open objects, handle keys and focus. */
 export interface FrameShell {
+    /** Move the app's entries to a path below its view, adding or replacing an entry. */
+    readonly navigate: (
+        path: ViewPath,
+        history: "push" | "replace",
+        state: LocationState | null,
+    ) => void;
+    /** Step through the app's entries by a number at once, back for a negative one. */
+    readonly traverse: (delta: number) => void;
     /** Open an object the app does not show, in its own app. */
     readonly open: (object: ObjectReference, placement: FramePlacement) => void;
     /** Run a keybinding the shell forwarded, which the person pressed in the app. */
@@ -28,10 +38,8 @@ export interface FrameShell {
     readonly blur: (direction: FrameDirection) => void;
 }
 
-/** A framed app as its shell sees it: where it is, what it shows and runs, and its status. */
+/** A framed app as its shell sees it: what it shows and runs, and its status. */
 export class Frame {
-    /** Where the app is, null until it says. */
-    readonly location: Accessor<FrameLocation | null>;
     /** What the app shows, null until it says. */
     readonly document: Accessor<FrameDocument | null>;
     /** The actions the app runs where the person is. */
@@ -52,7 +60,6 @@ export class Frame {
     readonly #shell: FrameShell;
     /** Set what the app says of itself. */
     readonly #set: {
-        readonly location: (location: FrameLocation | null) => void;
         readonly document: (document: FrameDocument | null) => void;
         readonly actions: (actions: readonly FrameAction[]) => void;
         readonly sync: (sync: FrameSync) => void;
@@ -64,6 +71,8 @@ export class Frame {
     #lifecycle: FrameLifecycle = "active";
     /** The shell's keybindings, which a new channel learns. */
     #keybindings: readonly Keybinding[] = [];
+    /** The entry the shell shows the app at, which a new channel learns, none before the first. */
+    #entry: FrameEntry | undefined;
     /** The element framing the app, none before it attaches. */
     #element: HTMLIFrameElement | undefined;
     /** The channel the app opened last, which requests wait for. */
@@ -76,7 +85,6 @@ export class Frame {
         // know nothing of the app until it says, connecting and active
         this.#shell = shell;
         const owned = { ownedWrite: true };
-        const [location, setLocation] = createSignal<FrameLocation | null>(null, owned);
         const [document, setDocument] = createSignal<FrameDocument | null>(null, owned);
         const [actions, setActions] = createSignal<readonly FrameAction[]>([], owned);
         const [sync, setSync] = createSignal<FrameSync>(
@@ -86,7 +94,6 @@ export class Frame {
         const [size, setSize] = createSignal<number | null>(null, owned);
         const [refusal, setRefusal] = createSignal<TypeError | null>(null, owned);
         const [isShown, setShown] = createSignal(false, owned);
-        this.location = location;
         this.document = document;
         this.actions = actions;
         this.sync = sync;
@@ -94,7 +101,6 @@ export class Frame {
         this.refusal = refusal;
         this.isShown = isShown;
         this.#set = {
-            location: (next) => void setLocation(next),
             document: (next) => void setDocument(next),
             actions: (next) => void setActions(next),
             sync: (next) => void setSync(next),
@@ -124,7 +130,9 @@ export class Frame {
     /** Follow what the app says on its channel. */
     #handlers(): FrameHandlers<"shell"> {
         return {
-            "location.set": (location: FrameLocation) => this.#set.location(location),
+            "navigation.navigate": ({ path, history, state }) =>
+                this.#shell.navigate(path, history, state),
+            "navigation.traverse": ({ delta }) => this.#shell.traverse(delta),
             "document.set": (document: FrameDocument) => this.#set.document(document),
             "actions.set": ({ actions }: { readonly actions: readonly FrameAction[] }) =>
                 this.#set.actions(actions),
@@ -159,6 +167,9 @@ export class Frame {
         this.#set.actions([]);
         channel.notify("keybindings.forward", { keybindings: [...this.#keybindings] });
         channel.notify("lifecycle.set", { state: this.#lifecycle });
+        if (this.#entry !== undefined) {
+            channel.notify("navigation.entry", this.#entry);
+        }
 
         // answer the requests waiting for the first channel, and later ones on this one
         if (this.#isOpen) {
@@ -168,16 +179,22 @@ export class Frame {
         this.#isOpen = true;
     }
 
-    /** Move the app to its screen showing an object, once it opened a channel. */
+    /** Ask the app to move to its screen showing an object, once it opened a channel. */
     async navigate(object: ObjectReference): Promise<void> {
         const channel = await this.#channel.promise;
-        await channel.request("location.navigate", { object });
+        await channel.request("object.show", { object });
     }
 
-    /** Move the app to where another frame of its package is, once it opened a channel. */
-    async follow(location: FrameLocation): Promise<void> {
-        const channel = await this.#channel.promise;
-        channel.notify("location.follow", location);
+    /** Show the app an entry of its history. */
+    show(entry: FrameEntry): void {
+        // skip the entry shown, else keep it for the next channel and tell this one
+        const isSame = this.#entry?.path === entry.path && this.#entry.index === entry.index;
+        this.#entry = entry;
+        if (!isSame && this.#isOpen) {
+            this.#channel.promise
+                .then((channel) => channel.notify("navigation.entry", entry))
+                .catch(reportError);
+        }
     }
 
     /** Remove a refused change of the app once its person dismisses it. */

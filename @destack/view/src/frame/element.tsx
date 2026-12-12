@@ -187,7 +187,8 @@ export function MountElement(properties: {
         );
         const { session } = Launched.parse(await launched.json());
 
-        // read the view's page
+        // read the view's page, its address the app's first entry
+        const url = at.href;
         at.search = "";
         const authorized = { ...json, authorization: `Bearer ${session}` };
         const answered = await environment.network.fetch(
@@ -220,6 +221,7 @@ export function MountElement(properties: {
                     origin,
                     port: port2,
                     element,
+                    url,
                     category: untrack(() => properties.category),
                 },
                 actions,

@@ -4,7 +4,9 @@ import { type DeclarationKey, DeclarationReference } from "@destack/package/decl
 import { present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { type ActionRegistry, useActions } from "../page/action.ts";
-import { useEnvironment, useMount, type ViewHost } from "../page/context.ts";
+import type { BrowserEnvironment } from "@destack/environment/browser";
+import type { ViewContext } from "../declare/context.ts";
+import { EnvironmentContext, useEnvironment, useMount, type ViewHost } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { useSync, type ViewSync } from "../scope/sync.ts";
 import { createComponent, isServer, type JSX } from "../solid/component.ts";
@@ -21,13 +23,13 @@ import {
 import { type StatusEntry, useStatuses } from "../status/status.ts";
 import { Keybinding } from "@destack/object";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
+import { FrameNavigation } from "./navigation.ts";
 import type {
     FrameAction,
     FrameDirection,
     FrameEdge,
     FrameDocument,
     FrameLifecycle,
-    FrameLocation,
     FramePlacement,
     FrameSync,
 } from "./method.ts";
@@ -60,17 +62,23 @@ export class Shell {
     readonly keybindings: Accessor<readonly Keybinding[]>;
     /** How present the shell shows the app. */
     readonly lifecycle: Accessor<FrameLifecycle>;
+    /** The app's session history, whose entries the shell keeps. */
+    readonly navigation: FrameNavigation;
     /** The channel to the shell. */
     readonly #channel: FrameChannel<"frame">;
     /** Move the app to its screen showing an object, which the outlet showing its screens gives. */
     #navigate = Promise.withResolvers<(object: ObjectReference) => void>();
-    /** Move the app where the shell asks, which the app's location follower gives. */
-    #follow = Promise.withResolvers<(location: FrameLocation) => void>();
     /** Remove a refused change the shell dismisses, which the app's sync gives. */
     readonly #dismiss = Promise.withResolvers<(id: string) => Promise<void>>();
 
-    /** Open the channel to the shell until the signal aborts. */
-    constructor(host: ViewHost, actions: ActionRegistry, signal: AbortSignal) {
+    /** Open the channel to the shell until the signal aborts, the shell keeping the entries. */
+    constructor(
+        host: ViewHost,
+        context: Pick<ViewContext, "base" | "view">,
+        actions: ActionRegistry,
+        environment: Pick<BrowserEnvironment, "navigation">,
+        signal: AbortSignal,
+    ) {
         // follow the shell's keybindings and lifecycle
         this.origin = host.origin;
         this.root = host.kind === "frame" ? document.body : host.element;
@@ -86,18 +94,13 @@ export class Shell {
         // answer the shell's calls: move, run actions, take focus, and follow its keybindings and lifecycle
         const handlers: FrameHandlers<"frame"> = {
             "keybindings.forward": ({ keybindings: forwarded }) => void setKeybindings(forwarded),
-            "location.navigate": async ({ object }) => {
+            "navigation.entry": (entry) => this.navigation.show(entry),
+            "object.show": async ({ object }) => {
                 // move through the outlet showing the app's screens, once it shows
                 const navigate = await this.#navigate.promise;
                 navigate(object);
 
                 return null;
-            },
-            "location.follow": (location) => {
-                // move through the app's location follower, once it follows
-                this.#follow.promise
-                    .then((follow) => follow(location))
-                    .catch((error: unknown) => globalThis.reportError(error));
             },
             "action.run": ({ action, input }) => {
                 // start it with its input where the person last was, the app telling them where it fails
@@ -121,6 +124,19 @@ export class Shell {
             host.kind === "frame"
                 ? FrameChannel.open(host.origin, handlers, signal)
                 : new FrameChannel(host.port, handlers, signal);
+
+        // start the app's entries at its page's first address, asking the shell for each move
+        const first = host.kind === "frame" ? environment.navigation.currentEntry.url : host.url;
+        this.navigation = new FrameNavigation(
+            first,
+            { base: context.base, name: context.view },
+            {
+                navigate: (path, history, state) =>
+                    this.#channel.notify("navigation.navigate", { path, history, state }),
+                traverse: (delta) => this.#channel.notify("navigation.traverse", { delta }),
+            },
+            environment.navigation,
+        );
 
         // open the one object the person is on beside, keeping focus where it is, until the signal aborts
         const stop = actions.handle(peek, {
@@ -148,22 +164,6 @@ export class Shell {
                 this.#navigate = Promise.withResolvers();
             }
         };
-    }
-
-    /** Tell the shell each location of the app, and move it where the shell asks, until it goes. */
-    follow(location: Accessor<FrameLocation>, move: (location: FrameLocation) => void): void {
-        // tell each location
-        createEffect(location, (at) => this.#channel.notify("location.set", at));
-
-        // move through it from now, the moves waiting for a follower first
-        const followed = this.#follow;
-        followed.resolve(move);
-        onCleanup(() => {
-            // let later moves wait for the next follower
-            if (this.#follow === followed) {
-                this.#follow = Promise.withResolvers();
-            }
-        });
     }
 
     /** Tell the shell what the app shows. */
@@ -272,8 +272,9 @@ export function ShellRoot(properties: {
     onCleanup(() => closing.abort());
     const { signal } = closing;
     const { host } = properties;
-    const shell = isServer ? null : new Shell(host, useActions(), signal);
     const environment = useEnvironment();
+    const context = untrack(useMount()).context;
+    const shell = isServer ? null : new Shell(host, context, useActions(), environment, signal);
 
     // connect the app to its shell in the browser alone, showing it once its first render paints
     onBrowser(() => {
@@ -285,10 +286,17 @@ export function ShellRoot(properties: {
         }
     });
 
+    // give the app the shell's navigation, which keeps its entries
     return createComponent(ShellContext, {
         value: shell,
         get children() {
-            return properties.children;
+            return createComponent(EnvironmentContext, {
+                value:
+                    shell === null ? environment : { ...environment, navigation: shell.navigation },
+                get children() {
+                    return properties.children;
+                },
+            });
         },
     });
 }

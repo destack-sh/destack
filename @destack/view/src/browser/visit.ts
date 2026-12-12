@@ -23,7 +23,7 @@ export function recordVisits(
     visited(document.referrer === "" ? undefined : new URL(document.referrer).host);
 
     // record each move to another path until the signal aborts
-    const following = navigation.on((entry) => {
+    const following = navigation.on(({ entry }) => {
         if (new URL(entry.url).pathname !== visitedPath) {
             visited();
         }

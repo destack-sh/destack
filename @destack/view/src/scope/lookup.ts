@@ -4,9 +4,10 @@ import { type JsonObject, present, schema } from "@destack/schema";
 import { type ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { useContext } from "solid-js";
 import { ScopePath } from "../declare/context.ts";
+import { ViewError } from "../error/error.ts";
 import { ObjectLookupContext, type ViewMount } from "../page/context.ts";
 import { isServer } from "../solid/component.ts";
-import { readOnce, startOnRead } from "./query.ts";
+import { readOnce, scopeOf, startOnRead } from "./query.ts";
 import {
     type Accessor,
     createMemo,
@@ -82,6 +83,35 @@ export class ObjectLookup {
         onCleanup(() => group.release(reference.id));
 
         return () => group.find(reference.id);
+    }
+
+    /** Find the object a path's text addresses by its key, number or id. */
+    async resolve(type: ObjectType, text: string, signal: AbortSignal): Promise<ObjectReference> {
+        // read the rows the text names in the type's scope of the view
+        const scope = scopeOf(this.mount.context, type, {});
+        const { replica, type: replicaType } = await openType(
+            this.mount,
+            { ...type.typeReference, scope },
+            signal,
+        );
+        const found =
+            replicaType === undefined
+                ? []
+                : await readOnce(
+                      replica
+                          .$collection(replicaType)
+                          .findMany({ where: replicaType.match(scope, text), limit: 1 }),
+                      this.mount.context.view,
+                      signal,
+                  );
+
+        // fail loudly on a text no object holds
+        const [row] = found;
+        if (row === undefined) {
+            throw ViewError.of("OBJECT_NOT_FOUND", `${type.name} '${text}' not found`);
+        }
+
+        return type.reference(scope, schema.string().parse(row["id"]));
     }
 
     /** Take the group of a type and scope, creating it under the view's owner. */

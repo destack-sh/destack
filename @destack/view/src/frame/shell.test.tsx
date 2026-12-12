@@ -4,11 +4,12 @@ import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineAction, Place } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
 import { ActionRegistry } from "../page/action.ts";
+import type { LocationState } from "../location/location.ts";
 import type { Keybinding } from "@destack/object";
 import { FrameChannel } from "./channel.ts";
 import { Frame } from "./frame.ts";
-import type { FrameLocation, FramePlacement } from "./method.ts";
-import { createRoot, createSignal } from "../solid/reactive.ts";
+import type { FramePlacement } from "./method.ts";
+import { MemoryNavigation } from "@destack/environment/browser";
 import { peek, Shell } from "./shell.tsx";
 
 /** Where the test opens an object: in the pane beside, taking focus. */
@@ -66,19 +67,27 @@ async function connect(actions: ActionRegistry) {
     };
     const shell = new Shell(
         { kind: "frame", origin: "https://home.example.test", category: "main" },
+        { base: "", view: "main" },
         actions,
+        { navigation: new MemoryNavigation("https://tasks.example.test/main") },
         signal,
     );
 
     // answer as the shell, following the objects the app opens and the keybindings it runs there
     const opened: { readonly object: ObjectReference; readonly placement: FramePlacement }[] = [];
     const ran: Keybinding[] = [];
-    const located: FrameLocation[] = [];
+    const navigated: {
+        readonly path: string;
+        readonly history: "push" | "replace";
+        readonly state: LocationState | null;
+    }[] = [];
+    const traversed: number[] = [];
     const isOpened = Promise.withResolvers<void>();
     const channel = new FrameChannel<"shell">(
         await connected.promise,
         {
-            "location.set": (location) => void located.push(location),
+            "navigation.navigate": (move) => void navigated.push(move),
+            "navigation.traverse": ({ delta }) => void traversed.push(delta),
             "document.set": ignore,
             "object.open": (open) => {
                 opened.push(open);
@@ -96,7 +105,7 @@ async function connect(actions: ActionRegistry) {
         signal,
     );
 
-    return { shell, channel, opened, ran, located, isOpened: isOpened.promise };
+    return { shell, channel, opened, ran, navigated, traversed, isOpened: isOpened.promise };
 }
 
 test("move the app once its outlet routes, waiting for it before", async () => {
@@ -104,39 +113,53 @@ test("move the app once its outlet routes, waiting for it before", async () => {
 
     // move before an outlet routes, then route through one, then through the next
     const navigated: string[] = [];
-    const first = channel.request("location.navigate", { object: TASK });
+    const first = channel.request("object.show", { object: TASK });
     const stop = shell.route((object) => void navigated.push(`first ${object.id}`));
     await first;
     stop();
-    const second = channel.request("location.navigate", { object: TASK });
+    const second = channel.request("object.show", { object: TASK });
     shell.route((object) => void navigated.push(`second ${object.id}`));
     await second;
 
     expect(navigated).toEqual([`first ${TASK.id}`, `second ${TASK.id}`]);
 });
 
-test("tell each location, and move where the shell asks", async () => {
-    const { shell, channel, located } = await connect(new ActionRegistry());
+test("ask the shell for each move, and show each entry it sends", async () => {
+    const { shell, channel, navigated, traversed } = await connect(new ActionRegistry());
 
-    // follow a location that moves where the shell asks
-    const [location, setLocation] = createSignal<FrameLocation>({ path: "/", objects: {} });
-    const moved = Promise.withResolvers<FrameLocation>();
-    createRoot((dispose) => {
-        onTestFinished(dispose);
-        shell.follow(location, (at) => {
-            setLocation(at);
-            moved.resolve(at);
-        });
+    // move below the view's name and below its base, then back, then follow the entries sent
+    const { navigation } = shell;
+    const shown: string[] = [];
+    const following = navigation.on(({ entry }) => void shown.push(entry.url));
+    onTestFinished(() => following[Symbol.dispose]());
+    navigation.navigate("/main/task-1?tab=activity");
+    navigation.navigate("/task-2", { history: "replace", state: { objects: { task: TASK } } });
+    navigation.back();
+    channel.notify("navigation.entry", {
+        path: "/task-1",
+        index: 1,
+        state: null,
+        type: "traverse",
     });
-    channel.notify("location.follow", { path: "/task", objects: { task: TASK } });
-    await moved.promise;
-    await vi.waitFor(() => expect(located).toHaveLength(2));
+    channel.notify("navigation.entry", {
+        path: "/task-1",
+        index: 1,
+        state: null,
+        type: "traverse",
+    });
+    await vi.waitFor(() => expect(traversed).toHaveLength(1));
+    await vi.waitFor(() => expect(shown).toHaveLength(1));
 
-    // tell the first location, then the one the shell moved the app to
-    expect(located).toEqual([
-        { path: "/", objects: {} },
-        { path: "/task", objects: { task: TASK } },
-    ]);
+    // ask for each move as a path below the view, and show the entry sent once
+    expect({ navigated, traversed, shown, canGoBack: navigation.canGoBack }).toEqual({
+        navigated: [
+            { path: "/task-1?tab=activity", history: "push", state: null },
+            { path: "/task-2", history: "replace", state: { objects: { task: TASK } } },
+        ],
+        traversed: [-1],
+        shown: ["https://tasks.example.test/main/task-1"],
+        canGoBack: true,
+    });
 });
 
 test("peek the one object the person is on", async () => {
@@ -202,6 +225,8 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     const opened: { readonly object: ObjectReference; readonly placement: FramePlacement }[] = [];
     const isOpened = Promise.withResolvers<void>();
     const frame = new Frame({
+        navigate: ignore,
+        traverse: ignore,
         open: (object, placement) => void [opened.push({ object, placement }), isOpened.resolve()],
         run: ignore,
         blur: ignore,
@@ -213,9 +238,12 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
             origin: "https://home.example.test",
             port: port2,
             element,
+            url: "https://tasks.example.test/main",
             category: "main",
         },
+        { base: "", view: "main" },
         new ActionRegistry(),
+        { navigation: new MemoryNavigation("https://home.example.test/tasks") },
         closing.signal,
     );
 

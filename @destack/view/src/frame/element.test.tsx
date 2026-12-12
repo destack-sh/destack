@@ -76,7 +76,13 @@ function frameBoard(
     };
 
     // frame the board under the page's mount
-    const frame = new Frame({ open: () => {}, run: () => {}, blur: () => {} });
+    const frame = new Frame({
+        navigate: () => {},
+        traverse: () => {},
+        open: () => {},
+        run: () => {},
+        blur: () => {},
+    });
     const { container } = render(() => (
         <MountRoot mount={mount}>
             <FrameElement address={BOARD} category="main" title="Tasks" frame={frame} />

@@ -100,6 +100,8 @@ export type ViewHost =
           readonly port: MessagePort;
           /** The element the app renders into. */
           readonly element: HTMLElement;
+          /** The address of the view's page at its origin, the app's first entry. */
+          readonly url: string;
           /** The category the shell opens the view in. */
           readonly category: ViewCategory;
       };

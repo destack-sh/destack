@@ -20,7 +20,7 @@ test("hydrate a framed outlet's screen on the keys its server rendered", () => {
 
     // claim the server's screen and its sibling, following the shell in the browser alone
     expect([html, container.textContent, warnings]).toEqual([
-        "<p _hk=0000000100001010>Start</p><p _hk=000000010000106>After</p>",
+        "<p _hk=00000001000001010>Start</p><p _hk=0000000100000106>After</p>",
         "StartAfter",
         [],
     ]);

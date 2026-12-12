@@ -8,6 +8,7 @@ import { flush } from "../solid/reactive.ts";
 import { render, renderHook } from "../test/dom.ts";
 import { MountRoot } from "../page/mount.ts";
 import { ActionRegistry } from "../page/action.ts";
+import type { LocationState } from "../location/location.ts";
 import { useSync, type ViewSync } from "../scope/sync.ts";
 import { defineStatus } from "../status/status.ts";
 import type { Keybinding } from "@destack/object";
@@ -60,11 +61,16 @@ function frameApp() {
         closing.abort();
         element.remove();
     });
+    const navigated: { path: string; history: "push" | "replace"; state: LocationState | null }[] =
+        [];
+    const traversed: number[] = [];
     const opened: { object: ObjectReference; placement: FramePlacement }[] = [];
     const ran: Keybinding[] = [];
     const blurred: FrameDirection[] = [];
-    const shell = { opened, ran, blurred };
+    const shell = { navigated, traversed, opened, ran, blurred };
     const frame = new Frame({
+        navigate: (path, history, state) => void shell.navigated.push({ path, history, state }),
+        traverse: (delta) => void shell.traversed.push(delta),
         open: (object, placement) => void shell.opened.push({ object, placement }),
         run: (keybinding) => void shell.ran.push(keybinding),
         blur: (direction) => void shell.blurred.push(direction),
@@ -98,20 +104,21 @@ function connect(
     window.dispatchEvent(new MessageEvent("message", { data, source, origin, ports: [port2] }));
     const keys: string[][] = [];
     const lifecycles: FrameLifecycle[] = [];
+    const entries: { path: string; index: number }[] = [];
     const navigated: ObjectReference[] = [];
     const dismissed: string[] = [];
-    const called = { keys, lifecycles, navigated, dismissed };
+    const called = { keys, lifecycles, entries, navigated, dismissed };
     const channel = new FrameChannel<"frame">(
         port1,
         {
             "keybindings.forward": (set) =>
                 void keys.push(set.keybindings.flatMap(({ key }) => key)),
-            "location.navigate": ({ object }) => {
+            "navigation.entry": (entry) => void called.entries.push(entry),
+            "object.show": ({ object }) => {
                 called.navigated.push(object);
 
                 return null;
             },
-            "location.follow": () => undefined,
             "action.run": () => null,
             "focus.enter": () => undefined,
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
@@ -146,8 +153,13 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
         icon: null,
         shortcut: null,
     };
-    app.channel.notify("location.set", { path: "/task", objects: { task: TASK } });
-    app.channel.notify("document.set", { title: "Ship v2", icon: null });
+    app.channel.notify("navigation.navigate", {
+        path: "/task-1",
+        history: "push",
+        state: { objects: { task: TASK } },
+    });
+    app.channel.notify("navigation.traverse", { delta: -1 });
+    app.channel.notify("document.set", { title: "Ship v2", icon: null, object: TASK });
     app.channel.notify("actions.set", { actions: [action] });
     app.channel.notify("status.show", item);
     app.channel.notify("sync.set", { connection: "offline", waiting: 2, refusals: [] });
@@ -164,7 +176,6 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             flush();
 
             return {
-                location: frame.location(),
                 document: frame.document(),
                 actions: frame.actions(),
                 items: frame.statuses.entries(),
@@ -175,13 +186,16 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             };
         })
         .toEqual({
-            location: { path: "/task", objects: { task: TASK } },
-            document: { title: "Ship v2", icon: null },
+            document: { title: "Ship v2", icon: null, object: TASK },
             actions: [action],
             items: [item],
             sync: { connection: "offline", waiting: 2, refusals: [] },
             size: 480,
             shell: {
+                navigated: [
+                    { path: "/task-1", history: "push", state: { objects: { task: TASK } } },
+                ],
+                traversed: [-1],
                 opened: [{ object: TASK, placement: BESIDE }],
                 ran: [PALETTE],
                 blurred: ["forward"],
@@ -189,10 +203,36 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             called: {
                 keys: [["mod+k"]],
                 lifecycles: ["active"],
+                entries: [],
                 navigated: [],
                 dismissed: [REFUSED],
             },
         });
+});
+
+test("show an app each entry once, and the last one again to its next document", async () => {
+    // show an entry before the app connects, then two more, the last one twice
+    const { element, frame, closing } = frameApp();
+    frame.show({ path: "/", index: 0, state: null, type: "replace" });
+    const first = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    await expect.poll(() => first.called.entries.length).toBe(1);
+    frame.show({ path: "/task-1", index: 1, state: { objects: { task: TASK } }, type: "push" });
+    frame.show({ path: "/task-1?tab=activity", index: 1, state: null, type: "replace" });
+    frame.show({ path: "/task-1?tab=activity", index: 1, state: null, type: "replace" });
+    await expect.poll(() => first.called.entries.length).toBe(3);
+
+    // open the channel of the app's next document
+    const next = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    await expect.poll(() => next.called.entries.length).toBe(1);
+
+    expect({ first: first.called.entries, next: next.called.entries }).toEqual({
+        first: [
+            { path: "/", index: 0, state: null, type: "replace" },
+            { path: "/task-1", index: 1, state: { objects: { task: TASK } }, type: "push" },
+            { path: "/task-1?tab=activity", index: 1, state: null, type: "replace" },
+        ],
+        next: [{ path: "/task-1?tab=activity", index: 1, state: null, type: "replace" }],
+    });
 });
 
 test("show an app once it paints, hiding it again while its next document loads", async () => {
@@ -266,6 +306,7 @@ test("move the app and set its lifecycle once it opens a channel", async () => {
         .toEqual({
             keys: [["mod+k"]],
             lifecycles: ["hidden", "active"],
+            entries: [],
             navigated: [TASK],
             dismissed: [],
         });

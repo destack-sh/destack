@@ -15,7 +15,6 @@ import { ScreensContext, type View } from "../declare/view.ts";
 import { onBrowser } from "../solid/browser.ts";
 import { useActions } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
-import { FrameLocation } from "../frame/method.ts";
 import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
 import { useObject } from "../scope/lookup.ts";
@@ -82,14 +81,10 @@ export function Outlet<State extends schema.Object>(
         createEffect(focusedAtMove, resetFocus, { defer: true });
     });
 
-    // tell the shell framing the app where it is and what it shows, and move for it
+    // tell the shell framing the app what it shows, and show the objects it asks for
     const shell = useShell();
     onBrowser(() => {
         if (shell !== null) {
-            shell.follow(
-                () => FrameLocation.of(location()),
-                (at) => navigate.path(at.path, at.objects, { history: "push" }),
-            );
             followShell(properties.view, location, navigate, shell);
         }
     });
@@ -122,7 +117,7 @@ function screenComponent(
     return component as Component<{ readonly parameters: Readonly<Record<string, unknown>> }>;
 }
 
-/** Tell the shell where the app is and what it shows, and move the app to objects for it. */
+/** Tell the shell what the app shows, and move the app to the objects it asks for. */
 function followShell<State extends schema.Object>(
     view: View<State>,
     location: Accessor<ViewLocation<State>>,
@@ -130,10 +125,14 @@ function followShell<State extends schema.Object>(
     shell: Shell,
 ): void {
     // read the innermost object the screen shows
-    const shown = createMemo(() => FrameLocation.object(FrameLocation.of(location())));
+    const shown = createMemo(() => {
+        const { screen, parameters } = location();
+
+        return Object.values(screen.objects(parameters)).at(-1);
+    });
 
     // tell the shown object's title and icon, else the view's title
-    const object = useObject(() => shown() ?? undefined);
+    const object = useObject(shown);
     const context = useActionContext();
     const localization = useLocale();
     createEffect(
@@ -141,13 +140,17 @@ function followShell<State extends schema.Object>(
             // fall back to the view's title without an object
             const found = object();
             if (found === undefined) {
-                return { title: localization.render(view.title), icon: null };
+                return { title: localization.render(view.title), icon: null, object: null };
             }
 
             // present the object as its type does
             const appearance = found.type.appearance(found.row, context(), localization);
 
-            return { title: appearance.title, icon: appearance.icon ?? null };
+            return {
+                title: appearance.title,
+                icon: appearance.icon ?? null,
+                object: present(shown(), "the shown object"),
+            };
         },
         (document) => shell.describe(document),
     );

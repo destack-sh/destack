@@ -25,6 +25,7 @@ export const ViewError = defineErrorFamily({
         SOURCE_INVALID: {},
         TYPE_INVALID: {},
         VIEW_INVALID: {},
+        OBJECT_NOT_FOUND: {},
         SCREEN_NOT_FOUND: {},
         VIEW_NOT_FOUND: {},
 

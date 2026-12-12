@@ -27,7 +27,8 @@ function openPair(run: (action: DeclarationReference) => void) {
     const shell = new FrameChannel<"shell">(
         port1,
         {
-            "location.set": ignore,
+            "navigation.navigate": ignore,
+            "navigation.traverse": ignore,
             "document.set": ignore,
             "object.open": ignore,
             "actions.set": ignore,
@@ -45,8 +46,8 @@ function openPair(run: (action: DeclarationReference) => void) {
         port2,
         {
             "keybindings.forward": ignore,
-            "location.navigate": () => null,
-            "location.follow": ignore,
+            "navigation.entry": ignore,
+            "object.show": () => null,
             "action.run": ({ action }) => {
                 run(action);
 

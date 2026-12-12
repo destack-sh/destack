@@ -1,17 +1,22 @@
 import { isServer } from "@solidjs/web";
+import { ObjectType } from "@destack/object";
+import type { NavigationEntry } from "@destack/environment/browser";
 import { present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { type Accessor, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { type Accessor, createMemo, createSignal, onCleanup, untrack, useContext } from "solid-js";
 import { ViewScreen } from "@destack/package/manifest";
 import type { Screen, ScreenArguments, ScreenParameters, View } from "../declare/view.ts";
 import { ViewError } from "../error/error.ts";
-import { useEnvironment, useMount, ViewHost } from "../page/context.ts";
+import { ObjectLookupContext, useEnvironment, useMount, ViewHost } from "../page/context.ts";
+import type { ObjectLookup } from "../scope/lookup.ts";
 
-/** What a history entry keeps of its location: the objects its address opens, by parameter. */
-const EntryState = schema.object({
-    /** The objects, by the parameter of the screen showing them. */
+/** The state a history entry of a view keeps: the objects its path addresses, by parameter. */
+export const LocationState = schema.object({
+    /** The objects, by the name of the screen parameter addressing each. */
     objects: schema.record(schema.string(), ObjectReference),
 });
+/** The state a history entry of a view keeps: the objects its path addresses, by parameter. */
+export type LocationState = schema.Infer<typeof LocationState>;
 
 /** What a view's page shows: its path, the screen reading it, its values, and the view's state. */
 export interface ViewLocation<State extends schema.Object> {
@@ -61,12 +66,6 @@ export interface Navigate<State extends schema.Object> {
     readonly href: <Declared extends ScreenParameters>(
         destination: ViewDestination<State, Declared>,
     ) => string;
-    /** Move the page to a path below the view, with the objects its screen shows. */
-    readonly path: (
-        path: string,
-        objects: Readonly<Record<string, ObjectReference>>,
-        options?: NavigateOptions,
-    ) => void;
 }
 
 /** Follow what a view's page shows, as its address and history say, and move it. */
@@ -100,35 +99,58 @@ export function useLocation<State extends schema.Object>(
             throw ViewError.of("LOCATION_BROKEN", `path '${pathname}' is not below '${prefix}'`);
         }
     };
-    const read = (url: string, state: unknown): ViewLocation<State> => {
-        // take the entry's objects, the opened ones for an entry without any
-        const kept = EntryState.safeParse(state);
-        const objects = kept.success ? kept.data.objects : (context()?.objects ?? {});
-        const address = new URL(url);
+    const read = (entry: NavigationEntry): ViewLocation<State> | Promise<ViewLocation<State>> => {
+        // show the first screen whose pattern reads the path
+        const address = new URL(entry.url);
         const path = below(address.pathname);
-
-        // show the first screen that reads the path
-        for (const screen of view.screens) {
-            const parameters = screen.read(path, objects);
-            if (parameters !== null) {
-                const texts = Object.fromEntries(address.searchParams);
-
-                return { path, screen, parameters, state: view.readState(texts) };
-            }
+        const state = view.readState(Object.fromEntries(address.searchParams));
+        const screen = view.screens.find((each) => ViewScreen.match(each, path) !== null);
+        if (screen === undefined) {
+            throw ViewError.of(
+                "SCREEN_NOT_FOUND",
+                `screen of '${path}' in view '${view.name}' not found`,
+            );
         }
-        throw ViewError.of(
-            "SCREEN_NOT_FOUND",
-            `screen of '${path}' in view '${view.name}' not found`,
-        );
+
+        // take the objects its texts address from the entry, else from the host's first address
+        const texts = present(ViewScreen.match(screen, path), `the texts of '${path}'`);
+        const located = (objects: Readonly<Record<string, ObjectReference>>) => ({
+            path,
+            screen,
+            parameters: present(screen.read(path, objects), `the parameters of '${path}'`),
+            state,
+        });
+        const references = entryObjects(entry, first);
+        const addressed = objectTexts(screen, texts);
+        if (addressed.every(({ name }) => references[name] !== undefined)) {
+            return located(references);
+        }
+
+        // resolve the rest through the replica, until the next read
+        const stopping = new AbortController();
+        onCleanup(() => stopping.abort());
+        const resolving = addressed.map(async ({ name, type, text }) => {
+            const found =
+                references[name] ??
+                (await requireLookup(lookup, path).resolve(type, text, stopping.signal));
+
+            return [name, found] as const;
+        });
+
+        return Promise.all(resolving).then((objects) => located(Object.fromEntries(objects)));
     };
+
+    // take the objects the host resolved for the page's first address
+    const lookup = useContext(ObjectLookupContext);
+    const first = { url: navigation.currentEntry.url, objects: context()?.objects ?? {} };
 
     // follow each history entry in the browser, and the requested one on the server
     const [entry, setEntry] = createSignal(navigation.currentEntry, { ownedWrite: true });
     if (!isServer) {
-        const subscription = navigation.on((next) => setEntry(next));
+        const subscription = navigation.on(({ entry: next }) => setEntry(next));
         onCleanup(() => subscription[Symbol.dispose]());
     }
-    const location = createMemo(() => read(entry().url, entry().state));
+    const location = createMemo(() => read(entry()));
 
     // write the address of a path below the view with its state,
     //  keeping the parameters the host gave, which a reload reads again
@@ -163,7 +185,12 @@ export function useLocation<State extends schema.Object>(
 
         return {
             href: write(ViewScreen.write(screen, texts), Object.entries(state)),
-            objects,
+            objects: Object.fromEntries(
+                objectTexts(screen, texts).map(({ name }) => [
+                    name,
+                    present(objects[name], `the object of parameter '${name}'`),
+                ]),
+            ),
             isSameParameters: isSameScreen && JSON.stringify(texts) === JSON.stringify(kept),
         };
     };
@@ -180,28 +207,57 @@ export function useLocation<State extends schema.Object>(
         // read the address from the location the page has now, as an action reads it once
         const { href, objects, isSameParameters } = untrack(() => locate(destination));
         const history = options.history ?? (isSameParameters ? "replace" : "push");
-        navigation.navigate(href, { history, state: { objects } });
-    };
 
-    // move to a path below the view, adding an entry unless asked to replace it
-    const moveTo = (
-        path: string,
-        objects: Readonly<Record<string, ObjectReference>>,
-        options: NavigateOptions = {},
-    ) => {
-        if (isServer) {
-            throw ViewError.of("LOCATION_BROKEN", "a page moves in the browser only");
-        }
-
-        // write the address below the mount the page has now
-        const href = untrack(() => write(path, []));
-        navigation.navigate(href, { history: options.history ?? "push", state: { objects } });
+        // move, the entry keeping the objects it addresses so reading it needs no lookup
+        navigation.navigate(href, { history, state: { objects } satisfies LocationState });
     };
     const navigate = Object.assign(move, {
         href: <Declared extends ScreenParameters>(destination: ViewDestination<State, Declared>) =>
             locate(destination).href,
-        path: moveTo,
     });
 
     return [location, navigate];
+}
+
+/** List a screen's object parameters with their types and the texts a path gives them. */
+function objectTexts(
+    screen: Screen,
+    texts: Readonly<Record<string, string>>,
+): { readonly name: string; readonly type: ObjectType; readonly text: string }[] {
+    return Object.entries(screen.parameters).flatMap(([name, parameter]) =>
+        parameter instanceof ObjectType
+            ? [{ name, type: parameter, text: present(texts[name], `the text of '${name}'`) }]
+            : [],
+    );
+}
+
+/** Read the objects an entry keeps, else those the host resolved for the page's first address. */
+function entryObjects(
+    entry: NavigationEntry,
+    first: { readonly url: string } & LocationState,
+): Readonly<Record<string, ObjectReference>> {
+    // read the entry's own state
+    if (entry.state !== undefined && entry.state !== null) {
+        return LocationState.parse(entry.state).objects;
+    }
+    // take the host's objects at the page's first address
+    else if (entry.url === first.url) {
+        return first.objects;
+    }
+    // leave every object to resolve
+    else {
+        return {};
+    }
+}
+
+/** Take the object lookup a path's objects resolve through, failing outside a mounted view. */
+function requireLookup(lookup: ObjectLookup | null, path: string): ObjectLookup {
+    if (lookup === null) {
+        throw ViewError.of(
+            "LOCATION_BROKEN",
+            `path '${path}' addresses objects, which only a mounted view looks up`,
+        );
+    }
+
+    return lookup;
 }
