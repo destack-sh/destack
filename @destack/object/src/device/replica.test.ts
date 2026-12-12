@@ -66,6 +66,9 @@ import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { ObjectRemote } from "../replica/remote.ts";
 import { testLocal } from "../test/server.ts";
 
+/** The status code of a span that did not fail, as OpenTelemetry's `SpanStatusCode.UNSET`. */
+const UNSET_STATUS = 0;
+
 /** The encoder of the stored exports' bodies. */
 const ENCODER = new TextEncoder();
 
@@ -420,6 +423,24 @@ test("share follows between readers", async () => {
 
     // expect the node to have taken one send for both readers' follow
     expect(sends).toEqual(1);
+});
+
+test("cancel a closed follow's call", async () => {
+    // follow the space's notebooks through a party, then close the follow
+    const { simulation, query } = await openParty();
+    const notebooks = query.notebook.findMany().subscribe();
+    await notebooks.ready;
+    await notebooks.close();
+
+    // read the party's rows call, ended by the close
+    const calls = simulation.telemetry.spans.filter(
+        (span) => span.name === "rows" && span.attributes["rpc.system.name"] === "destack.channel",
+    );
+
+    // expect the close to cancel the call, which is not a fault of it
+    expect(calls.map((span) => [span.status.code, span.attributes["error.type"]])).toEqual([
+        [UNSET_STATUS, "CLIENT_CLOSED_REQUEST"],
+    ]);
 });
 
 test("open another scope over a party", async () => {

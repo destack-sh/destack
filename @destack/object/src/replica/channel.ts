@@ -361,7 +361,7 @@ export class ObjectChannel implements ObjectRemote {
         { readonly live: Subscription<readonly FindResult[]>; readers: number }
     >();
     /** Trace this party's calls: a span and a duration each. */
-    readonly #traced: ReturnType<typeof traceCalls>;
+    readonly #trace: ReturnType<typeof traceCalls>;
     /** The environment the party runs in, whose randomness names its mutations. */
     readonly #environment: Environment;
     /** Never aborts: a channel's node does not move. */
@@ -381,7 +381,7 @@ export class ObjectChannel implements ObjectRemote {
     ) {
         // take the party and its calls' spans
         this.#party = party;
-        this.#traced = traceCalls("client", CHANNEL_SYSTEM, environment);
+        this.#trace = traceCalls("client", CHANNEL_SYSTEM, environment);
         this.#environment = environment;
 
         // share another party's channel, whose listener hands this one its frames
@@ -398,7 +398,7 @@ export class ObjectChannel implements ObjectRemote {
             this.connection = new Observable<ObjectConnectionState>("connecting");
             this.waiting = new Observable<number>(0);
             this.refusals = new Observable<readonly sync.Refusal[]>([]);
-            this.#channel = ObjectChannel.#trace(
+            this.#channel = ObjectChannel.#propagate(
                 channel,
                 (to) => to === party || to === PARTIES || this.#parties.has(to),
                 (error) => this.#refuse(error),
@@ -435,14 +435,14 @@ export class ObjectChannel implements ObjectRemote {
     ): () => Promise<void> {
         // answer each send and probe, tracing each answer, and abort a send its party abandons
         const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-        const typed = ObjectChannel.#trace(
+        const typed = ObjectChannel.#propagate(
             channel,
             (to) => to === NODE,
             (error) => globalThis.reportError(error),
             scope,
             environment.telemetry,
         );
-        const traced = traceCalls("server", CHANNEL_SYSTEM, environment);
+        const trace = traceCalls("server", CHANNEL_SYSTEM, environment);
         const tasks = new TaskGroup();
         const running = new Map<string, AbortController>();
         const follows = new Map<string, Set<Beat>>();
@@ -459,7 +459,7 @@ export class ObjectChannel implements ObjectRemote {
                     const key = `${frame.from} ${frame.id}`;
                     const answering = tasks.run(async (signal) => {
                         try {
-                            await traced([frame.send.verb], () =>
+                            await trace([frame.send.verb], () =>
                                 ObjectChannel.#answer(
                                     typed,
                                     frame,
@@ -1188,13 +1188,17 @@ export class ObjectChannel implements ObjectRemote {
         };
         signal?.addEventListener("abort", abandon, { once: true });
 
-        // send it and wait for its answer, in the call's span
+        // send it and wait for its answer, in the call's span, which its abandon cancels
         try {
-            return await this.#traced([send.verb], () => {
-                this.#channel.notify({ kind: "send", from: this.#party, id, send });
+            return await this.#trace(
+                [send.verb],
+                () => {
+                    this.#channel.notify({ kind: "send", from: this.#party, id, send });
 
-                return answered.promise;
-            });
+                    return answered.promise;
+                },
+                { signal },
+            );
         } finally {
             signal?.removeEventListener("abort", abandon);
         }
@@ -1496,7 +1500,7 @@ export class ObjectChannel implements ObjectRemote {
     }
 
     /** Send frames with their trace, and take each one in a span below its sender's. */
-    static #trace(
+    static #propagate(
         channel: Channel<unknown>,
         isOwn: (to: string) => boolean,
         refuse: (error: Error) => void,
