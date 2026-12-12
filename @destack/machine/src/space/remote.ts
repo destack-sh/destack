@@ -1,4 +1,4 @@
-import { Caller, principal } from "@destack/access";
+import { principal } from "@destack/access";
 import { PartitionId } from "@destack/access/token";
 import type { Credential } from "@destack/account/client";
 import * as accountObject from "@destack/account/object";
@@ -191,19 +191,9 @@ export class PartitionRemote implements ObjectRemote, Disposable {
         }
 
         // act on behalf of a person or a delegate under the grant the calls need
-        const permissions = await Promise.all(calls.map((call) => space.permission(call)));
-        const requested = await space.requested(permissions);
-        const key = JSON.stringify([
-            Subject.key(subject),
-            actors.map((actor) => Subject.key(actor)),
-            grants.map((grant) => grant.id),
-            requested,
-        ]);
+        const { key, credential } = await space.represent({ subject, actors, grants }, calls);
 
-        // connect once per person, grant and request
-        const caller = { ...Caller.of(subject), actors, grants };
-
-        return this.#connect(key, space.onBehalfOf(caller, requested), packageId);
+        return this.#connect(key, credential, packageId);
     }
 
     /** Reuse the connection of a package and signer to the home, else open one. */
