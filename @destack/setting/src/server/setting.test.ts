@@ -7,12 +7,18 @@ import { nth, schema, type JsonObject } from "@destack/schema";
 import { defineSetting } from "../declare/index.ts";
 import { setting } from "../object/index.ts";
 import type { PackageId } from "@destack/package";
-import { editor, notes } from "../../tests/fixture/setting/index.ts";
+import { editor, editorGroup, notes } from "../../tests/fixture/setting/index.ts";
 import { openSettings } from "../test/index.ts";
 
 /** A space-wide template a space selects. */
 const template = defineSetting(
-    { ...editor.definition, name: "template", scope: "space", overrides: ["installation"] },
+    {
+        ...editor.definition,
+        group: editorGroup,
+        name: "template",
+        scope: "space",
+        overrides: ["installation"],
+    },
     { package: notes },
 );
 
@@ -172,9 +178,12 @@ test("check declared values against the release their scope runs", async () => {
 
 test("stamp declared editions", async () => {
     // apply a value of the editor setting at its first release, then at later ones
-    const later = defineSetting(editor.definition, { package: { ...notes, version: "2026.10.0" } });
+    const later = defineSetting(
+        { ...editor.definition, group: editorGroup },
+        { package: { ...notes, version: "2026.10.0" } },
+    );
     const converted = defineSetting(
-        { ...editor.definition, convert: { 2: Expression.column("value") } },
+        { ...editor.definition, group: editorGroup, convert: { 2: Expression.column("value") } },
         { package: { ...notes, version: "2026.10.0" } },
     );
     let declared = [editor];

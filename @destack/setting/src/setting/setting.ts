@@ -2,11 +2,20 @@ import { defineKind } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { PackageVersion, DeclarationName } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
-import { canonicalize, fromJsonSchema, nth, Edition, schema } from "@destack/schema";
+import {
+    canonicalize,
+    fromJsonSchema,
+    nth,
+    Edition,
+    present,
+    schema,
+    toJsonSchema,
+    Version,
+} from "@destack/schema";
 import { type JsonObject, JsonValue } from "@destack/schema";
 import { Expression, Condition } from "@destack/db";
-import { argument, Message, t } from "@destack/locale";
-import { Action, ActionInput } from "@destack/object";
+import { argument, type Localization, Message, t } from "@destack/locale";
+import { Action, ActionInput, Choice, ChoiceDefinition } from "@destack/object";
 import type { SettingDefault, SettingDefinition } from "../declare/setting.ts";
 import type { SettingValue } from "../object/setting.ts";
 import type { DeviceValue, SettingResolution, SettingSource } from "./resolution.ts";
@@ -65,8 +74,16 @@ export const SettingMetadata = schema.object({
     name: DeclarationName,
     /** The label settings views show. */
     title: Message,
-    /** The behavior the value controls. */
-    description: Message,
+    /** One sentence on what it changes, where the title needs it. */
+    description: Message.exactOptional(),
+    /** The name of its group. */
+    group: DeclarationName,
+    /** The choice definitions of an enum value, by value. */
+    choices: schema.record(schema.string(), ChoiceDefinition).exactOptional(),
+    /** The title of the null value. */
+    none: Message.exactOptional(),
+    /** Whether settings views hide it, as remembered view state. */
+    isHidden: schema.literal(true).exactOptional(),
     /** When a consumer applies a changed value. */
     apply: schema.enum(["immediate", "restart"]),
     /** The migration guidance of a deprecated setting. */
@@ -150,6 +167,55 @@ export class Setting<
         );
     }
 
+    /** Read the choices of the value in a locale. */
+    choices(localization: Localization): Choice[] | undefined {
+        // title the null value, then each enum value
+        const choices: Readonly<Partial<Record<string, ChoiceDefinition>>> | undefined =
+            this.definition.choices;
+        const { none } = this.definition;
+        if (choices === undefined) {
+            return undefined;
+        }
+        const absent =
+            none === undefined ? [] : [{ value: null, title: localization.render(none) }];
+        const listed = this.values.map((value) =>
+            Choice.of(
+                {
+                    value,
+                    ...present(
+                        choices[value],
+                        `the choice '${value}' of '${this.definition.name}'`,
+                    ),
+                },
+                localization,
+            ),
+        );
+
+        return [...absent, ...listed];
+    }
+
+    /** The enum values of the value schema, in order. */
+    get values(): readonly string[] {
+        return Setting.#enumerated(JsonValue.object(toJsonSchema(this.definition.schema)));
+    }
+
+    /** Read the enum values of a description and its variants and items, in order. */
+    static #enumerated(described: JsonObject): string[] {
+        // read its own enum, then each variant's, then its items'
+        const own =
+            described["enum"] === undefined
+                ? []
+                : schema.array(schema.string()).parse(described["enum"]);
+        const variants =
+            described["anyOf"] === undefined
+                ? []
+                : schema.array(schema.jsonObject()).parse(described["anyOf"]);
+        const items =
+            described["items"] === undefined ? [] : [schema.jsonObject().parse(described["items"])];
+
+        return [...own, ...[...variants, ...items].flatMap((each) => Setting.#enumerated(each))];
+    }
+
     /** Rebuild a setting from its description, its schema from its JSON Schema. */
     static of(description: SettingDescription): Setting {
         // require exactly one of a default and a requirement
@@ -177,6 +243,30 @@ export class Setting<
         const declared = await SETTING_KIND.read(reader);
 
         return declared.map((entry) => Setting.of(entry.description));
+    }
+
+    /** Take the settings of each package's newest release. */
+    static newest(settings: readonly Setting[]): Setting[] {
+        // find each package's newest release
+        const newest = new Map<string, string>();
+        for (const setting of settings) {
+            const { id, version } = setting.package;
+            const known = newest.get(id);
+            if (known === undefined || Version.compare(version, known) > 0) {
+                newest.set(id, version);
+            }
+        }
+
+        // list the newest release's settings once each, in the order given
+        const kept = new Map<string, Setting>();
+        for (const setting of settings) {
+            const key = DeclarationReference.key(setting.reference);
+            if (newest.get(setting.package.id) === setting.package.version && !kept.has(key)) {
+                kept.set(key, setting);
+            }
+        }
+
+        return [...kept.values()];
     }
 
     /** Find a declared setting and refuse an undeclared one. */

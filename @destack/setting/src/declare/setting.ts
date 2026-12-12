@@ -1,7 +1,12 @@
-import { Edition, schema, toJsonSchema } from "@destack/schema";
+import { Edition, JsonValue, schema, SchemaReference, toJsonSchema } from "@destack/schema";
 import { Expression } from "@destack/db";
+import type { ChoiceDefinition } from "@destack/object";
 import { ModuleMetadata, PackageVersion } from "@destack/package";
 import { Setting, SettingMetadata, SettingScope } from "../setting/setting.ts";
+import type { SettingGroup } from "../setting/group.ts";
+
+/** The longest setting description: 60 characters at 6.5 pixels fill a row beside its control. */
+const DESCRIPTION_LENGTH = 60;
 
 /** A setting as declared, typed by whether it has a default. */
 export type SettingDefinition<
@@ -12,10 +17,14 @@ export type SettingDefinition<
 /** The fields of a setting beside its default, its scope and when it applies. */
 type SettingCommon<Value extends schema.Schema> = Omit<
     schema.Infer<typeof SettingMetadata>,
-    "apply"
+    "apply" | "choices"
 > & {
     /** The value schema. */
     readonly schema: Value;
+    /** The choice definitions of an enum value, by value. */
+    readonly choices?: {
+        readonly [Key in Extract<schema.Infer<Value>, string>]?: ChoiceDefinition;
+    };
     /** The conversions of earlier values, by the edition each leads to. */
     readonly convert?: Readonly<Record<number, Expression>>;
 };
@@ -58,8 +67,10 @@ type SettingScopeOptions = SettingScope extends infer Each
     : never;
 
 /** A setting as authored: applied immediately and without overrides when it leaves them out. */
-type SettingOptions<Value extends schema.Schema> = SettingCommon<Value> &
+type SettingOptions<Value extends schema.Schema> = Omit<SettingCommon<Value>, "group"> &
     SettingScopeOptions & {
+        /** The group it shows under, from the same package. */
+        readonly group: SettingGroup;
         /** When a consumer applies a changed value, immediately when absent. */
         readonly apply?: SettingApply;
     };
@@ -82,9 +93,16 @@ export function defineSetting(
 ): Setting {
     // stamp the declaring package and fill the defaults the options leave out
     const owner = PackageVersion.parse(ModuleMetadata.require(module, "defineSetting").package);
-    const { scope, overrides = [], apply = "immediate", ...common } = options;
+    const { scope, overrides = [], apply = "immediate", group, ...common } = options;
     const placement = SettingScope.parse({ scope, overrides });
-    const definition: SettingDefinition = { ...common, ...placement, apply };
+    const definition: SettingDefinition = { ...common, ...placement, apply, group: group.name };
+
+    // require a group of the declaring package
+    if (group.package.id !== owner.id) {
+        throw new TypeError(
+            `setting '${definition.name}' is invalid: its group '${group.name}' belongs to '${group.package.name}'`,
+        );
+    }
 
     // validate the serializable fields
     const { schema: valueSchema, convert } = definition;
@@ -102,13 +120,38 @@ export function defineSetting(
         schema.json().parse(definition.default);
     }
 
+    // require one choice per enum value, and `none` only for a nullable value
+    const setting = new Setting(owner, definition);
+    const { choices, none } = definition;
+    if (choices !== undefined) {
+        // compare the enum's values with the titled values
+        const expected = setting.values.toSorted().join(", ");
+        const titled = Object.keys(choices).toSorted().join(", ");
+        if (titled !== expected) {
+            throw new TypeError(
+                `setting '${definition.name}' is invalid: its choices '${titled}' differ from its values '${expected}'`,
+            );
+        }
+    }
+    if (none !== undefined && !valueSchema.safeParse(null).success) {
+        throw new TypeError(`setting '${definition.name}' is invalid: its value is never absent`);
+    }
+
+    // require a description that fits one line of a settings row
+    const { description } = definition;
+    if (description !== undefined && description.source.length > DESCRIPTION_LENGTH) {
+        throw new TypeError(
+            `setting '${definition.name}' is invalid: its description is longer than ${String(DESCRIPTION_LENGTH)} characters`,
+        );
+    }
+
     // require a record value for a setting merging its keys
-    const described = toJsonSchema(valueSchema);
+    const described = SchemaReference.resolve(JsonValue.object(toJsonSchema(valueSchema)), {});
     if (metadata.merge === "key" && (described["type"] !== "object" || "properties" in described)) {
         throw new TypeError(
             `setting '${definition.name}' merges keys of a value that is not a record`,
         );
     }
 
-    return new Setting(owner, definition);
+    return setting;
 }

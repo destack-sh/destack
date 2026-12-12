@@ -7,7 +7,7 @@ Declare, place and resolve scoped settings.
 `@destack/setting` is VS Code's configuration contributions with Chrome's recommended and required policies: declared settings, scoped values, and resolutions with their sources.
 
 1. **Declarations**: declare a typed `Setting` with a default and a scope with `defineSetting`.
-2. **Groups**: title the settings under a name with a `SettingGroup` from `defineSettingGroup`.
+2. **Groups**: list settings under a heading with `defineSettingGroup`.
 3. **Scopes**: place values in a user's, a space's or a device's `SettingScope`, narrowed by overrides.
 4. **Values**: set, recommend or require a `setting` value, from code or the terminal.
 5. **Resolutions**: resolve the effective value with its sources as a `SettingResolution`.
@@ -19,11 +19,17 @@ import { t } from "@destack/locale";
 import { defineMount, definePackage } from "@destack/object";
 import { implementPackage } from "@destack/object/server";
 import { schema } from "@destack/schema";
-import { defineSetting } from "@destack/setting/declare";
+import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 
-// declare how many notes a page lists, per space and installation
+// declare the page size of note lists, per space and installation
+export const list = defineSettingGroup({
+    name: "list",
+    title: t`List`,
+    icon: "layout-list",
+});
 export const pageSize = defineSetting({
     name: "pageSize",
+    group: list,
     title: t`Page size`,
     description: t`How many notes a page lists.`,
     schema: schema.number().int().min(10).max(100),
@@ -57,13 +63,19 @@ export default implementPackage(notesPackage, (context) => {
 ```ts
 import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
-import { defineSetting } from "@destack/setting/declare";
+import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 
 // require each space to pick its sync region, applied on restart
+export const storage = defineSettingGroup({
+    name: "storage",
+    title: t`Storage`,
+    icon: "database",
+});
 export const region = defineSetting({
     name: "region",
+    group: storage,
     title: t`Region`,
-    description: t`Where the space's data lives.`,
+    description: t`Which region keeps the space's data.`,
     schema: schema.enum(["eu", "us"]),
     required: true,
     scope: "space",
@@ -76,7 +88,8 @@ A setting has a `default` or is `required`, so each scope must place a value.
 | Option                 | What it declares                                                              |
 | ---------------------- | ----------------------------------------------------------------------------- |
 | `name`                 | the name within the package                                                   |
-| `title`, `description` | the label and behavior messages settings views show                           |
+| `title`, `description` | the label, and one sentence on what it changes                                |
+| `group`                | the group it shows under                                                      |
 | `schema`               | the value's schema                                                            |
 | `default`, `required`  | the value where no scope placed one, or `true` to require a placed value      |
 | `scope`, `overrides`   | where values live, and the overrides they may narrow by                       |
@@ -97,31 +110,22 @@ A `Setting` answers its value and its resolutions.
 
 ### Groups
 
-`defineSettingGroup(definition)` titles the settings whose names start with its name and a dot.
+`defineSettingGroup` declares a heading with an icon, and each setting points at its group.
 
 ```ts
 import { t } from "@destack/locale";
 import { defineSettingGroup } from "@destack/setting/declare";
 
-// title the editor.* settings, and the editor.cursor.* settings inside them
+// list the editor's settings under one heading
 export const editor = defineSettingGroup({
     name: "editor",
     title: t`Editor`,
-    description: t`How notes look and behave as you write.`,
-});
-export const cursor = defineSettingGroup({
-    name: "editor.cursor",
-    title: t`Cursor`,
-    description: t`How the cursor looks and moves.`,
+    icon: "text-cursor",
 });
 ```
 
-Groups nest by their names, and builds list each one as a `setting-group` declaration.
-
-| Verb                          | What it does                                              |
-| ----------------------------- | --------------------------------------------------------- |
-| `SettingGroup.contains(name)` | reports whether a setting or group falls inside the group |
-| `SettingGroup.name`           | the group's name within the package                       |
+A setting and its group come from the same package.
+Builds list each group as a `setting-group` declaration.
 
 ### Scopes
 
@@ -229,28 +233,38 @@ Conflicting requirements refuse the resolution.
 
 ### Files
 
-A package's `setting/` folder holds one file per top-level group, named after the group.
-Each file declares its groups first and its settings after them, in the order settings views show them.
+A package declares its groups in `setting/group.ts` and its settings in one file per topic.
+Setting names are camel case, and related settings share a dotted prefix.
 
 ```text
 src/setting/
 ├── index.ts        re-exports only
-├── editor.ts       editor, editor.cursor, editor.mode, editor.cursor.blink, …
-└── sync.ts         sync, sync.interval, …
+├── group.ts        editor, sync
+├── editor.ts       mode, keybindings, …
+└── sync.ts         sync.interval, sync.region, …
 ```
 
-### Names
+### Layout
 
-A setting's name is its place in the hierarchy: its group's name, a dot, then its own camel-case word.
-Settings views derive pages, sections and order from names and declaration order alone.
+Settings views show each group as a heading on the package's page, with its settings below in declaration order.
 
-| Declaration                         | Where settings views show it                         |
-| ----------------------------------- | ---------------------------------------------------- |
-| group `editor`                      | a section of the package's page, and a sidebar entry |
-| group `editor.cursor`               | a subsection of `editor`                             |
-| setting `editor.mode`               | a field in the `editor` section                      |
-| setting `editor.cursor.blink`       | a field in the `editor.cursor` subsection            |
-| setting `pageSize`, without a group | a field at the top of the package's page             |
+| Declaration                   | In settings views                  |
+| ----------------------------- | ---------------------------------- |
+| group `editor`                | a heading on the package's page    |
+| setting `mode` under `editor` | a field below the `editor` heading |
+| setting with `isHidden: true` | hidden, and kept as view state     |
+
+### Copy
+
+Settings follow the copy conventions of [`@destack/locale`](../locale#copy).
+`defineSetting` refuses a description longer than 60 characters.
+
+| Text          | Shape                                       | Example                               |
+| ------------- | ------------------------------------------- | ------------------------------------- |
+| group title   | one or two nouns                            | "Appearance"                          |
+| setting title | a noun phrase                               | "Accent color"                        |
+| description   | one sentence, only where the title needs it | "Make text and lines stand out more." |
+| choice title  | one word, parallel with its siblings        | "System", "Light", "Dark"             |
 
 ## Comparison
 

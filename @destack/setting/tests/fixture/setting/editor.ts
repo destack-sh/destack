@@ -12,7 +12,21 @@ export const notes = PackageVersion.parse({
 
 /** The group of the note editor's settings. */
 export const editorGroup = defineSettingGroup(
-    { name: "editor", title: t`Editor`, description: t`How notes look and behave as you write.` },
+    {
+        name: "editor",
+        title: t`Editor`,
+        icon: "text-cursor",
+    },
+    { package: notes },
+);
+
+/** The note history settings. */
+export const historyGroup = defineSettingGroup(
+    {
+        name: "history",
+        title: t`History`,
+        icon: "scroll-text",
+    },
     { package: notes },
 );
 
@@ -20,6 +34,7 @@ export const editorGroup = defineSettingGroup(
 export const editor = defineSetting(
     {
         name: "editor.mode",
+        group: editorGroup,
         title: t`Editor mode`,
         description: t`Keyboard behavior in the note editor.`,
         schema: schema.enum(["standard", "vim"]),
@@ -34,6 +49,7 @@ export const editor = defineSetting(
 export const signature = defineSetting(
     {
         name: "editor.signature",
+        group: editorGroup,
         title: t`Signature`,
         description: t`The line closing each note.`,
         schema: schema.string().min(1),
@@ -48,6 +64,7 @@ export const signature = defineSetting(
 export const lineNumbers = defineSetting(
     {
         name: "editor.lineNumbers",
+        group: editorGroup,
         title: t`Line numbers`,
         description: t`Show line numbers in the editor.`,
         schema: schema.boolean(),
@@ -62,6 +79,7 @@ export const lineNumbers = defineSetting(
 export const keybindings = defineSetting(
     {
         name: "editor.keybindings",
+        group: editorGroup,
         title: t`Key bindings`,
         description: t`The keys running each command, or none to unbind it.`,
         schema: schema.record(schema.string(), schema.string().nullable()),
@@ -77,6 +95,7 @@ export const keybindings = defineSetting(
 export const history = defineSetting(
     {
         name: "notes.history",
+        group: historyGroup,
         title: t`History`,
         description: t`How many days a space keeps its notes' history.`,
         schema: schema.number().int().min(1),
