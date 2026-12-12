@@ -67,15 +67,17 @@ export class HttpTransport implements Network {
         return url.port === "" ? (DEFAULT_PORTS[url.protocol] ?? 0) : Number(url.port);
     }
 
-    /** Note an answered status on a span, failing it from a lowest failing status. */
-    static answered(span: Span, status: number, failing: number): Attributes {
+    /** Note an answer's status on a span, failing it unless it states a wait. */
+    static answered(span: Span, answer: Response | number, failing: number): Attributes {
         // describe the status, and its failure from the lowest failing status
+        const status = typeof answer === "number" ? answer : answer.status;
         const failed = status >= failing ? { "error.type": String(status) } : {};
         const outcome = { "http.response.status_code": status, ...failed };
 
-        // note it on the span, failing the span with it
+        // note it on the span, failing the span with it unless it asks the caller to come back later
+        const isWaitStated = typeof answer !== "number" && answer.headers.has("retry-after");
         span.setAttributes(outcome);
-        if (status >= failing) {
+        if (status >= failing && !isWaitStated) {
             span.setStatus({ code: SpanStatusCode.ERROR });
         }
 
@@ -112,7 +114,7 @@ export class HttpTransport implements Network {
                 }
                 const copy = copyRequest(request, { headers });
                 const response = await this.source.fetch(copy, options);
-                outcome = HttpTransport.answered(span, response.status, CLIENT_ERROR_STATUS);
+                outcome = HttpTransport.answered(span, response, CLIENT_ERROR_STATUS);
 
                 return response;
             },

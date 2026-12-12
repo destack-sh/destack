@@ -64,11 +64,9 @@ export class HttpServer implements Server {
                         async (span) => {
                             // answer the request, an accepted upgrade answering no response
                             const answered = await options.fetch(request, peer);
-                            const status =
-                                answered instanceof Response
-                                    ? answered.status
-                                    : SWITCHING_PROTOCOLS;
-                            outcome = HttpTransport.answered(span, status, SERVER_ERROR_STATUS);
+                            const response =
+                                answered instanceof Response ? answered : SWITCHING_PROTOCOLS;
+                            outcome = HttpTransport.answered(span, response, SERVER_ERROR_STATUS);
 
                             return answered;
                         },

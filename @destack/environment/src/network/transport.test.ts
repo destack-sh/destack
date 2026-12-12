@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { SpanKind } from "@opentelemetry/api";
+import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { testSimulation } from "@destack/test/world";
 import { Network } from "./network.ts";
 import { HttpTransport } from "./transport.ts";
@@ -10,7 +10,7 @@ function kindOf(kind: SpanKind): string {
 }
 
 test("trace requests at both ends", async () => {
-    // serve a path back and a missing one as not found, then fetch both across the world
+    // serve a path back, a missing one as not found, and a starting and a broken one as unavailable
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 0, 1) });
     const server = simulation.environment("server");
     server.server.http({
@@ -18,12 +18,17 @@ test("trace requests at both ends", async () => {
         port: 443,
         fetch: (request) => {
             const { pathname } = new URL(request.url);
+            const answers: Record<string, ResponseInit> = {
+                "/missing": { status: 404 },
+                "/starting": { status: 503, headers: { "retry-after": "1" } },
+                "/broken": { status: 503 },
+            };
 
-            return new Response(pathname, { status: pathname === "/missing" ? 404 : 200 });
+            return new Response(pathname, answers[pathname] ?? { status: 200 });
         },
     });
     const { network } = simulation.environment("client");
-    for (const path of ["/found", "/missing"]) {
+    for (const path of ["/found", "/missing", "/starting", "/broken"]) {
         await simulation.wait(network.fetch(new Request(`https://server.test${path}`)));
     }
 
@@ -35,6 +40,7 @@ test("trace requests at both ends", async () => {
         kind: kindOf(span.kind),
         status: span.attributes["http.response.status_code"],
         error: span.attributes["error.type"],
+        failed: span.status.code === SpanStatusCode.ERROR,
         parent:
             span.parentSpanContext === undefined
                 ? "none"
@@ -46,17 +52,26 @@ test("trace requests at both ends", async () => {
         ),
     );
 
-    // expect a server span inside each client span, the missing path a client error alone
+    // expect a server span inside each client span, the missing path a client error alone,
+    //  and an unavailable answer failing both ends unless it states a wait
+    const found = { name: "GET", status: 200, error: undefined, failed: false };
+    const missing = { name: "GET", status: 404 };
+    const starting = { name: "GET", status: 503, error: "503", failed: false };
+    const broken = { name: "GET", status: 503, error: "503", failed: true };
     expect({ traced, counts }).toEqual({
         traced: [
-            { name: "GET", kind: "server", status: 200, error: undefined, parent: "client" },
-            { name: "GET", kind: "client", status: 200, error: undefined, parent: "none" },
-            { name: "GET", kind: "server", status: 404, error: undefined, parent: "client" },
-            { name: "GET", kind: "client", status: 404, error: "404", parent: "none" },
+            { ...found, kind: "server", parent: "client" },
+            { ...found, kind: "client", parent: "none" },
+            { ...missing, kind: "server", error: undefined, failed: false, parent: "client" },
+            { ...missing, kind: "client", error: "404", failed: true, parent: "none" },
+            { ...starting, kind: "server", parent: "client" },
+            { ...starting, kind: "client", parent: "none" },
+            { ...broken, kind: "server", parent: "client" },
+            { ...broken, kind: "client", parent: "none" },
         ],
         counts: {
-            "http.client.request.duration.count": 2,
-            "http.server.request.duration.count": 2,
+            "http.client.request.duration.count": 4,
+            "http.server.request.duration.count": 4,
         },
     });
 });
