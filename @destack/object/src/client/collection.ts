@@ -90,8 +90,13 @@ export interface ObjectSource {
     ) => Promise<readonly sync.AggregateGroup[]>;
     /** Call a method that changes objects, predicted where a replica holds them. */
     readonly call: (object: ObjectType, name: string, input: JsonObject) => Submission<unknown>;
-    /** Call a method that reads at the object's home, as one request. */
-    readonly ask: (object: ObjectType, name: string, input: JsonObject) => Promise<unknown>;
+    /** Call a method that reads or streams at the object's home. */
+    readonly ask: (
+        object: ObjectType,
+        name: string,
+        input: JsonObject,
+        options?: { readonly signal?: AbortSignal },
+    ) => Promise<unknown>;
     /** Start sending a file to the store keeping an object type's objects. */
     readonly upload: (object: ObjectType, body: UploadSource, input: UploadInput) => Upload;
 }
@@ -129,6 +134,7 @@ export type ObjectMethods<Object extends ObjectType> = {
 } & {
     readonly [Name in Exclude<QueryName<Object>, CollectionRead>]: (
         input: CallInput<Object, Name>,
+        options?: { readonly signal?: AbortSignal },
     ) => Promise<MethodOutput<Object, Name>>;
 };
 
@@ -167,7 +173,8 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         for (const [name, method] of callable) {
             const verb = method.mutates
                 ? (input: JsonObject) => source.call(object, name, input)
-                : (input: JsonObject) => source.ask(object, name, input);
+                : (input: JsonObject, options?: { readonly signal?: AbortSignal }) =>
+                      source.ask(object, name, input, options);
             Object.defineProperty(this, name, { value: verb, enumerable: true });
         }
 

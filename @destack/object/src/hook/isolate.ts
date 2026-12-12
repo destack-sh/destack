@@ -297,11 +297,21 @@ export class Isolate {
                 : {}),
             ...(listed.has("handle")
                 ? {
-                      handle: async (
-                          context: MethodCall,
-                          next: (context?: MethodCall) => Promise<unknown>,
-                      ) =>
-                          HookResult.decode(context, await run(context, { phase: "handle" }, next)),
+                      handle: async (context, next) =>
+                          HookResult.decode(
+                              context,
+                              await run(context, { phase: "handle" }, async (changed) => {
+                                  // refuse streaming methods in an isolate
+                                  const answer = next(changed);
+                                  if (!(answer instanceof Promise)) {
+                                      throw new TypeError(
+                                          `'${type.name}.${name}' cannot stream from an isolate`,
+                                      );
+                                  }
+
+                                  return answer;
+                              }),
+                          ),
                   }
                 : {}),
         };

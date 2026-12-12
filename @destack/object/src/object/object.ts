@@ -2938,12 +2938,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Read a method's output schema as callers read it. */
     output(name: string): schema.Schema {
-        const procedure = present(
-            callableProcedures(this)[name],
-            `the method '${name}' of ${this.name}`,
-        );
-
-        return schema.instanceof(schema.Schema).parse(procedure["~orpc"].outputSchema);
+        return schema.instanceof(schema.Schema).parse(this.procedure(name).output);
     }
 
     /** Read a method's input schema as clients call it, without a mutation's replay field. */
@@ -2996,12 +2991,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // collect each callable method's input and output schema
         const procedures = Object.entries(callableProcedures(this));
         const payloads = Object.fromEntries(
-            procedures.flatMap(([name, procedure]) => [
+            procedures.flatMap(([name]) => [
                 [`${name}.input`, this.input(name)],
-                [
-                    `${name}.output`,
-                    schema.instanceof(schema.Schema).parse(procedure["~orpc"].outputSchema),
-                ],
+                [`${name}.output`, this.output(name)],
             ]),
         );
         const { $defs, schemas } = toJsonSchemas(payloads, OBJECT_SCHEMAS);
@@ -5720,13 +5712,23 @@ export function defineObject(
     methods?: (method: MethodsOf<ObjectDefinition>) => Readonly<Record<string, Method | false>>,
     module?: ModuleMetadata,
 ): unknown {
-    return ObjectType.declare(
+    // build methods with a lazy reader of the declared type's row schema
+    let declared: ObjectType | undefined;
+    const built =
+        methods === undefined
+            ? undefined
+            : methods(
+                  new MethodBuilder(() => present(declared, "the declared object type").schema.row),
+              );
+    declared = ObjectType.declare(
         {
             ...ObjectOptions.definition(options),
-            ...(methods === undefined ? {} : { methods: methods(new MethodBuilder()) }),
+            ...(built === undefined ? {} : { methods: built }),
         },
         module,
     );
+
+    return declared;
 }
 
 /** A definition with the methods its builder function declared. */

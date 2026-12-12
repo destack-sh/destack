@@ -2471,8 +2471,11 @@ export class ObjectStore {
         await this.enter(context, scope, method.mutates);
         const caller = context.access(scope);
 
-        // read through a query
+        // stream values over an event iterator, else read through a query
         const call = object.call(name, rest);
+        if (method.isStreaming === true) {
+            return await this.#stream(caller, call, context.signal);
+        }
         if (!method.mutates) {
             return this.query(caller, call);
         }
@@ -2626,6 +2629,71 @@ export class ObjectStore {
         else {
             return recorder.read(action, values, read, details && ObjectStore.#detailsOf(details));
         }
+    }
+
+    /** Stream values from a streaming method until it completes or the caller disconnects. */
+    async #stream(
+        caller: AccessContext,
+        call: sync.Call,
+        signal: AbortSignal,
+    ): Promise<AsyncGenerator> {
+        // resolve the call, check limits, authorize, and load any target row before streaming
+        const { object, name, input } = this.#resolve(call, false, CallSite.of(caller));
+        const scope = object.readScope(name, input);
+        await this.#limit([{ object, name, input }], scope, caller);
+        const database = await this.#databaseOf(object, scope);
+        const { generation } = database.state.commits;
+        const reading = Transaction.reading(database);
+        const authorizing =
+            object.storage === "durable" ? reading : Transaction.reading(this.database);
+        const authorization = await this.authorizeHere(authorizing, scope, caller, {
+            calls: [{ object, name }],
+        });
+        const { context, method } = await this.#context(
+            reading,
+            authorization,
+            this.served(object),
+            name,
+            input,
+            caller,
+            {},
+        ).catch(async (error: unknown) => {
+            throw await this.#conceal(authorization, caller, undefined, error);
+        });
+
+        // authorize and invoke the streaming handler with the request's abort signal
+        const called = context.with({
+            location: { ...context.execution, signal, generation },
+            run: this.#invoker(reading, context, context.execution.callId, {}),
+        });
+        let stream: unknown;
+        try {
+            await method.authorize?.(called);
+            stream = Method.invoke(method, called);
+        } catch (error) {
+            throw await this.#conceal(authorization, caller, called.target, error);
+        }
+
+        // yield every value until the stream ends or the caller aborts
+        if (!isAsyncIterable(stream)) {
+            throw new TypeError(`'${object.name}.${name}' did not return an async iterable`);
+        }
+
+        return (async function* () {
+            try {
+                for await (const value of stream) {
+                    if (signal.aborted) {
+                        return;
+                    }
+                    yield value;
+                }
+            } catch (error) {
+                if (signal.aborted) {
+                    return;
+                }
+                throw error;
+            }
+        })();
     }
 
     /** Open the database with an object type's rows in a scope. */
@@ -5832,4 +5900,9 @@ interface StoreView {
     readonly view: string;
     /** The view as its build describes it. */
     readonly description: ViewDescription;
+}
+
+/** Report whether a value is an async iterable. */
+function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
+    return typeof value === "object" && value !== null && Symbol.asyncIterator in value;
 }

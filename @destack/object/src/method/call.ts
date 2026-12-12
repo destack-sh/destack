@@ -158,6 +158,10 @@ export class MethodCall<
     readonly caller: AccessContext;
     /** Where the call runs: predicted on a client replica, or served by an authorized store. */
     readonly #location: CallLocation;
+    /** The refreshed snapshot a streaming call reads after waiting for a commit. */
+    #view: Snapshot | undefined;
+    /** The commit generation captured before the current streaming snapshot. */
+    #generation: number | undefined;
     /** The relations between the object types served together. */
     readonly relations: RelationGraph;
     /** The object types queried here over rows replicated from their home. */
@@ -202,6 +206,9 @@ export class MethodCall<
         this.relations = fields.relations;
         this.replicas = fields.replicas;
         this.#location = fields.location;
+        if (fields.location.kind === "store") {
+            this.#generation = fields.location.generation;
+        }
 
         // take the present optional fields
         if (fields.idempotencyKey !== undefined) {
@@ -497,10 +504,32 @@ export class MethodCall<
     }
 
     /** The snapshot the call reads: the view it asks for, else its transaction's. */
+    /** The signal aborting a streaming call when the caller disconnects or the store drains. */
+    get signal(): AbortSignal {
+        return this.#location.kind === "store" && this.#location.signal !== undefined
+            ? this.#location.signal
+            : new AbortController().signal;
+    }
+
+    /** Wait for a commit on any of the tables, then refresh this call's read view. */
+    async wait(tables?: readonly Table[]): Promise<void> {
+        // sleep on the store's commit log until a matching table commits or the call aborts
+        const { store } = this.execution;
+        const generation = this.#generation ?? store.database.state.commits.generation;
+        await store.database.log.waitUntil(
+            async (committed) => committed.size > 0,
+            this.signal,
+            tables === undefined ? { generation } : { generation, tables },
+        );
+        this.#generation = store.database.state.commits.generation;
+        this.#view = store.database.snapshot();
+    }
+
+    /** The snapshot this call reads from. */
     get snapshot(): Snapshot {
         const location = this.execution;
 
-        return location.view ?? location.transaction.view();
+        return this.#view ?? location.view ?? location.transaction.view();
     }
 
     /** Write rows through the call's transaction, clearing removed access at the home. */
@@ -2494,6 +2523,13 @@ export type TypesOf<Declaration extends Method, Definition extends Table> = {
     readonly output: Exclude<Declaration["output"], undefined>;
     readonly prepared: Exclude<Declaration["prepared"], undefined>;
     readonly mutates: Declaration["mutates"];
+    readonly isStreaming: Declaration extends {
+        readonly isStreaming?: infer Streaming extends boolean;
+    }
+        ? boolean extends Streaming
+            ? boolean
+            : Streaming
+        : false;
     readonly target: NonNullable<Declaration["target"]>;
     readonly fields: Declaration extends {
         readonly fields?: readonly (infer Fields extends string)[];
@@ -2543,11 +2579,20 @@ export type Handler<Configuration extends MethodConfiguration = MethodConfigurat
             readonly prepare: NonNullable<MethodHooks<Configuration>["prepare"]>;
         };
 
-/** A method's handling phase: change rows in the transaction, wrapping next. */
+/** What a method's handler returns: an async iterable for a stream, a promise otherwise. */
+export type MethodOutput<Configuration extends MethodConfiguration = MethodConfiguration> = [
+    OptionOf<Configuration, "isStreaming", false>,
+] extends [true]
+    ? AsyncIterable<MethodResult<Configuration>>
+    : boolean extends OptionOf<Configuration, "isStreaming", false>
+      ? Promise<MethodResult<Configuration>> | AsyncIterable<MethodResult<Configuration>>
+      : Promise<MethodResult<Configuration>>;
+
+/** A method's handling phase: change rows in the transaction, wrapping next, or stream values. */
 export type HandleFunction<Configuration extends MethodConfiguration = MethodConfiguration> = (
     context: MethodCall<Configuration>,
-    next: (context?: MethodCall) => Promise<MethodResult<Configuration>>,
-) => Promise<MethodResult<Configuration>>;
+    next: (context?: MethodCall) => MethodOutput<Configuration>,
+) => MethodOutput<Configuration>;
 
 /** The hooks a type attaches to one of its methods, by phase. */
 export type MethodHooks<Configuration extends MethodConfiguration = MethodConfiguration> = {

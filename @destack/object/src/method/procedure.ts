@@ -18,7 +18,7 @@ import {
 } from "@destack/schema";
 import { PackageVersion } from "@destack/package";
 import { FractionalIndex } from "../field/fractional-index.ts";
-import { Procedure } from "../procedure/index.ts";
+import { eventIterator, Procedure } from "../procedure/index.ts";
 import { MAX_PAGE_LIMIT } from "./page.ts";
 import { ParentInput } from "../trait/nested.ts";
 import { TextSpan } from "../sequence/index.ts";
@@ -151,7 +151,7 @@ export function callableProcedures(
             }),
             { method: route.method, path: `${collection}${route.path}` },
             input,
-            output,
+            method.isStreaming === true ? eventIterator(output) : output,
         );
     }
 
@@ -406,9 +406,10 @@ export type OmitEach<Value, Key extends PropertyKey> = Value extends unknown
     : never;
 
 /** The result a method returns. */
-export type MethodOutput<Object extends ObjectType, Name extends MethodName<Object>> = schema.Infer<
-    ProcedureOf<Object, Name>["~orpc"]["outputSchema"]
->;
+export type MethodOutput<Object extends ObjectType, Name extends MethodName<Object>> =
+    NonNullable<Object["methods"][Name]["isStreaming"]> extends true
+        ? AsyncIterable<schema.Infer<NonNullable<Object["methods"][Name]["output"]>>>
+        : schema.Infer<ProcedureOf<Object, Name>["~orpc"]["outputSchema"]>;
 
 /** The input field of an object's scope identifier. */
 export type ScopeField<Object extends ObjectType> =

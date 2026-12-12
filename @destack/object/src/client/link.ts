@@ -158,9 +158,18 @@ export class ObjectLink implements ObjectSource {
         return new Submission(answered, answered);
     }
 
-    /** Call a method that reads, as one request. */
-    ask(object: ObjectType, name: string, input: JsonObject): Promise<unknown> {
-        return this.#procedure([object.key, name], ObjectLink.#scoped(object, name, input));
+    /** Call a method that reads or streams. */
+    ask(
+        object: ObjectType,
+        name: string,
+        input: JsonObject,
+        options?: { readonly signal?: AbortSignal },
+    ): Promise<unknown> {
+        return this.#procedure(
+            [object.key, name],
+            ObjectLink.#scoped(object, name, input),
+            options,
+        );
     }
 
     /** Read a type's list pages in a scope, up to the query's limit. */

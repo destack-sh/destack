@@ -6,6 +6,7 @@ import type * as sync from "@destack/sync";
 import type {
     HandleFunction,
     Handler,
+    MethodOutput,
     MethodResult,
     MethodCall,
     MethodHooks,
@@ -91,6 +92,8 @@ export interface MethodConfiguration {
     readonly prepared?: schema.Schema;
     /** Whether the method changes state. */
     readonly mutates?: boolean;
+    /** Whether the method streams values over an event iterator. */
+    readonly isStreaming?: boolean;
     /** What the method acts on: its loaded object, its object by identifier, or its scope. */
     readonly target?: MethodTarget;
     /** The columns a creation, update or move writes. */
@@ -182,7 +185,7 @@ export type MethodSource =
           ];
       }
     | {
-          readonly builder: "query" | "mutation";
+          readonly builder: "query" | "mutation" | "stream";
           readonly arguments: readonly [
               definition: CustomDefinition<
                   string,
@@ -215,6 +218,8 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly permission: OptionOf<Configuration, "permission", string>;
     /** Whether the method changes state. */
     readonly mutates: OptionOf<Configuration, "mutates", boolean>;
+    /** Whether the method streams values over an event iterator. */
+    readonly isStreaming?: OptionOf<Configuration, "isStreaming", false>;
     /** Whether each call is audited: writes by default. */
     readonly isAudited?: boolean;
     /** The columns a creation, update or move writes, every written field when absent. */
@@ -258,7 +263,7 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     /** Derive the method's procedure under a name. */
     readonly procedure: (name: string, schema: ObjectSchema) => MethodProcedure;
     /** Change rows where a call executes, absent for a custom method nothing here handles. */
-    readonly handler?: (context: MethodCall) => Promise<unknown>;
+    readonly handler?: (context: MethodCall) => Promise<unknown> | AsyncIterable<unknown>;
     /** Execute a call around the handler where it executes. */
     readonly execute: (this: Method, context: MethodCall) => Promise<unknown>;
     /** Authorize a call before its external work, where it executes. */
@@ -332,8 +337,8 @@ export type MethodDefinition<Configuration extends MethodConfiguration> = Omit<
 
 /** What every method can report about itself. */
 export const Method = {
-    /** Run a method's handler on a call, refusing a custom method no code here handles. */
-    handle(method: Method, context: MethodCall): Promise<unknown> {
+    /** Run a method's handler on a call, returning its promise or stream. */
+    invoke(method: Method, context: MethodCall): Promise<unknown> | AsyncIterable<unknown> {
         if (method.handler === undefined) {
             throw new TypeError(
                 `object ${context.object.name} has no handler for '${context.name}'`,
@@ -341,6 +346,18 @@ export const Method = {
         }
 
         return method.handler(context);
+    },
+
+    /** Run a non-streaming method's handler on a call, refusing a stream or absent handler. */
+    handle(method: Method, context: MethodCall): Promise<unknown> {
+        const answer = Method.invoke(method, context);
+        if (!(answer instanceof Promise)) {
+            throw new TypeError(
+                `object ${context.object.name} method '${context.name}' returned a stream instead of a promise`,
+            );
+        }
+
+        return answer;
     },
 
     /** Read the identifier of the object a method returned. */
@@ -447,6 +464,38 @@ export const Method = {
         const { prepared } = declared;
 
         return prepared !== undefined && prepared.safeParse(value).success;
+    },
+
+    /** Decide whether an answer matches a method's output shape: stream or promise. */
+    isOutput<Configuration extends MethodConfiguration>(
+        declared: Method<Configuration>,
+        answer: unknown,
+    ): answer is MethodOutput<Configuration> {
+        return declared.isStreaming === true
+            ? typeof answer === "object" && answer !== null && Symbol.asyncIterator in answer
+            : answer instanceof Promise;
+    },
+
+    /** Read a handler's next answer as a method types it, validating non-streaming results. */
+    requireOutput<Configuration extends MethodConfiguration>(
+        declared: Method<Configuration>,
+        context: MethodCall,
+        answer: Promise<unknown> | AsyncIterable<unknown>,
+    ): MethodOutput<Configuration> {
+        // guard a non-streaming promise result and pass a stream through for per-item parsing
+        const checked =
+            declared.isStreaming === true
+                ? answer
+                : answer instanceof Promise
+                  ? answer.then((value) => Method.requireResult(declared, context, value))
+                  : answer;
+        if (!Method.isOutput(declared, checked)) {
+            throw new TypeError(
+                `'${context.object.name}.${context.name}' returned the wrong output shape`,
+            );
+        }
+
+        return checked;
     },
 
     /** Decide whether a value is what a method returns: its output, a page, else a row. */
@@ -589,7 +638,7 @@ export const Method = {
                 ? {}
                 : {
                       handler: (context: MethodCall) =>
-                          wrapped(context, (changed = context) => Method.handle(declared, changed)),
+                          wrapped(context, (changed = context) => Method.invoke(declared, changed)),
                       // predict a handled custom method its declaration leaves predicted
                       ...(source?.builder === "query" || source?.builder === "mutation"
                           ? { isPredicted: source.arguments[0].isPredicted !== false }
@@ -631,8 +680,8 @@ export const Method = {
                 ? {}
                 : {
                       handle: (context, next) =>
-                          handle(Method.requirePrepared(declared, context), async (changed) =>
-                              Method.requireResult(declared, context, await next(changed)),
+                          handle(Method.requirePrepared(declared, context), (changed) =>
+                              Method.requireOutput(declared, context, next(changed)),
                           ),
                   }),
             ...(confirm === undefined
@@ -670,7 +719,7 @@ export const Method = {
                 : {
                       handle: (
                           context: MethodCall,
-                          next: (context?: MethodCall) => Promise<unknown>,
+                          next: (context?: MethodCall) => Promise<unknown> | AsyncIterable<unknown>,
                       ) => handle(context, (changed = context) => wrapped(changed, next)),
                   }),
             ...(authorize === undefined || base.authorize === undefined

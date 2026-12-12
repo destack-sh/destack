@@ -35,7 +35,11 @@ export type ObjectsOf<Handle extends { readonly objects: object }> = {
 };
 
 /** Call a package's procedures over HTTP by path. */
-export type ProcedureCall = (path: readonly string[], input: unknown) => Promise<unknown>;
+export type ProcedureCall = (
+    path: readonly string[],
+    input: unknown,
+    options?: { readonly signal?: AbortSignal },
+) => Promise<unknown>;
 
 /** Create a typed HTTP client of a package at an endpoint, sending and retrying in a world. */
 export function createClient<
@@ -59,7 +63,11 @@ export function procedureCall(
 ): ProcedureCall {
     const call = linkCall(target, options, environment);
 
-    return (path, input) => call(path, input, { context: {} });
+    return (path, input, callOptions) =>
+        call(path, input, {
+            context: {},
+            ...(callOptions?.signal === undefined ? {} : { signal: callOptions.signal }),
+        });
 }
 
 /** Call a package's procedures through an OpenAPI link, traced, with each call's options. */

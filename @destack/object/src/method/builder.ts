@@ -1,8 +1,16 @@
 import { present, type JsonObject, JsonValue, MergePatch, schema } from "@destack/schema";
 import type { PolicyDescription } from "@destack/access";
-import { type Expression, type InsertRecord, type JsonCondition, Table, TABLE } from "@destack/db";
+import {
+    type Expression,
+    type InsertRecord,
+    type JsonCondition,
+    type SelectRecord,
+    Table,
+    TABLE,
+} from "@destack/db";
 
 import type { MethodCall } from "./call.ts";
+import { eventIterator } from "../procedure/index.ts";
 import { ListPage } from "./page.ts";
 import { Step } from "./step.ts";
 import type * as sync from "@destack/sync";
@@ -381,11 +389,23 @@ export type RecordProcedures<Object extends ObjectType, Declaration extends Meth
                 (Declaration["mutates"] extends false ? {} : ReplayFields<Object>),
             Declaration["input"]
         >,
-        [NonNullable<Declaration["output"]>] extends [never]
-            ? RowSchema<Object>
-            : NonNullable<Declaration["output"]>
+        NonNullable<Declaration["isStreaming"]> extends true
+            ? ReturnType<
+                  typeof eventIterator<
+                      schema.Input<CustomOutput<Object, Declaration>>,
+                      schema.Infer<CustomOutput<Object, Declaration>>
+                  >
+              >
+            : CustomOutput<Object, Declaration>
     >;
 };
+
+/** The output schema of a custom method: its declared output, else its object's row. */
+type CustomOutput<Object extends ObjectType, Declaration extends Method> = [
+    NonNullable<Declaration["output"]>,
+] extends [never]
+    ? RowSchema<Object>
+    : NonNullable<Declaration["output"]>;
 
 /** The fields of every creation: scope, chosen identifier, parent, replay, fields and input. */
 type CreateFields<Object extends ObjectType, Declaration extends Method> = ScopeFields<Object> &
@@ -463,6 +483,24 @@ export class MethodBuilder<
     Granted extends string = string,
     Updated extends string = string,
 > {
+    /** Read the owning type's row schema, once the type is declared. */
+    readonly #row?: () => schema.Schema;
+
+    /** Build methods for an object type, optionally reading its row schema lazily. */
+    constructor(row?: () => schema.Schema) {
+        if (row !== undefined) {
+            this.#row = row;
+        }
+    }
+
+    /** The schema of one row of this object type, for custom outputs that carry it. */
+    get row(): schema.Schema<SelectRecord<Definition>> {
+        const read = present(this.#row, "the object type's row schema");
+
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- ObjectSchema.row parses rows of Definition
+        return schema.lazy(read) as schema.Schema<SelectRecord<Definition>>;
+    }
+
     /** Read one object. */
     get<const Permission extends Granted = "read" & Granted>(
         options: PermissionOption<Permission> = {},
@@ -930,10 +968,11 @@ export class MethodBuilder<
             output: NoInfer<Output>;
             prepared: NoInfer<Prepared>;
             mutates: false;
+            isStreaming: false;
             table: Definition;
             visibility: NoInfer<Visibility>;
             target: NoInfer<Target>;
-        }>(this.#custom(definition, false));
+        }>(this.#custom(definition, false, false));
     }
 
     /** Declare a method changing one object, as tRPC's `mutation`. */
@@ -952,24 +991,50 @@ export class MethodBuilder<
             output: NoInfer<Output>;
             prepared: NoInfer<Prepared>;
             mutates: true;
+            isStreaming: false;
             table: Definition;
             visibility: NoInfer<Visibility>;
             target: NoInfer<Target>;
-        }>(this.#custom(definition, true));
+        }>(this.#custom(definition, true, false));
     }
 
-    /** Describe a custom method on one object, reading or changing it. */
+    /** Declare a method streaming values from one object or scope over an event iterator. */
+    stream<
+        const Permission extends Granted,
+        Input extends InputSchema = never,
+        Output extends schema.Schema = never,
+        Prepared extends schema.Schema = never,
+        const Visibility extends MethodVisibility = "client",
+        const Target extends MethodTarget = "object",
+    >(definition: CustomDefinition<Permission, Input, Output, Prepared, Visibility, Target>) {
+        return defineMethod<{
+            kind: "custom";
+            permission: Permission;
+            input: NoInfer<Input>;
+            output: NoInfer<Output>;
+            prepared: NoInfer<Prepared>;
+            mutates: false;
+            isStreaming: true;
+            table: Definition;
+            visibility: NoInfer<Visibility>;
+            target: NoInfer<Target>;
+        }>(this.#custom(definition, false, true));
+    }
+
+    /** Describe a custom method on one object, reading, streaming or changing it. */
     #custom<
         const Permission extends string,
         Input extends InputSchema,
         Output extends schema.Schema,
         Prepared extends schema.Schema,
         const Mutates extends boolean,
+        const Streaming extends boolean,
         const Visibility extends MethodVisibility,
         const Target extends MethodTarget,
     >(
         definition: CustomDefinition<Permission, Input, Output, Prepared, Visibility, Target>,
         mutates: Mutates,
+        isStreaming: Streaming,
     ): MethodDefinition<{
         kind: "custom";
         permission: Permission;
@@ -977,6 +1042,7 @@ export class MethodBuilder<
         output: Output;
         prepared: Prepared;
         mutates: Mutates;
+        isStreaming: Streaming;
         table: Definition;
         visibility: Visibility;
         target: Target;
@@ -984,10 +1050,11 @@ export class MethodBuilder<
         // act in the scope for a method without a target
         const { inverse, selected, ...declared } = definition;
         const isScoped = definition.target === "scope";
+        const builder = isStreaming ? "stream" : mutates ? "mutation" : "query";
 
         return {
             kind: "custom",
-            source: { builder: mutates ? "mutation" : "query", arguments: [definition] },
+            source: { builder, arguments: [definition] },
             ...declared,
             ...(isScoped
                 ? {
@@ -1010,6 +1077,7 @@ export class MethodBuilder<
                               : inverse,
                   }),
             mutates,
+            isStreaming,
             isPredicted: false,
             ...(definition.target === undefined ? {} : { target: definition.target }),
             result: definition.output === undefined ? "object" : "value",
