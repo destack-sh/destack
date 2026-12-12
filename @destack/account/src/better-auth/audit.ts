@@ -273,12 +273,12 @@ export class BetterAuthAudit {
         const location = response.headers.get("location");
         const isJson =
             response.headers.get("content-type")?.startsWith("application/json") === true;
+        const body: unknown =
+            location === null && isJson ? await response.clone().json() : undefined;
         const carried =
             location !== null
                 ? Object.fromEntries(new URL(location, request.url).searchParams)
-                : isJson
-                  ? await response.clone().json()
-                  : undefined;
+                : body;
         const named = ErrorResponse.safeParse(carried);
         if (named.success) {
             const { error, error_description: description } = named.data;
