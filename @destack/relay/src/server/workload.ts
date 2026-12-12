@@ -279,12 +279,9 @@ function synced(
         return each.every(Boolean);
     };
 
-    // wait for the shapes' first sync once, then for each call's watermarks
-    let first: Promise<void> | undefined;
-
     return async (watermarks) => {
-        first ??= store.database.log.waitUntil(isSynced, signal);
-        await first;
+        // wait for the shapes, then the watermarks
+        await store.database.log.waitUntil(isSynced, signal);
         await new ReplicaSet(store.database).waitAfter(watermarks, signal);
     };
 }

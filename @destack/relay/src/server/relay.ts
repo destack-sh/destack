@@ -409,9 +409,7 @@ export class Relay {
 
     /** Find where a name's requests go through the replicas of the directory and the machines. */
     async #resolve(name: string): Promise<Destination> {
-        // wait for the synced replicas, then read the name as a space's origin, a space's S3 origin,
-        //  a machine's origin or its name
-        await this.#synced([]);
+        // read the name as a space's origin, a space's S3 origin, a machine's origin or its name
         const origin = InstallationOrigin.parse(name, this.universe.domains.space);
         const s3 = S3Origin.parse(name, this.universe.domains.space);
         const machineId = MachineOrigin.parse(name, this.universe.domains.machine);
