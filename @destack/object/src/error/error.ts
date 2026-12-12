@@ -17,7 +17,9 @@ export const ObjectError = defineErrorFamily({
         HOME_OR_REPLICA_NOT_FOUND: {},
         HANDLER_NOT_FOUND: {},
         HOOK_SESSION_NOT_FOUND: {},
+        HOST_NOT_FOUND: {},
         INSTALLATION_NOT_FOUND: {},
+        INSTANCE_NOT_FOUND: {},
         LIST_METHOD_NOT_FOUND: {},
         OBJECT_NOT_FOUND: {},
         PACKAGE_NOT_FOUND: {},
@@ -179,6 +181,8 @@ export const ObjectError = defineErrorFamily({
         BUILD_FILE_UNAVAILABLE: {},
         CONNECTION_UNAVAILABLE: {},
         DATABASE_UNAVAILABLE: {},
+        HOST_UNAVAILABLE: {},
+        INSTANCE_UNAVAILABLE: {},
         REPLICA_UNAVAILABLE: {},
         SERVER_UNAVAILABLE: {},
         SETTLEMENT_UNAVAILABLE: {},
@@ -186,12 +190,13 @@ export const ObjectError = defineErrorFamily({
         WORKLOAD_UNAVAILABLE: {},
 
         // unreachable
-        ACCEPTANCE_UNREACHABLE: {},
         HOST_UNREACHABLE: {},
         INSTANCE_UNREACHABLE: {},
 
         // broken
         DECLARATION_BROKEN: {},
+        HOST_BROKEN: {},
+        INSTANCE_BROKEN: {},
         OUTCOME_BROKEN: {},
         WORKLOAD_BROKEN: {},
         OUTPUT_BROKEN: { data: Issues },

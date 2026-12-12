@@ -10,14 +10,19 @@ import type {
 } from "../workload/index.ts";
 import type { BuildReader } from "@destack/package/manifest";
 import { bunSqliteConnector, connectBunSqlite } from "@destack/db/bun";
-import { type Environment, HttpTransport, SERVER_SOCKET_VARIABLE } from "@destack/environment";
+import {
+    Deadline,
+    type Environment,
+    HttpTransport,
+    SERVER_SOCKET_VARIABLE,
+} from "@destack/environment";
 import { DevelopmentPath, OriginPath } from "@destack/package";
 import { ModuleRunner, Program } from "@destack/package/bun";
 import { Egress } from "../declare/egress.ts";
 import { ObjectError } from "../error/error.ts";
 import { WORKLOAD_EXPORT } from "../workload/index.ts";
 import { LineExporter } from "@destack/environment/line";
-import { ObjectConnection, STARTING_WAIT_MILLISECONDS } from "../client/index.ts";
+import { ObjectConnection } from "../client/index.ts";
 import { BunEnvironment } from "@destack/environment/bun";
 import { TelemetryScope } from "@destack/telemetry";
 
@@ -93,9 +98,9 @@ export class BunWorkload {
         const base = Egress.beside(start.egress, `${OriginPath.development}/`);
         const headers = { authorization: `Bearer ${start.secret}` };
         const send = (path: string, options: RequestInit) => {
-            // wait for a development server still starting, as a package client waits
+            // wait for a starting development server until the deadline
             const { clock } = environment;
-            const deadline = clock.now() + STARTING_WAIT_MILLISECONDS;
+            const deadline = Deadline.request(environment.telemetry.context.active(), clock);
             const sent =
                 options.signal === null || options.signal === undefined
                     ? ended
@@ -105,7 +110,7 @@ export class BunWorkload {
                     new Request(`${base}${path}`, { ...options, headers, signal: sent }),
                 );
 
-            return HttpTransport.wait(request, clock, deadline, sent);
+            return HttpTransport.wait(request, clock, deadline.at, sent);
         };
         const modules = new ModuleRunner(
             send,

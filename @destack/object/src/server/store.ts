@@ -98,6 +98,7 @@ import {
 } from "@destack/schema";
 import type { ServerContext } from "../workload/workload.ts";
 import {
+    Deadline,
     TaskGroup,
     abortable,
     copyRequest,
@@ -202,9 +203,6 @@ type ListIncluded = {
     readonly records: Record<string, JsonObject>;
     readonly relations: Record<string, Record<string, null | string | readonly string[]>>;
 };
-
-/** How long a wait for watermarks lasts at most: 5 s, above sub-second replica lag. */
-const BOOKMARK_TIMEOUT_MILLISECONDS = 5000;
 
 /** When a caller asks again after a replica missed its watermark: 1 s, about a follow's round. */
 const REPLICA_RETRY_MILLISECONDS = 1000;
@@ -4111,14 +4109,16 @@ export class ObjectStore {
 
     /** Wait until the log or the replicas have each watermark. */
     async waitWatermarks(watermarks: readonly Watermark[], signal: AbortSignal): Promise<void> {
+        // wait until the deadline
+        const { telemetry } = this.database.state.environment;
+        const deadline = Deadline.request(telemetry.context.active(), this.clock);
+        const waited = AbortSignal.any([signal, deadline.signal]);
         for (const watermark of watermarks) {
-            const bounded = AbortSignal.any([
-                signal,
-                this.clock.timeout(BOOKMARK_TIMEOUT_MILLISECONDS),
-            ]);
-            await this.wait(watermark, bounded).catch(async (error: unknown) => {
-                // rethrow the caller's abort
-                signal.throwIfAborted();
+            await this.wait(watermark, waited).catch(async (error: unknown) => {
+                // rethrow a cancel, and explain a passed deadline
+                if (!Deadline.isPassed(deadline.signal)) {
+                    throw error;
+                }
 
                 // refuse an unknown scope
                 const history = await this.history(watermark);

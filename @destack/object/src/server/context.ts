@@ -15,7 +15,7 @@ import type { ResourceContext } from "@destack/resource/context";
 import type { ProcedureContext } from "./procedure.ts";
 import { BOOKMARK_HEADER, Bookmark } from "../procedure/bookmark.ts";
 
-import type { Clock, Environment } from "@destack/environment";
+import type { Clock, Deadline, Environment } from "@destack/environment";
 
 /** The header with the link secrets a request presents. */
 export const LINK_SECRET_HEADER = "Destack-Link-Secret";
@@ -34,7 +34,7 @@ export class RequestContext {
     readonly authenticationError: Error | undefined;
     /** The server-generated request identifier. */
     readonly requestId: string;
-    /** Abort when the request closes, its caller lapses or the server drains. */
+    /** Abort on a close, the deadline, the caller's lapse or a drain. */
     readonly signal: AbortSignal;
     /** Abort when the request closes or the server drains, its caller's lapse aside. */
     readonly closing: AbortSignal;
@@ -105,7 +105,7 @@ export class RequestContext {
         this.credential = this.credential.bind(this);
         this.access = this.access.bind(this);
 
-        // end the signal as the request closes, the credential lapses or the server drains
+        // end the signal on a close, the deadline, a lapse or a drain
         this.closing = AbortSignal.any([
             this.request.signal,
             ...(options.draining === undefined ? [] : [options.draining]),
@@ -113,6 +113,7 @@ export class RequestContext {
         this.signal = AbortSignal.any([
             this.closing,
             ...(options.lapse === undefined ? [] : [options.lapse]),
+            ...(options.deadline === undefined ? [] : [options.deadline.signal]),
         ]);
     }
 
@@ -213,6 +214,8 @@ export interface RequestContextOptions {
     readonly draining?: AbortSignal;
     /** Abort once the caller's credential lapses, one signal per credential. */
     readonly lapse?: AbortSignal;
+    /** The request's deadline. */
+    readonly deadline?: Deadline;
 }
 
 /** The policies and database that decide a package's calls. */

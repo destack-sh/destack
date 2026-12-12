@@ -10,11 +10,8 @@ import { EDITION_HEADER, VERSION_HEADER } from "../procedure/procedure.ts";
 import { Edition } from "@destack/schema";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { BOOKMARK_HEADER, Bookmark } from "../procedure/bookmark.ts";
-import { type Environment, HttpTransport } from "@destack/environment";
+import { Deadline, type Environment, HttpTransport } from "@destack/environment";
 import type { ObjectType } from "../object/object.ts";
-
-/** The longest a call waits for a starting server. */
-export const STARTING_WAIT_MILLISECONDS = 10_000;
 
 /** The options of a client. */
 export type ClientOptions<Context extends ClientContext = Record<never, never>> =
@@ -111,9 +108,12 @@ function linkCall<Context extends ClientContext>(
                     headers.set(BOOKMARK_HEADER, bookmark.format());
                 }
 
-                // send a clone of the request each time, retrying a starting server after its pause
-                const { clock } = environment;
-                const deadline = clock.now() + STARTING_WAIT_MILLISECONDS;
+                // read the deadline
+                const { clock, telemetry } = environment;
+                const active = telemetry.context.active();
+                const deadline = Deadline.request(active, clock);
+
+                // send a clone of the request each time, retrying a starting server until the deadline
                 const { url, method } = call.request;
                 const body = call.request.body === null ? null : await call.request.arrayBuffer();
                 const send = () =>
@@ -126,7 +126,9 @@ function linkCall<Context extends ClientContext>(
                             signal: call.request.signal,
                         }),
                     });
-                const response = await HttpTransport.wait(send, clock, deadline, call.signal);
+                const response = await telemetry.context.with(Deadline.set(active, deadline), () =>
+                    HttpTransport.wait(send, clock, deadline.at, call.signal),
+                );
 
                 // observe the response's watermarks
                 const observed = response.headers.get(BOOKMARK_HEADER);

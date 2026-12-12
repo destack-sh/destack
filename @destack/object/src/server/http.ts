@@ -30,6 +30,7 @@ import type { Hibernation, SocketHandler } from "../workload/socket.ts";
 import type { ProcedureContext } from "./procedure.ts";
 import {
     copyRequest,
+    Deadline,
     type Environment,
     LONGEST_DELAY,
     WebSocketUpgrade,
@@ -504,6 +505,7 @@ export class Server implements AsyncDisposable {
 
         // digest the link secrets and scope the call
         const linkSecrets = await Server.#linkSecrets(request, this.#options.environment.crypto);
+        const deadline = Deadline.get(this.#options.environment.telemetry.context.active());
         const scope = Server.#scopeOf(options.scopes, authenticated?.credential.scope);
 
         return {
@@ -519,6 +521,7 @@ export class Server implements AsyncDisposable {
             ...(authenticated === undefined
                 ? {}
                 : { lapse: this.#lapseOf(authenticated.credential) }),
+            ...(deadline === undefined ? {} : { deadline }),
         };
     }
 

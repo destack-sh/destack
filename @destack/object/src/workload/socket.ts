@@ -163,8 +163,9 @@ export class Hibernation {
             new Request(this.#host.url, { headers: this.#headers() }),
         );
         if (!response.ok) {
-            throw ObjectError.of(
-                "HOST_UNREACHABLE",
+            throw ObjectError.peer(
+                "HOST",
+                response.status,
                 `could not list hibernated sockets on the host: status ${response.status}`,
             );
         }
@@ -234,8 +235,9 @@ export class Hibernation {
             const response = await this.#host.fetch(new Request(url, { ...request, headers }));
             await response.arrayBuffer();
             if (!response.ok) {
-                throw ObjectError.of(
-                    "HOST_UNREACHABLE",
+                throw ObjectError.peer(
+                    "HOST",
+                    response.status,
                     `could not '${request.method}' a hibernated socket on the host: status ${response.status}`,
                 );
             }
@@ -508,7 +510,7 @@ export class HibernationHost {
         const instance = answer.headers.get(SOCKET_INSTANCE_HEADER);
         if (accepted === null || instance === null) {
             throw ObjectError.of(
-                "ACCEPTANCE_UNREACHABLE",
+                "INSTANCE_UNREACHABLE",
                 `could not read a socket acceptance for a named instance in the response of status '${String(answer.status)}'`,
             );
         }
@@ -732,8 +734,9 @@ export class HibernationHost {
             const { data } = RefusalBody.safeParse(answered);
             const refused = `could not close socket '${acceptance.id}' on instance '${instance}': status ${response.status}`;
             this.#instruments.captureException(
-                ObjectError.of(
-                    "INSTANCE_UNREACHABLE",
+                ObjectError.peer(
+                    "INSTANCE",
+                    response.status,
                     data === undefined ? refused : `${refused}, refused with '${data.message}'`,
                 ),
             );

@@ -5,6 +5,7 @@ import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Identifier, schema } from "@destack/schema";
 import { PackageId, PackageVersion } from "@destack/package";
 import { ResourceContext } from "@destack/resource/context";
+import { Deadline } from "@destack/environment";
 import {
     Policy,
     resource,
@@ -213,6 +214,24 @@ test("authorize bound callers", async () => {
         await refusal(authorization.in("universe")),
         context.access(folderId).subject,
     ]).toEqual(["done", "done", "done", alice.caller.subject]);
+});
+
+test("abort calls at the deadline", async () => {
+    // start a call under a 1 s deadline
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const context = new RequestContext(new Request("https://fixture.test/"), {
+        environment: world,
+        audience: hosting.package.id,
+        resources: new ResourceContext(),
+        deadline: Deadline.after(1000, world.clock),
+    });
+
+    // pass the deadline
+    await simulation.jump(world.clock.now() + 1000);
+
+    // expect the call's signal to end with it, while its streams live on
+    expect([Deadline.isPassed(context.signal), context.closing.aborted]).toEqual([true, false]);
 });
 
 /** Apply the same identity and object rules to direct and forwarded requests. */
