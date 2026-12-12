@@ -172,7 +172,7 @@ export class ViewServer {
 
         // run the render's actions for the mount's person in its space, its icons' sheets loaded
         const sprite = new IconSpriteStream();
-        const root = page.root(rendered, sprite, signal);
+        const root = page.root(rendered, sprite);
         await Promise.all(IconSheetName.options.map(async (sheet) => await page.icons.load(sheet)));
         if (mounted !== null) {
             root.actions.attach(

@@ -13,7 +13,12 @@ import { ChannelReplica, DeviceElection } from "@destack/object/client/browser";
 import { BrowserClient } from "@destack/account/browser";
 import type { Subject } from "@destack/sync";
 import { principal } from "@destack/access";
-import { type Endpoint, ObjectConnection, type ObjectReplica } from "@destack/object/client";
+import {
+    type Endpoint,
+    ObjectConnection,
+    type ObjectReplica,
+    type ObjectStoreDescription,
+} from "@destack/object/client";
 import { LineExporter } from "@destack/environment/line";
 import { startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter, type OtlpSend } from "@destack/telemetry/otlp";
@@ -834,10 +839,14 @@ async function openTabs(
     const synced = own === undefined ? [] : [syncOwn(own, context.user.id)];
     const ready = Promise.all([...opened.map((each) => each.ready), ...synced]).then(() => {});
 
+    // describe the machine once for every reader
+    let description: Promise<ObjectStoreDescription> | undefined;
+    const described = () => (description ??= base.$describe());
+
     return {
         tabs,
         open,
-        describe: async () => await base.$describe(),
+        describe: async () => await described(),
         reconnect: () => base.$reconnect(),
         ready,
         close: () => base.$close(),

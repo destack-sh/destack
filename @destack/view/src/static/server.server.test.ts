@@ -474,40 +474,33 @@ test("run a render's actions for the mount's person in its space", async () => {
     ]);
 });
 
-test("end a render without a mount at its deadline", async () => {
-    // serve the cards and where actions run without a mount, on a clock the test moves
+test("refuse a mount read on a page without one", async () => {
+    // serve the cards and where actions run without a mount
     const reported = captureReports();
     const contained = captureLoggedErrors();
-    const clock = new SimulatedClock(0);
     const view = defineView(
         {
             name: "tasks",
             title: t`Tasks`,
             objects: [card],
-            component: async () => ({ default: Hostless }),
+            component: async () => ({ default: Unmounted }),
         },
         { package: tasks },
     );
-    const server = await ViewServer.open(
-        view,
-        { actions: [], icons: [] },
-        { ...testHost(), clock },
-    );
+    const server = await ViewServer.open(view, { actions: [], icons: [] }, testHost());
     const response = await server.respond(
         new Request("https://tasks--home--ada.space.example/tasks"),
         { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },
         null,
     );
 
-    // pass the deadline
-    clock.advance(5000);
+    // end the page at once, with the read's error contained
     await response.text();
     expect([reported.map(String), contained]).toEqual([
-        [
-            "FamilyError: render of view 'tasks' is unavailable: has not ended within 5000 ms",
-            "FamilyError: render of view 'tasks' is unavailable: it waits for a host that never comes",
-        ],
         [],
+        [
+            "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: view is invalid: reads a mount on a page without one",
+        ],
     ]);
 });
 
@@ -690,8 +683,8 @@ function Acting(): JSX.Element {
     return `[acting for ${present(subject, "the acting subject").id} in ${scope}]`;
 }
 
-/** Show the cards and where actions run, each waiting for a host. */
-function Hostless(): JSX.Element {
+/** Show the cards and where actions run. */
+function Unmounted(): JSX.Element {
     return [createComponent(Cards, {}), createComponent(Acting, {})];
 }
 

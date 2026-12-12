@@ -5,7 +5,14 @@ import { TelemetryScope } from "@destack/telemetry";
 import { PageUndo } from "./undo.ts";
 import { isServer } from "@solidjs/web";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
-import { type Accessor, createSignal, onCleanup, type Setter, useContext } from "solid-js";
+import {
+    type Accessor,
+    createMemo,
+    createSignal,
+    onCleanup,
+    type Setter,
+    useContext,
+} from "solid-js";
 import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
 import {
     Keyboard,
@@ -47,7 +54,7 @@ import {
     schema,
 } from "@destack/schema";
 import { type JsonCondition, Moment, Search } from "@destack/db";
-import { ActionRegistryContext, HostWait } from "./context.ts";
+import { ActionRegistryContext, unmounted } from "./context.ts";
 import { ShortcutSequence } from "./sequence.ts";
 
 /** The roles of widgets whose keys type text, after ARIA. */
@@ -234,8 +241,6 @@ export interface ActionRegistryOptions {
     readonly keys?: Readonly<Record<DeclarationKey, readonly Keybinding[]>>;
     /** The page's environment, whose display paints each run's result, absent off a page. */
     readonly environment?: BrowserEnvironment;
-    /** The render's wait for a host. */
-    readonly hostWait?: HostWait;
 }
 
 /** The actions a running page's components handle, and the objects the person selects in it. */
@@ -278,8 +283,8 @@ export class ActionRegistry {
     readonly #keys: Readonly<Record<DeclarationKey, readonly Keybinding[]>>;
     /** The page's environment, which spans each run, absent off a page. */
     readonly #environment: BrowserEnvironment | undefined;
-    /** The wait for a host before one attaches, ending with the render's lifetime. */
-    readonly #hostWait: HostWait;
+    /** The attached host, pending until the page attaches. */
+    readonly #attached: Accessor<ActionHost>;
     /** The strokes a person types of shortcuts pressed after one another. */
     readonly sequence = new ShortcutSequence();
     /** Another page's keybindings, which this page runs there after its own. */
@@ -304,7 +309,6 @@ export class ActionRegistry {
         this.#keybindings = options.keybindings ?? (() => ({}));
         this.#keys = options.keys ?? {};
         this.#environment = options.environment;
-        this.#hostWait = options.hostWait ?? new HostWait();
         this.#attachment = new AbortController();
         const [revision, setRevision] = createSignal(0, { ownedWrite: true });
         this.#revision = revision;
@@ -314,6 +318,15 @@ export class ActionRegistry {
         const [attachments, setAttachments] = createSignal(0, { ownedWrite: true });
         this.#attachments = attachments;
         this.#setAttachments = setAttachments;
+        this.#attached = createMemo(
+            async () => {
+                // follow the attachments, pending until the first
+                attachments();
+
+                return this.#host ?? (await Promise.withResolvers<never>().promise);
+            },
+            { lazy: true, transparent: true },
+        );
 
         // follow where the person is
         const [last, setLast] = createSignal<Element | null>(null, { ownedWrite: true });
@@ -1209,12 +1222,8 @@ export class ActionRegistry {
 
     /** Read where actions run now: for the person, in the page's space. */
     context(environment: BrowserEnvironment): ActionContext {
-        // wait for a host, as a page's reads wait for its mount
-        this.#attachments();
-        const host = this.#host;
-        if (host === undefined) {
-            this.#hostWait.wait();
-        }
+        // read the attached host, which a server render attaches before it starts
+        const host = isServer && this.#host === undefined ? unmounted() : this.#attached();
         const { packageId, type, scope, id } = host.person;
 
         return {

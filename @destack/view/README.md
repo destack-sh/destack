@@ -163,15 +163,15 @@ export function Notes() {
 
 These hooks read the live data of a view.
 
-| Hook             | What it gives                                          |
-| ---------------- | ------------------------------------------------------ |
-| `useClient`      | the object types to read and write                     |
-| `useQuery`       | the result of a query, after each change               |
-| `useObject`      | one object by its reference, in any scope              |
-| `useSync`        | the connection and the changes still waiting           |
-| `useTextField`   | a collaborative text field, a `TextBuffer` per opening |
-| `useSetting`     | a setting of the person or the space, and its setter   |
-| `useDescription` | the packages and types the machine serves              |
+| Hook                        | What it gives                                          |
+| --------------------------- | ------------------------------------------------------ |
+| `useClient`                 | the object types to read and write                     |
+| `useQuery`                  | the result of a query, after each change               |
+| `useObject`                 | one object by its reference, in any scope              |
+| `useSync`                   | the connection and the changes still waiting           |
+| `useTextField`              | a collaborative text field, a `TextBuffer` per opening |
+| `useSetting`                | a setting of the person or the space, and its setter   |
+| `useObjectStoreDescription` | the packages and types the machine serves              |
 
 ### Forms
 

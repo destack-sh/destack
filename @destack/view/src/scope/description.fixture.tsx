@@ -9,7 +9,7 @@ import { defineView } from "../declare/view.ts";
 import { ViewMount } from "../page/context.ts";
 import { Loading } from "../solid/loading.ts";
 import { ViewServer } from "../static/server.ts";
-import { useDescription } from "./description.ts";
+import { useObjectStoreDescription } from "./description.ts";
 
 /** The package of the served view. */
 const STORE_PACKAGE = PackageVersion.parse({
@@ -38,7 +38,7 @@ export const DIGEST = Digest.parse("d".repeat(64));
 
 /** Show the digest of what the machine serves, while the page describes it. */
 function Served() {
-    const description = useDescription();
+    const description = useObjectStoreDescription();
 
     return (
         <Loading fallback={<p>describing</p>}>

@@ -1,7 +1,7 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { PackageVersion } from "@destack/package";
 import { TelemetryScope } from "@destack/telemetry";
-import { type Component, createComponent, createMemo } from "solid-js";
+import { type Component, createComponent } from "solid-js";
 import { type JSX, render } from "@solidjs/web";
 import { Loading } from "../solid/loading.ts";
 import type { Localization } from "@destack/locale";
@@ -21,8 +21,6 @@ import {
     TelemetryContext,
     type ViewMount,
     ViewMountContext,
-    HostWait,
-    DescriptionContext,
 } from "./context.ts";
 
 /** What a view's components render under, mounted in a page or prerendered as a static page. */
@@ -41,8 +39,6 @@ export interface ViewRootProperties {
     readonly sprite: IconSprite;
     /** The mounted view, absent on a static page. */
     readonly mount?: ViewMount;
-    /** The render's wait for a host. */
-    readonly hostWait?: HostWait;
     /** The view's components. */
     readonly children: JSX.Element;
 }
@@ -63,21 +59,7 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
                 });
             },
         });
-    const { mount, hostWait } = properties;
-
-    // read a page without a mount through the render's wait for a host
-    const unmounted = (wait: HostWait) =>
-        createComponent(ViewMountContext, {
-            value: () => wait.wait(),
-            get children() {
-                return createComponent(DescriptionContext, {
-                    value: () => wait.wait(),
-                    get children() {
-                        return localized();
-                    },
-                });
-            },
-        });
+    const { mount } = properties;
 
     return createComponent(PageRoot, {
         environment: properties.environment,
@@ -88,9 +70,7 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
                 value: telemetry,
                 get children() {
                     return mount === undefined
-                        ? hostWait === undefined
-                            ? localized()
-                            : unmounted(hostWait)
+                        ? localized()
                         : createComponent(MountRoot, {
                               mount,
                               get children() {
@@ -129,30 +109,19 @@ export function MountRoot(properties: {
                   },
               });
 
-    // describe the machine once in the browser, on the first read
-    const description = createMemo(async () => await mount.describe(), {
-        ssrSource: "client",
-        lazy: true,
-    });
-
     return createComponent(ViewMountContext, {
         value: () => mount,
         get children() {
-            return createComponent(DescriptionContext, {
-                value: description,
+            return createComponent(ObjectLookupContext, {
+                value: new ObjectLookup(mount),
                 get children() {
-                    return createComponent(ObjectLookupContext, {
-                        value: new ObjectLookup(mount),
+                    return createComponent(StatusContext, {
+                        value: statuses,
                         get children() {
-                            return createComponent(StatusContext, {
-                                value: statuses,
+                            return createComponent(FrameContext, {
+                                value: new FrameRegistry(actions),
                                 get children() {
-                                    return createComponent(FrameContext, {
-                                        value: new FrameRegistry(actions),
-                                        get children() {
-                                            return content();
-                                        },
-                                    });
+                                    return content();
                                 },
                             });
                         },

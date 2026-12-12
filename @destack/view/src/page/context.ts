@@ -1,5 +1,4 @@
-import { type Accessor, createContext, createMemo, createRoot, useContext } from "solid-js";
-import { abortable } from "@destack/environment";
+import { type Accessor, createContext, useContext } from "solid-js";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { TelemetryScope } from "@destack/telemetry";
 import type {
@@ -186,52 +185,13 @@ export class ViewModule {
     }
 }
 
-/** What a hostless render's reads wait on: a host that never comes. */
-const HOSTLESS = new Promise<never>(() => {});
-
-/** A render's wait for a host. */
-export class HostWait {
-    /** The render's lifetime and its expiry error, absent without a deadline. */
-    readonly lifetime:
-        | { readonly signal: AbortSignal; readonly expired: () => unknown }
-        | undefined;
-    /** The wait the reads share, made on the first, since Solid retries a read until it settles. */
-    #waiting: Accessor<never> | undefined;
-
-    /** Wait for a host within a render's lifetime. */
-    constructor(lifetime?: { readonly signal: AbortSignal; readonly expired: () => unknown }) {
-        this.lifetime = lifetime;
-    }
-
-    /** Leave a read without a host pending. */
-    wait(): never {
-        // report the wait at the render's deadline
-        const { lifetime } = this;
-        if (this.#waiting === undefined && lifetime !== undefined) {
-            abortable(HOSTLESS, lifetime.signal).catch(() => {
-                if (ViewError.is(lifetime.signal.reason, "RENDER_UNAVAILABLE")) {
-                    globalThis.reportError(lifetime.expired());
-                }
-            });
-        }
-
-        // wait on one shared wait, a source of its own that Solid retries the reads on
-        this.#waiting ??= createRoot(() => createMemo(async () => await HOSTLESS));
-
-        return this.#waiting();
-    }
+/** Refuse a mount read on a page without a mount, such as a static page. */
+export function unmounted(): never {
+    throw ViewError.of("VIEW_INVALID", "view is invalid: reads a mount on a page without one");
 }
 
-/** The wait of reads without a host, pending for good, which every hostless render shares. */
-const HOSTLESS_WAIT = new HostWait();
-
-/** The mounted view, whose reads wait until a host mounts it, as prerenders run before any. */
-export const ViewMountContext = createContext<Accessor<ViewMount>>(() => HOSTLESS_WAIT.wait());
-
-/** The description of the mount's machine, shared by every reader. */
-export const DescriptionContext = createContext<Accessor<ObjectStoreDescription>>(() =>
-    HOSTLESS_WAIT.wait(),
-);
+/** The mounted view. */
+export const ViewMountContext = createContext<Accessor<ViewMount>>(unmounted);
 
 /** The environment views and components run in, which every render provides. */
 export const EnvironmentContext = createContext<BrowserEnvironment>();
@@ -255,7 +215,7 @@ export function useTelemetry(): TelemetryScope {
     return useContext(TelemetryContext);
 }
 
-/** Follow the mounted view, each read waiting at its loading boundary until a host mounts it. */
+/** Follow the mounted view. */
 export function useMount(): Accessor<ViewMount> {
     return useContext(ViewMountContext);
 }

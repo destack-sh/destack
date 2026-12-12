@@ -10,9 +10,8 @@ import { themeOf } from "@destack/theme/declare";
 import { type Component, createComponent, NoHydration } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { View } from "../declare/view.ts";
-import { HostWait, type ViewMount } from "../page/context.ts";
+import type { ViewMount } from "../page/context.ts";
 import { LOG_PARAMETER } from "../declare/context.ts";
-import { ViewError } from "../error/error.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { ViewRoot, type ViewRootProperties } from "../page/mount.ts";
 import { ViewDocument } from "./document.tsx";
@@ -92,11 +91,11 @@ export class ViewPage {
         mount: ViewMount | null,
         root: Pick<
             ViewRootProperties,
-            "actions" | "localization" | "environment" | "components" | "sprite" | "hostWait"
+            "actions" | "localization" | "environment" | "components" | "sprite"
         >,
     ): JSX.Element {
         const { component } = this;
-        const { actions, localization, environment, components, sprite, hostWait } = root;
+        const { actions, localization, environment, components, sprite } = root;
 
         return createComponent(ViewRoot, {
             package: this.view.package,
@@ -105,7 +104,6 @@ export class ViewPage {
             localization,
             components,
             sprite,
-            ...(hostWait === undefined ? {} : { hostWait }),
             ...(mount === null ? {} : { mount }),
             get children() {
                 return createComponent(component, {});
@@ -118,7 +116,7 @@ export class ViewPage {
         mount: ViewMount | null,
         root: Pick<
             ViewRootProperties,
-            "actions" | "localization" | "environment" | "components" | "sprite" | "hostWait"
+            "actions" | "localization" | "environment" | "components" | "sprite"
         >,
     ): JSX.Element {
         // render the content inside the shell
@@ -152,29 +150,12 @@ export class ViewPage {
     root(
         environment: BrowserEnvironment,
         target: IconSpriteTarget,
-        lifetime?: AbortSignal,
     ): Pick<
         ViewRootProperties,
-        "actions" | "localization" | "environment" | "components" | "sprite" | "hostWait"
+        "actions" | "localization" | "environment" | "components" | "sprite"
     > {
-        // wait for a host until the render's lifetime ends
-        const { name } = this.view;
-        const hostWait = new HostWait(
-            lifetime === undefined
-                ? undefined
-                : {
-                      signal: lifetime,
-                      expired: () =>
-                          ViewError.of(
-                              "RENDER_UNAVAILABLE",
-                              `render of view '${name}' is unavailable: it waits for a host that never comes`,
-                          ),
-                  },
-        );
-
         return {
-            actions: new ActionRegistry({ keys: this.view.keys, hostWait }),
-            hostWait,
+            actions: new ActionRegistry({ keys: this.view.keys }),
             localization: SOURCE_LOCALIZATION,
             environment,
             components: () => this.theme.components,
