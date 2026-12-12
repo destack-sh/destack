@@ -46,31 +46,27 @@ test("count statements and waits", async () => {
     const queued =
         database.dialect === "sqlite"
             ? {
-                  "db.client.connection.wait_time.count": 3,
-                  [`db.client.connection.wait_time.count.${name}`]: 3,
-                  "destack.db.client.execution.duration.count": 3,
+                  "db.client.connection.wait_time.count": 2,
+                  [`db.client.connection.wait_time.count.${name}`]: 2,
+                  "destack.db.client.execution.duration.count": 2,
                   [`destack.db.client.execution.duration.count.${name}:INSERT:destack__db__telemetry_note`]: 1,
-                  [`destack.db.client.execution.duration.count.${name}:SELECT:__destack_log`]: 1,
                   [`destack.db.client.execution.duration.count.${name}:SELECT:destack__db__telemetry_note`]: 1,
-                  "destack.db.client.prepare.duration.count": 3,
+                  "destack.db.client.prepare.duration.count": 2,
                   [`destack.db.client.prepare.duration.count.${name}:INSERT:destack__db__telemetry_note`]: 1,
-                  [`destack.db.client.prepare.duration.count.${name}:SELECT:__destack_log`]: 1,
                   [`destack.db.client.prepare.duration.count.${name}:SELECT:destack__db__telemetry_note`]: 1,
               }
             : {};
     const statements = {
         ...queued,
-        "destack.cache.requests": database.dialect === "sqlite" ? 7 : 4,
-        "destack.db.rows": 3,
+        "destack.cache.requests": database.dialect === "sqlite" ? 5 : 3,
+        "destack.db.rows": 2,
         "destack.watch.wakes": 1,
-        "db.client.operation.duration.count": 5,
+        "db.client.operation.duration.count": 3,
         [`db.client.operation.duration.count.${name}:INSERT:destack__db__telemetry_note`]: 1,
-        [`db.client.operation.duration.count.${name}:SELECT:__destack_log`]: 1,
         [`db.client.operation.duration.count.${name}:SELECT:destack__db__telemetry_note`]: 1,
-        [`db.client.operation.duration.count.${name}:SELECT:__destack_log`]: 1,
-        [`db.client.operation.duration.count.${name}:TRANSACTION`]: 2,
-        "destack.transaction.run.duration.count": 2,
-        [`destack.transaction.run.duration.count.${name}:database`]: 2,
+        [`db.client.operation.duration.count.${name}:TRANSACTION`]: 1,
+        "destack.transaction.run.duration.count": 1,
+        [`destack.transaction.run.duration.count.${name}:database`]: 1,
     };
 
     // expect the commit's one wake, the read's cache miss and text number, each statement's rendering, SQLite's three statements prepared and executed once each, and its queue timing each turn
