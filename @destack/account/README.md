@@ -36,7 +36,7 @@ export async function createWorkspace(
     });
 
     // create a space in it, and find the account's spaces
-    await client.space.create({ accountId: account.id, name: "work" });
+    await client.space.create({ accountId: account.id, name: "work", title: "Work" });
 
     return await client.space.findMany({ scope: account.id });
 }

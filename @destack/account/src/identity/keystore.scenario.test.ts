@@ -38,6 +38,7 @@ async function openKeystore() {
             accountId,
             id: spaceId,
             name: `space-${spaceId.slice(-12)}`,
+            title: `space-${spaceId.slice(-12)}`,
             machine: schema.identifier("machine").parse(machine.subject.id),
         });
 

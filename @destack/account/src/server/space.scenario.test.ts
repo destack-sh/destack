@@ -68,6 +68,7 @@ function create(
     return person.client(accountPackage).space.create({
         accountId: person.account,
         name,
+        title: name,
         ...(machineId === undefined ? {} : { machine: machineId }),
     });
 }
@@ -220,7 +221,12 @@ test("refuse a local space off a self-hosted machine", async () => {
     const owner = await fixture.signIn(OWNER_EMAIL);
     const client = owner.client(accountPackage);
     const refused = await refusal(
-        client.space.create({ accountId: owner.account, name: "local", role: "local" }),
+        client.space.create({
+            accountId: owner.account,
+            name: "local",
+            title: "local",
+            role: "local",
+        }),
     );
 
     expect(refused).toEqual([

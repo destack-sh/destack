@@ -77,8 +77,8 @@ export const space = defineObject(
         fields: {
             /** The unique address within the account. */
             name: field.string(SpaceName),
-            /** The display text, absent to show the name. */
-            title: field.string(schema.string().min(1).max(TITLE_LENGTH)).optional(),
+            /** The display text. */
+            title: field.string(schema.string().min(1).max(TITLE_LENGTH)),
             /** The least risk a resource plan waits for approval at. */
             approval: field.enum(RISKS).default("backward-incompatible"),
             /** The app the space installs at its creation and opens at. */
@@ -118,6 +118,7 @@ export const space = defineObject(
             permissions: {
                 read: union(permission("manage"), permission("serve"), contained(principal.space)),
                 list: union(permission("read"), relation("guest"), contained()),
+                locate: union(permission("read"), through("account", "publish")),
                 create: permission("write"),
                 manage: through("account", "manage"),
                 delete: permission("manage"),
@@ -189,7 +190,7 @@ export const space = defineObject(
         /** Locate the space's placement and its machine's URL. */
         locate: method.query({
             title: t.context("action")`Locate`,
-            permission: "read",
+            permission: "locate",
             output: schema.lazy(() => PlacementEndpoint),
         }),
     }),

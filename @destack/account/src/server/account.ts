@@ -27,6 +27,7 @@ async function create(
         space.call("create", {
             ...space.target({ scope: created.id, id: Account.home(created.id) }),
             name: HOME_SPACE,
+            title: created.name,
         }),
     ]);
 
