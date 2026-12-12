@@ -507,13 +507,15 @@ export class ObjectSink {
             return undefined;
         }
 
-        // read every page up to the sequence, listing afresh once the log dropped them or none is logged
+        // read every page up to the sequence, listing afresh once the log dropped them or an unlogged table is watched
+        const tables = this.#replicaWatches();
+        const isLogged = tables.every((table) => table[TABLE].retention !== "none");
         try {
             const changes: Change[] = [];
             let sequence = after;
             while (sequence < through) {
                 const page = await this.store.database.log.read({
-                    tables: this.#replicaWatches(),
+                    tables,
                     after: sequence,
                 });
                 if (page.changes.length === 0) {
@@ -523,7 +525,7 @@ export class ObjectSink {
                 sequence = page.sequence;
             }
 
-            return changes.length === 0 ? undefined : changes;
+            return changes.length === 0 && !isLogged ? undefined : changes;
         } catch (error) {
             if (!DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
                 throw error;
