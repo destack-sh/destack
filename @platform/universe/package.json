@@ -24,6 +24,7 @@
         "@destack/bucket": "workspace:*",
         "@destack/build": "workspace:*",
         "@destack/check": "workspace:*",
+        "@destack/cli": "workspace:*",
         "@destack/connection": "workspace:*",
         "@destack/db": "workspace:*",
         "@destack/desktop": "workspace:*",

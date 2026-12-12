@@ -5,6 +5,7 @@ import { Directory, IssuerCredential, MachineKey, Session } from "@destack/accou
 import { LocalBucket } from "@destack/bucket/bun";
 import { S3Server } from "@destack/bucket/s3";
 import { configurePackage } from "@destack/check";
+import { CommandLine } from "@destack/cli/command";
 import { Toolchain } from "@destack/package/toolchain";
 import { PostgresPool } from "@destack/db/postgres";
 import { DESKTOP_OBJECTS } from "@destack/desktop/object";
@@ -24,7 +25,11 @@ import {
     MACHINE_KEYS,
     ROOT_KEYS,
 } from "@destack/machine/computer";
-import { ComputerDevice, type MachineEnrollment } from "@destack/machine/device";
+import {
+    ComputerDevice,
+    type LoopbackCredential,
+    type MachineEnrollment,
+} from "@destack/machine/device";
 import { UniverseHome } from "@destack/machine/home";
 import { PrintTransport } from "@destack/mail/print";
 import { Bookmark } from "@destack/object/client";
@@ -325,24 +330,63 @@ export class LocalUniverse {
         await files.writeTextFile(join(this.directory, VARIABLES_FILE), lines.join(""));
     }
 
-    /** Run a cli command from its sources on the universe's device, answering its output. */
-    async cli(command: readonly string[]): Promise<string> {
-        // run it as the device's signed-in person
-        const { process } = this.environment;
-        const ran = await process.run([process.executable, "run", "src/main.ts", ...command], {
-            workingDirectory: join(CHECKOUT, "@destack/cli"),
-            variables: { ...process.variables, ...this.variables },
+    /** Run a cli command in process on the universe's device, answering its output. */
+    async cli(command: readonly string[], shared?: ComputerDevice): Promise<string> {
+        // capture stdout and stderr with the universe's environment variables
+        const stdout: string[] = [];
+        const stderr: string[] = [];
+        const decoder = new TextDecoder();
+        const capture = (target: string[]) => ({
+            write: async (chunk: string | Uint8Array) => {
+                target.push(typeof chunk === "string" ? chunk : decoder.decode(chunk));
+            },
+            writeSync: (chunk: string | Uint8Array) => {
+                target.push(typeof chunk === "string" ? chunk : decoder.decode(chunk));
+            },
+            isTerminal: false,
+            columns: undefined,
+            rows: undefined,
         });
+        const environment = {
+            ...this.environment,
+            process: {
+                ...this.environment.process,
+                variables: { ...this.environment.process.variables, ...this.variables },
+                stdout: capture(stdout),
+                stderr: capture(stderr),
+            },
+        };
+
+        // reuse a shared device when given, else open and dispose one for this command
+        await using opened = new AsyncDisposableStack();
+        let own: ComputerDevice | undefined;
+        const open = async () => {
+            if (shared !== undefined) {
+                return shared;
+            }
+            own ??= opened.use(
+                await ComputerDevice.open({
+                    home: this.home.directory,
+                    environment: this.environment,
+                    universe: this.home.universe,
+                }),
+            );
+
+            return own;
+        };
+        const code = await CommandLine.run(
+            command,
+            open,
+            async () => this.home.directory,
+            environment,
+        );
 
         // refuse a failed run with its error output
-        const decoder = new TextDecoder();
-        if (ran.code !== 0) {
-            throw new Error(
-                `cli '${command.join(" ")}' failed: '${decoder.decode(ran.stderr).trim()}'`,
-            );
+        if (code !== 0) {
+            throw new Error(`cli '${command.join(" ")}' failed: '${stderr.join("").trim()}'`);
         }
 
-        return decoder.decode(ran.stdout);
+        return stdout.join("");
     }
 
     /** Print a status line under the name of the process it concerns. */
@@ -457,20 +501,26 @@ export class LocalUniverse {
         }
         await this.#wait(LIVENESS, this.#regions(), signal);
 
-        // sign the operator in, seed the platform's home, then publish each package from its checkout
+        // sign the operator in, then reuse one device for invitations, seeding, publishing and observability
         await this.#login();
-        await this.#seed(initial);
+        await using device = await ComputerDevice.open({
+            home: this.home.directory,
+            environment: this.environment,
+            universe: this.home.universe,
+        });
+        await this.#acceptOwner(device);
+        await this.#seed(device, initial);
         const release = new Profile("release");
         const main = new UniverseHome(release, release.universe, this.environment.host.home);
         await Promise.all(
             PACKAGES.map(async (name) => {
-                await this.cli(["publish", main.checkout(`/${name}.git`), "--yes"]);
+                await this.cli(["publish", main.checkout(`/${name}.git`), "--yes"], device);
                 this.print("setup", `published ${name}`);
             }),
         );
 
         // receive the operator's space's telemetry
-        await this.cli(["install", OBSERVABILITY, "--yes"]);
+        await this.cli(["install", OBSERVABILITY, "--yes"], device);
         this.print("setup", `installed ${OBSERVABILITY}`);
     }
 
@@ -521,32 +571,29 @@ export class LocalUniverse {
         if (exited !== 0) {
             throw new Error(`login of '${email}' failed with code '${exited}'`);
         }
+    }
 
-        // accept the universe's invitation to own the platform's organization, as the operator's email offers it
-        const invited = Invited.parse(JSON.parse(await this.cli(["invited", "--json"])));
+    /** Accept the universe's invitation to own the platform's organization. */
+    async #acceptOwner(device: ComputerDevice): Promise<void> {
+        const invited = Invited.parse(JSON.parse(await this.cli(["invited", "--json"], device)));
         const owning = invited.filter(
             (each) =>
                 each.relationship.object.type === "organization" &&
                 each.relationship.relation === "owner",
         );
         for (const invitation of owning) {
-            await this.cli(["accept", invitation.id]);
+            await this.cli(["accept", invitation.id], device);
         }
     }
 
     /** Install the forges, publish to them, then seed what the releases grant, as the operator. */
-    async #seed(initial?: {
-        readonly version: string;
-        readonly build: PlatformBuild;
-    }): Promise<void> {
-        // open the universe's device, signed in as the operator
-        const { home } = this;
-        await using device = await ComputerDevice.open({
-            home: home.directory,
-            environment: this.environment,
-            universe: home.universe,
-        });
-
+    async #seed(
+        device: ComputerDevice<LoopbackCredential>,
+        initial?: {
+            readonly version: string;
+            readonly build: PlatformBuild;
+        },
+    ): Promise<void> {
         // install the forges, publish to them, then seed
         await this.deployment.forge(device);
         await this.publish("forge", initial);
