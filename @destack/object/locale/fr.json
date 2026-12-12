@@ -201,6 +201,12 @@
             "locations": ["src/trait/tracked.ts"],
             "translation": "Rétablir"
         },
+        "1o4fwm3s024wb": {
+            "source": "Suspend",
+            "context": "action",
+            "locations": ["src/trait/suspendable.ts"],
+            "translation": "Suspendre"
+        },
         "1orpmuzljq6ln": {
             "source": "Change {$field}",
             "context": "action",
@@ -608,12 +614,6 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Signaler comme obsolète"
         },
-        "30yf1c83tbzl1": {
-            "source": "Change",
-            "context": "action",
-            "locations": ["src/trait/suspendable.ts"],
-            "translation": "Modifier"
-        },
         "31am9ga9u31xm": {
             "source": "Expire",
             "context": "action",
@@ -697,6 +697,12 @@
             "context": "action",
             "locations": ["src/claim/method.ts"],
             "translation": "Libérer"
+        },
+        "3hz4n4qogiki": {
+            "source": "Resume",
+            "context": "action",
+            "locations": ["src/trait/suspendable.ts"],
+            "translation": "Reprendre"
         },
         "3i327ebyp8rql": {
             "source": "Kind",

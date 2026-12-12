@@ -201,6 +201,12 @@
             "locations": ["src/trait/tracked.ts"],
             "translation": "Zurücksetzen"
         },
+        "1o4fwm3s024wb": {
+            "source": "Suspend",
+            "context": "action",
+            "locations": ["src/trait/suspendable.ts"],
+            "translation": "Aussetzen"
+        },
         "1orpmuzljq6ln": {
             "source": "Change {$field}",
             "context": "action",
@@ -608,12 +614,6 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Als veraltet markieren"
         },
-        "30yf1c83tbzl1": {
-            "source": "Change",
-            "context": "action",
-            "locations": ["src/trait/suspendable.ts"],
-            "translation": "Ändern"
-        },
         "31am9ga9u31xm": {
             "source": "Expire",
             "context": "action",
@@ -697,6 +697,12 @@
             "context": "action",
             "locations": ["src/claim/method.ts"],
             "translation": "Freigeben"
+        },
+        "3hz4n4qogiki": {
+            "source": "Resume",
+            "context": "action",
+            "locations": ["src/trait/suspendable.ts"],
+            "translation": "Fortsetzen"
         },
         "3i327ebyp8rql": {
             "source": "Kind",
