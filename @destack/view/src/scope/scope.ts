@@ -15,7 +15,7 @@ import {
     Submission,
     Subscription,
 } from "@destack/object/client";
-import { type Accessor, createMemo, onCleanup } from "solid-js";
+import { type Accessor, createMemo, onCleanup, untrack } from "solid-js";
 import { ViewContext } from "../declare/context.ts";
 import { useMount, useView } from "../page/context.ts";
 import { ViewError } from "../error/error.ts";
@@ -44,38 +44,50 @@ export interface SettingTarget {
     readonly move: (target: Exclude<SettingTargetKind, "default" | "app">) => Promise<void>;
 }
 
-/** Follow a person's or a space's setting where the page stands, the device's value first. */
+/** Follow a person, space or device setting for the page or a package. */
 export function useSetting<Value extends schema.Schema>(
     declared: Setting<Value>,
+    placed: Pick<SettingPlacement, "package"> = {},
 ): SettingState<Value> {
-    // refuse a device's setting, which only the device itself reads
+    // refuse a device's setting on a page without a device
     const kind = declared.definition.scope;
-    if (kind === "device") {
+    const view = useView();
+    if (kind === "device" && untrack(view).device === undefined) {
         throw ViewError.of(
             "SETTING_SCOPE_INVALID",
-            `setting '${declared.definition.name}' is invalid: device settings unsupported by useSetting`,
+            `setting '${declared.definition.name}' is invalid: the page has no device`,
         );
     }
 
-    // select the page's installation in the person's scope with their space, or in the space
-    const view = useView();
+    // select the person's or space's installation, or the page's device through the person's scope
     const placement = createMemo(() => {
         // read the scope from the view's context, and the device where it has one
         const context = view();
-        const space = schema.identifier("space").parse(context.space);
-        const installation = schema.identifier("installation").parse(context.installation);
-        const selection =
-            kind === "user"
-                ? { scope: ViewContext.scope(context, "user"), space, installation }
-                : { scope: space, installation };
         const device =
             context.device === undefined
                 ? {}
                 : { device: schema.identifier("device").parse(context.device) };
 
-        return { selection, at: { scope: selection.scope, ...device } };
+        // select the device's own setting
+        if (kind === "device") {
+            const own = schema.identifier("device").parse(context.device);
+            const person = ViewContext.scope(context, "user");
+
+            return { selection: { scope: own }, at: { scope: person, device: own } };
+        }
+        // select the person's or the space's setting
+        else {
+            const space = schema.identifier("space").parse(context.space);
+            const installation = schema.identifier("installation").parse(context.installation);
+            const selection =
+                kind === "user"
+                    ? { scope: ViewContext.scope(context, "user"), space, installation, ...placed }
+                    : { scope: space, installation, ...placed };
+
+            return { selection, at: { scope: selection.scope, ...device } };
+        }
     });
-    const scope = () => placement().selection.scope;
+    const scope = () => placement().at.scope;
 
     // resolve the setting once its replica opens, then after each change in its chain or on the device
     const replica = useReplica(setting, { scope });
@@ -87,7 +99,7 @@ export function useSetting<Value extends schema.Schema>(
             const space = schema.identifier("space").parse(context.space);
             const installation = schema.identifier("installation").parse(context.installation);
 
-            return declared.resolve({ scope: null, space, installation }, [], []);
+            return declared.resolve({ scope: null, space, installation, ...placed }, [], []);
         }
 
         // stop following once the placement changes or the component goes
@@ -136,7 +148,7 @@ export function useSetting<Value extends schema.Schema>(
 
     // place a value in the setting's scope, or on the page's device
     const client = useClient({ setting }, { scope });
-    const set: SettingState<Value>[1] = (next, place = {}) =>
+    const set: SettingState<Value>[1] = (next, place = kind === "device" ? "device" : placed) =>
         place === "device"
             ? onDevice((settings) => settings.set(declared.deviceWrite(next)))
             : client.setting.set(declared.write(next, place));
@@ -146,7 +158,11 @@ export function useSetting<Value extends schema.Schema>(
     const target: SettingTarget = {
         current: () => SettingSource.target(source(), scope()),
         get options() {
+            // offer the device alone for a device setting
             const { at } = placement();
+            if (kind === "device") {
+                return ["device"] as const;
+            }
 
             return (["everywhere", "space", "device"] as const).filter(
                 (each) =>
@@ -164,7 +180,7 @@ export function useSetting<Value extends schema.Schema>(
             }
 
             // place the value at the target, then remove the value placed before, each once queued
-            const { space } = placement().selection;
+            const space = schema.identifier("space").parse(view().space);
             const place =
                 next === "device"
                     ? "device"

@@ -2,7 +2,13 @@ import { type Environment, TaskGroup } from "@destack/environment";
 import { MemoryMachine } from "./machine.ts";
 import { MemoryPort } from "./port.ts";
 import { type BrowserEnvironment, MemoryNavigation } from "@destack/environment/browser";
-import { ViewScreen } from "@destack/package/manifest";
+import {
+    BuildImage,
+    BuildListCache,
+    BuildManifest,
+    BuildReader,
+    ViewScreen,
+} from "@destack/package/manifest";
 import { AccessContext, Authorization, Caller, type Creation, principal } from "@destack/access";
 import { account, claim, space, User, user } from "@destack/account/object";
 import { SOURCE_LOCALE } from "@destack/locale";
@@ -17,7 +23,7 @@ import {
     type PackageServer,
     RemoteStore,
 } from "@destack/object/server";
-import { PackageVersion } from "@destack/package";
+import { OriginPath, PackageVersion } from "@destack/package";
 import settingPackage from "@destack/setting/package";
 import { WasmClient } from "@destack/db/browser";
 import { BlobStore } from "@destack/db/database";
@@ -35,7 +41,12 @@ import {
     Subject,
 } from "@destack/sync";
 import { DeviceRole } from "../../browser/request.ts";
-import { CONTEXT_SCOPES, SCENARIO_ADDRESS, type ViewContext } from "../../declare/context.ts";
+import {
+    CONTEXT_ELEMENT,
+    CONTEXT_SCOPES,
+    SCENARIO_ADDRESS,
+    ViewContext,
+} from "../../declare/context.ts";
 import type { View, ViewProperties } from "../../declare/view.ts";
 import { ViewError } from "../../error/error.ts";
 import { type Component, type JSX, createComponent } from "../../solid/component.ts";
@@ -168,6 +179,9 @@ export class MemorySpace {
     // NOTE #Performance: the page keeps each image until it unloads, as an image is a function of its stamp
     /** The images of migrated databases by stamp, which every space of the page copies. */
     static readonly #images = new Map<string, Promise<Uint8Array>>();
+    // NOTE #Performance: the page caches its image's builds until it unloads
+    /** The builds of the page's image, opened on first use. */
+    static #image: Promise<readonly BuildReader[]> | undefined;
 
     /** The person, signed up in the universe's home. */
     readonly person: ViewContext["user"];
@@ -424,11 +438,13 @@ export class MemorySpace {
 
     /** Open a scope's home and the person's replica, none when the view opens no types in it. */
     async scope(scope: string, lives: ObjectType): Promise<DeviceReplica | undefined> {
-        // open nothing for a scope whose type the view opens no types in
-        const opened = this.objects.filter((object) => object.livesInType(lives));
-        if (opened.length === 0) {
+        // open a scope's replica only when the view opens its types
+        if (!this.objects.some((object) => object.livesInType(lives))) {
             return undefined;
         }
+        const opened = Object.values(
+            DeviceRole.objects(this.objects, [lives.same(space) ? "space" : "account"]),
+        );
 
         // open the home on this page, then the person's replica
         const { universe } = this;
@@ -455,7 +471,7 @@ export class MemorySpace {
         }
         // open another space, with a new home on this page
         else {
-            const opened = this.objects.filter((object) => object.livesInType(space));
+            const opened = Object.values(DeviceRole.objects(this.objects, ["space"]));
             const { universe } = this;
             if (!(universe instanceof MemoryPort)) {
                 await this.#home(universe, scope, space, opened, reached);
@@ -542,6 +558,8 @@ export class MemorySpace {
             kind: "builtin",
             implementation: implementPackage(served, {}),
             build: await ObjectPackage.build(served, home.environment.crypto),
+            // NOTE #Incomplete: a fixture app runs with its types' build only, since its image lives at its own origin
+            dependencies: async () => [],
         };
         home.apply([...home.servers, server], home.isolates);
     }
@@ -629,10 +647,11 @@ export class MemorySpace {
             const reference = lives.reference(Scope.universe.id, scope);
             await MemorySpace.#create(universe, reference, { owner: this.person });
 
-            // receive the scope at its home, following its chain from the universe's home in process
+            // receive the scope with its settings at its home, through its chain from the universe's home
+            const served = objects.filter((object) => object.package.id !== settingPackage.id);
             const memory = await MemorySpace.#memory(
                 scope,
-                MemorySpace.#packages(objects),
+                [settingPackage, ...MemorySpace.#packages(served)],
                 environment,
                 lifetime,
             );
@@ -742,6 +761,50 @@ export class MemorySpace {
         );
     }
 
+    /** Open the builds of the page's image once. */
+    static #dependencies(environment: Environment): Promise<readonly BuildReader[]> {
+        MemorySpace.#image ??= MemorySpace.#open(environment);
+
+        return MemorySpace.#image;
+    }
+
+    /** Open the builds of the page's image by its context's digest. */
+    static async #open(environment: Environment): Promise<readonly BuildReader[]> {
+        // read the image digest from the page's context
+        const element = document.getElementById(CONTEXT_ELEMENT);
+        if (element === null) {
+            throw new TypeError(`the page has no '${CONTEXT_ELEMENT}' context`);
+        }
+        const context = ViewContext.parse(JSON.parse(element.textContent));
+        const base = new URL(`${OriginPath.build}/`, document.URL);
+        const fetch = async (input: URL, initialize: RequestInit) =>
+            await environment.network.fetch(new Request(input, initialize));
+        const response = await fetch(new URL(context.build, base), {});
+        if (!response.ok) {
+            throw new TypeError(
+                `could not read the page's image: status '${String(response.status)}'`,
+            );
+        }
+        const image = BuildImage.parse(await response.json());
+
+        // open each build with shared lists, and take the package builds
+        const lists = new BuildListCache();
+        const builds = await Promise.all(
+            Object.keys(image.builds).map(
+                async (digest) =>
+                    await BuildReader.origin(
+                        base,
+                        Digest.parse(digest),
+                        fetch,
+                        environment.crypto,
+                        lists,
+                    ),
+            ),
+        );
+
+        return builds.filter((build) => BuildManifest.isPackage(build.manifest));
+    }
+
     /** Open a scope's home servers, database and event log in memory. */
     static async #memory(
         scope: string,
@@ -754,7 +817,7 @@ export class MemorySpace {
         readonly callKey: CallKey;
         readonly ephemeral?: EphemeralStorage;
     }> {
-        // serve each package with its build, then migrate the database in memory with the scope types' rows
+        // serve each package's types build with the builds of the page's image
         const servers = await Promise.all(
             packages.map(async (each): Promise<PackageServer> => ({
                 kind: "builtin",
@@ -763,6 +826,7 @@ export class MemorySpace {
                     each.id === user.package.id ? { objects: [MemorySpace.#user()] } : {},
                 ),
                 build: await ObjectPackage.build(each, environment.crypto),
+                dependencies: async () => await MemorySpace.#dependencies(environment),
             })),
         );
         const declared = ObjectStore.declare(packages, [account.table, space.table]);

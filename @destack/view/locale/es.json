@@ -2,16 +2,34 @@
     "package": "package-01a0c80b-614f-73f1-896b-bb411e8814d4",
     "locale": "es",
     "messages": {
+        "1066namwrylpj": {
+            "source": "Command palette recents",
+            "context": "title",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Recientes de la paleta de comandos"
+        },
         "1068ek1xjdb5r": {
             "source": "Enter {$p0} or more",
             "locations": ["src/form/form.ts"],
             "translation": "Introduce {$p0} o más"
+        },
+        "11s28eql38ehg": {
+            "source": "Newsreader",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Newsreader"
         },
         "11sl6gwc06v3c": {
             "source": "Notes",
             "context": "title",
             "locations": ["src/location/outlet.fixture.tsx"],
             "translation": "Notas"
+        },
+        "122kwm62zbqsz": {
+            "source": "Search",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Búsqueda"
         },
         "13fkn5acl6tv1": {
             "source": "Text size",
@@ -30,21 +48,28 @@
             "locations": ["src/form/form.ts"],
             "translation": "Marca esto para continuar"
         },
-        "1aw6uvkjvfxdg": {
-            "source": "Keybindings",
-            "context": "title",
-            "locations": ["src/palette/setting.ts"],
-            "translation": "Atajos de teclado"
-        },
-        "1beszwqnlf5bf": {
-            "source": "Your own grouping, order, fields and folded groups of each view you changed.",
-            "locations": ["src/setting/view.ts"],
-            "translation": "Tu propia agrupación, orden, campos y grupos plegados de cada vista que cambiaste."
+        "18sz0n3ogbc40": {
+            "source": "Regular",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Normal"
         },
         "1delqrekhmnuk": {
             "source": "Enter a whole number",
             "locations": ["src/form/form.ts"],
             "translation": "Introduce un número entero"
+        },
+        "1ex9hvurkq77h": {
+            "source": "Accessibility",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Accesibilidad"
+        },
+        "1h24uokidmy25": {
+            "source": "Extra small",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Muy pequeño"
         },
         "1hcl0upbwea6d": {
             "source": "Enter less than {$p0}",
@@ -62,25 +87,22 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Contraste"
         },
-        "1ko7glppwdse4": {
-            "source": "Whether the command palette offers each source: windows, spaces, recent objects, and each package's commands and views by package; false turns one off.",
-            "locations": ["src/palette/setting.ts"],
-            "translation": "Si la paleta de comandos ofrece cada fuente: ventanas, espacios, objetos recientes y los comandos y vistas de cada paquete; false desactiva una."
+        "1lnv0erpsqsdv": {
+            "source": "Huge",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Enorme"
         },
         "1n02jj4vv989y": {
             "source": "Enter an email address",
             "locations": ["src/form/form.ts"],
             "translation": "Introduce una dirección de correo"
         },
-        "1oilqzpyytrc": {
-            "source": "Use the system motion preference, or show or remove transitions.",
+        "1odogy4k5aesq": {
+            "source": "Reduced",
+            "context": "option",
             "locations": ["src/setting/display.ts"],
-            "translation": "Usar la preferencia de movimiento del sistema, o mostrar o quitar las transiciones."
-        },
-        "1qfwe9cjcku8n": {
-            "source": "Command palette shortcut",
-            "locations": ["src/palette/setting.ts"],
-            "translation": "Atajo de la paleta de comandos"
+            "translation": "Reducido"
         },
         "1qwnj4l9moxvy": {
             "source": "Allow to continue",
@@ -98,16 +120,17 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Pide a quien gestiona este espacio que lo comparta contigo."
         },
-        "1ujowtoax46x3": {
-            "source": "The colors of every app.",
-            "locations": ["src/setting/display.ts"],
-            "translation": "Los colores de cada aplicación."
-        },
         "1uptvt0hs8r2g": {
             "source": "You don't have access",
             "context": "title",
             "locations": ["src/declare/state.ts"],
             "translation": "No tienes acceso"
+        },
+        "1vd93sl80zmub": {
+            "source": "Results",
+            "context": "title",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Resultados"
         },
         "1vvavu98cpjs9": {
             "source": "Not available right now",
@@ -120,6 +143,12 @@
             "locations": ["src/form/form.ts"],
             "translation": "Introduce un valor"
         },
+        "1xd63ttq2fx51": {
+            "source": "More",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Más"
+        },
         "207vrtn1zkt4f": {
             "source": "The widths you dragged panels and side panels to.",
             "locations": ["src/setting/layout.ts"],
@@ -131,11 +160,23 @@
             "locations": ["src/page/fallback.tsx"],
             "translation": "Iniciar sesión"
         },
+        "266kj3u9leus6": {
+            "source": "Inter",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Inter"
+        },
         "281tq0zsf8l1z": {
             "source": "Edit",
             "context": "title",
             "locations": ["src/page/action.ts"],
             "translation": "Editar"
+        },
+        "29cs396xpu45w": {
+            "source": "Largest",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Máximo"
         },
         "29x1cchno2hhl": {
             "source": "Motion",
@@ -149,15 +190,38 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Inspector"
         },
-        "2gv50whm2f52v": {
-            "source": "Pack controls and content compactly or spaciously, or use the theme's density.",
+        "2e17gyscd5xnl": {
+            "source": "Compact",
+            "context": "option",
             "locations": ["src/setting/display.ts"],
-            "translation": "Juntar o separar los controles y el contenido, o usar la densidad del tema."
+            "translation": "Compacto"
         },
-        "2ljaxg94v0r14": {
-            "source": "The key combinations running actions, by action and input values; null unbinds one.",
+        "2fdk23lmkxdzu": {
+            "source": "What the command palette searches.",
             "locations": ["src/palette/setting.ts"],
-            "translation": "Las combinaciones de teclas que ejecutan acciones, por acción y valores de entrada; null desasigna una."
+            "translation": "Lo que busca la paleta de comandos."
+        },
+        "2hyzzixdbd54j": {
+            "source": "Medium",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Mediano"
+        },
+        "2j10d3zfhzdsv": {
+            "source": "Make text and lines stand out more.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Hacer que el texto y las líneas destaquen más."
+        },
+        "2k02yo8vnlso3": {
+            "source": "Command palette shortcut",
+            "context": "title",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Atajo de la paleta de comandos"
+        },
+        "2l9jvapyl1pia": {
+            "source": "How much moves on the screen.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Cuánto se mueve en la pantalla."
         },
         "2m0hz2q20s96w": {
             "source": "Your session ended, so sign in again.",
@@ -174,16 +238,6 @@
             "context": "title",
             "locations": ["src/setting/layout.ts"],
             "translation": "Diseños"
-        },
-        "2rvii1fvyr69g": {
-            "source": "Read text smaller or larger.",
-            "locations": ["src/setting/display.ts"],
-            "translation": "Leer el texto más pequeño o más grande."
-        },
-        "2sgcayahg6fcf": {
-            "source": "Use the theme's accent, or another accent color.",
-            "locations": ["src/setting/display.ts"],
-            "translation": "Usar el acento del tema u otro color."
         },
         "2um0p28ysag5d": {
             "source": "There is no page at this address, or it moved.",
@@ -211,20 +265,11 @@
             "locations": ["src/form/form.ts"],
             "translation": "Introduce una fecha y una hora"
         },
-        "2xwglr4suf2a8": {
-            "source": "The key combination opening the command palette from anywhere.",
-            "locations": ["src/palette/setting.ts"],
-            "translation": "La combinación de teclas que abre la paleta de comandos desde cualquier lugar."
-        },
-        "31i2s5nf9hybb": {
-            "source": "The view or object a new window opens.",
-            "locations": ["src/setting/window.ts"],
-            "translation": "La vista o el objeto que abre una ventana nueva."
-        },
-        "3236et0s92eps": {
-            "source": "Use the theme's font, or another font.",
+        "31pp9mmchggm8": {
+            "source": "Light",
+            "context": "option",
             "locations": ["src/setting/display.ts"],
-            "translation": "Usar la fuente del tema u otra."
+            "translation": "Claro"
         },
         "337z6rhyerth3": {
             "source": "Views",
@@ -237,16 +282,16 @@
             ],
             "translation": "Vistas"
         },
+        "3ch9gihenslde": {
+            "source": "Keyboard",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Teclado"
+        },
         "3d0jkpz0pd18h": {
             "source": "It should be back in a moment.",
             "locations": ["src/declare/state.ts"],
             "translation": "Debería volver en un momento."
-        },
-        "3fypzb1ciqs1b": {
-            "source": "Start link",
-            "context": "title",
-            "locations": ["src/setting/window.ts"],
-            "translation": "Enlace de inicio"
         },
         "3hc4umwzadxcy": {
             "source": "Nothing here",
@@ -254,10 +299,27 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Aquí no hay nada"
         },
+        "3jeckbgj8zj0": {
+            "source": "How much fits on the screen.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Cuánto cabe en la pantalla."
+        },
         "3kfk0m93p3hm0": {
             "source": "Add at most {$p0}",
             "locations": ["src/form/form.ts"],
             "translation": "Añade {$p0} como máximo"
+        },
+        "3kghipctwyov5": {
+            "source": "Full",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Completo"
+        },
+        "3lgugfp3h3t7y": {
+            "source": "IBM Plex Mono",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "IBM Plex Mono"
         },
         "3oy4kj0m95r5u": {
             "source": "Try again",
@@ -275,15 +337,34 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Esto necesita tu aprobación."
         },
-        "3qlf259es3kpa": {
-            "source": "Use the system appearance or select a light or dark interface.",
+        "3q670aeklsem9": {
+            "source": "Layout",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Diseño"
+        },
+        "3rd3yhlnmhy0j": {
+            "source": "Spacious",
+            "context": "option",
             "locations": ["src/setting/display.ts"],
-            "translation": "Usar la apariencia del sistema, o elegir una interfaz clara u oscura."
+            "translation": "Amplio"
         },
         "3rf70byh6eadw": {
             "source": "Whether the sidebar stays open, and its width.",
             "locations": ["src/setting/layout.ts"],
             "translation": "Si la barra lateral queda abierta, y su ancho."
+        },
+        "3t0q69ktubur8": {
+            "source": "Mode",
+            "context": "title",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Modo"
+        },
+        "3t3cw7iypayf7": {
+            "source": "Small",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Pequeño"
         },
         "3tibp3arrhatx": {
             "source": "Density",
@@ -318,15 +399,21 @@
             "locations": ["src/form/form.ts"],
             "translation": "Introduce {$p0} caracteres como máximo"
         },
-        "3w0iwicdx46qt": {
-            "source": "Follow the device's contrast or set how far text, lines and graphics stand out.",
-            "locations": ["src/setting/display.ts"],
-            "translation": "Seguir el contraste del dispositivo, o elegir cuánto destacan el texto, las líneas y los gráficos."
-        },
         "3wwp3ujvyjht": {
             "source": "Enter at least {$p0} characters",
             "locations": ["src/form/form.ts"],
             "translation": "Introduce al menos {$p0} caracteres"
+        },
+        "57bq7zf5puz0": {
+            "source": "Theme default",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Según el tema"
+        },
+        "59k2womtp2uf": {
+            "source": "Opens the palette even when Destack is in the background.",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Abre la paleta aunque Destack esté en segundo plano."
         },
         "5itpbnbl3vmc": {
             "source": "The commands you ran in each palette, which rank first.",
@@ -342,13 +429,31 @@
         "9vbmkd9p0d49": {
             "source": "Appearance",
             "context": "title",
-            "locations": ["src/setting/display.ts"],
+            "locations": ["src/setting/group.ts"],
             "translation": "Apariencia"
         },
-        "gj7mx6de8bmr": {
-            "source": "Command palette recents",
-            "locations": ["src/palette/setting.ts"],
-            "translation": "Recientes de la paleta de comandos"
+        "dculu1llebrk": {
+            "source": "Dark",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Oscuro"
+        },
+        "f9lcl5shfom8": {
+            "source": "Start page",
+            "context": "title",
+            "locations": ["src/setting/window.ts"],
+            "translation": "Página de inicio"
+        },
+        "f9otw7ccgie1": {
+            "source": "What a new window opens.",
+            "locations": ["src/setting/window.ts"],
+            "translation": "Lo que abre una ventana nueva."
+        },
+        "kadp7j6451in": {
+            "source": "Atkinson Hyperlegible",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Atkinson Hyperlegible"
         },
         "m8xlw1qe8051": {
             "source": "Enter more than {$p0}",
@@ -360,11 +465,23 @@
             "locations": ["src/form/form.ts"],
             "translation": "Introduce un valor válido"
         },
+        "oilk2yqhqij9": {
+            "source": "System",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Sistema"
+        },
         "p58p8ib8sawx": {
             "source": "Redo",
             "context": "action",
             "locations": ["src/page/action.ts"],
             "translation": "Rehacer"
+        },
+        "pip6se87ncby": {
+            "source": "IBM Plex Sans",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "IBM Plex Sans"
         },
         "pk8ill967gpg": {
             "source": "Theme",
@@ -394,6 +511,30 @@
             "locations": ["src/form/form.ts"],
             "translation": "Introduce una fecha"
         },
+        "sham5pjl6lxt": {
+            "source": "Standard",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Estándar"
+        },
+        "sxn2evt28295": {
+            "source": "Extra large",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Muy grande"
+        },
+        "up5n3w813uce": {
+            "source": "Shortcuts",
+            "context": "title",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Atajos"
+        },
+        "vd0wf6ynxjdd": {
+            "source": "General",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "General"
+        },
         "vdxk9vkaikm7": {
             "source": "Sign in to continue",
             "context": "title",
@@ -406,6 +547,12 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Barra lateral"
         },
+        "vpsw1v5yol8r": {
+            "source": "Large",
+            "context": "option",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Grande"
+        },
         "wc1mo64e2gp8": {
             "source": "Continue",
             "context": "action",
@@ -416,11 +563,6 @@
             "source": "Add at least {$p0}",
             "locations": ["src/form/form.ts"],
             "translation": "Añade al menos {$p0}"
-        },
-        "zwa4x3phj2tx": {
-            "source": "Command palette sources",
-            "locations": ["src/palette/setting.ts"],
-            "translation": "Fuentes de la paleta de comandos"
         }
     }
 }

@@ -8,8 +8,8 @@ test("digest the render request beside the sandbox format", async () => {
     // compare the digest beside the tag: a changed request takes a raised sandbox number and a new digest
     const { crypto } = testSimulation().environment("test");
     expect(await WORKLOAD_FORMAT.describe(toJsonShape(RenderRequest), crypto)).toEqual({
-        format: "destack.object.workload/4",
-        oldest: 4,
+        format: "destack.object.workload/5",
+        oldest: 5,
         digest: "f7b7ff8af30f950ab81731054517fd076115cf492a94fc1c17f3db2edb3702dd",
     });
 });

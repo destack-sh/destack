@@ -14,11 +14,12 @@ import {
     BuildManifest,
     type BuildReader,
     ImportMap,
+    MANIFEST_PATH,
     MODULE_TYPE,
     ModuleResolution,
     ViewDescription,
 } from "@destack/package/manifest";
-import { type Digest, present, schema } from "@destack/schema";
+import { Digest, present, schema } from "@destack/schema";
 import type { TestProject } from "@destack/test";
 import { OPEN_VARIABLE } from "@destack/test";
 import { testHost } from "@destack/test/host";
@@ -157,6 +158,8 @@ interface ScenarioModule {
 interface ScenarioBuild {
     /** The package's build. */
     readonly reader: BuildReader;
+    /** The page's image: the package build and its dependency builds. */
+    readonly image: BuildImage;
     /** The modules' addresses. */
     readonly resolution: ModuleResolution;
     /** The context the page's document carries. */
@@ -407,6 +410,7 @@ class ScenarioServer {
             );
             const build = {
                 reader,
+                image,
                 resolution,
                 context,
                 head,
@@ -543,6 +547,14 @@ class ScenarioServer {
 
             return new Response(body, { headers });
         }
+        // answer the page's image by its context's digest
+        else if (pathname === `${OriginPath.build}/${build.context.build}`) {
+            return Response.json(build.image);
+        }
+        // answer a file of an image build at its digest path
+        else if (this.#isImageBuild(pathname, build.image)) {
+            return await this.#buildFile(pathname);
+        }
         // answer an asset of a build the page imports
         else if (asset !== undefined) {
             return await serve(asset.reader, asset.file.path);
@@ -561,6 +573,28 @@ class ScenarioServer {
         else {
             return await this.#page(pathname, build);
         }
+    }
+
+    /** Report whether a path lies below a build of the page's image. */
+    #isImageBuild(pathname: string, image: BuildImage): boolean {
+        const [digest] = pathname.slice(`${OriginPath.build}/`.length).split("/");
+
+        return (
+            pathname.startsWith(`${OriginPath.build}/`) && Object.hasOwn(image.builds, digest ?? "")
+        );
+    }
+
+    /** Answer a build's manifest or file at its digest path. */
+    async #buildFile(pathname: string): Promise<Response> {
+        // open the build, and read the path below it
+        const [digest, ...parts] = pathname.slice(`${OriginPath.build}/`.length).split("/");
+        const reader = await this.#store.contents(Digest.parse(digest));
+        const path = parts.map((part) => decodeURIComponent(part)).join("/");
+
+        // answer its manifest, else its file
+        return path === MANIFEST_PATH
+            ? new Response(reader.bytes, { headers: { "content-type": "application/json" } })
+            : await serve(reader, path);
     }
 
     /** Answer a path of the static site: a page with its modules resolved, a file, or a move. */
