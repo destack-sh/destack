@@ -284,13 +284,13 @@ Usage: destack card <command>
   <id>                Show one of the cards
   <id> download       Download a file
   <id> update         Call card.update
-  <id> pin            Call card.pin
+  <id> pin            Pin
   <id> relationships  Call card.relationships
   <id> grant          Call card.grant
   <id> revoke         Call card.revoke
-  <id> explain        Call card.explain
-  <id> detach         Call card.detach
-  <id> attach         Call card.attach
+  <id> explain        Explain
+  <id> detach         Detach
+  <id> attach         Attach
   <id> retitle-ideas  Retitle to Ideas
 
   -h, --help              Show help
@@ -482,7 +482,7 @@ test("list union flags", async () => {
     // offer the fields of both modes, the write's metadata one flag per path
     expect(help).toEqual({
         code: 0,
-        output: `Call bucket.open
+        output: `Open
 
 Usage: destack bucket ${BUCKET} open
 

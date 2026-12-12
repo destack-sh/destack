@@ -776,8 +776,12 @@ function getCommand(noun: DiscoveryType, id: string): Command {
 
 /** Build the command that calls one method, on an object or on the collection. */
 function methodCommand(noun: DiscoveryType, method: string, id: string | undefined): Command {
+    // describe the method by its title, else by its name
+    const { title } = noun.type.method(method);
+
     return {
-        description: `Call ${noun.name}.${method}`,
+        description:
+            title === undefined ? `Call ${noun.name}.${method}` : SOURCE_LOCALIZATION.render(title),
         isJson: true,
         get options() {
             return {
