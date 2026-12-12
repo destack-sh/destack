@@ -146,7 +146,7 @@ export function defineSetting(
     }
 
     // require a record value for a setting merging its keys
-    const described = SchemaReference.resolve(JsonValue.object(toJsonSchema(valueSchema)));
+    const described = SchemaReference.resolve(JsonValue.object(toJsonSchema(valueSchema)), {});
     if (metadata.merge === "key" && (described["type"] !== "object" || "properties" in described)) {
         throw new TypeError(
             `setting '${definition.name}' merges keys of a value that is not a record`,
