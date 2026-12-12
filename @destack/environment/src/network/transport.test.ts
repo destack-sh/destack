@@ -178,10 +178,10 @@ test("stop fetches at the deadline", async () => {
     );
     const error = await simulation.wait(fetched).catch((caught: unknown) => caught);
 
-    expect([(error as DOMException).name, clock.now() - Date.UTC(2026, 0, 1)]).toEqual([
-        "TimeoutError",
-        1000,
-    ]);
+    expect([
+        error instanceof Error ? error.name : undefined,
+        clock.now() - Date.UTC(2026, 0, 1),
+    ]).toEqual(["TimeoutError", 1000]);
 });
 
 test("roundtrip wait headers", () => {
