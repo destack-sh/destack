@@ -1128,7 +1128,7 @@ export const Installation = {
             throw InstallationError.of(
                 "SERVING_UNAVAILABLE",
                 `installation '${row.name}' is unavailable: ${condition.message}`,
-                { data: { retryAfter: NOT_SERVED_RETRY_MILLISECONDS } },
+                { retryAfter: NOT_SERVED_RETRY_MILLISECONDS },
             );
         }
         // retry an installation the space does not serve yet
@@ -1136,7 +1136,7 @@ export const Installation = {
             throw InstallationError.of(
                 "INSTALLATION_UNAVAILABLE",
                 `installation '${installed.installation}' is unavailable: this space does not serve it yet`,
-                { data: { retryAfter: NOT_SERVED_RETRY_MILLISECONDS } },
+                { retryAfter: NOT_SERVED_RETRY_MILLISECONDS },
             );
         }
         // refuse an installation this machine does not have

@@ -1,5 +1,5 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
-import { RetryAfter, ScopeMove } from "@destack/object";
+import { ScopeMove } from "@destack/object";
 
 /** The installation package's failures, each reason with the call error code it answers. */
 export const InstallationError = defineErrorFamily({
@@ -99,11 +99,11 @@ export const InstallationError = defineErrorFamily({
         BUILD_UNAVAILABLE: {},
         CAPTURE_UNAVAILABLE: {},
         FOLLOW_UNAVAILABLE: {},
-        INSTALLATION_UNAVAILABLE: { data: RetryAfter },
+        INSTALLATION_UNAVAILABLE: {},
         INSTANCE_UNAVAILABLE: {},
         RELEASE_UNAVAILABLE: {},
         RESOURCE_UNAVAILABLE: {},
-        SERVING_UNAVAILABLE: { data: RetryAfter },
+        SERVING_UNAVAILABLE: {},
 
         // unreachable
         REDIRECTS_UNREACHABLE: {},
