@@ -557,10 +557,10 @@ export class Desktop implements AsyncDisposable {
 
     /** Read the person's start link: their setting, else Home's start view in their home. */
     async #startLink(workbench: Workbench): Promise<string> {
-        // read the setting first
-        const link = await this.device.setting(start);
+        // open the address the person set, else their home
+        const address = await this.device.setting(start);
 
-        return link ?? this.links.format(await workbench.view("home"));
+        return this.links.format(address ?? (await workbench.view("home")));
     }
 
     /** Read the workbench of the person signed in, refusing while nobody is. */

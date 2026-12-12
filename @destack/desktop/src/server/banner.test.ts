@@ -103,7 +103,6 @@ function stored(occurred: Banner["notice"]): Notice {
         firstOccurredAt: OCCURRED_AT,
         occurredAt: OCCURRED_AT,
         summary: occurred.content.title,
-        preference: { channels: ["desktop"], delivery: "immediate" },
     };
 }
 
@@ -173,6 +172,22 @@ test("show each banner once", () => {
         [],
         [{ action: "banner.withdraw", id: first.id }],
     ]);
+});
+
+test("pass over banners while the desktop shows none", () => {
+    const shown = mention("message-019f5530-8000-7000-8000-000000000001", "the intro?");
+    const fresh = mention("message-019f5530-8000-7000-8000-000000000002", "the outro?");
+    const delivered = mention("message-019f5530-8000-7000-8000-000000000003", "the title?", true);
+
+    // plan no banners over the one shown, and record only the new message received
+    const before = new Map([[shown.id, shown]]);
+    expect({
+        commands: Banner.plan(before, [], APPLE),
+        received: Banner.received(before, [shown, fresh, delivered]),
+    }).toEqual({
+        commands: [{ action: "banner.withdraw", id: shown.id }],
+        received: [fresh.id],
+    });
 });
 
 test("show banners without actions", () => {

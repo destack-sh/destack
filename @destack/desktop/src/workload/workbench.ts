@@ -8,7 +8,9 @@ import type { ViewCategory } from "@destack/package/manifest";
 import type { Address } from "@destack/object";
 import { ViewAddress } from "@destack/view/declare";
 import type { DeviceReplica } from "@destack/object/device";
-import { setting } from "@destack/setting/object";
+import { deviceSetting, setting } from "@destack/setting/object";
+import { banners } from "@destack/notification/setting";
+import type { SelectRecord } from "@destack/db";
 import { message } from "@destack/message/client";
 import { notice, Inbox, type InboxRow, notification } from "@destack/notification/client";
 import { OBSERVABILITY_PACKAGE } from "@destack/observability/client";
@@ -63,7 +65,9 @@ export type WorkbenchDesktop = Pick<
     | "notify"
 > & {
     /** This computer's device: its issuer, views it launches and visits of objects it opens. */
-    readonly device: Pick<ComputerDevice, "url" | "locate" | "view" | "open"> & {
+    readonly device: Pick<ComputerDevice, "id" | "url" | "locate" | "view" | "open"> & {
+        /** This computer's own settings, such as whether it shows banners. */
+        readonly local: DeviceReplica<{ readonly deviceSetting: typeof deviceSetting }>;
         /** The issuer people sign in at, whose origin signs the windows' origins in. */
         readonly issuer: Pick<ComputerDevice["issuer"], "url">;
     };
@@ -366,25 +370,30 @@ export class Workbench {
     async showBanners(
         messages: Parameters<typeof Banner.select>[0],
         rows: readonly InboxRow[],
+        own: readonly SelectRecord<typeof deviceSetting.table>[],
     ): Promise<void> {
-        // select the banners of the client's unread messages, and plan the shell's commands
+        // select the banners of the client's unread messages, and whether this computer shows them
         const now = this.inbox.$environment.clock.now();
         const selected = Banner.select(messages, new Inbox(rows, now), this.#client);
-        const commands = Banner.plan(this.banners, selected, this.#capabilities);
+        const device = this.#desktop.device.id;
+        const isShown = banners.resolve({ scope: device }, [], [device], own).value;
+
+        // plan the shell's commands, withdrawing every banner while this computer shows none
+        const commands = Banner.plan(this.banners, isShown ? selected : [], this.#capabilities);
         for (const command of commands) {
             await this.#desktop.shell.send(command);
         }
 
-        // select the banners to show, and record the new ones the replica pushes as received
+        // take the new messages, shown or passed over, so turning banners on shows none old
+        const received = Banner.received(this.banners, selected);
+
+        // remember the banners shown, and record the new messages received
         this.banners.clear();
-        for (const banner of selected) {
+        for (const banner of isShown ? selected : []) {
             this.banners.set(banner.id, banner);
         }
-        const shown = commands.flatMap((command) =>
-            command.action === "banner.show" ? [command.id] : [],
-        );
         const receipts = this.inbox.message;
-        await Promise.all(shown.map((id) => receipts.receive({ id })));
+        await Promise.all(received.map((id) => receipts.receive({ id })));
     }
 
     /** Stop the follows and the windows' places, then close the clients and flush. */
@@ -493,8 +502,9 @@ export class Workbench {
 
     /** Show the banners at each change of the inbox and its messages, until stopped. */
     async #followBanners(signal: AbortSignal): Promise<void> {
-        for await (const { messages, notifications } of Banner.follow(this.inbox, signal)) {
-            await this.showBanners(messages, notifications);
+        const followed = Banner.follow(this.inbox, this.#desktop.device.local, signal);
+        for await (const { messages, notifications, own } of followed) {
+            await this.showBanners(messages, notifications, own);
         }
     }
 
