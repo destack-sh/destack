@@ -1508,18 +1508,23 @@ export function MenuSubTrigger(
                     control.open("first");
                 }
             },
+            // render the trigger's contents as a row of the parent menu
             get children() {
                 return (
-                    <MenuItemContext value={item}>
-                        {properties.children}
-                        <span {...style.attrs(styles.chevron)}>
-                            <Icon
-                                icon={
-                                    locale().direction === "rtl" ? "chevron-left" : "chevron-right"
-                                }
-                            />
-                        </span>
-                    </MenuItemContext>
+                    <MenuContext value={parent}>
+                        <MenuItemContext value={item}>
+                            {properties.children}
+                            <span {...style.attrs(styles.chevron)}>
+                                <Icon
+                                    icon={
+                                        locale().direction === "rtl"
+                                            ? "chevron-left"
+                                            : "chevron-right"
+                                    }
+                                />
+                            </span>
+                        </MenuItemContext>
+                    </MenuContext>
                 );
             },
         }),

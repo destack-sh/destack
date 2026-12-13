@@ -11,6 +11,7 @@ import {
     MenuControl,
     MenuEmpty,
     MenuItem,
+    MenuMedia,
     MenuRadioGroup,
     MenuRadioItem,
     MenuSeparator,
@@ -199,6 +200,33 @@ test("open and close submenus", () => {
         closed: ["Move to"],
         expanded: "false",
     });
+});
+
+test("count a sub trigger's media in the menu around it", () => {
+    // give the trigger an icon and its submenu's rows none
+    const [container] = drawMenu(() => (
+        <Menu>
+            <MenuSubTrigger>
+                <MenuMedia>+</MenuMedia>
+                Move to
+            </MenuSubTrigger>
+            <MenuContent>
+                <MenuItem>Inbox</MenuItem>
+            </MenuContent>
+        </Menu>
+    ));
+    open(container);
+    walk(["ArrowRight"]);
+    const menus = [...document.querySelectorAll("[role=menu]")].map((menu) => [
+        menu.textContent,
+        menu.hasAttribute("data-media"),
+    ]);
+
+    // expect the room for media in the top menu only
+    expect(menus).toEqual([
+        ["+Move toInbox", true],
+        ["Inbox", false],
+    ]);
 });
 
 test("run an item and close", () => {
