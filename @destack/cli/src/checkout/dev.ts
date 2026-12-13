@@ -180,6 +180,10 @@ export const publishCommand: CommandBody = {
     options: {
         ...OUTPUTS_OPTION,
         yes: { type: "boolean", description: "Allow the account's home to publish as you" },
+        dirty: {
+            type: "boolean",
+            description: "Build and publish the uncommitted working tree instead of HEAD",
+        },
         channel: {
             type: "string",
             description: "Move this channel to the releases, latest by default",
@@ -252,9 +256,10 @@ async function build(
     readonly image: string;
     readonly package: PackageJson["package"];
 }> {
-    // push the checkout's working tree, or its HEAD for a release
+    // push the checkout's working tree, or its HEAD for a release unless --dirty is passed
     const checkout = await LocalCheckout.open(directory, false, context);
-    const commit = await checkout.push(context, version === "release" ? "head" : "tree");
+    const source = version === "release" && values["dirty"] !== true ? "head" : "tree";
+    const commit = await checkout.push(context, source);
 
     // read the space and the outputs
     const stack = await context.package(installationPackage, await context.place(space));
