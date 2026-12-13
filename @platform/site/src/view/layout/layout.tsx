@@ -37,7 +37,7 @@ export function Layout(properties: { readonly children: JSX.Element }) {
     // follow the path the page renders at, and the sky over the viewer's time zone
     const [location] = useLocation(site);
     const locale = useLocale();
-    const sky = createMemo(() => Sky.of(locale.timeZone));
+    const sky = createMemo(() => Sky.of(locale().timeZone));
 
     return (
         <Metadata {...metadata}>

@@ -77,9 +77,9 @@ export default function Missing() {
         <MissingPage
             backHref="/"
             backLabel="back to destack"
-            description={locale.render(described.description)}
+            description={locale().render(described.description)}
             label="404"
-            title={locale.render(described.title)}
+            title={locale().render(described.title)}
         />
     );
 }
