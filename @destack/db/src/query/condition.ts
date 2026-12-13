@@ -1,4 +1,4 @@
-import { type JsonValue, schema } from "@destack/schema";
+import { canonicalize, type JsonValue, schema } from "@destack/schema";
 import type { JsonOf } from "../table/column.ts";
 import { DatabaseError } from "../error/error.ts";
 import { Search } from "../search/search.ts";
@@ -233,6 +233,7 @@ export const Condition = {
     render,
     is,
     conjuncts,
+    implies,
     bind,
     json,
     matches,
@@ -313,6 +314,24 @@ function conjuncts(where: JsonCondition | undefined): readonly JsonCondition[] {
     const conjunction = where?.["AND"];
 
     return [where ?? {}, ...(Array.isArray(conjunction) ? conjunction.filter(is) : [])];
+}
+
+/** Report whether every row a condition matches also matches another, by their conjuncts alone. */
+function implies(narrower: OpenCondition | undefined, broader: OpenCondition | undefined): boolean {
+    // require each conjunct of the broader condition among the narrower one's
+    const required = atoms(json(broader ?? {}));
+    const present = new Set(atoms(json(narrower ?? {})));
+
+    return required.every((atom) => present.has(atom));
+}
+
+/** List a condition's conjuncts as canonical text, through nested conjunctions. */
+function atoms(where: JsonCondition): string[] {
+    return Object.entries(where).flatMap(([key, entry]) =>
+        key === "AND" && Array.isArray(entry)
+            ? entry.filter(is).flatMap((member) => atoms(member))
+            : [canonicalize({ [key]: entry })],
+    );
 }
 
 /** Match rows whose fields equal some values, a null value matching a missing one. */

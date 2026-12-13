@@ -519,3 +519,42 @@ function invalidField(name: string): readonly string[] {
         `condition field '${name}' is invalid: needs a value or comparisons`,
     ];
 }
+
+test("imply a broader condition only where every row matching the narrower matches it", () => {
+    // draw random pairs, and narrower conditions built from a broader one's conjuncts
+    const seed = { value: 11 };
+    const rows = Array.from({ length: 60 }, (_, id) =>
+        Object.fromEntries<JsonValue>([
+            ["id", id],
+            ...Object.entries(VALUES).map(([name, values]) => [name, pick(values, seed)] as const),
+            ["extra", extraOf(seed)],
+            ["tags", pick(LISTS, seed)],
+        ]),
+    );
+    const matching = (where: Condition) => {
+        const match = Predicate.compile(Condition.resolve(where, Namespace.fields(sample)), sample);
+
+        return new Set(rows.filter((row) => Predicate.matches(match, row)).map((row) => row["id"]));
+    };
+    const unsound: unknown[] = [];
+    const missed: unknown[] = [];
+    for (let index = 0; index < CONDITIONS; index += 1) {
+        // check a random pair: implied means every narrower row is a broader row
+        const first = draw(seed, 2);
+        const second = draw(seed, 2);
+        const isImplied = Condition.implies(Condition.json(first), Condition.json(second));
+        const broader = matching(second);
+        if (isImplied && [...matching(first)].some((id) => !broader.has(id))) {
+            unsound.push([first, second]);
+        }
+
+        // build a narrower condition from the broader one and another, nested in a conjunction
+        const narrower = { AND: [first, { AND: [second] }] };
+        if (!Condition.implies(Condition.json(narrower), Condition.json(second))) {
+            missed.push([narrower, second]);
+        }
+    }
+
+    // expect no unsound implication, and every built one found
+    expect([unsound, missed]).toEqual([[], []]);
+});

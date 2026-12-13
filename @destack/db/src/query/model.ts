@@ -81,6 +81,28 @@ export const FindOptions = Object.assign(findOptions, {
             selected === undefined ? [] : [[name, selected === true ? {} : selected]],
         );
     },
+
+    /** Report whether a read's rows are among another's: unlimited, implied, relations too. */
+    contains(followed: FindOptions, read: FindOptions): boolean {
+        // require an unlimited read without extras on both sides, whose condition the read implies
+        const isPlain =
+            followed.limit === undefined &&
+            followed.extras === undefined &&
+            read.extras === undefined;
+        if (!isPlain || !Condition.implies(read.where, followed.where)) {
+            return false;
+        }
+
+        // require each relation the read includes, contained in the followed read's
+        return FindOptions.includes(read).every(([name, included]) => {
+            const relation = followed.with?.[name];
+
+            return (
+                relation !== undefined &&
+                FindOptions.contains(relation === true ? {} : relation, included)
+            );
+        });
+    },
 });
 
 /** The read of a relation's rows: a one relation's without order and limit. */

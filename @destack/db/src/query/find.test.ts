@@ -4,6 +4,7 @@ import { boolean, integer, text } from "../table/column.ts";
 import { defineTable } from "../table/table.ts";
 import { defineDatabase } from "../declare/database.ts";
 import { defineRelations } from "./relation.ts";
+import { FindOptions } from "./model.ts";
 import { testSimulation } from "@destack/test/world";
 
 /** Projects with tasks. */
@@ -209,4 +210,28 @@ test("read the first row", async () => {
         await connection.query.task.findFirst({ columns: { id: true }, orderBy: { rank: "desc" } }),
         await connection.query.task.findFirst({ where: { title: "Sweep" } }),
     ]).toEqual([{ id: "t3" }, undefined]);
+});
+
+test("contain reads within an unlimited read they imply", () => {
+    // a followed read of open tasks with their projects
+    const followed: FindOptions = { where: { isDone: false }, with: { project: true } };
+
+    // expect narrower reads contained, and limited, wider or extra reads refused
+    const reads: FindOptions[] = [
+        { where: { AND: [{ isDone: false }, { title: "Sweep" }] } },
+        { where: { isDone: false }, with: { project: { where: { name: "Home" } } } },
+        { where: { isDone: false }, with: { owner: true } },
+        { where: { title: "Sweep" } },
+        { where: { isDone: false }, extras: { rank: { kind: "column", name: "rank" } } },
+    ];
+    expect(reads.map((read) => FindOptions.contains(followed, read))).toEqual([
+        true,
+        true,
+        false,
+        false,
+        false,
+    ]);
+    expect(FindOptions.contains({ ...followed, limit: 10 }, { where: { isDone: false } })).toBe(
+        false,
+    );
 });
