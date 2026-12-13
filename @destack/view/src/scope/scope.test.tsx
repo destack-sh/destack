@@ -122,7 +122,7 @@ function Cards() {
     const update = objects.card.update;
 
     return (
-        <ul data-complete={String(cards.isComplete())}>
+        <ul data-status={cards.status()}>
             <For each={cards()}>
                 {(entry) => (
                     <li onClick={() => void update({ id: entry.id, title: `${entry.title}!` })}>
@@ -191,8 +191,8 @@ test("show and rerender rows", async () => {
     await changed(element, () => element.textContent === "ApplesBread", RENDER_MILLISECONDS);
     const [apples, bread] = element.querySelectorAll("li");
 
-    // show the local rows at once, incomplete while the server never answers
-    expect(element.querySelector("ul")?.dataset["complete"]).toBe("false");
+    // show the local rows at once, offline while the server never answers
+    expect(element.querySelector("ul")?.dataset["status"]).toBe("offline");
 
     // rename the first card and keep the second card's element
     if (apples === undefined) {
@@ -654,6 +654,48 @@ test("fail types the home does not describe", async () => {
         ),
     );
     await expect.poll(() => element.textContent).toBe("object type board of 'boards' not found");
+});
+
+test("fail a query its home refuses for good", async () => {
+    // render the cards over a home that refuses the board's follower
+    const { simulation, tab } = testWorld();
+    const client = await openClient(
+        simulation.environment("view"),
+        ObjectRemote.local(() =>
+            ObjectError.of(
+                "CHAIN_REPLICAS_DENIED",
+                "scope 'board' is forbidden: ada cannot follow it",
+            ),
+        ),
+    );
+    const element = document.createElement("main");
+    onTestFinished(
+        renderView(
+            () => (
+                <Errored fallback={(error) => <p>{failureMessage(error())}</p>}>
+                    <Cards />
+                </Errored>
+            ),
+            element,
+            {
+                package: import.meta.destack.package,
+                actions: new ActionRegistry(),
+                components: () => [],
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+                mount: ViewMount.detached({
+                    context: CONTEXT,
+                    clients: () => new Map([[BOARD_ID, client]]),
+                    signal: new AbortController().signal,
+                    open: noSpace,
+                }),
+                localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                environment: tab,
+            },
+        ),
+    );
+    await expect
+        .poll(() => element.textContent)
+        .toBe("scope 'board' is forbidden: ada cannot follow it");
 });
 
 /** The group of the editor setting. */

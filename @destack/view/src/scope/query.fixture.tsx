@@ -88,7 +88,7 @@ function Notes() {
     return (
         <Loading fallback={<p>loading</p>}>
             <p>{listed().join(", ")}</p>
-            <Show when={listed.isComplete()}>
+            <Show when={listed.status() === "complete"}>
                 <output>complete</output>
             </Show>
         </Loading>
