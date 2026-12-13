@@ -115,6 +115,9 @@ export class BuildListCache {
     }
 }
 
+/** Deriver token for parsed declarations in `BuildListCache`. */
+const DECLARED_DERIVER = {};
+
 /** A build's manifest and files, read through a file transport. */
 export class BuildReader {
     /** The manifest's bytes as stored, addressed by the build's digest. */
@@ -127,8 +130,6 @@ export class BuildReader {
     readonly #files = new Once<readonly PackageFile[]>();
     /** The source map list, read once. */
     readonly #sourceMaps = new Once<readonly SourceMapReference[]>();
-    /** The declarations, read once. */
-    readonly #declarations = new Once<readonly Declaration[]>();
     /** The listed files by path, read once. */
     readonly #listed = new Once<ReadonlyMap<string, PackageFile>>();
     /** The manifest's digest, the build's address, taken once. */
@@ -466,9 +467,9 @@ export class BuildReader {
             : tables;
     }
 
-    /** Read the declaration list once, each declaration's package at the release's version. */
+    /** Read the declaration list once per release, identifying the package's own declarations. */
     #declared(): Promise<readonly Declaration[]> {
-        return this.#declarations.get(async () => {
+        return this.derive(this.manifest.lists.declarations, DECLARED_DERIVER, async () => {
             // read the declarations, then set the release's identity on the package's own
             const read = await this.read<JsonValue>(this.manifest.lists.declarations);
             const declarations = schema.array(Declaration).parse(read);
