@@ -20,6 +20,7 @@ import {
 } from "@opentelemetry/api";
 import {
     CompositePropagator,
+    suppressTracing,
     W3CBaggagePropagator,
     W3CTraceContextPropagator,
 } from "@opentelemetry/core";
@@ -59,6 +60,8 @@ export interface Telemetry {
     readonly monotonic: Pick<Clock, "now">;
     /** Take spans another process ended, such as a sandboxed worker's, into this pipeline. */
     readonly ingest: (spans: readonly ReadableSpan[]) => void;
+    /** Run work in the active context without tracing it. */
+    readonly untraced: <Result>(work: () => Result) => Result;
 }
 
 /** Telemetry sources, and the trace context HTTP headers carry between processes. */
@@ -75,6 +78,7 @@ export const Telemetry = {
             monotonic: Clock.monotonic,
             // drop another process's spans, as this telemetry exports nothing
             ingest: () => {},
+            untraced: (work) => context.with(suppressTracing(context.active()), work),
         };
     },
 
