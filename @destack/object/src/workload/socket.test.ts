@@ -1,8 +1,9 @@
+import { WebSocketClosure } from "@destack/environment";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { TestTelemetry } from "@destack/telemetry/test";
 import { CallError } from "../error/call.ts";
-import { HibernationHost, SOCKET_HEADER, SOCKET_INSTANCE_HEADER } from "./socket.ts";
+import { HibernationHost, SOCKET_HEADER, SOCKET_INSTANCE_HEADER, SocketMessage } from "./socket.ts";
 import { testSimulation } from "@destack/test/world";
 
 /** The instance of the test's socket. */
@@ -181,5 +182,71 @@ test("close a socket its voucher refuses", async () => {
     expect([code, delivered]).toEqual([
         [1008, "the session no longer vouches: open anew"],
         ["PUT /.destack/workload/socket/socket-1", "DELETE /.destack/workload/socket/socket-1"],
+    ]);
+});
+
+test("carry close codes between a client and its instance", async () => {
+    // record the close body of each socket the instance hears close
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
+    const delivered: unknown[] = [];
+    const host = new HibernationHost(async (_instanceId, path, request) => {
+        if (request.method === "DELETE") {
+            delivered.push([path, request.body ?? null]);
+        }
+
+        return new Response(null, { status: 204 });
+    }, simulation.environment("host").telemetry);
+
+    // accept each upgrade under the identifier its path gives
+    simulation.network.server("host").http({
+        hostname: "host.test",
+        port: 80,
+        fetch: (request) =>
+            host.accept(
+                new Response(null, {
+                    headers: {
+                        [SOCKET_HEADER]: JSON.stringify({
+                            id: new URL(request.url).pathname.slice(1),
+                            attachment: null,
+                        }),
+                        [SOCKET_INSTANCE_HEADER]: INSTANCE,
+                    },
+                }),
+            ),
+        websocket: host.websocket,
+    });
+    const network = simulation.network.of("client");
+    const sockets = ["socket-1", "socket-2"].map((id) => network.websocket(`ws://host.test/${id}`));
+    await simulation.waitUntil(() => sockets.every((each) => each.readyState === WebSocket.OPEN));
+
+    // close the first from the instance and the second from the client, each with a code
+    const closed = new Promise<[number, string]>((resolve) => {
+        sockets[0]?.addEventListener("close", (event) => resolve([event.code, event.reason]));
+    });
+    const url = "http://host.test/.destack/workload/socket/socket-1";
+    await host.answer(INSTANCE, new Request(url, SocketMessage.close(4001, "moved")));
+    sockets[1]?.close(4002, "left");
+    await simulation.idle();
+
+    // expect the instance's code at the client, and each close's code at the instance
+    expect([await closed, delivered]).toEqual([
+        [4001, "moved"],
+        [
+            ["/.destack/workload/socket/socket-1", JSON.stringify({ code: 4001, reason: "moved" })],
+            ["/.destack/workload/socket/socket-2", JSON.stringify({ code: 4002, reason: "left" })],
+        ],
+    ]);
+});
+
+test("close without a code for no status, going away for a reported-only code", () => {
+    expect([
+        SocketMessage.close(WebSocketClosure.noStatus, ""),
+        SocketMessage.close(WebSocketClosure.abnormal, ""),
+    ]).toEqual([
+        { method: "DELETE" },
+        {
+            method: "DELETE",
+            body: JSON.stringify({ code: WebSocketClosure.goingAway, reason: "" }),
+        },
     ]);
 });

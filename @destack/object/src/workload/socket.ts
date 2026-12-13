@@ -417,7 +417,7 @@ export class HibernationHost {
                     "websocket.close.code": code,
                     "websocket.close.reason": reason,
                 });
-                this.#enqueue(socket, () => this.#close(socket));
+                this.#enqueue(socket, () => this.#close(socket, code, reason));
             },
         };
     }
@@ -601,9 +601,10 @@ export class HibernationHost {
         if (socket === undefined) {
             await request.body?.cancel();
         }
-        // close the socket
+        // close the socket, with the code and reason the request carries
         else if (request.method === "DELETE") {
-            socket.close();
+            const closed = await SocketMessage.closed(request);
+            socket.close(closed?.code, closed?.reason);
         }
         // replace its stored value
         else if (request.method === "PUT") {
@@ -704,13 +705,13 @@ export class HibernationHost {
     }
 
     /** Hand a hibernated socket's close to its instance and forget the socket. */
-    async #close(socket: HostSocket): Promise<void> {
+    async #close(socket: HostSocket, code: number, reason: string): Promise<void> {
         // forget the socket, delivering its close to an instance that still keeps it, a released one needing none
         const isKept = this.#isKept(socket);
         const { instance, acceptance } = socket.attachment;
         this.#hibernated.get(instance)?.delete(acceptance.id);
         if (isKept) {
-            await this.#event(socket, { method: "DELETE" });
+            await this.#event(socket, SocketMessage.close(code, reason));
         }
     }
 
@@ -798,4 +799,31 @@ export const SocketMessage = {
             ? await request.text()
             : new Uint8Array(await request.arrayBuffer());
     },
+
+    /** Close a socket as a request with a sendable code and reason, none for no status. */
+    close(code: number, reason: string): RequestInit {
+        return code === WebSocketClosure.noStatus
+            ? { method: "DELETE" }
+            : {
+                  method: "DELETE",
+                  body: JSON.stringify({ code: WebSocketClosure.sendable(code), reason }),
+              };
+    },
+
+    /** Read the code and reason a close request carries, absent for a close without them. */
+    async closed(request: Request): Promise<SocketClose | undefined> {
+        const text = await request.text();
+
+        return text === "" ? undefined : SocketClose.parse(JSON.parse(text));
+    },
 };
+
+/** The code and reason a socket closes with (RFC 6455 7.4). */
+const SocketClose = schema.object({
+    /** The close code. */
+    code: schema.number().int(),
+    /** Why it closed. */
+    reason: schema.string(),
+});
+/** The code and reason a socket closes with. */
+type SocketClose = schema.Infer<typeof SocketClose>;
