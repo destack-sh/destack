@@ -625,12 +625,9 @@ export const ObjectController = {
             JsonValue.equals(earlier ?? null, later) &&
             FailureReason.safeParse(later.reason).success;
 
-        // keep a wait or a failure the controller decided at this generation
+        // keep a decision the controller already recorded at this generation
         const isDecided =
-            later !== undefined &&
-            later.observedGeneration === after.generation &&
-            later.status !== "true" &&
-            !isLeft;
+            later !== undefined && later.observedGeneration === after.generation && !isLeft;
 
         return isDecided ? {} : { decision: { status: "true", reason: SYNCED, message: "" } };
     },
