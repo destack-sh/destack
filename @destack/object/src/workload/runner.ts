@@ -287,8 +287,7 @@ export class WorkloadRunner implements AsyncDisposable {
                     start.secret,
                 ),
             connectAs: (subject) =>
-                ObjectConnection.open({
-                    url: ObjectConnection.url(stack),
+                ObjectConnection.at(stack, start.scope, {
                     // send the subject as a socket subprotocol
                     websocket: (url, protocols) =>
                         runner.environment.network.websocket(url, [

@@ -404,16 +404,16 @@ test("stop a runner whose last export fails, reporting the failure", async () =>
     ]);
 });
 
-test("open a subject's sockets as the subject", async () => {
+test("open a subject's sockets at each scope's path as the subject", async () => {
     // record and refuse the runner's sockets
     const node = world.environment("test");
-    const opened: (string | readonly string[] | undefined)[] = [];
+    const opened: (readonly [string, string | readonly string[] | undefined])[] = [];
     const environment = {
         ...node,
         network: {
             ...node.network,
             websocket: (url: string, protocols?: string | readonly string[]) => {
-                opened.push(protocols);
+                opened.push([url, protocols]);
 
                 return node.network.websocket(url, protocols);
             },
@@ -456,18 +456,26 @@ test("open a subject's sockets as the subject", async () => {
     );
     onTestFinished(() => runner[Symbol.asyncDispose]());
 
-    // call the store as a person through the server's connection
+    // call the space's store, then the universe's, as a person through the server's connection
     const asked = { subject: principal.user.reference("universe", "alice"), grants: [] };
     const connection = present(server, "the workload's server").connectAs(asked);
     await connection.store.watermark({ scope: spaceId, homes: [] }).catch(() => undefined);
+    const universe = connection.home("universe");
+    await universe.store.watermark({ scope: "universe", homes: [] }).catch(() => undefined);
     connection.close("the test finished");
+    universe.close("the test finished");
 
-    // offer the bearer token and the person on the socket
-    expect(opened[0]).toEqual([
+    // dial each scope's path at the stack, offering the bearer token and the person
+    const protocols = [
         STORE_FORMAT.token,
         REFUSAL_PROTOCOL,
         BearerProtocol.write(start.secret),
         Exchange.protocol(asked),
+    ];
+    const stack = "ws://host.test/.destack/workload/egress/@destack/installation/.destack";
+    expect(opened).toEqual([
+        [`${stack}/${spaceId}/store/connect`, protocols],
+        [`${stack}/universe/store/connect`, protocols],
     ]);
 });
 
