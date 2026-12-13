@@ -1,0 +1,655 @@
+import { HOME_INSTALLATION } from "@destack/account/object";
+import accountPackage from "@destack/account/package";
+import { KeyPair, Proof, PROOF_HEADER } from "@destack/identity";
+import * as accountObject from "@destack/account/object";
+import { user } from "@destack/account/object";
+import { ANONYMOUS } from "@destack/access";
+import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
+import {
+    PackageMount,
+    PART_BYTES,
+    ObjectFilePart,
+    CallError,
+    Address,
+    ScopePath,
+} from "@destack/object";
+import { ObjectCollection } from "@destack/object/client";
+import { OriginPath, PackageId } from "@destack/package";
+import { RequestId } from "@destack/sync";
+import { Digest, Identifier, nth, schema } from "@destack/schema";
+import * as stackObject from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
+import { expect, test } from "@destack/test";
+import {
+    BUILD_PARAMETER,
+    OpenPath,
+    RELOAD_EVENT,
+    TOKEN_PARAMETER,
+    ViewAddress,
+    ViewContext,
+} from "@destack/view/declare";
+import { SESSION_COOKIE } from "./origin.ts";
+import {
+    SPACE_INSTALLATIONS,
+    notes,
+    DOCUMENT,
+    FRAME,
+    notesBuild,
+    openHome,
+    openSecond,
+    install,
+    installTasks,
+    openPage,
+    answered,
+    summary,
+    header,
+    registerClient,
+    firstCookie,
+    eventsOf,
+    contextOf,
+    viewOf,
+    originOf,
+    notesLabel,
+    launch,
+} from "./test/origin.ts";
+
+test("reload pages on a new build", async () => {
+    // install notes and load its page as a visitor, from the build it serves
+    const opened = await openHome();
+    const { computer, spaceId } = opened;
+    const { world } = computer;
+    const listener = computer.computer;
+    await install(opened, await notesBuild(computer.environment.crypto), "notes");
+    const port = new URL(await computer.device.origin()).port;
+    const origin = `http://${notesLabel(opened.address)}.space.localhost:${port}`;
+    const loaded = ViewContext.parse(
+        await contextOf(await listener.fetch(new Request(`${origin}/home`))),
+    );
+
+    // follow the page's reload stream while notes moves to its next release, then load the page again
+    const reload = `${origin}${OriginPath.reload}?${BUILD_PARAMETER}=${loaded.build}`;
+    const reloading = listener.fetch(new Request(reload)).then((response) => response.text());
+    const next = await notesBuild(computer.environment.crypto, { ...notes, version: "2026.9.1" });
+    await opened.cloud.publish(await world.distribution.image(next, []), world.owner);
+    await computer.update(opened.login, spaceId, "notes", next);
+    const event = await reloading;
+    const reloaded = ViewContext.parse(
+        await contextOf(await listener.fetch(new Request(`${origin}/home`))),
+    );
+
+    // end the stream with one change event, the page loading the next release's build after it
+    expect([eventsOf(event), reloaded.build]).toEqual([
+        [RELOAD_EVENT],
+        await world.distribution.image(next),
+    ]);
+});
+test("refuse a frame's stale session", async () => {
+    // install notes in the owner's home and launch its view onto a session cookie
+    const opened = await openHome();
+    const { computer, spaceId } = opened;
+    const { device, world } = computer;
+    const listener = computer.computer;
+    await install(opened, await notesBuild(computer.environment.crypto), "notes");
+    const login = await device.session(opened.login);
+    const address = ViewAddress.of({
+        space: opened.address,
+        installation: "notes",
+        view: "home",
+        path: "/",
+    });
+    const launched = await launch(device, login, address);
+    const exchanged = await listener.fetch(new Request(launched.url));
+    const cookie = nth(header(exchanged, "set-cookie").split(";"), 0);
+    const page = new URL(header(exchanged, "location"), launched.url).href;
+    const navigate = { cookie, ...FRAME };
+    const before = await listener.fetch(new Request(page, { headers: navigate }));
+    const loaded = ViewContext.parse(await contextOf(before));
+
+    // move notes to its next release, whose package may ask for more, and load the page once it serves it
+    const origin = new URL(page).origin;
+    const reload = `${origin}${OriginPath.reload}?${BUILD_PARAMETER}=${loaded.build}`;
+    const reloading = listener.fetch(new Request(reload)).then((response) => response.text());
+    const next = await notesBuild(computer.environment.crypto, { ...notes, version: "2026.9.1" });
+    await opened.cloud.publish(await world.distribution.image(next, []), world.owner);
+    await computer.update(opened.login, spaceId, "notes", next);
+    await reloading;
+    const after = await listener.fetch(new Request(page, { headers: navigate }));
+
+    // serve the frame under the launched revision, then refuse it for the next one, which its host launches again
+    expect({
+        before: before.status,
+        after: after.status,
+    }).toEqual({
+        before: 200,
+        after: 401,
+    });
+});
+test("open an address signed in at Home's origin", async () => {
+    // resolve Home's start view to its page at Home's origin, signed in from the device's login
+    const opened = await openHome();
+    const { device } = opened.computer;
+    const listener = opened.computer.computer;
+    const session = await device.session(opened.login);
+    const address = ViewAddress.of({
+        space: opened.address,
+        installation: HOME_INSTALLATION,
+        view: "start",
+        path: "/",
+    });
+    const { url } = await device.url(session, address);
+
+    // visit it without any cookie, then load the page it sends to with the cookie it sets
+    const exchanged = await listener.fetch(new Request(url, { headers: DOCUMENT }));
+    const cookie = firstCookie(exchanged);
+    const page = new URL(header(exchanged, "location"), url);
+    const document = await listener.fetch(
+        new Request(page.href, { headers: { cookie, ...DOCUMENT } }),
+    );
+
+    // expect Home's origin to sign the visit in, drop the token from the address and serve the page
+    expect({
+        origin: page.origin,
+        token: page.searchParams.has(TOKEN_PARAMETER),
+        statuses: [exchanged.status, document.status],
+    }).toEqual({
+        origin: await originOf(opened, HOME_INSTALLATION),
+        token: false,
+        statuses: [303, 200],
+    });
+});
+test("open Home in a second space at its origin", async () => {
+    // resolve Home's start view in a second space, signed in from the device's login
+    const opened = await openSecond(await openHome());
+    const { device } = opened.computer;
+    const listener = opened.computer.computer;
+    const session = await device.session(opened.login);
+    const address = ViewAddress.of({
+        space: opened.address,
+        installation: HOME_INSTALLATION,
+        view: "start",
+        path: "/",
+    });
+    const { url } = await device.url(session, address);
+    const { telemetry } = opened.computer.world.simulation;
+    const before = telemetry.logs.length;
+
+    // visit it, then load the page it sends to with the cookie it sets
+    const exchanged = await listener.fetch(new Request(url, { headers: DOCUMENT }));
+    const cookie = firstCookie(exchanged);
+    const page = new URL(header(exchanged, "location"), url);
+    const document = await listener.fetch(
+        new Request(page.href, { headers: { cookie, ...DOCUMENT } }),
+    );
+    const body = await document.text();
+    const heading = /<h1[^>]*>(.*?)<\/h1>/su.exec(body)?.[1]?.replaceAll(/<!--.*?-->/gu, "");
+
+    // read the view failures the render recorded, each with its reason and message
+    const failed = telemetry.logs
+        .slice(before)
+        .filter((record) => record.eventName === "destack.view.failed")
+        .map((record) => [
+            record.attributes["destack.failure.reason"],
+            record.attributes["destack.failure.message"],
+        ]);
+
+    // expect the second space's Home origin to sign the visit in and render the page without failures
+    expect({
+        origin: page.origin,
+        statuses: [exchanged.status, document.status],
+        heading,
+        failed,
+    }).toEqual({
+        origin: await originOf(opened, HOME_INSTALLATION),
+        statuses: [303, 200],
+        heading: "Start: 0",
+        failed: [],
+    });
+});
+test("serve notes' origin by session", async () => {
+    // install notes in the owner's home
+    const opened = await openHome();
+    const { computer, spaceId } = opened;
+    const listener = computer.computer;
+    const build = await notesBuild(computer.environment.crypto);
+    const installation = await install(opened, build, "notes");
+    const image = await computer.world.distribution.image(build);
+    const port = new URL(await computer.device.origin()).port;
+    const origin = `http://${notesLabel(opened.address)}.space.localhost:${port}`;
+    const navigate = DOCUMENT;
+
+    // serve the page without a cookie to an anonymous visitor, and take their telemetry
+    const unopened = await listener.fetch(new Request(`${origin}/home`));
+    const telemetry = await listener.fetch(
+        new Request(`${origin}${OriginPath.telemetry}/v1/traces`, {
+            method: "POST",
+            headers: { origin, "content-type": "application/json" },
+            body: "{}",
+        }),
+    );
+
+    // refuse a launch with a forged token and a fetch with a session cookie the space did not sign
+    const forgedToken = await listener.fetch(new Request(`${origin}/home?token=forged`));
+    const forgedSession = await listener.fetch(
+        new Request(`${origin}/home`, { headers: { cookie: `${SESSION_COOKIE}=forged` } }),
+    );
+
+    // send a page load with that cookie, as an earlier universe's, to the app's address in Home
+    const foreign = await listener.fetch(
+        new Request(`${origin}/`, {
+            headers: { cookie: `${SESSION_COOKIE}=forged`, ...navigate },
+        }),
+    );
+
+    // refuse a frame with that cookie
+    const framed = await listener.fetch(
+        new Request(`${origin}/home`, {
+            headers: {
+                cookie: `${SESSION_COOKIE}=forged`,
+                "sec-fetch-mode": "navigate",
+                "sec-fetch-dest": "iframe",
+            },
+        }),
+    );
+
+    // serve the page that closes a request's window, allowing its one script
+    const close = await listener.fetch(new Request(`${origin}${OriginPath.close}`));
+    const nonce = /nonce="([^"]+)"/u.exec(await close.clone().text())?.[1] ?? "";
+
+    // send a page load of a view and its path with no session there too, without the launch's host
+    const loaded = await listener.fetch(
+        new Request(`${origin}/editor/groceries?host=x&tab=2`, { headers: navigate }),
+    );
+
+    // load Home's start with no session, and sign the owner in at the issuer
+    const start = await originOf(opened, HOME_INSTALLATION);
+    const signedOut = await listener.fetch(new Request(`${start}/`, { headers: navigate }));
+    const authorize = new URL(header(signedOut, "location"));
+    const attempt = firstCookie(signedOut);
+    const back = new URL(
+        await computer.world.universe.approve(authorize.href, computer.world.owner),
+    );
+    const asking = await listener.fetch(new Request(back.href, { headers: { cookie: attempt } }));
+
+    // approve Home's own grant at the issuer without a consent page, as the platform's client
+    const granting = new URL(
+        await computer.world.universe.approve(header(asking, "location"), computer.world.owner),
+    );
+    const completed = await listener.fetch(
+        new Request(granting.href, { headers: { cookie: firstCookie(asking) } }),
+    );
+
+    // load Home's page as the owner
+    const cookie = firstCookie(completed);
+    const page = await listener.fetch(
+        new Request(new URL(header(completed, "location"), start).href, {
+            headers: { cookie, ...navigate },
+        }),
+    );
+
+    // open notes' view through the open path of an installation's origin, at its own origin
+    const path = OpenPath.of(
+        ViewAddress.of({ space: opened.address, installation: "notes", view: "home", path: "/" }),
+    );
+    const redirected = await listener.fetch(new Request(`${origin}${path}`));
+
+    // open the space's front, and refuse an object's address, which only a person's resolver resolves
+    const front = await listener.fetch(
+        new Request(`${origin}${OpenPath.of(Address.parse(opened.address))}`),
+    );
+    const invalid = await listener.fetch(
+        new Request(`${origin}${OpenPath.of(Address.parse("TRK-214"))}`),
+    );
+    const home = InstallationOrigin.format({
+        ...SpaceAddress.origin(opened.address),
+        name: HOME_INSTALLATION,
+    });
+
+    expect({
+        unopened: [unopened.status, await contextOf(unopened)],
+        telemetry: await summary(telemetry),
+        forgedToken: forgedToken.status,
+        forgedSession: [...(await summary(forgedSession)), ...forgedSession.headers.getSetCookie()],
+        foreign: [foreign.status, header(foreign, "location")],
+        framed: framed.status,
+        close: [
+            close.status,
+            (await close.text()).replaceAll(nonce, "nonce"),
+            close.headers.get("content-security-policy")?.replaceAll(nonce, "nonce"),
+        ],
+        loaded: [loaded.status, header(loaded, "location")],
+        signedOut: signedOut.status,
+        client: [
+            authorize.origin + authorize.pathname,
+            [...authorize.searchParams.keys()],
+            authorize.searchParams.get("client_id"),
+        ],
+        back: back.origin + back.pathname,
+        asking: [asking.status, new URL(header(asking, "location")).pathname],
+        completed: [
+            completed.status,
+            header(completed, "location"),
+            completed.headers.getSetCookie().slice(-2),
+        ],
+        page: [page.status, await viewOf(page)],
+        redirected: [redirected.status, header(redirected, "location")],
+        front: [front.status, header(front, "location")],
+        invalid: invalid.status,
+    }).toEqual({
+        unopened: [
+            200,
+            {
+                installation: installation.id,
+                space: spaceId,
+                account: computer.world.owner.account,
+                address: `@${computer.world.owner.handle}`,
+                view: "home",
+                build: image,
+                base: "",
+                universe: computer.world.universe.origin,
+                catalogs: [],
+                objects: {},
+                user: ANONYMOUS,
+            },
+        ],
+        telemetry: [200, "{}"],
+        forgedToken: 401,
+        forgedSession: [
+            ...answered(
+                "UNAUTHORIZED",
+                "SESSION_UNAUTHENTICATED",
+                401,
+                "authentication required: the origin's session is invalid or expired",
+            ),
+            `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+            `${SESSION_COOKIE}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+        ],
+        foreign: [303, `https://${home}.destack.space/notes`],
+        framed: 401,
+        close: [
+            200,
+            `<!doctype html><title>Destack</title><script nonce="nonce">opener?.postMessage({"destack":"destack-authorize"}, location.origin); close();</script>`,
+            "default-src 'none'; script-src 'nonce-nonce'",
+        ],
+        loaded: [303, `https://${home}.destack.space/notes/editor/groceries?tab=2`],
+        signedOut: 302,
+        client: [
+            `${computer.world.universe.origin}/oauth/oauth2/authorize`,
+            ["client_id", "request_uri"],
+            start,
+        ],
+        back: `${start}/.destack/open`,
+        asking: [302, "/oauth/oauth2/authorize"],
+        completed: [
+            303,
+            "/",
+            [
+                "destack-sign-in=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+                "destack-sign-in.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+            ],
+        ],
+        page: [200, "start"],
+        // at the space's origin, with the asking origin as host
+        redirected: [
+            303,
+            `https://${notesLabel(opened.address)}.destack.space/home?host=${encodeURIComponent(origin)}`,
+        ],
+        // at the root of the space's main installation, which serves its main view
+        front: [303, `https://${home}.destack.space/?host=${encodeURIComponent(origin)}`],
+        invalid: 400,
+    });
+});
+test("retain sessions across restarts", async () => {
+    // open the start page, then restart the computer serving the home
+    const home = await openHome();
+    const page = await openPage(
+        home,
+        ViewAddress.of({
+            space: home.address,
+            installation: "home",
+            view: "start",
+            path: "/",
+        }),
+    );
+    const restarted = await home.computer.restart();
+    await restarted.ready(home.spaceId);
+
+    // request the document and list the space's installations with the cookie from before the restart
+    const send = (request: Request) => {
+        const headers = new Headers(request.headers);
+        headers.set("cookie", page.cookie);
+        headers.set("sec-fetch-site", "same-origin");
+        headers.set("host", new URL(page.origin).host);
+
+        return restarted.computer.fetch(new Request(request, { headers }));
+    };
+    const location = new URL(header(page.exchanged, "location"), page.launched.url).href;
+    const document = await send(new Request(location));
+    await document.body?.cancel();
+    const objects = ObjectCollection.http(
+        installationPackage,
+        {
+            url: `${page.origin}${ScopePath.of(home.spaceId)}${PackageMount.path(installationPackage.id)}`,
+            fetch: send,
+        },
+        restarted.environment,
+    );
+    const installations = await objects.installation.findMany({ scope: home.spaceId });
+
+    // launch the start page afresh after the restart from the browser keeping its cookie, as a window the desktop restores does
+    const login = await restarted.device.session(home.login);
+    const launched = await launch(
+        restarted.device,
+        login,
+        ViewAddress.of({
+            space: home.address,
+            installation: "home",
+            view: "start",
+            path: "/",
+        }),
+    );
+    const exchanged = await restarted.computer.fetch(
+        new Request(launched.url, { headers: { cookie: page.cookie } }),
+    );
+    await exchanged.body?.cancel();
+
+    expect({
+        exchanged: exchanged.status,
+        document: document.status,
+        installations: installations.map((row) => row.name).toSorted(),
+    }).toEqual({
+        exchanged: 303,
+        document: 200,
+        installations: SPACE_INSTALLATIONS,
+    });
+});
+test("scope the start page and bind clients", async () => {
+    // open the start page, whose grant lists the space's installations and gives the owner's settings
+    const home = await openHome();
+    const { owner } = home.computer.world;
+    const page = await openPage(
+        home,
+        ViewAddress.of({
+            space: home.address,
+            installation: "home",
+            view: "start",
+            path: "/",
+        }),
+    );
+    const below = (packageId: PackageId) => ({
+        url: `${page.origin}${ScopePath.of(home.spaceId)}${PackageMount.path(packageId)}`,
+        fetch: (request: Request) => {
+            // send the page's own host, as a browser does
+            const headers = new Headers(request.headers);
+            headers.set("host", new URL(page.origin).host);
+
+            return page.fetch(new Request(request, { headers }));
+        },
+    });
+    const stack = ObjectCollection.http(
+        installationPackage,
+        below(installationPackage.id),
+        home.computer.environment,
+    );
+
+    // list the applied and the enabled installations
+    const listed = await stack.installation.findMany({ scope: home.spaceId });
+    const applied = listed.filter((row) => stackObject.Installation.isApplied(row));
+    const installations = await stack.installation.findMany({
+        scope: home.spaceId,
+        where: { status: "enabled" },
+    });
+
+    // push revoking the owner's client over the page's connection to the universe, which the start page's grant does not allow
+    const launching = schema.identifier("client").parse(page.signedIn.row.client.id);
+    const call = accountObject.client.call("revoke", {
+        ...accountObject.client.target({ scope: user.identifier(owner.id), id: launching }),
+    });
+    const universe = page.connect(owner.id, { mount: ScopePath.of(owner.id) });
+    const pushed = await universe.store
+        .push({
+            scope: owner.id,
+            mutations: [{ id: RequestId.create(home.computer.environment), calls: [call] }],
+        })
+        .then(
+            () => undefined,
+            (error: unknown) => CallError.of(error)?.toJSON(),
+        );
+
+    // send a part of a file to the universe, whose write would decide where it may go
+    const bytes = new Uint8Array(PART_BYTES).fill(7);
+    const files = `${ScopePath.of(owner.id)}${PackageMount.path(accountPackage.id)}/store/file`;
+    const digest = await Digest.of(bytes, home.computer.environment.crypto);
+    const sent = await page.fetch(
+        new Request(`${page.origin}${files}/${digest}`, { method: "PUT", body: bytes }),
+    );
+    const part = ObjectFilePart.parse(await sent.json());
+
+    // install the tasks and open their board beside the start page
+    await installTasks(home);
+    const board = await openPage(
+        home,
+        ViewAddress.of({
+            space: home.address,
+            installation: "tasks",
+            view: "board",
+            path: "/",
+        }),
+    );
+
+    // register a browser client from the start page, granted it, then from the board, granted none
+    const { environment } = home.computer.device;
+    const person = (await home.computer.device.session(home.login)).credential.subject.id;
+    const client = Identifier.create("client", environment);
+    const registered = await registerClient(page, client);
+    const refused = await registerClient(board, Identifier.create("client", environment));
+
+    // register the client's key from the start page
+    const { pair } = await KeyPair.generate(environment.crypto);
+    const now = () => environment.clock.now();
+    const keyed = await page.fetch(
+        new Request(`${page.origin}${OriginPath.session}/key`, {
+            method: "POST",
+            body: JSON.stringify({
+                client,
+                publicKey: pair.publicKey,
+                proof: await Proof.sign(
+                    pair.privateKey,
+                    pair.publicKey,
+                    client,
+                    now(),
+                    environment,
+                ),
+            }),
+        }),
+    );
+
+    // bind with a proof of the bind request, and with one of another request
+    const url = `${page.origin}${OriginPath.session}/bind`;
+    const bind = async (target: string) =>
+        page.fetch(
+            new Request(url, {
+                method: "POST",
+                headers: {
+                    [PROOF_HEADER]: await Proof.sign(
+                        pair.privateKey,
+                        pair.publicKey,
+                        client,
+                        now(),
+                        environment,
+                        { method: "POST", url: target },
+                    ),
+                },
+            }),
+        );
+    const bound = await bind(url);
+    const cookie = nth(header(bound, "set-cookie").split(";"), 0);
+    const location = new URL(header(page.exchanged, "location"), page.launched.url).href;
+    const document = await home.computer.computer.fetch(
+        new Request(location, { headers: { cookie } }),
+    );
+    await document.body?.cancel();
+    const elsewhere = await bind(`${page.origin}${OriginPath.session}/elsewhere`);
+
+    // remove the client as the person, and bind again
+    await page.session.client(accountPackage).client.revoke({
+        scope: home.computer.world.owner.id,
+        id: client,
+    });
+    const removed = await bind(url);
+
+    // list each applied and each enabled installation, refuse the push at the universe as outside the grant, and bind the client
+    expect({
+        sent: [part.digest === digest, part.size],
+        installations: installations.map((row) => row.name).toSorted(),
+        applied: applied.map((row) => row.id).toSorted(),
+        pushed,
+        registered: [registered.status, await registered.json()],
+        refused: await summary(refused),
+        keyed: keyed.status,
+        bound: [bound.status, await bound.json()],
+        document: document.status,
+        elsewhere: await summary(elsewhere),
+        removed: await summary(removed),
+    }).toEqual({
+        sent: [true, PART_BYTES],
+        installations: SPACE_INSTALLATIONS,
+        applied: installations.map((row) => row.id).toSorted(),
+        pushed: {
+            defined: true,
+            code: "FORBIDDEN",
+            status: 403,
+            reason: "GRANT_DENIED",
+            domain: "@destack/object",
+            message: `'revoke' on client '${launching}' is forbidden: outside grant '${page.grant.id}'`,
+            data: {
+                permission: accountObject.client.permission("revoke"),
+                scope: owner.id,
+                objectId: launching,
+                grant: page.grant.id,
+            },
+        },
+        registered: [201, { client }],
+        refused: answered(
+            "NOT_FOUND",
+            "SCOPE_NOT_FOUND",
+            404,
+            `scope '${person}' not found`,
+            "@destack/object",
+        ),
+        keyed: 200,
+        bound: [200, { client }],
+        document: 200,
+        elsewhere: [
+            400,
+            JSON.stringify({
+                defined: false,
+                code: "BAD_REQUEST",
+                status: 400,
+                message: "key proof is for another request",
+                reason: "PROOF_INVALID",
+                domain: "@destack/identity",
+            }),
+        ],
+        removed: [410, ""],
+    });
+});

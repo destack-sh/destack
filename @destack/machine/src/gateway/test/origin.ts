@@ -1,0 +1,865 @@
+import { HOME_INSTALLATION } from "@destack/account/object";
+import { describedBuild, testIdentity } from "@destack/object/test";
+import { KNOWN_TYPES } from "@destack/installation/stack";
+import { type Crypto, WebSocketUpgrade } from "@destack/environment";
+import accountPackage from "@destack/account/package";
+import { APPROVING, type TestPerson } from "@destack/account/test";
+import { space } from "@destack/account/object";
+import { type PermissionReference, principal, relation, Role } from "@destack/access";
+import type { Session, UserIdentity } from "@destack/account/client";
+import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
+import type { ComputerDevice } from "../../computer/device/index.ts";
+import {
+    defineObject,
+    field,
+    definePackage,
+    Bookmark,
+    presentable,
+    shareable,
+    Address,
+    ScopePath,
+} from "@destack/object";
+import { comment } from "@destack/social/object";
+import { ObjectConnection } from "@destack/object/client";
+import { describeObject, describePackage } from "@destack/object/inspect";
+import { OriginPath, PackageVersion } from "@destack/package";
+import type { BuildReader } from "@destack/package/manifest";
+import { MemoryBuild } from "@destack/package/manifest";
+import objectDefinition from "@destack/object/destack.json" with { type: "json" };
+import { ObjectReference, Scope } from "@destack/sync";
+import { Identifier, nth, present, schema } from "@destack/schema";
+import { setting } from "@destack/setting/object";
+import * as stackObject from "@destack/installation/object";
+import objectPackage from "@destack/object/package";
+import installationPackage from "@destack/installation/package";
+import { expect } from "@destack/test";
+import viewPackage from "@destack/view/destack.json" with { type: "json" };
+import { OWNER_EMAIL, TestComputer } from "../../computer/test/index.ts";
+import { TestViewBuild } from "./view.ts";
+import { argument, plural, t } from "@destack/locale";
+import { HOME, TestWorld } from "../../test/world.ts";
+import * as scenarios from "../../scenario/home.ts";
+
+/** The address of a second person signing in on the owner's computer. */
+export const MEMBER_EMAIL = "member@example.test";
+
+/** The installations of a space: the fixture Home and the services it requires. */
+export const SPACE_INSTALLATIONS = [
+    "home",
+    "message",
+    "notification",
+    "observability",
+    "social",
+    "vault",
+];
+
+/** The greeting package, whose view reads its own catalogs and its widget library's. */
+export const GREETING = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000d2",
+    name: "@example/greeting",
+    version: "2026.9.0",
+});
+
+/** The widget library the greeting package requires as a release, with catalogs of its own. */
+export const WIDGETS = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000d3",
+    name: "@example/widgets",
+    version: "2026.9.0",
+});
+
+/** The notes package whose views the launches open. */
+export const notes = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000e1",
+    name: "@example/notes",
+    version: "2026.9.0",
+});
+
+/** A note in a space, which the notes package's views list and edit. */
+export const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        scope: space,
+        key: "slug",
+        fields: {
+            /** The person who wrote the note. */
+            owner: field.subject().caller(),
+            /** The name its address writes. */
+            slug: field.string(schema.string().min(1)),
+            /** The title. */
+            title: field.string(schema.string().min(1)),
+        },
+        access: {
+            permissions: { read: relation("owner"), manage: relation("owner") },
+        },
+    },
+    (method) => ({
+        get: method.get(),
+        create: method.create({ permission: "manage", fields: ["slug", "title"] }),
+    }),
+    { package: notes },
+);
+
+/** The notes package: it reads the person's settings, writes them once asked, and scans notes. */
+export const notesPackage = definePackage(
+    {
+        ...testIdentity,
+        objects: [note],
+        capabilities: [
+            {
+                name: "main",
+                reason: t`Run the package`,
+                on: "install",
+                grants: {
+                    user: {
+                        home: [setting.permission("read")],
+                        space: [note.permission("read"), note.permission("manage")],
+                    },
+                },
+            },
+            {
+                name: "settings",
+                reason: t`Change your settings`,
+                on: "use",
+                grants: { user: { home: [setting.permission("write")] } },
+            },
+            { name: "camera", reason: t`Scan notes`, on: "use", sandbox: { camera: {} } },
+        ],
+    },
+    { package: notes },
+);
+
+/** A notes package that opens the space's other views. */
+export const openingNotesPackage = definePackage(
+    {
+        ...testIdentity,
+        objects: [note],
+        capabilities: [
+            {
+                name: "main",
+                reason: t`Run the package`,
+                on: "install",
+                grants: {
+                    user: {
+                        space: [
+                            stackObject.installation.permission("list"),
+                            stackObject.installation.permission("open"),
+                        ],
+                    },
+                },
+            },
+        ],
+    },
+    { package: notes },
+);
+
+/** The drafts package, whose editor view also opens notes. */
+export const drafts = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000e2",
+    name: "@example/drafts",
+    version: "2026.9.0",
+});
+
+/** The drafts package, declaring no objects of its own. */
+export const draftsPackage = definePackage({ ...testIdentity, objects: [] }, { package: drafts });
+
+/** The tasks package, whose objects its own installation serves: tasks their owner completes. */
+export const tasks = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000c4",
+    name: "@example/tasks",
+    version: "2026.10.0",
+});
+
+/** A task its owner completes. */
+export const task = defineObject(
+    {
+        name: "task",
+        plural: "tasks",
+        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        scope: space,
+        fields: {
+            /** The person who created the task. */
+            owner: field.subject().caller(),
+            /** The title. */
+            title: field.string(schema.string().min(1)),
+            /** The photo. */
+            photo: field.file({ accept: ["image/*"] }).optional(),
+            /** Whether the task is open or done. */
+            status: field.state({
+                initial: "open",
+                final: ["done"],
+                transitions: { complete: { from: ["open"], to: "done", permission: "manage" } },
+            }),
+        },
+        access: {
+            permissions: { read: relation("owner"), manage: relation("owner") },
+        },
+        traits: [presentable({})],
+    },
+    (method) => ({
+        get: method.get(),
+        create: method.create({ permission: "manage", fields: ["title", "photo"] }),
+    }),
+    { package: tasks },
+);
+
+/** The tasks package's handle: its board reads and manages the person's tasks in the space. */
+export const tasksPackage = definePackage(
+    {
+        ...testIdentity,
+        objects: [task],
+        capabilities: [
+            {
+                name: "main",
+                reason: t`Run the package`,
+                on: "install",
+                grants: { user: { space: [task.permission("read"), task.permission("manage")] } },
+            },
+        ],
+    },
+    { package: tasks },
+);
+
+/** The tasks package asking to read tasks in the account, where tasks are never read. */
+export const misplacedTasksPackage = definePackage(
+    {
+        ...testIdentity,
+        objects: [task],
+        capabilities: [
+            {
+                name: "main",
+                reason: t`Run the package`,
+                on: "install",
+                grants: { user: { account: [task.permission("read")] } },
+            },
+        ],
+    },
+    { package: tasks },
+);
+
+/** The tasks package asking each user for every permission they have in the space. */
+export const delegatedTasksPackage = definePackage(
+    {
+        ...testIdentity,
+        objects: [task],
+        capabilities: [
+            {
+                name: "main",
+                reason: t`Run the package`,
+                on: "install",
+                grants: { user: { space: "*" } },
+            },
+        ],
+    },
+    { package: tasks },
+);
+
+/** A row's identifier. */
+export const Identified = schema.looseObject({ id: schema.string() });
+
+/** A row's title. */
+export const Titled = schema.looseObject({ title: schema.string() });
+
+/** The headers a browser sends with a person's own page load. */
+export const DOCUMENT = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
+
+/** The headers a browser sends with a frame's page load. */
+export const FRAME = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe" };
+
+/** The launch in a view's document, in the parts a scenario reads. */
+export const Launched = schema.looseObject({
+    view: schema.string(),
+    objects: schema.record(schema.string(), ObjectReference),
+});
+
+/** Write a notes build with a home view listing notes and an editor presenting them. */
+export function notesBuild(
+    crypto: Crypto,
+    built: PackageVersion = notes,
+    described: typeof notesPackage = notesPackage,
+): Promise<BuildReader> {
+    return TestViewBuild.of(
+        built,
+        {
+            home: {
+                entrypoint: "browser/home.js",
+                stylesheets: [],
+                sandbox: { "clipboard-write": {} },
+                screens: [
+                    { path: "/", objects: {}, priority: "default" },
+                    {
+                        path: "/:note",
+                        objects: { note: { packageId: notes.id, type: "note" } },
+                        priority: "option",
+                    },
+                ],
+                panels: [],
+                opens: [],
+                categories: ["main"],
+                audience: "person" as const,
+                packages: [],
+                render: { mode: "client", module: "browser/home-module.js" },
+            },
+            editor: {
+                entrypoint: "browser/editor.js",
+                stylesheets: [],
+                sandbox: {},
+                screens: [
+                    {
+                        path: "/:note",
+                        objects: { note: { packageId: notes.id, type: "note" } },
+                        priority: "default",
+                    },
+                ],
+                panels: [],
+                opens: [],
+                categories: [],
+                audience: "person" as const,
+                packages: [],
+                render: { mode: "client", module: "browser/editor-module.js" },
+            },
+        },
+        { package: described },
+        crypto,
+    );
+}
+
+/** Write a drafts build with an editor view of notes, named as the notes build's editor. */
+export function draftsBuild(crypto: Crypto): Promise<BuildReader> {
+    return TestViewBuild.of(
+        drafts,
+        {
+            editor: {
+                entrypoint: "browser/editor.js",
+                stylesheets: [],
+                sandbox: {},
+                screens: [
+                    {
+                        path: "/:note",
+                        objects: { note: { packageId: notes.id, type: "note" } },
+                        priority: "default",
+                    },
+                ],
+                panels: [],
+                opens: [],
+                categories: [],
+                audience: "person" as const,
+                packages: [],
+                render: { mode: "client", module: "browser/editor-module.js" },
+            },
+        },
+        { package: draftsPackage },
+        crypto,
+    );
+}
+
+/** Write the tasks build with its board view, which declares the stack service. */
+export function tasksBuild(
+    crypto: Crypto,
+    described: typeof tasksPackage = tasksPackage,
+): Promise<BuildReader> {
+    // describe the board view
+    const board = {
+        entrypoint: "browser/board.js",
+        stylesheets: [],
+        sandbox: {},
+        screens: [],
+        panels: [],
+        opens: [],
+        categories: [],
+        audience: "person" as const,
+        packages: [installationPackage.id],
+        render: { mode: "client" as const, module: "browser/board-module.js" },
+    };
+
+    // declare the task object, package and board view
+    const declared = [
+        {
+            kind: "object",
+            kindPackageId: objectDefinition.id,
+            name: "task",
+            description: describeObject(task),
+        },
+        {
+            kind: "package",
+            kindPackageId: objectDefinition.id,
+            name: "default",
+            description: describePackage(described),
+        },
+        {
+            kind: "view",
+            kindPackageId: viewPackage.id,
+            name: "board",
+            description: {
+                name: "board",
+                title: t`Board`,
+                screens: [],
+                panels: [],
+                opens: [],
+                categories: [],
+                audience: "person" as const,
+                packages: [installationPackage.id],
+                render: { mode: "client", module: "browser/board-module.js" },
+            },
+        },
+    ];
+
+    // render the board in the view workload a view build derives
+    const rendering = TestViewBuild.views(tasks);
+    const outputs = {
+        ...rendering.outputs,
+        browser: {
+            runtime: "browser" as const,
+            emit: true,
+            workloads: {},
+            views: { board },
+            directory: "browser",
+            exports: {},
+            peers: {},
+        },
+    };
+
+    return MemoryBuild.of(tasks, declared, crypto, {
+        files: new Map([
+            [board.entrypoint, new TextEncoder().encode("export {};\n")],
+            [board.render.module, new TextEncoder().encode("export {};\n")],
+            ...rendering.files,
+        ]),
+        ...describedBuild(declared, tasks.id, KNOWN_TYPES, outputs),
+        outputs,
+    });
+}
+
+/** The articles package, whose articles their owner publishes through links. */
+export const articles = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000c5",
+    name: "@example/articles",
+    version: "2026.10.0",
+});
+
+/** An article its owner shares, publicly through a link. */
+export const article = defineObject(
+    {
+        name: "article",
+        plural: "articles",
+        title: t`${plural(argument("count"), { one: "Article", other: "Articles" })}`,
+        scope: space,
+        fields: {
+            /** The title. */
+            title: field.string(schema.string().min(1)),
+        },
+        attachments: [comment.attach({ by: "comment" })],
+        traits: [presentable({}), shareable({ isPublic: true })],
+    },
+    (method) => ({
+        create: method.create(),
+        update: method.update({
+            limits: { rate: { count: 1, every: { hours: 1 } }, key: "caller" },
+        }),
+    }),
+    { package: articles },
+);
+
+/** The articles package's handle: its reader reads, writes and shares the person's articles. */
+export const articlesPackage = definePackage(
+    {
+        ...testIdentity,
+        objects: [article],
+        capabilities: [
+            {
+                name: "main",
+                reason: t`Run the package`,
+                on: "install",
+                grants: {
+                    user: {
+                        space: [
+                            article.permission("read"),
+                            article.permission("comment"),
+                            article.permission("write"),
+                            article.permission("manage"),
+                        ],
+                    },
+                },
+            },
+        ],
+    },
+    { package: articles },
+);
+
+/** Write the articles build with its reader view. */
+export function articlesBuild(crypto: Crypto): Promise<BuildReader> {
+    // describe the reader view
+    const reader = {
+        entrypoint: "browser/reader.js",
+        stylesheets: [],
+        sandbox: {},
+        screens: [],
+        panels: [],
+        opens: [],
+        categories: [],
+        audience: "person" as const,
+        packages: [],
+        render: { mode: "client" as const, module: "browser/reader-module.js" },
+    };
+
+    // declare the article object, package and reader view
+    const declared = [
+        {
+            kind: "object",
+            kindPackageId: objectDefinition.id,
+            name: "article",
+            description: describeObject(article),
+        },
+        {
+            kind: "package",
+            kindPackageId: objectDefinition.id,
+            name: "default",
+            description: describePackage(articlesPackage),
+        },
+        {
+            kind: "view",
+            kindPackageId: viewPackage.id,
+            name: "reader",
+            description: {
+                name: "reader",
+                title: t`Reader`,
+                screens: [],
+                panels: [],
+                opens: [],
+                categories: [],
+                audience: "person" as const,
+                packages: [],
+                render: { mode: "client", module: "browser/reader-module.js" },
+            },
+        },
+    ];
+
+    // emit the browser output
+    const outputs = {
+        browser: {
+            runtime: "browser" as const,
+            emit: true,
+            workloads: {},
+            views: { reader },
+            directory: "browser",
+            exports: {},
+            peers: {},
+        },
+    };
+
+    return MemoryBuild.of(articles, declared, crypto, {
+        files: new Map([
+            [reader.entrypoint, new TextEncoder().encode("export {};\n")],
+            [reader.render.module, new TextEncoder().encode("export {};\n")],
+        ]),
+        ...describedBuild(
+            declared,
+            articles.id,
+            [...KNOWN_TYPES, ...article.attachments.map((attachment) => attachment.object)],
+            outputs,
+        ),
+        outputs,
+    });
+}
+
+/** A space a computer serves, with the owner signed in on the computer's device. */
+export interface Served {
+    /** The computer serving the space. */
+    readonly computer: TestComputer;
+    /** The region's cloud computer, which serves the forge of its home. */
+    readonly cloud: TestComputer;
+    /** The owner's login on the computer's device. */
+    readonly login: Identifier<"login">;
+    /** The space. */
+    readonly spaceId: Identifier<"space">;
+    /** The space's address: its name and its account's handle. */
+    readonly address: string;
+}
+
+/** Serve the owner's home on its cloud computer, with the organization publishing the packages. */
+export async function openHome(): Promise<Served> {
+    // open the home world and its cloud computer
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const { login } = world;
+    const { owner } = home.world;
+    const address = `@${owner.handle}`;
+
+    return { computer: home, cloud: home, login, spaceId: owner.home, address };
+}
+
+/** Serve a second space of the owner's account on the home's computer, with its Home. */
+export async function openSecond(home: Served): Promise<Served> {
+    const { owner } = home.computer.world;
+    const spaceId = await home.computer.space(home.login, owner.account, "second");
+
+    return { ...home, spaceId, address: `@${owner.handle}/second` };
+}
+
+/** Serve a work space of the owner's account on their own computer in the home's world. */
+export async function openWork(home: Served): Promise<Served> {
+    // enroll the owner's computer through the relay in their account, and create the space on it
+    const relay = home.computer.relay();
+    const computer = await TestComputer.open({
+        world: home.computer.world,
+        relay: { kind: "url", url: relay.url },
+    });
+    const { owner } = computer.world;
+    const signedIn = await computer.signIn(OWNER_EMAIL);
+    await computer.enroll(signedIn, owner.account);
+    const spaceId = await computer.space(signedIn.id, owner.account, "work");
+    const address = `@${owner.handle}/work`;
+
+    return {
+        computer,
+        cloud: home.cloud,
+        login: signedIn.id,
+        spaceId,
+        address,
+    };
+}
+
+/** Serve the owner's work space shared with a second person by invitation. */
+export async function openShared(
+    home: Served,
+): Promise<Served & { readonly member: Identifier<"login"> }> {
+    // serve the work space, and sign the second person in on its computer
+    const opened = await openWork(home);
+    const { computer, spaceId } = opened;
+    const member = await computer.signIn(MEMBER_EMAIL);
+
+    // invite them to own the space with the owner, and accept as them from their own listing
+    const object = space.reference(computer.world.owner.account, spaceId);
+    const inviting = await computer.device.session(opened.login);
+    const invitation = await inviting.client(objectPackage).invitation.create({
+        scope: computer.world.owner.account,
+        object,
+        relationship: {
+            role: Role.OWNER,
+            subject: principal.user.reference(Scope.universe.id, member.subject.id),
+        },
+    });
+    const accepting = await computer.device.session(member.id);
+    const { items } = await accepting
+        .client(accountPackage)
+        .user.invited({ id: member.subject.id });
+    expect(items.map((each) => each.id)).toEqual([invitation.id]);
+    await accepting.client(objectPackage).invitation.accept({
+        scope: computer.world.owner.account,
+        id: invitation.id,
+    });
+
+    return { ...opened, member: member.id };
+}
+
+/** Publish a build as the owner of its scope and install it in a served space, until applied. */
+export async function install(
+    served: Served,
+    build: BuildReader,
+    name: string,
+    builds: readonly BuildReader[] = [],
+) {
+    // make an image of the build with the builds it runs with
+    const { world } = served.computer;
+    await served.cloud.publish(await world.distribution.image(build, builds), world.owner);
+
+    return served.computer.install(served.login, served.spaceId, build, name);
+}
+
+/** Install tasks in a machine's space, applied with its objects served. */
+export async function installTasks(served: Served) {
+    return install(served, await tasksBuild(served.computer.environment.crypto), "tasks");
+}
+
+/** Open a view as the signed-in owner, as a browser opens its launch. */
+export async function openPage(served: Served, address: Address) {
+    // launch it, then exchange its token
+    const { device, computer } = served.computer;
+    const listener = computer;
+    const session = await device.session(served.login);
+    const signedIn = await device.signedIn(served.login);
+    const launched = await launch(device, session, address);
+    const grant = present(
+        await session.granted(principal.installation.reference(launched.space, launched.target)),
+        "the owner's grant to the view's installation",
+    );
+    const exchanged = await listener.fetch(new Request(launched.url));
+    const cookie = nth(header(exchanged, "set-cookie").split(";"), 0);
+    const origin = new URL(launched.url).origin;
+
+    // send from the page's own origin with its cookie
+    const fetch = (request: Request) => {
+        // attach the session cookie and same-origin header
+        const headers = new Headers(request.headers);
+        headers.set("cookie", cookie);
+        headers.set("sec-fetch-site", "same-origin");
+
+        return listener.fetch(new Request(request, { headers }));
+    };
+
+    // connect from the page to its space's store, the upgrade sent like the page's other requests
+    const host = present(computer.machine.hibernation, "the computer's sockets");
+    const connect = (
+        scope: string,
+        options: {
+            readonly send?: typeof fetch;
+            readonly bookmark?: Bookmark;
+            readonly mount?: string;
+        } = {},
+    ) =>
+        ObjectConnection.open({
+            scope,
+            url: ObjectConnection.url(`${origin}${options.mount ?? ScopePath.of(scope)}`),
+            websocket: (url, protocols) =>
+                host.open(options.send ?? fetch, WebSocketUpgrade.to(url, protocols)),
+            ...(options.bookmark === undefined ? {} : { bookmark: options.bookmark }),
+            environment: device.environment,
+        });
+
+    return { session, signedIn, grant, launched, exchanged, cookie, origin, fetch, connect };
+}
+
+/** Describe the refusal an origin answers with, as its JSON body states it. */
+export function answered(
+    code: string,
+    reason: string,
+    status: number,
+    message: string,
+    domain = "@destack/machine",
+): [number, string] {
+    return [
+        status,
+        JSON.stringify({
+            defined: true,
+            code,
+            status,
+            message,
+            reason,
+            domain,
+        }),
+    ];
+}
+
+/** Describe a response by its status and text. */
+export async function summary(response: Response): Promise<[number, string]> {
+    return [response.status, await response.text()];
+}
+
+/** Read a header a response must have, failing when it is missing. */
+export function header(response: Response, name: string): string {
+    return present(
+        response.headers.get(name),
+        `the ${name} header of the ${response.status} answer`,
+    );
+}
+
+/** Register a browser client from a page's origin. */
+export function registerClient(
+    page: Awaited<ReturnType<typeof openPage>>,
+    id: Identifier<"client">,
+): Promise<Response> {
+    return page.fetch(
+        new Request(`${page.origin}${OriginPath.session}`, {
+            method: "POST",
+            body: JSON.stringify({ id, name: "Firefox", platform: "macOS" }),
+        }),
+    );
+}
+
+/** Read the first cookie a response sets, as a browser sends it back. */
+export function firstCookie(response: Response): string {
+    return nth(header(response, "set-cookie").split(";"), 0);
+}
+
+/** List the events of a server-sent event stream by name, skipping its comments. */
+export function eventsOf(stream: string): string[] {
+    return stream
+        .split("\n\n")
+        .flatMap((frame) => frame.split("\n").filter((line) => line.startsWith("event: ")))
+        .map((line) => line.slice("event: ".length));
+}
+
+/** Read the context in a view's document, else the body of a response without one. */
+export async function contextOf(document: Response): Promise<unknown> {
+    const text = await document.text();
+    const embedded = /id="destack-view">(.*?)<\/script>/u.exec(text);
+
+    return embedded === null ? text : JSON.parse(nth(embedded, 1));
+}
+
+/** Read a document's view, or its text when it embeds no view. */
+export async function viewOf(document: Response): Promise<string> {
+    const context = await contextOf(document);
+
+    return typeof context === "string"
+        ? context
+        : Launched.pick({ view: true }).parse(context).view;
+}
+
+/** Write the origin of a space's installation at the scenario's listener. */
+export async function originOf(served: Served, name: string): Promise<string> {
+    const label = InstallationOrigin.format({ ...SpaceAddress.origin(served.address), name });
+    const { port } = new URL(await served.computer.device.origin());
+
+    return `http://${label}.space.localhost:${port}`;
+}
+
+/** Sign a person in at a space's Home, answering its origin and session cookie. */
+export async function signInHome(served: Served, person: TestPerson) {
+    // load Home's start signed out, then approve at the issuer until Home answers its own page
+    const { universe } = served.computer.world;
+    const listener = served.computer.computer;
+    const origin = await originOf(served, HOME_INSTALLATION);
+    let response = await listener.fetch(new Request(`${origin}/`, { headers: DOCUMENT }));
+    while (URL.canParse(header(response, "location"))) {
+        const approved = await universe.approve(header(response, "location"), person);
+        const cookie = firstCookie(response);
+        response = await listener.fetch(new Request(approved, { headers: { cookie } }));
+    }
+
+    return { origin, cookie: firstCookie(response) };
+}
+
+/** Load a view Home launched in a frame, answering its origin, cookie and document. */
+export async function loadFrame(served: Served, location: string) {
+    // exchange the launch at the view's origin on the listener, then load the page it sends to
+    const listener = served.computer.computer;
+    const launched = new URL(location);
+    const [label] = launched.hostname.split(".");
+    const { port } = new URL(await served.computer.device.origin());
+    const origin = `http://${label}.space.localhost:${port}`;
+    const exchanged = await listener.fetch(
+        new Request(`${origin}${launched.pathname}${launched.search}`, { headers: FRAME }),
+    );
+    const cookie = firstCookie(exchanged);
+    const loaded = new URL(header(exchanged, "location"), origin);
+    const document = await listener.fetch(
+        new Request(loaded.href, { headers: { cookie, ...FRAME } }),
+    );
+
+    return { origin, cookie, document };
+}
+
+/** Write the hostname label of the notes installation of a space. */
+export function notesLabel(address: SpaceAddress): string {
+    return InstallationOrigin.format({ ...SpaceAddress.origin(address), name: "notes" });
+}
+
+/** Open the view an address locates as a person from a device. */
+export async function launch(
+    device: Pick<ComputerDevice, "launch" | "locate">,
+    session: Session<UserIdentity>,
+    address: Address,
+    further: readonly PermissionReference[] = [],
+): ReturnType<ComputerDevice["launch"]> {
+    const location = await session.resolve(address, undefined, (each) => device.locate(each));
+
+    return await device.launch(session, location, further, APPROVING);
+}
+
+/** The prefix of a module URL. */
+export const MODULE_PREFIX = /^\/\.destack\/module\/[0-9a-f]{64}\.[0-9a-f]{16}\//u;
+
+/** The path of a bundle's chunk at an origin. */
+export const CHUNK_PATH = /^\/\.destack\/chunk\/[0-9a-f]{64}\.js$/u;
