@@ -774,6 +774,16 @@ class ObjectConnectionSocket {
             { once: true },
         );
         socket.addEventListener("close", (event) => {
+            // record every close, including one before the socket opened
+            TelemetryScope.of(import.meta.destack.package, environment.telemetry).log.info(
+                "destack.connection.closed",
+                {
+                    "url.full": ObjectConnectionSocket.#bare(located),
+                    "websocket.close.code": event.code,
+                    "websocket.close.reason": event.reason,
+                },
+            );
+
             // fail the socket's calls and follows with its refusal or why it closed, and open anew at the next call
             const lost = refused ?? ObjectConnectionSocket.#lost(located, event);
             this.#closes.set(socket, lost);
