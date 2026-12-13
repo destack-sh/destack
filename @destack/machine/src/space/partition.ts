@@ -1648,56 +1648,73 @@ export class SpacePartition {
             return;
         }
 
-        // plan and resolve all installations to fixed point before specifying resources, sharing each snapshot
+        // converge plan, specify, provision, deploy and serve until the served set stops moving
         let transientError: Error | undefined;
-        let state = await InstallationController.readState(store, this.id);
-        for (let pass = 0; pass < 16; pass += 1) {
-            const planned = await InstallationController.plan(
+        for (let round = 0; round < 4; round += 1) {
+            // plan and resolve all installations to fixed point before specifying resources
+            let state = await InstallationController.readState(store, this.id);
+            for (let pass = 0; pass < 16; pass += 1) {
+                const planned = await InstallationController.plan(
+                    this,
+                    store,
+                    binder,
+                    reconciliation,
+                    state,
+                );
+                state = planned.state;
+                transientError ??= planned.error;
+                const resolved = await InstallationController.resolveSpace(
+                    this,
+                    store,
+                    reconciliation,
+                    state,
+                );
+                if (!resolved && !planned.isChanged) {
+                    break;
+                }
+                if (resolved) {
+                    state = await InstallationController.readState(store, this.id);
+                }
+            }
+
+            // specify every changed resource of the space in one batch, then provision them directly
+            await binder.specify(store, this.id, {
+                ...(row === undefined ? {} : { approval: row.approval }),
+                installed: state.rows,
+                revisions: state.revisions,
+            });
+            await store.provision(this.id, reconciliation);
+
+            // deploy every ready installation before updating the object store
+            const deployed = await InstallationController.deploy(
                 this,
                 store,
                 binder,
                 reconciliation,
                 state,
             );
-            state = planned.state;
-            transientError ??= planned.error;
-            const resolved = await InstallationController.resolveSpace(
-                this,
-                store,
-                reconciliation,
-                state,
-            );
-            if (!resolved && !planned.isChanged) {
+            transientError ??= deployed.error;
+
+            // apply the converged installations to the object store once when the served set moved
+            const serveKey = SpacePartition.#serveKeyOf(deployed.rows, deployed.main);
+            const isServedMoved =
+                this.#servedState?.start !== start || this.#servedState.key !== serveKey;
+            if (!isServedMoved) {
                 break;
             }
-            if (resolved) {
-                state = await InstallationController.readState(store, this.id);
-            }
-        }
-
-        // specify every changed resource of the space in one batch, then provision them directly
-        await binder.specify(store, this.id, {
-            ...(row === undefined ? {} : { approval: row.approval }),
-            installed: state.rows,
-            revisions: state.revisions,
-        });
-        await store.provision(this.id, reconciliation);
-
-        // deploy every ready installation before updating the object store
-        const deployed = await InstallationController.deploy(
-            this,
-            store,
-            binder,
-            reconciliation,
-            state,
-        );
-        transientError ??= deployed.error;
-
-        // apply the converged installations to the object store once when the served set may have moved
-        const serveKey = SpacePartition.#serveKeyOf(deployed.rows, deployed.main);
-        if (this.#servedState?.start !== start || this.#servedState.key !== serveKey) {
             await this.#applyServed(reconciliation.signal);
             this.#servedState = { start, key: await this.#serveStateKey() };
+
+            // provision any resources declared during deploy, then continue if anything still waits
+            await store.provision(this.id, reconciliation);
+            const hasUnconverged = deployed.rows.some(
+                (each) =>
+                    each.deletedAt === null &&
+                    (each.desired === null || each.current?.id !== each.desired.id),
+            );
+            if (!hasUnconverged) {
+                break;
+            }
         }
 
         // rethrow any transient failure after healthy installations converged so the loop retries
