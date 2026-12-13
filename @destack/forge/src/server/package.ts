@@ -8,7 +8,7 @@ import {
     PublishConfiguration,
 } from "@destack/package";
 import { type MethodCallOf, PackageDescription, type ResultOf } from "@destack/object";
-import { type Digest, present, schema, Version } from "@destack/schema";
+import { Digest, found, present, schema, Version } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import { NpmTarball } from "@destack/registry/npm";
 import {
@@ -61,10 +61,30 @@ async function prepare(
     store: BuildStore,
     distribution: Distribution,
 ): Promise<readonly Publication[]> {
-    // lease the pushed images through the publish
+    // lease and read every pushed image concurrently
     const { images } = context.input;
     const request = present(context.requestId, "the release's request");
     const until = new Date(RequestId.expiry(request, context.now));
+    const reads = await Promise.all(
+        images.map(async (image) => {
+            await store.lease(image, until);
+            if (!(await store.contains(image))) {
+                throw ForgeError.of("BUILD_NOT_FOUND", `image '${image}' not found`);
+            }
+
+            return { image, read: await store.image(image) };
+        }),
+    );
+
+    // read each distinct manifest across all images' layers once, concurrently
+    const digests = [...new Set(reads.flatMap(({ read }) => BuildImage.layers(read).flat()))];
+    const manifests = new Map<Digest, BuildManifest>(
+        await Promise.all(
+            digests.map(async (digest) => [digest, await store.get(digest)] as const),
+        ),
+    );
+
+    // take each root and its required owned packages not shipped by the engine, required ones first
     const owned = new Map<
         Digest,
         {
@@ -73,20 +93,11 @@ async function prepare(
             readonly given: Digest | undefined;
         }
     >();
-    for (const image of images) {
-        // require a pushed image
-        await store.lease(image, until);
-        if (!(await store.contains(image))) {
-            throw ForgeError.of("BUILD_NOT_FOUND", `image '${image}' not found`);
-        }
-        const read = await store.image(image);
-
-        // take the root, and the required packages of its handle the engine does not ship, required ones
-        //  first, each once, as given when a root
-        const root = BuildManifest.package(await store.get(read.root));
+    for (const { image, read } of reads) {
+        const root = BuildManifest.package(found(manifests, read.root));
         const { handle } = PackageName.split(root.name);
         for (const digest of BuildImage.layers(read).flat()) {
-            const manifest = await store.get(digest);
+            const manifest = found(manifests, digest);
             const given = digest === read.root ? image : undefined;
             const isOwned =
                 BuildManifest.isPackage(manifest) &&
@@ -98,46 +109,104 @@ async function prepare(
         }
     }
 
-    // check each in its own image, skipping a required one already released, as pnpm's recursive publish does
-    const publishing = new Set<string>();
-    const candidates: Publication[] = [];
+    // read already-released versions for owned packages once, skipping unreleased-check work for taken required ones
+    const ownedIds = [
+        ...new Set([...owned.values()].map(({ manifest }) => BuildManifest.package(manifest).id)),
+    ];
+    const ownedVersions = [
+        ...new Set(
+            [...owned.values()].map(({ manifest }) => BuildManifest.package(manifest).version),
+        ),
+    ];
+    const existing =
+        ownedIds.length === 0
+            ? []
+            : await context.read(release).findMany({
+                  where: { parent: { id: { in: ownedIds } }, version: { in: ownedVersions } },
+              });
+    const released = new Map(existing.map((each) => [`${each.parent.id}@${each.version}`, each]));
+    const pending: {
+        readonly digest: Digest;
+        readonly image: BuildImage;
+        readonly given: Digest | undefined;
+        readonly key: string;
+    }[] = [];
     for (const [digest, { manifest, image, given }] of owned) {
-        // leave a required package's version released before alone
         const required = BuildManifest.package(manifest);
-        const [taken] = await context.read(release).findMany({
-            where: { parent: { id: required.id }, version: required.version },
-            limit: 1,
-        });
-        if (given === undefined && taken !== undefined) {
+        const key = `${required.id}@${required.version}`;
+        if (given === undefined && released.has(key)) {
             continue;
         }
-
-        // check each given root and each unreleased required one, counting it as released for those after it
-        const checked = given ?? (await store.putImage(BuildImage.at(image, digest)));
-        await store.lease(checked, until);
-        const candidate = await check(context, store, distribution, checked, publishing);
-        publishing.add(`${candidate.package.id}@${candidate.package.version}`);
-        candidates.push(candidate);
+        pending.push({ digest, image, given, key });
     }
 
-    return candidates;
+    // check each package concurrently with the ordered prefix of packages releasing before it
+    const checked = await Promise.all(
+        pending.map(async ({ digest, image, given }, index) => {
+            // resolve and lease the package's image, then check it against earlier releases
+            const resolved = given ?? (await store.putImage(BuildImage.at(image, digest)));
+            if (given === undefined) {
+                await store.lease(resolved, until);
+            }
+            const publishing = new Set(pending.slice(0, index).map((each) => each.key));
+
+            return check(context, store, distribution, resolved, publishing, released);
+        }),
+    );
+
+    // copy up all checked images and their builds once, and store every npm tarball in one batch
+    const copies = new Map<
+        string,
+        { readonly kind: "image" | "manifest"; readonly digest: Digest }
+    >();
+    for (const item of checked) {
+        copies.set(`image:${item.image}`, { kind: "image", digest: item.image });
+        for (const build of item.builds) {
+            copies.set(`manifest:${build}`, { kind: "manifest", digest: build });
+        }
+    }
+    if (copies.size > 0) {
+        await store.copyUp([...copies.values()]);
+    }
+    if (checked.length > 0) {
+        await store.blobs.put(
+            checked.map(({ tarball, tarballBytes }) => ({
+                digest: tarball,
+                size: tarballBytes.byteLength,
+                open: async () =>
+                    (async function* () {
+                        yield tarballBytes;
+                    })(),
+            })),
+        );
+    }
+
+    return checked.map(({ publication }) => publication);
 }
-/** Check and copy up one package's image before the publish's transaction. */
+
+/** Check one package's image and pack its npm tarball before the publish's transaction. */
 async function check(
     context: MethodCallOf<typeof packageObject, "publish", readonly Publication[] | undefined>,
     store: BuildStore,
     distribution: Distribution,
     image: Digest,
     publishing: ReadonlySet<string>,
-): Promise<Publication> {
+    released: ReadonlyMap<string, { readonly image: Digest }>,
+): Promise<{
+    readonly image: Digest;
+    readonly builds: readonly Digest[];
+    readonly tarball: Digest;
+    readonly tarballBytes: Uint8Array<ArrayBuffer>;
+    readonly publication: Publication;
+}> {
     // read the image's root build
     const { account, commit } = context.input;
     const read = await store.image(image);
     const contents = await store.contents(read.root);
 
     // require the root build's graph, which every release carries for its readers
-    const released = BuildManifest.package(contents.manifest);
-    const { id, name, version } = released;
+    const releasedPackage = BuildManifest.package(contents.manifest);
+    const { id, name, version } = releasedPackage;
     if (!(await store.isIndexed(read.root))) {
         throw ForgeError.of(
             "BUILD_INVALID",
@@ -175,47 +244,41 @@ async function check(
     await requirePublished(context, id, entries, publishing, distribution);
 
     // answer the release of this version again when another image of the same build published it
-    const [taken] = await context
-        .read(release)
-        .findMany({ where: { parent: { id }, version }, limit: 1 });
+    const taken = released.get(`${id}@${version}`);
     const isRepeated =
         taken !== undefined &&
         taken.image !== image &&
         (await store.image(taken.image)).root === read.root;
 
-    // copy up the image and every build it lists
-    const builds = BuildImage.builds(read).map((build) => ({
-        kind: "manifest" as const,
-        digest: build,
-    }));
-    await store.copyUp([{ kind: "image", digest: image }, ...builds]);
-
-    // pack the tarball npm clients download once, and store it for the release to refer to
-    const { bytes, listed } = await NpmTarball.pack(store, image, context.environment);
-    const tarball = await store.blobs.write(
-        (async function* () {
-            yield bytes;
-        })(),
-    );
-
-    // read the visibility the package file asks through npm's access
-    const authored = PackageAccess.parse(
-        JSON.parse(new TextDecoder().decode(await contents.load(PACKAGE_FILE))),
-    );
+    // pack the tarball npm clients download once and read the package's metadata
+    const [{ bytes, listed }, packageFile, declarations, presentation] = await Promise.all([
+        NpmTarball.pack(store, image, context.environment),
+        contents.load(PACKAGE_FILE),
+        contents.declarations(),
+        presentationOf(contents),
+    ]);
+    const tarball = await Digest.of(bytes, context.environment.crypto);
+    const authored = PackageAccess.parse(JSON.parse(new TextDecoder().decode(packageFile)));
     const access = authored.publishConfig?.access;
 
     return {
-        package: { id, name, version },
-        ...(access === undefined ? {} : { visibility: NPM_ACCESS[access] }),
-        release: {
-            image: isRepeated ? taken.image : image,
-            commit,
-            version,
-            role: contents.manifest.role,
-            declarations: await contents.declarations(),
-            npm: listed,
-            tarball,
-            presentation: await presentationOf(contents),
+        image,
+        builds: BuildImage.builds(read),
+        tarball,
+        tarballBytes: bytes,
+        publication: {
+            package: { id, name, version },
+            ...(access === undefined ? {} : { visibility: NPM_ACCESS[access] }),
+            release: {
+                image: isRepeated ? taken.image : image,
+                commit,
+                version,
+                role: contents.manifest.role,
+                declarations,
+                npm: listed,
+                tarball,
+                presentation,
+            },
         },
     };
 }
@@ -260,18 +323,18 @@ async function requirePublished(
     const ids = new Set(hosted.map((each) => each.id));
     for (const dependency of dependencies.filter((each) => ids.has(each.id))) {
         const key = `${dependency.id}@${dependency.version}`;
-        const found = releases.get(key);
+        const existing = releases.get(key);
         const locked = `${dependency.name}@${dependency.version}`;
 
         // refuse a version yanked, which new dependents skip
-        if (found !== undefined && found.yankedAt !== null) {
+        if (existing !== undefined && existing.yankedAt !== null) {
             throw ForgeError.of(
                 "DEPENDENCY_BLOCKED",
                 `cannot release with dependency '${locked}': yanked`,
             );
         }
         // refuse a version neither released nor in this publish
-        else if (found === undefined && !publishing.has(key)) {
+        else if (existing === undefined && !publishing.has(key)) {
             throw ForgeError.of(
                 "DEPENDENCY_BLOCKED",
                 `cannot release with dependency '${locked}': not published`,
@@ -283,39 +346,48 @@ async function requirePublished(
 async function publish(
     context: MethodCallOf<typeof packageObject, "publish">,
 ): Promise<ResultOf<typeof packageObject, "publish">> {
-    // publish each package in the order its checks ran, required ones first
+    // create each package, then its release, then point the channel, preserving required-first order
     const { account } = context.input;
-    for (const published of context.prepared) {
-        // create the package the first time, readable as asked, else as its package file asks
-        const { id, name } = published.package;
-        const visibility = context.input.visibility ?? published.visibility;
-        await context.mutate(context.caller, [
-            packageObject.call("create", {
-                id,
-                account,
-                name: PackageName.split(name).local,
-                role: published.release.role,
-                ...(visibility === undefined ? {} : { visibility }),
-            }),
-        ]);
+    const { prepared } = context;
+    if (prepared.length > 0) {
+        await context.mutate(
+            context.caller,
+            prepared.map((published) => {
+                const { id, name } = published.package;
+                const visibility = context.input.visibility ?? published.visibility;
 
-        // insert the release, which advances the package's role and vocabulary
-        const [created] = await context.mutate(context.self, [
-            release.call("create", { parent: { id }, ...published.release }),
-        ]);
-
-        // point the publish's channel at the release
-        await context.mutate(context.self, [
-            channel.call("create", {
-                parent: { id },
-                name: context.input.channel,
-                release: { id: present(created, "a published release").id },
+                return packageObject.call("create", {
+                    id,
+                    account,
+                    name: PackageName.split(name).local,
+                    role: published.release.role,
+                    ...(visibility === undefined ? {} : { visibility }),
+                });
             }),
-        ]);
+        );
+        const created = await context.mutate(
+            context.self,
+            prepared.map((published) =>
+                release.call("create", {
+                    parent: { id: published.package.id },
+                    ...published.release,
+                }),
+            ),
+        );
+        await context.mutate(
+            context.self,
+            prepared.map((published, index) =>
+                channel.call("create", {
+                    parent: { id: published.package.id },
+                    name: context.input.channel,
+                    release: { id: present(created[index], "a published release").id },
+                }),
+            ),
+        );
     }
 
     return {
-        releases: context.prepared.map((published) => ({
+        releases: prepared.map((published) => ({
             package: published.package,
             image: published.release.image,
         })),
