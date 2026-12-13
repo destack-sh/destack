@@ -2278,19 +2278,12 @@ export class ObjectStore {
 
     /** Route an object's methods to the call pipeline. */
     #route(object: ObjectType): Record<string, Router<ProcedureRouter, RequestContext>> {
-        // bind each method's procedure to the call pipeline, and $watch to its list query stream
+        // bind each method's procedure to the call pipeline
         const routes: Record<string, Router<ProcedureRouter, RequestContext>> = {};
-        const listName = Object.entries(object.methods).find(
-            ([, method]) => method.kind === "list" && Method.isRouted(method),
-        )?.[0];
         for (const [name, procedure] of Object.entries(callableProcedures(object))) {
             routes[name] = implement(procedure)
                 .$context<RequestContext>()
-                .handler(({ input, context }) =>
-                    name === "$watch" && listName !== undefined
-                        ? this.#watchQuery(object, listName, input, context)
-                        : this.#answer(object, name, input, context),
-                );
+                .handler(({ input, context }) => this.#answer(object, name, input, context));
         }
 
         return routes;
@@ -2350,7 +2343,7 @@ export class ObjectStore {
                 return await this.#answer(object, name, called, context);
             }),
             watch: store.watch.handler(async ({ input, context }) => {
-                // watch a list query in the given scope
+                // read the call in the given scope
                 const {
                     object,
                     name,
@@ -2364,7 +2357,7 @@ export class ObjectStore {
                     );
                 }
 
-                return await this.#watchQuery(object, name, called, context);
+                return await this.#watch(object, name, called, context);
             }),
             broadcast: store.broadcast.handler(async ({ input, context }) => {
                 // send as the request's caller, in the scope it entered, refusing a type outside its protocol
@@ -2668,22 +2661,32 @@ export class ObjectStore {
         }
     }
 
-    /** Stream a list query's pages until aborted. */
-    async #watchQuery(
+    /** Stream a call's values until aborted. */
+    async #watch(
         object: ObjectType,
         name: string,
         raw: unknown,
         context: RequestContext,
     ): Promise<AsyncGenerator> {
-        // enter the target scope and stream the list query's pages
+        // refuse a call that neither streams nor lists
+        const method = object.method(name);
+        if (method.isStreaming !== true && method.kind !== "list") {
+            throw ObjectError.of(
+                "METHOD_INVALID",
+                `watch of '${object.name}.${name}' is invalid: it neither streams nor lists`,
+            );
+        }
+
+        // stream the method's values, or the list's page on each commit
         const input = schema.jsonObject().parse(raw);
         const scope = object.readScope(name, input);
         await this.enter(context, scope, false);
         const caller = context.access(scope);
+        const call = object.call(name, input);
 
-        return await this.#stream(caller, object.call(name, input), context.signal, (called) =>
-            watch(called),
-        );
+        return method.isStreaming === true
+            ? await this.#stream(caller, call, context.signal)
+            : await this.#stream(caller, call, context.signal, (called) => watch(called));
     }
 
     /** Stream values from a streaming method until it completes or the caller disconnects. */

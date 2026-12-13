@@ -2993,9 +2993,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Describe every callable method's input and output as one document. */
     #describeMethods(): MethodDescriptions {
         // collect each callable method's input and output schema
-        const procedures = Object.entries(callableProcedures(this)).filter(
-            ([name]) => name in this.methods,
-        );
+        const procedures = Object.entries(callableProcedures(this));
         const payloads = Object.fromEntries(
             procedures.flatMap(([name]) => [
                 [`${name}.input`, this.input(name)],

@@ -153,22 +153,6 @@ export function callableProcedures(
             input,
             method.isStreaming === true ? eventIterator(output) : output,
         );
-
-        // derive a stateless query stream beside every routed list method
-        if (method.kind === "list") {
-            procedures["$watch"] = ObjectProcedure.procedure(
-                Procedure.of({
-                    package: PackageVersion.of(object.package),
-                    authentication: "public",
-                    permission: { rows: object.policy.permission(method.permission) },
-                    audit: false,
-                    convert: object.conversions(name),
-                }),
-                { method: "POST", path: `${collection}/query/watch` },
-                input,
-                eventIterator(output),
-            );
-        }
     }
 
     return procedures;

@@ -311,9 +311,9 @@ export const objectStoreProcedures = {
     })
         .input(
             schema.object({
-                /** The scope the query watches. */
+                /** The scope the call reads. */
                 scope: schema.string().min(1),
-                /** The list call whose page streams on each change. */
+                /** The call to stream: a streaming method, or a list. */
                 call: Call,
             }),
         )
