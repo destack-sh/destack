@@ -1850,12 +1850,6 @@ export class MethodCall<
             ...numbered,
         };
 
-        // require the grant to allow the written row
-        const location = this.#location;
-        if (location.kind === "store" && !location.isPredicted) {
-            await location.authorization.requireWrittenWithinGrant(this.permission(), object, row);
-        }
-
         return row;
     }
 
