@@ -2,6 +2,7 @@ import { argument, t } from "@destack/locale";
 import type { DeclarationReference } from "@destack/package/declare";
 import type { JsonObject } from "@destack/schema";
 import * as style from "@destack/style";
+import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 import { media } from "@destack/style/media.stylex";
 import { color, space, swatch } from "@destack/theme/tokens.stylex";
 import {
@@ -186,12 +187,20 @@ export function StatusBarEntry(properties: StatusBarEntryProperties): JSX.Elemen
                 tone={content().tone}
                 progress={content().progress}
             />
-            <span title={content().text} {...style.attrs(styles.text)}>
+            <span
+                title={content().text}
+                {...style.attrs(content().display === "icon" ? visuallyHiddenStyle() : styles.text)}
+            >
                 {content().text}
             </span>
         </>
     );
-    const overflow = () => ({ priority: properties.entry.priority, label: properties.entry.title });
+    const overflow = () => ({
+        priority: properties.entry.priority,
+        label: properties.entry.title,
+        // tell an icon's text on hover
+        ...(content().display === "icon" ? { title: content().text } : {}),
+    });
 
     // open the panel, run the action, or only tell
     return (
