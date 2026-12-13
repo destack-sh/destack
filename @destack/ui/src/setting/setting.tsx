@@ -12,7 +12,16 @@ import {
 import { Section, SectionDescription, SectionHeader, SectionTitle } from "../section/index.ts";
 import { Stack } from "../stack/index.ts";
 import { useSchemaInputs, ValueInput } from "../value-field/index.ts";
-import { For, type JSX, Show, untrack, useLocale, useSetting } from "@destack/view";
+import {
+    For,
+    type JSX,
+    type SettingState,
+    Show,
+    untrack,
+    useLocale,
+    useSetting,
+} from "@destack/view";
+import { SettingTargetMenu } from "../setting-target/index.ts";
 import type { Setting } from "@destack/setting";
 
 /** The search outside search results, which marks nothing. */
@@ -96,11 +105,19 @@ export function SettingRow(properties: {
     /** The package the value applies to, or every package. */
     readonly placed: SettingPlace;
 }): JSX.Element {
+    // follow the value once, for the control and the menu of where it applies
+    const state = useSetting(
+        untrack(() => properties.setting),
+        untrack(() => properties.placed),
+    );
+    const [, , target] = state;
+
     return (
         <Item size="sm">
-            {/* Title and description */}
+            {/* Title, description and where the value applies */}
             <ItemContent>
                 <SettingTexts setting={properties.setting} search={properties.search} />
+                <SettingTargetMenu target={target} />
             </ItemContent>
 
             {/* Control */}
@@ -108,7 +125,7 @@ export function SettingRow(properties: {
                 <SettingControl
                     setting={properties.setting}
                     search={properties.search}
-                    placed={properties.placed}
+                    state={state}
                 />
             </ItemActions>
         </Item>
@@ -130,12 +147,15 @@ export function SettingBlock(properties: {
     const setting = untrack(() => properties.setting);
     const { definition } = setting;
     const isRows = inputs.placement(setting.type) === "rows";
+
+    // follow the value once, for the control and the menu of where it applies
+    const state = useSetting(
+        setting,
+        untrack(() => properties.placed),
+    );
+    const [, , target] = state;
     const control = () => (
-        <SettingControl
-            setting={properties.setting}
-            search={properties.search}
-            placed={properties.placed}
-        />
+        <SettingControl setting={properties.setting} search={properties.search} state={state} />
     );
 
     return (
@@ -155,6 +175,7 @@ export function SettingBlock(properties: {
                         </SectionDescription>
                     )}
                 </Show>
+                <SettingTargetMenu target={target} />
             </SectionHeader>
 
             {/* Control, as the card's rows or in a row of its own */}
@@ -216,22 +237,19 @@ export function SettingDescription(properties: {
     );
 }
 
-/** Render the control a setting's value takes, following and storing its value. */
+/** Render the control a setting's value takes, storing its value where it applies. */
 export function SettingControl(properties: {
     /** The setting. */
     readonly setting: Setting;
     /** The search whose matches its texts mark, an empty one outside search. */
     readonly search: Search;
-    /** The package the value applies to, or every package. */
-    readonly placed: SettingPlace;
+    /** The setting's value where the page stands. */
+    readonly state: SettingState<schema.Schema>;
 }): JSX.Element {
-    // follow the value, and read the input its action takes with the setting's choices
+    // read the value, and the input its action takes with the setting's choices
     const locale = useLocale();
     const setting = untrack(() => properties.setting);
-    const [value, set] = useSetting(
-        setting,
-        untrack(() => properties.placed),
-    );
+    const [value, set] = properties.state;
 
     return (
         <ValueInput
