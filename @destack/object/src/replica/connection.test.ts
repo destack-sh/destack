@@ -3,6 +3,8 @@ import { type ClientSocket, REFUSAL_PROTOCOL, WebSocketUpgrade } from "@destack/
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import { type Page, RequestId, type Subscription } from "@destack/sync";
 import { present, schema } from "@destack/schema";
+import { ListPage } from "../method/page.ts";
+import { LIST_METHOD } from "../object/object.ts";
 import { Failure } from "@destack/error";
 import { expect, refusal, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
@@ -35,6 +37,9 @@ const PERSON_ID = schema.identifier("user").parse("user-01996ab0-0000-7000-8000-
 
 /** More follows than a browser opens HTTP/1.1 connections to one origin, which is six. */
 const FOLLOWS = 8;
+
+/** A page of notebooks. */
+const PAGE = ListPage.schema(schema.jsonObject());
 
 /** Connect alice to the served notes, recording each socket the connection opens. */
 async function connect() {
@@ -118,6 +123,40 @@ test("answer a call below its client span", async () => {
 
     // expect the client's span, and the server's answer below it
     expect(tree).toEqual([" > store/watermark", "store/watermark > store/watermark"]);
+});
+
+test("watch a list page on each commit", async () => {
+    // watch the space's notebooks over the socket
+    const { connection, served } = await connect();
+    const watching = new AbortController();
+    const pages = connection.watch(notebook, LIST_METHOD, {}, watching.signal);
+    const empty = await pages.next();
+
+    // create a notebook, then read the next page
+    await connection.store.push({
+        scope: spaceId,
+        mutations: [
+            {
+                id: RequestId.create(served.environment),
+                calls: [
+                    {
+                        type: notebook.typeReference,
+                        method: "create",
+                        release: notebook.package.version,
+                        edition: 1,
+                        input: { name: "Journal" },
+                    },
+                ],
+            },
+        ],
+    });
+    const created = await pages.next();
+    watching.abort();
+
+    // expect the empty page, then the page with the notebook
+    const names = (page: typeof empty) =>
+        page.done === true ? undefined : PAGE.parse(page.value).items.map((item) => item["name"]);
+    expect([names(empty), names(created)]).toEqual([[], ["Journal"]]);
 });
 
 test("stop one follow", async () => {

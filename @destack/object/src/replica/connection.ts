@@ -40,9 +40,8 @@ import { ClientPeer } from "@orpc/standard-server-peer";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
 import { ListPage, MAX_PAGE_LIMIT } from "../method/page.ts";
-import { Method } from "../method/method.ts";
 import { ObjectDescription } from "../object/description.ts";
-import type { ObjectType } from "../object/object.ts";
+import { LIST_METHOD, type ObjectType } from "../object/object.ts";
 import type { ProcedureClient } from "../procedure/index.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { procedureHeaders } from "../client/package.ts";
@@ -400,18 +399,8 @@ export class ObjectConnection implements ObjectRemote {
         query: Pick<ObjectQueryInput, "where" | "orderBy" | "limit" | "permission"> &
             Readonly<Record<string, unknown>> = {},
     ): Promise<readonly JsonObject[]> {
-        // find the type's list method
-        const method = Object.entries(object.methods).find(
-            ([, declared]) => declared.kind === "list" && Method.isRouted(declared),
-        )?.[0];
-        if (method === undefined) {
-            throw ObjectError.of(
-                "LIST_METHOD_NOT_FOUND",
-                `list method of ${object.name} not found`,
-            );
-        }
-
         // read pages until the last one or the limit, each continuing from the one before
+        const method = LIST_METHOD;
         const input = schema.jsonObject().parse(query);
         const { limit } = query;
         const rows: JsonObject[] = [];
@@ -432,42 +421,38 @@ export class ObjectConnection implements ObjectRemote {
         return rows;
     }
 
-    /** Stream a type's list query page on each commit until the signal aborts. */
+    /** Stream a call's values until aborted. */
     async *watch(
         object: ObjectType,
-        query: Pick<ObjectQueryInput, "where" | "orderBy" | "limit" | "permission"> &
-            Readonly<Record<string, unknown>>,
-        signal: AbortSignal,
-    ): AsyncGenerator<ListPage<JsonObject>> {
-        // find the type's list method and scope
-        const method = Object.entries(object.methods).find(
-            ([, declared]) => declared.kind === "list" && Method.isRouted(declared),
-        )?.[0];
-        if (method === undefined) {
+        name: string,
+        input: JsonObject,
+        signal?: AbortSignal,
+    ): AsyncGenerator<JsonValue> {
+        // refuse a call that changes objects
+        const scope = present(this.scope, `the scope '${object.name}.${name}' watches`);
+        const built = object.callFrom(name, input, scope, this.#options.environment);
+        if (built.kind !== "query") {
             throw ObjectError.of(
-                "LIST_METHOD_NOT_FOUND",
-                `list method of ${object.name} not found`,
+                "METHOD_INVALID",
+                `watch of '${object.name}.${name}' is invalid: it changes objects`,
             );
         }
-        const scope = present(this.scope, `the scope '${object.name}.${method}' watches`);
-        const field = object.route.field;
-        const input = schema.jsonObject().parse({
-            ...(field === undefined ? {} : { [field]: scope }),
-            ...query,
-        });
+        const read = object.readScope(name, built.call.input);
 
-        // stream pages over the store's watch procedure until aborted
+        // stream its values until aborted
         const watching = new AbortController();
-        const stop = AbortSignal.any([signal, watching.signal]);
+        const stop =
+            signal === undefined ? watching.signal : AbortSignal.any([signal, watching.signal]);
         const stream = await this.#call((store) =>
-            store.watch({ scope, call: object.call(method, input) }, { signal: stop }),
+            store.watch({ scope: read, call: built.call }, { signal: stop }),
         );
+        const json = schema.json();
         try {
-            for await (const raw of stream) {
-                if (signal.aborted) {
+            for await (const value of stream) {
+                if (signal?.aborted === true) {
                     return;
                 }
-                yield PAGE.parse(raw);
+                yield json.parse(value);
             }
         } finally {
             watching.abort();
