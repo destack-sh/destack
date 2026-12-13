@@ -90,6 +90,9 @@ const BASE = `${OriginPath.development}/`;
 /** The environment Vite serves pages from, which its client connects to. */
 const CLIENT_ENVIRONMENT = "client";
 
+/** The modules outlined at once, well under macOS's default limit of 256 open files. */
+const OUTLINE_CONCURRENCY = 64;
+
 /** A runner's open stream of an environment's updates. */
 interface UpdateStream {
     /** Write an event. */
@@ -319,12 +322,13 @@ export class CompilerWorker implements AsyncDisposable {
         readonly outlines: readonly Outline[];
         readonly scenarios: readonly ScenarioDeclaration[];
     }> {
-        // outline each of its modules from their syntax
+        // outline each of its modules from their syntax in bounded parallel batches
         const outliner = new Outliner(this.environment, this.#modules, project.resolver);
         const files = await Project.files(project.directory, this.environment.files);
-        const outlines = [];
-        for (const file of files) {
-            outlines.push(await outliner.outline(file));
+        const outlines: Outline[] = [];
+        for (let start = 0; start < files.length; start += OUTLINE_CONCURRENCY) {
+            const batch = files.slice(start, start + OUTLINE_CONCURRENCY);
+            outlines.push(...(await Promise.all(batch.map((file) => outliner.outline(file)))));
         }
 
         // take the definitions evaluated last while neither the stamps nor a module changed, as a build and its index both read them
