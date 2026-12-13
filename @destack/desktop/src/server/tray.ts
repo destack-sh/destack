@@ -5,7 +5,7 @@ import type { SelectRecord } from "@destack/db";
 import type { COMPUTER_TUNNELS, computer } from "@destack/machine/device";
 import type { Workbench } from "../workload/workbench.ts";
 import { Subscription } from "@destack/object/client";
-import { type DeviceReplica } from "@destack/object/device";
+import { type DeviceClient } from "@destack/object/device";
 import { type Identifier, present } from "@destack/schema";
 import type { Shell } from "../shell/index.ts";
 import { Menu, type MenuEntry } from "./menu.ts";
@@ -56,7 +56,7 @@ export interface TrayView {
 /** Show how this computer serves its spaces in the tray. */
 export class Tray {
     /** This computer's machine and the account's spaces, replicated as the person. */
-    readonly #account: DeviceReplica<{
+    readonly #account: DeviceClient<{
         readonly machine: typeof machine;
         readonly placement: typeof placement;
         readonly space: typeof space;
@@ -66,7 +66,7 @@ export class Tray {
     /** This computer's machine. */
     readonly #machineId: Identifier<"machine">;
     /** This computer's record, stating its tunnel. */
-    readonly #computers: DeviceReplica<{ readonly computer: typeof computer }>;
+    readonly #computers: DeviceClient<{ readonly computer: typeof computer }>;
     /** The menus showing the items. */
     readonly #menu: Menu;
     /** The native shell showing the status on the tray icon. */
@@ -80,12 +80,12 @@ export class Tray {
 
     /** Show this computer's machine from the account's objects in the tray. */
     constructor(options: {
-        readonly account: DeviceReplica<{
+        readonly account: DeviceClient<{
             readonly machine: typeof machine;
             readonly placement: typeof placement;
             readonly space: typeof space;
         }>;
-        readonly computers: DeviceReplica<{ readonly computer: typeof computer }>;
+        readonly computers: DeviceClient<{ readonly computer: typeof computer }>;
         readonly person: Pick<Workbench, "spaceAddress">;
         readonly machineId: Identifier<"machine">;
         readonly menu: Menu;

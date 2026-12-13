@@ -1,4 +1,4 @@
-import type { DeviceReplica } from "@destack/object/device";
+import type { DeviceClient } from "@destack/object/device";
 import { type Address, SYNCED } from "@destack/object";
 import { Link } from "../link/index.ts";
 import {
@@ -69,7 +69,7 @@ export type WindowState =
 /** What a window works with: the rows it observes, the shell it shows in and its failures. */
 export interface WindowContext {
     /** The desktop's local objects, which store the window rows. */
-    readonly objects: DeviceReplica<typeof DESKTOP_OBJECTS>;
+    readonly objects: DeviceClient<typeof DESKTOP_OBJECTS>;
     /** The native shell. */
     readonly shell: Shell;
     /** Report a failure no event answers, such as a place written late. */

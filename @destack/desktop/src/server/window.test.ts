@@ -1,4 +1,4 @@
-import type { DeviceReplica } from "@destack/object/device";
+import type { DeviceClient } from "@destack/object/device";
 import { testSimulation } from "@destack/object/test";
 import { expect, test } from "@destack/test";
 import { Link } from "../link/index.ts";
@@ -20,7 +20,7 @@ const TASKS = "destack:@florian/personal/tasks/board";
 function opened(
     row: WindowRow,
     url: string,
-    objects: DeviceReplica<typeof DESKTOP_OBJECTS>,
+    objects: DeviceClient<typeof DESKTOP_OBJECTS>,
 ): Window {
     const address = present(links.parse(row.link), `the address of ${row.link}`);
     const context = {
@@ -39,7 +39,7 @@ function opened(
 function shown(
     row: WindowRow,
     url: string,
-    objects: DeviceReplica<typeof DESKTOP_OBJECTS>,
+    objects: DeviceClient<typeof DESKTOP_OBJECTS>,
 ): WindowState {
     return { kind: "shown", window: opened(row, url, objects) };
 }

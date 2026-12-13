@@ -7,7 +7,7 @@ import type { SpaceAddress } from "@destack/account/address";
 import type { ViewCategory } from "@destack/package/manifest";
 import type { Address } from "@destack/object";
 import { ViewAddress } from "@destack/view/declare";
-import type { DeviceReplica } from "@destack/object/device";
+import type { DeviceClient } from "@destack/object/device";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { banners } from "@destack/notification/setting";
 import type { SelectRecord } from "@destack/db";
@@ -67,7 +67,7 @@ export type WorkbenchDesktop = Pick<
     /** This computer's device: its issuer, views it launches and visits of objects it opens. */
     readonly device: Pick<ComputerDevice, "id" | "url" | "locate" | "view" | "open"> & {
         /** This computer's settings. */
-        readonly local: DeviceReplica<{ readonly deviceSetting: typeof deviceSetting }>;
+        readonly local: DeviceClient<{ readonly deviceSetting: typeof deviceSetting }>;
         /** The issuer people sign in at, whose origin signs the windows' origins in. */
         readonly issuer: Pick<ComputerDevice["issuer"], "url">;
     };
@@ -88,20 +88,20 @@ export class Workbench {
     /** The shortcut floating the command palette. */
     readonly shortcut: GlobalShortcut;
     /** The person's inbox replicated from their home, which the banners and the badge follow. */
-    readonly inbox: DeviceReplica<{
+    readonly inbox: DeviceClient<{
         readonly notification: typeof notification;
         readonly notice: typeof notice;
         readonly message: typeof message;
         readonly receipt: typeof receipt;
     }>;
     /** This computer's machine and the account's spaces, replicated for the tray. */
-    readonly account: DeviceReplica<{
+    readonly account: DeviceClient<{
         readonly machine: typeof machine;
         readonly placement: typeof placement;
         readonly space: typeof space;
     }>;
     /** The person's settings replicated from the universe, which the shortcut follows. */
-    readonly settings: DeviceReplica<{ readonly setting: typeof setting }>;
+    readonly settings: DeviceClient<{ readonly setting: typeof setting }>;
     /** The desktop's telemetry while the person is signed in, exported to their home. */
     readonly telemetry: Telemetry;
     /** The desktop's failures, captured in that telemetry. */
@@ -492,7 +492,7 @@ export class Workbench {
 
     /** Show the windows at each change of their rows, until stopped. */
     async #followWindows(
-        objects: DeviceReplica<typeof DESKTOP_OBJECTS>,
+        objects: DeviceClient<typeof DESKTOP_OBJECTS>,
         signal: AbortSignal,
     ): Promise<void> {
         for await (const rows of objects.window.findMany().watch(signal)) {

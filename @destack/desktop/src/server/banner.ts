@@ -2,7 +2,7 @@ import { installation } from "@destack/installation/object";
 import type { ComputerDevice } from "@destack/machine/device";
 import type { Workbench } from "../workload/workbench.ts";
 import { Subscription } from "@destack/object/client";
-import { type DeviceReplica } from "@destack/object/device";
+import { type DeviceClient } from "@destack/object/device";
 import { type Message, message } from "@destack/message/client";
 import {
     notice,
@@ -62,13 +62,13 @@ export class Banner {
 
     /** Follow a desktop's messages, its inbox and its banners setting. */
     static follow(
-        inbox: DeviceReplica<{
+        inbox: DeviceClient<{
             readonly notification: typeof notification;
             readonly notice: typeof notice;
             readonly message: typeof message;
             readonly receipt: typeof receipt;
         }>,
-        local: DeviceReplica<{ readonly deviceSetting: typeof deviceSetting }>,
+        local: DeviceClient<{ readonly deviceSetting: typeof deviceSetting }>,
         signal: AbortSignal,
     ) {
         return Subscription.latest(
