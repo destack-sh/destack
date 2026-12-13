@@ -466,10 +466,15 @@ export class BuildStore<
     async *read(
         objects: readonly Pick<BuildObject, "kind" | "digest">[],
     ): AsyncIterable<TarballEntry> {
-        // find where the files lie at once
-        const located = await this.locate(
-            objects.filter((object) => object.kind === "file").map((object) => object.digest),
-        );
+        // find where the files lie and describe the manifests and images at once
+        const [located, heads] = await Promise.all([
+            this.locate(
+                objects.filter((object) => object.kind === "file").map((object) => object.digest),
+            ),
+            this.heads(
+                objects.filter((object) => object.kind !== "file").map((object) => object.digest),
+            ),
+        ]);
         let run: { kind: BlobLocation["kind"]; digests: Digest[] } = {
             kind: "packed",
             digests: [],
@@ -496,7 +501,7 @@ export class BuildStore<
             }
 
             // stream a manifest or image as recorded
-            const head = await this.head(object.digest);
+            const head = found(heads, object.digest);
             yield { path: BuildObject.path(object), size: head.size, body: this.#stream(head) };
         }
         yield* flush();
@@ -817,12 +822,25 @@ export class BuildStore<
                     digest: file.digest,
                     size: file.size,
                 })),
-            head: async (object: Digest) => {
-                const buffer = buffers.get(object);
+            heads: async (digests: readonly Digest[]) => {
+                // take buffered objects in memory, then query any remaining heads in one batch
+                const result = new Map<Digest, PackageFile>();
+                const missing: Digest[] = [];
+                for (const digest of digests) {
+                    const buffer = buffers.get(digest);
+                    if (buffer !== undefined) {
+                        result.set(digest, BuildStore.#manifestFile(digest, buffer.byteLength));
+                    } else {
+                        missing.push(digest);
+                    }
+                }
+                if (missing.length > 0) {
+                    for (const [digest, file] of await this.heads(missing)) {
+                        result.set(digest, file);
+                    }
+                }
 
-                return buffer === undefined
-                    ? await this.head(object)
-                    : BuildStore.#manifestFile(object, buffer.byteLength);
+                return result;
             },
             get: async (build: Digest) => found(readers, build).manifest,
         };
@@ -1858,6 +1876,42 @@ export class BuildStore<
             );
             yield { file, bytes: new Uint8Array(await new Response(body).arrayBuffer()) };
         }
+    }
+
+    /** Describe many manifests or images here or in sources in batches, leaving bytes unread. */
+    async heads(digests: readonly Digest[]): Promise<Map<Digest, PackageFile>> {
+        // take layered heads in memory, then query stored rows in batches
+        const unique = [...new Set(digests)];
+        const result = new Map<Digest, PackageFile>();
+        const unlayered: Digest[] = [];
+        for (const digest of unique) {
+            const layered = this.layer.head(digest);
+            if (layered !== undefined) {
+                result.set(digest, BuildStore.#manifestFile(digest, layered.size));
+            } else {
+                unlayered.push(digest);
+            }
+        }
+        for (let start = 0; start < unlayered.length; start += BATCH_ROWS) {
+            const rows = await this.database
+                .select({ digest: buildManifest.digest, size: buildManifest.size })
+                .from(buildManifest)
+                .where(inArray(buildManifest.digest, unlayered.slice(start, start + BATCH_ROWS)));
+            for (const row of rows) {
+                result.set(row.digest, BuildStore.#manifestFile(row.digest, row.size));
+            }
+        }
+
+        // fall back to sources for any digest absent locally
+        const missing = unique.filter((digest) => !result.has(digest));
+        if (missing.length > 0) {
+            const fetched = await Promise.all(missing.map((digest) => this.head(digest)));
+            for (const file of fetched) {
+                result.set(file.digest, file);
+            }
+        }
+
+        return result;
     }
 
     /** Describe a manifest's or image's file here or in a source, leaving its bytes unread. */

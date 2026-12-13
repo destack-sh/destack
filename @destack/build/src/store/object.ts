@@ -1,4 +1,4 @@
-import { Digest, type DigestCrypto, schema } from "@destack/schema";
+import { Digest, type DigestCrypto, found, schema } from "@destack/schema";
 import { BuildImage } from "@destack/package/manifest";
 import { PackageFile } from "@destack/package/file";
 import type { Runtime } from "@destack/package/runtime";
@@ -36,25 +36,24 @@ export interface BuildObject {
 
 /** List the manifests of some builds, then the images among their roots. */
 async function describeRecords(
-    store: Pick<BuildStore, "head">,
+    store: Pick<BuildStore, "heads">,
     roots: readonly Pick<BuildObject, "kind" | "digest">[],
     builds: ReadonlySet<Digest>,
 ): Promise<BuildObject[]> {
-    const manifests = await Promise.all([...builds].map((build) => store.head(build)));
-    const images = await Promise.all(
-        roots.filter((root) => root.kind === "image").map((root) => store.head(root.digest)),
-    );
+    // read all manifest and image heads in one batch
+    const imageDigests = roots.filter((root) => root.kind === "image").map((root) => root.digest);
+    const heads = await store.heads([...builds, ...imageDigests]);
 
     return [
-        ...manifests.map((file): BuildObject => ({
+        ...[...builds].map((digest): BuildObject => ({
             kind: "manifest",
-            digest: file.digest,
-            size: file.size,
+            digest,
+            size: found(heads, digest).size,
         })),
-        ...images.map((file): BuildObject => ({
+        ...imageDigests.map((digest): BuildObject => ({
             kind: "image",
-            digest: file.digest,
-            size: file.size,
+            digest,
+            size: found(heads, digest).size,
         })),
     ];
 }
@@ -71,7 +70,7 @@ export const BuildObject = {
 
     /** List every object of images and builds from their indexes: files, manifests, then images. */
     async of(
-        store: Pick<BuildStore, "head" | "image" | "references">,
+        store: Pick<BuildStore, "heads" | "image" | "references">,
         roots: readonly Pick<BuildObject, "kind" | "digest">[],
     ): Promise<BuildObject[]> {
         // take every root's builds once
@@ -95,7 +94,7 @@ export const BuildObject = {
 
     /** List the objects some runtimes run of images and builds: files, manifests, then images. */
     async runtime(
-        store: Pick<BuildStore, "get" | "contents" | "head" | "image">,
+        store: Pick<BuildStore, "get" | "contents" | "heads" | "image">,
         roots: readonly Pick<BuildObject, "kind" | "digest">[],
         runtimes: readonly Runtime[],
     ): Promise<BuildObject[]> {

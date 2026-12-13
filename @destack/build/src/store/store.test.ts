@@ -1637,7 +1637,7 @@ test("list objects from rows", async () => {
     // list its objects through the store's index alone, which has no verb opening a build
     const index = {
         references: (build: Digest) => store.references(build),
-        head: (object: Digest) => store.head(object),
+        heads: (objects: readonly Digest[]) => store.heads(objects),
         image: (image: Digest) => store.image(image),
     };
     const listed = await BuildObject.of(index, [{ kind: "manifest", digest }]);

@@ -140,7 +140,7 @@ export class RemoteBuildStore {
     async push(
         store: Pick<
             BuildStore,
-            "head" | "image" | "references" | "read" | "attachments" | "environment"
+            "heads" | "image" | "references" | "read" | "attachments" | "environment"
         >,
         images: readonly Digest[],
         signal?: AbortSignal,

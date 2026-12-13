@@ -664,7 +664,7 @@ export class LocalBuildStore
             readers.get(digest)?.manifest ?? (await this.get(digest));
         const store = {
             get,
-            head: (digest: Digest) => this.head(digest),
+            heads: (targets: readonly Digest[]) => this.heads(targets),
             image: (digest: Digest) => this.image(digest),
             contents,
         };
