@@ -25,6 +25,11 @@ export const StatusTone = schema.enum(["default", "warning", "danger"]);
 /** How much a status asks for attention. */
 export type StatusTone = schema.Infer<typeof StatusTone>;
 
+/** How a status stands in the bar: its icon and text, or its icon alone, its text as its label. */
+export const StatusDisplay = schema.enum(["full", "icon"]);
+/** How a status stands in the bar. */
+export type StatusDisplay = schema.Infer<typeof StatusDisplay>;
+
 /** One row of a status's panel, such as one running workflow. */
 export const StatusRow = schema.object({
     /** What it shows, in the person's language. */
@@ -53,6 +58,8 @@ export const StatusContent = schema.object({
     text: schema.string().min(1),
     /** Its icon from the icon set, none without one. */
     icon: IconName.exactOptional(),
+    /** How it stands in the bar, its icon and text without one. */
+    display: StatusDisplay.exactOptional(),
     /** How much it asks for attention, the default without one. */
     tone: StatusTone.exactOptional(),
     /** How far its work has come, none for a status without work. */
