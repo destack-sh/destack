@@ -45,25 +45,8 @@ const styles = style.create({
         // take the shell's rail column, its whole height
         gridArea: "rail",
     },
-    // stand as high as a pane's header, its content level with the header's, ruled off as it is
-    header: {
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        alignSelf: "stretch",
-        flexShrink: 0,
-        boxSizing: "border-box",
-        blockSize: size[3],
-        borderBlockEndStyle: "solid",
-        borderBlockEndWidth: stroke.border,
-        borderBlockEndColor: color.border,
-    },
-    // draw the rail's edge beside its places alone, so the header's and footer's rows end at it
-    content: {
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        alignSelf: "stretch",
+    // draw the rail's edge along its whole height, as one column beside the bars
+    edge: {
         borderInlineEndStyle: "solid",
         borderInlineEndColor: color.border,
         // sit flush on the chrome before a sidebar that insets the main content
@@ -74,14 +57,31 @@ const styles = style.create({
                 railMarker,
             )]: 0,
         },
-        gap: space[1],
+    },
+    // stand as high as a pane's header, its content level with the header's
+    header: {
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        alignSelf: "stretch",
+        flexShrink: 0,
+        boxSizing: "border-box",
+        blockSize: size[3],
+    },
+    // stand each place in a row
+    content: {
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        alignSelf: "stretch",
         flexGrow: 1,
         minBlockSize: 0,
-        padding: space[2],
+        // stand each place in a row as high as a bar, the first in line with a page's header
+        paddingInline: space[2],
         overflowY: "auto",
         scrollbarWidth: "none",
     },
-    // stand as high as the status bar, its content level with the bar's, ruled off as it is
+    // stand as high as the status bar, its content level with the bar's
     footer: {
         display: "flex",
         alignItems: "center",
@@ -90,9 +90,6 @@ const styles = style.create({
         flexShrink: 0,
         boxSizing: "border-box",
         blockSize: size[3],
-        borderBlockStartStyle: "solid",
-        borderBlockStartWidth: stroke.border,
-        borderBlockStartColor: color.border,
     },
     // size a place's mark a step over the rows' icons, so app icons read at a glance
     item: {
@@ -152,7 +149,7 @@ export function RailHeader(properties: RailElementProperties<HTMLDivElement>): J
                 return <Boundary fallback={BoundaryFailure}>{properties.children}</Boundary>;
             },
         }),
-        styles.header,
+        [styles.header, styles.edge],
     );
 }
 
@@ -166,7 +163,7 @@ export function RailContent(properties: RailElementProperties<HTMLDivElement>): 
                 return <Boundary fallback={BoundaryFailure}>{properties.children}</Boundary>;
             },
         }),
-        styles.content,
+        [styles.content, styles.edge],
     );
 }
 
@@ -180,7 +177,7 @@ export function RailFooter(properties: RailElementProperties<HTMLDivElement>): J
                 return <Boundary fallback={BoundaryFailure}>{properties.children}</Boundary>;
             },
         }),
-        styles.footer,
+        [styles.footer, styles.edge],
     );
 }
 
