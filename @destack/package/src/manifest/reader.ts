@@ -807,14 +807,11 @@ function decode(bytes: Uint8Array<ArrayBuffer>): unknown {
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 }
 
-/** Freeze a parsed value and every object and array in it, as readers share it. */
+/** Freeze a parsed root value, as readers share it under readonly types. */
 function freeze<Value>(value: Value): Value {
-    // freeze each object once, then what it holds
+    // freeze the shared root without walking every nested schema node
     if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
         Object.freeze(value);
-        for (const nested of Object.values(value)) {
-            freeze(nested);
-        }
     }
 
     return value;
