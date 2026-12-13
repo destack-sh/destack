@@ -284,7 +284,7 @@ class ScenarioServer {
         const scope = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
 
         return await scope.span("destack.test.page.build", {}, async (span) => {
-            // build every output of the package, as `destack dev` does, and its image
+            // build the browser output the scenario page serves, and its image
             const { clock, process } = testHost();
             const started = clock.now();
             const store = this.#store;
@@ -294,9 +294,10 @@ class ScenarioServer {
             );
             const opened = await Workspace.open(this.#root, this.#compilers, { resolver });
             const workspace = await opened.package(this.#root, "development");
-            const reader = await workspace.build({
-                outputs: outputsOf(workspace.root.packageJson),
-            });
+            const available = outputsOf(workspace.root.packageJson);
+            const outputs =
+                available["browser"] === undefined ? available : { browser: available["browser"] };
+            const reader = await workspace.build({ outputs });
             const stored = await store.image(
                 await workspace.image(await reader.digest(), {}, "none"),
             );
