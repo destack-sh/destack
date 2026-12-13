@@ -410,6 +410,22 @@ export class CommandContext implements AsyncDisposable {
         );
     }
 
+    /** Connect a client to a package's store in a space as the person. */
+    async connection<Handle extends Package>(handle: Handle, location: PlacementEndpoint) {
+        // connect, and close at the end of the command
+        const { ObjectCollection } = await this.module(() => import("@destack/object/client"));
+        const session = await this.session();
+        const connection = session.connection(
+            handle,
+            location.placement.space,
+            async () => PlacementEndpoint.host(location),
+            this.consent(),
+        );
+        this.defer(() => connection.close());
+
+        return ObjectCollection.connection(handle, connection);
+    }
+
     /** Answer what a call asks of the person: a grant at the terminal, a step-up in the browser. */
     consent(grant: "ask" | "approve" = "ask"): Required<SessionConsent> {
         return {

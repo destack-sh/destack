@@ -312,7 +312,7 @@ async function follow(
     json: boolean,
 ): Promise<stackObject.Build> {
     // stream the space's build until an interrupt, which leaves the build running for whoever shares it
-    const stack = await context.package(installationPackage, await context.place(space));
+    const stack = await context.connection(installationPackage, await context.place(space));
     using interrupt = new Interrupt(context.environment.process);
 
     // show each phase until the build finishes

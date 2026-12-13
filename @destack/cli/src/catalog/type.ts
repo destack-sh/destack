@@ -29,7 +29,14 @@ import {
     type PackageImplementationDescription,
 } from "@destack/object";
 import { SOURCE_LOCALIZATION } from "@destack/locale";
-import { type Action, type ActionCall, type ActionContext, Method } from "@destack/object";
+import {
+    type Action,
+    type ActionCall,
+    type ActionContext,
+    LIST_METHOD,
+    ListPage,
+    Method,
+} from "@destack/object";
 import { Frame } from "../terminal/frame.ts";
 import { FeedPage } from "../terminal/layout/feed.ts";
 import { Pager } from "../terminal/pager.ts";
@@ -40,6 +47,9 @@ import { CliError } from "../error/index.ts";
 
 /** The lines a terminal is taken to have when it reports none: 24, the VT100's. */
 const DEFAULT_ROWS = 24;
+
+/** A list page of rows. */
+const PAGE = ListPage.schema(schema.jsonObject());
 /** The word that calls a noun's create method beside the method's own name. */
 const NEW = "new";
 
@@ -1089,8 +1099,14 @@ async function* watch(
 
     // stream each page's rows over the store's watch procedure
     let isNoted = false;
-    for await (const watched of remote.watch(noun.type, query, signal)) {
+    for await (const value of remote.watch(
+        noun.type,
+        LIST_METHOD,
+        JsonValue.object(query),
+        signal,
+    )) {
         // note once that a page shows the first rows alone
+        const watched = PAGE.parse(value);
         if (watched.cursor !== null && !isNoted) {
             isNoted = true;
             const text = `showing the first ${watched.items.length} ${noun.plural}: pass --limit for more`;
