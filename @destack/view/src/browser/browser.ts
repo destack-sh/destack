@@ -213,7 +213,7 @@ class BrowserMount {
     /** Close the connections, tabs and election. */
     async close(): Promise<void> {
         for (const connection of this.#connections.values()) {
-            connection.close();
+            connection.close("the browser closed");
         }
         await (await this.tabs).close();
         await this.#election.close();
