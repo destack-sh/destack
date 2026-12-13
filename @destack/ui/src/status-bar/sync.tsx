@@ -49,10 +49,11 @@ export function SyncStatus(): JSX.Element {
 
     // tell what needs the person in words, and a calm sync by its icon alone
     const content = (): StatusContent => {
-        // read the changes refused and waiting, and the connection
-        const refused = viewSync.refusals();
-        const count = viewSync.waiting();
-        const connection = viewSync.connection().status;
+        // read the changes refused and waiting, the queries pending, and the connection
+        const state = viewSync.sync();
+        const refused = state.push.refusals;
+        const count = state.push.waiting;
+        const connection = state.connection.status;
 
         // failed, with a row for each refused change to dismiss
         if (refused.length > 0) {
@@ -94,6 +95,14 @@ export function SyncStatus(): JSX.Element {
             return {
                 text: locale.render(t.context("label")`Syncing`),
                 icon: "cloud-upload",
+                display: "icon",
+            };
+        }
+        // syncing queries
+        else if (state.pull.pending > 0) {
+            return {
+                text: locale.render(t.context("label")`Syncing`),
+                icon: "cloud-download",
                 display: "icon",
             };
         }
