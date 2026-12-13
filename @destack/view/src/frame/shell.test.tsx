@@ -1,4 +1,6 @@
 import { ObjectReference } from "@destack/sync";
+import { TelemetryScope } from "@destack/telemetry";
+import { testHost } from "@destack/test/host";
 import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
@@ -300,7 +302,11 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
         blur: ignore,
         prompt: async () => null,
     });
-    frame.connect(port1, closing.signal);
+    frame.connect(
+        port1,
+        closing.signal,
+        TelemetryScope.of(import.meta.destack.package, testHost().telemetry).log,
+    );
     const shell = new Shell(
         {
             kind: "mount",

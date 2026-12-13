@@ -8,6 +8,7 @@ import type { ActionAnswer, ActionRegistry } from "../page/action.ts";
 import { StatusRegistry, type StatusEntry } from "../status/status.ts";
 import type { Keybinding } from "@destack/object";
 import type { LocationState } from "../location/location.ts";
+import type { Log } from "@destack/telemetry";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import type {
     FrameAction,
@@ -113,25 +114,25 @@ export class Frame {
         };
     }
 
-    /** Accept each channel of a framed app until the signal aborts. */
-    attach(element: HTMLIFrameElement, signal: AbortSignal): void {
+    /** Accept each channel of a framed app until the signal aborts, logging each one's steps. */
+    attach(element: HTMLIFrameElement, signal: AbortSignal, log: Log): void {
         this.#element = element;
         FrameChannel.accept(
             element,
-            this.#handlers(),
+            this.#handlers(log),
             signal,
-            (channel) => this.#open(channel),
+            (channel) => this.#open(channel, log),
             (failure) => this.#fail(failure),
         );
     }
 
-    /** Follow a mounted app on a port until the signal aborts. */
-    connect(port: MessagePort, signal: AbortSignal): void {
-        this.#open(new FrameChannel(port, this.#handlers(), signal));
+    /** Follow a mounted app on a port until the signal aborts, logging its steps. */
+    connect(port: MessagePort, signal: AbortSignal, log: Log): void {
+        this.#open(new FrameChannel(port, this.#handlers(log), signal), log);
     }
 
     /** Follow what the app says on its channel. */
-    #handlers(): FrameHandlers<"shell"> {
+    #handlers(log: Log): FrameHandlers<"shell"> {
         return {
             "navigation.navigate": ({ path, history, state }) =>
                 this.#shell.navigate(path, history, state),
@@ -151,7 +152,11 @@ export class Frame {
             "status.hide": ({ status }: { readonly status: DeclarationReference }) =>
                 this.statuses.hide(status),
             "sync.set": (sync: FrameSync) => this.#set.sync(sync),
-            "content.show": () => this.#set.isShown(true),
+            "content.show": () => {
+                // show the app, and log it
+                this.#set.isShown(true);
+                log.info("destack.frame.shown", this.#attributes());
+            },
             "action.prompt": (question: FrameQuestion) => this.#shell.prompt(question),
         };
     }
@@ -167,8 +172,16 @@ export class Frame {
         globalThis.reportError(failure);
     }
 
+    /** Read the attributes of the frame's records: its element's title, where it has an element. */
+    #attributes(): Record<string, string> {
+        return this.#element === undefined ? {} : { "destack.frame.title": this.#element.title };
+    }
+
     /** Switch to an app's new channel. */
-    #open(channel: FrameChannel<"shell">): void {
+    #open(channel: FrameChannel<"shell">, log: Log): void {
+        // log the channel
+        log.info("destack.frame.opened", this.#attributes());
+
         // forget what the app said before, and forward the shell's keybindings and lifecycle
         this.#set.failure(null);
         this.#set.isShown(false);

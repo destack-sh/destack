@@ -2,6 +2,8 @@ import { t } from "@destack/locale";
 import { DeclarationReference } from "@destack/package/declare";
 import { ObjectReference } from "@destack/sync";
 import { Failure } from "@destack/error";
+import { TelemetryScope } from "@destack/telemetry";
+import { testHost } from "@destack/test/host";
 import { present } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { flush } from "../solid/reactive.ts";
@@ -94,7 +96,11 @@ function frameApp() {
         },
     });
     frame.forward([PALETTE]);
-    frame.attach(element, closing.signal);
+    frame.attach(
+        element,
+        closing.signal,
+        TelemetryScope.of(import.meta.destack.package, testHost().telemetry).log,
+    );
 
     return { element, frame, shell, closing };
 }

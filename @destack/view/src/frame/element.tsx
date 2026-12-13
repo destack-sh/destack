@@ -1,4 +1,5 @@
 import { Failure } from "@destack/error";
+import { TelemetryScope } from "@destack/telemetry";
 import * as style from "@destack/style";
 import { present, schema } from "@destack/schema";
 import type { JSX } from "../solid/component.ts";
@@ -64,6 +65,7 @@ export function FrameElement(properties: {
     const closing = new AbortController();
     onCleanup(() => closing.abort());
     useFrames()().adopt(properties.frame, closing.signal);
+    const { log } = TelemetryScope.of(import.meta.destack.package, useEnvironment().telemetry);
 
     // open the address, keeping where its view is or how the page's origin refused it,
     //  each launch ending the one before it
@@ -137,7 +139,7 @@ export function FrameElement(properties: {
                 <Show when={location()}>
                     {(at) => (
                         <iframe
-                            ref={(framing) => properties.frame.attach(framing, closing.signal)}
+                            ref={(framing) => properties.frame.attach(framing, closing.signal, log)}
                             src={at()}
                             title={properties.title}
                             allow="clipboard-read; clipboard-write; fullscreen"
@@ -217,7 +219,8 @@ export function MountElement(properties: {
         // attach it over a port
         const attach = present(mount().attach, "a browser page mounting the view");
         const { port1, port2 } = new MessageChannel();
-        properties.frame.connect(port1, signal);
+        const { log } = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+        properties.frame.connect(port1, signal, log);
         const { origin } = new URL(environment.navigation.currentEntry.url);
         await attach(
             module,
