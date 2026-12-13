@@ -136,16 +136,21 @@ export class BrowserDevice<
 
     /** Push the tabs' writes, follow their queries and send the stored telemetry until aborted. */
     async run(signal: AbortSignal): Promise<void> {
-        // run the client and the telemetry's delivery in a group, capturing a final failure
+        // run the client, and deliver the telemetry untraced so delivery exports nothing again
+        const { telemetry } = this.client.$environment;
         const group = new TaskGroup(signal);
         group.run(async (running) => await this.client.$run(running));
-        group.run(async (running) => await this.client.$deliver(this.#deliver, running));
+        group.run(
+            async (running) =>
+                await telemetry.untraced(() => this.client.$deliver(this.#deliver, running)),
+        );
+
+        // capture a final failure
         await group.join().catch((error: unknown) => {
             if (error !== signal.reason) {
-                TelemetryScope.of(
-                    import.meta.destack.package,
-                    this.client.$environment.telemetry,
-                ).captureException(error, { isEscaped: true });
+                TelemetryScope.of(import.meta.destack.package, telemetry).captureException(error, {
+                    isEscaped: true,
+                });
             }
         });
     }

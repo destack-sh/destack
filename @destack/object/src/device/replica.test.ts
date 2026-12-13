@@ -412,6 +412,49 @@ test("deliver a tab's telemetry through the device", async () => {
     expect(sent).toEqual(['logs {"resourceLogs":[]}']);
 });
 
+test("deliver an untraced export without spans", async () => {
+    // open a tab over a device that records what it sends, and send one traced export first
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { notebook, note, draft };
+    const caller = principal.user.reference("universe", alice);
+    const sent: string[] = [];
+    const worker = deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller,
+        device: principal.device.reference("universe", Identifier.create("device", world)),
+        remote: (scope: string) => connection(alice).at(scope),
+        deliver: async (signal, body) => {
+            sent.push(`${signal} ${DECODER.decode(body)}`);
+        },
+        environment,
+    });
+    const tab = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    onTestFinished(() => tab.$close());
+    await tab.$export("logs", ENCODER.encode("traced"));
+    await simulation.waitUntil(() => sent.length === 1);
+
+    // export a log untraced, as an exporter does, and wait until the device sends it
+    const before = simulation.telemetry.spans.length;
+    await environment.telemetry.untraced(() => tab.$export("logs", ENCODER.encode("untraced")));
+    await simulation.waitUntil(() => sent.length === 2);
+
+    // send the log without a span on the tab or the device, so delivery exports nothing again
+    const spans = simulation.telemetry.spans.slice(before).map((span) => span.name);
+    expect({ sent, spans }).toEqual({ sent: ["logs traced", "logs untraced"], spans: [] });
+});
+
 test("share follows between readers", async () => {
     // follow the space's notebooks twice through one party, then close the first reader
     const { simulation, party, query } = await openParty();
