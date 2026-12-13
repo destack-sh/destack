@@ -1279,6 +1279,63 @@ test("resume stateful queries with a snapshot at the head", async () => {
     });
 });
 
+test("move past commits outside the queries without a turn", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [project, task]);
+    const queries = { tasks: { table: task, scopes: ["inbox"] } } satisfies Record<string, Query>;
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(project).values({ id: "home", scope: "inbox", name: "Home" }),
+    );
+
+    // follow the tasks and the inbox's commits to the snapshot
+    const pages = feed.subscribe(queries, undefined, AbortSignal.timeout(5000), {
+        scopes: ["inbox"],
+    });
+    await simulation.wait(until(pages, isComplete));
+    const spans = simulation.telemetry.spans.length;
+
+    // commit a project, then a task, reading each commit's completed page
+    const commits = [
+        () =>
+            database.transaction(async (transaction) => {
+                await transaction
+                    .update(project)
+                    .set({ name: "House" })
+                    .where(eq(project.id, "home"));
+            }),
+        () =>
+            database.transaction(async (transaction) => {
+                await transaction.insert(task).values(taskOf("dishes", "home", 1));
+            }),
+    ];
+    const read: Page[][] = [];
+    for (const commit of commits) {
+        await commit();
+        const position = await database.log.position();
+        read.push(
+            await simulation.wait(
+                until(
+                    pages,
+                    (page) => isComplete(page) && page.position.sequence >= position.sequence,
+                ),
+            ),
+        );
+    }
+    await pages.return(undefined);
+
+    // publish both positions, and take a turn only for the task
+    expect({
+        changes: read.map((taken) =>
+            taken.flatMap((page) => page.changes.map((change) => change.row["id"])),
+        ),
+        advances: simulation.telemetry.spans
+            .slice(spans)
+            .filter((span) => span.name === "destack.evaluation.advance").length,
+    }).toEqual({ changes: [[], ["dishes"]], advances: 1 });
+});
+
 /** Reopen a subscriber of previous queries on others after a change, against a fresh snapshot. */
 async function reopen(
     previous: Readonly<Record<string, Query>>,

@@ -599,18 +599,24 @@ export class Feed implements Cache {
         }
     }
 
+    /** Decide whether watched tables and scopes may have changed after a sequence. */
+    isChanged(watches: readonly Watch[], sequence: number): boolean {
+        return (
+            !this.#covers(watches, sequence) || this.#isTouched(Watch.routes(watches, []), sequence)
+        );
+    }
+
     /** Read the watched changes after a sequence, absent once compacted. */
     async changes(
         watches: readonly Watch[],
         sequence: number,
     ): Promise<{ readonly changes: readonly Change[]; readonly sequence: number } | undefined> {
         // answer no changes from the routes when none of the watched tables and scopes changed
-        const isCovered = this.#covers(watches, sequence);
-        if (isCovered && !this.#isTouched(Watch.routes(watches, []), sequence)) {
+        if (!this.isChanged(watches, sequence)) {
             return { changes: [], sequence: Math.max(sequence, this.#sequence) };
         }
         // read stored changes from memory
-        else if (isCovered) {
+        else if (this.#covers(watches, sequence)) {
             return {
                 changes: this.#changes
                     .slice(this.#after(sequence))

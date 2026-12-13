@@ -339,12 +339,17 @@ export class Evaluation {
         });
     }
 
-    /** Send the pages of the changes after a position, in a span of its own. */
+    /** Send the pages of the changes after a position, in a span of its own on watched changes. */
     advance(
         after: LogPosition,
         isComplete: boolean,
         signal: AbortSignal,
     ): Promise<AsyncGenerator<Page, number>> {
+        // move past commits outside the queries without a turn
+        if (!this.#feed.isChanged(this.watches(), after.sequence)) {
+            return Promise.resolve(this.#advance(after, isComplete, signal));
+        }
+
         return this.#turn("destack.evaluation.advance", {}, () =>
             this.#advance(after, isComplete, signal),
         );
