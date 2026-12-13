@@ -8,7 +8,7 @@ import type { Login } from "@destack/account/native";
 import type { Environment } from "@destack/environment";
 import { type ObjectType, type Package } from "@destack/object";
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
-import type { DeviceReplica } from "@destack/object/device";
+import type { DeviceClient } from "@destack/object/device";
 import type registryPackage from "@destack/registry/package";
 import { packageObject } from "@destack/registry/object";
 import { PackageName } from "@destack/package";
@@ -378,7 +378,7 @@ export class CommandContext implements AsyncDisposable {
     async objects<const Objects extends Readonly<Record<string, ObjectType>>>(
         objects: Objects,
         stack: AsyncDisposableStack,
-    ): Promise<DeviceReplica<Objects>> {
+    ): Promise<DeviceClient<Objects>> {
         // open the objects, closed with the stack
         const client = await this.device();
         const opened = await client.objects(objects);
