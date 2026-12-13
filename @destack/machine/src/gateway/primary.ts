@@ -8,8 +8,8 @@ import {
     SpaceMount,
     RequestBody,
     ObjectStorePath,
+    ScopePath,
 } from "@destack/object";
-import { ScopePath } from "@destack/view/declare";
 import { MachineError } from "../error/index.ts";
 
 /** The headers bound to the page's own origin: its credentials and its host. */

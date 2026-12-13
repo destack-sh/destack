@@ -18,6 +18,7 @@ import {
     SpaceMount,
     VERSION_HEADER,
     ObjectStorePath,
+    ScopePath,
 } from "@destack/object";
 import { PARTITION_HEADER, ROUTE_HEADER } from "@destack/object/workload";
 import { Scope, ReplicaSet, RequestId } from "@destack/sync";
@@ -180,7 +181,11 @@ class RecordingRuntime implements Runtime {
 
     /** Find the calling instance by its secret. */
     identify(secret: string): InstanceSpec | undefined {
-        return secret === "tasks-secret" ? tasks : undefined;
+        return secret === "tasks-secret"
+            ? tasks
+            : secret === "tasks-view-secret"
+              ? { ...tasks, kind: "view" }
+              : undefined;
     }
 
     /** Record a forwarded call and answer the instance it reached. */
@@ -734,6 +739,59 @@ test("send notes' egress", async () => {
 function notesMounts(installationId: string) {
     return installationId === ids.notes ? [PUSHES] : [];
 }
+
+test("forward a call below a scope's path at the stack to its primary, a render's to read", async () => {
+    // record the calls leaving the machine
+    const space = await TestSpace.open();
+    await deployNotes(space, [NEWEST]);
+    const sent: [string, string | null][] = [];
+    const { gateway, tokens } = notesGateway(space, {
+        send: async (request) => {
+            sent.push([request.url, request.headers.get("authorization")]);
+
+            return Response.json({});
+        },
+    });
+
+    // call the universe's store as a person from the main and view workloads, then without a subject
+    const person = {
+        subject: principal.user.reference(Scope.universe.id, "user-owner"),
+        grants: [],
+    };
+    const path = `${ScopePath.of(Scope.universe.id)}${ObjectStorePath.connect}`;
+    const call = async (headers: Record<string, string>, secret?: string) => {
+        const forwarded = gateway.egress(
+            egress(installationPackage.name, path, { headers }, secret),
+        );
+        const refused = await refusal(forwarded);
+
+        return refused === "done" ? (await forwarded).status : refused.join(": ");
+    };
+    const statuses = [
+        await call({ ...Exchange.ask(person) }),
+        await call({ ...Exchange.ask(person) }, "tasks-view-secret"),
+        await call({}),
+    ];
+
+    // connect to the account store confined to the universe, a render's token reading alone
+    const caller = principal.installation.reference(ids.space, tasks.installationId);
+    const connect = `https://destack.cloud/${accountPackage.id}${ObjectStorePath.connect}`;
+    expect({ statuses, exchanged: tokens.exchanged, sent }).toEqual({
+        statuses: [
+            200,
+            200,
+            "FORBIDDEN: SUBJECT_DENIED: scope 'universe' is forbidden: an installation cannot call it as itself",
+        ],
+        exchanged: [
+            [caller, person, { audience: accountPackage.id }],
+            [caller, person, { audience: accountPackage.id, access: "read" }],
+        ],
+        sent: [
+            [`${connect}?scope=universe`, "Bearer exchanged-1"],
+            [`${connect}?scope=universe`, "Bearer exchanged-2"],
+        ],
+    });
+});
 
 test("forward to the newest deployment", async () => {
     // deliver to notes' webhook mount over its two deployments, and over none

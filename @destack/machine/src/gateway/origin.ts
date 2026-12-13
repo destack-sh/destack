@@ -16,6 +16,7 @@ import {
     SpaceMount,
     RequestBody,
     ObjectStorePath,
+    ScopePath,
 } from "@destack/object";
 import {
     Build,
@@ -64,7 +65,6 @@ import {
     HOST_PARAMETER,
     LINK_PARAMETER,
     RELOAD_EVENT,
-    ScopePath,
     TOKEN_PARAMETER,
     ADDRESS_PARAMETER,
     OpenPath,
@@ -1061,7 +1061,9 @@ export class InstallationOriginServer {
     async #primary(request: Request, url: URL, page: Page): Promise<Response> {
         // forward to the primary of the scope the path names, as the page's visitor
         const scope = ScopePrimary.scopeOf(url);
-        const primary = await this.#gateway.primary(scope, this.#actor(page), page.visitor);
+        const { visitor } = page;
+        const subject = visitor.kind === "person" ? visitor : { subject: ANONYMOUS, grants: [] };
+        const primary = await this.#gateway.primary(scope, this.#actor(page), subject, {});
 
         return primary.forward(request, url);
     }

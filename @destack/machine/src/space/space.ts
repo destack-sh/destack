@@ -68,6 +68,7 @@ import {
     Provisioned,
     type Signer,
     SpaceMount,
+    ScopePath,
 } from "@destack/object";
 import {
     AccessContext,
@@ -80,7 +81,6 @@ import {
     Authorization,
 } from "@destack/access";
 import { Exchange, type ExchangeSubject } from "@destack/access/token";
-import { ScopePath } from "@destack/view/declare";
 import { type Identity, IdentityKeystore, type IdentityRegistry } from "@destack/account/identity";
 import { SpaceAddress, type UniverseOrigin } from "@destack/account/address";
 import accountPackage from "@destack/account/package";
@@ -189,7 +189,7 @@ import { InstallationController } from "../installation/controller.ts";
 import type { Binder } from "../resource/binding.ts";
 import type { SpaceRole } from "./placement.ts";
 import type { OtlpSignal } from "@destack/telemetry/otlp";
-import { Gateway, type ScopeVisitor } from "../gateway/index.ts";
+import { type ExchangeTarget, Gateway } from "../gateway/index.ts";
 import { DRAIN_TIMEOUT_MILLISECONDS, type Machine } from "../machine/index.ts";
 import { foldUsage, type Measurement, MeterReader } from "../meter/index.ts";
 import { MachineError } from "../error/index.ts";
@@ -2106,11 +2106,25 @@ export class Space {
             // start the view workload once, forgetting a failed start so the next render retries
             if (started === undefined) {
                 started = this.machine.scope.span("destack.space.serve.views", {}, async () => {
+                    // read the image's view workload
                     const workload = await this.machine.views(image);
+
+                    // render as visitors confined to reads, at every scope through its primary
+                    const signer = principal.installation.reference(
+                        server.scope,
+                        server.installation,
+                    );
+                    const rendering = {
+                        ...server,
+                        connectAs: (subject: ExchangeSubject) =>
+                            this.#connectAs(server.scope, signer, subject, {
+                                access: "read",
+                            }),
+                    };
 
                     return workload === undefined
                         ? undefined
-                        : (await workload.start({ ...context, server })).view;
+                        : (await workload.start({ ...context, server: rendering })).view;
                 });
                 started.catch(() => {
                     started = undefined;
@@ -2445,19 +2459,24 @@ export class Space {
     }
 
     /** Connect to a scope's primary as a visitor, and to its homes the same way. */
-    #connectAs(scope: string, acting: Subject, visitor: ScopeVisitor): ObjectConnection {
+    #connectAs(
+        scope: string,
+        acting: Subject,
+        visitor: ExchangeSubject,
+        confinement: Pick<ExchangeTarget, "access">,
+    ): ObjectConnection {
         const host = present(this.machine.hibernation, "the machine's sockets");
 
         return ObjectConnection.open({
             scope,
             url: ObjectConnection.url(`${STACK_ORIGIN}${ScopePath.of(scope)}`),
-            homes: (home) => this.#connectAs(home, acting, visitor),
+            homes: (home) => this.#connectAs(home, acting, visitor, confinement),
             websocket: (url, protocols) =>
                 host.open(
                     async (upgrade) => {
                         // forward the upgrade to the scope's primary, confined to the scope, as the visitor
                         const gateway = await this.#current().gateway.promise;
-                        const primary = await gateway.primary(scope, acting, visitor);
+                        const primary = await gateway.primary(scope, acting, visitor, confinement);
 
                         return await primary.forward(upgrade, new URL(upgrade.url));
                     },
@@ -2465,11 +2484,6 @@ export class Space {
                 ),
             environment: this.machine.environment,
         });
-    }
-
-    /** Read whom a subject visits as: an anonymous visitor, else a person under their grants. */
-    static #visitor(subject: ExchangeSubject): ScopeVisitor {
-        return Caller.isAnonymous(subject) ? { kind: "anonymous" } : { kind: "person", ...subject };
     }
 
     /** Describe an installation to its code serving in the store, calling the platform as it. */
@@ -2557,11 +2571,12 @@ export class Space {
                 this.settings(this.database, reader, id),
             ),
             remote: stack,
+            // TODO #Cleanup: reach the space's own scope through its primary too, as Space.#connectAs does for homes
             connectAs: (subject) =>
                 ObjectConnection.open({
                     scope,
                     url: ObjectConnection.url(STACK_ORIGIN),
-                    homes: (home) => this.#connectAs(home, signer, Space.#visitor(subject)),
+                    homes: (home) => this.#connectAs(home, signer, subject, {}),
                     websocket: (url, protocols) =>
                         host.open(
                             (upgrade) =>

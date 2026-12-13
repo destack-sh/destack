@@ -40,6 +40,7 @@ import {
     InstallationMount,
     type Package,
     PackageMount,
+    ScopePath,
     RequestBody,
     SpaceMount,
     VERSION_HEADER,
@@ -152,11 +153,6 @@ export type Destination =
           /** The package receiving the call. */
           readonly audience: PackageId;
       };
-
-/** Whom a scope's primary serves: a person under their grants, or an anonymous visitor. */
-export type ScopeVisitor =
-    | (ExchangeSubject & { readonly kind: "person" })
-    | { readonly kind: "anonymous" };
 
 /** Where an exchanged token is bound: a package, in a space or outside any. */
 export interface ExchangeTarget {
@@ -1128,8 +1124,26 @@ export class Gateway {
         Exchange.remove(unasked);
         const call = copyRequest(sent, { headers: unasked });
 
-        // resolve the address for the path called below it
+        // forward a call below a scope's path at the stack to the scope's primary, as the asked subject
         const url = new URL(call.url);
+        const acting = principal.installation.reference(caller.scope, caller.installationId);
+        const confinement = Gateway.#isRendering(caller) ? { access: "read" as const } : {};
+        const scoped =
+            address === installationPackage.name ? ScopePath.parse(url.pathname) : undefined;
+        if (scoped !== undefined) {
+            // refuse an installation calling a scope's primary as itself
+            if (asked === undefined) {
+                throw MachineError.of(
+                    "SUBJECT_DENIED",
+                    `scope '${scoped.scope}' is forbidden: an installation cannot call it as itself`,
+                );
+            }
+            const primary = await this.primary(scoped.scope, acting, asked, confinement);
+
+            return await primary.forward(call, url);
+        }
+
+        // resolve the address for the path called below it
         const destination = await this.resolve(caller, address, url.pathname);
 
         // call an external API with the connection's credential applied
@@ -1141,11 +1155,10 @@ export class Gateway {
 
             return this.#space.machine.send(lent.request, lent);
         }
-        const acting = principal.installation.reference(caller.scope, caller.installationId);
         const target = {
             audience: destination.audience,
             ...Gateway.#scope(caller, destination),
-            ...(Gateway.#isRendering(caller) ? { access: "read" as const } : {}),
+            ...confinement,
         };
         const own = () =>
             Gateway.#authentication(caller, destination, this.#space.machine.clock.now());
@@ -1403,7 +1416,12 @@ export class Gateway {
     }
 
     /** Find a scope's primary as a visitor: its confined store and a send that signs as them. */
-    async primary(scope: string, acting: Subject, visitor: ScopeVisitor): Promise<ScopePrimary> {
+    async primary(
+        scope: string,
+        acting: Subject,
+        visitor: ExchangeSubject,
+        confinement: Pick<ExchangeTarget, "access">,
+    ): Promise<ScopePrimary> {
         // call a space's stack at the machine serving it, else the account package at the universe
         const spaceId = schema.identifier("space").safeParse(scope);
         const { machine, universe } = this.#space;
@@ -1427,22 +1445,21 @@ export class Gateway {
         // send as the visitor, exchanging a person's token per package called
         return new ScopePrimary({ scope, ...reached }, async (sent, audience) => {
             // serve this machine's own hosts in process, vouching for a person at each call
-            const target = { audience, ...(spaceId.success ? { scope: spaceId.data } : {}) };
+            const target = {
+                audience,
+                ...(spaceId.success ? { scope: spaceId.data } : {}),
+                ...confinement,
+            };
             const isOwn = new URL(sent.url).origin === new URL(machine.origin).origin;
             if (isOwn) {
-                const voucher =
-                    visitor.kind === "person"
-                        ? async () => await this.vouch(acting, visitor, target)
-                        : undefined;
-
-                return machine.serve(sent, voucher);
+                return machine.serve(sent, async () => await this.vouch(acting, visitor, target));
             }
 
             // take a person's token for the request and for each call of a socket, as the universe vouches for each
-            const token =
-                visitor.kind === "person"
-                    ? () => this.exchange(acting, visitor, target)
-                    : undefined;
+            // TODO #Security: confine an anonymous visitor's remote calls to reads, once exchange issues for anyone
+            const token = Caller.isAnonymous(visitor)
+                ? undefined
+                : () => this.exchange(acting, visitor, target);
             const headers = new Headers(sent.headers);
             if (token !== undefined) {
                 headers.set("authorization", `Bearer ${await token()}`);

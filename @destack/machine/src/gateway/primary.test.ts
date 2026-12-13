@@ -1,9 +1,8 @@
-import { PART_BYTES, PackageMount, SpaceMount } from "@destack/object";
+import { PART_BYTES, PackageMount, ScopePath, SpaceMount } from "@destack/object";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import installationPackage from "@destack/installation/package";
 import { expect, refusal, test } from "@destack/test";
-import { ScopePath } from "@destack/view/declare";
 import { ScopePrimary } from "./primary.ts";
 
 /** A space another machine serves. */
