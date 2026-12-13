@@ -329,7 +329,7 @@ test("invoke as the space", async () => {
     expect([rows, forged, Object.keys(slip.procedures), (await pushed).outcomes]).toEqual([
         [{ id: lent.slip, borrower: users.grace, shelf: "home!", isReturned: true }],
         ["NOT_FOUND", "NOT_FOUND", "slip not found"],
-        ["get", "list"],
+        ["get", "list", "$watch"],
         [
             {
                 id: mutationId,

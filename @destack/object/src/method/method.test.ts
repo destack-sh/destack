@@ -85,6 +85,7 @@ test("derive and describe routes", () => {
     ).toEqual({
         get: "GET /spaces/{spaceId}/tasks/{id}",
         list: "POST /spaces/{spaceId}/tasks/query",
+        $watch: "POST /spaces/{spaceId}/tasks/query/watch",
         create: "POST /spaces/{spaceId}/tasks",
         update: "PATCH /spaces/{spaceId}/tasks/{id}",
         delete: "DELETE /spaces/{spaceId}/tasks/{id}",
