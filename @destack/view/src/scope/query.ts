@@ -66,6 +66,8 @@ export type QueryStatus = "pending" | "complete" | "offline";
 export type QueryAccessor<Value> = Accessor<Value> & {
     /** Whether the replica has the query from its server, or its remote is offline before then. */
     readonly status: Accessor<QueryStatus>;
+    /** Wait until the replica has the query as built now whole, as a dependent write does. */
+    readonly ready: () => Promise<void>;
 };
 
 /** Follow a collection's read live, pending until it has rows or the replica has it whole. */
@@ -168,7 +170,10 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         return built().query.shape(read());
     });
 
-    return Object.assign(value, { status });
+    // wait for the follow of the query as built now
+    const ready = () => present(latest, "the follow of the query");
+
+    return Object.assign(value, { status, ready });
 }
 
 /** Read where the page's conditions and appearances run: for its person, in its space, now. */
