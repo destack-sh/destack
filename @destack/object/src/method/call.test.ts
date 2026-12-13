@@ -2,6 +2,7 @@ import { testSimulation, auditedActions, testEvents, serversOf } from "../test/i
 import { Environment } from "@destack/environment";
 import { type CallableName, defineObject, field, tablesOf } from "../index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import { none, principal, relation } from "@destack/access";
 import { defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
@@ -241,8 +242,9 @@ test("invoke as the caller", async () => {
 });
 
 test("invoke as the space", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
+    // run in a world of its own, recording its spans
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
 
     const storage = await TestDatabase.create(shelfDatabase, {
         environment: world,
@@ -293,6 +295,7 @@ test("invoke as the space", async () => {
     // lend a book to user-2, issuing and closing a slip user-1 may not write, and refuse user-1 issuing one
     const home = await run(shelf, "create", { name: "home" });
     const lent = await run(shelf, "lend", { id: home.id, borrower: users.grace });
+    const before = await Recording.read(simulation.telemetry);
     const forged = await refusal(run(shelf, "forge", { id: home.id, borrower: users.grace }));
     const rows = await storage.database
         .select({
@@ -302,6 +305,17 @@ test("invoke as the space", async () => {
             isReturned: slip.table.isReturned,
         })
         .from(slip.table);
+
+    // read the refusals the calls recorded
+    const { spans } = (await Recording.read(simulation.telemetry)).since(before);
+    const refused = spans
+        .filter((span) => span.attributes["destack.authorization.refused"] !== undefined)
+        .map((span) => [
+            span.attributes["destack.authorization.permission"],
+            span.attributes["destack.authorization.target"],
+            span.attributes["destack.authorization.refused"],
+            span.attributes["destack.authorization.scopes"],
+        ]);
 
     // refuse a client pushing a method left out of its routes
     const mutationId = RequestId.create(world);
@@ -325,6 +339,10 @@ test("invoke as the space", async () => {
             },
         ],
     });
+
+    // record the hidden slip's refusal: its grant tree refuses issuing it in the space
+    expect(refused).toEqual([["issue", `slip/${spaceId}`, "tree", [spaceId, Scope.universe.id]]]);
+
     // hide the space's methods from the routes and from pushes, routing only the slips' reads
     expect([rows, forged, Object.keys(slip.procedures), (await pushed).outcomes]).toEqual([
         [{ id: lent.slip, borrower: users.grace, shelf: "home!", isReturned: true }],
