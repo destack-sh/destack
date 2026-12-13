@@ -114,6 +114,8 @@ export interface Driver<Step = unknown, Observation = unknown> extends AsyncDisp
     readonly fingerprint: () => number;
     /** Stop a step past its limit, and write where it ran. */
     readonly halt?: () => Promise<string>;
+    /** Flush the telemetry of processes outside the world into it, such as a browser page's. */
+    readonly flush?: () => Promise<void>;
 }
 
 /** The drivers of one interaction. */
@@ -261,6 +263,7 @@ export const Driver = {
         // read the host's clock and usage, and the world's statement count
         const { clock, process } = testHost();
         const { user, system } = process.usage();
+        await driver.flush?.();
         const counts = await driver.simulation.telemetry.counts();
 
         return {
@@ -340,7 +343,7 @@ export const Driver = {
         const resolved = resolve(scenario, tier);
         const when = resolved.when.slice(0, until);
         const then = until === undefined ? resolved.then : [];
-        const start = await Recording.read(driver.simulation.telemetry);
+        const start = await recordingOf(driver);
         const failures: string[] = [];
         const measurements: Measurement[] = [];
         const fingerprints: number[] = [];
@@ -403,7 +406,7 @@ export const Driver = {
         }
 
         // check the end of a complete play and its telemetry, then read the error records
-        const played = (await Recording.read(driver.simulation.telemetry)).since(start);
+        const played = (await recordingOf(driver)).since(start);
         failures.push(
             ...(isBroken ? [] : await observe(driver, then, "the end")),
             ...played.failures("the play", 1, then),
@@ -895,6 +898,13 @@ function quantile(sorted: readonly number[], fraction: number): number {
     return present(sorted[Math.max(0, rank)], "a measured repetition");
 }
 
+/** Read everything a driver's world recorded so far, outside processes' telemetry included. */
+async function recordingOf(driver: Driver): Promise<Recording> {
+    await driver.flush?.();
+
+    return await Recording.read(driver.simulation.telemetry);
+}
+
 /** Take a step: act once, or measure an operation and check what it promises. */
 async function take(
     driver: Driver,
@@ -959,7 +969,7 @@ async function measure(
     const before = {
         usage: usage(),
         now: driver.simulation.clock.now(),
-        recorded: await Recording.read(driver.simulation.telemetry),
+        recorded: await recordingOf(driver),
     };
     const host: number[] = [];
     const startedAt = testHost().clock.now();
@@ -975,7 +985,7 @@ async function measure(
     const after = {
         usage: usage(),
         now: driver.simulation.clock.now(),
-        recorded: await Recording.read(driver.simulation.telemetry),
+        recorded: await recordingOf(driver),
     };
 
     // check metric growth only on the bench, in a seeded world
