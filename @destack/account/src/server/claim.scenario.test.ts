@@ -4,7 +4,7 @@ import { SpaceAddress } from "../address/index.ts";
 import { expect, test } from "@destack/test";
 import { Directory } from "../client/index.ts";
 import { space, Region } from "../object/index.ts";
-import { TestAccount } from "../test/index.ts";
+import { TestAccount } from "../test/server.ts";
 
 test("suggest a free handle", async () => {
     // take the stem's handle at sign-up and its second number with another account

@@ -7,14 +7,8 @@ import { client } from "../object/client.ts";
 import { session } from "../object/session.ts";
 import { nth, Identifier, present, schema } from "@destack/schema";
 import { deviceAuthorization } from "../object/device-authorization.ts";
-import {
-    ISSUER,
-    ORIGIN,
-    OPERATOR_EMAIL,
-    TestAccount,
-    TestBrowser,
-    TestJwt,
-} from "../test/index.ts";
+import { TestBrowser, TestJwt } from "../test/index.ts";
+import { ISSUER, ORIGIN, OPERATOR_EMAIL, TestAccount } from "../test/server.ts";
 import {
     ACCESS_SECONDS,
     ACCOUNT_RESOURCE,

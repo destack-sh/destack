@@ -196,10 +196,11 @@ export const origin = InstallationOrigin.parse("notes--work--example.destack.spa
 
 ### Testing
 
-`TestAccount` signs people in through the real issuer, over a test database.
+`@destack/account/test` has the portable fixtures, such as `HOME`, `TestEntitlement` and `TestDns`.
+`TestAccount` needs the host, so it lives in `@destack/account/test/server`: it signs people in through the real issuer, over a test database.
 
 ```ts
-import { OWNER_EMAIL, TestAccount } from "@destack/account/test";
+import { OWNER_EMAIL, TestAccount } from "@destack/account/test/server";
 
 // serve accounts, sign the owner in, and create a space
 await using accounts = await TestAccount.open();

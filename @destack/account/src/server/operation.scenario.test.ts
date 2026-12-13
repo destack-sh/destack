@@ -6,7 +6,7 @@ import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { Identity } from "../object/index.ts";
 import accountPackage from "../package.ts";
 import { RECOVERY_MILLISECONDS } from "./index.ts";
-import { TestAccount, OWNER_EMAIL } from "../test/index.ts";
+import { TestAccount, OWNER_EMAIL } from "../test/server.ts";
 
 /** Serve identities through the account package, a space placed on a machine that starts them. */
 async function openRegistry(world: Environment) {

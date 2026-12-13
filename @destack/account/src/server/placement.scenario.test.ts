@@ -27,7 +27,8 @@ import {
 } from "../object/index.ts";
 import { ACCESS_TOKEN_TYPE } from "../oauth/index.ts";
 import accountPackage from "../package.ts";
-import { TestAccount, ISSUER, UNIVERSE, ids, type TestPerson, OWNER_EMAIL } from "../test/index.ts";
+import { type TestPerson } from "../test/index.ts";
+import { TestAccount, ISSUER, UNIVERSE, ids, OWNER_EMAIL } from "../test/server.ts";
 import { claimNames, firstPage, place } from "../test/fixture.ts";
 import { Claim, Claimant, type ClaimLookup, type ClaimOwner, Shape } from "@destack/object";
 

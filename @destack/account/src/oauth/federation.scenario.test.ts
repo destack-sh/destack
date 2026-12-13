@@ -8,7 +8,7 @@ import { TOKEN_PATH } from "../authentication/path.ts";
 import { account } from "../object/index.ts";
 import { JWT_BEARER } from "./index.ts";
 import accountPackage from "../package.ts";
-import { ISSUER, ORIGIN, OWNER_EMAIL, TestAccount } from "../test/index.ts";
+import { ISSUER, ORIGIN, OWNER_EMAIL, TestAccount } from "../test/server.ts";
 import { IssuerCredential, Session } from "../client/index.ts";
 import { Bookmark } from "@destack/object/client";
 import { Claim } from "@destack/object";

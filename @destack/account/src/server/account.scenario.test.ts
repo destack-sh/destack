@@ -8,17 +8,8 @@ import { ANY_STRING } from "../test/fixture.ts";
 import { placement } from "../object/placement.ts";
 import { PackageId } from "@destack/package";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
-import {
-    ids,
-    ISSUER,
-    SIGN_UP,
-    TestAccount,
-    TestJwt,
-    type TestPerson,
-    OWNER_EMAIL,
-    HOME,
-    STRANGER_EMAIL,
-} from "../test/index.ts";
+import { TestJwt, type TestPerson, HOME } from "../test/index.ts";
+import { ids, ISSUER, SIGN_UP, TestAccount, OWNER_EMAIL, STRANGER_EMAIL } from "../test/server.ts";
 import { Identifier, present, schema } from "@destack/schema";
 import { space } from "../object/space.ts";
 import { AccessContext, Caller, type Permission, principal } from "@destack/access";

@@ -10,7 +10,14 @@ import { Recording } from "@destack/test/scenario";
 import { MachineOrigin } from "../address/index.ts";
 import { Directory } from "./index.ts";
 import { Account, endpoint, placement } from "../object/index.ts";
-import { DOMAINS, TestAccount, UNIVERSE, ids, STRANGER_EMAIL, OWNER_EMAIL } from "../test/index.ts";
+import {
+    DOMAINS,
+    TestAccount,
+    UNIVERSE,
+    ids,
+    STRANGER_EMAIL,
+    OWNER_EMAIL,
+} from "../test/server.ts";
 import { claimNames, place } from "../test/fixture.ts";
 import { Claimant } from "@destack/object";
 

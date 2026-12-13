@@ -8,7 +8,8 @@ import { MemoryKeychain } from "@destack/identity";
 import { expect, test, refusal } from "@destack/test";
 import { MachineKey } from "../client/index.ts";
 import { account, key, Key, Machine, machine } from "../object/index.ts";
-import { TestAccount, type TestPerson, OWNER_EMAIL, STRANGER_EMAIL } from "../test/index.ts";
+import { type TestPerson } from "../test/index.ts";
+import { TestAccount, OWNER_EMAIL, STRANGER_EMAIL } from "../test/server.ts";
 
 /** A year and a day, past every key's lifetime, in milliseconds. */
 const PAST_LIFETIME = 366 * 24 * 60 * 60 * 1000;

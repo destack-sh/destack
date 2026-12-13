@@ -13,7 +13,7 @@ import accountPackage from "../package.ts";
 import { expect, onTestFinished, refusal, single, test } from "@destack/test";
 import { identityKey, IdentityKeystore, IdentityRegistry, KEY_SET_MILLISECONDS } from "./index.ts";
 import { Identity } from "../object/index.ts";
-import { TestAccount, OWNER_EMAIL } from "../test/index.ts";
+import { TestAccount, OWNER_EMAIL } from "../test/server.ts";
 import { TestDatabase } from "@destack/db/test";
 
 /** Read the key of a token. */

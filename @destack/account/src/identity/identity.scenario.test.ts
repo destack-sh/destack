@@ -16,16 +16,15 @@ import { Account, account, Identity, key, machine, region, Region } from "../obj
 import { JWT_BEARER } from "../oauth/index.ts";
 import accountPackage from "../package.ts";
 import { MemoryKeychain } from "@destack/identity";
+import { TestJwt, type TestPerson } from "../test/index.ts";
 import {
     TestAccount,
-    TestJwt,
-    type TestPerson,
     ids,
     ISSUER,
     OPERATOR_EMAIL,
     OWNER_EMAIL,
     STRANGER_EMAIL,
-} from "../test/index.ts";
+} from "../test/server.ts";
 import { ANY_STRING } from "../test/fixture.ts";
 
 /** The token endpoint every assertion is for. */

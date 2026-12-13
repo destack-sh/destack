@@ -25,19 +25,21 @@ import {
 } from "../object/index.ts";
 import { InstallationOrigin, UNIVERSE_PAGES } from "../address/index.ts";
 import {
+    TestBrowser,
+    authenticatorCode,
+    Enrollment,
+    PasskeyAuthenticator,
+    TestJwt,
+} from "../test/index.ts";
+import {
     DOMAINS,
     ISSUER,
     ORIGIN,
     TestAccount,
-    TestBrowser,
     TestDirectory,
     UNIVERSE,
-    authenticatorCode,
-    Enrollment,
-    PasskeyAuthenticator,
     SIGN_UP,
-    TestJwt,
-} from "../test/index.ts";
+} from "../test/server.ts";
 import { DeviceGrant, Redirect } from "../test/fixture.ts";
 import { Failure } from "@destack/error";
 import { AuditCaller } from "@destack/object";

@@ -8,7 +8,7 @@ import { KeyPair, Proof, type ProofRequest, PublicKey } from "@destack/identity"
 import { client } from "../object/client.ts";
 import { key } from "../object/key.ts";
 import accountPackage from "../package.ts";
-import { TestAccount, STRANGER_EMAIL } from "../test/index.ts";
+import { TestAccount, STRANGER_EMAIL } from "../test/server.ts";
 
 /** The browser's public key of RFC 8291's example subscription. */
 const RFC_8291_KEY =

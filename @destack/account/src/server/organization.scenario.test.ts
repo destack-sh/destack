@@ -7,7 +7,8 @@ import { Scope, Subject } from "@destack/sync";
 import { expect, test, refusal, type Refusal } from "@destack/test";
 import { group } from "../object/group.ts";
 import { MEMBERSHIPS, type Membership, organization } from "../object/organization.ts";
-import { TestAccount, TestDns, type TestPerson, OWNER_EMAIL } from "../test/index.ts";
+import { TestDns, type TestPerson } from "../test/index.ts";
+import { TestAccount, OWNER_EMAIL } from "../test/server.ts";
 
 /** Create an organization with one account as its founder, paying for it. */
 async function foundOrganization(fixture: TestAccount, founder: TestPerson) {

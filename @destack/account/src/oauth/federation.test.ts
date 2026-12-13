@@ -2,7 +2,7 @@ import { Jwt, KeyPair } from "@destack/identity";
 import { PackageId } from "@destack/package";
 import { expect, refusal, test } from "@destack/test";
 import accountPackage from "../package.ts";
-import { OWNER_EMAIL, TestAccount } from "../test/index.ts";
+import { OWNER_EMAIL, TestAccount } from "../test/server.ts";
 import { FederatedVerifier } from "./federation.ts";
 
 /** A plain HTTP issuer, which only a universe answering over plain HTTP trusts. */

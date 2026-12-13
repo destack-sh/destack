@@ -2,7 +2,7 @@ import accountPackage from "../package.ts";
 import { PackageId } from "@destack/package";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { TestAccount, OPERATOR_EMAIL, STRANGER_EMAIL } from "../test/index.ts";
+import { TestAccount, OPERATOR_EMAIL, STRANGER_EMAIL } from "../test/server.ts";
 
 /** A release of notes in its publisher's space. */
 const RELEASE = {

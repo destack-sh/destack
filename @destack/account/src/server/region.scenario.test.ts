@@ -2,7 +2,7 @@ import accountPackage from "../package.ts";
 import { Identifier, nth } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Account } from "../object/index.ts";
-import { TestAccount, ids, STRANGER_EMAIL, OWNER_EMAIL } from "../test/index.ts";
+import { TestAccount, ids, STRANGER_EMAIL, OWNER_EMAIL } from "../test/server.ts";
 import { claimNames, place } from "../test/fixture.ts";
 import { Claim, Claimant } from "@destack/object";
 

@@ -25,7 +25,7 @@ import { assignment, placement, Placement } from "../object/placement.ts";
 import { PackageVersion } from "@destack/package";
 import { endpoint } from "../object/endpoint.ts";
 import accountPackage from "../package.ts";
-import { HOME } from "./account.ts";
+import { HOME } from "./fixture.ts";
 import type { Clock, Environment } from "@destack/environment";
 
 /** The universe's claims, placements and machines as a test writes them. */

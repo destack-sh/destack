@@ -3,7 +3,7 @@ import { Jwt } from "@destack/identity";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import accountPackage from "../package.ts";
-import { TestAccount } from "../test/index.ts";
+import { TestAccount } from "../test/server.ts";
 import { SECOND_MILLISECONDS } from "../authentication/token.ts";
 
 /** How far the store's clock runs ahead of the wall clock in the test: one day. */

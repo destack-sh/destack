@@ -75,7 +75,7 @@ import { testSimulation, testSimulationOptions } from "@destack/test/world";
 import { testImageStore } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 import { join } from "node:path";
-import { ANY_NUMBER } from "./fixture.ts";
+import { ANY_NUMBER, HOME } from "./fixture.ts";
 
 /** The universe's origin. */
 export const ORIGIN = "http://localhost:3210";
@@ -156,12 +156,6 @@ export const ids = {
 
 /** Who serves the platform's homes: the fixture as their managed machines, or a real machine. */
 export type HomeServer = "fixture" | "machine";
-
-/** The stand-in Home every space installs. */
-export const HOME: Home = {
-    packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000b2"),
-    source: { kind: "distribution" },
-};
 
 /** The provider running the platform's managed machines. */
 const PROVIDER = ProviderCode.parse("cloudflare");

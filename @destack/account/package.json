@@ -20,7 +20,8 @@
         "./error": "./src/error/index.ts",
         "./identity": "./src/identity/index.ts",
         "./address": "./src/address/index.ts",
-        "./test": "./src/test/index.ts"
+        "./test": "./src/test/index.ts",
+        "./test/server": "./src/test/server.ts"
     },
     "dependencies": {
         "@better-auth/core": "1.7.25",

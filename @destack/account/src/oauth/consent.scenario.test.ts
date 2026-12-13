@@ -7,7 +7,8 @@ import { expect, refusal, single, test } from "@destack/test";
 import { GRANT_DETAIL, type GrantDetail } from "../authentication/index.ts";
 import { client, session, user } from "../object/index.ts";
 import accountPackage from "../package.ts";
-import { TestAccount, TestJwt, OWNER_EMAIL, STRANGER_EMAIL } from "../test/index.ts";
+import { TestJwt } from "../test/index.ts";
+import { TestAccount, OWNER_EMAIL, STRANGER_EMAIL } from "../test/server.ts";
 
 /** The browser's public key of RFC 8291's example subscription. */
 const RFC_8291_KEY =

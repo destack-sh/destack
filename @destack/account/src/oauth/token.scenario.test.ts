@@ -1,14 +1,8 @@
 import { TokenResponse } from "../authentication/index.ts";
 import { expect, test, refusal, single } from "@destack/test";
 import { Identifier, present, schema } from "@destack/schema";
-import {
-    ISSUER,
-    TestAccount,
-    TestBrowser,
-    TestJwt,
-    OWNER_EMAIL,
-    STRANGER_EMAIL,
-} from "../test/index.ts";
+import { TestBrowser, TestJwt } from "../test/index.ts";
+import { ISSUER, TestAccount, OWNER_EMAIL, STRANGER_EMAIL } from "../test/server.ts";
 import { REDIRECT, SECOND, answered, codeOf, provider, registerNotes } from "../test/oauth.ts";
 import {
     TokenVerifier,

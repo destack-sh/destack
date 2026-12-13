@@ -2,7 +2,8 @@ import { Uuid } from "@destack/schema";
 import { type Environment } from "@destack/environment";
 import type { SimulatedClock } from "@destack/environment/simulation";
 import type { Identifier } from "@destack/schema";
-import { STRANGER_EMAIL, TestAccount, TestDns, type TestPerson } from "../../src/test/index.ts";
+import { TestDns, type TestPerson } from "../../src/test/index.ts";
+import { STRANGER_EMAIL, TestAccount } from "../../src/test/server.ts";
 
 /** Two shared accounts with an owner each and a stranger, claiming domains over a test DNS. */
 export class TestDomain implements AsyncDisposable {

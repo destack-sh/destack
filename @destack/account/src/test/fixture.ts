@@ -10,6 +10,8 @@ import { account } from "../object/account.ts";
 import { claim } from "../object/claim.ts";
 import type { TestCaller } from "@destack/object/test";
 import accountPackage from "../package.ts";
+import type { Home } from "../object/home.ts";
+import { PackageId } from "@destack/package";
 import { argument, plural, t } from "@destack/locale";
 
 /** Any string, for a value the issuer draws at random, such as a token's identifier. */
@@ -83,3 +85,9 @@ export async function claimNames(
         calls: [claim.call("confirm", { ...claimant, request })],
     });
 }
+
+/** The stand-in Home every space installs. */
+export const HOME: Home = {
+    packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000b2"),
+    source: { kind: "distribution" },
+};

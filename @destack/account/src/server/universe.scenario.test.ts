@@ -27,14 +27,8 @@ import {
 import { Platform, PlatformDefinition, UniverseRole } from "./index.ts";
 import { LocalKeyring } from "@destack/identity";
 import { Identifier, nth, present } from "@destack/schema";
-import {
-    TestAccount,
-    ids,
-    OPERATOR_EMAIL,
-    type TestPerson,
-    HOME,
-    STRANGER_EMAIL,
-} from "../test/index.ts";
+import { type TestPerson, HOME } from "../test/index.ts";
+import { TestAccount, ids, OPERATOR_EMAIL, STRANGER_EMAIL } from "../test/server.ts";
 import { Directory } from "../client/index.ts";
 import type { Environment } from "@destack/environment";
 

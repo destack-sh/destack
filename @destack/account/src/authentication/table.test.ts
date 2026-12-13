@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { verification } from "./index.ts";
-import { TestAccount } from "../test/index.ts";
+import { TestAccount } from "../test/server.ts";
 
 test("remove lapsed challenges", async () => {
     // store a lapsed challenge and one lapsing in a minute
