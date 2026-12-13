@@ -63,6 +63,8 @@ export class Policy<
     readonly #attributes: ReadonlySet<string>;
     /** The names of the request attributes conditions read. */
     readonly #context: ReadonlySet<string>;
+    /** The parsed permissions of this policy, by name. */
+    readonly #permissions = new Map<string, Permission>();
 
     /** Require a description the rules encode completely, as describing the policy does. */
     requireValid(): void {
@@ -135,6 +137,12 @@ export class Policy<
 
     /** Reference a declared permission of this type, marked declared by the policy alone. */
     permission(name: Name): Permission {
+        // reuse the parsed permission for this policy
+        const known = this.#permissions.get(name);
+        if (known !== undefined) {
+            return known;
+        }
+
         // require a declared permission
         if (!Object.hasOwn(this.definition.permissions, name)) {
             throw AccessError.of(
@@ -143,11 +151,15 @@ export class Policy<
             );
         }
 
-        return Permission.parse({
+        // parse and retain the declared permission
+        const parsed = Permission.parse({
             packageId: this.definition.packageId,
             type: this.definition.name,
             name,
         });
+        this.#permissions.set(name, parsed);
+
+        return parsed;
     }
 
     /** Decide whether the objects publish to a caller's scope, the universe or a target. */
