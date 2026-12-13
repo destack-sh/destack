@@ -1,4 +1,4 @@
-import type { Attributes, HrTime } from "@opentelemetry/api";
+import { type Attributes, type HrTime, ValueType } from "@opentelemetry/api";
 import { hrTimeDuration } from "@opentelemetry/core";
 import {
     JsonLogsSerializer,
@@ -7,13 +7,22 @@ import {
 } from "@opentelemetry/otlp-transformer";
 import { resourceFromAttributes } from "@opentelemetry/resources";
 import type { ReadableLogRecord } from "@opentelemetry/sdk-logs";
-import type { ResourceMetrics } from "@opentelemetry/sdk-metrics";
+import {
+    AggregationTemporality,
+    DataPointType,
+    type DataPoint,
+    type MetricData,
+    type ResourceMetrics,
+} from "@opentelemetry/sdk-metrics";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
 import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
 import { StackFrame } from "@destack/package/stack";
 import { TelemetryError } from "../error/error.ts";
 import { FRAMES_ATTRIBUTE, type OtlpSignal } from "./exporter.ts";
+
+/** The OTLP aggregation temporality of deltas, any other being cumulative. */
+const OTLP_DELTA = 1;
 
 /** The resource attributes a forwarding machine sets, by emitter field. */
 export const EMITTER_ATTRIBUTES = {
@@ -237,6 +246,7 @@ export const OtlpMetricsRequest = schema.looseObject({
                                             .looseObject({
                                                 dataPoints: schema.array(NumberPoint).default([]),
                                                 aggregationTemporality: schema.number().int(),
+                                                isMonotonic: schema.boolean().default(false),
                                             })
                                             .exactOptional(),
                                         gauge: schema
@@ -244,7 +254,31 @@ export const OtlpMetricsRequest = schema.looseObject({
                                                 dataPoints: schema.array(NumberPoint).default([]),
                                             })
                                             .exactOptional(),
-                                        histogram: schema.looseObject({}).exactOptional(),
+                                        histogram: schema
+                                            .looseObject({
+                                                aggregationTemporality: schema.number().int(),
+                                                dataPoints: schema
+                                                    .array(
+                                                        schema.looseObject({
+                                                            attributes: OtlpAttributes,
+                                                            startTimeUnixNano:
+                                                                Integer.exactOptional(),
+                                                            timeUnixNano: Integer,
+                                                            count: Integer,
+                                                            sum: schema.number().default(0),
+                                                            min: schema.number().exactOptional(),
+                                                            max: schema.number().exactOptional(),
+                                                            bucketCounts: schema
+                                                                .array(Integer)
+                                                                .default([]),
+                                                            explicitBounds: schema
+                                                                .array(schema.number())
+                                                                .default([]),
+                                                        }),
+                                                    )
+                                                    .default([]),
+                                            })
+                                            .exactOptional(),
                                         exponentialHistogram: schema
                                             .looseObject({
                                                 aggregationTemporality: schema.number().int(),
@@ -386,6 +420,20 @@ export class OtlpExport {
                 }),
             );
         });
+    }
+
+    /** Read a metrics export's sums, gauges and histograms as collected metrics. */
+    metrics(): ResourceMetrics[] {
+        // read each scope's metrics
+        const request = this.#read(OtlpMetricsRequest);
+
+        return request.resourceMetrics.map(({ resource, scopeMetrics }) => ({
+            resource: resourceFromAttributes(attributesOf(resource.attributes)),
+            scopeMetrics: scopeMetrics.map(({ scope, metrics }) => ({
+                scope: { name: scope.name, version: scope.version },
+                metrics: metrics.map((metric) => metricOf(metric)),
+            })),
+        }));
     }
 
     /** Read a logs export's records as emitted records. */
@@ -599,4 +647,118 @@ function valueOf(value: OtlpValue): Attributes[string] {
     else {
         return undefined;
     }
+}
+
+/** A metric of an OTLP/JSON metrics request. */
+type OtlpMetric =
+    OtlpMetricsRequest["resourceMetrics"][number]["scopeMetrics"][number]["metrics"][number];
+
+/** Read an OTLP metric as the collected metric of its one kind of points. */
+function metricOf(metric: OtlpMetric): MetricData {
+    // read the descriptor
+    const descriptor = {
+        name: metric.name,
+        description: "",
+        unit: metric.unit,
+        valueType: ValueType.DOUBLE,
+    };
+
+    // read a sum
+    if (metric.sum !== undefined) {
+        return {
+            descriptor,
+            aggregationTemporality: temporalityOf(metric.sum.aggregationTemporality),
+            dataPointType: DataPointType.SUM,
+            dataPoints: numbersOf(metric.sum.dataPoints),
+            isMonotonic: metric.sum.isMonotonic,
+        };
+    }
+    // read a gauge
+    else if (metric.gauge !== undefined) {
+        return {
+            descriptor,
+            aggregationTemporality: AggregationTemporality.CUMULATIVE,
+            dataPointType: DataPointType.GAUGE,
+            dataPoints: numbersOf(metric.gauge.dataPoints),
+        };
+    }
+    // read a histogram over its explicit bounds
+    else if (metric.histogram !== undefined) {
+        return {
+            descriptor,
+            aggregationTemporality: temporalityOf(metric.histogram.aggregationTemporality),
+            dataPointType: DataPointType.HISTOGRAM,
+            dataPoints: metric.histogram.dataPoints.map((point) => ({
+                ...timesOf(point),
+                value: {
+                    buckets: {
+                        boundaries: point.explicitBounds,
+                        counts: point.bucketCounts.map(Number),
+                    },
+                    sum: point.sum,
+                    count: Number(point.count),
+                    ...(point.min === undefined ? {} : { min: point.min }),
+                    ...(point.max === undefined ? {} : { max: point.max }),
+                },
+            })),
+        };
+    }
+    // read an exponential histogram
+    else if (metric.exponentialHistogram !== undefined) {
+        return {
+            descriptor,
+            aggregationTemporality: temporalityOf(
+                metric.exponentialHistogram.aggregationTemporality,
+            ),
+            dataPointType: DataPointType.EXPONENTIAL_HISTOGRAM,
+            dataPoints: metric.exponentialHistogram.dataPoints.map((point) => ({
+                ...timesOf(point),
+                value: {
+                    count: Number(point.count),
+                    sum: point.sum,
+                    scale: point.scale,
+                    zeroCount: Number(point.zeroCount),
+                    positive: {
+                        offset: point.positive.offset,
+                        bucketCounts: point.positive.bucketCounts.map(Number),
+                    },
+                    negative: {
+                        offset: point.negative.offset,
+                        bucketCounts: point.negative.bucketCounts.map(Number),
+                    },
+                    ...(point.min === undefined ? {} : { min: point.min }),
+                    ...(point.max === undefined ? {} : { max: point.max }),
+                },
+            })),
+        };
+    }
+
+    // refuse any other kind, such as a summary
+    throw new TypeError(`metric '${metric.name}' has no sum, gauge or histogram points`);
+}
+
+/** Read an OTLP point's times and attributes. */
+function timesOf(point: {
+    readonly attributes: OtlpAttributes;
+    readonly startTimeUnixNano?: string | number;
+    readonly timeUnixNano: string | number;
+}): Omit<DataPoint<unknown>, "value"> {
+    return {
+        startTime: hrTimeOf(point.startTimeUnixNano ?? point.timeUnixNano),
+        endTime: hrTimeOf(point.timeUnixNano),
+        attributes: attributesOf(point.attributes),
+    };
+}
+
+/** Read an OTLP aggregation temporality as the SDK's. */
+function temporalityOf(otlp: number): AggregationTemporality {
+    return otlp === OTLP_DELTA ? AggregationTemporality.DELTA : AggregationTemporality.CUMULATIVE;
+}
+
+/** Read OTLP number points as the SDK's. */
+function numbersOf(points: readonly schema.Infer<typeof NumberPoint>[]): DataPoint<number>[] {
+    return points.map((point) => ({
+        ...timesOf(point),
+        value: point.asDouble ?? Number(point.asInt ?? 0),
+    }));
 }

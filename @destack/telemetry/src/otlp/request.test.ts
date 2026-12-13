@@ -1,4 +1,6 @@
 import { expect, refusal, test } from "@destack/test";
+import { ManualReader } from "@destack/environment/simulation";
+import { MeterProvider } from "@opentelemetry/sdk-metrics";
 import { OtlpExport } from "./request.ts";
 
 /** The installation a forwarder knows an export comes from. */
@@ -130,4 +132,33 @@ test("read log records", () => {
             attributes: {},
         },
     ]);
+});
+
+test("read metrics back as collected", async () => {
+    // count two statements, time them, and record a gauge, as a page's database does
+    const reader = new ManualReader();
+    const meter = new MeterProvider({ readers: [reader] }).getMeter("@destack/db", "1.0.0");
+    meter.createCounter("db.client.operation.count").add(2, { "db.operation.name": "SELECT" });
+    const duration = meter.createHistogram("db.client.operation.duration", { unit: "s" });
+    duration.record(0.002, { "db.operation.name": "SELECT" });
+    duration.record(0.004, { "db.operation.name": "SELECT" });
+    meter.createGauge("db.client.connection.count").record(1);
+    const { resourceMetrics } = await reader.collect();
+
+    // export them as OTLP/JSON and read them back
+    const read = OtlpExport.metrics(resourceMetrics).metrics();
+
+    // read the same metrics, points and values, apart from the descriptions OTLP leaves out
+    const pointsOf = (resource: typeof resourceMetrics) =>
+        resource.scopeMetrics.flatMap(({ scope, metrics }) =>
+            metrics.map((metric) => ({
+                scope: scope.name,
+                name: metric.descriptor.name,
+                unit: metric.descriptor.unit,
+                type: metric.dataPointType,
+                temporality: metric.aggregationTemporality,
+                points: metric.dataPoints.map(({ attributes, value }) => ({ attributes, value })),
+            })),
+        );
+    expect(read.map(pointsOf)).toEqual([pointsOf(resourceMetrics)]);
 });
