@@ -13,7 +13,7 @@ import {
 } from "@destack/schema";
 import { DeclarationName, graph, type Kind, PackageId } from "@destack/package";
 import * as sync from "@destack/sync";
-import { TelemetryScope } from "@destack/telemetry";
+import { type Attributes, TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { type MutationContext, Submission, type Writer } from "../client/submission.ts";
@@ -463,21 +463,24 @@ export class ObjectChannel implements ObjectRemote {
                     const key = `${frame.from} ${frame.id}`;
                     const answering = tasks.run(async (signal) => {
                         try {
-                            await trace([frame.send.verb], () =>
-                                ObjectChannel.#answer(
-                                    typed,
-                                    frame,
-                                    {
-                                        remote,
-                                        replicas,
-                                        node,
-                                        follows,
-                                        positions,
-                                        mutations,
-                                        scope,
-                                    },
-                                    signal,
-                                ),
+                            await trace(
+                                [frame.send.verb],
+                                () =>
+                                    ObjectChannel.#answer(
+                                        typed,
+                                        frame,
+                                        {
+                                            remote,
+                                            replicas,
+                                            node,
+                                            follows,
+                                            positions,
+                                            mutations,
+                                            scope,
+                                        },
+                                        signal,
+                                    ),
+                                { labels: ObjectChannel.#labels(frame.send) },
                             );
                         } finally {
                             running.delete(key);
@@ -1749,6 +1752,29 @@ export class ObjectChannel implements ObjectRemote {
         }
 
         return id;
+    }
+
+    /** Label a send's span with the types and method it reaches, and a search's text length. */
+    static #labels(send: Send): Attributes {
+        // a search's types and how much it searches for
+        if (send.verb === "search") {
+            return {
+                "destack.object.type": send.types.map((type) => type.object),
+                "destack.search.length": send.text.length,
+            };
+        }
+        // a call's type and method
+        else if (send.verb === "ask" || send.verb === "mutate") {
+            return { "destack.object.type": send.object, "destack.object.method": send.method };
+        }
+        // a read's type
+        else if ("query" in send) {
+            return { "destack.object.type": send.query.object };
+        }
+        // nothing to label
+        else {
+            return {};
+        }
     }
 
     /** Follow a read on a node, its values as the channel sends them. */

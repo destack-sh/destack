@@ -242,6 +242,15 @@ test("trace a create as one tree", async () => {
         "mutate > destack.channel.receive answer",
         "mutate > destack.channel.receive send",
     ]);
+
+    // label the device's answer with its type and method
+    const answered = traced.find(
+        (span) => span.name === "mutate" && span.parentSpanContext !== undefined,
+    );
+    expect({
+        type: answered?.attributes["destack.object.type"],
+        method: answered?.attributes["destack.object.method"],
+    }).toEqual({ type: "notebook", method: "create" });
 });
 
 test("send only changed rows", async () => {
