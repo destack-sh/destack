@@ -80,7 +80,7 @@ import {
     ViewAddress,
     type ViewAddressParts,
 } from "@destack/view/declare";
-import { DeviceReplica } from "@destack/object/device";
+import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import { PackageVersion, PackageId } from "@destack/package";
 import { Format, Identifier, nth, Ordinal, present, schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
@@ -160,7 +160,7 @@ export class ComputerDevice<
     /** The device's database of local objects, shared by its processes. */
     readonly database: SqliteDatabase;
     /** The device's local objects: its logins and client settings. */
-    readonly local: DeviceReplica<DeviceObjects>;
+    readonly local: DeviceClient<DeviceObjects>;
     /** The issuer people sign in with. */
     readonly issuer: Issuer;
     /** The people's credentials: the keychain in the machine, the machine in its clients. */
@@ -390,7 +390,7 @@ export class ComputerDevice<
         database: SqliteDatabase,
         objects: Objects,
         environment: Environment,
-    ): Promise<DeviceReplica<Objects>> {
+    ): Promise<DeviceClient<Objects>> {
         return DeviceReplica.open({
             environment,
             database,
@@ -420,7 +420,7 @@ export class ComputerDevice<
     /** Open a client of some local object types as the device. */
     objects<const Objects extends Readonly<Record<string, ObjectType>>>(
         objects: Objects,
-    ): Promise<DeviceReplica<Objects>> {
+    ): Promise<DeviceClient<Objects>> {
         return ComputerDevice.#objects(this.subject, this.database, objects, this.environment);
     }
 
@@ -725,7 +725,7 @@ export class ComputerDevice<
     async follow<const Objects extends Readonly<Record<string, ObjectType>>>(
         objects: Objects,
         stack: AsyncDisposableStack,
-    ): Promise<DeviceReplica<Objects>> {
+    ): Promise<DeviceClient<Objects>> {
         // require one package's objects in their scope's partition
         const { machine: machineId } = await this.loopback.read();
         const [first] = Object.values(objects);
@@ -783,7 +783,7 @@ export class ComputerDevice<
         objects: Objects,
         stack: AsyncDisposableStack,
         consent: SessionConsent = {},
-    ): Promise<DeviceReplica<Objects>> {
+    ): Promise<DeviceClient<Objects>> {
         // store the objects in memory in the device's scope, closed after the client
         const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
             environment: this.environment,
@@ -802,7 +802,7 @@ export class ComputerDevice<
         database: DatabaseConnection,
         stack: AsyncDisposableStack,
         consent: SessionConsent = {},
-    ): Promise<DeviceReplica<Objects>> {
+    ): Promise<DeviceClient<Objects>> {
         // connect to the package serving the objects, a whole space's at its stack
         const [first] = Object.values(objects);
         if (first === undefined) {
