@@ -402,7 +402,7 @@ const words = style.create({
     // stand a step shorter than a control, so a bar's tabs keep air above and below
     card: {
         height: `calc(${size[2]} - ${space[1]} - 2 * ${stroke.border})`,
-        paddingInline: space[2],
+        paddingInline: `calc(${space[2]} - ${stroke.border})`,
         fontWeight: weight.regular,
     },
     subtle: {
