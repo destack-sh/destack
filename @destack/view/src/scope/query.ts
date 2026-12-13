@@ -11,6 +11,7 @@ import {
 } from "@destack/object";
 import { mapValues, present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
+import { Failure } from "@destack/error";
 import {
     ObjectCollection,
     type ObjectClient,
@@ -58,10 +59,13 @@ export interface ScopeOptions {
     readonly scope?: ContextScope | Accessor<string>;
 }
 
+/** Whether a followed query is whole: pending, complete, or offline before it completed. */
+export type QueryStatus = "pending" | "complete" | "offline";
+
 /** A followed query's local value, and whether the replica has the query whole. */
 export type QueryAccessor<Value> = Accessor<Value> & {
-    /** Whether the replica has the query from its server, so more rows may still arrive. */
-    readonly isComplete: Accessor<boolean>;
+    /** Whether the replica has the query from its server, or its remote is offline before then. */
+    readonly status: Accessor<QueryStatus>;
 };
 
 /** Follow a collection's read live, pending until it has rows or the replica has it whole. */
@@ -79,17 +83,18 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
             .catch(reportError);
     };
 
-    // track whether the replica has the whole query
-    const [isComplete, setComplete] = createSignal(isServer || isHydrating(), {
-        ownedWrite: true,
-    });
+    // track whether the replica has the whole query, or why it failed
+    const [readiness, setReadiness] = createSignal<
+        | { readonly status: "pending" | "complete" }
+        | { readonly status: "failed"; readonly failure: unknown }
+    >({ status: isServer || isHydrating() ? "complete" : "pending" }, { ownedWrite: true });
     let latest: Promise<void> | undefined;
     const complete = (ready: Promise<void>) => {
         latest = ready;
-        setComplete(false);
+        setReadiness({ status: "pending" });
         ready.then(
-            () => latest === ready && setComplete(true),
-            () => undefined,
+            () => latest === ready && setReadiness({ status: "complete" }),
+            (failure: unknown) => latest === ready && setReadiness({ status: "failed", failure }),
         );
     };
 
@@ -113,10 +118,65 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         { ssrSource: "hybrid" },
     );
 
-    // shape each read on its own side, as only plain reads cross to the page
-    const value = createMemo(() => built().query.shape(read()));
+    // follow whether the query's remote answers, in the browser only
+    const connection = createMemo(
+        () => {
+            const followed = built().query;
+            const signal = stopAtCleanup(followed, mounted().signal);
 
-    return Object.assign(value, { isComplete });
+            return followed.connection.watch(signal);
+        },
+        { ssrSource: "client", loadingValue: ObjectConnectionState.connecting },
+    );
+
+    // read why the query cannot complete: a failed readiness, or a lasting refusal of its remote
+    const failure = createMemo((): { readonly failure: unknown } | undefined => {
+        const ready = readiness();
+        const state = connection();
+
+        // the follow failed
+        if (ready.status === "failed") {
+            return ready;
+        }
+        // the remote refuses for good
+        else if (state.status === "offline" && !Failure.isTransient(state.failure)) {
+            return { failure: Failure.error(state.failure) };
+        }
+        // no failure
+        else {
+            return undefined;
+        }
+    });
+
+    // read the status, throwing a failure to the reader's boundary
+    const status = (): QueryStatus => {
+        const failed = failure();
+
+        // throw a failure
+        if (failed !== undefined) {
+            throw failed.failure;
+        }
+        // complete once the replica has the query
+        else if (readiness().status === "complete") {
+            return "complete";
+        }
+        // else offline or pending as its remote is
+        else {
+            return ObjectConnectionState.isOffline(connection()) ? "offline" : "pending";
+        }
+    };
+
+    // shape each read on its own side, as only plain reads cross to the page, throwing a failure
+    const value = createMemo(() => {
+        const failed = failure();
+        if (failed !== undefined) {
+            throw failed.failure;
+        }
+
+        return built().query.shape(read());
+    });
+
+    return Object.assign(value, { status });
 }
 
 /** Read where the page's conditions and appearances run: for its person, in its space, now. */
