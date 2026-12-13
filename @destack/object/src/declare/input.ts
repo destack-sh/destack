@@ -35,6 +35,17 @@ const VALUE_TYPES = {
     time: "number",
 } as const;
 
+/** What an input of each plain kind takes, as a refusal reads. */
+const EXPECTED = {
+    text: "text",
+    boolean: "true or false",
+    time: "a time in milliseconds",
+    date: "a date",
+    person: "a person",
+    number: "a number within its limits",
+    json: "a value its schema takes",
+} as const;
+
 /** What a schema that wraps another says of a value's presence, by its type. */
 const PRESENCES: Readonly<Partial<Record<string, InputPresence>>> = {
     optional: "optional",
@@ -332,7 +343,7 @@ export class ActionInput {
                 ) === true
             );
         } else if (taken.kind === "choice") {
-            return typeof value === "string" && taken.choices.some((each) => each.value === value);
+            return taken.choices.some((each) => each.value === value);
         } else if (taken.kind === "person") {
             return ObjectReference.safeParse(value).success;
         } else if (taken.kind === "date") {
@@ -349,6 +360,21 @@ export class ActionInput {
         }
 
         return typeof value === VALUE_TYPES[taken.kind];
+    }
+
+    /** Tell what the input takes, as a refusal of another value reads. */
+    expected(): string {
+        // list its objects' types or its choices, else the kind of value
+        const taken = this.value;
+        if (taken.kind === "object") {
+            return taken.types === "any"
+                ? "any object"
+                : taken.types.map((type) => type.name).join(" or ");
+        } else if (taken.kind === "choice") {
+            return `one of ${taken.choices.map((each) => JSON.stringify(each.value)).join(", ")}`;
+        }
+
+        return EXPECTED[taken.kind];
     }
 
     /** Describe the input by its name, its label, its presence and what it takes. */

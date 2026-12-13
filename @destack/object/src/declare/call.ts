@@ -371,7 +371,7 @@ export class ActionCall {
                 throw refuseInput(values, [
                     {
                         path: [input.name],
-                        message: `it takes ${input.value.kind === "object" ? ActionCall.#typesOf(input.value.types) : input.value.kind}`,
+                        message: `it takes ${input.expected()}`,
                     },
                 ]);
             }
@@ -507,11 +507,6 @@ export class ActionCall {
     /** Read the condition an input's objects meet, none for another input. */
     #where(name: string | undefined) {
         return this.inputs.find((each) => each.name === name)?.objects?.where;
-    }
-
-    /** Say which types an input's objects are of. */
-    static #typesOf(types: readonly ObjectType[] | "any"): string {
-        return types === "any" ? "any object" : types.map((type) => type.name).join(" or ");
     }
 
     /** Read the references a value holds, one or several. */

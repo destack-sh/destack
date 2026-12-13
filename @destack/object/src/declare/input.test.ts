@@ -40,6 +40,20 @@ test("read an enum as choices and a union as JSON", () => {
     ]);
 });
 
+test("take an integer field's choices, and tell what it takes otherwise", () => {
+    // read an estimate in points
+    const estimate = ActionInput.of(
+        "estimate",
+        field.integer({ 1: { title: t`1 point` }, 2: { title: t`2 points` } }).optional(),
+    );
+
+    // take its numbers, and refuse others and their text
+    expect({
+        takes: [1, 2, 4, "2"].map((value) => estimate.takes(value)),
+        expected: estimate.expected(),
+    }).toEqual({ takes: [true, true, false, false], expected: "one of 1, 2" });
+});
+
 test("read what a list's items take", () => {
     // read choices, a named time and a registered list, and read items of lists only
     const channels = ActionInput.of("channels", schema.array(schema.enum(["push", "email"])));
