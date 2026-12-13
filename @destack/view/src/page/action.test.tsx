@@ -1,6 +1,6 @@
 import { Localization, t, argument, plural } from "@destack/locale";
 import { expect, expectTypeOf, onTestFinished, test, vi } from "@destack/test";
-import { createMemo, createRoot, createSignal, flush, onCleanup } from "solid-js";
+import { createMemo, createRoot, createSignal, flush, Loading, onCleanup } from "solid-js";
 import {
     type Action,
     Keybinding,
@@ -425,6 +425,44 @@ test("read inputs from the handler", async () => {
         [["to", "task"], "Pack"],
         [undefined, undefined],
     ]);
+});
+
+test("title a set value and leave out an unset one", async () => {
+    // size a task by a listed size
+    const size = defineAction({
+        name: "size",
+        title: t`Size`,
+        input: { size: field.enum(["small", "large"]).labeled(t`Size`) },
+    });
+    const [set, setSet] = createSignal<JsonValue>("large");
+    const actions = new ActionRegistry();
+    actions.handle(size, { run: () => undefined, chosen: () => [set()] });
+    const { container } = render(
+        () => {
+            const own = useAction(() => ({ action: size, element: null }));
+
+            return (
+                <Loading fallback="">
+                    <output>{titlesOf(own.chosen())}</output>
+                </Loading>
+            );
+        },
+        { actions },
+    );
+    const shows = async (text: string) => {
+        await expect
+            .poll(() => {
+                flush();
+
+                return container.textContent;
+            })
+            .toBe(text);
+    };
+
+    // expect the listed title, then none once unset
+    await shows("large");
+    setSet(null);
+    await shows("");
 });
 
 test("run stroke sequences", async () => {
@@ -1140,7 +1178,7 @@ test("follow shared target values", async () => {
     actions.offer(markCard);
     const { container } = render(
         () => {
-            const values = useAction(() => ({ action: markCard, element: null })).chosen;
+            const values = useAction(() => ({ action: markCard, element: null })).values;
 
             return <output>{JSON.stringify(values())}</output>;
         },
@@ -1169,6 +1207,32 @@ test("follow shared target values", async () => {
     expect({ names: input?.name, told }).toEqual({
         names: "state",
         told: [["open"], [], ["done"]],
+    });
+});
+
+test("title a chosen object by its row", async () => {
+    // pick bread to put apples after
+    const { actions, cards } = await openPage();
+    const [apples, bread] = cards;
+    actions.place(() => Place.selected([present(apples, "apples")]));
+    const [after] = actions.asked(follow, null);
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const chosen = await actions.choice(
+        follow,
+        present(after, "the input 'after'"),
+        null,
+        present(bread, "bread"),
+        localization,
+    );
+
+    // expect the card's title and its card, read from its row
+    expect(chosen).toEqual({
+        value: bread,
+        title: "Bread",
+        card: [
+            { kind: "reference", value: PERSON },
+            { kind: "choice", title: "open", value: "open" },
+        ],
     });
 });
 

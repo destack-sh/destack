@@ -32,7 +32,9 @@ export interface ActionState {
     /** List what the place's text finds to pick the input from, none without a text. */
     readonly choices: Accessor<readonly Choice[]>;
     /** List the values the input has: its handler's, else those its rows share. */
-    readonly chosen: Accessor<readonly JsonValue[]>;
+    readonly values: Accessor<readonly JsonValue[]>;
+    /** The chosen values as titled choices. */
+    readonly chosen: Accessor<readonly Choice[]>;
     /** Report whether a choice is one of those values. */
     readonly isChosen: (choice: Choice) => boolean;
     /** Run it as a person does, with the input's value where it is given one. */
@@ -152,8 +154,26 @@ export function useAction<Inputs extends ActionInputs>(
                 : untrack(() => actions.follow(own.action, own.input, own.targets, setStored));
         },
     );
-    const chosen = () => handled() ?? stored();
-    const keys = createMemo(() => new Set(chosen().map((value) => JSON.stringify(value))));
+    const values = () => handled() ?? stored();
+    const keys = createMemo(() => new Set(values().map((value) => JSON.stringify(value))));
+
+    // title each chosen value
+    const chosen = createMemo((): readonly Choice[] | Promise<readonly Choice[]> => {
+        // keep an unset value only where the input lists one, such as no priority
+        const own = place();
+        const asked = input();
+        const isNoneListed =
+            asked?.value.kind === "choice" &&
+            asked.value.choices.some((choice) => choice.value === null);
+        const set = values().filter((value) => value !== null || isNoneListed);
+        if (own === undefined || asked === undefined || set.length === 0) {
+            return [];
+        }
+
+        return Promise.all(
+            set.map((value) => actions.choice(own.action, asked, own.element, value, locale)),
+        );
+    });
 
     return {
         isEnabled,
@@ -161,6 +181,7 @@ export function useAction<Inputs extends ActionInputs>(
         input,
         isListed,
         choices,
+        values,
         chosen,
         isChosen: (choice) => keys().has(JSON.stringify(choice.value)),
         start: (value) => {
