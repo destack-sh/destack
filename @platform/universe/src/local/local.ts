@@ -426,10 +426,13 @@ export class LocalUniverse {
         };
         const mail = LocalTransport.file(this.mail, environment.files);
 
-        // write this checkout's distribution unless a readable one exists, built as the first publish releases it
+        // write this checkout's distribution when missing or setting up a fresh universe, built as the first publish releases it
         const index = join(this.distribution, DISTRIBUTION_LAYER, LAYER_INDEX);
         let initial: { readonly version: string; readonly build: PlatformBuild } | undefined;
-        if (!(await environment.files.exists(index))) {
+        if (
+            !(await environment.files.exists(index)) ||
+            !(await environment.files.exists(this.home.directory))
+        ) {
             const version = Version.first(environment.clock.now());
             const build = stack.use(
                 await PlatformBuild.build(CHECKOUT, environment, this.#buildOptions(version)),
