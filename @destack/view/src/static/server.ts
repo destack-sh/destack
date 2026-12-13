@@ -519,7 +519,7 @@ export class ViewServer {
                 scope,
                 caller: asked.visitor.subject,
                 environment: this.environment,
-                remote: reached.remote,
+                remote: reached.remote.home(scope),
             },
             replica,
         );
