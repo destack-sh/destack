@@ -14,7 +14,7 @@ import {
     PaneTabs,
     PaneTabsList,
 } from "@destack/ui/pane";
-import { Shell, ShellContent } from "@destack/ui/shell";
+import { Shell, ShellContent, ShellLayout } from "@destack/ui/shell";
 import { StatusBar, StatusBarGroup, StatusBarItem } from "@destack/ui/status-bar";
 import { TabsClose, TabsTitle } from "@destack/ui/tabs";
 import { createEffect, createSignal, type JSX, untrack } from "@destack/view";
@@ -163,8 +163,11 @@ export function Space(properties: { shown: App; isChanged: boolean; onShow: (app
         }
     };
 
+    // arrange the shell's regions as the visitor folds and resizes them
+    const [shell, setShell] = createSignal(ShellLayout.of());
+
     return (
-        <Shell>
+        <Shell layout={shell()} onLayoutChange={setShell}>
             {/* Space and its apps */}
             <AppRail open={properties.shown.name} apps={apps} onOpen={properties.onShow} />
 
