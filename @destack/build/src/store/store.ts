@@ -603,8 +603,9 @@ export class BuildStore<
                 }
                 attached.set(subject, [...(attached.get(subject) ?? []), file]);
             }
-            for (const [subject, files] of attached) {
-                await this.attach(subject, files);
+            // attach every subject's files in one batch
+            if (attached.size > 0) {
+                await this.#attachAll(attached);
             }
             gathered = [];
             size = 0;
@@ -1119,43 +1120,61 @@ export class BuildStore<
 
     /** Attach stored blobs to a build or image. */
     async attach(subject: Digest, files: readonly PackageFile[]): Promise<void> {
-        // skip an empty list
         if (files.length === 0) {
             return;
         }
+        await this.#attachAll(new Map([[subject, files]]));
+    }
 
-        // require the subject and blobs, and store the layer's
-        await this.head(subject);
-        await this.#requireStored(subject, files);
-        await this.#copyUp(files.map(({ digest }) => ({ kind: "file", digest })));
+    /** Attach stored blobs to one or more builds or images in one transaction. */
+    async #attachAll(attached: ReadonlyMap<Digest, readonly PackageFile[]>): Promise<void> {
+        // require each subject and its blobs, and store any blobs only in the layer
+        const entries = [...attached].filter(([, files]) => files.length > 0);
+        if (entries.length === 0) {
+            return;
+        }
+        await Promise.all(
+            entries.map(async ([subject, files]) => {
+                await this.head(subject);
+                await this.#requireStored(subject, files);
+            }),
+        );
+        const allFiles = entries.flatMap(([, files]) => files);
+        await this.#copyUp(allFiles.map(({ digest }) => ({ kind: "file", digest })));
 
-        // record the attachments in one transaction, which splits a long insert, keeping those another writer recorded the same
+        // record every subject's attachments in one transaction, keeping those another writer recorded the same
         await this.database.transaction(async (transaction) => {
             await transaction
                 .insert(buildAttachment)
                 .values(
-                    files.map((file) => ({
-                        subject,
-                        path: file.path,
-                        digest: file.digest,
-                        size: file.size,
-                        mediaType: file.mediaType,
-                    })),
+                    entries.flatMap(([subject, files]) =>
+                        files.map((file) => ({
+                            subject,
+                            path: file.path,
+                            digest: file.digest,
+                            size: file.size,
+                            mediaType: file.mediaType,
+                        })),
+                    ),
                 )
                 .onConflictDoNothing();
         });
 
         // refuse a path another writer attached a different file at
-        const recorded = new Map(
-            (await this.attachments(subject)).map((file) => [file.path, file.digest]),
+        await Promise.all(
+            entries.map(async ([subject, files]) => {
+                const recorded = new Map(
+                    (await this.attachments(subject)).map((file) => [file.path, file.digest]),
+                );
+                const conflict = files.find((file) => recorded.get(file.path) !== file.digest);
+                if (conflict !== undefined) {
+                    throw BuildError.of(
+                        "ATTACHMENT_CONFLICT",
+                        `cannot attach attachment '${conflict.path}' to build '${subject}': another file is attached there`,
+                    );
+                }
+            }),
         );
-        const conflict = files.find((file) => recorded.get(file.path) !== file.digest);
-        if (conflict !== undefined) {
-            throw BuildError.of(
-                "ATTACHMENT_CONFLICT",
-                `cannot attach attachment '${conflict.path}' to build '${subject}': another file is attached there`,
-            );
-        }
     }
 
     /** Store a build's graph: each module's file, all attached together at its module's path. */
