@@ -307,9 +307,9 @@ test("refuse a connect from another origin than the app's first", async () => {
     const refused =
         "frame connect is invalid: 'https://elsewhere.example.test' is not the app's origin";
     flush();
-    expect({ errors, refusal: frame.refusal()?.message }).toEqual({
+    expect({ errors, failure: frame.failure()?.message }).toEqual({
         errors: [refused],
-        refusal: refused,
+        failure: refused,
     });
 });
 
@@ -323,12 +323,34 @@ test("refuse a connect in a format the shell does not speak", async () => {
     // expect the refusal reported and shown on the frame, until the app connects in the shell's format
     const refused = `frame connect is invalid: format '${older}' is not supported: this reads 'destack.view.frame/${FRAME_FORMAT.oldest}' to '${FRAME_FORMAT.tag}'`;
     flush();
-    const shown = frame.refusal()?.message;
+    const shown = frame.failure()?.message;
     connect(element.contentWindow, APP_ORIGIN, closing.signal);
     flush();
-    expect({ errors, shown, cleared: frame.refusal() }).toEqual({
+    expect({ errors, shown, cleared: frame.failure() }).toEqual({
         errors: [refused],
         shown: refused,
+        cleared: null,
+    });
+});
+
+test("fail a view whose page cannot load its app, until the app connects", async () => {
+    // tell of a failed load from the app's window, then connect the reloaded app
+    const { element, frame, closing } = frameApp();
+    element.title = "Tasks";
+    const errors = reported();
+    const data = { destack: "frame.fail" };
+    const source = element.contentWindow;
+    window.dispatchEvent(new MessageEvent("message", { data, source, origin: APP_ORIGIN }));
+    flush();
+    const shown = frame.failure()?.message;
+    connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    flush();
+
+    // expect the failure reported and shown on the frame, until the app connects
+    const failed = "view 'Tasks' is unavailable: the browser could not fetch its modules";
+    expect({ errors, shown, cleared: frame.failure() }).toEqual({
+        errors: [failed],
+        shown: failed,
         cleared: null,
     });
 });

@@ -59,6 +59,7 @@ export const ViewError = defineErrorFamily({
         GEOLOCATION_UNAVAILABLE: {},
         QUERY_UNAVAILABLE: {},
         RENDER_UNAVAILABLE: {},
+        VIEW_UNAVAILABLE: {},
 
         // unreachable
         CATALOG_UNREACHABLE: {},

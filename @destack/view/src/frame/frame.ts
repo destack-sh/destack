@@ -55,8 +55,8 @@ export class Frame {
     readonly sync: Accessor<FrameSync>;
     /** The height of the app's content, null until it says. */
     readonly size: Accessor<number | null>;
-    /** Why the shell refused the app's last connect, null once a channel opens. */
-    readonly refusal: Accessor<TypeError | null>;
+    /** Why the app failed to load or its connect was refused, null once a channel opens. */
+    readonly failure: Accessor<Error | null>;
     /** Whether the app painted its first content since it last opened a channel. */
     readonly isShown: Accessor<boolean>;
     /** What the shell does for the app. */
@@ -67,7 +67,7 @@ export class Frame {
         readonly actions: (actions: readonly FrameAction[]) => void;
         readonly sync: (sync: FrameSync) => void;
         readonly size: (height: number | null) => void;
-        readonly refusal: (refusal: TypeError | null) => void;
+        readonly failure: (failure: Error | null) => void;
         readonly isShown: (isShown: boolean) => void;
     };
     /** How present the shell shows the app, which a new channel learns. */
@@ -95,20 +95,20 @@ export class Frame {
             owned,
         );
         const [size, setSize] = createSignal<number | null>(null, owned);
-        const [refusal, setRefusal] = createSignal<TypeError | null>(null, owned);
+        const [failure, setFailure] = createSignal<Error | null>(null, owned);
         const [isShown, setShown] = createSignal(false, owned);
         this.document = document;
         this.actions = actions;
         this.sync = sync;
         this.size = size;
-        this.refusal = refusal;
+        this.failure = failure;
         this.isShown = isShown;
         this.#set = {
             document: (next) => void setDocument(next),
             actions: (next) => void setActions(next),
             sync: (next) => void setSync(next),
             size: (next) => void setSize(next),
-            refusal: (next) => void setRefusal(next),
+            failure: (next) => void setFailure(next),
             isShown: (next) => void setShown(next),
         };
     }
@@ -121,7 +121,7 @@ export class Frame {
             this.#handlers(),
             signal,
             (channel) => this.#open(channel),
-            (refusal) => this.#refuse(refusal),
+            (failure) => this.#fail(failure),
         );
     }
 
@@ -156,16 +156,21 @@ export class Frame {
         };
     }
 
-    /** Show why the shell refuses an app's connect, and report it. */
-    #refuse(refusal: TypeError): void {
-        this.#set.refusal(refusal);
-        globalThis.reportError(refusal);
+    /** Forget why the app failed, as its element loads it again. */
+    clearFailure(): void {
+        this.#set.failure(null);
+    }
+
+    /** Show why the app failed to load or connect, and report it. */
+    #fail(failure: Error): void {
+        this.#set.failure(failure);
+        globalThis.reportError(failure);
     }
 
     /** Switch to an app's new channel. */
     #open(channel: FrameChannel<"shell">): void {
         // forget what the app said before, and forward the shell's keybindings and lifecycle
-        this.#set.refusal(null);
+        this.#set.failure(null);
         this.#set.isShown(false);
         this.statuses.clear();
         this.#set.actions([]);

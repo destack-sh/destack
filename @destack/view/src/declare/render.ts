@@ -1,7 +1,24 @@
 import { ExchangeSubject } from "@destack/access/token";
 import { schema } from "@destack/schema";
-import { CONTEXT_ELEMENT, ViewContext } from "./context.ts";
+import { CONTEXT_ELEMENT, HOST_PARAMETER, ViewContext } from "./context.ts";
 import { ViewError } from "../error/error.ts";
+
+/**
+ * The classic script that tells a framing shell once the browser fails to fetch a module.
+ *
+ * The page runs it before its entry, so it runs where no module loads.
+ * It posts to the shell's origin from the page's host parameter, and to none on an unframed page.
+ */
+const FAILURE_SCRIPT = `{
+const host = new URL(location.href).searchParams.get(${JSON.stringify(HOST_PARAMETER)});
+if (host !== null) {
+    addEventListener("error", (event) => {
+        if (event.target instanceof HTMLScriptElement && event.target.type === "module") {
+            parent.postMessage({ destack: "frame.fail" }, new URL(host).origin);
+        }
+    }, { capture: true });
+}
+}`;
 
 /**
  * The longest a page's server render runs before it fails, in milliseconds.
@@ -40,6 +57,7 @@ export const PageHead = Object.assign(pageHead, {
                 : [`<meta name="${TELEMETRY_META}" content="${escape(head.telemetry)}">`]),
             ...head.stylesheets.map((href) => `<link rel="stylesheet" href="${escape(href)}">`),
             ...head.preloads.map((href) => `<link rel="modulepreload" href="${escape(href)}">`),
+            `<script>${FAILURE_SCRIPT}</script>`,
             `<script type="module" src="${escape(head.script)}" async></script>`,
         ].join("");
     },

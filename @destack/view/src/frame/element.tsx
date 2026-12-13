@@ -72,8 +72,9 @@ export function FrameElement(properties: {
     const [failure, setFailure] = createSignal<Failure>();
     let launching = new AbortController();
     const load = () => {
-        // end the launch before, and launch under a signal of its own
+        // end the launch before, forget the app's failure, and launch under a new signal
         launching.abort();
+        properties.frame.clearFailure();
         launching = new AbortController();
         const signal = AbortSignal.any([closing.signal, launching.signal]);
 
@@ -121,11 +122,11 @@ export function FrameElement(properties: {
         { signal: closing.signal },
     );
 
-    // fail on a refused launch, else on a refused connect, which leaves the app hidden
+    // fail on a refused launch, else on an app that failed to load or connect, which stays hidden
     const failed = () => {
-        const refusal = properties.frame.refusal();
+        const framed = properties.frame.failure();
 
-        return failure() ?? (refusal === null ? undefined : Failure.of(refusal));
+        return failure() ?? (framed === null ? undefined : Failure.of(framed));
     };
 
     return (

@@ -1,7 +1,10 @@
+import { present } from "@destack/schema";
+import { ViewError } from "../error/error.ts";
 import {
     FRAME_METHODS,
     FRAME_FORMAT,
     FrameConnect,
+    FrameFailure,
     FrameMessage,
     FrameMethod,
     type FrameMethodFrom,
@@ -81,21 +84,25 @@ export class FrameChannel<Side extends FrameSide> {
         return new FrameChannel(port1, handlers, signal);
     }
 
-    /** Accept each channel a frame's app opens from its first origin, handing over each refusal. */
+    /** Accept each channel a frame's app opens from its first origin, handing over each failure. */
     static accept(
         element: HTMLIFrameElement,
         handlers: FrameHandlers<"shell">,
         signal: AbortSignal,
         opened: (channel: FrameChannel<"shell">) => void,
-        refused: (refusal: TypeError) => void,
+        failed: (failure: Error) => void,
     ): void {
         // close each channel as the next opens, and take connects from the first origin alone
         let closing: AbortController | undefined;
         let origin: string | undefined;
         const listener = (event: MessageEvent<unknown>) => {
-            // take only the connects of the frame's own window
+            // take only the connects and failures of the frame's window
             const [port] = event.ports;
-            if (event.source !== element.contentWindow || port === undefined) {
+            const failure = FrameFailure.safeParse(event.data);
+            if (
+                event.source !== element.contentWindow ||
+                (port === undefined && !failure.success)
+            ) {
                 return;
             }
 
@@ -103,25 +110,34 @@ export class FrameChannel<Side extends FrameSide> {
             origin ??= event.origin;
             const connect = FrameConnect.safeParse(event.data);
 
-            // refuse a connect from another origin
+            // refuse a message from another origin
             if (event.origin !== origin) {
-                refused(
+                failed(
                     new TypeError(
                         `frame connect is invalid: '${event.origin}' is not the app's origin`,
+                    ),
+                );
+            }
+            // fail on a page that could not load its app
+            else if (failure.success) {
+                failed(
+                    ViewError.of(
+                        "VIEW_UNAVAILABLE",
+                        `view '${element.title}' is unavailable: the browser could not fetch its modules`,
                     ),
                 );
             }
             // refuse a connect in another shape or format
             else if (!connect.success) {
                 const detail = connect.error.issues.map((issue) => issue.message).join(", ");
-                refused(new TypeError(`frame connect is invalid: ${detail}`));
+                failed(new TypeError(`frame connect is invalid: ${detail}`));
             }
             // close the app's last channel, as a reloaded app opens a new one
             else {
                 closing?.abort();
                 closing = new AbortController();
                 const stopped = AbortSignal.any([signal, closing.signal]);
-                opened(new FrameChannel(port, handlers, stopped));
+                opened(new FrameChannel(present(port, "a connect's port"), handlers, stopped));
             }
         };
         window.addEventListener("message", listener, { signal });
