@@ -818,7 +818,7 @@ export class ObjectSource {
                     await this.store.follow(stream, [access]);
                 }
             },
-            end: () => this.store.follow(stream, [access], QUERY_TTL),
+            end: () => this.store.unfollow(stream, [access]),
         };
     }
 
@@ -828,10 +828,9 @@ export class ObjectSource {
         const stream = RequestId.create(this.store.environment);
         let followed = new Map<string, ObjectQueryInput>();
         const unfollow = (queries: Iterable<ObjectQueryInput>) =>
-            this.store.follow(
+            this.store.unfollow(
                 stream,
                 [...queries].map((query) => ({ scope, queries: [query] })),
-                QUERY_TTL,
             );
 
         return {

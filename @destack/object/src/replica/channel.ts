@@ -3,7 +3,6 @@ import { type Environment, Telemetry, abortable, TaskGroup } from "@destack/envi
 import { Failure } from "@destack/error";
 import {
     Digest,
-    Duration,
     Format,
     type JsonObject,
     JsonValue,
@@ -22,7 +21,7 @@ import { undoEntry } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import type { ObjectReplica } from "../client/replica.ts";
 import type { DeviceReplica } from "../device/replica.ts";
-import { type SubscribeOptions, Subscription } from "../client/query.ts";
+import { Subscription } from "../client/query.ts";
 import type { ObjectSource } from "../client/collection.ts";
 import { ObjectType } from "../object/object.ts";
 import type { FindResult } from "../query/item.ts";
@@ -32,14 +31,8 @@ import { ApplyResult, ObjectQueryInput, PushResult, StoreDescription } from "./r
 import { ObjectDescription } from "../object/description.ts";
 import { OtlpSignal } from "@destack/telemetry/otlp";
 
-/** The fields of a read a party sends the serving node once. */
-const ONCE = { scope: schema.string(), query: ObjectQueryInput };
-
-/** The fields of a read a party follows at the serving node, for a time to live. */
-const READ = {
-    ...ONCE,
-    ttl: schema.union([schema.literal("forever"), Duration]).exactOptional(),
-};
+/** The fields of a read a party sends the serving node, once or to follow. */
+const READ = { scope: schema.string(), query: ObjectQueryInput };
 
 /** The fields of a call of an object type's method. */
 /** An object type as the channel refers to it. */
@@ -113,15 +106,15 @@ const Send = schema.discriminatedUnion("verb", [
     // a node's reads and writes, answered by the serving node's client of the scope
     schema.object({ verb: schema.literal("rows"), ...READ }),
     schema.object({ verb: schema.literal("results"), ...READ }),
-    schema.object({ verb: schema.literal("find"), ...ONCE }),
+    schema.object({ verb: schema.literal("find"), ...READ }),
     schema.object({
         verb: schema.literal("get"),
-        ...ONCE,
+        ...READ,
         references: schema.array(
             schema.object({ scope: schema.string().exactOptional(), id: schema.string() }),
         ),
     }),
-    schema.object({ verb: schema.literal("measure"), ...ONCE }),
+    schema.object({ verb: schema.literal("measure"), ...READ }),
     schema.object({
         verb: schema.literal("search"),
         scope: schema.string(),
@@ -653,13 +646,13 @@ export class ObjectChannel implements ObjectRemote {
                         query: ObjectChannel.#whole(object, query),
                     }),
                 ),
-            rows: (object, query, options) => {
-                const send = ObjectChannel.#read("rows", scope, object, query, options);
+            rows: (object, query) => {
+                const send = ObjectChannel.#read("rows", scope, object, query);
 
                 return this.#share(send, () => this.#live(send, ObjectChannel.#applied()));
             },
-            results: (object, query, options) =>
-                this.#live(ObjectChannel.#read("results", scope, object, query, options), (value) =>
+            results: (object, query) =>
+                this.#live(ObjectChannel.#read("results", scope, object, query), (value) =>
                     groups.parse(value),
                 ),
         };
@@ -1013,13 +1006,11 @@ export class ObjectChannel implements ObjectRemote {
         scope: string,
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-        options: SubscribeOptions,
     ): Send {
         return {
             verb,
             scope,
             query: ObjectChannel.#whole(object, query),
-            ...(options.ttl === undefined ? {} : { ttl: options.ttl }),
         };
     }
 
@@ -1810,9 +1801,9 @@ export class ObjectChannel implements ObjectRemote {
         }
 
         // follow the groups of one object type
-        const { object, query, options } = ObjectChannel.#target(send, replica);
+        const { object, query } = ObjectChannel.#target(send, replica);
 
-        return replica.$source.results(object, query, options);
+        return replica.$source.results(object, query);
     }
 
     /** Follow the rows of one object type on a node. */
@@ -1820,26 +1811,24 @@ export class ObjectChannel implements ObjectRemote {
         send: Extract<Send, { readonly verb: "rows" }>,
         replica: ObjectReplica,
     ): Subscription<readonly FindResult[]> {
-        const { object, query, options } = ObjectChannel.#target(send, replica);
+        const { object, query } = ObjectChannel.#target(send, replica);
 
-        return replica.$source.rows(object, query, options);
+        return replica.$source.rows(object, query);
     }
 
-    /** Read a followed send's object type on a node, its query and its time to live. */
+    /** Read a followed send's object type on a node and its query. */
     static #target(
         send: Extract<Send, { readonly verb: "rows" | "results" }>,
         replica: ObjectReplica,
     ): {
         readonly object: ObjectType;
         readonly query: Omit<ObjectQueryInput, "object" | "package">;
-        readonly options: SubscribeOptions;
     } {
         // find the type on the node, and keep the rest of the query
         const { object: name, package: packageId, ...query } = send.query;
         const object = ObjectChannel.#object(replica, packageId, name);
-        const options = send.ttl === undefined ? {} : { ttl: send.ttl };
 
-        return { object, query, options };
+        return { object, query };
     }
 
     /** Find a node's object type by package and name, refusing one it lacks. */

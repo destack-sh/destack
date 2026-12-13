@@ -24,7 +24,8 @@ import {
 import { TestAccess } from "@destack/access/test";
 import { defineDatabase, eq, Expression, Table } from "@destack/db";
 import { ControlLoop, type DatabaseConnection } from "@destack/db/database";
-import { Identifier, present, schema, nth } from "@destack/schema";
+import { Duration, Identifier, present, schema, nth } from "@destack/schema";
+import { QUERY_TTL } from "../replica/shape.ts";
 import { definePackage } from "@destack/object";
 import { ObjectCollection, Subscription } from "@destack/object/client";
 import { Feed } from "@destack/sync/dataflow";
@@ -1391,7 +1392,7 @@ test("queue and rebase offline writes", async () => {
 });
 
 test("replicate subscribed queries only", async () => {
-    const { connect, openDevice } = await serveNotes();
+    const { connect, openDevice, simulation } = await serveNotes();
     const alice = connect(users.alice);
 
     // file notes into two notebooks
@@ -1434,7 +1435,7 @@ test("replicate subscribed queries only", async () => {
     });
     await device.waitFor(() => device.titles(), ["Packing"]);
 
-    // add the work notebook with its notes and stop following travel
+    // add the work notebook with its notes, and let travel go once its time to live passed
     const workBook = device.client.notebook
         .findMany({ where: { name: "Work" }, with: { notes: true } })
         .subscribe();
@@ -1444,6 +1445,7 @@ test("replicate subscribed queries only", async () => {
         ["Travel", "Work"],
     ]);
     await travelNotes.close();
+    await simulation.sleep(Duration.milliseconds(QUERY_TTL));
     await device.waitFor(() => device.titles(), ["Plan"]);
     expect(await books()).toEqual(["Work"]);
 

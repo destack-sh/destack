@@ -5,7 +5,8 @@ import { Expression } from "@destack/db";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { note, notebook } from "../test/note.ts";
 import { QueriesParameters } from "../replica/replica.ts";
-import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
+import { QUERY_TTL } from "../replica/shape.ts";
+import { Duration, type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { testSimulation } from "@destack/test/world";
 
 /** The rows an include adds, read for their titles. */
@@ -446,8 +447,8 @@ test("linger after close", async () => {
     const device = await openDevice(users.alice, []);
     device.online();
 
-    // close the query, following it for a minute
-    const followed = device.client.notebook.findMany({}).subscribe({ ttl: { minutes: 1 } });
+    // close the query, which stays followed for its time to live
+    const followed = device.client.notebook.findMany({}).subscribe();
     await followed.ready;
     await followed.close();
 
@@ -481,32 +482,31 @@ test("evict past the storage budget", async () => {
     const names = async () =>
         (await database.select().from(notebook.table)).map((row) => row.name).toSorted();
 
-    // follow home forever and every notebook for a minute, refused past the budget while both stay open
-    const home = { where: { name: "Home" } };
-    const always = device.client.notebook.findMany(home).subscribe({ ttl: "forever" });
-    const minute = device.client.notebook.findMany({}).subscribe({ ttl: { minutes: 1 } });
-    await Promise.all([always.ready, minute.ready]);
+    // follow home and every notebook, refused past the budget while both stay open
+    const home = device.client.notebook.findMany({ where: { name: "Home" } }).subscribe();
+    const every = device.client.notebook.findMany({}).subscribe();
+    await Promise.all([home.ready, every.ready]);
     const telemetry = worldTelemetry(environment);
     await simulation.waitUntil(() => telemetry.exceptions().length > 0);
     const refused = telemetry.take();
 
-    // close both
-    await Promise.all([always.close(), minute.close()]);
+    // close every notebook's query
+    await every.close();
 
-    // evict notebooks beyond the budget, and home once released
+    // evict notebooks beyond the budget, and home once its time to live after the close passed
     const waiting = new AbortController();
     onTestFinished(() => waiting.abort());
     await database.log.waitUntil(async () => (await names()).length === 1, waiting.signal);
     const remaining = await names();
-    await device.client.$release(notebook, home);
+    await home.close();
+    await simulation.sleep(Duration.milliseconds(QUERY_TTL));
     await database.log.waitUntil(async () => (await names()).length === 0, waiting.signal);
     expect([refused, remaining]).toEqual([
         [
             {
                 scope: "@destack/db",
                 name: "FamilyError",
-                message:
-                    "local replica has 3 rows, more than 2, for open and forever followed queries",
+                message: "local replica has 3 rows, more than 2, for open queries",
             },
         ],
         ["Home"],
@@ -525,12 +525,11 @@ test("describe the replica", async () => {
     });
     device.online();
 
-    // follow the notebooks forever once closed
-    const notebooks = device.client.notebook.findMany({}).subscribe({ ttl: "forever" });
+    // follow the notebooks
+    const notebooks = device.client.notebook.findMany({}).subscribe();
     await notebooks.ready;
-    await notebooks.close();
 
-    // describe the budgeted replica, the query followed forever, and an empty outbox
+    // describe the budgeted replica, the open query, and an empty outbox
     const inspection = await device.client.$inspect();
     expect([
         inspection.rows,

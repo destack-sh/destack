@@ -31,7 +31,7 @@ import type { Submission } from "./submission.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { ObjectLink, ObjectTransport } from "./link.ts";
 import type { ClientOptions, ClientTarget, ObjectsOf } from "./package.ts";
-import { Subscription, ObjectQuery, type SubscribeOptions } from "./query.ts";
+import { Subscription, ObjectQuery } from "./query.ts";
 import type { Observable } from "./observable.ts";
 import type { ObjectConnection } from "../replica/connection.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
@@ -63,14 +63,12 @@ export interface ObjectSource {
     readonly rows: (
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-        options: SubscribeOptions,
         scope?: string,
     ) => Subscription<readonly FindResult[]>;
     /** Follow an aggregate query's groups live. */
     readonly results: (
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-        options: SubscribeOptions,
         scope?: string,
     ) => Subscription<readonly sync.AggregateGroup[]>;
     /** Find a query's items once in a scope, each nested and selected as the query asks. */
@@ -234,8 +232,8 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             this.object,
             scoped,
             this.#source.connection,
-            (subscribed) => {
-                const live = this.#source.rows(this.object, scoped, subscribed, options?.scope);
+            () => {
+                const live = this.#source.rows(this.object, scoped, options?.scope);
 
                 return Subscription.map(live, (items) => items.map(typed));
             },
@@ -261,8 +259,8 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             this.object,
             scoped,
             this.#source.connection,
-            (subscribed) => {
-                const live = this.#source.rows(this.object, scoped, subscribed, options?.scope);
+            () => {
+                const live = this.#source.rows(this.object, scoped, options?.scope);
 
                 return Subscription.map(live, ([item]) =>
                     item === undefined ? undefined : typed(item),
@@ -312,8 +310,8 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             this.object,
             opened,
             this.#source.connection,
-            (subscribed) => {
-                const live = this.#source.rows(this.object, opened, subscribed);
+            () => {
+                const live = this.#source.rows(this.object, opened);
 
                 return Subscription.map(live, ([item]) => typed(require(item)));
             },
@@ -351,8 +349,8 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             this.object,
             opened,
             this.#source.connection,
-            (subscribed) => {
-                const live = this.#source.rows(this.object, opened, subscribed);
+            () => {
+                const live = this.#source.rows(this.object, opened);
 
                 return Subscription.map(live, (items) => items.map(typed));
             },
@@ -385,8 +383,8 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         });
 
         // join the rows with each level's listing, its objects read live, then group them
-        return ObjectQuery.of(this.object, rows.options, this.#source.connection, (subscribed) => {
-            const start = Subscription.map(rows.subscribe(subscribed), (items) => ({
+        return ObjectQuery.of(this.object, rows.options, this.#source.connection, () => {
+            const start = Subscription.map(rows.subscribe(), (items) => ({
                 items,
                 listings: new Array<ObjectGroupListing>(),
             }));
@@ -394,14 +392,10 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             return levels.reduce(
                 (read, level) =>
                     level instanceof ObjectQuery
-                        ? Subscription.join(
-                              read,
-                              level.subscribe(subscribed),
-                              (earlier, found) => ({
-                                  items: earlier.items,
-                                  listings: earlier.listings.concat([found]),
-                              }),
-                          )
+                        ? Subscription.join(read, level.subscribe(), (earlier, found) => ({
+                              items: earlier.items,
+                              listings: earlier.listings.concat([found]),
+                          }))
                         : Subscription.map(read, (earlier) => ({
                               items: earlier.items,
                               listings: earlier.listings.concat([level]),
@@ -443,15 +437,15 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         const [first, ...rest] = levels;
         const whole = present(first, "the measure of the whole view");
 
-        return ObjectQuery.of(this.object, whole.options, this.#source.connection, (subscribed) => {
+        return ObjectQuery.of(this.object, whole.options, this.#source.connection, () => {
             const start = Subscription.map(
-                whole.subscribe(subscribed),
+                whole.subscribe(),
                 (groups): readonly (readonly ObjectAggregateGroup[])[] => [groups],
             );
 
             return rest.reduce(
                 (read, level) =>
-                    Subscription.join(read, level.subscribe(subscribed), (earlier, groups) =>
+                    Subscription.join(read, level.subscribe(), (earlier, groups) =>
                         earlier.concat([groups]),
                     ),
                 start,
@@ -519,11 +513,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             this.object,
             scoped,
             this.#source.connection,
-            (subscribed) =>
-                Subscription.map(
-                    this.#source.results(this.object, scoped, subscribed, scope),
-                    shape,
-                ),
+            () => Subscription.map(this.#source.results(this.object, scoped, scope), shape),
             async () => shape(await this.#source.measure(this.object, asked, scope)),
         );
     }

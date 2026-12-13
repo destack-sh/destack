@@ -1,15 +1,12 @@
 import type { OrderBy, Row } from "@destack/db";
-import type { Duration } from "@destack/schema";
 import type { ObjectQuery } from "./query.ts";
 
-/** How a union orders and limits its members' rows, and how long it stays followed once closed. */
+/** How a union orders and limits its members' rows. */
 export interface UnionOptions<Read = Row> {
     /** How the merged rows sort, by fields every member's rows share. */
     readonly orderBy: OrderBy<Read>;
     /** The most rows the union has. */
     readonly limit: number;
-    /** How long the closed union stays followed. */
-    readonly ttl?: Duration;
 }
 
 /** The items of a union's members, whose shared fields the union orders by. */

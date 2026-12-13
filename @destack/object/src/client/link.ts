@@ -13,7 +13,7 @@ import { Submission } from "./submission.ts";
 import type { ObjectSource } from "./collection.ts";
 import { type ClientOptions, type ClientTarget, procedureCall } from "./package.ts";
 import { Observable } from "./observable.ts";
-import { Subscription, type SubscribeOptions } from "./query.ts";
+import { Subscription } from "./query.ts";
 import type { ObjectConnection } from "../replica/connection.ts";
 import { ObjectConnectionState } from "../replica/remote.ts";
 
@@ -113,7 +113,6 @@ export class ObjectLink implements ObjectSource {
     rows(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-        _options: SubscribeOptions,
         scope?: string,
     ): Subscription<readonly FindResult[]> {
         return this.#watch(
@@ -129,7 +128,6 @@ export class ObjectLink implements ObjectSource {
     results(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-        _options: SubscribeOptions,
         scope?: string,
     ): Subscription<readonly sync.AggregateGroup[]> {
         return this.#watch(

@@ -1,6 +1,6 @@
 import * as db from "@destack/db";
 import { type Scheduler, abortable } from "@destack/environment";
-import { type Duration, mapValues, present } from "@destack/schema";
+import { mapValues, present } from "@destack/schema";
 import * as sync from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
 import type { ObjectQueryInput } from "../replica/replica.ts";
@@ -9,12 +9,6 @@ import type { FindResult } from "../query/item.ts";
 import { relateItems } from "../query/item.ts";
 import type { Observable } from "./observable.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
-
-/** How long a closed subscription stays followed: for a while, always, or not at all. */
-export interface SubscribeOptions {
-    /** How long the closed subscription stays followed, as Zero's time to live. */
-    readonly ttl?: Duration | "forever";
-}
 
 /** The value a query reads. */
 export type QueryValue<Query> = Query extends Watched<infer Value> ? Value : never;
@@ -36,7 +30,7 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
     /** The shape of a plain read into the value. */
     readonly #shape: ObjectQueryShape<Value, Read>;
     /** Follow the plain reads live. */
-    readonly #follow: (options: SubscribeOptions) => Subscription<Read>;
+    readonly #follow: () => Subscription<Read>;
     /** Read once, plain. */
     readonly #once: () => Promise<Read>;
 
@@ -45,7 +39,7 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
         object: ObjectType,
         options: Omit<ObjectQueryInput, "object" | "package">,
         connection: Observable<ObjectConnectionState>,
-        follow: (options: SubscribeOptions) => Subscription<Read>,
+        follow: () => Subscription<Read>,
         shape: (read: Read) => Value,
         once: () => Promise<Read>,
     ) {
@@ -63,8 +57,8 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
         object: ObjectType,
         options: Omit<ObjectQueryInput, "object" | "package">,
         connection: Observable<ObjectConnectionState>,
-        follow: (options: SubscribeOptions) => Subscription<Read>,
-        once: () => Promise<Read> = async () => await Subscription.read(follow({})),
+        follow: () => Subscription<Read>,
+        once: () => Promise<Read> = async () => await Subscription.read(follow()),
     ): ObjectQuery<Read, Read> {
         return new ObjectQuery(object, options, connection, follow, (read) => read, once);
     }
@@ -97,8 +91,8 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
     }
 
     /** Follow the query live until closed. */
-    subscribe(options: SubscribeOptions = {}): Subscription<Value> {
-        return Subscription.map(this.#follow(options), (read) => this.shape(read));
+    subscribe(): Subscription<Value> {
+        return Subscription.map(this.#follow(), (read) => this.shape(read));
     }
 
     /** Read the query once. */

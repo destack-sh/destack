@@ -120,7 +120,7 @@ import { traceCalls } from "../procedure/telemetry.ts";
 import { Bookmark } from "../procedure/bookmark.ts";
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
-import { Shape, type RowBinding, type RowShape } from "../replica/shape.ts";
+import { QUERY_TTL, Shape, type RowBinding, type RowShape } from "../replica/shape.ts";
 import { shapeFollower, STORE_FOLLOWER } from "../replica/follower.ts";
 import {
     ACCESS_PUBLICATION,
@@ -1966,24 +1966,17 @@ export class ObjectStore {
             });
     }
 
-    /** Follow some shapes for a follower, until it unfollows them or for a time. */
-    async follow(follower: string, shapes: readonly Shape[], ttl?: Duration): Promise<void> {
+    /** Follow some shapes for a follower until it unfollows them. */
+    async follow(follower: string, shapes: readonly Shape[]): Promise<void> {
         const rows = shapes.map((shape) => this.#followerRow(follower, shape));
-        const expiresAt = ttl === undefined ? null : this.clock.now() + Duration.milliseconds(ttl);
-        await this.#writeFollowers(rows, expiresAt);
+        await this.#writeFollowers(rows, null);
     }
 
-    /** Unfollow some shapes for a follower, in one transaction. */
+    /** Unfollow a follower's shapes, which stay followed for the query time to live. */
     async unfollow(follower: string, shapes: readonly Shape[]): Promise<void> {
         const rows = shapes.map((shape) => this.#followerRow(follower, shape));
-        if (rows.length === 0) {
-            return;
-        }
-        await this.database.transaction(async (transaction) => {
-            for (const row of rows) {
-                await transaction.delete(shapeFollower).where(ObjectStore.#isFollower(row));
-            }
-        });
+        const expiresAt = this.clock.now() + Duration.milliseconds(QUERY_TTL);
+        await this.#writeFollowers(rows, expiresAt);
     }
 
     /** List the shapes' followers, with their expiries. */

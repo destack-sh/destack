@@ -178,7 +178,7 @@ export class ObjectSink {
         if (earliest === undefined) {
             throw sync.SyncError.of(
                 "CAPACITY_EXHAUSTED",
-                `local replica has ${rows} rows, more than ${budget}, for open and forever followed queries`,
+                `local replica has ${rows} rows, more than ${budget}, for open queries`,
             );
         }
         await database.transaction((transaction) =>
