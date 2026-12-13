@@ -67,7 +67,7 @@ import {
     ViewState,
 } from "@destack/view/declare";
 import viewPackage from "@destack/view/destack.json" with { type: "json" };
-import { HEAD_PLACEHOLDER } from "@destack/view/declare";
+import { HEAD_PLACEHOLDER, PageHead } from "@destack/view/declare";
 import { LINK_COOKIE, SESSION_COOKIE } from "./origin.ts";
 import { OWNER_EMAIL, TestComputer } from "../computer/test/index.ts";
 import { TestViewBuild } from "./test/view.ts";
@@ -2830,7 +2830,7 @@ test("serve a released site's scripts and assets from its bundle", async () => {
         asset: await visit("/.destack/asset/type.woff2"),
     }).toEqual({
         status: 200,
-        page: `<script type="module" src="/.destack/chunk/${digest}.js" async></script><h1>Home</h1>`,
+        page: `${PageHead.links({ stylesheets: [], preloads: [], script: `/.destack/chunk/${digest}.js` })}<h1>Home</h1>`,
         script: [200, `const e=1;export{e as hydrated};\n//# sourceMappingURL=${digest}.js.map\n`],
         asset: [200, "type"],
     });
@@ -2851,7 +2851,12 @@ test("serve a site on a hostname", async () => {
         await computer.computer.fetch(new Request(`https://${hostname}/assets/site.js`))
     ).headers.get("etag");
     const [, root] = await visit("/");
-    const script = present(PAGE_SCRIPT.exec(root)?.[0], "the page's script");
+    const digest = present(PAGE_SCRIPT.exec(root)?.[1], "the page's chunk");
+    const script = PageHead.links({
+        stylesheets: [],
+        preloads: [],
+        script: `/.destack/chunk/${digest}.js`,
+    });
 
     // serve pages and assets as Cloudflare's auto-trailing-slash does, revalidated by ETag, reads only, no source,
     //  the site's headers below the installation's browser features, redirects staying on the origin,
@@ -2951,7 +2956,11 @@ test("serve the view a route names", async () => {
     const root = await visit("/");
     const digest = present(PAGE_SCRIPT.exec(root[1])?.[1], "the page's chunk");
     const script = (base: string) =>
-        `<script type="module" src="${base}/.destack/chunk/${digest}.js" async></script>`;
+        PageHead.links({
+            stylesheets: [],
+            preloads: [],
+            script: `${base}/.destack/chunk/${digest}.js`,
+        });
     const code = `const e=1;export{e as hydrated};\n//# sourceMappingURL=${digest}.js.map\n`;
     expect({
         root,

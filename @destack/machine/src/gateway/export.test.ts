@@ -6,6 +6,7 @@ import { PackageVersion, Sandbox } from "@destack/package";
 import { BuildImage } from "@destack/package/manifest";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
+import { PageHead } from "@destack/view/declare";
 import { MachineError } from "../error/index.ts";
 import { StaticExport } from "./export.ts";
 import { TestViewBuild } from "./test/view.ts";
@@ -92,10 +93,9 @@ test("export a static view", async () => {
         const index = await host.files.readTextFile(join(directory, "index.html"));
         const headers = await host.files.readTextFile(join(directory, "_headers"));
 
-        // read the page's head and the chunks its script loads
+        // read the page's head and the chunks its script loads, the head's links as view writes them
         const key = BuildBundle.path("@example/site", "browser/assets/hydrate.js");
         const head = bundle.head(key, "");
-        const preloads = head.preloads.map((href) => `<link rel="modulepreload" href="${href}">`);
         const chunks = bundle
             .loads(key)
             .filter((path) => path.endsWith(".js"))
@@ -115,7 +115,7 @@ test("export a static view", async () => {
                 "blog/index.html",
                 "index.html",
             ].toSorted(),
-            index: `<head><link rel="stylesheet" href="/.destack/asset/site.css">${preloads.join("")}<script type="module" src="${head.script}" async></script></head><h1>Home</h1>`,
+            index: `<head>${PageHead.links(head)}</head><h1>Home</h1>`,
             headers: [
                 "/blog/*",
                 "  X-Robots-Tag: noindex",
