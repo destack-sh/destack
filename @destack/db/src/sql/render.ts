@@ -353,9 +353,14 @@ function renderChunk(chunk: Chunk, target: Target): string {
     if (typeof chunk === "string") {
         return chunk;
     }
-    // render each listed chunk
+    // render each listed chunk without allocating an intermediate array
     else if (isChunkList(chunk)) {
-        return chunk.map((entry) => renderChunk(entry, target)).join("");
+        let text = "";
+        for (const entry of chunk) {
+            text += renderChunk(entry, target);
+        }
+
+        return text;
     }
     // bind an encoded value, null as it is, or a placeholder
     else if (chunk instanceof Parameter || chunk instanceof Placeholder) {
