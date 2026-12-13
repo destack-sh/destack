@@ -26,7 +26,6 @@ const styles = style.create({
     },
     // inset the text as a button insets its own, so it lines up with the glyphs of controls
     title: {
-        flexGrow: 1,
         minWidth: 0,
         margin: 0,
         paddingInline: space[2],
