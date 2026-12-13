@@ -129,7 +129,7 @@ export const Failure = Object.assign(failureSchema, {
             };
         }
         // read an abort as its owner cancelling the call
-        else if (error instanceof DOMException && error.name === "AbortError") {
+        else if (Failure.isAbort(error)) {
             return Failure.http("CLIENT_CLOSED_REQUEST", error.message);
         }
         // read a passed deadline as google.rpc.Code's DEADLINE_EXCEEDED, its HTTP 504
@@ -198,6 +198,11 @@ export const Failure = Object.assign(failureSchema, {
             typeof error.code === "string" &&
             UNAVAILABLE_CODES.has(error.code)
         );
+    },
+
+    /** Report whether a thrown value is an abort. */
+    isAbort(error: unknown): error is DOMException {
+        return error instanceof DOMException && error.name === "AbortError";
     },
 
     /** Report whether a thrown value refuses for good: declared, lasting and uncancelled. */
