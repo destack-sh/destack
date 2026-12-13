@@ -3,10 +3,10 @@ import type { IconName } from "@destack/icon";
 import * as style from "@destack/style";
 import { color, weight } from "@destack/theme/tokens.stylex";
 import {
-    createMemo,
     createSignal,
     For,
     type JSX,
+    latest,
     omit,
     Show,
     useAction,
@@ -60,7 +60,7 @@ export interface ActionSelectProperties<Inputs extends ActionInputs = ActionInpu
 export function ActionSelect<Inputs extends ActionInputs>(
     properties: ActionSelectProperties<Inputs>,
 ): JSX.Element {
-    // read the input it asks for, and the choices where the button stands
+    // follow the action where the button stands, its chosen values titled
     const locale = useLocale();
     const rest = omit(properties, "action", "placeholder", "icon", "children", "finalFocus");
     const [button, setButton] = createSignal<HTMLElement | undefined>(undefined, {
@@ -76,17 +76,8 @@ export function ActionSelect<Inputs extends ActionInputs>(
 
         return element === undefined ? undefined : { action: properties.action, element };
     });
-    const chosen = createMemo(() => {
-        // take the listed choices it has, else title each value set of an input without a list
-        const input = own.input();
-
-        return own.isListed() || input === undefined
-            ? own.choices().filter((choice) => own.isChosen(choice))
-            : own
-                  .chosen()
-                  .filter((value) => value !== null)
-                  .map((value) => input.choice(value, locale));
-    });
+    // show the titles last read, keeping them while the next ones load
+    const chosen = () => latest(() => own.chosen());
 
     // show what it is set to, else what stands for nothing
     const isSet = () => chosen().some((choice) => choice.value !== null);
