@@ -3,6 +3,9 @@ import { present } from "@destack/schema";
 /** The id of the one pointer a driver points with. */
 const POINTER_ID = 1;
 
+/** The movement of a scripted move in CSS pixels, as the test DOM has no layout to measure. */
+const TRAVEL = 1;
+
 /** A pointer that moves, presses and turns its wheel on elements as a person's does. */
 export class PointerDriver {
     /** What points: a mouse, a pen or a finger. */
@@ -50,9 +53,10 @@ export class PointerDriver {
             }
         }
 
-        // send the move to the pointer's target
+        // send the move to the pointer's target, as one step of travel the test DOM cannot measure
         if (this.pressed !== undefined || this.kind !== "touch") {
-            this.#target().dispatchEvent(this.#event("pointermove", -1, true, 0));
+            const move = this.#event("pointermove", -1, true, 0, TRAVEL);
+            this.#target().dispatchEvent(move);
         }
     }
 
@@ -150,10 +154,18 @@ export class PointerDriver {
         return pressed?.element.hasPointerCapture(POINTER_ID) === true ? pressed.element : under;
     }
 
-    /** Create a pointer event at the pointer, its detail the count of presses a click makes. */
-    #event(type: string, button: number, bubbles: boolean, detail: number): PointerEvent {
+    /** Create a pointer event at the pointer, with its presses and its travel. */
+    #event(
+        type: string,
+        button: number,
+        bubbles: boolean,
+        detail: number,
+        movement = 0,
+    ): PointerEvent {
         return new PointerEvent(type, {
             detail,
+            movementX: movement,
+            movementY: movement,
             pointerId: POINTER_ID,
             pointerType: this.kind,
             button,
