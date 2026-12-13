@@ -105,12 +105,14 @@ const styles = style.create({
         height,
         pointerEvents: "none",
     }),
+    // place by fit alone: an anchor's fallbacks resize what fit measures
     point: {
         marginBlockStart: 0,
         marginBlockEnd: 0,
         marginInlineStart: 0,
         marginInlineEnd: 0,
         positionArea: "none",
+        positionTryFallbacks: "none",
     },
     at: (left: string, top: string) => ({ left, top }),
     offsetBlock: (marginBlock: string) => ({ marginBlock }),
