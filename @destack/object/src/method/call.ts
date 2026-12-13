@@ -55,6 +55,7 @@ import {
     type JsonObject,
     JsonValue,
 } from "@destack/schema";
+import { trace } from "@destack/telemetry";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
 import type { ActionContext } from "../declare/template.ts";
@@ -2115,9 +2116,25 @@ export class MethodCall<
             );
         const select = async (access: Access) => ((await allows(access)) ? [row] : []);
         const access = await authorization.in(this.scope);
-        if (await allows(access)) {
+
+        // pass a permitted row
+        const checked = await authorizer.checkRows(snapshot, permission, access, [row], grants);
+        if (checked.permitted.has(0)) {
             return;
         }
+
+        // record the refusing step on the active span, as a concealed denial hides it
+        const step = present(
+            Object.entries(checked.refused).find(([, count]) => count > 0)?.[0],
+            "the step refusing the row",
+        );
+        trace.getSpan(this.environment.telemetry.context.active())?.setAttributes({
+            "destack.authorization.permission": permission.name,
+            "destack.authorization.target": `${this.object.name}/${this.scope}`,
+            "destack.authorization.refused": step,
+            "destack.authorization.scopes": access.scopes.map((each) => each.id),
+            "destack.authorization.roles": [...access.grants.keys()],
+        });
 
         // read the refused target: the stored object, or the scope a new one goes in
         const stored = this.object.reference(this.scope, schema.string().parse(row["id"]));
