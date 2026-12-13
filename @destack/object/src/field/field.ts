@@ -324,6 +324,8 @@ export const FIELD_MODIFIERS = [
     "formatted",
     "open",
     "local",
+    "immutable",
+    "stamped",
     "caller",
     "now",
     "guard",
@@ -1238,6 +1240,12 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                 : [{ builder: "formatted", arguments: [this.format] }]),
             ...(this.isOpen && !plain.isOpen ? [{ builder: "open", arguments: [] }] : []),
             ...(this.isLocal && !plain.isLocal ? [{ builder: "local", arguments: [] }] : []),
+            ...(this.written === "create" && plain.written !== "create"
+                ? [{ builder: "immutable", arguments: [] }]
+                : []),
+            ...(this.written === false && this.fill === undefined && plain.written !== false
+                ? [{ builder: "stamped", arguments: [] }]
+                : []),
             ...(this.fill !== undefined && plain.fill === undefined
                 ? [{ builder: this.fill, arguments: [] }]
                 : []),

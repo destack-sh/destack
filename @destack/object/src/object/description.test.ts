@@ -326,6 +326,34 @@ test("roundtrip fields and methods", () => {
     ]);
 });
 
+test("roundtrip write modes", () => {
+    // describe a type with a field written once and a stamped field, and declare it again
+    const card = defineObject(
+        {
+            name: "card",
+            plural: "cards",
+            title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+            scope: space,
+            fields: {
+                code: field.reference(note).immutable(),
+                title: field.string(),
+                seen: field.time().optional().stamped(),
+            },
+            access: { permissions: ["read", "create", "write"] },
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+    );
+    const declared = nth(ObjectTypePool.of(TYPES).declare([ObjectDescription.of(card)]), 0);
+
+    // take the same inputs and setters as the written type
+    expect(readInputs(declared)).toEqual(readInputs(card));
+    expect(readInputs(card)).toEqual({
+        create: ["code", "title", "labels"],
+        update: ["title", "labels"],
+        setters: ["card.setTitle"],
+    });
+});
+
 test("describe as written calls", () => {
     // read the calls of a few fields and methods
     const { definition } = ObjectDescription.of(sample);
@@ -622,6 +650,15 @@ test("refuse unexported handled methods", () => {
         ExportIndex.loaded().resolve({ package: "@destack/object", path: ["nothing"] }),
     ).toThrow("the export @destack/object#nothing");
 });
+
+/** Read the names of a type's create and update inputs and of its setters. */
+function readInputs(type: ObjectType) {
+    return {
+        create: type.inputs("create").map((each) => each.name),
+        update: type.inputs("update").map((each) => each.name),
+        setters: type.setters().map((each) => each.name),
+    };
+}
 
 /** List a type's procedures as clients read them: each route, and its input as JSON Schema. */
 function readProcedures(type: ObjectType) {
