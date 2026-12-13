@@ -1,5 +1,8 @@
 import { testSimulation } from "@destack/test/world";
-import { diag } from "@opentelemetry/api";
+import { createContextKey, diag, ROOT_CONTEXT } from "@opentelemetry/api";
+import type { SpanProcessor } from "@opentelemetry/sdk-trace";
+import type { LogRecordProcessor } from "@opentelemetry/sdk-logs";
+import type { Telemetry } from "./telemetry.ts";
 import { expect, test } from "@destack/test";
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
@@ -178,6 +181,48 @@ test("share one shutdown", async () => {
         isShared: true,
         flushed: "Error: telemetry is shut down",
     });
+});
+
+test("hand exporting processors the root context", async () => {
+    // record the request a processor sees as active when a span ends and a record is emitted
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const request = createContextKey("request");
+    const seen: unknown[] = [];
+    let telemetry: Telemetry | undefined;
+    const active = () => telemetry?.context.active().getValue(request) ?? "root";
+    const spans: SpanProcessor = {
+        onStart: () => {},
+        onEnd: () => seen.push(["span", active()]),
+        forceFlush: async () => {},
+        shutdown: async () => {},
+    };
+    const logs: LogRecordProcessor = {
+        onEmit: () => seen.push(["log", active()]),
+        forceFlush: async () => {},
+        shutdown: async () => {},
+    };
+    telemetry = await startTelemetry(
+        {
+            ...options(),
+            signals: () => ({ traces: { spanProcessors: [spans] }, logs: { processors: [logs] } }),
+        },
+        environment,
+    );
+
+    // end a span and emit a record while a request is active
+    const inside = ROOT_CONTEXT.setValue(request, "request");
+    telemetry.context.with(inside, () => {
+        telemetry?.tracers.getTracer(source.name).startSpan("answer").end();
+        telemetry?.loggers.getLogger(source.name).emit({ eventName: "answered" });
+    });
+    await telemetry.shutdown();
+
+    // see the root context in both, so a batch timer they start never keeps the request's deadline
+    expect(seen).toEqual([
+        ["span", "root"],
+        ["log", "root"],
+    ]);
 });
 
 test("flush per request", async () => {

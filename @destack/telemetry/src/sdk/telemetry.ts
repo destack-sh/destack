@@ -7,13 +7,18 @@ import {
     DiagLogLevel,
     type Logger,
     type MeterProvider,
+    ROOT_CONTEXT,
     SeverityNumber,
     type TextMapPropagator,
     ValueType,
 } from "@opentelemetry/api";
 import { loggingErrorHandler, setGlobalErrorHandler } from "@opentelemetry/core";
 import { type Resource, resourceFromAttributes } from "@opentelemetry/resources";
-import { LoggerProvider, type LoggerProviderOptions } from "@opentelemetry/sdk-logs";
+import {
+    type LogRecordProcessor,
+    LoggerProvider,
+    type LoggerProviderOptions,
+} from "@opentelemetry/sdk-logs";
 import {
     type ReadableSpan,
     type SpanProcessor,
@@ -175,7 +180,10 @@ export class Telemetry {
         });
         this.meters = options.meters(resource);
         const { traces, logs } = options.signals(this.meters);
-        this.#spanProcessors = [this.#sessionProcessor.spans, ...(traces.spanProcessors ?? [])];
+        this.#spanProcessors = [
+            this.#sessionProcessor.spans,
+            ...(traces.spanProcessors ?? []).map((each) => Telemetry.#rootSpans(each, context)),
+        ];
         this.tracers = new TracerProvider({
             idGenerator: new TraceIdGenerator(environment),
             ...traces,
@@ -184,7 +192,10 @@ export class Telemetry {
         });
         this.loggers = new LoggerProvider({
             ...logs,
-            processors: [this.#sessionProcessor.logs, ...(logs.processors ?? [])],
+            processors: [
+                this.#sessionProcessor.logs,
+                ...(logs.processors ?? []).map((each) => Telemetry.#rootLogs(each, context)),
+            ],
             resource,
         });
 
@@ -305,6 +316,27 @@ export class Telemetry {
         }
 
         return telemetry;
+    }
+
+    // leave flush and shutdown in the caller's context, which bounds a per-request flush
+    /** Hand a processor ended spans in the root context, which its batch timers then keep. */
+    static #rootSpans(processor: SpanProcessor, context: ContextManager): SpanProcessor {
+        return {
+            onStart: (span, parent) => processor.onStart(span, parent),
+            onEnd: (span) => context.with(ROOT_CONTEXT, () => processor.onEnd(span)),
+            forceFlush: () => processor.forceFlush(),
+            shutdown: () => processor.shutdown(),
+        };
+    }
+
+    /** Hand a processor emitted records in the root context, which its batch timers then keep. */
+    static #rootLogs(processor: LogRecordProcessor, context: ContextManager): LogRecordProcessor {
+        return {
+            onEmit: (record, emitted) =>
+                context.with(ROOT_CONTEXT, () => processor.onEmit(record, emitted)),
+            forceFlush: () => processor.forceFlush(),
+            shutdown: () => processor.shutdown(),
+        };
     }
 
     /** Pass the SDK's warnings and failures to a telemetry until the returned removal. */
