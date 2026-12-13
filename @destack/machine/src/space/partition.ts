@@ -1231,8 +1231,8 @@ export class SpacePartition {
 
     /** Replicate account rows: the machine's own as the machine, the rest as the space. */
     remote(connections: DisposableStack): ObjectRemote {
-        // connect to the account store as the machine, and once per signer, closing them with the start
-        const machine = this.#accounts(connections, this.machine.authorize(accountPackage.id));
+        // share the machine's universe connection, opening one per space signer
+        const machine = this.machine.universeConnection(this.universe.origin);
         const signers = new Map<string, ObjectConnection>();
         const connect = (key: string, credential: () => Promise<Credential> | Credential) => {
             // reuse the key's connection, else open one

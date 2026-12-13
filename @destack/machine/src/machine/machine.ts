@@ -255,8 +255,8 @@ export class Machine {
     readonly #describe: MachineOptions["describe"];
     /** The connections to packages of the machines serving spaces, by package and space. */
     readonly #connections = new Map<string, ObjectConnection>();
-    /** The connection to the account package of this machine's enrollment, once enrolled. */
-    #accountConnection: Promise<ObjectConnection> | undefined;
+    /** The connection to the account package at each universe origin, shared across spaces. */
+    readonly #universeConnections = new Map<string, ObjectConnection>();
     /** Settles once the machine's own job read an enrollment, renewed when it drains. */
     #enrolling = Promise.withResolvers<void>();
     /** Whether the machine started its spaces since it last drained. */
@@ -1056,19 +1056,28 @@ export class Machine {
         return connection;
     }
 
-    /** Connect to the account package of this machine's enrollment as this machine, once. */
-    #accounts(): Promise<ObjectConnection> {
-        this.#accountConnection ??= this.enrolled("serving spaces").then((enrollment) =>
-            ObjectConnection.open({
-                url: ObjectConnection.url(
-                    PackageMount.url(enrollment.universe.origin, accountPackage.id),
-                ),
-                authorize: this.authorize(accountPackage.id),
-                environment: this.environment,
-            }),
-        );
+    /** Connect to the universe's account package as this machine, shared across spaces. */
+    universeConnection(origin: string): ObjectConnection {
+        // reuse the existing connection for this universe origin, opening one once
+        const known = this.#universeConnections.get(origin);
+        if (known !== undefined) {
+            return known;
+        }
+        const connection = ObjectConnection.open({
+            url: ObjectConnection.url(PackageMount.url(origin, accountPackage.id)),
+            authorize: this.authorize(accountPackage.id),
+            environment: this.environment,
+        });
+        this.#universeConnections.set(origin, connection);
 
-        return this.#accountConnection;
+        return connection;
+    }
+
+    /** Connect to the account package of this machine's enrollment as this machine, once. */
+    async #accounts(): Promise<ObjectConnection> {
+        const enrollment = await this.enrolled("serving spaces");
+
+        return this.universeConnection(enrollment.universe.origin);
     }
 
     /** Read the client options of a package of the machine serving a space, as this machine. */
@@ -1460,10 +1469,10 @@ export class Machine {
             connection.close("the machine stopped serving");
         }
         this.#connections.clear();
-        this.#accountConnection
-            ?.then((connection) => connection.close("the machine stopped serving"))
-            .catch(reportError);
-        this.#accountConnection = undefined;
+        for (const connection of this.#universeConnections.values()) {
+            connection.close("the machine stopped serving");
+        }
+        this.#universeConnections.clear();
     }
 
     /** Close every space at once, refusing with each that failed to close. */
