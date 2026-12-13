@@ -12,7 +12,7 @@ import type { HeldLock, LockMode, LockOptions, LockManager } from "./lock/lock.t
 import type { Storage } from "./storage/storage.ts";
 import type { Environment } from "../environment/environment.ts";
 import type { SimulatedClock } from "../clock/simulated.ts";
-import type { Scheduler } from "../scheduler/scheduler.ts";
+import type { SimulatedScheduler } from "../scheduler/simulated.ts";
 import type { Simulation } from "../simulation/simulation.ts";
 import type { BrowserCapability } from "./capability.ts";
 
@@ -189,15 +189,13 @@ interface SimulatedPort {
 
 /** One origin's broadcast channels, shared by every node of a browser simulation. */
 export class SimulatedBroadcast {
-    /** The scheduler deliveries count on. */
-    readonly #scheduler: Scheduler;
+    /** The scheduler deliveries count on, which a listener's failure fails. */
+    readonly #scheduler: SimulatedScheduler;
     /** The open ports of each channel by name. */
     readonly #ports = new Map<string, Set<SimulatedPort>>();
-    /** What listeners threw, as a browser's reportError reports it, in order. */
-    readonly errors: unknown[] = [];
 
     /** Deliver messages on a scheduler. */
-    constructor(scheduler: Scheduler) {
+    constructor(scheduler: SimulatedScheduler) {
         this.#scheduler = scheduler;
     }
 
@@ -437,7 +435,7 @@ export class BrowserSimulation {
     readonly #environments = new Map<string, SimulatedBrowserEnvironment>();
     /** The origin's locks every node shares. */
     readonly locks = new LockTable();
-    /** The origin's broadcast channels every node shares, with what their listeners threw. */
+    /** The origin's broadcast channels every node shares. */
     readonly broadcast: SimulatedBroadcast;
 
     /** Give a simulation's nodes browsers that start as the options say. */

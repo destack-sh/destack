@@ -210,7 +210,7 @@ test("broadcast and persist storage", async () => {
     }).toEqual({ received: [["receiver", { commit: 1 }]], persisted: true, isPersisted: true });
 });
 
-test("deliver past throwing listeners", async () => {
+test("deliver past a throwing listener and fail the world", async () => {
     // listen on two ports, the first listener throwing
     const simulation = testSimulation({ seed: 1, start: START });
     const browsers = new BrowserSimulation(simulation);
@@ -223,14 +223,13 @@ test("deliver past throwing listeners", async () => {
     });
     using _listening = listening.on((message) => received.push(message));
 
-    // send once, and read what the delivery reported
+    // send once, then let the world run the delivery
     sending.send("commit");
-    await Promise.resolve();
+    const failed = await simulation.waitUntil(() => false).catch((error: unknown) => error);
 
-    expect({
-        received,
-        errors: browsers.broadcast.errors.map((error) =>
-            error instanceof Error ? error.message : error,
-        ),
-    }).toEqual({ received: ["commit"], errors: ["listener broke"] });
+    // deliver to the other listener, and fail the world with its error
+    expect({ received, failed }).toEqual({
+        received: ["commit"],
+        failed: new Error("listener broke"),
+    });
 });
