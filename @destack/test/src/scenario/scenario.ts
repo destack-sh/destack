@@ -66,6 +66,9 @@ const ARTIFACT_DIRECTORY = ".destack/test";
 /** The results directory below the workspace root. */
 const BENCH_DIRECTORY = "target/bench";
 
+/** The directory a package outside any workspace writes its benches to, beside its traces. */
+const PACKAGE_BENCH_DIRECTORY = `${ARTIFACT_DIRECTORY}/bench`;
+
 /** The bytes of a gibibyte, the unit the configuration states memory in. */
 const BYTES_PER_GIBIBYTE = 2 ** 30;
 
@@ -766,13 +769,19 @@ async function save(
     configuration: Configuration,
     baseline: string,
 ): Promise<void> {
-    // write the measurements and the telemetry below the baseline
+    // find the workspace with the lockfile
     const { files, process } = testHost();
     let root = process.workingDirectory;
     while (!(await files.exists(join(root, LOCKFILE))) && dirname(root) !== root) {
         root = dirname(root);
     }
-    const directory = join(root, BENCH_DIRECTORY, baseline, scenario.package.name);
+
+    // write the measurements and the telemetry below the baseline in the workspace,
+    //  else below the package's own directory, such as an app's checkout
+    const benches = (await files.exists(join(root, LOCKFILE)))
+        ? join(root, BENCH_DIRECTORY)
+        : join(process.workingDirectory, PACKAGE_BENCH_DIRECTORY);
+    const directory = join(benches, baseline, scenario.package.name);
     const name = [scenario.name, ...Object.values(inject("targets") ?? {})].join("-");
     await files.mkdir(directory, { recursive: true });
 
