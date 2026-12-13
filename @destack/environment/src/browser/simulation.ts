@@ -243,7 +243,12 @@ export class SimulatedBroadcast {
                             }
                         }),
                     )
-                    .catch(reportError);
+                    .catch((error: unknown) => {
+                        // report a failure other than the world's, which the world reports itself
+                        if (error !== this.#scheduler.failure?.error) {
+                            reportError(error);
+                        }
+                    });
             },
             on: (listener) => {
                 port.listeners.add(listener);
