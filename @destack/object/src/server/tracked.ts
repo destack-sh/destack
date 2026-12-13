@@ -50,13 +50,16 @@ export const TrackedHistory = {
         parent: ObjectReference,
         changed: readonly string[],
         from: LogPosition,
+        isCreated: boolean,
     ): Promise<void> {
-        // find the caller's latest activity on the object
+        // find the caller's latest activity on the object, none on one the call created
         const table = options.activity.table;
         const caller = Subject.object(
             present(context.caller.subject, "the author of a tracked change"),
         );
-        const latest = await TrackedHistory.latestActivity(context, options, { parent, caller });
+        const latest = isCreated
+            ? undefined
+            : await TrackedHistory.latestActivity(context, options, { parent, caller });
 
         // continue the activity within the session window
         const session = Duration.milliseconds(options.session ?? SESSION);

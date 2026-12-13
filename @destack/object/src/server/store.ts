@@ -5442,9 +5442,17 @@ export class ObjectStore {
             return;
         }
 
-        // read the object after the call, leaving one the call removed
+        // take the object after the call from its last written row, else read it, leaving one the call removed
         const id = present(context.id, "the changed object");
-        const after = await context.transaction.read(object.table).findFirst({ where: { id } });
+        const isObjectRow = (change: RowChange) =>
+            change.table === object.table && (change.after ?? change.before)?.["id"] === id;
+        const written = changes.findLast(isObjectRow);
+        const after =
+            written === undefined
+                ? await context.transaction.read(object.table).findFirst({ where: { id } })
+                : written.after === null
+                  ? undefined
+                  : Row.parse(object.table[TABLE].record(written.after));
         if (after === undefined) {
             return;
         }
@@ -5472,7 +5480,8 @@ export class ObjectStore {
         // record the change in the object's history
         if (history !== undefined) {
             const recorded = present(from, "the log position before a tracked call");
-            await TrackedHistory.record(history, context, reference, fields, recorded);
+            const isCreated = changes.find(isObjectRow)?.before === null;
+            await TrackedHistory.record(history, context, reference, fields, recorded, isCreated);
         }
     }
 
