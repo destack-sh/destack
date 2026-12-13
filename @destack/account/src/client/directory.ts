@@ -232,11 +232,22 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
     ): ObjectRemote & Disposable {
         // connect to the space's object package where the directory places it, closing the connection to where it was
         const spaceId = schema.identifier("space").parse(scope);
+        const watched = [placement.table[TABLE].sqlName, endpoint.table[TABLE].sqlName];
+        const { commits } = this.snapshot.database.state;
         let current: ObjectConnection | undefined;
+        let currentVersions: readonly number[] | undefined;
+        let currentLapsesAt: number | null = null;
         const tasks = new TaskGroup();
         let following = new AbortController();
         const connection = new Observable<ObjectConnectionState>(ObjectConnectionState.connecting);
-        const connect = async (located: PlacementEndpoint) => {
+        const readVersions = (): readonly number[] | undefined => {
+            commits.listen();
+
+            return commits.isComplete && watched.every((table) => commits.isVersioned(table))
+                ? commits.versions(watched)
+                : undefined;
+        };
+        const connect = (located: PlacementEndpoint) => {
             // reuse the connection to where the space is, else open one and follow its state
             const mounted = `${SpaceMount.url(located.url, spaceId)}${PackageMount.path(packageId)}`;
             const url = ObjectConnection.url(mounted);
@@ -252,36 +263,72 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
         };
         const whenPlaced = (signal: AbortSignal) =>
             this.waitPlaced(spaceId, environment.clock, signal);
-        const located = () => this.locate(spaceId, environment.clock.now());
+        const ensure = async (): Promise<ObjectConnection> => {
+            // reuse the open connection while neither placements nor endpoints committed and the endpoint still answers
+            const now = environment.clock.now();
+            const before = readVersions();
+            if (
+                current !== undefined &&
+                before !== undefined &&
+                currentVersions !== undefined &&
+                before[0] === currentVersions[0] &&
+                before[1] === currentVersions[1] &&
+                (currentLapsesAt === null || now < currentLapsesAt)
+            ) {
+                return current;
+            }
+            const placed = await this.placement(spaceId);
+            if (placed === undefined) {
+                throw AccountError.of(
+                    "SPACE_UNAVAILABLE",
+                    "space is unavailable: no machine runs it yet",
+                );
+            }
+            const answered = await this.#answering(placed.placement.machine, now);
+            const opened = connect({ ...placed, url: answered.url });
+            const after = readVersions();
+            currentLapsesAt = answered.lapsesAt;
+            currentVersions =
+                before !== undefined &&
+                after !== undefined &&
+                before[0] === after[0] &&
+                before[1] === after[1]
+                    ? after
+                    : undefined;
+
+            return opened;
+        };
 
         return {
             connection,
             stream: async function* (followed, signal) {
                 // wait until the replicated directory places the space at a machine that answers
-                const objects = await connect(await whenPlaced(signal));
+                const objects = connect(await whenPlaced(signal));
+                currentVersions = undefined;
                 yield* objects.stream(followed, signal);
             },
             // request only after a stream, once the space is placed
             request: async (subscription) => {
-                const objects = await connect(await located());
+                const objects = await ensure();
                 await objects.request(subscription);
             },
             // push, apply, call and send where the space is placed now, as their signer
-            push: async (home, push, signal) =>
-                (await connect(await located())).push(home, push, signal),
+            push: async (home, push, signal) => (await ensure()).push(home, push, signal),
             apply: async (subscription, pages, signer) =>
-                (await connect(await located())).apply(subscription, pages, signer),
-            call: async (at, call, signer) =>
-                (await connect(await located())).call(at, call, signer),
+                (await ensure()).apply(subscription, pages, signer),
+            call: async (at, call, signer) => (await ensure()).call(at, call, signer),
             broadcast: async (at, object, event, signer) =>
-                (await connect(await located())).broadcast(at, object, event, signer),
+                (await ensure()).broadcast(at, object, event, signer),
             // open the sockets to where the space is placed now anew
-            reconnect: async () => (await connect(await located())).reconnect(),
+            reconnect: async () => {
+                currentVersions = undefined;
+                await (await ensure()).reconnect();
+            },
             // describe the store where the space is placed now
-            describe: async (signal) => (await connect(await located())).describe(signal),
+            describe: async (signal) => (await ensure()).describe(signal),
             declarations: async (build, kind, signal) =>
-                (await connect(await located())).declarations(build, kind, signal),
-            types: async (types, signal) => (await connect(await located())).types(types, signal),
+                (await ensure()).declarations(build, kind, signal),
+            types: async (types, signal) => (await ensure()).types(types, signal),
             // close the connection to where the space is
             [Symbol.dispose]: () => {
                 tasks.close().catch(reportError);
@@ -317,6 +364,14 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
 
     /** Read the URL a machine answers at now. */
     async answering(machineId: Identifier<"machine">, now: number): Promise<string> {
+        return (await this.#answering(machineId, now)).url;
+    }
+
+    /** Read the URL and lapse time of a machine's answering endpoint now. */
+    async #answering(
+        machineId: Identifier<"machine">,
+        now: number,
+    ): Promise<{ readonly url: string; readonly lapsesAt: number | null }> {
         const published = await this.snapshot
             .read(endpoint.table)
             .findFirst({ where: { parent: { id: machineId } } });
@@ -330,7 +385,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
             );
         }
 
-        return published.url;
+        return { url: published.url, lapsesAt: published.lapsesAt };
     }
 
     /** Read a space's placement and whether its machine serves it yet, absent while unplaced. */
