@@ -298,7 +298,7 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
             );
         }
 
-        return { ...Caller.of(this.actor), actors: [delegate], grants: [Grant.claim(granted)] };
+        return Grant.caller({ subject: this.actor, actors: [delegate] }, [granted], now);
     }
 
     /** Advance the run to its next wait, output, retry or failure, answering when it wakes. */
