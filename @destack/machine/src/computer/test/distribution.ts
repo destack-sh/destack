@@ -5,13 +5,7 @@ import type { Environment } from "@destack/environment";
 import { fileURLToPath } from "node:url";
 import type { Home } from "@destack/account/object";
 import type { ReleaseRegistry } from "@destack/universe";
-import {
-    BUNDLE_RUNTIMES,
-    CompilerPool,
-    Linker,
-    type LocalBuildStore,
-    Workspace,
-} from "@destack/build";
+import { BUNDLE_RUNTIMES, CompilerPool, Linker, LocalBuildStore, Workspace } from "@destack/build";
 import { Toolchain } from "@destack/package/toolchain";
 import { TestRun } from "@destack/db/test";
 import { join } from "node:path";
@@ -114,6 +108,9 @@ const TEST_COMMIT = "0".repeat(40);
 
 /** How long a region home may take to serve its forge: 30 s, as a fresh home deploys it. */
 const FORGE_MILLISECONDS = 30_000;
+
+/** The most bytes `TestDistribution.warm` keeps in the shared build store: 900 MiB. */
+const WARM_MAX_BYTES = 900 * 1024 * 1024;
 
 /** The publisher of a scope's packages: a person managing or publishing for its account. */
 export type TestPublisher = Pick<Machine, "fetch">;
@@ -257,7 +254,13 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
 
     /** Build the workspace packages and fixture images into the shared build store once. */
     static async warm(): Promise<void> {
+        // build the current workspace and fixtures, then evict stale commits' builds
         await TestDistribution.#build({});
+        const host = testHost();
+        await LocalBuildStore.collect(await LocalBuildStore.userRoot(host), host, {
+            maxBytes: WARM_MAX_BYTES,
+            isForced: true,
+        });
     }
 
     /** Open the run's images of the platform and the fixture Home, and the builds a test adds. */
