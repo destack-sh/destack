@@ -755,9 +755,19 @@ function reinstallTriggers(
         }),
     );
 
+    // reinstall only the tables a declared table retains or renames,
+    //  leaving the tables of a package the plan leaves out as they are
+    const declaredTables = new Set(
+        declared.flatMap((state) =>
+            state.moved?.table === undefined
+                ? [state.table.name]
+                : [state.table.name, state.moved.table],
+        ),
+    );
+
     return {
         before: applied
-            .filter((state) => !kept.has(state.table.name))
+            .filter((state) => declaredTables.has(state.table.name) && !kept.has(state.table.name))
             .flatMap((state) => TRIGGERS.flatMap((triggers) => triggers.remove(state, dialect))),
         after: [
             ...createLog(dialect, namespace),
