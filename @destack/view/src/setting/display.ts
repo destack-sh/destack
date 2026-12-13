@@ -15,7 +15,7 @@ import {
 } from "@destack/theme";
 import { t } from "@destack/locale";
 import { Hue } from "@destack/style";
-import { accessibilityGroup, appearanceGroup } from "./group.ts";
+import { accessibilityGroup, displayGroup } from "./group.ts";
 
 /** The scope of a display setting: the person, with device overrides, applied at once. */
 const PREFERENCE = {
@@ -27,8 +27,8 @@ const PREFERENCE = {
 /** The appearance a person selects. */
 export const appearance = defineSetting({
     name: "appearance",
-    group: appearanceGroup,
-    title: t.context("title")`Mode`,
+    group: displayGroup,
+    title: t.context("title")`Appearance`,
     schema: Appearance,
     choices: {
         system: { title: t.context("option")`System`, icon: "monitor" },
@@ -61,7 +61,7 @@ export const textSize = defineSetting({
 /** How tightly a person packs controls and content. */
 export const density = defineSetting({
     name: "density",
-    group: appearanceGroup,
+    group: displayGroup,
     title: t.context("title")`Density`,
     description: t`How much fits on the screen.`,
     schema: Density.nullable(),
@@ -110,7 +110,7 @@ export const motion = defineSetting({
 /** The theme a person sees in every app, whole, or null for Destack's. */
 export const theme = defineSetting({
     name: "theme",
-    group: appearanceGroup,
+    group: displayGroup,
     title: t.context("title")`Theme`,
     schema: ThemeDefinition.nullable(),
     default: null,
@@ -120,7 +120,7 @@ export const theme = defineSetting({
 /** The accent a person selects over their theme's. */
 export const accent = defineSetting({
     name: "accent",
-    group: appearanceGroup,
+    group: displayGroup,
     title: t.context("title")`Accent color`,
     schema: Accent.nullable(),
     // NOTE #Incomplete: the swatches offer hues only, and custom colors are missing
@@ -133,7 +133,7 @@ export const accent = defineSetting({
 /** The interface typeface a person reads in over their theme's. */
 export const typeface = defineSetting({
     name: "typeface",
-    group: appearanceGroup,
+    group: displayGroup,
     title: t.context("title")`Font`,
     schema: Display.shape.typeface,
     choices: {

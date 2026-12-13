@@ -54,6 +54,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Normal"
         },
+        "1d4046ddwn8t7": {
+            "source": "Display",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Exibição"
+        },
         "1delqrekhmnuk": {
             "source": "Enter a whole number",
             "locations": ["src/form/form.ts"],
@@ -356,12 +362,6 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Se a barra lateral fica aberta, e a sua largura."
         },
-        "3t0q69ktubur8": {
-            "source": "Mode",
-            "context": "title",
-            "locations": ["src/setting/display.ts"],
-            "translation": "Modo"
-        },
         "3t3cw7iypayf7": {
             "source": "Small",
             "context": "option",
@@ -431,7 +431,7 @@
         "9vbmkd9p0d49": {
             "source": "Appearance",
             "context": "title",
-            "locations": ["src/setting/group.ts"],
+            "locations": ["src/setting/display.ts"],
             "translation": "Aparência"
         },
         "dculu1llebrk": {

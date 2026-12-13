@@ -2,9 +2,9 @@ import { t } from "@destack/locale";
 import { defineSettingGroup } from "@destack/setting/declare";
 
 /** The settings of how apps look. */
-export const appearanceGroup = defineSettingGroup({
-    name: "appearance",
-    title: t.context("title")`Appearance`,
+export const displayGroup = defineSettingGroup({
+    name: "display",
+    title: t.context("title")`Display`,
     icon: "palette",
 });
 
