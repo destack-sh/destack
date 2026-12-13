@@ -1,5 +1,8 @@
 import { json } from "../validate/json.ts";
 
+/** Keys that need no JSON escaping: plain ASCII words, digits, underscores, dollars and hyphens. */
+const PLAIN_KEY = /^[A-Za-z0-9_$-]+$/u;
+
 /** A JSON value, as readers see it. */
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject;
 
@@ -66,13 +69,20 @@ export const JsonValue = {
 
 /** Serialize JSON with object keys sorted by UTF-16 code units, omitting undefined fields. */
 export function canonicalize(value: unknown, texts?: WeakMap<object, string>): string {
-    // write strings, booleans, null and finite numbers directly
-    if (
-        value === null ||
-        typeof value === "string" ||
-        typeof value === "boolean" ||
-        (typeof value === "number" && Number.isFinite(value))
-    ) {
+    // write null directly
+    if (value === null) {
+        return "null";
+    }
+    // write booleans directly
+    else if (typeof value === "boolean") {
+        return value ? "true" : "false";
+    }
+    // write finite numbers directly
+    else if (typeof value === "number" && Number.isFinite(value)) {
+        return String(value);
+    }
+    // escape strings with JSON.stringify
+    else if (typeof value === "string") {
         return JSON.stringify(value);
     }
 
@@ -94,13 +104,18 @@ export function canonicalize(value: unknown, texts?: WeakMap<object, string>): s
     else if (typeof value !== "object" || !isPlain(value)) {
         throw new TypeError(`value is not JSON: '${describe(value)}'`);
     }
-    // write the defined fields sorted by key
+    // write the defined fields sorted by key in place
     else {
-        for (const key of Object.keys(value).toSorted()) {
+        const keys = Object.keys(value);
+        if (keys.length > 1) {
+            keys.sort();
+        }
+        for (const key of keys) {
             const field = value[key];
             if (field !== undefined) {
+                const encodedKey = PLAIN_KEY.test(key) ? `"${key}"` : JSON.stringify(key);
                 const written = canonicalize(field, texts);
-                text += `${text === "" ? "" : ","}${JSON.stringify(key)}:${written}`;
+                text += `${text === "" ? "" : ","}${encodedKey}:${written}`;
             }
         }
         text = `{${text}}`;
