@@ -19,7 +19,6 @@ import { OAuthError } from "@destack/account/authentication";
 import { Bookmark } from "@destack/object/client";
 import { account, Account, claim, Region } from "@destack/account/object";
 import { Entitlement } from "@destack/finance/object";
-import type { EntitlementUse } from "@destack/account/server";
 import registryPackage from "@destack/registry/package";
 import { Release, packageObject } from "@destack/registry/object";
 import { favorite, review } from "@destack/social/object";
@@ -293,19 +292,7 @@ export class Universe implements AsyncDisposable {
 
         // decide each account's plan over the rows replicated from the platform's home
         const { handle } = definition.platform;
-        const entitlement = (accountId: Identifier<"account">) => ({
-            decide: async (use: EntitlementUse) => {
-                // read the plan from the platform's home, where finance sells
-                const platform = present(
-                    await Account.byHandle(database.snapshot(), handle),
-                    "the platform's account",
-                );
-                const followed = Entitlement.shape("every", Account.home(platform.id));
-                const plan = new Entitlement(database, accountId, followed);
-
-                return await plan.decide(use, clock.now());
-            },
-        });
+        const entitlement = Entitlement.platform(database, handle, clock);
 
         // follow those rows from the platform's home
         const shapes = [
