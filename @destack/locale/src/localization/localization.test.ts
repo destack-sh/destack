@@ -70,20 +70,6 @@ test("render the nearest translation", () => {
     ]);
 });
 
-test("follow a changing localization", () => {
-    // follow the source language, then German once its catalog arrives
-    let current = Localization.of("en", [], { timeZone: "UTC" });
-    const followed = Localization.follow(() => current);
-    const before = [followed.tag, followed.render(archived(1)), followed.number(1234.5)];
-    current = Localization.of("de", [GERMAN], { timeZone: "UTC" });
-    const after = [followed.tag, followed.render(archived(1)), followed.number(1234.5)];
-
-    expect({ before, after }).toEqual({
-        before: ["en", `Archived 1 note in ${OPEN}Trips${CLOSE}`, "1,234.5"],
-        after: ["de", `1 Notiz in ${OPEN}Trips${CLOSE} archiviert`, "1.234,5"],
-    });
-});
-
 test("render untranslated source", () => {
     expect([
         Localization.of("en-GB", [GERMAN], { timeZone: "UTC" }).render(archived(1)),
