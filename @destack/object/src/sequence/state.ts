@@ -659,32 +659,32 @@ export class TextState {
     }
 
     /** Turn the selected lines into a block type. */
-    turn(node: Pick<TextBlockNode, "type" | "value">): boolean {
+    turn({ type, value }: Pick<TextBlockNode, "type" | "value">): boolean {
         this.edit(() => {
             // read the lines and whether the type has text
             this.#materialize();
             const index = this.lineIndex(this.from());
             const last = this.lineIndex(this.to());
             const line = nth(this.current(), index);
-            const isVoid = this.contentOf(node) === "none";
+            const isVoid = this.contentOf({ type }) === "none";
             const next = this.current()[index + 1];
 
             // turn each selected line with text
             if (!isVoid) {
                 for (const each of this.current().slice(index, last + 1)) {
                     if (this.contentOf(each) !== "none") {
-                        this.#set(this.start(each) - 1, { ...node, depth: each.depth });
+                        this.#set(this.start(each) - 1, { type, value, depth: each.depth });
                     }
                 }
             }
             // put a line with no text before the first line
             else if (this.start(line) !== this.end(index)) {
                 const at = this.start(line) - 1;
-                this.#change({ from: at, to: at, insert: { ...node, depth: line.depth } });
+                this.#change({ from: at, to: at, insert: { type, value, depth: line.depth } });
             }
             // replace an empty line's node
             else {
-                this.#set(this.start(line) - 1, { ...node, depth: line.depth });
+                this.#set(this.start(line) - 1, { type, value, depth: line.depth });
                 if (next === undefined) {
                     this.select(this.start(line));
                     this.split();

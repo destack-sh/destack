@@ -343,6 +343,23 @@ test("write and remove a divider", () => {
     ]);
 });
 
+test("turn a line into a menu's block, storing only its node", () => {
+    // write a line, then turn it into a heading split from its spans, as the slash menu does
+    const { state, text } = edit();
+    state.write("Plan");
+    const schema = TextSchema.of(...RICH_TEXT);
+    const [heading] = schema.split([
+        { node: { type: "heading", value: { level: 1, isToggle: false }, depth: 0 } },
+    ]);
+    state.turn(present(heading, "the heading"));
+
+    // expect the stored node without the line's spans, as the text call takes it
+    expect(text.read().read().spans(schema)).toEqual([
+        { node: { type: "heading", value: { level: 1, isToggle: false }, depth: 0 } },
+        { text: "Plan" },
+    ]);
+});
+
 test("duplicate and remove lines", () => {
     // write a heading and a line with a bold word, duplicate both, then remove the copies
     const { state } = edit();
