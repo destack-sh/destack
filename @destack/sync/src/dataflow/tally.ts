@@ -205,7 +205,7 @@ export class Tally implements Result {
         // read them beside the log's head
         const read = await database.select(fields).from(node.table).where(selection).withHead();
         const sequence = read.sequence;
-        const rows = read.rows.map((row) => Tally.#row(row));
+        const rows: readonly Row[] = read.rows;
 
         // count each visible row into its group's tally
         const shown = decide === undefined ? undefined : await decide(rows);
@@ -647,20 +647,6 @@ export class Tally implements Result {
         }
 
         return node.aggregate;
-    }
-
-    /** Read a selected row's values as column values. */
-    static #row(row: Readonly<Record<string, unknown>>): Row {
-        return Object.fromEntries(
-            Object.entries(row).map(([name, value]) => [name, Tally.#columnValue(value)]),
-        );
-    }
-
-    /** Read one selected value, decoded by its column or as a driver value. */
-    static #columnValue(value: unknown): ColumnValue {
-        return typeof value === "object" && value !== null && !(value instanceof Uint8Array)
-            ? schema.json().parse(value)
-            : DriverValue.parse(value);
     }
 }
 
