@@ -5,7 +5,7 @@ import { type Simulation, type SimulatedClock } from "@destack/environment/simul
 import { notification } from "@destack/notification/object";
 import { TestNotification } from "@destack/notification/test";
 import { ObjectType } from "@destack/object";
-import { DeviceReplica } from "@destack/object/device";
+import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import { type TestCaller, testBuild } from "@destack/object/test";
 import { PackageVersion } from "@destack/package";
 import { MemoryBuild } from "@destack/package/manifest";
@@ -294,7 +294,7 @@ export class TestSocial implements AsyncDisposable {
 /** A client following presence, reading its rows each time they change. */
 export class TestFollower {
     /** The client replicating presence. */
-    readonly #client: DeviceReplica<{ readonly presence: typeof presence }>;
+    readonly #client: DeviceClient<{ readonly presence: typeof presence }>;
     /** The resources the client runs on, such as its local database. */
     readonly #resources: AsyncDisposableStack;
     /** The cancellation of the client's run and its watch. */
@@ -310,7 +310,7 @@ export class TestFollower {
 
     /** Run a client and watch its presence rows. */
     constructor(
-        client: DeviceReplica<{ readonly presence: typeof presence }>,
+        client: DeviceClient<{ readonly presence: typeof presence }>,
         resources: AsyncDisposableStack,
         settle: <Value>(work: Promise<Value>) => Promise<Value>,
     ) {
