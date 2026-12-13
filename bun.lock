@@ -1323,6 +1323,7 @@
         "@destack/package": "workspace:*",
         "@destack/scenario": "workspace:*",
         "@destack/schema": "workspace:*",
+        "@destack/setting": "workspace:*",
         "@destack/style": "workspace:*",
         "@destack/sync": "workspace:*",
         "@destack/telemetry": "workspace:*",
