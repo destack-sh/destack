@@ -653,8 +653,9 @@ class ScenarioTab {
 
     /** Give the tab back for the next scenario, closing one its scenario left with errors. */
     async release(): Promise<void> {
-        // keep a clean tab on the scenario page for the next scenario
+        // keep a clean tab for the next scenario, its pointer back at the corner where a new tab's starts
         if (this.isReused && this.errors.length === 0 && !this.page.isClosed()) {
+            await this.pointer.move({ x: 0, y: 0 });
             const idle = ScenarioTab.#idle.get(this.kind) ?? [];
             idle.push(this);
             ScenarioTab.#idle.set(this.kind, idle);
