@@ -159,16 +159,13 @@ export class CheckoutServer {
                 },
                 push: {
                     prepare: async (context) => {
-                        // commit the working tree as it is, and push it or HEAD as asked
+                        // push the working tree as it is, or HEAD for a release
                         const { directory: root, id } = context.target;
-                        const snapshot = await new Git(host).snapshot(
-                            root,
-                            `Snapshot ${id}`,
-                            context.input.author,
-                        );
+                        const git = new Git(host);
                         const commit =
-                            context.input.of === "head" ? snapshot.head : snapshot.commit;
-                        const isClean = snapshot.commit === snapshot.head;
+                            context.input.of === "head"
+                                ? await git.release(root)
+                                : await git.snapshot(root, `Snapshot ${id}`, context.input.author);
                         const reference = GitReference.checkout(this.machine.id, id);
 
                         // push the commit with the person's lease
@@ -176,7 +173,7 @@ export class CheckoutServer {
                         const signal = host.clock.timeout(PUSH_MILLISECONDS);
                         await GitLease.set(lease, root, reference, commit, host, signal);
 
-                        return { commit: Commit.parse(commit), isClean };
+                        return { commit: Commit.parse(commit) };
                     },
                     handle: (context) => Promise.resolve(context.prepared),
                 },

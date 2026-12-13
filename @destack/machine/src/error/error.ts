@@ -87,6 +87,7 @@ const machineError = defineErrorFamily({
         LOGIN_BLOCKED: {},
         MACHINE_BLOCKED: {},
         PERSON_BLOCKED: {},
+        RELEASE_BLOCKED: {},
         SIGN_IN_BLOCKED: {},
         TREE_BLOCKED: {},
 
