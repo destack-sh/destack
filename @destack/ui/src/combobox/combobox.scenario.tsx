@@ -165,11 +165,7 @@ export const comboboxTypeAndChooseOption = defineScenario({
             value: "wo",
             then: [
                 { state: "expanded", of: { role: "combobox", name: "Notebook" }, is: true },
-                {
-                    attribute: "data-popover-open",
-                    of: { css: "[role=listbox]" },
-                    is: "combobox-input",
-                },
+                { visible: { css: "[role=listbox]" }, is: true },
                 { texts: { role: "option", selected: true }, is: ["Work"] },
                 { value: { role: "combobox", name: "Notebook" }, is: "wo" },
             ],
@@ -178,7 +174,7 @@ export const comboboxTypeAndChooseOption = defineScenario({
             press: "Enter",
             then: [
                 { state: "expanded", of: { role: "combobox", name: "Notebook" }, is: false },
-                { attribute: "data-popover-open", of: { css: "[role=listbox]" }, is: null },
+                { visible: { css: "[role=listbox]" }, is: false },
                 { texts: { role: "option", selected: true }, is: [] },
                 { value: { role: "combobox", name: "Notebook" }, is: "Work" },
             ],

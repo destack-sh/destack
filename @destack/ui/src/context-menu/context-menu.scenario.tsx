@@ -156,7 +156,7 @@ export const contextMenuOpenAtPointer = defineScenario({
         },
     ],
     then: [
-        { attribute: "data-popover-open", of: { role: "menu" }, is: "undefined" },
+        { visible: { role: "menu" }, is: true },
         { attribute: "style", of: { role: "menu" }, is: "--x-left: 40px; --x-top: 120px;" },
         { focused: {}, is: "Open" },
     ],

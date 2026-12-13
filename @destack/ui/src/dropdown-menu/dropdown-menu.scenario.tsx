@@ -215,11 +215,7 @@ export const dropdownMenuMoveThroughItems = defineScenario({
             then: [
                 { focused: {}, is: "Rename" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                {
-                    attribute: "data-popover-open",
-                    of: { css: "[data-slot=dropdown-menu-content]" },
-                    is: "dropdown-menu-trigger",
-                },
+                { visible: { css: "[data-slot=dropdown-menu-content]" }, is: true },
             ],
         },
         {
@@ -227,11 +223,7 @@ export const dropdownMenuMoveThroughItems = defineScenario({
             then: [
                 { focused: {}, is: "Move to" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                {
-                    attribute: "data-popover-open",
-                    of: { css: "[data-slot=dropdown-menu-content]" },
-                    is: "dropdown-menu-trigger",
-                },
+                { visible: { css: "[data-slot=dropdown-menu-content]" }, is: true },
             ],
         },
         {
@@ -239,11 +231,7 @@ export const dropdownMenuMoveThroughItems = defineScenario({
             then: [
                 { focused: {}, is: "Delete" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                {
-                    attribute: "data-popover-open",
-                    of: { css: "[data-slot=dropdown-menu-content]" },
-                    is: "dropdown-menu-trigger",
-                },
+                { visible: { css: "[data-slot=dropdown-menu-content]" }, is: true },
             ],
         },
         {
@@ -251,11 +239,7 @@ export const dropdownMenuMoveThroughItems = defineScenario({
             then: [
                 { focused: {}, is: "Rename" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                {
-                    attribute: "data-popover-open",
-                    of: { css: "[data-slot=dropdown-menu-content]" },
-                    is: "dropdown-menu-trigger",
-                },
+                { visible: { css: "[data-slot=dropdown-menu-content]" }, is: true },
             ],
         },
         {
@@ -263,11 +247,7 @@ export const dropdownMenuMoveThroughItems = defineScenario({
             then: [
                 { focused: {}, is: "Delete" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                {
-                    attribute: "data-popover-open",
-                    of: { css: "[data-slot=dropdown-menu-content]" },
-                    is: "dropdown-menu-trigger",
-                },
+                { visible: { css: "[data-slot=dropdown-menu-content]" }, is: true },
             ],
         },
         {
@@ -275,11 +255,7 @@ export const dropdownMenuMoveThroughItems = defineScenario({
             then: [
                 { focused: {}, is: "Delete" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                {
-                    attribute: "data-popover-open",
-                    of: { css: "[data-slot=dropdown-menu-content]" },
-                    is: "dropdown-menu-trigger",
-                },
+                { visible: { css: "[data-slot=dropdown-menu-content]" }, is: true },
             ],
         },
         {
@@ -287,11 +263,7 @@ export const dropdownMenuMoveThroughItems = defineScenario({
             then: [
                 { focused: {}, is: "Rename" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                {
-                    attribute: "data-popover-open",
-                    of: { css: "[data-slot=dropdown-menu-content]" },
-                    is: "dropdown-menu-trigger",
-                },
+                { visible: { css: "[data-slot=dropdown-menu-content]" }, is: true },
             ],
         },
         {
@@ -299,11 +271,7 @@ export const dropdownMenuMoveThroughItems = defineScenario({
             then: [
                 { focused: {}, is: "Delete" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                {
-                    attribute: "data-popover-open",
-                    of: { css: "[data-slot=dropdown-menu-content]" },
-                    is: "dropdown-menu-trigger",
-                },
+                { visible: { css: "[data-slot=dropdown-menu-content]" }, is: true },
             ],
         },
         {
@@ -311,11 +279,7 @@ export const dropdownMenuMoveThroughItems = defineScenario({
             then: [
                 { focused: {}, is: "Move to" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                {
-                    attribute: "data-popover-open",
-                    of: { css: "[data-slot=dropdown-menu-content]" },
-                    is: "dropdown-menu-trigger",
-                },
+                { visible: { css: "[data-slot=dropdown-menu-content]" }, is: true },
             ],
         },
     ],
@@ -335,11 +299,7 @@ export const dropdownMenuCloseOnEscape = defineScenario({
             then: [
                 { focused: {}, is: "Note" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: false },
-                {
-                    attribute: "data-popover-open",
-                    of: { css: "[data-slot=dropdown-menu-content]" },
-                    is: null,
-                },
+                { visible: { css: "[data-slot=dropdown-menu-content]" }, is: false },
             ],
         },
         {
@@ -347,11 +307,7 @@ export const dropdownMenuCloseOnEscape = defineScenario({
             then: [
                 { focused: {}, is: "Delete" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
-                {
-                    attribute: "data-popover-open",
-                    of: { css: "[data-slot=dropdown-menu-content]" },
-                    is: "dropdown-menu-trigger",
-                },
+                { visible: { css: "[data-slot=dropdown-menu-content]" }, is: true },
             ],
         },
         {
@@ -359,11 +315,7 @@ export const dropdownMenuCloseOnEscape = defineScenario({
             then: [
                 { focused: {}, is: "Note" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: false },
-                {
-                    attribute: "data-popover-open",
-                    of: { css: "[data-slot=dropdown-menu-content]" },
-                    is: null,
-                },
+                { visible: { css: "[data-slot=dropdown-menu-content]" }, is: false },
             ],
         },
     ],
@@ -517,11 +469,7 @@ export const dropdownMenuOpenByOwner = defineScenario({
     parameters: {},
     when: [{ set: { open: true } }],
     then: [
-        {
-            attribute: "data-popover-open",
-            of: { css: "[data-slot=dropdown-menu-content]" },
-            is: "dropdown-menu-trigger",
-        },
+        { visible: { css: "[data-slot=dropdown-menu-content]" }, is: true },
         { focused: {}, is: "Rename" },
     ],
 });
@@ -538,11 +486,7 @@ export const dropdownMenuStayOpenUntilOwnerCloses = defineScenario({
         {
             set: { open: true },
             then: [
-                {
-                    attribute: "data-popover-open",
-                    of: { css: "[data-slot=dropdown-menu-content]" },
-                    is: "dropdown-menu-trigger",
-                },
+                { visible: { css: "[data-slot=dropdown-menu-content]" }, is: true },
                 { text: { role: "status", name: "Requested" }, is: "" },
                 { focused: {}, is: "Rename" },
             ],
@@ -550,11 +494,7 @@ export const dropdownMenuStayOpenUntilOwnerCloses = defineScenario({
         {
             press: "Escape",
             then: [
-                {
-                    attribute: "data-popover-open",
-                    of: { css: "[data-slot=dropdown-menu-content]" },
-                    is: "dropdown-menu-trigger",
-                },
+                { visible: { css: "[data-slot=dropdown-menu-content]" }, is: true },
                 { text: { role: "status", name: "Requested" }, is: "false" },
                 { focused: {}, is: "Rename" },
             ],
@@ -562,11 +502,7 @@ export const dropdownMenuStayOpenUntilOwnerCloses = defineScenario({
         {
             set: { open: false },
             then: [
-                {
-                    attribute: "data-popover-open",
-                    of: { css: "[data-slot=dropdown-menu-content]" },
-                    is: null,
-                },
+                { visible: { css: "[data-slot=dropdown-menu-content]" }, is: false },
                 { text: { role: "status", name: "Requested" }, is: "false" },
                 { focused: {}, is: "Note" },
             ],
