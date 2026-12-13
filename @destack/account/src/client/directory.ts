@@ -11,7 +11,7 @@ import {
 } from "@destack/object";
 import { nth, present, schema, type Identifier } from "@destack/schema";
 import { ObjectConnection, Observable } from "@destack/object/client";
-import { type ObjectConnectionState, type ObjectRemote, type Shape } from "@destack/object";
+import { ObjectConnectionState, type ObjectRemote, type Shape } from "@destack/object";
 import type { PackageId } from "@destack/package";
 import objectPackage from "@destack/object/package";
 import { type ObjectReference, Scope } from "@destack/sync";
@@ -235,7 +235,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
         let current: ObjectConnection | undefined;
         const tasks = new TaskGroup();
         let following = new AbortController();
-        const connection = new Observable<ObjectConnectionState>("connecting");
+        const connection = new Observable<ObjectConnectionState>(ObjectConnectionState.connecting);
         const connect = async (located: PlacementEndpoint) => {
             // reuse the connection to where the space is, else open one and follow its state
             const mounted = `${SpaceMount.url(located.url, spaceId)}${PackageMount.path(packageId)}`;
