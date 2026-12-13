@@ -7,13 +7,23 @@ import {
     DiagLogLevel,
     type Logger,
     type MeterProvider,
+    ROOT_CONTEXT,
     SeverityNumber,
     type TextMapPropagator,
     ValueType,
 } from "@opentelemetry/api";
-import { loggingErrorHandler, setGlobalErrorHandler } from "@opentelemetry/core";
+import {
+    isTracingSuppressed,
+    loggingErrorHandler,
+    setGlobalErrorHandler,
+    suppressTracing,
+} from "@opentelemetry/core";
 import { type Resource, resourceFromAttributes } from "@opentelemetry/resources";
-import { LoggerProvider, type LoggerProviderOptions } from "@opentelemetry/sdk-logs";
+import {
+    type LogRecordProcessor,
+    LoggerProvider,
+    type LoggerProviderOptions,
+} from "@opentelemetry/sdk-logs";
 import {
     type ReadableSpan,
     type SpanProcessor,
@@ -175,7 +185,10 @@ export class Telemetry {
         });
         this.meters = options.meters(resource);
         const { traces, logs } = options.signals(this.meters);
-        this.#spanProcessors = [this.#sessionProcessor.spans, ...(traces.spanProcessors ?? [])];
+        this.#spanProcessors = [
+            this.#sessionProcessor.spans,
+            ...(traces.spanProcessors ?? []).map((each) => this.#rootSpans(each)),
+        ];
         this.tracers = new TracerProvider({
             idGenerator: new TraceIdGenerator(environment),
             ...traces,
@@ -184,7 +197,10 @@ export class Telemetry {
         });
         this.loggers = new LoggerProvider({
             ...logs,
-            processors: [this.#sessionProcessor.logs, ...(logs.processors ?? [])],
+            processors: [
+                this.#sessionProcessor.logs,
+                ...(logs.processors ?? []).map((each) => this.#rootLogs(each)),
+            ],
             resource,
         });
 
@@ -197,6 +213,16 @@ export class Telemetry {
                 description: "The sessions that ended, by how they ended.",
                 valueType: ValueType.INT,
             });
+    }
+
+    /** Run work in the active context without tracing it. */
+    untraced<Result>(work: () => Result): Result {
+        return this.context.with(suppressTracing(this.context.active()), work);
+    }
+
+    /** Report whether the active context traces, false inside an untraced run. */
+    isTraced(): boolean {
+        return !isTracingSuppressed(this.context.active());
     }
 
     /** Take another process's ended spans through the span processors, with their durations. */
@@ -305,6 +331,29 @@ export class Telemetry {
         }
 
         return telemetry;
+    }
+
+    /** Hand a processor each ended span untraced in the root context. */
+    #rootSpans(processor: SpanProcessor): SpanProcessor {
+        return {
+            onStart: (span, parent) => processor.onStart(span, parent),
+            onEnd: (span) =>
+                this.context.with(suppressTracing(ROOT_CONTEXT), () => processor.onEnd(span)),
+            forceFlush: () => this.untraced(() => processor.forceFlush()),
+            shutdown: () => this.untraced(() => processor.shutdown()),
+        };
+    }
+
+    /** Hand a processor each emitted record untraced in the root context. */
+    #rootLogs(processor: LogRecordProcessor): LogRecordProcessor {
+        return {
+            onEmit: (record, emitted) =>
+                this.context.with(suppressTracing(ROOT_CONTEXT), () =>
+                    processor.onEmit(record, emitted),
+                ),
+            forceFlush: () => this.untraced(() => processor.forceFlush()),
+            shutdown: () => this.untraced(() => processor.shutdown()),
+        };
     }
 
     /** Pass the SDK's warnings and failures to a telemetry until the returned removal. */
