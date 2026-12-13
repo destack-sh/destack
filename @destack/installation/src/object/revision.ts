@@ -93,7 +93,7 @@ export const installationRevision = defineObject(
 export type InstallationRevision = SelectRecord<typeof installationRevision.table>;
 
 /** What a revision records of its build: dependencies, states, release and declarations. */
-export type RevisionDescription = Pick<
+export type InstallationRevisionSpec = Pick<
     InstallationRevision,
     "dependencies" | "states" | "release" | "declarations"
 >;

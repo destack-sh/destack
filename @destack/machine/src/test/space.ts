@@ -2258,7 +2258,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     async describeRevision(
         target: Pick<Installation, "name">,
         reader: BuildReader,
-    ): Promise<object.RevisionDescription> {
+    ): Promise<object.InstallationRevisionSpec> {
         // read the options a submission describes with
         const space = await this.space;
         const options = { space, blobs: space.volume.blobs, known: KNOWN_TYPES };

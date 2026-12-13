@@ -7,7 +7,7 @@ import {
     deployment,
     InstallationRevision,
     installationRevision,
-    type RevisionDescription,
+    type InstallationRevisionSpec,
     instance,
     Installation,
     type InstallationImage,
@@ -1412,7 +1412,7 @@ export class InstallationController {
     /** Revise the installation: a build at its bindings, retaining each revision once. */
     async revise(
         call: MethodCall,
-        input: RevisionDescription & {
+        input: InstallationRevisionSpec & {
             readonly build: Identifier<"build">;
         },
     ): Promise<InstallationRevision> {

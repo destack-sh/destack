@@ -8,7 +8,7 @@ import {
     Binding,
     InstallationRevision,
     installationRevision,
-    type RevisionDescription,
+    type InstallationRevisionSpec,
     type ResourceRequirement,
     DEPLOY_CONDITION,
 } from "@destack/installation/object";
@@ -77,7 +77,7 @@ export interface RevisionOptions {
 }
 
 /** A build chosen for an installation, with what its revision records of it. */
-export interface ChosenBuild extends SelectedBuild, RevisionDescription {}
+export interface ChosenBuild extends SelectedBuild, InstallationRevisionSpec {}
 
 /** The build a source resolves to: the space's build, its image and its files. */
 export interface SelectedBuild {
@@ -433,7 +433,7 @@ export class InstallationTarget {
     static async describe(
         image: Digest,
         options: Pick<RevisionOptions, "space" | "blobs" | "known">,
-    ): Promise<RevisionDescription> {
+    ): Promise<InstallationRevisionSpec> {
         // describe the immutable image once per machine, then store its blobs in this space
         const described = await options.space.machine.cache.image(image).revision(async () => {
             // read the image's root and the builds of the installable packages the image has
@@ -600,7 +600,7 @@ export class InstallationTarget {
     /** Describe the call that records a build of it as a revision. */
     async revision(
         evaluated: { readonly id: Identifier<"build">; readonly image: Digest },
-        described: RevisionDescription,
+        described: InstallationRevisionSpec,
         bindings: readonly Binding[],
         requirements: readonly ResourceRequirement[],
         crypto: DigestCrypto,
