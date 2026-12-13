@@ -221,8 +221,10 @@ export class AccessSchema {
         for (const type of types) {
             this.#registerContributions(type);
         }
+        const visiting = new Set<string>();
+        const validated = new Set<string>();
         for (const type of types) {
-            this.#validatePermissions(type);
+            this.#validatePermissions(type, visiting, validated);
         }
 
         // index the permissions the policies list as reserved, elevated, administrative or moving
@@ -298,7 +300,7 @@ export class AccessSchema {
     }
 
     /** Validate every permission of a policy, including unused reserved and elevated ones. */
-    #validatePermissions(type: Policy): void {
+    #validatePermissions(type: Policy, visiting: Set<string>, validated: Set<string>): void {
         // resolve each relation's grant permission and subject types
         const definition = type.definition;
         for (const relation of Object.values(definition.relations)) {
@@ -325,7 +327,7 @@ export class AccessSchema {
 
         // validate named permissions after resolving the declared relations
         for (const name of Object.keys(definition.permissions)) {
-            this.#validate(type.permission(name), new Set());
+            this.#validate(type.permission(name), visiting, validated);
         }
     }
 
@@ -1363,23 +1365,39 @@ export class AccessSchema {
     }
 
     /** Resolve all expressions, recursing only in explicit ancestor traversal. */
-    #validate(reference: PermissionReference, parents: ReadonlySet<string>): void {
-        // detect recursion by the complete permission reference
+    #validate(reference: PermissionReference, visiting: Set<string>, validated: Set<string>): void {
+        // skip permissions already validated in an earlier traversal
         const key = PermissionReference.key(reference);
-        if (parents.has(key)) {
+        if (validated.has(key)) {
+            return;
+        }
+        // detect recursion by the complete permission reference
+        else if (visiting.has(key)) {
             throw AccessError.of(
                 "DECLARATION_BROKEN",
                 `cyclic permission: '${reference.type}.${reference.name}'`,
             );
         }
 
-        // retain the named permission path while checking its expression
-        const path = new Set(parents).add(key);
-        this.#validateExpression(this.policy(reference), this.expression(reference), path);
+        // retain the named permission on the active path while checking its expression
+        visiting.add(key);
+        this.#validateExpression(
+            this.policy(reference),
+            this.expression(reference),
+            visiting,
+            validated,
+        );
+        visiting.delete(key);
+        validated.add(key);
     }
 
     /** Resolve references and scalar comparisons within a declared expression. */
-    #validateExpression(type: Policy, root: AccessExpression, path: ReadonlySet<string>): void {
+    #validateExpression(
+        type: Policy,
+        root: AccessExpression,
+        visiting: Set<string>,
+        validated: Set<string>,
+    ): void {
         const pending = [root];
         for (let expression = pending.pop(); expression !== undefined; expression = pending.pop()) {
             switch (expression.kind) {
@@ -1405,14 +1423,14 @@ export class AccessSchema {
                     this.relation(type, expression.name);
                     break;
                 case "permission":
-                    this.#validate(type.permission(expression.name), path);
+                    this.#validate(type.permission(expression.name), visiting, validated);
                     break;
                 case "resource":
                 case "context":
                     AccessSchema.#validateCondition(expression, type);
                     break;
                 case "through":
-                    this.#registerThrough(type, expression, path);
+                    this.#registerThrough(type, expression, visiting, validated);
                     break;
             }
         }
@@ -1433,7 +1451,8 @@ export class AccessSchema {
     #registerThrough(
         type: Policy,
         expression: Extract<AccessExpression, { kind: "through" }>,
-        path: ReadonlySet<string>,
+        visiting: Set<string>,
+        validated: Set<string>,
     ): void {
         // follow the relation to plain objects of types declaring the permission
         const definition = type.definition;
@@ -1483,7 +1502,8 @@ export class AccessSchema {
                     type: subject.type,
                     name: expression.permission,
                 },
-                path,
+                visiting,
+                validated,
             );
         }
     }
