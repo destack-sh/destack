@@ -1,10 +1,13 @@
 import type { ClientSocket } from "./network.ts";
 
-/** The prefix of the subprotocol with a bearer token in base64url, as Kubernetes offers its own. */
+/** The prefix of the subprotocol with a bearer token, written as it is. */
 const BEARER_PROTOCOL_PREFIX = "destack.bearer.";
 
 /** The subprotocol a client offers to read why a server refused its upgrade. */
 export const REFUSAL_PROTOCOL = "destack.refusal";
+
+/** The characters of a subprotocol: an HTTP token (RFC 6455 4.1, RFC 9110 5.6.2). */
+const TOKEN_CHARACTERS = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/u;
 
 /** The close codes a peer reports but never sends (RFC 6455 7.4.1). */
 const UNSENT_CODES: ReadonlySet<number> = new Set([1005, 1006, 1015]);
@@ -57,23 +60,39 @@ export const WebSocketMessage = {
     },
 };
 
-/** A header a socket opening carries as a base64url subprotocol, as browsers send none. */
+/** How a subprotocol writes its header value: base64url, or as it is for a token. */
+export type HeaderEncoding = "base64url" | "token";
+
+/** A header a socket opening carries as a subprotocol, as browsers send none. */
 export class HeaderProtocol {
     /** The prefix the subprotocol starts with. */
     readonly prefix: string;
+    /** How the value reads after the prefix. */
+    readonly encoding: HeaderEncoding;
 
     /** Encode values under a prefix. */
-    constructor(prefix: string) {
+    constructor(prefix: string, encoding: HeaderEncoding) {
         this.prefix = prefix;
+        this.encoding = encoding;
     }
 
     /** Write a value as the subprotocol a client offers in place of its header. */
     write(value: string): string {
-        const encoded = new TextEncoder()
-            .encode(value)
-            .toBase64({ alphabet: "base64url", omitPadding: true });
+        // encode any value as base64url
+        if (this.encoding === "base64url") {
+            const encoded = new TextEncoder()
+                .encode(value)
+                .toBase64({ alphabet: "base64url", omitPadding: true });
 
-        return `${this.prefix}${encoded}`;
+            return `${this.prefix}${encoded}`;
+        }
+        // take a token as it is, refusing other characters
+        else if (!TOKEN_CHARACTERS.test(value)) {
+            const character = value.split("").find((each) => !TOKEN_CHARACTERS.test(each));
+            throw new TypeError(`'${this.prefix}' carries tokens alone: found '${character}'`);
+        }
+
+        return `${this.prefix}${value}`;
     }
 
     /** Report whether a subprotocol is one of these values. */
@@ -90,9 +109,14 @@ export class HeaderProtocol {
             return undefined;
         }
 
-        // decode it, absent for invalid base64url
+        // take a token as it is
+        const encoded = value.slice(this.prefix.length);
+        if (this.encoding === "token") {
+            return encoded;
+        }
+
+        // decode base64url, absent for an invalid one
         try {
-            const encoded = value.slice(this.prefix.length);
             const bytes = Uint8Array.fromBase64(encoded, { alphabet: "base64url" });
 
             return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -114,7 +138,7 @@ export class HeaderProtocol {
 }
 
 /** The bearer tokens clients offer as subprotocols. */
-export const BearerProtocol = new HeaderProtocol(BEARER_PROTOCOL_PREFIX);
+export const BearerProtocol = new HeaderProtocol(BEARER_PROTOCOL_PREFIX, "token");
 
 /** A request's WebSocket upgrade (RFC 6455 4.1): the request and the subprotocols it offers. */
 export class WebSocketUpgrade {
