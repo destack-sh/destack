@@ -15,7 +15,7 @@ import {
 import type { Machine } from "../machine/machine.ts";
 import type { SpacePartition } from "../space/partition.ts";
 import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/installation/declare";
-import { TABLE, DatabaseState, replicatedState, Table, TableState } from "@destack/db";
+import { TABLE, DatabaseState, replicatedState, Table, type TableState } from "@destack/db";
 import { type BlobStore, BlobUpload, type Snapshot } from "@destack/db/database";
 import {
     InstallationBindingSpec,
@@ -30,7 +30,6 @@ import {
 } from "@destack/object";
 import { type DependencyRelease, type PackageBuild, PackageId } from "@destack/package";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
-import { ResourceDescription } from "@destack/resource";
 import {
     Digest,
     type DigestCrypto,
@@ -436,17 +435,12 @@ export class InstallationTarget {
     ): Promise<InstallationRevisionSpec> {
         // describe the immutable image once per machine, then store its blobs in this space
         const described = await options.space.machine.cache.image(image).revision(async () => {
-            // read the image's root and the builds of the installable packages the image has
+            // read the image's root and the builds of the installable packages the root requires
             const { scope } = options.space.machine;
             const opened = await options.space.builds.image(image);
             const reader = await options.space.builds.contents(opened.root);
-            const entries = await scope.span("destack.installation.describe.entries", {}, () =>
-                BuildImage.entries(opened, (digest) => options.space.builds.get(digest)),
-            );
-            const requires = await InstallationTarget.#requires(
-                reader,
-                entries,
-                options.space.machine,
+            const requires = await scope.span("destack.installation.describe.requires", {}, () =>
+                InstallationTarget.#requires(reader, opened, options.space.machine),
             );
             const root = BuildManifest.package(reader.manifest).id;
             const dependencies = await scope.span(
@@ -472,7 +466,7 @@ export class InstallationTarget {
                 required.set(MAIN_DATABASE, tables);
             }
             const declared = await scope.span("destack.installation.describe.states", {}, () =>
-                declaredStates(reader, entries),
+                declaredStates(reader, requires),
             );
             for (const [name, state] of declared) {
                 required.set(name, state);
@@ -515,13 +509,10 @@ export class InstallationTarget {
         reading: Pick<SpacePartition, "builds" | "machine" | "read">,
     ): Promise<PackageBuild[]> {
         return await reading.machine.cache.image(image).dependencies(async () => {
-            // read the image's root and entries, then resolve its installable Destack dependencies
+            // read the image's root and resolve its installable Destack dependencies from direct links
             const opened = await reading.builds.image(image);
             const reader = await reading.builds.contents(opened.root);
-            const entries = await BuildImage.entries(opened, (digest) =>
-                reading.builds.get(digest),
-            );
-            const requires = await InstallationTarget.#requires(reader, entries, reading.machine);
+            const requires = await InstallationTarget.#requires(reader, opened, reading.machine);
             const root = BuildManifest.package(reader.manifest).id;
 
             return await InstallationTarget.#dependencies(requires, root, reading);
@@ -555,24 +546,31 @@ export class InstallationTarget {
         return [...new Map(installable.map((built) => [built.package.id, built])).values()];
     }
 
-    /** Read the builds of the packages a build requires, from its image or the machine. */
+    /** Read the builds of the packages a build requires, from its image's links or the machine. */
     static async #requires(
         reader: BuildReader,
-        entries: Readonly<Record<string, DependencyRelease>>,
+        opened: BuildImage,
         machine: Pick<Machine, "builds" | "distribution">,
     ): Promise<Record<string, DependencyRelease>> {
-        // index the machine's releases by package name
+        // index the machine's releases by package name and read the root build's direct links
         const { distribution } = machine;
+        const links = BuildImage.links(opened, opened.root);
         const releases = new Map(
             [...distribution.releases.values()].map((each) => [each.package.name, each] as const),
         );
 
-        // take each required package's build from the image, else from the machine's release
+        // take each required package's build from its direct link, else from the machine's release
         const required = await Promise.all(
             Object.keys(reader.manifest.requires).map(async (name) => {
-                const entry = entries[name];
+                const linked = links[name];
                 const distributed = releases.get(name);
-                if (entry !== undefined) {
+                if (linked !== undefined) {
+                    const { package: built } = await machine.builds.get(linked);
+                    const entry: DependencyRelease =
+                        "id" in built
+                            ? { kind: "destack", package: built, manifest: linked }
+                            : { kind: "npm", package: built, manifest: linked };
+
                     return [name, entry] as const;
                 }
                 // read the root build of the machine's release
@@ -709,26 +707,22 @@ async function selectedRelease(
     return { version, image };
 }
 
-/** The tables a build lists its package's types keep, by dialect, none for one without types. */
-const ListedTables = schema.object({
-    /** The SQLite table states. */
-    sqlite: schema.array(TableState).default([]),
-    /** The PostgreSQL table states. */
-    postgresql: schema.array(TableState).default([]),
-});
-
 /** Read the tables a build keeps in the space's main database, followed ones included. */
 async function mainState(
     reader: BuildReader,
     options: Pick<RevisionOptions, "space" | "known">,
 ): Promise<DatabaseState | undefined> {
-    // read the tables its build lists of its own package
+    // read the digest-verified tables its build wrote of its own package
     const released = BuildManifest.package(reader.manifest);
-    const listed = ListedTables.parse(await reader.tables());
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- BuildWriter writes digest-verified TableState arrays per dialect
+    const listed = (await reader.tables()) as {
+        readonly sqlite?: readonly TableState[];
+        readonly postgresql?: readonly TableState[];
+    };
     const isOwn = (state: TableState) => state.package.id === released.id;
     const own = {
-        sqlite: listed.sqlite.filter(isOwn),
-        postgresql: listed.postgresql.filter(isOwn),
+        sqlite: (listed.sqlite ?? []).filter(isOwn),
+        postgresql: (listed.postgresql ?? []).filter(isOwn),
     };
 
     // take the tables of the protocols it implements, for a package with tables of its own
@@ -775,27 +769,33 @@ async function mainState(
 /** Describe the state each resource declaration of a build requires of its target, by name. */
 async function declaredStates(
     reader: BuildReader,
-    entries: Readonly<Record<string, DependencyRelease>>,
+    requires: Readonly<Record<string, DependencyRelease>>,
 ): Promise<Map<string, JsonValue>> {
-    // read the build's resource declarations
+    // read the digest-verified resource declarations from the build
     const own = BuildManifest.package(reader.manifest);
     const resources = (await reader.declarations())
         .filter((declaration) => declaration.provisioned === true)
-        .map((declaration) => ({
-            isInstallation: InstallationKind.has(declaration),
-            ...ResourceDescription.catchall(schema.json()).parse(declaration.description),
-        }));
+        .map((declaration) => {
+            const { name, spec, ...state } = declaration.description;
 
-    // record an installation's callee release
+            return {
+                isInstallation: InstallationKind.has(declaration),
+                name: schema.string().parse(name),
+                spec,
+                state,
+            };
+        });
+
+    // record an installation's callee release and every stateful resource's declared state
     const states = new Map<string, JsonValue>();
-    for (const { name, isInstallation, spec, ...state } of resources) {
+    for (const { name, isInstallation, spec, state } of resources) {
         // record the callee's version in the image
         if (isInstallation) {
             const callee = InstallationBindingSpec.parse(spec).package;
             const version =
                 callee === own.id
                     ? own.version
-                    : Object.values(entries).find(
+                    : Object.values(requires).find(
                           (entry) => entry.kind === "destack" && entry.package.id === callee,
                       )?.package.version;
             if (version === undefined) {
