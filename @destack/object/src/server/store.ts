@@ -5494,7 +5494,8 @@ export class ObjectStore {
         // record the change in the object's history
         if (history !== undefined) {
             const recorded = present(from, "the log position before a tracked call");
-            await TrackedHistory.record(history, context, reference, fields, recorded);
+            const isCreated = changes.find(isObjectRow)?.before === null;
+            await TrackedHistory.record(history, context, reference, fields, recorded, isCreated);
         }
     }
 
