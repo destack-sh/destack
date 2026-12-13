@@ -13,11 +13,7 @@ const anyone = principal.anonymous.reference("universe", "visitor-1");
 /** The session the person signed in with. */
 const session = schema.identifier("session").parse("session-019a0000-0000-7000-8000-000000000002");
 /** The grant the installation acts under. */
-const grant = {
-    id: schema.identifier("grant").parse("grant-019a0000-0000-7000-8000-000000000001"),
-    scope: person.id,
-    permissions: [],
-};
+const grant = schema.identifier("grant").parse("grant-019a0000-0000-7000-8000-000000000001");
 
 test("ask the egress to act", () => {
     // read the contexts of a person's call, a delegated call, an installation's call and none
@@ -42,13 +38,13 @@ test("ask the egress to act", () => {
             person: { subject: person, grants: [] },
             session: { subject: person, grants: [], credential: session },
             token: { subject: person, grants: [] },
-            delegated: { subject: person, grants: [grant.id] },
+            delegated: { subject: person, grants: [grant] },
             installation: undefined,
             anyone: { subject: anyone, grants: [] },
             outside: undefined,
         },
-        asked: { [Exchange.header]: JSON.stringify({ subject: person, grants: [grant.id] }) },
-        read: { subject: person, grants: [grant.id] },
+        asked: { [Exchange.header]: JSON.stringify({ subject: person, grants: [grant] }) },
+        read: { subject: person, grants: [grant] },
         none: {},
     });
     expect(malformed).toThrow(
@@ -58,9 +54,9 @@ test("ask the egress to act", () => {
 
 test("ask the egress to open a socket as a subject", () => {
     // offer the exchange beside a bearer token, as a socket's opening sends no other header
-    const delegated = { subject: person, grants: [grant.id] };
+    const delegated = { subject: person, grants: [grant] };
     const headers = new Headers({
-        "sec-websocket-protocol": `destack.bearer.dG9rZW4, ${Exchange.protocol(delegated)}`,
+        "sec-websocket-protocol": `destack.bearer.token, ${Exchange.protocol(delegated)}`,
     });
     const read = Exchange.asking(new Request("wss://egress.test", { headers }));
 
@@ -69,7 +65,7 @@ test("ask the egress to open a socket as a subject", () => {
 
     expect({ read, offered: headers.get("sec-websocket-protocol") }).toEqual({
         read: delegated,
-        offered: "destack.bearer.dG9rZW4",
+        offered: "destack.bearer.token",
     });
 });
 
@@ -77,7 +73,7 @@ test("ask the egress to open a socket as a subject", () => {
 function called(
     caller: Pick<Caller, "subject"> & Partial<Pick<Caller, "actors" | "grants">>,
 ): Caller {
-    return { actors: [], groups: [], contacts: [], grants: [], ...caller };
+    return { actors: [], groups: [], contacts: [], grants: [], permissions: [], ...caller };
 }
 
 /** Read a header that is not JSON. */

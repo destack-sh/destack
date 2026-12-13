@@ -59,7 +59,14 @@ test("assure by key or sign-in", () => {
     expect({
         own: AccessContext.assurance(AccessContext.of(Caller.of(notes), now)),
         acting: AccessContext.assurance(
-            AccessContext.of({ ...Caller.onBehalfOf(ada, notes), grants: [grant] }, now),
+            AccessContext.of(
+                {
+                    ...Caller.onBehalfOf(ada, notes),
+                    grants: [grant.id],
+                    permissions: grant.permissions,
+                },
+                now,
+            ),
         ),
         signedIn: AccessContext.assurance(
             AccessContext.of(Caller.of(ada), now, { credential: session }),

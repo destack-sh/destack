@@ -582,9 +582,9 @@ export class Authorizer {
         isWithin: boolean,
     ): string {
         // write the caller's lists once per list, which every call of a session shares
-        const { subject, actors, groups, contacts, grants, credential, linkSecrets, attributes } =
-            context;
-        const lists = [actors, groups, contacts, grants, linkSecrets].map((list) =>
+        const { subject, actors, groups, contacts, grants, permissions, credential } = context;
+        const { linkSecrets, attributes } = context;
+        const lists = [actors, groups, contacts, grants, permissions, linkSecrets].map((list) =>
             this.#written(list),
         );
 

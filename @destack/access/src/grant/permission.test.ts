@@ -202,7 +202,8 @@ async function delegated(
         actors: [client],
         attributes: {},
         now: 1000,
-        grants: [granted],
+        grants: [granted.id],
+        permissions: granted.permissions,
         contacts: [],
         linkSecrets: [],
     };
@@ -437,7 +438,8 @@ test("cap permissions by grant", async () => {
         actors: [client],
         attributes: {},
         now: 1000,
-        grants: [granted],
+        grants: [granted.id],
+        permissions: granted.permissions,
         contacts: [],
         linkSecrets: [],
     };

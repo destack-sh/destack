@@ -6,7 +6,7 @@ import { AccessError } from "../error/index.ts";
 import { Relationship } from "../relationship/relationship.ts";
 import { accessRelationship } from "../relationship/table.ts";
 import type { GrantPermission } from "../grant/permission.ts";
-import { type GrantClaim, AccessContext, Caller } from "../context/context.ts";
+import { AccessContext, Caller } from "../context/context.ts";
 import type { Policy } from "../declare/policy.ts";
 import { Grant } from "../grant/grant.ts";
 import { accessGrant } from "../grant/table.ts";
@@ -220,16 +220,28 @@ export class TestAccess {
         return id;
     }
 
-    /** Grant a delegate some of a principal's authority, as its home does, answering its claim. */
+    /** Grant a delegate some of a principal's authority, as its home does, answering the grant. */
     async replicateGrant(
         delegator: Subject,
         delegate: Subject,
         permissions: readonly GrantPermission[],
         now = this.environment.clock.now(),
         id = Identifier.create("grant", this.environment),
-    ): Promise<GrantClaim> {
+    ): Promise<Grant> {
         // TODO #Architecture: rows written here bypass the chain; follow a real universe instead,
         //  a SQLite image with Authorization.create, once it costs at most 5 ms per test
+
+        // write the grant
+        const grant = Table.complete(accessGrant, {
+            id,
+            createdAt: now,
+            scope: delegator.id,
+            delegator: Subject.object(delegator),
+            delegate: Subject.object(delegate),
+            delegateSpaceId: Grant.spaceId(delegate),
+            permissions: [...permissions],
+            expiresAt: null,
+        });
 
         // replace the parties' earlier grant in one transaction
         await this.database.transaction(async (transaction) => {
@@ -243,27 +255,12 @@ export class TestAccess {
                         eq(accessGrant.delegateId, delegate.id),
                     ),
                 );
-            await transaction.insert(accessGrant).values(
-                Table.completeRow(
-                    accessGrant,
-                    Table.values(
-                        accessGrant,
-                        Table.complete(accessGrant, {
-                            id,
-                            createdAt: now,
-                            scope: delegator.id,
-                            delegator: Subject.object(delegator),
-                            delegate: Subject.object(delegate),
-                            delegateSpaceId: Grant.spaceId(delegate),
-                            permissions: [...permissions],
-                            expiresAt: null,
-                        }),
-                    ),
-                ),
-            );
+            await transaction
+                .insert(accessGrant)
+                .values(Table.completeRow(accessGrant, Table.values(accessGrant, grant)));
         });
 
-        return { id, scope: delegator.id, permissions: [...permissions] };
+        return grant;
     }
 
     /** Mark a replicated scope suspended or active again, as its home's suspension replicates. */

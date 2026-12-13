@@ -1,6 +1,6 @@
 import { Table, type SelectRecord } from "@destack/db";
 import { WILDCARD } from "../declare/grant.ts";
-import { Caller, type AccessContext, type GrantClaim } from "../context/context.ts";
+import { Caller, type AccessContext } from "../context/context.ts";
 import { isPrincipal, principal } from "../declare/principal.ts";
 import type { Authorization } from "../authorizer/authorization.ts";
 import type { Snapshot } from "@destack/db/database";
@@ -48,9 +48,24 @@ export const Grant = {
               : null;
     },
 
-    /** Read the claim a token includes for a grant. */
-    claim(grant: Grant): GrantClaim {
-        return { id: grant.id, scope: grant.scope, permissions: grant.permissions };
+    /** Act for a subject through actors under their grants, within what all give at a time. */
+    caller(
+        chain: { readonly subject: Subject; readonly actors: readonly Subject[] },
+        grants: readonly Grant[],
+        now: number,
+    ): Caller {
+        // intersect what each link's grant gives
+        let given: GrantPermission[] | undefined;
+        for (const grant of grants) {
+            given = GrantPermission.intersect(given, GrantPermission.live(grant.permissions, now));
+        }
+
+        return {
+            ...Caller.of(chain.subject),
+            actors: [...chain.actors],
+            grants: grants.map((grant) => grant.id),
+            permissions: given ?? [],
+        };
     },
 
     /** Read a grant by identifier as a snapshot shows it, absent once revoked. */
@@ -61,18 +76,11 @@ export const Grant = {
         return reader.read(accessGrant).findFirst({ where: { id } });
     },
 
-    /** Read what a delegated caller may use: its chain's signed grants intersected. */
+    /** Read what a delegated caller may use at its time, all for a caller under no grant. */
     permissions(context: AccessContext): GrantPermission[] | undefined {
-        // intersect what each link's grant gives
-        let given: GrantPermission[] | undefined;
-        for (const { grant } of Caller.links(context)) {
-            given = GrantPermission.intersect(
-                given,
-                GrantPermission.live(grant.permissions, context.now),
-            );
-        }
-
-        return given;
+        return context.grants.length === 0
+            ? undefined
+            : GrantPermission.live(context.permissions, context.now);
     },
 
     /** Find a delegator's unexpired grant of a delegation to a delegate, absent without one. */
@@ -112,7 +120,7 @@ export const Grant = {
         now: number,
     ): Promise<Caller> {
         // read each link's live grant, refusing a link without one
-        const grants: GrantClaim[] = [];
+        const grants: Grant[] = [];
         for (const [index, delegate] of chain.actors.entries()) {
             const delegator = index === 0 ? chain.subject : nth(chain.actors, index - 1);
             const live = await Grant.find(reader, { delegator, delegate }, now);
@@ -122,11 +130,10 @@ export const Grant = {
                     `${delegator.type} '${delegator.id}' is forbidden: missing grant for ${delegate.type} '${delegate.id}'`,
                 );
             }
-            grants.push(Grant.claim(live));
+            grants.push(live);
         }
 
-        // act as the subject with the actors acting for it, within every grant of the chain
-        return { ...Caller.of(chain.subject), actors: [...chain.actors], grants };
+        return Grant.caller(chain, grants, now);
     },
 
     /** Require a grant between a delegator and a delegate unrevoked and unexpired at a time. */

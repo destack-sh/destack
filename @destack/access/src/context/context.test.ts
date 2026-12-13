@@ -1,6 +1,6 @@
 import { expect, refusal, test } from "@destack/test";
 import { ACCESS_PACKAGE_ID, principal, ANONYMOUS } from "../declare/principal.ts";
-import { Caller, CALLER_HEADER, Credential, type GrantClaim } from "./context.ts";
+import { Caller, CALLER_HEADER, Credential } from "./context.ts";
 import { schema } from "@destack/schema";
 
 /** The time the caller's credential was verified at. */
@@ -94,11 +94,8 @@ test("require grants per actor", async () => {
     // build an agent and its sub-agent acting for alice, with and without their grants
     const agent = principal.installation.reference("space-1", "installation-agent");
     const subagent = principal.installation.reference("space-1", "installation-subagent");
-    const grant: GrantClaim = {
-        id: schema.identifier("grant").parse("grant-019f5530-8000-7000-8000-0000000000c1"),
-        scope: "user-alice",
-        permissions: [],
-    };
+    const grant = schema.identifier("grant").parse("grant-019f5530-8000-7000-8000-0000000000c1");
+    const permissions = [{ permission: "*" as const, scope: "space-1" }];
 
     // accept a grant per actor and an impersonation, refuse a chain short of grants or for no one
     expect([
@@ -108,6 +105,7 @@ test("require grants per actor", async () => {
         await chained({ ...alice, grants: [grant] }),
         await chained({ ...alice, actors: [agent, subagent], grants: [grant] }),
         await chained({ ...alice, subject: ANONYMOUS, actors: [agent], grants: [grant] }),
+        await chained({ ...alice, actors: [agent], permissions }),
     ]).toEqual([
         "done",
         "done",
@@ -127,31 +125,13 @@ test("require grants per actor", async () => {
             "DELEGATION_UNAUTHENTICATED",
             "authentication required: delegation chain is inconsistent",
         ],
+        [
+            "UNAUTHORIZED",
+            "DELEGATION_UNAUTHENTICATED",
+            "authentication required: permissions need a delegation chain",
+        ],
     ]);
 });
-
-test("link delegation chains", () => {
-    // chain alice's agent and its sub-agent
-    const agent = principal.installation.reference("space-1", "installation-agent");
-    const subagent = principal.installation.reference("space-1", "installation-subagent");
-    const toAgent = claimOf("grant-019f5530-8000-7000-8000-0000000000c2");
-    const toSubagent = claimOf("grant-019f5530-8000-7000-8000-0000000000c3");
-
-    // link alice to the agent, and the agent to the sub-agent
-    expect(
-        Caller.links({ ...alice, actors: [agent, subagent], grants: [toAgent, toSubagent] }).map(
-            (link) => [link.delegator.id, link.delegate.id, link.grant.id],
-        ),
-    ).toEqual([
-        [alice.subject.id, agent.id, toAgent.id],
-        [agent.id, subagent.id, toSubagent.id],
-    ]);
-});
-
-/** Claim a grant stored in the agents' space. */
-function claimOf(id: string): GrantClaim {
-    return { id: schema.identifier("grant").parse(id), scope: "space-1", permissions: [] };
-}
 
 /** Require a caller's delegation chain, reading its refusal. */
 function chained(caller: Caller) {

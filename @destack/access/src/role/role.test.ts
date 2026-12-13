@@ -46,6 +46,7 @@ const carolMembership = { ...account.reference("universe", "account-1"), relatio
 /** A member of an account who has roles through the membership. */
 const carol: AccessContext = {
     grants: [],
+    permissions: [],
     subject: principal.user.reference("universe", "carol"),
     groups: [carolMembership],
     now: 1000,

@@ -45,6 +45,7 @@ export async function openDatabase(
     // authenticate two independent users
     const alice: AccessContext = {
         grants: [],
+        permissions: [],
         subject: principal.user.reference("universe", "alice"),
         groups: [],
         now: 1000,

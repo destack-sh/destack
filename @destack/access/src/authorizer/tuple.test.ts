@@ -183,6 +183,7 @@ test("decide like permission queries", async () => {
     const contexts: AccessContext[] = [
         {
             grants: [],
+            permissions: [],
             subject: user("alice"),
             groups: [],
             now: NOW,
@@ -193,6 +194,7 @@ test("decide like permission queries", async () => {
         },
         {
             grants: [],
+            permissions: [],
             subject: user("bob"),
             groups: [],
             now: NOW,
@@ -203,6 +205,7 @@ test("decide like permission queries", async () => {
         },
         {
             grants: [],
+            permissions: [],
             subject: user("carol"),
             groups: [],
             now: NOW,
@@ -213,6 +216,7 @@ test("decide like permission queries", async () => {
         },
         {
             grants: [],
+            permissions: [],
             subject: ANONYMOUS,
             groups: [],
             now: NOW,
@@ -223,6 +227,7 @@ test("decide like permission queries", async () => {
         },
         {
             grants: [],
+            permissions: [],
             subject: ANONYMOUS,
             groups: [],
             now: NOW,
@@ -233,6 +238,7 @@ test("decide like permission queries", async () => {
         },
         {
             grants: [],
+            permissions: [],
             subject: user("bob"),
             groups: [],
             now: NOW,
@@ -250,7 +256,8 @@ test("decide like permission queries", async () => {
             groups: [],
             subject: user("bob"),
             actors: [agent],
-            grants: [toAgent],
+            grants: [toAgent.id],
+            permissions: toAgent.permissions,
             now: NOW,
             attributes,
             contacts: [],
@@ -262,7 +269,8 @@ test("decide like permission queries", async () => {
             actors: [client],
             now: NOW,
             attributes,
-            grants: [toClient],
+            grants: [toClient.id],
+            permissions: toClient.permissions,
             contacts: [],
             linkSecrets: [],
         },
@@ -591,6 +599,7 @@ test("match the chain's rows exactly", async () => {
     const roleId = schema.identifier("role").parse("role-01996ab0-0000-7000-8000-000000000401");
     const context: AccessContext = {
         grants: [],
+        permissions: [],
         subject: user("bob"),
         groups: [],
         now: NOW,

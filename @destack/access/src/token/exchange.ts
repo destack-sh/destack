@@ -5,7 +5,7 @@ import { AccessError } from "../error/index.ts";
 import { HeaderProtocol } from "@destack/environment";
 
 /** The subprotocol a socket's opening asks an exchange by, in place of the header. */
-const EXCHANGE_PROTOCOL = new HeaderProtocol("destack.exchange.");
+const EXCHANGE_PROTOCOL = new HeaderProtocol("destack.exchange.", "base64url");
 
 /** The credential a person acts within: the session they signed in with, or their client. */
 export const PersonCredential = schema.union([
@@ -42,7 +42,7 @@ export const Exchange = {
 
         // act for the subject under the grants of a delegated call
         if (caller !== undefined && subject !== undefined && caller.grants.length > 0) {
-            return { subject, grants: caller.grants.map((grant) => grant.id), ...within };
+            return { subject, grants: [...caller.grants], ...within };
         }
         // act for a person calling directly
         else if (subject !== undefined && principal.user.is(subject)) {

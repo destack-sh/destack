@@ -1,4 +1,4 @@
-import { Instant, JsonValue, nth, schema } from "@destack/schema";
+import { type Identifier, Instant, JsonValue, schema } from "@destack/schema";
 import { PackageId } from "@destack/package";
 import { Scope, Subject, Watermark } from "@destack/sync";
 import type { Scalar } from "@destack/db";
@@ -59,7 +59,9 @@ export interface Caller {
     /** The contacts, such as an email address, the subject proved control of. */
     readonly contacts: readonly Contact[];
     /** The grants each actor acts under, from the one before it, none for an impersonation. */
-    readonly grants: readonly GrantClaim[];
+    readonly grants: readonly Identifier<"grant">[];
+    /** What the grants give together, as the universe intersected them, none without grants. */
+    readonly permissions: readonly GrantPermission[];
 }
 
 /** Who caused a change: the subject it is for, and the principals acting for it (RFC 8693 act). */
@@ -79,18 +81,6 @@ export const Attribution = Object.assign(
 );
 /** Who caused a change. */
 export type Attribution = schema.Infer<typeof Attribution>;
-
-/** The grant a delegated caller acts under: its identifier and the scope storing it. */
-export const GrantClaim = schema.object({
-    /** The grant's identifier. */
-    id: schema.identifier("grant"),
-    /** The scope storing the grant: its delegator's. */
-    scope: schema.string().min(1),
-    /** What the grant gives, as the universe read it when it signed the caller in. */
-    permissions: schema.array(GrantPermission.schema),
-});
-/** The grant a delegated caller acts under. */
-export type GrantClaim = schema.Infer<typeof GrantClaim>;
 
 /** A client its URL identifies, such as an installation's origin, bound by no key. */
 const UrlClient = schema.string().regex(/^https?:\/\/[^/?#\s]+$/u);
@@ -224,7 +214,9 @@ const callerSchema = schema.object({
     /** The contacts the subject proved control of. */
     contacts: schema.array(contactSchema),
     /** The grants each actor acts under, from the one before it. */
-    grants: schema.array(GrantClaim),
+    grants: schema.array(schema.identifier("grant")),
+    /** What the grants give together. */
+    permissions: schema.array(GrantPermission.schema),
 });
 
 /** A verified caller with the credential it presented, as a verifier returns them. */
@@ -275,7 +267,7 @@ export const Caller = {
 
     /** The caller of a principal running its code, proven by its server's key. */
     of(subject: Subject): Caller {
-        return { subject, actors: [], groups: [], contacts: [], grants: [] };
+        return { subject, actors: [], groups: [], contacts: [], grants: [], permissions: [] };
     },
 
     /** The caller of a principal that trusted code acts for, the code its actor unless itself. */
@@ -309,6 +301,11 @@ export const Caller = {
         return JSON.stringify([Subject.key(caller.subject), Subject.key(Caller.sender(caller))]);
     },
 
+    /** Read a caller as its subject alone, without its actors and their grants. */
+    alone<Context extends Caller>(caller: Context): Context {
+        return { ...caller, actors: [], grants: [], permissions: [] };
+    },
+
     /** Read the principal sending the call: the last actor, else the subject. */
     sender(caller: Pick<Caller, "subject" | "actors">): Subject {
         return caller.actors.at(-1) ?? caller.subject;
@@ -324,25 +321,17 @@ export const Caller = {
         return caller.grants.length > 0 && caller.actors.length > 0;
     },
 
-    /** Read each grant of a chain with its delegator, the actor before it, and its delegate. */
-    links(caller: Pick<Caller, "subject" | "actors" | "grants">): {
-        readonly grant: GrantClaim;
-        readonly delegator: Subject;
-        readonly delegate: Subject;
-    }[] {
-        return caller.grants.map((grant, index) => ({
-            grant,
-            delegator: index === 0 ? caller.subject : nth(caller.actors, index - 1),
-            delegate: nth(caller.actors, index),
-        }));
-    },
-
-    /** Require a grant per actor or none, and actors to act for an identified subject. */
+    /** Require a grant per actor or none, permissions only with grants, and a known subject. */
     requireChain(caller: Caller): void {
         if (caller.grants.length > 0 && caller.grants.length !== caller.actors.length) {
             throw AccessError.of(
                 "DELEGATION_UNAUTHENTICATED",
                 "authentication required: a delegation chain needs a grant per actor",
+            );
+        } else if (caller.grants.length === 0 && caller.permissions.length > 0) {
+            throw AccessError.of(
+                "DELEGATION_UNAUTHENTICATED",
+                "authentication required: permissions need a delegation chain",
             );
         } else if (caller.actors.length > 0 && Caller.isAnonymous(caller)) {
             throw AccessError.of(

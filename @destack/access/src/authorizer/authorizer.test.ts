@@ -585,13 +585,8 @@ databaseTest(
                         ...carolContext,
                         subject: userSubject("carol"),
                         actors: [agent],
-                        grants: [
-                            {
-                                id: Identifier.create("grant", environment),
-                                scope: "carol",
-                                permissions: [],
-                            },
-                        ],
+                        grants: [Identifier.create("grant", environment)],
+                        permissions: [],
                     }),
                     environment,
                     (authorization) => Invitation.accept(offered.id, authorization),
@@ -760,9 +755,12 @@ databaseTest(
         // allow the assistant what its subject may and the grant gives, and its subject's whole authority when impersonated
         const delegated = (context: AccessContext, granted: typeof forAlice) => ({
             ...context,
-            subject: context.subject,
-            actors: [assistant],
-            grants: [Grant.claim(granted)],
+            ...Grant.caller(
+                { subject: context.subject, actors: [assistant] },
+                [granted],
+                context.now,
+            ),
+            groups: context.groups,
         });
         await expectEditable(database, authorizer, node, delegated(alice, forAlice), ["a", "b"]);
         await expectEditable(database, authorizer, node, delegated(bob, forBob), ["b"]);
@@ -841,7 +839,7 @@ databaseTest(
             unlinked: await outcome(Grant.chain(database.snapshot(), chain, 1000)),
         }).toEqual({
             grants: [later.id],
-            caller: [alice.subject, [assistant], [Grant.claim(later)]],
+            caller: [alice.subject, [assistant], [later.id]],
             lapsed: "GRANT_DENIED: user 'alice' is forbidden: missing grant for installation 'assistant'",
             unlinked:
                 "GRANT_DENIED: installation 'assistant' is forbidden: missing grant for installation 'subagent'",
@@ -873,11 +871,15 @@ databaseTest("give a chain what every grant it carries gives", async ({ fixture 
         1,
     );
     const caller = AccessContext.of(
-        { ...Caller.of(alice.subject), actors: [agent, subagent], grants: [toAgent, toSubagent] },
+        Grant.caller(
+            { subject: alice.subject, actors: [agent, subagent] },
+            [toAgent, toSubagent],
+            1000,
+        ),
         1000,
     );
     const agentAlone = AccessContext.of(
-        { ...Caller.of(alice.subject), actors: [agent], grants: [toAgent] },
+        Grant.caller({ subject: alice.subject, actors: [agent] }, [toAgent], 1000),
         1000,
     );
 
@@ -1836,6 +1838,7 @@ async function decide(
     const [subject, ...groups] = subjects;
     const access = await authorizer.resolve(snapshot, "universe", {
         grants: [],
+        permissions: [],
         subject: present(subject, "the caller"),
         actors: [],
         groups,
@@ -2210,6 +2213,7 @@ test("resolve bound credentials", async () => {
         contacts: [],
         linkSecrets: [],
         grants: [],
+        permissions: [],
     };
     const snapshot = database.snapshot();
     const resolved = await Promise.all(
@@ -2503,6 +2507,7 @@ test("admit realm residents", async () => {
             contacts: [],
             linkSecrets: [],
             grants: [],
+            permissions: [],
         };
         const access = await authorizer.resolve(snapshot, door.scope, caller);
         const asked = { ...door, name: "pass" };
@@ -3231,7 +3236,8 @@ test("decide keyed relations", async () => {
     const credential: AccessContext = {
         ...AccessContext.of(Caller.of(keeper), simulation.clock.now()),
         actors: [client],
-        grants: [granted],
+        grants: [granted.id],
+        permissions: granted.permissions,
     };
 
     // decide breaking a seal in memory and in SQL, reporting a disagreement between the two
@@ -3487,6 +3493,7 @@ test("allow reads of public spaces", async () => {
     const snapshot = database.snapshot();
     const stranger = await authorizer.resolve(snapshot, "personal", {
         grants: [],
+        permissions: [],
         subject: principal.user.reference("universe", "erin"),
         actors: [],
         groups: [],
@@ -3733,6 +3740,7 @@ function codeCaller(subject: Subject): AccessContext {
         attributes: {},
         now: 1000,
         grants: [],
+        permissions: [],
         contacts: [],
         linkSecrets: [],
     };

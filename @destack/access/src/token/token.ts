@@ -10,11 +10,11 @@ import {
     ClientId,
     CLOCK_TOLERANCE_MILLISECONDS,
     Credential,
-    GrantClaim,
 } from "../context/index.ts";
 import { isPrincipal, principal } from "../declare/index.ts";
 import { AccessError } from "../error/index.ts";
 import { Grant } from "../grant/grant.ts";
+import { AuthorizationDetail } from "../grant/detail.ts";
 import { TelemetryScope } from "@destack/telemetry";
 
 /** The lifetime of a token whose caller asks for none: a minute. */
@@ -59,7 +59,7 @@ const tokenIdentity = Caller.schema.pick({ subject: true, groups: true, contacts
 
 /** The verified identity an access token signs: subject, its groups, and what it proved. */
 export const TokenIdentity = Object.assign(tokenIdentity, {
-    /** Write an authentication's Destack claims: identity, actors, grants and partition. */
+    /** Write an authentication's claims: identity, actors, grants, what they give and partition. */
     claims(authentication: Authentication) {
         const { caller, credential } = authentication;
         const identity = tokenIdentity.parse(
@@ -82,7 +82,12 @@ export const TokenIdentity = Object.assign(tokenIdentity, {
         return {
             caller: identity,
             ...(caller.actors.length === 0 ? {} : { act: [...caller.actors] }),
-            ...(caller.grants.length === 0 ? {} : { grants: [...caller.grants] }),
+            ...(caller.grants.length === 0
+                ? {}
+                : {
+                      grants: [...caller.grants],
+                      authorization_details: AuthorizationDetail.group(caller.permissions),
+                  }),
             ...(credential.scope === undefined
                 ? {}
                 : { partition: PartitionId.parse(credential.scope) }),
@@ -126,7 +131,9 @@ export const AccessToken = schema
         /** The principals acting for the subject in order, the last sending the call. */
         act: schema.array(Subject).min(1).exactOptional(),
         /** The grants each actor acts under, from the one before it. */
-        grants: schema.array(GrantClaim).min(1).exactOptional(),
+        grants: schema.array(schema.identifier("grant")).min(1).exactOptional(),
+        /** What the grants give together, set exactly when the grants are (RFC 9396 2). */
+        authorization_details: schema.array(AuthorizationDetail).exactOptional(),
         /** The partition the token is bound to, absent for a call to a universe package. */
         partition: PartitionId.exactOptional(),
         /** The space claim of older tokens, refused so none reads as unbound. */
@@ -222,6 +229,8 @@ export class TokenVerifier {
             client === undefined ||
             (partition !== undefined && result.data.partition !== partition) ||
             result.data.sub !== result.data.caller.subject.id ||
+            (result.data.grants === undefined) !==
+                (result.data.authorization_details === undefined) ||
             result.data.exp <= result.data.iat
         ) {
             throw AccessError.of(
@@ -246,6 +255,9 @@ export class TokenVerifier {
             ...identity,
             actors: claims.act ?? [],
             grants: claims.grants ?? [],
+            permissions: (claims.authorization_details ?? []).flatMap((detail) =>
+                AuthorizationDetail.permissions(detail),
+            ),
         };
         const credential: Credential = {
             ...presented,

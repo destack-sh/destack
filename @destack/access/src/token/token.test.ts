@@ -228,25 +228,20 @@ test("verify scoped tokens", async () => {
     const deploymentId = schema
         .identifier("deployment")
         .parse("deployment-019f7480-0000-7000-8000-000000000004");
-    const grant = {
-        id: schema.identifier("grant").parse("grant-019f7480-0000-7000-8000-000000000005"),
-        scope: subject.id,
-        permissions: [
-            {
-                permission: {
-                    packageId: PackageId.parse("package-019f7480-0000-7000-8000-000000000001"),
-                    type: "note",
-                    name: "read",
-                },
-                scope: subject.id,
-            },
-        ],
-    };
+    const grant = schema.identifier("grant").parse("grant-019f7480-0000-7000-8000-000000000005");
+    const packageId = PackageId.parse("package-019f7480-0000-7000-8000-000000000001");
+    const permissions = [
+        { permission: { packageId, type: "note", name: "read" }, scope: subject.id },
+        { permission: { packageId, type: "note", name: "edit" }, scope: subject.id },
+        { permission: { packageId, type: "note", name: "share" }, mode: "approval" as const },
+        { permission: "*" as const, scope: "space-1" },
+    ];
     const delegated = {
         caller: {
             ...authentication.caller,
             actors: [actor],
             grants: [grant],
+            permissions,
             contacts: [{ medium: "email" as const, address: "alice@example.com" }],
         },
         credential: {
@@ -279,6 +274,7 @@ test("verify scoped tokens", async () => {
         runs: represented.credential.runs,
         actors: access.actors,
         grants: access.grants,
+        permissions: access.permissions,
         principal: Caller.principal(access),
         assurance: represented.credential.assurance,
         contacts: Caller.contacts(access),
@@ -286,6 +282,7 @@ test("verify scoped tokens", async () => {
         runs: [{ subject: actor, id: deploymentId }],
         actors: [actor],
         grants: [grant],
+        permissions,
         principal: actor,
         assurance: { level: 2, authenticatedAt: issuedAt * 1000 },
         contacts: [],
