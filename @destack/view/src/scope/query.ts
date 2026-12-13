@@ -4,13 +4,12 @@ import {
     type ActionContext,
     ObjectAppearance,
     type ObjectRow,
-    Numbered,
     ObjectConnectionSet,
     ObjectConnectionState,
     type ObjectType,
     ScopePath,
 } from "@destack/object";
-import { mapValues, present, schema } from "@destack/schema";
+import { mapValues, present } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { Failure } from "@destack/error";
 import {
@@ -207,24 +206,6 @@ export function useAppearance(type: ObjectType): (row: ObjectRow) => ObjectAppea
     };
 }
 
-/** Read the identifiers people use for a type's objects, such as LAUNCH-214, with live keys. */
-export function useIdentifier(type: ObjectType): (row: ObjectRow) => string {
-    // follow the objects giving the keys, such as projects, when identifiers have a key
-    const keyType = type.numbering === undefined ? undefined : Numbered.keyType(type);
-    const client = keyType === undefined ? undefined : useClient({ key: keyType });
-    const keys = client === undefined ? undefined : useQuery(() => client.key.findMany({}));
-    const byId = createMemo(
-        () => new Map(keys?.().map((row) => [schema.string().parse(row["id"]), row]) ?? []),
-    );
-
-    return (row) => {
-        // read the key from the row's key object up through its parents, else the default
-        const key = type.numbering === undefined ? undefined : Numbered.keyOf(type, row, byId());
-
-        return ObjectAppearance.identifier(type, row, key);
-    };
-}
-
 /** Read and call some object types on the replicas of their scopes, opening any as needed. */
 export function useClient<const Objects extends Readonly<Record<string, ObjectType>>>(
     objects: Objects,
@@ -249,7 +230,7 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
         const node = await (isServer ? openOnce(replica, object, mount) : replica);
 
         // follow its connection
-        connections.add(node.$connection, mount.signal);
+        connections.add(node.$source.connection, mount.signal);
 
         return node;
     };
