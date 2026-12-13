@@ -1029,6 +1029,45 @@ export class ActionRegistry {
             : undefined;
     }
 
+    /** Read a value an input has as a choice: as the handler lists it, an object by its row. */
+    async choice(
+        action: Action,
+        input: ActionInput,
+        element: Element | null,
+        value: JsonValue,
+        localization: Localization,
+    ): Promise<Choice> {
+        // title a value as the handler lists it, else anything but an object as the input does
+        const key = DeclarationReference.key(action.reference);
+        const handled = this.#chosen(key, element)?.handler.choices?.(input.name, element) ?? [];
+        const listed = handled.find((each) => JSON.stringify(each.value) === JSON.stringify(value));
+        const { kind } = input.value;
+        if (listed !== undefined) {
+            return listed;
+        } else if (kind !== "object" && kind !== "person") {
+            return input.choice(value, localization);
+        }
+
+        // title an object by its row in its scope's replica, opened for the read
+        // NOTE #Performance: titling a reference outside an open scope opens and drops its replica per value
+        const reference = ObjectReference.parse(value);
+        const host = present(this.#host, "the page's host");
+        const opening = new AbortController();
+        try {
+            const client =
+                host.clients.get(reference.scope) ??
+                (await host.open(reference.scope, opening.signal));
+            const { type, row } = present(
+                await this.#object(reference, client),
+                `the row of '${reference.id}'`,
+            );
+
+            return Choice.object(type, reference, row, client.$context(), localization);
+        } finally {
+            opening.abort();
+        }
+    }
+
     /** List the values an input has as the action's handler tells, absent where it tells none. */
     chosen(
         action: Action,

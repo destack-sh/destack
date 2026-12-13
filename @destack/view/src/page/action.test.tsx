@@ -1140,7 +1140,7 @@ test("follow shared target values", async () => {
     actions.offer(markCard);
     const { container } = render(
         () => {
-            const values = useAction(() => ({ action: markCard, element: null })).chosen;
+            const values = useAction(() => ({ action: markCard, element: null })).values;
 
             return <output>{JSON.stringify(values())}</output>;
         },
@@ -1169,6 +1169,73 @@ test("follow shared target values", async () => {
     expect({ names: input?.name, told }).toEqual({
         names: "state",
         told: [["open"], [], ["done"]],
+    });
+});
+
+test("title a chosen object by its row", async () => {
+    // pick bread to put apples after
+    const { actions, cards } = await openPage();
+    const [apples, bread] = cards;
+    actions.place(() => Place.selected([present(apples, "apples")]));
+    const [after] = actions.asked(follow, null);
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const chosen = await actions.choice(
+        follow,
+        present(after, "the input 'after'"),
+        null,
+        present(bread, "bread"),
+        localization,
+    );
+
+    // expect the card's title and its card, read from its row
+    expect(chosen).toEqual({
+        value: bread,
+        title: "Bread",
+        card: [
+            { kind: "reference", value: PERSON },
+            { kind: "choice", title: "open", value: "open" },
+        ],
+    });
+});
+
+test("search no objects for a place without a text", async () => {
+    // follow where apples go after with no text, as a closed select does, then with one
+    const { actions, cards } = await openPage();
+    const [apples] = cards;
+    actions.place(() => Place.selected([present(apples, "apples")]));
+    const searched = vi.spyOn(actions, "search");
+    const [text, setText] = createSignal<string | undefined>(undefined);
+    const { container } = render(
+        () => {
+            const own = useAction(() => {
+                const typed = text();
+
+                return typed === undefined
+                    ? { action: follow, element: null }
+                    : { action: follow, element: null, text: typed };
+            });
+
+            return <output>{titlesOf(own.choices())}</output>;
+        },
+        { actions },
+    );
+    flush();
+    const closed = { searches: searched.mock.calls.length, shown: container.textContent };
+
+    // open it with an empty text, and wait for the cards of apples' board
+    setText("");
+    await expect
+        .poll(() => {
+            flush();
+
+            return container.textContent;
+        })
+        .toBe("Apples,Bread");
+
+    // expect no search while closed, one once a text lists
+    expect({ closed, searches: searched.mock.calls.length }).toEqual({
+        closed: { searches: 0, shown: "" },
+        searches: 1,
     });
 });
 
