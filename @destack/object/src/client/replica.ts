@@ -1,7 +1,7 @@
 import { Moment } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import { type JsonObject, JsonValue, present } from "@destack/schema";
-import type { ObjectTypeReference, Refusal, Subject } from "@destack/sync";
+import type { ObjectTypeReference, Subject } from "@destack/sync";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
 import type { ActionContext } from "../declare/template.ts";
@@ -14,7 +14,7 @@ import type { Subscription } from "./query.ts";
 import type { TextDocument } from "./text.ts";
 import type { UndoStack } from "./undo.ts";
 
-import type { ObjectConnectionState } from "../replica/remote.ts";
+import type { ObjectSync } from "../replica/remote.ts";
 import type { Observable } from "./observable.ts";
 
 /** One scope's objects as views read and write them: on this device, or over a channel to it. */
@@ -33,12 +33,8 @@ export interface ObjectReplica<
     readonly $source: ObjectSource;
     /** Settles once the replica has the caller's access rows. */
     readonly $ready: Promise<void>;
-    /** Whether the replica's remote answers now, followed through each change. */
-    readonly $connection: Observable<ObjectConnectionState>;
-    /** How many changes made here wait for their homes, followed through each change. */
-    readonly $waiting: Observable<number>;
-    /** The changes made here that their homes refused, followed until dismissed. */
-    readonly $refusals: Observable<readonly Refusal[]>;
+    /** The replica's sync: its connection, the changes it pushes and the queries it pulls. */
+    readonly $sync: Observable<ObjectSync>;
     /** The party's undo and redo. */
     readonly $undoStack: Pick<UndoStack, "undo" | "redo" | "latest" | "watch" | "close" | "listen">;
 

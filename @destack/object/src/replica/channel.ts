@@ -25,7 +25,7 @@ import { Subscription } from "../client/query.ts";
 import type { ObjectSource } from "../client/collection.ts";
 import { ObjectType } from "../object/object.ts";
 import type { FindResult } from "../query/item.ts";
-import { ObjectConnectionState, type ObjectRemote, type Push } from "./remote.ts";
+import { ObjectConnectionState, type ObjectRemote, ObjectSync, type Push } from "./remote.ts";
 import { Observable } from "../client/observable.ts";
 import { ApplyResult, ObjectQueryInput, PushResult, StoreDescription } from "./replica.ts";
 import { ObjectDescription } from "../object/description.ts";
@@ -180,9 +180,7 @@ const Frame = schema.discriminatedUnion("kind", [
     schema.object({ kind: schema.literal("probe") }),
     schema.object({
         kind: schema.literal("serving"),
-        connection: ObjectConnectionState,
-        waiting: schema.number().int().nonnegative(),
-        refusals: schema.array(sync.Refusal),
+        sync: ObjectSync,
     }),
     schema.object({ kind: schema.literal("stopped") }),
 
@@ -365,10 +363,8 @@ export class ObjectChannel implements ObjectRemote {
     readonly moves = new AbortController().signal;
     /** The serving node's connection, connecting until a node serves, shared by the parties. */
     readonly connection: Observable<ObjectConnectionState>;
-    /** How many changes made through the serving node wait, shared by the parties. */
-    readonly waiting: Observable<number>;
-    /** The changes made through the serving node and refused, one list for every party. */
-    readonly refusals: Observable<readonly sync.Refusal[]>;
+    /** The serving node's sync, connecting until a node serves, shared by the parties. */
+    readonly sync: Observable<ObjectSync>;
 
     /** Join a channel as one party, or share another party's, in an environment. */
     constructor(
@@ -386,8 +382,7 @@ export class ObjectChannel implements ObjectRemote {
             this.#base = channel.base;
             this.#channel = channel.base.#channel;
             this.connection = channel.base.connection;
-            this.waiting = channel.base.waiting;
-            this.refusals = channel.base.refusals;
+            this.sync = channel.base.sync;
         }
         // else listen for every party sharing the channel, then ask whether a node serves
         else {
@@ -395,8 +390,7 @@ export class ObjectChannel implements ObjectRemote {
             this.connection = new Observable<ObjectConnectionState>(
                 ObjectConnectionState.connecting,
             );
-            this.waiting = new Observable<number>(0);
-            this.refusals = new Observable<readonly sync.Refusal[]>([]);
+            this.sync = new Observable<ObjectSync>(ObjectSync.connecting);
             this.#channel = ObjectChannel.#propagate(
                 channel,
                 (to) => to === party || to === PARTIES || this.#parties.has(to),
@@ -426,8 +420,7 @@ export class ObjectChannel implements ObjectRemote {
     /** Serve a node's remote to every party of a channel, until stopped. */
     static serve(
         channel: Channel<unknown>,
-        node: Pick<ObjectReplica, "$connection" | "$waiting" | "$refusals"> &
-            Pick<DeviceReplica, "$export">,
+        node: Pick<ObjectReplica, "$sync"> & Pick<DeviceReplica, "$export">,
         remote: ObjectRemote,
         environment: Environment,
         replicas: (scope: string) => Promise<DeviceReplica>,
@@ -489,27 +482,11 @@ export class ObjectChannel implements ObjectRemote {
                 }
             },
         });
-        // tell the parties the node serves, with its connection, waiting and refusals at each change
-        const serving = (): Frame => ({
-            kind: "serving",
-            connection: node.$connection.value,
-            waiting: node.$waiting.value,
-            refusals: [...node.$refusals.value],
-        });
+        // tell the parties the node serves, with its sync at each change
+        const serving = (): Frame => ({ kind: "serving", sync: node.$sync.value });
         const watching = tasks.run(async (signal) => {
-            const changes = Observable.latest<
-                ObjectConnectionState | number | readonly sync.Refusal[],
-                Frame
-            >(
-                [
-                    node.$connection.watch(signal),
-                    node.$waiting.watch(signal),
-                    node.$refusals.watch(signal),
-                ],
-                serving,
-            );
-            for await (const frame of changes) {
-                typed.notify(frame);
+            for await (const value of node.$sync.watch(signal)) {
+                typed.notify({ kind: "serving", sync: value });
             }
         });
 
@@ -1242,17 +1219,17 @@ export class ObjectChannel implements ObjectRemote {
         if (frame.kind === "serving") {
             this.#serving.resolve();
 
-            // take the connection once changed, then the waiting count and refusals
-            if (!ObjectConnectionState.equals(this.connection.value, frame.connection)) {
-                this.connection.set(frame.connection);
+            // take the connection once changed, and the sync
+            if (!ObjectConnectionState.equals(this.connection.value, frame.sync.connection)) {
+                this.connection.set(frame.sync.connection);
             }
-            this.waiting.setIfChanged(frame.waiting);
-            this.refusals.set(frame.refusals);
+            this.sync.set(frame.sync);
         }
         // fail the open sends once it stops, holding later ones until the next node serves
         else if (frame.kind === "stopped") {
             this.#serving = Promise.withResolvers<void>();
             this.connection.setIfChanged(ObjectConnectionState.connecting);
+            this.sync.set({ ...this.sync.value, connection: ObjectConnectionState.connecting });
             for (const open of this.#open.values()) {
                 open.fail(
                     ObjectChannel.#unavailable("the channel's replica is unavailable: stopped"),

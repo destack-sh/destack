@@ -90,7 +90,7 @@ export class TextDocument {
         this.#query = query;
 
         // read the text once the replica has it, or what it holds once offline
-        const offline = client.$connection
+        const offline = client.$source.connection
             .until((state) => ObjectConnectionState.isOffline(state), this.#stop.signal)
             .catch((error: unknown) => {
                 // settle once closed

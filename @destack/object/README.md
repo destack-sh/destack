@@ -1746,7 +1746,7 @@ export async function starAndUndo(
 
     // star a note, shown at once and waiting until its home answers, then undo it
     await client.note.update({ id, starred: true }).predicted;
-    console.log(client.$connection.value, client.$waiting.value);
+    console.log(client.$sync.value);
     await client.$undoStack.undo();
 }
 ```

@@ -3,7 +3,7 @@ import { type JsonObject, present, schema } from "@destack/schema";
 import { broadcastChannel } from "@destack/db/channel";
 import { type Environment, waitAborted } from "@destack/environment";
 import type {} from "@destack/environment/browser";
-import { ObjectTypeReference, type Refusal, RequestId, type Subject } from "@destack/sync";
+import { ObjectTypeReference, RequestId, type Subject } from "@destack/sync";
 import { ObjectError } from "../error/index.ts";
 import { type MutationContext, Submission } from "./submission.ts";
 import type { SearchOptions, SearchResult } from "./search.ts";
@@ -17,7 +17,7 @@ import type { ActionContext } from "../declare/template.ts";
 import type { ActionInputs } from "../declare/variable.ts";
 import type { ObjectType, PermissionOf } from "../object/object.ts";
 import { ObjectChannel } from "../replica/channel.ts";
-import type { ObjectConnectionState } from "../replica/remote.ts";
+import type { ObjectSync } from "../replica/remote.ts";
 import { Observable } from "./observable.ts";
 import type { OtlpSignal } from "@destack/telemetry/otlp";
 import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
@@ -67,19 +67,9 @@ export class ChannelReplica<
     /** Settles once the declarations so far are done. */
     #declaring: Promise<void> = Promise.resolve();
 
-    /** Whether the replica's remote answers now, followed through each change. */
-    get $connection(): Observable<ObjectConnectionState> {
-        return this.#remote.connection;
-    }
-
-    /** How many changes made through the device wait for their homes. */
-    get $waiting(): Observable<number> {
-        return this.#remote.waiting;
-    }
-
-    /** The changes made through the device that their homes refused, followed until dismissed. */
-    get $refusals(): Observable<readonly Refusal[]> {
-        return this.#remote.refusals;
+    /** The device's sync: its connection, the changes it pushes and the queries it pulls. */
+    get $sync(): Observable<ObjectSync> {
+        return this.#remote.sync;
     }
 
     /** Read and write one scope through the device on a channel. */

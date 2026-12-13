@@ -5,7 +5,7 @@ import type { ActionContext } from "../declare/template.ts";
 import { ObjectReplica } from "../client/replica.ts";
 import { TextSpan } from "../sequence/index.ts";
 import { textChunkTable } from "../text/table.ts";
-import { ObjectReference, type Item, type Refusal, Subject, RequestId } from "@destack/sync";
+import { ObjectReference, type Item, Subject, RequestId } from "@destack/sync";
 import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
@@ -46,11 +46,7 @@ import {
     Uuid,
     zip,
 } from "@destack/schema";
-import {
-    ObjectConnectionSet,
-    type ObjectConnectionState,
-    type ObjectRemote,
-} from "../replica/remote.ts";
+import { ObjectConnectionSet, type ObjectRemote, type ObjectSync } from "../replica/remote.ts";
 import type { ObjectConnection } from "../replica/connection.ts";
 import { Replay } from "../audit/replay.ts";
 import { decisionTables } from "@destack/access";
@@ -230,6 +226,10 @@ class Replica<
     readonly #exported = new Notify();
     /** The connections of the remotes the store uses, shared with the scopes' clients. */
     readonly #connections: ObjectConnectionSet;
+    /** The store's sync, shared by its clients. */
+    readonly $sync: Observable<ObjectSync>;
+    /** The followed queries the store does not yet have whole, shared by its clients. */
+    readonly #pending: Set<Promise<void>>;
     /** The refusal the queries open now fail with once the source refuses a follow for good. */
     #refusal = new FollowRefusal();
     /** Settles once the replica has the caller's access rows. */
@@ -290,6 +290,16 @@ class Replica<
                 this.#refusal = this.#refusal.refuse(error);
             }
         });
+
+        // publish the store's sync at each change of its connection, outbox and pending queries
+        this.#pending = base === undefined ? new Set() : base.#pending;
+        this.$sync = base?.$sync ?? new Observable(this.#readSync());
+        if (base === undefined) {
+            const publish = () => this.$sync.set(this.#readSync());
+            this.#connections.connection.listen(publish);
+            this.#outbox.waiting.listen(publish);
+            this.#outbox.refusals.listen(publish);
+        }
 
         // read over the local replica and call the client's methods, for collections and tabs
         this.$source = {
@@ -1039,6 +1049,11 @@ class Replica<
             ...[...this.#subscriptions].map((subscribed) => subscribed.done),
             ...this.#unfollows,
         ]);
+
+        // close the sync once the outbox and connections stopped changing it
+        if (this.#base === undefined) {
+            this.$sync.close();
+        }
     }
 
     /** Send an unstored event to an object's readers. */
@@ -1333,6 +1348,7 @@ class Replica<
             }
         });
         ready.catch(() => {});
+        this.#pend(ready, signal);
 
         return {
             compiled,
@@ -1606,19 +1622,35 @@ class Replica<
         );
     }
 
-    /** Whether the replica's remote answers now, followed through each change. */
-    get $connection(): Observable<ObjectConnectionState> {
-        return this.#connections.connection;
+    /** Read the store's sync: its connection, the changes it pushes and the queries it pulls. */
+    #readSync(): ObjectSync {
+        return {
+            connection: this.#connections.connection.value,
+            push: {
+                waiting: this.#outbox.waiting.value,
+                refusals: [...this.#outbox.refusals.value],
+            },
+            pull: { pending: this.#pending.size },
+        };
     }
 
-    /** How many changes made through the store wait for their homes, counted while it pushes. */
-    get $waiting(): Observable<number> {
-        return this.#outbox.waiting;
-    }
+    /** Count a followed query as pending until the store has it whole or it closes. */
+    #pend(ready: Promise<void>, signal: AbortSignal): void {
+        // add it, publishing the sync
+        const settled = Promise.race([ready.catch(() => {}), waitAborted(signal)]);
+        this.#pending.add(settled);
+        this.$sync.set(this.#readSync());
 
-    /** The changes made through the store that their homes refused, followed until dismissed. */
-    get $refusals(): Observable<readonly Refusal[]> {
-        return this.#outbox.refusals;
+        // remove it once settled or closed, publishing the sync while the store's client is open
+        const owner = this.#base ?? this;
+        settled
+            .then(() => {
+                this.#pending.delete(settled);
+                if (!owner.#closing.signal.aborted) {
+                    this.$sync.set(this.#readSync());
+                }
+            })
+            .catch((error: unknown) => globalThis.reportError(error));
     }
 
     /** Settle once the replica has the caller's access rows, or at once for local types. */

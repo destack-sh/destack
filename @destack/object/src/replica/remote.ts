@@ -10,7 +10,7 @@ import {
 } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
 import { Failure } from "@destack/error";
-import { SyncError } from "@destack/sync";
+import { Refusal, SyncError } from "@destack/sync";
 import { waitAborted, TaskGroup } from "@destack/environment";
 import type { ApplyResult, PushResult, StoreDescription } from "./replica.ts";
 import type { ObjectDescription } from "../object/description.ts";
@@ -102,6 +102,36 @@ export const ObjectConnectionState = Object.assign(connectionState, {
             return CONNECTING;
         }
     },
+});
+
+/** A node's sync: its connection, the changes it pushes and the queries it pulls. */
+const objectSync = schema.object({
+    /** Whether the node's remotes answer. */
+    connection: connectionState,
+    /** The changes the node pushes to their homes. */
+    push: schema.object({
+        /** How many changes wait for their homes. */
+        waiting: schema.number().int().nonnegative(),
+        /** The changes their homes refused, until dismissed. */
+        refusals: schema.array(Refusal),
+    }),
+    /** The queries the node pulls from their homes. */
+    pull: schema.object({
+        /** How many followed queries the node does not yet have whole. */
+        pending: schema.number().int().nonnegative(),
+    }),
+});
+/** A node's sync: its connection, the changes it pushes and the queries it pulls. */
+export type ObjectSync = schema.Infer<typeof objectSync>;
+
+/** The schema and verbs of a node's sync. */
+export const ObjectSync = Object.assign(objectSync, {
+    /** The sync before a remote's first answer, with nothing to push or pull. */
+    connecting: {
+        connection: CONNECTING,
+        push: { waiting: 0, refusals: [] },
+        pull: { pending: 0 },
+    } satisfies ObjectSync,
 });
 
 /** The connections of the remotes a node uses, combined into one. */

@@ -1391,6 +1391,28 @@ test("queue and rebase offline writes", async () => {
     expect(device.errors).toEqual([]);
 });
 
+test("count the queries the replica pulls", async () => {
+    const { openDevice } = await serveNotes();
+    const device = await openDevice(users.alice, []);
+    const pending = () => device.client.$sync.value.pull.pending;
+
+    // pend a query while offline, then until the replica has it whole
+    const notebooks = device.client.notebook.findMany({}).subscribe();
+    const offline = pending();
+    device.online();
+    await notebooks.ready;
+    await expect.poll(pending).toBe(0);
+
+    // pend a query closed before the replica has it only until closed
+    await device.offline();
+    const notes = device.client.note.findMany({}).subscribe();
+    const open = pending();
+    await notes.close();
+    await expect.poll(pending).toBe(0);
+    await notebooks.close();
+    expect([offline, open]).toEqual([1, 1]);
+});
+
 test("replicate subscribed queries only", async () => {
     const { connect, openDevice, simulation } = await serveNotes();
     const alice = connect(users.alice);
@@ -1669,7 +1691,7 @@ test("show the device's connection and waiting changes in a tab", async () => {
     await tab.$ready;
     const seen = async (expected: readonly [string, number]) => {
         await expect
-            .poll(() => [tab.$connection.value.status, tab.$waiting.value])
+            .poll(() => [tab.$sync.value.connection.status, tab.$sync.value.push.waiting])
             .toEqual(expected);
     };
 
@@ -1734,12 +1756,12 @@ test("reject a refused queued write", async () => {
 
     // list the refusal at the tab until dismissed there
     const refusals = () =>
-        tab.$refusals.value.map((each) => [
+        tab.$sync.value.push.refusals.map((each) => [
             each.calls.map((call) => Call.label(call)),
             each.error.reason,
         ]);
     await expect.poll(refusals).toEqual([[["notebook.update"], "OBJECT_BLOCKED"]]);
-    await tab.$dismiss(present(tab.$refusals.value[0], "the refusal").id);
+    await tab.$dismiss(present(tab.$sync.value.push.refusals[0], "the refusal").id);
     await expect.poll(refusals).toEqual([]);
 });
 
@@ -1756,7 +1778,8 @@ test("dismiss a refused write its consented retry replaces", async () => {
     const listed: number[] = [];
     const following = simulation.clock.timeout(5000);
     const seen = (async () => {
-        for await (const refusals of tab.$refusals.watch(following)) {
+        for await (const { push } of tab.$sync.watch(following)) {
+            const { refusals } = push;
             listed.push(refusals.length);
             if (listed.includes(1) && refusals.length === 0) {
                 return;
