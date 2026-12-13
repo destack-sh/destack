@@ -23,6 +23,7 @@ import { Identifier, present, schema } from "@destack/schema";
 import { space } from "../object/space.ts";
 import { AccessContext, Caller, type Permission, principal } from "@destack/access";
 import objectPackage from "@destack/object/package";
+import { grant } from "@destack/object";
 
 test("rename a user", async () => {
     // sign the user up and rename them at a clock standing still
@@ -502,6 +503,62 @@ test("create a home at sign-up", async () => {
         isSame: true,
         // give every home the platform's Home
         homes: [HOME, HOME],
+    });
+});
+
+test("sign a person up with their personal account", async () => {
+    // sign a person up in the eu region at the universe's home
+    await using fixture = await TestAccount.open();
+    const userId = Identifier.create("user", fixture.store.environment);
+    const now = fixture.clock.now();
+    const person = {
+        id: userId,
+        name: "Alice",
+        email: "alice@example.test",
+        timeZone: "Europe/Zurich",
+        locale: "en",
+    };
+    await fixture.database.commit(
+        async (transaction) =>
+            await Account.signUp(
+                fixture.store,
+                transaction,
+                person,
+                { handle: "alice", region: "eu" },
+                now,
+            ),
+    );
+
+    // read their row, their personal account, its home and the home's follow grant
+    const accountId = Account.personal(userId);
+    const read = fixture.database.snapshot();
+    const row = await read.read(user.table).findFirst({ where: { id: userId } });
+    const personal = await read.read(account.table).findFirst({ where: { id: accountId } });
+    const home = await read.read(space.table).findFirst({ where: { id: Account.home(accountId) } });
+    const grants = await read.read(grant.table).findMany({ where: { scope: userId } });
+
+    // home the person at their personal account's home, which follows them
+    expect({
+        home: row?.home.id,
+        account: [
+            personal?.scope,
+            personal?.kind,
+            personal?.handle,
+            personal?.name,
+            personal?.region.id,
+        ],
+        space: [home?.scope, home?.name],
+        grants: grants.map((each) => [each.delegate, each.permissions]),
+    }).toEqual({
+        home: Account.home(accountId),
+        account: [userId, "personal", "alice", "alice", (await fixture.region("eu")).id],
+        space: [accountId, "home"],
+        grants: [
+            [
+                principal.space.reference(Scope.universe.id, Account.home(accountId)),
+                [{ permission: user.permission("follow"), objectId: userId }],
+            ],
+        ],
     });
 });
 

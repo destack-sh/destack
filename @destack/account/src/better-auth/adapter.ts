@@ -1,16 +1,15 @@
-import { AccessContext, Caller, principal, Authorization } from "@destack/access";
-import { type ObjectReference, RequestId, Scope } from "@destack/sync";
-import { user, User } from "../object/user.ts";
+import { type ObjectReference, Scope } from "@destack/sync";
+import { user } from "../object/user.ts";
 import { createAdapterFactory, type CleanedWhere, type CustomAdapter } from "better-auth/adapters";
 import type { BetterAuthPlugin, DBAdapterInstance } from "better-auth";
 import { and, isNull, sql, asc, desc, type SQL, TABLE, Row, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { ObjectStore } from "@destack/object/server";
-import { type ObjectType, CallError, grant } from "@destack/object";
+import { type ObjectType, CallError } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import { AccountHandle } from "../address/handle.ts";
-import { Account, account } from "../object/account.ts";
-import { Region, RegionCode } from "../object/region.ts";
+import { RegionCode } from "../object/region.ts";
+import { Account } from "../object/account.ts";
 import { rateLimit, verification } from "../authentication/table.ts";
 import { userLogin } from "../object/user-login.ts";
 import { passkey } from "../object/passkey.ts";
@@ -376,53 +375,18 @@ async function createUser(
     const source: Table = user.table;
     const values = complete(source, person, now);
 
-    // write the user with its account and home, whose names the store claims before the commit
+    // sign the person up with their personal account, whose names the store claims before the commit
     return await database
-        .commit(async (transaction) => {
-            // write the user's row, its home its personal account's
-            const userId = schema.identifier("user").parse(values["id"]);
-            const personal = Account.personal(userId);
-            const row = await User.signUp(transaction, values, Account.home(personal), now);
-
-            // create its scope, its public profile shown to anyone
-            const self = principal.user.reference(Scope.universe.id, userId);
-            const caller = AccessContext.of(Caller.of(self), now);
-            await new Authorization(
-                objects.authorizer,
-                transaction,
-                () => caller,
-                objects.environment,
-                { within: async () => [] },
-            ).create(self, User.creation());
-
-            // create the account, the home, and the home's follow grant
-            const home = principal.space.reference(Scope.universe.id, Account.home(personal));
-            await objects.mutate(
-                caller,
-                {
-                    id: RequestId.create(objects.environment),
-                    calls: [
-                        account.call("create", {
-                            ...account.target({ scope: userId, id: personal }),
-                            kind: "personal",
-                            handle,
-                            name: handle,
-                            region: Region.reference(regionId),
-                        }),
-                        grant.call("create", {
-                            ...grant.in(userId),
-                            delegate: home,
-                            permissions: [
-                                { permission: user.permission("follow"), objectId: userId },
-                            ],
-                        }),
-                    ],
-                },
-                { transaction },
-            );
-
-            return row;
-        })
+        .commit(
+            async (transaction) =>
+                await Account.signUp(
+                    objects,
+                    transaction,
+                    values,
+                    { handle, region: regionId },
+                    now,
+                ),
+        )
         .catch(handleTaken);
 }
 

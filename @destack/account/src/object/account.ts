@@ -1,5 +1,8 @@
 import {
+    AccessContext,
     anyone,
+    Authorization,
+    Caller,
     CONTAINED,
     contained,
     none,
@@ -11,14 +14,16 @@ import {
     universe,
     type Creation,
 } from "@destack/access";
-import { Scope, ObjectReference, type Subject } from "@destack/sync";
-import type { RelationalQueryBuilder, SelectRecord } from "@destack/db";
-import type { Snapshot } from "@destack/db/database";
+import { ObjectReference, RequestId, Scope, type Subject } from "@destack/sync";
+import { type RelationalQueryBuilder, type Row, type SelectRecord, Table } from "@destack/db";
+import type { Snapshot, Transaction } from "@destack/db/database";
+import type { ObjectStore } from "@destack/object/server";
 import {
     Claim,
     claimTable,
     defineObject,
     field,
+    grant,
     type MethodCall,
     trashable,
     shareable,
@@ -27,8 +32,8 @@ import { Identifier, schema } from "@destack/schema";
 import { Label } from "../address/label.ts";
 import { AccountHandle, HANDLE_LENGTH, type HandleAvailability } from "../address/handle.ts";
 import { organization } from "./organization.ts";
-import { Region, region } from "./region.ts";
-import { user } from "./user.ts";
+import { Region, region, type RegionCode } from "./region.ts";
+import { User, user } from "./user.ts";
 import { sudo } from "../authentication/sudo.ts";
 import { DisplayName } from "./display-name.ts";
 import { AccountError } from "../error/error.ts";
@@ -190,6 +195,66 @@ export const Account = {
             "user",
             Identifier.uuid(schema.identifier("account").parse(accountId)),
         );
+    },
+
+    /** Sign a person up: their row, their scope, their personal account, and its home's grant. */
+    async signUp(
+        objects: Pick<ObjectStore, "mutate" | "directory" | "authorizer" | "environment">,
+        transaction: Transaction,
+        person: Row,
+        personal: { readonly handle: AccountHandle; readonly region: RegionCode },
+        now: number,
+    ): Promise<Row> {
+        // complete the row with its defaults, its times and its personal account's home
+        const userId = schema.identifier("user").parse(person["id"]);
+        const accountId = Account.personal(userId);
+        const stamped = {
+            ...person,
+            homeId: Account.home(accountId),
+            createdAt: now,
+            updatedAt: now,
+        };
+        const row = Table.record(user.table, Table.completeRow(user.table, stamped));
+
+        // write it through the log, as the person's replicas follow
+        await transaction.write({ table: user.table, before: null, after: row });
+
+        // create its scope, its public profile shown to anyone
+        const self = principal.user.reference(Scope.universe.id, userId);
+        const caller = AccessContext.of(Caller.of(self), now);
+        await new Authorization(
+            objects.authorizer,
+            transaction,
+            () => caller,
+            objects.environment,
+            { within: async () => [] },
+        ).create(self, User.creation());
+
+        // create the account, the home, and the home's follow grant
+        const home = principal.space.reference(Scope.universe.id, Account.home(accountId));
+        await objects.mutate(
+            caller,
+            {
+                id: RequestId.create(objects.environment),
+                calls: [
+                    account.call("create", {
+                        ...account.target({ scope: userId, id: accountId }),
+                        kind: "personal",
+                        handle: personal.handle,
+                        name: personal.handle,
+                        region: Region.reference(personal.region),
+                    }),
+                    grant.call("create", {
+                        ...grant.in(userId),
+                        delegate: home,
+                        permissions: [{ permission: user.permission("follow"), objectId: userId }],
+                    }),
+                ],
+            },
+            { transaction },
+        );
+
+        return row;
     },
 
     /** Derive the identifier of a person's personal account from the person's UUID. */
