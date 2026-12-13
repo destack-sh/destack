@@ -221,6 +221,50 @@ test("uninstall an installation waiting for its channel", async () => {
     expect([causeOf(installation, waiting).reason, left]).toEqual(["WaitingForChannel", []]);
 });
 
+test("deploy each release its channel moves to", async () => {
+    // install notes following latest, approving each plan it waits on
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
+    const publish = async (version: string) =>
+        await fixture.publish(await fixtureBuild(ids.package, version, fixture.environment.crypto));
+    const approve = async (id: Identifier<"installation">) => {
+        await fixture.simulation.idle();
+        const waiting = await readInstalled(fixture.database, id);
+        if (waiting.plan !== null) {
+            await installer.installation.approve({
+                scope: ids.space,
+                id,
+                plan: await Plan.digest(waiting.plan, fixture.environment.crypto),
+            });
+            await fixture.simulation.idle();
+        }
+
+        // read the release it targets and the image its deploy applied
+        const installed = await readInstalled(fixture.database, id);
+        const [targeted] = await fixture.database
+            .select({ release: installationRevision.table.release })
+            .from(installationRevision.table)
+            .where(eq(installationRevision.table.id, present(installed.desired, "the target").id));
+
+        return { release: targeted?.release, image: installed.inputs?.image.digest };
+    };
+    await publish("2026.12.1");
+    const created = await installer.installation.create({
+        scope: ids.space,
+        packageId: ids.package,
+        name: "notes",
+        source: { kind: "channel", channel: "latest" },
+    });
+    await approve(created.id);
+
+    // publish the next release, which moves latest to it
+    const next = await publish("2026.12.2");
+    const applied = await approve(created.id);
+
+    expect(applied).toEqual({ release: "2026.12.2", image: next });
+});
+
 test("answer ready while an installation waits", async () => {
     // install notes following a channel with no release, which leaves them waiting
     const fixture = await TestSpace.open();

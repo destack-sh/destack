@@ -823,7 +823,13 @@ export class InstallationController {
                 ) {
                     continue;
                 }
-                const stale = await InstallationController.#stale(served, store, row, releases);
+                const stale = await InstallationController.#stale(
+                    served,
+                    store,
+                    row,
+                    revisions,
+                    releases,
+                );
                 if (stale.length > 0) {
                     ready.push({ row, stale });
                 }
@@ -1072,6 +1078,7 @@ export class InstallationController {
         served: SpacePartition,
         store: ObjectStore,
         row: Installation,
+        revisions: InstallationState["revisions"],
         releases: Readonly<Record<string, string | null>>,
     ): Promise<readonly Staleness[]> {
         // require it live and applied at its latest change, on an image the machine has
@@ -1086,9 +1093,20 @@ export class InstallationController {
             return ["generation"];
         }
 
-        // compare what it would apply against now, input by input
+        // read the image of the revision it targets, which a moving source retargets
         const snapshot = store.database.snapshot();
-        const inputs = InstallationController.#current(served, applied, releases);
+        const revision = present(
+            revisions.get(present(row.desired, `the target of ${row.name}`).id),
+            `the revision ${row.name} targets`,
+        );
+        const built = await Build.require(
+            { read: (table) => snapshot.read(table) },
+            revision.scope,
+            revision.build.id,
+        );
+
+        // compare what it would apply against now, input by input
+        const inputs = InstallationController.#current(served, applied, built.image, releases);
         const changed = INSTALLATION_INPUTS.filter(
             (key) => canonicalize(inputs[key]) !== canonicalize(applied[key]),
         );
@@ -1101,10 +1119,11 @@ export class InstallationController {
         return isEntitled ? changed : [...changed, "entitlement"];
     }
 
-    /** Read what applied inputs would be now, under their image, features and required packages. */
+    /** Read what applied inputs would be now: the target's image, features and requirements. */
     static #current(
         served: Pick<SpacePartition, "machine">,
         applied: InstallationInputs,
+        image: Digest,
         releases: Readonly<Record<string, string | null>>,
     ): InstallationInputs {
         const requirements = Object.fromEntries(
@@ -1113,7 +1132,7 @@ export class InstallationController {
 
         return {
             machine: served.machine.describe(),
-            image: InstallationController.#image(served, applied.image.digest),
+            image: InstallationController.#image(served, image),
             features: applied.features,
             requirements,
         };
