@@ -63,12 +63,14 @@ export interface ObjectSource {
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
         options: SubscribeOptions,
+        scope?: string,
     ) => Subscription<readonly FindResult[]>;
     /** Follow an aggregate query's groups live. */
     readonly results: (
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
         options: SubscribeOptions,
+        scope?: string,
     ) => Subscription<readonly sync.AggregateGroup[]>;
     /** Find a query's items once in a scope, each nested and selected as the query asks. */
     readonly find: (
@@ -232,7 +234,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             scoped,
             this.#source.connection,
             (subscribed) => {
-                const live = this.#source.rows(this.object, scoped, subscribed);
+                const live = this.#source.rows(this.object, scoped, subscribed, options?.scope);
 
                 return Subscription.map(live, (items) => items.map(typed));
             },
@@ -259,7 +261,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             scoped,
             this.#source.connection,
             (subscribed) => {
-                const live = this.#source.rows(this.object, scoped, subscribed);
+                const live = this.#source.rows(this.object, scoped, subscribed, options?.scope);
 
                 return Subscription.map(live, ([item]) =>
                     item === undefined ? undefined : typed(item),
@@ -517,7 +519,10 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             scoped,
             this.#source.connection,
             (subscribed) =>
-                Subscription.map(this.#source.results(this.object, scoped, subscribed), shape),
+                Subscription.map(
+                    this.#source.results(this.object, scoped, subscribed, scope),
+                    shape,
+                ),
             async () => shape(await this.#source.measure(this.object, asked, scope)),
         );
     }

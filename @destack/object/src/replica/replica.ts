@@ -303,6 +303,21 @@ export const objectStoreProcedures = {
             }),
         )
         .output(schema.json()),
+    watch: Procedure.of({
+        package: DEFINING_PACKAGE,
+        authentication: "public",
+        permission: "rows",
+        audit: false,
+    })
+        .input(
+            schema.object({
+                /** The scope the query watches. */
+                scope: schema.string().min(1),
+                /** The list call whose page streams on each change. */
+                call: Call,
+            }),
+        )
+        .output(eventIterator(schema.json())),
     broadcast: Procedure.of({
         package: DEFINING_PACKAGE,
         authentication: "identity",

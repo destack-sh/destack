@@ -40,6 +40,7 @@ const ticker = defineObject(
         },
     },
     (method) => ({
+        list: method.list(),
         create: method.create({ fields: ["value"] }),
         update: method.update({ fields: ["value"] }),
         watch: method.stream({
@@ -140,4 +141,51 @@ test("stream a custom method over HTTP until aborted", async () => {
         second.done === true ? undefined : second.value.row.value,
         isExited,
     ]).toEqual([1, 2, true]);
+});
+
+test("stream a stateless list query over HTTP until aborted", async () => {
+    // serve tickers without opening any client replica
+    const simulation = testSimulation();
+    const world = simulation.environment("server");
+    const storage = await TestDatabase.create(tickerDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const served = TestObjectStore.serve(
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            servers: [testLocal(implementPackage(tickerPackage, {}))],
+            chain: async () => undefined,
+            environment: world,
+            origin: { package: PackageVersion.of(tickerPackage) },
+            principal: spacePrincipal(spaceId),
+            callKey: testCallKey,
+            events: await testEvents(storage.database, world),
+        }),
+    );
+    onTestFinished(() => served[Symbol.asyncDispose]());
+
+    // watch findMany over HTTP, then create and update a ticker
+    const client = ObjectCollection.http(
+        tickerPackage,
+        served.as(principal.user.reference(Scope.universe.id, users.alice)).endpoint(tickerPackage),
+        world,
+    );
+    const controller = new AbortController();
+    const watched = client.ticker.findMany({ scope: spaceId }).watch(controller.signal);
+    const iterator = watched[Symbol.asyncIterator]();
+    const empty = await iterator.next();
+    const created = await client.ticker.create({ spaceId, value: 10 });
+    const inserted = await iterator.next();
+    await client.ticker.update({ spaceId, id: created.id, value: 20 });
+    const updated = await iterator.next();
+    controller.abort();
+    await iterator.next().catch(() => undefined);
+
+    expect([
+        empty.done === true ? undefined : empty.value.map((row) => row.value),
+        inserted.done === true ? undefined : inserted.value.map((row) => row.value),
+        updated.done === true ? undefined : updated.value.map((row) => row.value),
+    ]).toEqual([[], [10], [20]]);
 });

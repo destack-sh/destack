@@ -513,16 +513,16 @@ export class MethodCall<
 
     /** Wait for a commit on any of the tables, then refresh this call's read view. */
     async wait(tables?: readonly Table[]): Promise<void> {
-        // sleep on the store's commit log until a matching table commits or the call aborts
-        const { store } = this.execution;
-        const generation = this.#generation ?? store.database.state.commits.generation;
-        await store.database.log.waitUntil(
+        // sleep on the database's commit log until a matching table commits or the call aborts
+        const { database } = this.snapshot;
+        const generation = this.#generation ?? database.state.commits.generation;
+        await database.log.waitUntil(
             async (committed) => committed.size > 0,
             this.signal,
             tables === undefined ? { generation } : { generation, tables },
         );
-        this.#generation = store.database.state.commits.generation;
-        this.#view = store.database.snapshot();
+        this.#generation = database.state.commits.generation;
+        this.#view = database.snapshot();
     }
 
     /** The snapshot this call reads from. */

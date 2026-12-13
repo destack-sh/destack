@@ -434,6 +434,48 @@ export class ObjectConnection implements ObjectRemote {
         return rows;
     }
 
+    /** Stream a type's list query rows on each commit until the signal aborts. */
+    async *watch(
+        object: ObjectType,
+        query: Pick<ObjectQueryInput, "where" | "orderBy" | "limit" | "permission"> &
+            Readonly<Record<string, unknown>>,
+        signal: AbortSignal,
+    ): AsyncGenerator<readonly JsonObject[]> {
+        // find the type's list method and scope
+        const method = Object.entries(object.methods).find(
+            ([, declared]) => declared.kind === "list" && Method.isRouted(declared),
+        )?.[0];
+        if (method === undefined) {
+            throw ObjectError.of(
+                "LIST_METHOD_NOT_FOUND",
+                `list method of ${object.name} not found`,
+            );
+        }
+        const scope = present(this.scope, `the scope '${object.name}.${method}' watches`);
+        const field = object.route.field;
+        const input = schema.jsonObject().parse({
+            ...(field === undefined ? {} : { [field]: scope }),
+            ...query,
+        });
+
+        // stream pages over the store's watch procedure until aborted
+        const watching = new AbortController();
+        const stop = AbortSignal.any([signal, watching.signal]);
+        const stream = await this.#call((store) =>
+            store.watch({ scope, call: object.call(method, input) }, { signal: stop }),
+        );
+        try {
+            for await (const raw of stream) {
+                if (signal.aborted) {
+                    return;
+                }
+                yield ListPage.parse(raw).items;
+            }
+        } finally {
+            watching.abort();
+        }
+    }
+
     /** Connect to a scope's home: this connection for its scope, else each enclosing home once. */
     home(home: string): ObjectConnection {
         // call the follower's scope here, refusing another scope without homes

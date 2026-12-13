@@ -1,4 +1,4 @@
-import { ReplicaSet } from "@destack/sync";
+import { included, ReplicaSet } from "@destack/sync";
 import { Caller } from "@destack/access";
 import { ObjectError } from "../error/error.ts";
 import { TABLE, Table } from "@destack/db";
@@ -78,6 +78,45 @@ export async function list(call: MethodCall) {
     );
 
     return { ...listed, ...split(listed.items, node, compiled, call.object) };
+}
+
+/** Stream a list call's page whenever its watched tables commit, until aborted. */
+export async function* watch(call: MethodCall) {
+    // refuse events types, which live only in the event log
+    if (call.object.storage === "events") {
+        throw ObjectError.of(
+            "READ_INVALID",
+            `watch of '${call.object.plural}' is invalid: events must be read without watching`,
+        );
+    }
+
+    // collect the tables whose commits can change this query's rows or access
+    const input = LIST_INPUT.parse(call.input);
+    const { cursor: _cursor, limit: _limit, at: _at, branch: _branch, ...options } = input;
+    const compiled = await compile(call, options);
+    const tables = [...queryTables(compiled), ...call.execution.store.watched];
+
+    // yield each distinct page, sleeping on the commit log between updates
+    let previous: string | undefined;
+    while (!call.signal.aborted) {
+        const page = await list(call);
+        const serialized = canonicalize(page);
+        if (serialized !== previous) {
+            previous = serialized;
+            yield page;
+        }
+        await call.wait(tables);
+    }
+}
+
+/** Collect every table a compiled query and its included relations read. */
+function queryTables(query: sync.Query): Table[] {
+    const tables: Table[] = [query.table];
+    for (const name of Object.keys(query.with ?? {})) {
+        tables.push(...queryTables(included(query, name).query));
+    }
+
+    return tables;
 }
 
 /** Read a get call's object with the rollups its type computes, as its caller sees them. */

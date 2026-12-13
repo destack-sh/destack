@@ -17,6 +17,7 @@ import {
     procedureCall,
     type ProcedureCall,
 } from "./package.ts";
+import { Subscription, type SubscribeOptions } from "./query.ts";
 import { Observable } from "./observable.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
 
@@ -51,14 +52,36 @@ export class ObjectLink implements ObjectSource {
         this.#writerId = RequestId.create(environment);
     }
 
-    /** Refuse a live read, which follows into a replica. */
-    rows(object: ObjectType): never {
-        return ObjectLink.#refuseLive(object);
+    /** Follow a query's objects live over the type's watch stream. */
+    rows(
+        object: ObjectType,
+        query: Omit<ObjectQueryInput, "object" | "package">,
+        _options: SubscribeOptions,
+        scope?: string,
+    ): Subscription<readonly FindResult[]> {
+        return this.#watch(
+            object,
+            query,
+            scope,
+            (page) => ObjectLink.#select(page, query),
+            () => this.find(object, query, scope),
+        );
     }
 
-    /** Refuse a live aggregate, which follows into a replica. */
-    results(object: ObjectType): never {
-        return ObjectLink.#refuseLive(object);
+    /** Follow an aggregate query's groups live over the type's watch stream. */
+    results(
+        object: ObjectType,
+        query: Omit<ObjectQueryInput, "object" | "package">,
+        _options: SubscribeOptions,
+        scope?: string,
+    ): Subscription<readonly sync.AggregateGroup[]> {
+        return this.#watch(
+            object,
+            query,
+            scope,
+            (page) => schema.array(sync.AggregateGroup).parse(page.groups ?? []),
+            () => this.measure(object, query, scope),
+        );
     }
 
     /** Refuse an upload, which goes to the store of a space a page is in. */
@@ -75,29 +98,11 @@ export class ObjectLink implements ObjectSource {
         query: Omit<ObjectQueryInput, "object" | "package">,
         scope?: string,
     ): Promise<readonly FindResult[]> {
-        // keep each object's selected columns, its relations and its extras
-        const { columns, ...listed } = query;
-        const kept = new Set([
-            ...Object.keys(query.with ?? {}),
-            ...Object.keys(query.extras ?? {}),
-        ]);
-        const isPicked = Object.values(columns ?? {}).includes(true);
-        const isKept = (name: string) =>
-            kept.has(name) || (isPicked ? columns?.[name] === true : columns?.[name] !== false);
-
         // read each page, placing what it includes in each record
+        const { columns: _columns, ...listed } = query;
         const found: FindResult[] = [];
         for await (const page of this.#pages(object, listed, scope)) {
-            const extras = page.extras ?? {};
-            for (const record of ObjectLink.#expanded(page)) {
-                const id = schema.string().parse(record["id"]);
-                const whole = { ...record, ...extras[id] };
-                const selected = Object.entries(whole).flatMap(
-                    ([name, value]): [string, JsonValue][] =>
-                        value === undefined || !isKept(name) ? [] : [[name, value]],
-                );
-                found.push(Object.fromEntries(selected));
-            }
+            found.push(...ObjectLink.#select(page, query));
         }
 
         return found;
@@ -207,6 +212,89 @@ export class ObjectLink implements ObjectSource {
         } while (cursor !== null && read < limit);
     }
 
+    /** Stream a query's pages over the type's $watch procedure until aborted. */
+    #watch<Value>(
+        object: ObjectType,
+        query: Omit<ObjectQueryInput, "object" | "package">,
+        scope: string | undefined,
+        shape: (page: ArrivedPage) => Value,
+        read: () => Promise<Value>,
+    ): Subscription<Value> {
+        // build the scoped watch input once, requiring a routed list method
+        ObjectLink.#list(object);
+        const field = object.route.field;
+        if (field !== undefined && scope === undefined) {
+            throw ObjectError.of(
+                "READ_INVALID",
+                `read of '${object.name}' over HTTP is invalid: missing scope`,
+            );
+        }
+        const scoped = field === undefined ? {} : { [field]: scope };
+        const { columns: _columns, scopes: _scopes, ...listed } = query;
+        const input = schema.jsonObject().parse({ ...scoped, ...listed });
+        const procedure = this.#procedure;
+
+        return {
+            ready: Promise.resolve(),
+            read,
+            async *watch(signal) {
+                // open the SSE stream and abort it on early exit
+                const watching = new AbortController();
+                const stop = AbortSignal.any([signal, watching.signal]);
+                const stream = await procedure([object.key, "$watch"], input, { signal: stop });
+                if (!isAsyncIterable(stream)) {
+                    throw new TypeError(`'${object.name}.$watch' did not return an async iterable`);
+                }
+                let sequence = 0;
+                try {
+                    for await (const raw of stream) {
+                        if (signal.aborted) {
+                            return;
+                        }
+                        const page = ARRIVED_PAGE.parse(raw);
+                        yield {
+                            value: shape(page),
+                            position: { log: "", epoch: "", sequence: ++sequence },
+                        };
+                    }
+                } finally {
+                    watching.abort();
+                }
+            },
+            close: async () => {},
+        };
+    }
+
+    /** Project a page's records with their relations, extras and selected columns. */
+    static #select(
+        page: ArrivedPage,
+        query: Omit<ObjectQueryInput, "object" | "package">,
+    ): FindResult[] {
+        // keep each object's selected columns, its relations and its extras
+        const { columns } = query;
+        const kept = new Set([
+            ...Object.keys(query.with ?? {}),
+            ...Object.keys(query.extras ?? {}),
+        ]);
+        const isPicked = Object.values(columns ?? {}).includes(true);
+        const isKept = (name: string) =>
+            kept.has(name) || (isPicked ? columns?.[name] === true : columns?.[name] !== false);
+
+        // place extras and included relations in each record
+        const extras = page.extras ?? {};
+        const found: FindResult[] = [];
+        for (const record of ObjectLink.#expanded(page)) {
+            const id = schema.string().parse(record["id"]);
+            const whole = { ...record, ...extras[id] };
+            const selected = Object.entries(whole).flatMap(([name, value]): [string, JsonValue][] =>
+                value === undefined || !isKept(name) ? [] : [[name, value]],
+            );
+            found.push(Object.fromEntries(selected));
+        }
+
+        return found;
+    }
+
     /** Read a page's records with the records their relations include in place. */
     static #expanded(page: ArrivedPage): JsonObject[] {
         // read a record with each relation replaced by its records, a relation to none keeping its value
@@ -257,12 +345,9 @@ export class ObjectLink implements ObjectSource {
 
         return input;
     }
+}
 
-    /** Refuse a live read over HTTP, which follows into a replica. */
-    static #refuseLive(object: ObjectType): never {
-        throw ObjectError.of(
-            "READ_INVALID",
-            `live read of '${object.name}' over HTTP is invalid: must use a replica`,
-        );
-    }
+/** Decide whether a value is an async iterable. */
+function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
+    return typeof value === "object" && value !== null && Symbol.asyncIterator in value;
 }
