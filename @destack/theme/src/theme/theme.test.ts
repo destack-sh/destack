@@ -508,6 +508,20 @@ test("resolve neutral roles", () => {
     expect(resolved).toEqual(shown);
 });
 
+test("sample roles in each appearance", () => {
+    // read Destack's background and accent in light, then in dark
+    const [destack] = THEMES;
+    const samples = (["light", "dark"] as const).map((scheme) => [
+        destack.sample("background", scheme),
+        destack.sample("solid", scheme),
+    ]);
+
+    expect(samples).toEqual([
+        ["#fcfaf8", "#c75222"],
+        ["#181716", "#c75222"],
+    ]);
+});
+
 test("emit swatch roles", () => {
     // read each swatch token's light and dark value and the theme's property at the standard contrast
     const style = standard.variables({ ...DEFAULT_DISPLAY, contrast: "standard" });

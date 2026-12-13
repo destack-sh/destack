@@ -411,6 +411,11 @@ export class Theme {
         }
     }
 
+    /** Read a role's color in an appearance at standard contrast, such as for a preview. */
+    sample(name: RoleName, scheme: ColorScheme): string {
+        return this.resolve(scheme, 0).color(name);
+    }
+
     /** Read the color of an accent: the theme's own for a hue, else as given. */
     color(accent: Accent): string {
         const hue = HUES.find((each) => each === accent);
