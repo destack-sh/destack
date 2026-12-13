@@ -3765,6 +3765,12 @@
             "locations": ["src/otp-field/otp-field.scenario.tsx"],
             "translation": "De zescijferige code van een aanmelding, bevestigd zodra alle cijfers er zijn."
         },
+        "29x1cchno2hhl": {
+            "source": "Motion",
+            "context": "title",
+            "locations": ["src/setting/setting.scenario.tsx"],
+            "translation": "Beweging"
+        },
         "2a0in1sasthsx": {
             "source": "Up",
             "context": "option",
@@ -4129,6 +4135,11 @@
             "source": "A question for an assistant, which a press stops answering.",
             "locations": ["src/composer/composer.scenario.tsx"],
             "translation": "Een vraag aan een assistent, wiens antwoord een druk stopt."
+        },
+        "2dlta1s2k175d": {
+            "source": "Move parts of the page as they change.",
+            "locations": ["src/setting/setting.scenario.tsx"],
+            "translation": "Delen van de pagina bewegen als ze veranderen."
         },
         "2dlx65l7i45uv": {
             "source": "Picked up {$p0}, position {$p1} of {$p2} in {$p3}.",
@@ -5822,6 +5833,11 @@
             "locations": ["src/toggle/toggle.tsx"],
             "translation": "Hoe hoog de schakelaar is en hoeveel ruimte het label krijgt."
         },
+        "2zf3qrsgec0h4": {
+            "source": "A person's motion setting, on everywhere.",
+            "locations": ["src/setting/setting.scenario.tsx"],
+            "translation": "De bewegingsinstelling van een persoon, overal aan."
+        },
         "2zjf6evpntvly": {
             "source": "An app's menus, the ones that do not fit opening from one more.",
             "locations": ["src/overflow/overflow.scenario.tsx"],
@@ -6816,6 +6832,12 @@
             "source": "A width in pixels, rem or percent, typed as a sum or scrubbed by its mark.",
             "locations": ["src/number-field/number-field.scenario.tsx"],
             "translation": "Een breedte in pixels, rem of procent, getypt als som of versleept aan zijn teken."
+        },
+        "3c0kmiujgagov": {
+            "source": "Animate changes",
+            "context": "title",
+            "locations": ["src/setting/setting.scenario.tsx"],
+            "translation": "Wijzigingen animeren"
         },
         "3c3r1kwtt7ywu": {
             "source": "A project's rocket in orange, its picker open on the icons.",
@@ -9656,6 +9678,11 @@
             "source": "{$p0} for {$p1}",
             "locations": ["src/board/board.tsx"],
             "translation": "{$p0} voor {$p1}"
+        },
+        "kkpkkah3417l": {
+            "source": "Turn a person's motion setting off.",
+            "locations": ["src/setting/setting.scenario.tsx"],
+            "translation": "De bewegingsinstelling van een persoon uitschakelen."
         },
         "kmp29bjgoi60": {
             "source": "An unread count whose unit only assistive technology reads.",
