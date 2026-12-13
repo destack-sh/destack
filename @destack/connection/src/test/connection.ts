@@ -968,7 +968,7 @@ export class TestConnection {
             connectionPackage,
             {
                 url: ORIGIN,
-                headers: { authorization: `Bearer ${Subject.key(subject)}` },
+                headers: { authorization: TestBearer.header(subject) },
                 fetch: (request: Request) => this.http.fetch(request),
             },
             this.environment,
@@ -996,7 +996,7 @@ export class TestConnection {
     static #bearer(subject: Subject): (request: Request) => Promise<Request> {
         return async (request) => {
             const headers = new Headers(request.headers);
-            headers.set("authorization", `Bearer ${Subject.key(subject)}`);
+            headers.set("authorization", TestBearer.header(subject));
 
             return new Request(request, { headers });
         };
@@ -1017,7 +1017,7 @@ export class TestConnection {
 
         // send the request below the mount with the subject's bearer
         const headers = new Headers(mount.request.headers);
-        headers.set("authorization", `Bearer ${Subject.key(subject)}`);
+        headers.set("authorization", TestBearer.header(subject));
 
         return http.fetch(new Request(mount.request, { headers }));
     }
@@ -1210,7 +1210,7 @@ export class TestConnection {
 
     /** Authenticate a request to a package as the principal in its bearer token, at a time. */
     static #authenticate(request: Request, audience: PackageId, now: number): Authentication {
-        const subject = Subject.read(TestBearer.read(request));
+        const subject = TestBearer.subject(request);
 
         return TestBearer.authenticate(subject, audience, now);
     }
