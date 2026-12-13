@@ -1,4 +1,5 @@
 import { copyRequest } from "@destack/environment";
+import { OriginPath } from "@destack/package";
 
 /** The path a host mounts each package under. */
 const MOUNTED = /^\/(package-[^/]+)(\/.*)?$/u;
@@ -11,6 +12,10 @@ const DEVICE = /^\/devices\/([^/]+)(\/.*)?$/u;
 
 /** The path where a machine takes calls to each installation it serves. */
 const INSTALLED = /^\/spaces\/([^/]+)\/installations\/([^/]+)(\/.*)?$/u;
+
+/** A scope: the universe, or an identifier such as `space-<uuid>`. */
+const SCOPE_SEGMENT =
+    /^(?:universe|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/u;
 
 /** The paths hosts serve packages at, one mount per package. */
 export const PackageMount = {
@@ -44,6 +49,30 @@ export const PackageMount = {
         url.pathname = mounted.path;
 
         return { packageId: mounted.packageId, request: copyRequest(request, {}, url.href) };
+    },
+};
+
+/** The same-origin path of a scope, below which a page calls its packages. */
+export const ScopePath = {
+    /** Write a scope's path, such as `/.destack/space-<uuid>`, the packages' mounts below it. */
+    of(scope: string): `${typeof OriginPath.root}/${string}` {
+        return `${OriginPath.root}/${scope}`;
+    },
+
+    /** Write the path of a package's mount below a scope's path, where its store serves. */
+    package(scope: string, packageId: string): string {
+        return `${ScopePath.of(scope)}${PackageMount.path(packageId)}`;
+    },
+
+    /** Read the scope a path addresses and the path below it, absent for another reserved path. */
+    parse(pathname: string): { readonly scope: string; readonly path: string } | undefined {
+        // take the first segment below the root as a scope, refusing the other reserved names
+        if (!pathname.startsWith(`${OriginPath.root}/`)) {
+            return undefined;
+        }
+        const [scope = "", ...rest] = pathname.slice(OriginPath.root.length + 1).split("/");
+
+        return SCOPE_SEGMENT.test(scope) ? { scope, path: `/${rest.join("/")}` } : undefined;
     },
 };
 

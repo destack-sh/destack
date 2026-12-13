@@ -1,4 +1,5 @@
 import { ObjectStorePath } from "../declare/store.ts";
+import { ScopePath } from "../declare/mount.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type * as sync from "@destack/sync";
 import { Failure } from "@destack/error";
@@ -239,6 +240,20 @@ export class ObjectConnection implements ObjectRemote {
 
             return connection;
         };
+    }
+
+    /** Connect to a scope at its path below an origin, each enclosing home at its own path. */
+    static at(
+        origin: string,
+        scope: string,
+        settings: Omit<ObjectConnectionSettings, "scope" | "homes">,
+    ): ObjectConnection {
+        return ObjectConnection.open({
+            ...settings,
+            scope,
+            url: ObjectConnection.url(`${origin}${ScopePath.of(scope)}`),
+            homes: (home) => ObjectConnection.at(origin, home, settings),
+        });
     }
 
     /** Read the connection URL of the store of a package mounted at a URL. */
