@@ -15,7 +15,7 @@ import { type ClientOptions, type ClientTarget, procedureCall } from "./package.
 import { Observable } from "./observable.ts";
 import { Subscription, type SubscribeOptions } from "./query.ts";
 import type { ObjectConnection } from "../replica/connection.ts";
-import type { ObjectConnectionState } from "../replica/remote.ts";
+import { ObjectConnectionState } from "../replica/remote.ts";
 
 /** The field naming a change's request, which its home deduplicates retries by. */
 const REQUEST_FIELD = "requestId";
@@ -60,7 +60,7 @@ export const ObjectTransport = {
         const writerId = RequestId.create(environment);
 
         return {
-            connection: new Observable<ObjectConnectionState>("online"),
+            connection: new Observable<ObjectConnectionState>(ObjectConnectionState.online),
             change: (object, name, input) => {
                 // name the request for the home to deduplicate, or the writer of an ephemeral object
                 const named =

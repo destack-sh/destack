@@ -1,6 +1,6 @@
 import type { Query, Publisher, Subscription } from "@destack/sync";
 import type { Feed } from "@destack/sync/dataflow";
-import type { ObjectConnectionState, ObjectRemote } from "../replica/remote.ts";
+import { ObjectConnectionState, type ObjectRemote } from "../replica/remote.ts";
 import { Observable } from "../client/observable.ts";
 
 /** A home's feed published to followers in process. */
@@ -32,7 +32,7 @@ export const TestRemote = {
         writes: Partial<Pick<ObjectRemote, "push" | "apply" | "call" | "broadcast">> = {},
     ): ObjectRemote {
         return {
-            connection: new Observable<ObjectConnectionState>("online"),
+            connection: new Observable<ObjectConnectionState>(ObjectConnectionState.online),
             stream: (subscription, signal) => publisher.stream(subscription, signal),
             request: (subscription) => publisher.request(subscription),
             push: writes.push ?? TestRemote.refused("pushes"),

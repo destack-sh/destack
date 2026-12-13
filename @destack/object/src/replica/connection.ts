@@ -46,7 +46,7 @@ import type { ProcedureClient } from "../procedure/index.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { procedureHeaders } from "../client/package.ts";
 import { BOOKMARK_HEADER, Bookmark } from "../procedure/bookmark.ts";
-import { type ObjectConnectionState, ObjectRemote, type Push, type Signer } from "./remote.ts";
+import { ObjectConnectionState, ObjectRemote, type Push, type Signer } from "./remote.ts";
 import { Observable } from "../client/observable.ts";
 import {
     type ObjectQueryInput,
@@ -562,7 +562,7 @@ class ObjectConnectionSocket {
     /** The store procedures over the socket. */
     readonly store: ProcedureClient<ObjectStoreProcedures>;
     /** Whether a socket is open: connecting before the first, then as the last one went. */
-    readonly connection = new Observable<ObjectConnectionState>("connecting");
+    readonly connection = new Observable<ObjectConnectionState>(ObjectConnectionState.connecting);
     /** How the socket opens. */
     readonly #options: ObjectConnectionOptions;
     /** Read where the socket opens at each opening. */
@@ -602,13 +602,17 @@ class ObjectConnectionSocket {
         this.store = client.store;
     }
 
-    /** Change and log the connection's state. */
-    #change(state: ObjectConnectionState, url: string | undefined, failure?: unknown): void {
-        // log only a change
-        if (this.connection.value === state) {
+    /** Change the connection's state, and log a new status. */
+    #change(state: ObjectConnectionState, url: string | undefined): void {
+        // take a changed state, logging only a new status
+        const previous = this.connection.value;
+        if (ObjectConnectionState.equals(previous, state)) {
             return;
         }
-        this.connection.setIfChanged(state);
+        this.connection.set(state);
+        if (previous.status === state.status) {
+            return;
+        }
 
         // log the state, where and why
         const scope = TelemetryScope.of(
@@ -616,20 +620,16 @@ class ObjectConnectionSocket {
             this.#options.environment.telemetry,
         );
         const attributes = {
-            "destack.connection.state": state,
+            "destack.connection.state": state.status,
             ...(this.#options.scope === undefined ? {} : { "destack.scope": this.#options.scope }),
             ...(url === undefined ? {} : { "url.full": ObjectConnectionSocket.#bare(url) }),
-            ...(failure === undefined
-                ? {}
-                : {
-                      "error.type": Failure.of(failure).code,
-                      "error.message": Failure.of(failure).message,
-                  }),
+            ...(state.status === "offline"
+                ? { "error.type": state.failure.code, "error.message": state.failure.message }
+                : {}),
         };
 
         // log a change, or a failure with a stated wait
-        const isWaitStated = failure !== undefined && Failure.of(failure).retryAfter !== undefined;
-        if (failure === undefined || isWaitStated) {
+        if (state.status !== "offline" || state.failure.retryAfter !== undefined) {
             scope.log.info("destack.connection.changed", attributes);
         }
         // warn of any other failure
@@ -659,9 +659,9 @@ class ObjectConnectionSocket {
             const opening = this.#open();
             this.#opened = opening;
             opening.then(
-                (opened) => this.#change("online", opened.url),
+                (opened) => this.#change(ObjectConnectionState.online, opened.url),
                 (error: unknown) => {
-                    this.#change("offline", undefined, error);
+                    this.#change(ObjectConnectionState.offline(error), undefined);
                     if (this.#opened === opening) {
                         this.#opened = undefined;
                     }
@@ -776,7 +776,7 @@ class ObjectConnectionSocket {
             if (this.#live === socket) {
                 this.#live = undefined;
                 this.#opened = undefined;
-                this.#change("offline", located, lost);
+                this.#change(ObjectConnectionState.offline(lost), located);
             }
         });
 
