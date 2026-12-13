@@ -1835,6 +1835,7 @@ async function editorApp(
         screens: [{ ...screen, objects: { memo: { packageId: ADDRESSES.id, type: "memo" } } }],
         opens: [],
         categories: [...categories],
+        panels: [],
         audience: "person" as const,
         packages: [],
         render: { mode: "client" as const, module: EDITOR_MODULE },
