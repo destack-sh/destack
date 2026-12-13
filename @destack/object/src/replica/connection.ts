@@ -19,6 +19,7 @@ import {
     type ClientSocket,
     type Environment,
     REFUSAL_PROTOCOL,
+    Telemetry,
     WebSocketClosure,
 } from "@destack/environment";
 import {
@@ -568,6 +569,12 @@ export class ObjectConnection implements ObjectRemote {
     }
 }
 
+/** The trace headers of a store call's span. */
+interface CallTrace {
+    /** The headers, such as `traceparent`. */
+    readonly trace: Readonly<Record<string, string>>;
+}
+
 /** One socket to a store, opened at the first call and again at the next after it drops. */
 class ObjectConnectionSocket {
     /** The store procedures over the socket. */
@@ -592,9 +599,23 @@ class ObjectConnectionSocket {
         this.#locate = locate;
         const link = this.#link();
         const traced = traceCalls("client", "orpc", options.environment);
+        const { telemetry } = options.environment;
         const client = createORPCClient<ProcedureClient<typeof STORE_ROUTER>>({
             call: (path, input, call) =>
-                traced(path, () => link.call(path, input, call), { signal: call.signal }),
+                traced(
+                    path,
+                    () => {
+                        // inject the call's span while it is active
+                        const trace = new Headers();
+                        Telemetry.inject(trace, telemetry);
+
+                        return link.call(path, input, {
+                            ...call,
+                            context: { trace: Object.fromEntries(trace) },
+                        });
+                    },
+                    { signal: call.signal },
+                ),
         });
         this.store = client.store;
     }
@@ -787,10 +808,10 @@ class ObjectConnectionSocket {
     }
 
     /** Send calls through the open socket with the release and edition each procedure speaks. */
-    #link(): StandardRPCLink<Record<never, never>> {
+    #link(): StandardRPCLink<CallTrace> {
         // read failures with their reason and domain, which oRPC's own decoding drops
         const serializer = new StandardRPCSerializer(new StandardRPCJsonSerializer());
-        const sender: StandardLinkClient<Record<never, never>> = {
+        const sender: StandardLinkClient<CallTrace> = {
             call: async (request) => {
                 // send through the socket open now, refusing one that closes or a call aborted first
                 const { url, socket, peer } = await this.#waitOpened(request.signal);
@@ -810,7 +831,7 @@ class ObjectConnectionSocket {
         return new StandardRPCLink(sender, {
             url: "http://orpc",
             headers: async (options, path) => {
-                // send the release, the edition, the watermarks the call requires and the caller's token, as each HTTP call did
+                // send the release, edition, required watermarks, token and trace, as each HTTP call did
                 const { bookmark } = this.#options;
                 const isBookmarked = bookmark !== undefined && bookmark.watermarks.length > 0;
                 const { url } = await this.#waitOpened(options.signal);
@@ -820,6 +841,7 @@ class ObjectConnectionSocket {
                     ...headersOf(path),
                     ...(isBookmarked ? { [BOOKMARK_HEADER]: bookmark.format() } : {}),
                     ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+                    ...options.context.trace,
                 };
             },
             clientInterceptors: [

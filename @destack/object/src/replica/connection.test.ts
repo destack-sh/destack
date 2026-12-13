@@ -103,6 +103,23 @@ test("multiplex follows over one socket", async () => {
     });
 });
 
+test("answer a call below its client span", async () => {
+    // call the store's watermark over the socket
+    const { served, connection } = await connect();
+    await connection.store.watermark({ scope: spaceId, homes: [] });
+
+    // read the call's spans, each below its parent
+    const { spans } = served.simulation.telemetry;
+    const calls = spans.filter((span) => span.name === "store/watermark");
+    const names = new Map(calls.map((span) => [span.spanContext().spanId, span.name]));
+    const tree = calls
+        .map((span) => `${names.get(span.parentSpanContext?.spanId ?? "") ?? ""} > ${span.name}`)
+        .toSorted();
+
+    // expect the client's span, and the server's answer below it
+    expect(tree).toEqual([" > store/watermark", "store/watermark > store/watermark"]);
+});
+
 test("stop one follow", async () => {
     const { connection, opened } = await connect();
     const stopped = new AbortController();

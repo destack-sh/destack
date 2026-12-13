@@ -5,7 +5,12 @@ import { CallError } from "../error/index.ts";
 import { BOOKMARK_HEADER } from "../procedure/bookmark.ts";
 import { present, schema } from "@destack/schema";
 import { PackageId } from "@destack/package";
-import type { ClientSocket, Environment, WebSocketUpgrade } from "@destack/environment";
+import {
+    type ClientSocket,
+    type Environment,
+    Telemetry,
+    type WebSocketUpgrade,
+} from "@destack/environment";
 import {
     type Hibernation,
     HibernationHost,
@@ -25,8 +30,14 @@ export const ObjectConnectionAttachment = schema.object({
 /** The value a host keeps beside a connection's socket. */
 export type ObjectConnectionAttachment = schema.Infer<typeof ObjectConnectionAttachment>;
 
-/** The upgrade's credentials, which no call takes over: each call carries its own. */
-const UPGRADE_CREDENTIALS = ["authorization", "sec-websocket-protocol", CALLER_HEADER] as const;
+/** The upgrade's credentials and trace, which no call takes over: each call sends its own. */
+const UPGRADE_HEADERS = [
+    "authorization",
+    "sec-websocket-protocol",
+    CALLER_HEADER,
+    "traceparent",
+    "tracestate",
+] as const;
 
 /** The answer to a call frame no procedure matches. */
 const NOT_FOUND: StandardResponse = {
@@ -110,9 +121,10 @@ export class ObjectConnectionServer {
 
     /** Answer one call in its own context: the upgrade's caller, the call's headers and abort. */
     async #answer(request: StandardRequest): Promise<StandardResponse> {
-        // read the call as a request beside the upgrade, without the upgrade's credentials, aborted as its client stops it or the socket closes
+        // read the call as a request beside the upgrade, without the upgrade's credentials and trace,
+        //  aborted as its client stops it or the socket closes
         const headers = new Headers(this.#upgrade.headers);
-        for (const name of UPGRADE_CREDENTIALS) {
+        for (const name of UPGRADE_HEADERS) {
             headers.delete(name);
         }
         for (const [name, value] of Object.entries(request.headers)) {
@@ -128,11 +140,14 @@ export class ObjectConnectionServer {
             request.signal === undefined ? closed : AbortSignal.any([request.signal, closed]);
         const called = new Request(this.#upgrade.url, { headers, signal });
 
-        // run the procedure in a context of its own, its caller verified for this call
+        // run the procedure below the call's trace, its caller verified for this call
         const context = new RequestContext(called, await this.#authenticate(called));
-        const { response } = await this.#procedures().handle(
-            { ...request, signal, body: () => Promise.resolve(request.body) },
-            { context },
+        const parent = Telemetry.extract(headers, this.#telemetry);
+        const { response } = await this.#telemetry.context.with(parent, () =>
+            this.#procedures().handle(
+                { ...request, signal, body: () => Promise.resolve(request.body) },
+                { context },
+            ),
         );
         if (response === undefined) {
             return NOT_FOUND;
