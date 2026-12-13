@@ -606,6 +606,14 @@ async function openHome(): Promise<Served> {
     return { computer: home, cloud: home, login, spaceId: owner.home, address };
 }
 
+/** Serve a second space of the owner's account on the home's computer, with its Home. */
+async function openSecond(home: Served): Promise<Served> {
+    const { owner } = home.computer.world;
+    const spaceId = await home.computer.space(home.login, owner.account, "second");
+
+    return { ...home, spaceId, address: `@${owner.handle}/second` };
+}
+
 /** Serve a work space of the owner's account on their own computer in the home's world. */
 async function openWork(home: Served): Promise<Served> {
     // enroll the owner's computer through the relay in their account, and create the space on it
@@ -971,6 +979,55 @@ test("open an address signed in at Home's origin", async () => {
         origin: await originOf(opened, HOME_INSTALLATION),
         token: false,
         statuses: [303, 200],
+    });
+});
+
+test("open Home in a second space at its origin", async () => {
+    // resolve Home's start view in a second space, signed in from the device's login
+    const opened = await openSecond(await openHome());
+    const { device } = opened.computer;
+    const listener = opened.computer.computer;
+    const session = await device.session(opened.login);
+    const address = ViewAddress.of({
+        space: opened.address,
+        installation: HOME_INSTALLATION,
+        view: "start",
+        path: "/",
+    });
+    const { url } = await device.url(session, address);
+    const { telemetry } = opened.computer.world.simulation;
+    const before = telemetry.logs.length;
+
+    // visit it, then load the page it sends to with the cookie it sets
+    const exchanged = await listener.fetch(new Request(url, { headers: DOCUMENT }));
+    const cookie = firstCookie(exchanged);
+    const page = new URL(header(exchanged, "location"), url);
+    const document = await listener.fetch(
+        new Request(page.href, { headers: { cookie, ...DOCUMENT } }),
+    );
+    const body = await document.text();
+    const heading = /<h1[^>]*>(.*?)<\/h1>/su.exec(body)?.[1]?.replaceAll(/<!--.*?-->/gu, "");
+
+    // read the view failures the render recorded, each with its reason and message
+    const failed = telemetry.logs
+        .slice(before)
+        .filter((record) => record.eventName === "destack.view.failed")
+        .map((record) => [
+            record.attributes["destack.failure.reason"],
+            record.attributes["destack.failure.message"],
+        ]);
+
+    // expect the second space's Home origin to sign the visit in and render the page without failures
+    expect({
+        origin: page.origin,
+        statuses: [exchanged.status, document.status],
+        heading,
+        failed,
+    }).toEqual({
+        origin: await originOf(opened, HOME_INSTALLATION),
+        statuses: [303, 200],
+        heading: "Start: 0",
+        failed: [],
     });
 });
 
