@@ -15,7 +15,6 @@ export const addProperty = defineAction({
                 boolean: { title: t.context("option")`Checkbox` },
                 date: { title: t.context("option")`Date` },
             })
-            .default("string")
             .labeled(t.context("label")`Type`),
     },
 });
