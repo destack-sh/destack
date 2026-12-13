@@ -81,6 +81,8 @@ export function DropdownMenuTrigger<Payload = unknown>(
             return control.state.isFrom(element) ? "true" : "false";
         },
         "aria-controls": control.id,
+        // declare the menu the trigger opens, so the platform keeps it open on the press's release
+        popovertarget: control.id,
         ref: (target: HTMLElement) => {
             element = target;
             if (given === undefined) {
@@ -94,7 +96,11 @@ export function DropdownMenuTrigger<Payload = unknown>(
                 event.preventDefault();
             }
         },
-        onClick: (event) => control.release.click(event, triggerOf(event)),
+        onClick: (event) => {
+            // open or close the menu here, instead of the platform toggling it
+            event.preventDefault();
+            control.release.click(event, triggerOf(event));
+        },
         onKeyDown: (event) => {
             // open on the arrow keys where they open it, focusing the first or the last item
             const isArrow = event.key === "ArrowDown" || event.key === "ArrowUp";
