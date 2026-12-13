@@ -1,3 +1,4 @@
+import { ObjectConnectionState } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
 import { expect, onTestFinished, test } from "@destack/test";
 import { FrameChannel } from "./channel.ts";
@@ -5,6 +6,9 @@ import type { FrameSync } from "./method.ts";
 
 /** A refused mutation the shell dismisses. */
 const REFUSED = "01996ab0-0000-7000-8000-00000000000a";
+
+/** The state of replicas that lost their network. */
+const OFFLINE = ObjectConnectionState.offline(new Error("connection is unavailable"));
 
 /** The action the shell asks the app to run. */
 const GO_TO_LINE = DeclarationReference.parse({
@@ -73,14 +77,14 @@ test("notify and request across a frame's channel", async () => {
     // set the sync from the app, then run an action and dismiss a refusal from the shell
     const ran: DeclarationReference[] = [];
     const { shell, frame, synced, dismissed } = openPair((action) => void ran.push(action));
-    frame.notify("sync.set", { connection: "offline", waiting: 2, refusals: [] });
+    frame.notify("sync.set", { connection: OFFLINE, waiting: 2, refusals: [] });
     const answer = await shell.request("action.run", { action: GO_TO_LINE, input: {} });
     const dismissal = await shell.request("sync.dismiss", { id: REFUSED });
 
     expect({ answer, ran, synced, dismissal, dismissed }).toEqual({
         answer: null,
         ran: [GO_TO_LINE],
-        synced: [{ connection: "offline", waiting: 2, refusals: [] }],
+        synced: [{ connection: OFFLINE, waiting: 2, refusals: [] }],
         dismissal: null,
         dismissed: [REFUSED],
     });
@@ -108,7 +112,11 @@ test("refuse a notification sent as a request, and a request sent as a notificat
 
     // notify expects a method without an answer, and request one with an answer
     expect(() =>
-        frame.request("sync.set", { connection: "online", waiting: 0, refusals: [] }),
+        frame.request("sync.set", {
+            connection: ObjectConnectionState.online,
+            waiting: 0,
+            refusals: [],
+        }),
     ).toThrow(new TypeError("method 'sync.set' is invalid: it does not answer, so notify it"));
     expect(() => shell.notify("action.run", { action: GO_TO_LINE, input: {} })).toThrow(
         new TypeError("method 'action.run' is invalid: it answers, so request it"),

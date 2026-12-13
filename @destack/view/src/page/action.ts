@@ -28,7 +28,7 @@ import {
     Choice,
     creating,
     defineAction,
-    type ObjectConnectionState,
+    ObjectConnectionState,
     type ObjectType,
     Place,
     relationship,
@@ -952,7 +952,7 @@ export class ActionRegistry {
         // wait until the replica has the query, unless its remote is offline
         const settled = new AbortController();
         const offline = connection
-            .until((state) => state === "offline", settled.signal)
+            .until((state) => ObjectConnectionState.isOffline(state), settled.signal)
             .then(
                 () => undefined,
                 (error: unknown) => {

@@ -1,7 +1,7 @@
 import { none } from "@destack/access";
 import { Failure } from "@destack/error";
 import { t } from "@destack/locale";
-import { defineObject, field, type ObjectConnectionState } from "@destack/object";
+import { defineObject, field, ObjectConnectionState } from "@destack/object";
 import { ObjectQuery, Observable, type Subscription } from "@destack/object/client";
 import { PackageVersion } from "@destack/package";
 import { Digest } from "@destack/schema";
@@ -68,7 +68,7 @@ function followTitles(): Subscription<readonly string[]> {
 const titles = ObjectQuery.of(
     note,
     {},
-    new Observable<ObjectConnectionState>("online"),
+    new Observable<ObjectConnectionState>(ObjectConnectionState.online),
     followTitles,
 );
 

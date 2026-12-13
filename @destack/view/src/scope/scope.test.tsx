@@ -140,7 +140,7 @@ function Status() {
 
     return (
         <p>
-            {sync.connection()} {sync.waiting()}
+            {sync.connection().status} {sync.waiting()}
         </p>
     );
 }
