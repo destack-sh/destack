@@ -80,19 +80,21 @@ export async function publishLocal(
     });
 }
 
-/** Drop a local universe's state, then serve it fresh: `local reset [<flags of LocalUniverse>]`. */
+/** Drop a local universe's state, then serve it: `local reset [--fresh] [<flags>]`. */
 export async function resetLocal(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],
 ): Promise<void> {
-    // drop the universe's state
-    const local = await LocalUniverse.of(arguments_, environment);
-    await local.reset();
+    // drop the universe's state, bypassing the seeded snapshot when --fresh is passed
+    const isFresh = arguments_.includes("--fresh");
+    const flags = arguments_.filter((argument) => argument !== "--fresh");
+    const local = await LocalUniverse.of(flags, environment);
+    await local.reset(isFresh);
     local.scope.log.info("platform.universe.reset", {
         "db.namespace": local.database,
         "file.path": local.directory,
     });
 
     // serve it, which sets the fresh universe up
-    await universeLocal(environment, arguments_);
+    await universeLocal(environment, flags);
 }

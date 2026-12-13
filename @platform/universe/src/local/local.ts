@@ -43,7 +43,7 @@ import {
 } from "@destack/package";
 import { BunDistribution } from "@destack/package/bun";
 import { BuildLayer, LAYER_INDEX } from "@destack/package/manifest";
-import { type Identifier, present, schema, Version } from "@destack/schema";
+import { Digest, type Identifier, present, schema, Version } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
 import { BunUniverse } from "@destack/universe/bun";
 import { Profile, Release } from "@destack/update/release";
@@ -150,6 +150,20 @@ const WORKERD_DIRECTORY = "workerd";
 
 /** The directories of a local universe's state, which a reset removes. */
 const STATE_DIRECTORIES = ["universe", "machines", WORKERD_DIRECTORY] as const;
+
+/** The directory holding a quiescent seeded snapshot for fast local resets. */
+const SNAPSHOT_DIRECTORY = "snapshot";
+
+/** The file naming the distribution and app commits a snapshot was captured from. */
+const SNAPSHOT_KEY_FILE = "key.json";
+
+/** The key identifying whether a seeded snapshot matches the current distribution and apps. */
+const SnapshotKey = schema.object({
+    /** The SHA-256 digest of the distribution manifest. */
+    distribution: schema.string(),
+    /** The git HEAD commit of each seeded app package, by package name. */
+    apps: schema.record(schema.string(), schema.string()),
+});
 
 /** The region a local Bun universe runs by default: the platform's own. */
 const LOCAL_REGIONS = REGIONS.filter((region) => region.code === PLATFORM.regionId);
@@ -466,24 +480,36 @@ export class LocalUniverse {
         // serve the universe until a signal, rolling it onto each distribution a publish writes
         while (!signal.aborted) {
             // start the universe on the distribution
-            await using started = await this.#start(definition, custody, mail);
+            let isFresh = false;
+            {
+                await using started = await this.#start(definition, custody, mail);
 
-            // set a fresh universe up, then wait until every machine serves
-            await this.#setUp(signal, initial);
-            initial = undefined;
-            await this.#wait(READINESS, [...this.#regions(), this.#computer()], signal);
-            if (signal.aborted) {
-                break;
-            }
-            yield;
+                // set a fresh universe up, then wait until every machine serves
+                isFresh = await this.#setUp(signal, initial);
+                initial = undefined;
+                await this.#wait(READINESS, [...this.#regions(), this.#computer()], signal);
+                if (signal.aborted) {
+                    break;
+                }
+                if (!isFresh) {
+                    yield;
 
-            // wait for a manifest that ships other releases, which rolls the universe, until the watch ends
-            const next = await this.#nextManifest(changes, shipped);
-            if (next === undefined) {
-                break;
+                    // wait for a manifest that ships other releases, which rolls the universe, until the watch ends
+                    const next = await this.#nextManifest(changes, shipped);
+                    if (next === undefined) {
+                        break;
+                    }
+                    shipped = next;
+                    this.scope.log.info("platform.distribution.rolled", {
+                        "file.path": this.distribution,
+                    });
+                }
             }
-            shipped = next;
-            this.scope.log.info("platform.distribution.rolled", { "file.path": this.distribution });
+
+            // snapshot the quiescent seeded state once before serving, so future resets restore in seconds
+            if (isFresh && !signal.aborted) {
+                await this.#saveSnapshot();
+            }
         }
         this.scope.log.info("platform.universe.signaled", {
             "platform.signal": String(signal.reason),
@@ -510,14 +536,14 @@ export class LocalUniverse {
         return stack.move();
     }
 
-    /** Set up a universe without a signed-in device: sign in, seed and publish the packages. */
+    /** Set up a universe without a signed-in device, answering whether it ran fresh setup. */
     async #setUp(
         signal: AbortSignal,
         initial?: { readonly version: string; readonly build: PlatformBuild },
-    ): Promise<void> {
+    ): Promise<boolean> {
         // keep a universe someone signed in on, else wait until the regions' machines answer
         if (await this.#isSignedIn()) {
-            return;
+            return false;
         }
         await this.#wait(LIVENESS, this.#regions(), signal);
 
@@ -542,6 +568,8 @@ export class LocalUniverse {
         // receive the operator's space's telemetry
         await this.cli(["install", OBSERVABILITY, "--yes"], device);
         this.print("setup", `installed ${OBSERVABILITY}`);
+
+        return true;
     }
 
     /** Report whether someone is signed in on the universe's device. */
@@ -755,22 +783,163 @@ export class LocalUniverse {
         return LocalPublisher.open(`http://${LOOPBACK}:${this.ports.publisher}`, this.environment);
     }
 
-    /** Drop the universe's database, universe and managed machines, and erase its machine. */
-    async reset(): Promise<void> {
-        // erase the universe's machine, refused while it runs, then the database
+    /** Drop the universe's state, restoring a matching seeded snapshot unless forced fresh. */
+    async reset(isFresh = false): Promise<void> {
+        // restore the seeded snapshot when its distribution and app commits still match
+        if (!isFresh && (await this.#restoreSnapshot())) {
+            return;
+        }
+
+        // erase the universe's machine, refused while it runs, then the database and stale snapshot
         const { environment } = this;
         await Computer.erase(
             this.home.directory,
             (service) => new BunKeychain(service, environment.files, { kind: "system" }),
             environment,
         );
-        await this.#administer((pool) => pool.drop(this.database, environment));
+        await this.#administer(async (pool) => {
+            await pool.drop(this.database, environment);
+            await pool.drop(this.#snapshotDatabase, environment);
+        });
 
         // remove the universe's state, keeping the built distribution and content-addressed build store
-        for (const state of STATE_DIRECTORIES) {
+        for (const state of [...STATE_DIRECTORIES, SNAPSHOT_DIRECTORY]) {
             const path = join(this.directory, state);
             await environment.files.remove(path, { recursive: true, force: true });
         }
+    }
+
+    /** The template database storing this universe's seeded snapshot. */
+    get #snapshotDatabase(): string {
+        return `${this.database}_seed`;
+    }
+
+    /** Compute the key of the current distribution manifest and seeded app commits. */
+    async #snapshotKey(): Promise<schema.Infer<typeof SnapshotKey> | undefined> {
+        // require an existing distribution manifest
+        const { environment } = this;
+        const manifest = join(this.distribution, DISTRIBUTION_MANIFEST);
+        if (!(await environment.files.exists(manifest))) {
+            return undefined;
+        }
+        const distribution = await Digest.of(
+            await environment.files.readFile(manifest),
+            environment.crypto,
+        );
+
+        // read each seeded app's HEAD commit
+        const release = new Profile("release");
+        const main = new UniverseHome(release, release.universe, environment.host.home);
+        const commits = await Promise.all(
+            PACKAGES.map(
+                async (name) =>
+                    [name, await readCommit(main.checkout(`/${name}.git`), environment)] as const,
+            ),
+        );
+
+        return { distribution, apps: Object.fromEntries(commits) };
+    }
+
+    /** Snapshot the quiescent seeded database and state directories for fast resets. */
+    async #saveSnapshot(): Promise<void> {
+        // compute the key before writing the snapshot
+        const { environment } = this;
+        const key = await this.#snapshotKey();
+        if (key === undefined) {
+            return;
+        }
+
+        // clone the quiescent database into its template and copy state directories
+        const snapshot = join(this.directory, SNAPSHOT_DIRECTORY);
+        await environment.files.remove(snapshot, { recursive: true, force: true });
+        await environment.files.mkdir(snapshot, { recursive: true });
+        await this.#administer((pool) =>
+            pool.clone(this.database, this.#snapshotDatabase, environment),
+        );
+        for (const state of STATE_DIRECTORIES) {
+            const source = join(this.directory, state);
+            if (await environment.files.exists(source)) {
+                await environment.files.copy(source, join(snapshot, state));
+            }
+        }
+        if (await environment.files.exists(this.home.directory)) {
+            await environment.files.copy(this.home.directory, join(snapshot, "home"));
+        }
+        await environment.files.writeTextFile(
+            join(snapshot, SNAPSHOT_KEY_FILE),
+            `${JSON.stringify(key, undefined, 4)}\n`,
+        );
+        this.scope.log.info("platform.universe.snapshotted", {
+            "db.namespace": this.#snapshotDatabase,
+            "file.path": snapshot,
+        });
+    }
+
+    /** Restore a matching seeded snapshot into the universe's database and state directories. */
+    async #restoreSnapshot(): Promise<boolean> {
+        // verify the snapshot key, home directory and template database all exist and match
+        const { environment } = this;
+        const snapshot = join(this.directory, SNAPSHOT_DIRECTORY);
+        const keyFile = join(snapshot, SNAPSHOT_KEY_FILE);
+        if (
+            !(await environment.files.exists(keyFile)) ||
+            !(await environment.files.exists(this.home.directory))
+        ) {
+            return false;
+        }
+        const current = await this.#snapshotKey();
+        if (current === undefined) {
+            return false;
+        }
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(await environment.files.readTextFile(keyFile));
+        } catch {
+            return false;
+        }
+        const stored = SnapshotKey.safeParse(parsed);
+        if (!stored.success || JSON.stringify(stored.data) !== JSON.stringify(current)) {
+            return false;
+        }
+        let hasDatabase = false;
+        await this.#administer(async (pool) => {
+            hasDatabase = await pool.exists(this.#snapshotDatabase, environment);
+        });
+        if (!hasDatabase) {
+            return false;
+        }
+
+        // refuse restoring while the local machine is still running
+        {
+            await using lock = await environment.files.tryLock(
+                join(this.home.directory, "machine.lock"),
+                "exclusive",
+            );
+            if (lock === undefined) {
+                throw new Error("cannot reset the local universe: running, so stop it first");
+            }
+        }
+
+        // clone the template database and replace the state directories while keeping the keychain
+        await this.#administer((pool) =>
+            pool.clone(this.#snapshotDatabase, this.database, environment),
+        );
+        for (const state of STATE_DIRECTORIES) {
+            const target = join(this.directory, state);
+            await environment.files.remove(target, { recursive: true, force: true });
+            const source = join(snapshot, state);
+            if (await environment.files.exists(source)) {
+                await environment.files.copy(source, target);
+            }
+        }
+        await environment.files.remove(this.home.directory, { recursive: true, force: true });
+        await environment.files.copy(join(snapshot, "home"), this.home.directory);
+        this.scope.log.info("platform.universe.restored", {
+            "db.namespace": this.database,
+            "file.path": snapshot,
+        });
+
+        return true;
     }
 
     /** Print how to open the universe in a browser and the cli. */
