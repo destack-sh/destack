@@ -57,7 +57,7 @@ import {
 } from "../object/index.ts";
 import accountPackage from "../package.ts";
 import { UniverseOrigin } from "../address/address.ts";
-import { accountServer, Platform, PlatformDefinition } from "../server/index.ts";
+import { AccountServer, Platform, PlatformDefinition } from "../server/index.ts";
 import { TestBrowser } from "./browser.ts";
 import { TestDns } from "./dns.ts";
 import type { DnsResolver } from "../server/dns-resolver.ts";
@@ -1128,14 +1128,13 @@ export class TestAccount implements AsyncDisposable {
         const store = new ObjectStore({
             servers: [
                 objectServer,
-                accountServer({
+                new AccountServer({
                     universe: UNIVERSE,
                     resolver: options.resolver ?? new TestDns(),
                     home: options.home,
-                    signIn: signIn.promise,
                     entitlement: (accountId) => entitlement.of(accountId),
                     entitlementWatches: [],
-                }),
+                }).implementation(signIn.promise),
                 settingServer({ after: [] }),
             ].map((implementation) => testLocal(implementation)),
             // open the version a value names, as the universe installs no release

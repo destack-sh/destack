@@ -1,5 +1,6 @@
 import type { UniverseOrigin } from "../address/address.ts";
 import { implementPackage, type PackageImplementation } from "@destack/object/server";
+import type { ObjectType } from "@destack/object";
 import type { BetterAuthAuthenticator } from "../better-auth/authenticator.ts";
 import type { Watch } from "@destack/db/database";
 import type { Identifier } from "@destack/schema";
@@ -35,18 +36,27 @@ export interface AccountOptions {
     readonly resolver: DnsResolver;
     /** The app every space installs at its creation. */
     readonly home: Home;
-    /** The universe's sign-in, which answers the oauth mount once the store exists. */
-    readonly signIn: Promise<BetterAuthAuthenticator>;
     /** Read an account's plan, as the universe's finance decides it. */
     readonly entitlement: (accountId: Identifier<"account">) => Entitlement;
     /** The rows the plans derive from, each keyed to its account by the watched row's `scope`. */
     readonly entitlementWatches: readonly Watch[];
 }
 
-/** Serve the account package in the universe's store, its oauth mount answering sign-in. */
-export function accountServer(options: AccountOptions): PackageImplementation {
-    return implementPackage(accountPackage, {
-        objects: [
+/** The account package as the universe serves it. */
+export class AccountServer {
+    /** What the universe serves the package with. */
+    readonly options: AccountOptions;
+
+    /** Serve the account package with the universe's options. */
+    constructor(options: AccountOptions) {
+        this.options = options;
+    }
+
+    /** Implement the package's object types. */
+    objects(): ObjectType[] {
+        const { options } = this;
+
+        return [
             implementUser(),
             implementAccount(),
             implementOrganization(),
@@ -67,8 +77,15 @@ export function accountServer(options: AccountOptions): PackageImplementation {
             // apply the stages an account's stack declares
             stage.implement({ declaration: {} }),
             implementClaim(),
-        ],
-        mounts: { oauth: async (request) => (await options.signIn).handler(request) },
-        responseHeaders: { "Cache-Control": "no-store" },
-    });
+        ];
+    }
+
+    /** Serve the package, its oauth mount answering the universe's sign-in. */
+    implementation(signIn: Promise<BetterAuthAuthenticator>): PackageImplementation {
+        return implementPackage(accountPackage, {
+            objects: this.objects(),
+            mounts: { oauth: async (request) => (await signIn).handler(request) },
+            responseHeaders: { "Cache-Control": "no-store" },
+        });
+    }
 }
