@@ -9,6 +9,8 @@ import {
     ShellContent,
     ShellEnd,
     ShellLayout,
+    ShellMap,
+    ShellMapRegion,
     ShellStart,
     ShellToggle,
 } from "./index.ts";
@@ -77,5 +79,38 @@ test("fold and unfold a region from the status bar, saving each layout", () => {
         folded: { hidden: true, pressed: "false" },
         hidden: false,
         pressed: "true",
+    });
+});
+
+test("step a bottom running across off from the shell's map", () => {
+    const [layout, setLayout] = createSignal(ShellLayout.align(ShellLayout.of(), "justify"));
+    const { container } = render(() => (
+        <Shell layout={layout()} onLayoutChange={setLayout}>
+            <ShellBottom aria-label="Output">Output</ShellBottom>
+            <ShellContent>
+                <ShellMap aria-label="Panels">
+                    <ShellMapRegion region="bottom" aria-label="Output" />
+                </ShellMap>
+            </ShellContent>
+        </Shell>
+    ));
+
+    // step the bottom off from its picture
+    const region = present(
+        container.querySelector<HTMLElement>('button[aria-label="Output"]'),
+        "the bottom's picture",
+    );
+    const bottom = present(container.querySelector("aside"), "the bottom");
+    region.click();
+    flush();
+
+    expect({
+        layout: layout(),
+        hidden: bottom.hidden,
+        pressed: region.getAttribute("aria-pressed"),
+    }).toEqual({
+        layout: { sizes: {}, folded: ["bottom"], alignment: "center" },
+        hidden: true,
+        pressed: "false",
     });
 });

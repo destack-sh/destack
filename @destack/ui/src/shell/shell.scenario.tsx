@@ -1,14 +1,26 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Avatar, AvatarFallback } from "../avatar/index.ts";
-import { Empty, EmptyHeader, EmptyTitle } from "../empty/index.ts";
+import * as style from "@destack/style";
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "../empty/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Rail, RailContent, RailFooter, RailHeader, RailItem } from "../rail/index.ts";
 import { createSignal } from "@destack/view";
 import { Header, HeaderTitle } from "../header/index.ts";
 import { StatusBar, StatusBarGroup, StatusBarItem } from "../status-bar/index.ts";
 import { ShellLayout } from "./layout.ts";
+import { ShellMap, ShellMapRegion } from "./map.tsx";
 import { Shell, ShellBottom, ShellContent, ShellEnd, ShellStart, ShellToggle } from "./shell.tsx";
+
+/** The width of the map of the panels, as wide as a menu. */
+const MAP_WIDTH = "12rem";
+
+/** The styles of the space's frame. */
+const styles = style.create({
+    map: {
+        inlineSize: MAP_WIDTH,
+    },
+});
 
 /** A space's frame: its apps down the rail, the shown app beside, and its statuses under it. */
 export const shellSpace = defineScenario({
@@ -74,6 +86,15 @@ export const shellSpace = defineScenario({
                         <EmptyHeader>
                             <EmptyTitle>Tasks</EmptyTitle>
                         </EmptyHeader>
+
+                        {/* Map of the panels, each stepped on and off */}
+                        <EmptyContent>
+                            <ShellMap aria-label="Panels" xstyle={styles.map}>
+                                <ShellMapRegion region="start" aria-label="Projects" />
+                                <ShellMapRegion region="bottom" aria-label="Activity" />
+                                <ShellMapRegion region="end" aria-label="Details" />
+                            </ShellMap>
+                        </EmptyContent>
                     </Empty>
                 </ShellContent>
 
