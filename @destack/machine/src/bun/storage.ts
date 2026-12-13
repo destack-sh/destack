@@ -60,6 +60,8 @@ export interface LocalSpaceStorageOptions {
     readonly mail: Connector<MailTransport>;
     /** Where the spaces' databases live: SQLite files below the directory, or a cluster. */
     readonly databases: "files" | URL;
+    /** The migrated SQLite templates by migration stamp, reused across open hosts when given. */
+    readonly templates?: Map<string, Promise<Uint8Array>>;
 }
 
 /** The spaces' storage on a computer: SQLite files or schemas, local buckets and Git. */
@@ -109,6 +111,7 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
                 ? new BunSqliteDatabaseHost(
                       pathToFileURL(`${options.directory}/`),
                       options.environment,
+                      options.templates,
                   )
                 : new PostgresDatabaseHost(options.databases, options.environment);
         const providers = [

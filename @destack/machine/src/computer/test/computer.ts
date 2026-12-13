@@ -386,6 +386,7 @@ export class TestComputer implements AsyncDisposable {
             manifest: (options.bundle ?? distribution).manifest,
             layer: (options.bundle ?? distribution).layer,
             trees: { directory: (options.bundle ?? distribution).trees, pruning: "shared" },
+            templates: (options.bundle ?? distribution).templates,
             ...(options.distribution === undefined ? {} : { distribution: options.distribution }),
             ...(enrollment === undefined ? {} : { enrollment }),
             shutdown: () => {},

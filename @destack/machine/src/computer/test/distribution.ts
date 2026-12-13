@@ -129,6 +129,8 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     readonly layer: BuildLayer;
     /** The dependency trees the run's computers and worlds share. */
     readonly trees: string;
+    /** The migrated SQLite templates by migration stamp, reused across the run's computers. */
+    readonly templates = new Map<string, Promise<Uint8Array>>();
     /** The run's build store the server builds read from, open until the distribution closes. */
     readonly #store: LocalBuildStore;
 

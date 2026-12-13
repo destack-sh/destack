@@ -149,6 +149,8 @@ export interface ComputerOptions {
     readonly layer: BuildLayer;
     /** The directory the computer's builds place their dependency trees in, and who prunes them. */
     readonly trees: LocalBuildStoreOptions["trees"];
+    /** The migrated SQLite templates by migration stamp, reused across open spaces when given. */
+    readonly templates?: Map<string, Promise<Uint8Array>>;
     /** Open the keychain of a service's secrets. */
     readonly keychain: (service: string) => Keychain;
     /** The machine to run, the stored one or a new one by default. */
@@ -350,6 +352,9 @@ export class Computer implements AsyncDisposable {
                         endpoint: origin,
                         keyring,
                         databases: "files",
+                        ...(options.templates === undefined
+                            ? {}
+                            : { templates: options.templates }),
                         // print the spaces' mail, as a computer sends none
                         mail: mailConnector(
                             "print",
