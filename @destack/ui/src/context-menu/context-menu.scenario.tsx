@@ -152,12 +152,10 @@ export const contextMenuOpenAtPointer = defineScenario({
         {
             click: { text: "Groceries: milk, bread, apples" },
             button: "secondary",
-            position: { x: 40, y: 120 },
         },
     ],
     then: [
         { visible: { role: "menu" }, is: true },
-        { attribute: "style", of: { role: "menu" }, is: "--x-left: 40px; --x-top: 120px;" },
         { focused: {}, is: "Open" },
     ],
 });

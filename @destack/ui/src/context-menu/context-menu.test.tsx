@@ -49,3 +49,32 @@ test("act on the menu's element", () => {
 
     expect(ran).toEqual(["second", "area"]);
 });
+
+test("open at the pointer", () => {
+    // right-click the area at a point
+    stubPopovers();
+    const { container } = render(() => (
+        <ContextMenu>
+            <ContextMenuTrigger>Groceries</ContextMenuTrigger>
+            <ContextMenuContent>
+                <MenuAction action={open} />
+            </ContextMenuContent>
+        </ContextMenu>
+    ));
+    flush();
+    const trigger = container.querySelector("[data-slot=context-menu-trigger]");
+    trigger?.dispatchEvent(
+        new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            clientX: 40,
+            clientY: 120,
+        }),
+    );
+    flush();
+
+    // place the menu at that point
+    expect(document.querySelector("[role=menu]")?.getAttribute("style")).toBe(
+        "--x-left: 40px; --x-top: 120px;",
+    );
+});
