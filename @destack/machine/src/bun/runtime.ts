@@ -181,8 +181,10 @@ export class BunRuntime implements Runtime {
                 }
 
                 // link the builtins to this process's own and import the export
-                const directory = await this.#build(image);
-                const imports = await this.#imports(read);
+                const [directory, imports] = await Promise.all([
+                    this.#build(image),
+                    this.#imports(read),
+                ]);
 
                 // load the modules as one real operation, completed in order whether the host loaded them before or not
                 return await this.#environment.scheduler.run(async () => {
@@ -203,22 +205,19 @@ export class BunRuntime implements Runtime {
 
     /** List the modules the builds Bun loads of an image may load: imports and Bun exports. */
     async #imports(image: BuildImage): Promise<string[]> {
-        // read each build Bun loads once, as placing it did
+        // read each build Bun loads in one batch, as placing it did
         const loaded = await BuildImage.loads(
             image,
             BUN_RUNTIME,
             (needed) => this.#packages.contents(needed),
             "export",
         );
+        const readers = await this.#packages.readers([...loaded]);
         const builds = await Promise.all(
-            [...loaded].map(async (each) => {
-                const reader = await this.#packages.contents(each);
-
-                return {
-                    name: reader.manifest.package.name,
-                    outputs: await reader.outputs(BUN_RUNTIME),
-                };
-            }),
+            [...readers.values()].map(async (reader) => ({
+                name: reader.manifest.package.name,
+                outputs: await reader.outputs(BUN_RUNTIME),
+            })),
         );
 
         // take every module the outputs import, and each build's exports but its workloads' entries and tests
