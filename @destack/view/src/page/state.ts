@@ -159,6 +159,9 @@ export function useAction<Inputs extends ActionInputs>(
 
     // title each chosen value
     const chosen = createMemo((): readonly Choice[] | Promise<readonly Choice[]> => {
+        // follow the locale the titles render in, read before the rows they await
+        void locale.tag;
+
         // keep an unset value only where the input lists one, such as no priority
         const own = place();
         const asked = input();
