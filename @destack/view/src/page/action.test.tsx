@@ -1172,6 +1172,47 @@ test("follow shared target values", async () => {
     });
 });
 
+test("search no objects for a place without a text", async () => {
+    // follow a place without a text, then with one
+    const { actions, cards } = await openPage();
+    const [apples] = cards;
+    actions.place(() => Place.selected([present(apples, "apples")]));
+    const searched = vi.spyOn(actions, "search");
+    const [text, setText] = createSignal<string | undefined>(undefined);
+    const { container } = render(
+        () => {
+            const own = useAction(() => {
+                const typed = text();
+
+                return typed === undefined
+                    ? { action: follow, element: null }
+                    : { action: follow, element: null, text: typed };
+            });
+
+            return <output>{titlesOf(own.choices())}</output>;
+        },
+        { actions },
+    );
+    flush();
+    const closed = { searches: searched.mock.calls.length, shown: container.textContent };
+
+    // open it with an empty text, and wait for the cards of apples' board
+    setText("");
+    await expect
+        .poll(() => {
+            flush();
+
+            return container.textContent;
+        })
+        .toBe("Apples,Bread");
+
+    // expect no search while closed, one once a text lists
+    expect({ closed, searches: searched.mock.calls.length }).toEqual({
+        closed: { searches: 0, shown: "" },
+        searches: 1,
+    });
+});
+
 /** Write the titles of some choices, nothing for none. */
 function titlesOf(choices: readonly Choice[] | undefined): string {
     return (choices ?? []).map(({ title }) => title).join();
