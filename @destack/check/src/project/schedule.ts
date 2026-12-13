@@ -8,16 +8,16 @@ import type { TestStore } from "./store.ts";
 const TARGET_FAST_MILLISECONDS = 35_000;
 
 /** The target work per scenario or browser runner, in milliseconds. */
-const TARGET_SCENARIO_MILLISECONDS = 45_000;
+const TARGET_SCENARIO_MILLISECONDS = 35_000;
 
 /** The most check or unit runners a schedule uses. */
-const MOST_FAST_RUNNERS = 10;
+const MAX_FAST_RUNNERS = 10;
 
 /** The most scenario runners a schedule uses. */
-const MOST_SCENARIO_RUNNERS = 20;
+const MAX_SCENARIO_RUNNERS = 32;
 
 /** The most browser runners a schedule uses. */
-const MOST_BROWSER_RUNNERS = 6;
+const MAX_BROWSER_RUNNERS = 6;
 
 /** A test file's duration before any run recorded one: machine's files took a median 1.9 s. */
 const ASSUMED_FILE_MILLISECONDS = 2000;
@@ -183,7 +183,7 @@ export class Schedule {
         );
         const scenarioTarget = Math.max(
             TARGET_SCENARIO_MILLISECONDS,
-            Math.ceil(scenarioTotal / MOST_SCENARIO_RUNNERS),
+            Math.ceil(scenarioTotal / MAX_SCENARIO_RUNNERS),
         );
         const scenarioItems: TierItem[] = read
             .filter((entry) => entry.scenarioFiles.length > 0)
@@ -193,7 +193,7 @@ export class Schedule {
                     entry.scenarioFiles,
                     fileMedian,
                     scenarioTarget,
-                    MOST_SCENARIO_RUNNERS,
+                    MAX_SCENARIO_RUNNERS,
                     entry.browserFiles.length > 0,
                 ),
             );
@@ -204,7 +204,7 @@ export class Schedule {
         );
         const browserTarget = Math.max(
             TARGET_SCENARIO_MILLISECONDS,
-            Math.ceil(browserTotal / MOST_BROWSER_RUNNERS),
+            Math.ceil(browserTotal / MAX_BROWSER_RUNNERS),
         );
         const browserItems: TierItem[] = read
             .filter((entry) => entry.browserFiles.length > 0)
@@ -214,25 +214,25 @@ export class Schedule {
                     entry.browserFiles,
                     fileMedian,
                     browserTarget,
-                    MOST_BROWSER_RUNNERS,
+                    MAX_BROWSER_RUNNERS,
                     true,
                 ),
             );
 
         return new Schedule({
             check,
-            unit: packTests("test.unit", unitItems, TARGET_FAST_MILLISECONDS, MOST_FAST_RUNNERS),
+            unit: packTests("test.unit", unitItems, TARGET_FAST_MILLISECONDS, MAX_FAST_RUNNERS),
             scenario: packTests(
                 "test.scenario",
                 scenarioItems,
                 TARGET_SCENARIO_MILLISECONDS,
-                MOST_SCENARIO_RUNNERS,
+                MAX_SCENARIO_RUNNERS,
             ),
             browser: packTests(
                 "test.browser",
                 browserItems,
                 TARGET_SCENARIO_MILLISECONDS,
-                MOST_BROWSER_RUNNERS,
+                MAX_BROWSER_RUNNERS,
             ),
         });
     }
@@ -249,7 +249,7 @@ function packChecks(
         sum(items.map((item) => item.weight)),
         items.length,
         TARGET_FAST_MILLISECONDS,
-        MOST_FAST_RUNNERS,
+        MAX_FAST_RUNNERS,
     );
 
     return pack(items, count, (item) => item.weight)
