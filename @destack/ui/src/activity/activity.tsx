@@ -40,11 +40,13 @@ const styles = style.create({
         paddingBlockStart: space[1],
         color: color.foreground,
     },
+    // end the feed with room before what follows it, such as a composer
     activity: {
         display: "flex",
         flexDirection: "column",
         margin: 0,
         padding: 0,
+        paddingBlockEnd: space[3],
         listStyleType: "none",
         minWidth: 0,
     },
