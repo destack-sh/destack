@@ -15,7 +15,7 @@ import { TestDatabase } from "@destack/db/test";
 import { PackageVersion } from "@destack/package";
 import { definePackage } from "@destack/object";
 import { RequestId, Scope } from "@destack/sync";
-import { type ObjectConnection, TextDocument } from "./index.ts";
+import { type ObjectConnection, ObjectRemote, TextDocument } from "./index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import {
     textChunkTable,
@@ -456,6 +456,33 @@ test("converge predicted edits", async () => {
         expect([await body(carol.live), stored]).toEqual([[], []]);
         expect([alice.errors, bob.errors, carol.errors]).toEqual([[], [], []]);
     })();
+});
+
+test("open the text a replica holds offline", async () => {
+    // open a replica that never reaches its home, and predict a document with a body
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(DeviceReplica.tables({ document }), {
+        environment: world,
+    });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { document });
+    const client = await DeviceReplica.open({
+        environment: world,
+        database: storage.database,
+        objects: { document },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(() => client.$close());
+    const { id } = await client.document.create({ title: "Plan", body: [{ text: "Apples" }] })
+        .predicted;
+
+    // settle once offline, holding the predicted text
+    const text = client.$text(document, id, "body");
+    onTestFinished(() => text.close());
+    await text.ready;
+    expect(text.rope.read().text()).toBe("Apples");
 });
 
 test("type after a refused edit", async () => {
