@@ -3,6 +3,7 @@ import { IconLibrary, IconSprite } from "@destack/icon";
 import { IconSpriteDocument } from "@destack/view";
 import { TestDatabase } from "@destack/db/test";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
+import { ObjectConnectionState } from "@destack/object";
 import { Observable, type ObjectRemote, type Push } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { Digest, type JsonObject } from "@destack/schema";
@@ -46,7 +47,7 @@ function recording(calls: [string, JsonObject][]): ObjectRemote {
     let sequence = 0;
 
     return {
-        connection: new Observable("online"),
+        connection: new Observable(ObjectConnectionState.online),
         stream: (_subscription, signal) => ({
             [Symbol.asyncIterator]: () => ({
                 next: async () => {
