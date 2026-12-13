@@ -177,6 +177,7 @@
         "./object-properties": "./src/object-properties/index.ts",
         "./object-table": "./src/object-table/index.ts",
         "./icon": "./src/icon/index.ts",
+        "./icon.stylex": "./src/icon/icons.stylex.ts",
         "./bubble": "./src/bubble/index.ts",
         "./interaction": "./src/interaction/index.ts",
         "./drag": "./src/drag/index.ts",
