@@ -39,7 +39,8 @@ import {
     ProgressRange,
     ProgressTrack,
 } from "../progress/index.ts";
-import type { RenderAttributes } from "../render/index.ts";
+import { mergeProperties, type RenderAttributes } from "../render/index.ts";
+import { Hint } from "../tooltip/index.ts";
 import { StatusBarButton, StatusBarItem } from "./status-bar.tsx";
 
 /** The size of a status's mark, its icon or progress ring: a tab's icon's. */
@@ -178,8 +179,9 @@ export interface StatusBarMarkProperties {
 
 /** Render a status as the bar shows it: a panel of its rows, a button for its action, or text. */
 export function StatusBarEntry(properties: StatusBarEntryProperties): JSX.Element {
-    // draw the mark before the text, the status's place in the bar setting when it goes to the menu
+    // draw the mark before the text, the text only for screen readers on a status shown by its icon
     const content = () => properties.entry.content;
+    const isIcon = () => content().display === "icon";
     const label = () => (
         <>
             <StatusBarMark
@@ -188,32 +190,31 @@ export function StatusBarEntry(properties: StatusBarEntryProperties): JSX.Elemen
                 progress={content().progress}
             />
             <span
-                title={content().text}
-                {...style.attrs(content().display === "icon" ? visuallyHiddenStyle() : styles.text)}
+                title={isIcon() ? undefined : content().text}
+                {...style.attrs(isIcon() ? visuallyHiddenStyle() : styles.text)}
             >
                 {content().text}
             </span>
         </>
     );
-    const overflow = () => ({
-        priority: properties.entry.priority,
-        label: properties.entry.title,
-        // tell an icon's text on hover
-        ...(content().display === "icon" ? { title: content().text } : {}),
-    });
+    const overflow = () => ({ priority: properties.entry.priority, label: properties.entry.title });
 
-    // open the panel, run the action, or only tell
-    return (
+    // open the panel, run the action, or only tell, with a hint's attributes
+    const entry = (hint: RenderAttributes): JSX.Element => (
         <Show
             when={content().rows}
             fallback={
                 <Show
                     when={content().action}
-                    fallback={<StatusBarItem {...overflow()}>{label()}</StatusBarItem>}
+                    fallback={
+                        <StatusBarItem {...mergeProperties(hint, overflow())}>
+                            {label()}
+                        </StatusBarItem>
+                    }
                 >
                     {(action) => (
                         <StatusBarButton
-                            {...overflow()}
+                            {...mergeProperties(hint, overflow())}
                             onClick={() => properties.onRun(action(), {})}
                         >
                             {label()}
@@ -225,7 +226,12 @@ export function StatusBarEntry(properties: StatusBarEntryProperties): JSX.Elemen
             {(rows) => (
                 <Popover>
                     <PopoverTrigger
-                        render={(attributes) => <StatusBarButton {...attributes} {...overflow()} />}
+                        render={(attributes) => (
+                            <StatusBarButton
+                                {...mergeProperties(attributes, hint)}
+                                {...overflow()}
+                            />
+                        )}
                     >
                         {label()}
                     </PopoverTrigger>
@@ -238,6 +244,13 @@ export function StatusBarEntry(properties: StatusBarEntryProperties): JSX.Elemen
                     </PopoverContent>
                 </Popover>
             )}
+        </Show>
+    );
+
+    // tell a status shown by its icon in a hint
+    return (
+        <Show when={isIcon()} fallback={entry({})}>
+            <Hint text={content().text}>{entry}</Hint>
         </Show>
     );
 }
