@@ -1,5 +1,12 @@
-import { BearerProtocol } from "@destack/environment";
-import { SOCKET_HEADER, SocketAcceptance } from "@destack/object/workload";
+import { BearerProtocol, type ServerSocket } from "@destack/environment";
+import { Failure } from "@destack/error";
+import {
+    SOCKET_HEADER,
+    SOCKET_INSTANCE_HEADER,
+    SocketAcceptance,
+    SocketMessage,
+} from "@destack/object/workload";
+import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { SocketBridge } from "./bridge.ts";
@@ -54,3 +61,103 @@ test("forward a socket with its upgrade's headers, its token as a subprotocol", 
         "orpc",
     ]);
 });
+
+test("name the target and close event of a refused socket", async () => {
+    // refuse every upgrade at the other origin
+    await using simulation = testSimulation();
+    simulation.network.server("machine").http({
+        hostname: "machine.test",
+        port: 443,
+        fetch: () => new Response("upgrade refused", { status: 403 }),
+        websocket: { open: () => undefined, message: () => undefined, close: () => undefined },
+    });
+
+    // forward an upgrade there
+    const bridge = new SocketBridge(
+        { answer: async () => new Response(null, { status: 204 }) },
+        simulation.environment("relay"),
+    );
+    const upgrade = new Request("https://machine.test/connect?scope=space-1", {
+        headers: { upgrade: "websocket", connection: "Upgrade" },
+    });
+    const answer = await bridge.forward(upgrade);
+
+    // expect the refusal to name the full target and how its socket closed
+    const failure = await Failure.read(answer);
+    expect([answer.status, failure.reason, failure.message]).toEqual([
+        502,
+        "TARGET_UNREACHABLE",
+        "could not open a socket to 'wss://machine.test/connect?scope=space-1': closed with 1006 ''",
+    ]);
+
+    // expect a record of the headers the refused upgrade sent
+    const refused = simulation.telemetry.logs
+        .filter((record) => record.eventName === "destack.bridge.refused")
+        .map((record) => record.attributes);
+    expect(refused).toEqual([
+        {
+            "url.full": "wss://machine.test/connect?scope=space-1",
+            "websocket.close.code": 1006,
+            "destack.bridge.headers.size": 33,
+            "destack.bridge.header.largest": "connection",
+            "destack.bridge.header.largest.size": 17,
+        },
+    ]);
+});
+
+test("forward each end's close code and reason across the bridge", async () => {
+    // accept upgrades at the other origin, keeping each socket and recording each close
+    await using simulation = testSimulation();
+    const servers: ServerSocket<undefined>[] = [];
+    const closes: [number, string][] = [];
+    simulation.network.server("machine").http({
+        hostname: "machine.test",
+        port: 443,
+        fetch: () => ({ attachment: undefined, headers: { "sec-websocket-protocol": "orpc" } }),
+        websocket: {
+            open: (socket) => void servers.push(socket),
+            message: () => undefined,
+            close: (_socket, code, reason) => void closes.push([code, reason]),
+        },
+    });
+
+    // bridge two upgrades, taking the close each delivers to its client
+    const delivered = Promise.withResolvers<Awaited<ReturnType<typeof SocketMessage.closed>>>();
+    const bridge = new SocketBridge(
+        {
+            answer: async (_instance, request) => {
+                if (request.method === "DELETE") {
+                    delivered.resolve(await SocketMessage.closed(request));
+                }
+
+                return new Response(null, { status: 204 });
+            },
+        },
+        simulation.environment("relay"),
+    );
+    const first = await bridge.forward(upgradeRequest());
+    const second = await bridge.forward(upgradeRequest());
+    const instance = present(second.headers.get(SOCKET_INSTANCE_HEADER), "the second bridge");
+
+    // close the first at the other origin, and the second at its client
+    present(servers[0], "the first socket").close(4001, "moved");
+    await bridge.receive(instance, new Request("http://bridge", SocketMessage.close(4002, "left")));
+    await simulation.idle();
+
+    // expect the other origin's close at the client, and both closes at the other origin
+    expect([first.status, await delivered.promise, closes]).toEqual([
+        200,
+        { code: 4001, reason: "moved" },
+        [
+            [4001, "moved"],
+            [4002, "left"],
+        ],
+    ]);
+});
+
+/** Build an upgrade to the other origin's socket. */
+function upgradeRequest(): Request {
+    return new Request("https://machine.test/connect", {
+        headers: { upgrade: "websocket", connection: "Upgrade", "sec-websocket-protocol": "orpc" },
+    });
+}
