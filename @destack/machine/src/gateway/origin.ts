@@ -1,13 +1,11 @@
 import { Catalog } from "@destack/locale";
 import * as accountObject from "@destack/account/object";
-import { AccountError } from "@destack/account/error";
-import { Failure, HTTP_DOMAIN } from "@destack/error";
 import { OriginPath, PackageId, PackageModule, Sandbox } from "@destack/package";
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
 import { ConsentRequest, type GrantDetail } from "@destack/account/authentication";
-import { Bearer, type ExchangeSubject, PersonCredential, TokenCache } from "@destack/access/token";
+import { type ExchangeSubject, PersonCredential, TokenCache } from "@destack/access/token";
 import {
     InstallationMount,
     InstallationName,
@@ -35,15 +33,8 @@ import {
     StepUp,
     LinkSecret,
 } from "@destack/access";
-import { IdentityError, Jwt, type JwtClaims, Proof, PROOF_HEADER } from "@destack/identity";
-import {
-    BearerProtocol,
-    copyRequest,
-    Forwarded,
-    HostAddress,
-    Pipe,
-    WebSocketUpgrade,
-} from "@destack/environment";
+import { Proof, PROOF_HEADER } from "@destack/identity";
+import { BearerProtocol, copyRequest, WebSocketUpgrade } from "@destack/environment";
 import installationPackage from "@destack/installation/package";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import accountPackage from "@destack/account/package";
@@ -57,7 +48,6 @@ import {
     ViewScreen,
     ViewPath,
 } from "@destack/package/manifest";
-import { MediaType, PackageFile } from "@destack/package/file";
 import { BuildBundle } from "@destack/build/bundle";
 import { Bookmark, type ObjectClient, type ObjectsOf } from "@destack/object/client";
 import {
@@ -73,17 +63,14 @@ import {
     PageHead,
     SCENARIO_VIEW,
     ViewContext,
-    ViewEntry,
     AUTHORIZE_WINDOW,
     ViewState,
 } from "@destack/view/declare";
-import { LINK_SECRET_HEADER } from "@destack/object/server";
 import { PARTITION_HEADER, PARTITION_PARAMETER } from "@destack/object/workload";
 import { ScopePrimary } from "./primary.ts";
 import { MachineError } from "../error/index.ts";
 import { Memo } from "./memo.ts";
 import machinePackage from "../package.ts";
-import { DEVELOPMENT_PATH } from "../computer/checkout/index.ts";
 import { OriginCookie } from "./cookie.ts";
 import { StaticHost, AssetIndex } from "@destack/view/static/host";
 
@@ -114,17 +101,9 @@ const SIGN_IN_SECONDS = 10 * 60;
 /** The scopes an origin signs a person in with: who they are and their profile. */
 const ORIGIN_SCOPES = ["openid", "profile"];
 
-/** The cookie with the secrets of the links a visitor opened the origin's views by. */
-export const LINK_COOKIE = "destack-link";
-
-/** The label the space's key deriver derives the key signing its pages' sessions under. */
-const SESSION_LABEL = { label: "@destack/machine/page-session", context: "" } as const;
-
-/** The label the key telling a space's anonymous visitors apart derives under. */
-const VISITOR_LABEL = { label: "@destack/machine/visitor", context: "" } as const;
-
-/** The bytes of a visitor's HMAC its key takes, 128 bits. */
-const VISITOR_KEY_BYTES = 16;
+import { LINK_COOKIE, OriginSession } from "./session.ts";
+import { OriginView } from "./view.ts";
+export { LINK_COOKIE };
 
 /** The largest client registration a page sends, in bytes. */
 const REGISTRATION_BYTES = 16 * 1024;
@@ -147,23 +126,11 @@ const MAX_LINKS = 32;
 /** The methods a page's files and documents answer, as static hosts answer them. */
 const FILE_METHODS = "GET, HEAD";
 
-/** The media types a file is sent gzip-compressed in: text, scripts, JSON, SVG and WebAssembly. */
-const COMPRESSIBLE =
-    /^(?:text\/|application\/(?:json|javascript|wasm|manifest\+json)|image\/svg\+xml)/u;
+/** Default path below the machine package serving development checkouts. */
+const DEFAULT_DEVELOPMENT_PATH = "/development";
 
-/** An `accept-encoding` header listing gzip with a weight above zero (RFC 9110 12.5.3). */
-const ACCEPTS_GZIP = /(?:^|,)\s*gzip\s*(?:;\s*q\s*=\s*(?!0(?:\.0*)?\s*(?:,|$))[\d.]+\s*)?(?:,|$)/u;
-
-/** A bundle file a page loads. */
-interface BundleFile {
-    /** The file. */
-    readonly file: PackageFile;
-    /** Read its bytes. */
-    readonly load: () => Promise<Uint8Array<ArrayBuffer>>;
-}
-
-/** The origins of a space's installations: their views' launch, pages' session and calls. */
-export class InstallationOriginServer {
+/** Serves an installation origin: assets, view rendering, sessions and dev forwarding. */
+export class Origin {
     /** The space whose installations' origins it serves. */
     readonly #space: GatewaySpace;
     /** The gateway routing a page's calls into the space, exchanging its person's tokens. */
@@ -171,6 +138,10 @@ export class InstallationOriginServer {
         Gateway,
         "serve" | "record" | "exchange" | "act" | "render" | "refuse" | "primary"
     >;
+    /** Origin cookie signing, visitor keying, bearer extraction and same-origin checks. */
+    readonly #sessions: OriginSession;
+    /** Origin bundle asset description, heads, ETag/gzip responses and path helpers. */
+    readonly #views: OriginView;
     /** The static site of each build served so far, none for a build without, by build and view. */
     readonly #sites = new Memo<StaticHost | undefined>();
     /** The build of each revision served so far, which a revision never changes, by revision. */
@@ -181,10 +152,6 @@ export class InstallationOriginServer {
     readonly #loaded = new Memo<ReadonlySet<Digest>>();
     /** The assets of the builds each image's map points into, by mount base, indexed once. */
     readonly #assets = new Memo<AssetIndex>();
-    /** The bundle files pages load, by image and path. */
-    readonly #files = new Memo<BundleFile>();
-    /** The heads of pages, by image, base and path. */
-    readonly #heads = new Memo<PageHead>();
     /** The catalog paths each build's pages load, by build and base. */
     readonly #catalogs = new Memo<string[]>();
     /** The reader of each build a served page reaches, opened once, by build. */
@@ -198,8 +165,11 @@ export class InstallationOriginServer {
             "serve" | "record" | "exchange" | "act" | "render" | "refuse" | "primary"
         >,
     ) {
+        // bind the space, gateway, session handler and view asset server
         this.#space = space;
         this.#gateway = gateway;
+        this.#sessions = new OriginSession(space);
+        this.#views = new OriginView(space);
     }
 
     /** Serve an installation's origin to any other origin, as bearer sessions need no cookies. */
@@ -235,7 +205,7 @@ export class InstallationOriginServer {
         const mount = at.kind === "mount" ? at.mount : undefined;
         try {
             // serve the request below a route's base as at the origin's root
-            const request = InstallationOriginServer.#below(given, mount);
+            const request = OriginView.below(given, mount);
             const url = new URL(request.url);
 
             // complete a sign-in the issuer returns to the open path with its code
@@ -441,7 +411,7 @@ export class InstallationOriginServer {
         const [grant] = verified.caller.grants;
 
         // sign a short launch session for the installation's origin
-        return await this.#sign(OriginSession, {
+        return await this.#sessions.sign(OriginSessionClaims, {
             sub: schema.identifier("user").parse(person.subject.id),
             credential: person.credential,
             grant: present(grant, "the person's grant to the installation"),
@@ -571,7 +541,7 @@ export class InstallationOriginServer {
         );
 
         // remember the attempt in the origin's cookie, then send the browser to the issuer
-        const attempt = await this.#sign(SignInAttempt, {
+        const attempt = await this.#sessions.sign(SignInAttempt, {
             state,
             verifier: authorization.verifier,
             path,
@@ -602,7 +572,9 @@ export class InstallationOriginServer {
         const cookie = new OriginCookie(SIGN_IN_COOKIE, url);
         const remembered = cookie.read(request);
         const attempt =
-            remembered === undefined ? undefined : await this.#read(SignInAttempt, remembered);
+            remembered === undefined
+                ? undefined
+                : await this.#sessions.read(SignInAttempt, remembered);
         const refused = url.searchParams.get("error");
         if (attempt === undefined || attempt.state !== url.searchParams.get("state")) {
             throw MachineError.of(
@@ -735,7 +707,7 @@ export class InstallationOriginServer {
         }
 
         // take a launch or a universe token
-        const launched = await this.#read(OriginSession, token);
+        const launched = await this.#sessions.read(OriginSessionClaims, token);
         const claims =
             launched?.installation === found.id
                 ? launched
@@ -743,7 +715,10 @@ export class InstallationOriginServer {
 
         // sign the origin's session
         const now = Math.floor(this.#space.machine.clock.now() / 1000);
-        const session = await this.#sign(OriginSession, { ...claims, exp: now + SESSION_SECONDS });
+        const session = await this.#sessions.sign(OriginSessionClaims, {
+            ...claims,
+            exp: now + SESSION_SECONDS,
+        });
 
         // answer a fetch asking JSON with the session as its bearer
         if (request.headers.get("accept") === "application/json") {
@@ -757,7 +732,7 @@ export class InstallationOriginServer {
         return new Response(null, {
             status: 303,
             headers: [
-                ["location", InstallationOriginServer.#location(path)],
+                ["location", OriginView.location(path)],
                 ["cache-control", "no-store"],
                 ...new OriginCookie(SESSION_COOKIE, url).write(session, SESSION_SECONDS),
             ],
@@ -769,7 +744,7 @@ export class InstallationOriginServer {
         request: Request,
         token: string,
         found: Installation,
-    ): Promise<Omit<OriginSession, "exp">> {
+    ): Promise<Omit<OriginSessionClaims, "exp">> {
         // require one grant
         const { caller, credential } = await this.#verify(request, token, found);
         const [grant, ...further] = caller.grants;
@@ -807,8 +782,7 @@ export class InstallationOriginServer {
         // serve a route's visitors anonymously, else the person whose session the cookie has
         const visitor =
             mount === undefined ? await this.#visitor(request, url, found) : ANONYMOUS_VISITOR;
-        const linkSecrets =
-            mount === undefined ? InstallationOriginServer.#linkSecrets(request, url) : [];
+        const linkSecrets = mount === undefined ? OriginSession.linkSecrets(request, url) : [];
 
         // serve the image of the revision the installation follows
         const { image, reader } = await this.#image(found);
@@ -920,14 +894,14 @@ export class InstallationOriginServer {
     async #visitor(request: Request, url: URL, found: Installation): Promise<PageVisitor> {
         // serve an anonymous visitor without a session, as Kubernetes serves a request without credentials
         const token =
-            InstallationOriginServer.#bearer(request.headers) ??
+            OriginSession.bearer(request.headers) ??
             new OriginCookie(SESSION_COOKIE, url).read(request);
         if (token === undefined) {
             return ANONYMOUS_VISITOR;
         }
 
         // read the session the space signed for this installation
-        const session = await this.#read(OriginSession, token);
+        const session = await this.#sessions.read(OriginSessionClaims, token);
         const isForeign = session === undefined || session.installation !== found.id;
         const revision = found.current?.id ?? null;
         const isOutdated = session !== undefined && session.revision !== revision;
@@ -987,7 +961,7 @@ export class InstallationOriginServer {
         scoped: { readonly scope: string; readonly path: string },
     ): Promise<Response> {
         // require the page's origin, and drop the page's bearer, which ends here
-        InstallationOriginServer.#requireSameOrigin(request, url);
+        OriginSession.requireSameOrigin(request, url);
         const headers = new Headers(request.headers);
         headers.delete("authorization");
         BearerProtocol.remove(headers);
@@ -1002,7 +976,7 @@ export class InstallationOriginServer {
     /** Call the space's store or one of its packages in-process, as the page's person. */
     async #local(request: Request, url: URL, page: Page, path: string): Promise<Response> {
         // act as the visitor toward the package, with the links they opened the page by
-        const headers = InstallationOriginServer.#linked(request.headers, page);
+        const headers = OriginSession.linked(request.headers, page.linkSecrets);
         headers.delete("cookie");
         const called = copyRequest(request, { headers }, `${url.origin}${path}${url.search}`);
         const installed = InstallationMount.of(called);
@@ -1074,7 +1048,7 @@ export class InstallationOriginServer {
         if (request.method !== "POST") {
             return new Response(null, { status: 405, headers: { allow: "POST" } });
         }
-        InstallationOriginServer.#requireSameOrigin(request, url);
+        OriginSession.requireSameOrigin(request, url);
 
         // act as the page's person, refusing a visitor
         const { visitor } = page;
@@ -1099,7 +1073,7 @@ export class InstallationOriginServer {
                 client: parent,
                 publicKey,
                 proof,
-            } = InstallationOriginServer.#registration(accountObject.KeyRegistration, body);
+            } = OriginSession.registration(accountObject.KeyRegistration, body);
             await accounts.key.create({
                 scope: userId,
                 parent: { ...accountObject.client.typeReference, id: parent },
@@ -1118,7 +1092,7 @@ export class InstallationOriginServer {
         }
 
         // register the browser as a client of the person
-        const { id, name, platform } = InstallationOriginServer.#registration(
+        const { id, name, platform } = OriginSession.registration(
             accountObject.ClientRegistration,
             body,
         );
@@ -1159,7 +1133,7 @@ export class InstallationOriginServer {
                 request: { method: request.method, url: url.href },
             });
         } catch (error) {
-            if (InstallationOriginServer.#isGone(error)) {
+            if (OriginSession.isGone(error)) {
                 return new Response(null, { status: GONE });
             }
             throw error;
@@ -1168,13 +1142,16 @@ export class InstallationOriginServer {
         // sign the origin's session again within the bound client, keeping its grant and expiry
         const cookie = new OriginCookie(SESSION_COOKIE, url);
         const session = present(
-            await this.#read(
-                OriginSession,
+            await this.#sessions.read(
+                OriginSessionClaims,
                 present(cookie.read(request), "the origin's session cookie"),
             ),
             "the origin's session",
         );
-        const bound = await this.#sign(OriginSession, { ...session, credential: client });
+        const bound = await this.#sessions.sign(OriginSessionClaims, {
+            ...session,
+            credential: client,
+        });
         const remaining = session.exp - Math.floor(this.#space.machine.clock.now() / 1000);
 
         return Response.json(
@@ -1185,89 +1162,13 @@ export class InstallationOriginServer {
         );
     }
 
-    /** Report whether a proof failed for a client the person removed or never had. */
-    static #isGone(error: unknown): boolean {
-        const failure = Failure.of(error);
-        const isHidden = failure.domain === HTTP_DOMAIN && failure.reason === "NOT_FOUND";
-
-        return AccountError.is(error, "CREDENTIAL_BLOCKED") || isHidden;
-    }
-
-    /** Sign a cookie's claims with the space's derived session key, as a compact JWS (RFC 7515). */
-    async #sign<Claims extends schema.Schema<JwtClaims>>(
-        shape: Claims,
-        claims: schema.Infer<Claims>,
-    ): Promise<string> {
-        const { crypto } = this.#space.machine.environment;
-
-        return Jwt.sign(shape.parse(claims), { alg: "HS256" }, await this.#sessionKey(), crypto);
-    }
-
-    /** Read a cookie's claims, absent for a cookie the space did not sign. */
-    async #read<Claims extends schema.Schema>(
-        shape: Claims,
-        cookie: string,
-    ): Promise<schema.Infer<Claims> | undefined> {
-        // verify the cookie, taking any refused token as none
-        const { clock, crypto } = this.#space.machine.environment;
-        const options = { algorithms: ["HS256"] as const, now: clock.now() };
-        try {
-            const verified = await Jwt.verify(cookie, await this.#sessionKey(), options, crypto);
-
-            return shape.parse(verified.claims);
-        } catch (error) {
-            if (IdentityError.is(error) && error.code === "UNAUTHORIZED") {
-                return undefined;
-            }
-            throw error;
-        }
-    }
-
-    /** Key an anonymous visitor by the address their first proxy wrote, none without one. */
-    async #visitorKey(request: Request): Promise<string | undefined> {
-        // take the client the request's first hop names
-        const address = Forwarded.first(request).for;
-        if (address === undefined) {
-            return undefined;
-        }
-
-        // key the visitor by the HMAC of the address's network under the space's visitor key, never the address
-        const { crypto } = this.#space.machine.environment;
-        const { database, id } = this.#space;
-        const deriver = present(
-            await this.#space.keystore.deriver(database, id),
-            `the keys of ${id}`,
-        );
-        const key = await crypto.importKey(
-            "raw",
-            await deriver.derive(VISITOR_LABEL),
-            { name: "HMAC", hash: "SHA-256" },
-            false,
-            ["sign"],
-        );
-        const network = new TextEncoder().encode(HostAddress.network(address));
-        const signed = await crypto.sign("HMAC", key, network);
-
-        return new Uint8Array(signed).slice(0, VISITOR_KEY_BYTES).toHex();
-    }
-
-    /** Derive the key the space signs its pages' sessions with. */
-    async #sessionKey(): Promise<Uint8Array<ArrayBuffer>> {
-        // derive through the space's keys
-        const { database, id } = this.#space;
-        const { keystore } = this.#space;
-        const deriver = present(await keystore.deriver(database, id), `the keys of ${id}`);
-
-        return deriver.derive(SESSION_LABEL);
-    }
-
     /** Take a page's telemetry export as its installation's, under the build it serves. */
     async #pageTelemetry(request: Request, url: URL, page: Page): Promise<Response> {
         // require a POST from the page's own origin, of a person or an anonymous visitor alike
         if (request.method !== "POST") {
             return new Response(null, { status: 405, headers: { allow: "POST" } });
         }
-        InstallationOriginServer.#requireSameOrigin(request, url);
+        OriginSession.requireSameOrigin(request, url);
 
         // record it as the installation, under the build the page serves
         const signal = OtlpSignal.at(url.pathname);
@@ -1310,7 +1211,7 @@ export class InstallationOriginServer {
                 ? { rewrite: (code: string) => resolution.rewrite(code, url) }
                 : undefined;
 
-        return this.#file(request, file, () => build.load(file.path), headers, rewritten);
+        return this.#views.file(request, file, () => build.load(file.path), headers, rewritten);
     }
 
     /** Serve a page's development path from its checkout's development server, uncached. */
@@ -1351,7 +1252,7 @@ export class InstallationOriginServer {
         const { machine } = this.#space;
         const partition = source.machine;
         const computer = await machine.directory.answering(partition, machine.clock.now());
-        const mount = `${PackageMount.path(machinePackage.id)}${DEVELOPMENT_PATH}/${installed.id}`;
+        const mount = `${PackageMount.path(machinePackage.id)}${DEFAULT_DEVELOPMENT_PATH}/${installed.id}`;
         const target = new URL(`${mount}${url.pathname}${url.search}`, computer);
 
         // bridge a socket as this machine
@@ -1383,7 +1284,7 @@ export class InstallationOriginServer {
         if (request.method !== "GET" && request.method !== "HEAD") {
             return new Response(null, { status: 405, headers: { allow: FILE_METHODS } });
         }
-        const pathname = InstallationOriginServer.#decoded(url);
+        const pathname = OriginView.decoded(url);
         const { reader, installation: found } = page;
         const policy = await this.#policy(page);
 
@@ -1403,7 +1304,7 @@ export class InstallationOriginServer {
         if (pathname === `${OriginPath.chunk}/${PackageModule.path}`) {
             const file = await reader.file(PackageModule.path);
 
-            return this.#file(request, file, () => reader.load(file.path), {
+            return this.#views.file(request, file, () => reader.load(file.path), {
                 "cache-control": "no-cache",
                 "permissions-policy": policy,
             });
@@ -1414,9 +1315,9 @@ export class InstallationOriginServer {
             !pathname.startsWith(`${OriginPath.chunk}/${BuildBundle.published("")}`)
         ) {
             const path = pathname.slice(`${OriginPath.chunk}/`.length);
-            const { file, load } = await this.#describe(page.image, path);
+            const { file, load } = await this.#views.describe(page.image, path);
 
-            return this.#file(request, file, load, {
+            return this.#views.file(request, file, load, {
                 "cache-control": IMMUTABLE,
                 "permissions-policy": policy,
             });
@@ -1461,7 +1362,7 @@ export class InstallationOriginServer {
         if (published !== undefined) {
             const { reader: emitter, file: emitted } = published;
 
-            return this.#file(request, emitted, () => emitter.load(emitted.path), {
+            return this.#views.file(request, emitted, () => emitter.load(emitted.path), {
                 "cache-control": IMMUTABLE,
                 "permissions-policy": policy,
             });
@@ -1485,9 +1386,7 @@ export class InstallationOriginServer {
             return new Response(null, {
                 status: redirected.status,
                 headers: {
-                    location: isPath
-                        ? `${base}${InstallationOriginServer.#location(location)}`
-                        : location,
+                    location: isPath ? `${base}${OriginView.location(location)}` : location,
                 },
             });
         }
@@ -1500,7 +1399,7 @@ export class InstallationOriginServer {
                 ? files.get(pathname.slice(1))
                 : undefined;
         if (file !== undefined) {
-            return this.#file(request, file, () => reader.load(file.path), headers);
+            return this.#views.file(request, file, () => reader.load(file.path), headers);
         }
 
         // read the static site's headers for the path
@@ -1520,7 +1419,7 @@ export class InstallationOriginServer {
             );
             const served = (await dependency.files()).find((each) => each.path === path);
             if (served !== undefined) {
-                return this.#file(request, served, () => dependency.load(served.path), {
+                return this.#views.file(request, served, () => dependency.load(served.path), {
                     "cache-control": "no-cache",
                 });
             }
@@ -1580,7 +1479,7 @@ export class InstallationOriginServer {
             // read the head of the site view's entry
             const { name: siteName } = present(staticView, "the site's view");
             const described = present(views[siteName], `view '${siteName}'`);
-            const head = await this.#head(page.image, described.entrypoint, base);
+            const head = await this.#views.head(page.image, described.entrypoint, base);
 
             return PageHead.inject(html, head);
         };
@@ -1591,15 +1490,13 @@ export class InstallationOriginServer {
             const load = () => reader.load(asset.path);
 
             return asset.path.endsWith(".html")
-                ? this.#file(request, asset, load, siteHeaders, {
+                ? this.#views.file(request, asset, load, siteHeaders, {
                       rewrite: linked,
                       version: page.image,
                   })
-                : this.#file(request, asset, load, siteHeaders);
+                : this.#views.file(request, asset, load, siteHeaders);
         } else if (resolved?.kind === "redirect") {
-            const location = InstallationOriginServer.#location(
-                `${base}${resolved.path}${url.search}`,
-            );
+            const location = OriginView.location(`${base}${resolved.path}${url.search}`);
 
             return new Response(null, { status: 307, headers: { location } });
         }
@@ -1613,14 +1510,19 @@ export class InstallationOriginServer {
                       .find((each) => each !== undefined)
                 : undefined;
         if (publicFile !== undefined) {
-            return this.#file(request, publicFile, () => reader.load(publicFile.path), headers);
+            return this.#views.file(
+                request,
+                publicFile,
+                () => reader.load(publicFile.path),
+                headers,
+            );
         }
 
         // answer a site's not-found page for a path no mounted view serves
         if (!isMounted && missing !== undefined) {
             const load = () => reader.load(missing.path);
 
-            return this.#file(request, missing, load, siteHeaders, {
+            return this.#views.file(request, missing, load, siteHeaders, {
                 rewrite: linked,
                 version: page.image,
                 status: 404,
@@ -1731,8 +1633,8 @@ export class InstallationOriginServer {
         // link the live module or the bundle
         const isLive = found.source.kind === "checkout";
         const head = isLive
-            ? InstallationOriginServer.#live(base, name)
-            : await this.#head(page.image, shown.entrypoint, base);
+            ? OriginView.live(base, name)
+            : await this.#views.head(page.image, shown.entrypoint, base);
 
         // answer a mounting page as JSON
         if (request.headers.get("accept") === "application/json") {
@@ -1744,7 +1646,7 @@ export class InstallationOriginServer {
             }
 
             // read the mount module
-            const mounted = await this.#head(page.image, shown.module, base);
+            const mounted = await this.#views.head(page.image, shown.module, base);
 
             return Response.json(
                 {
@@ -1839,32 +1741,20 @@ export class InstallationOriginServer {
             mode: "static",
             view: name,
             url: url.href,
-            head: InstallationOriginServer.#live(base, name),
+            head: OriginView.live(base, name),
         });
 
         // send a moved path below the mount's base, under the site's headers
         const answered = new Response(rendered.body, rendered);
         const location = answered.headers.get("location");
         if (location !== null) {
-            answered.headers.set(
-                "location",
-                InstallationOriginServer.#location(`${base}${location}`),
-            );
+            answered.headers.set("location", OriginView.location(`${base}${location}`));
         }
         for (const [header, value] of Object.entries(headers)) {
             answered.headers.set(header, value);
         }
 
         return request.method === "HEAD" ? new Response(null, answered) : answered;
-    }
-
-    /** Link a checkout's view to its live module, which loads its own stylesheets. */
-    static #live(base: string, name: string): PageHead {
-        return {
-            script: `${base}${OriginPath.development}/@id/${ViewEntry.entrypoint(name)}`,
-            stylesheets: [],
-            preloads: [],
-        };
     }
 
     /** Serve an asset a released page's bundles publish by name, unchanging under its name. */
@@ -1876,41 +1766,10 @@ export class InstallationOriginServer {
     ): Promise<Response> {
         // read the asset by its name from the bundles
         const name = pathname.slice(`${OriginPath.asset}/`.length);
-        const { file, load } = await this.#describe(page.image, BuildBundle.published(name));
+        const { file, load } = await this.#views.describe(page.image, BuildBundle.published(name));
         const headers = { "cache-control": IMMUTABLE, "permissions-policy": policy };
 
-        return this.#file(request, file, load, headers);
-    }
-
-    /** Describe a bundle file a page loads, once. */
-    #describe(image: Digest, path: string): Promise<BundleFile> {
-        return this.#files.read(`${image} ${path}`, async () => {
-            // find the file in the app's bundle or one below it
-            const bundles = (await this.#space.machine.bundle(image, "browser")).stack();
-            const bundle = bundles.find((each) => each.has(path));
-            if (bundle === undefined) {
-                throw MachineError.of("VIEW_NOT_FOUND", `file '${path}' of the pages not found`);
-            }
-
-            // describe the file
-            const load = async () => present(bundle.file(path), `file '${path}'`);
-            const { crypto } = this.#space.machine.environment;
-            const file = await PackageFile.describe(path, MediaType.of(path), await load(), crypto);
-
-            return { file, load };
-        });
-    }
-
-    /** Read a page's head below a base from its bundle, once. */
-    #head(image: Digest, path: string, base: string): Promise<PageHead> {
-        return this.#heads.read(`${image} ${base} ${path}`, async () => {
-            // read the page's export over its dependencies
-            const { machine } = this.#space;
-            const bundle = await machine.bundle(image, "browser");
-            const root = await this.#space.builds.get((await machine.builds.image(image)).root);
-
-            return bundle.head(BuildBundle.path(BuildManifest.package(root).name, path), base);
-        });
+        return this.#views.file(request, file, load, headers);
     }
 
     /** List the catalogs a page loads: its build's, and each reached build's own. */
@@ -2016,27 +1875,12 @@ export class InstallationOriginServer {
         }
 
         // tell an anonymous visitor apart by their address, so limits count each one
-        const key = await this.#visitorKey(request);
+        const key = await this.#sessions.visitorKey(request);
         const now = this.#space.machine.environment.clock.now();
 
         return key === undefined
             ? undefined
             : Authentication.visitor(key, audience, now, SESSION_SECONDS * 1000);
-    }
-
-    /** Read the origin's session as a bearer from its header, else a socket's subprotocol. */
-    static #bearer(headers: Headers): string | undefined {
-        return Bearer.token(headers.get("authorization")) ?? BearerProtocol.read(headers);
-    }
-
-    /** Copy a page's call's headers with the secrets of the links its visitor opened it by. */
-    static #linked(given: Headers, page: Page): Headers {
-        const headers = new Headers(given);
-        if (page.linkSecrets.length > 0) {
-            headers.set(LINK_SECRET_HEADER, page.linkSecrets.join(","));
-        }
-
-        return headers;
     }
 
     /** Store a link's secret in the origin's cookie, dropping it from the address. */
@@ -2056,9 +1900,7 @@ export class InstallationOriginServer {
 
         // refuse a malformed secret, then store it with the newest others once
         await LinkSecret.digest(secret, this.#space.machine.environment.crypto);
-        const others = InstallationOriginServer.#linkSecrets(request, url).filter(
-            (each) => each !== secret,
-        );
+        const others = OriginSession.linkSecrets(request, url).filter((each) => each !== secret);
         const secrets = [...others, secret].slice(-MAX_LINKS);
 
         // send the visitor on without it, out of the address and its referrers
@@ -2067,178 +1909,11 @@ export class InstallationOriginServer {
         return new Response(null, {
             status: 303,
             headers: [
-                ["location", InstallationOriginServer.#location(`${url.pathname}${url.search}`)],
+                ["location", OriginView.location(`${url.pathname}${url.search}`)],
                 ["cache-control", "no-store"],
                 ...new OriginCookie(LINK_COOKIE, url).write(secrets.join(".")),
             ],
         });
-    }
-
-    /** Read the secrets of the links a visitor opened the origin's views by. */
-    static #linkSecrets(request: Request, url: URL): string[] {
-        const cookie = new OriginCookie(LINK_COOKIE, url).read(request);
-
-        return cookie === undefined ? [] : cookie.split(".");
-    }
-
-    /** Write a redirect's location on the same origin, collapsing leading slashes. */
-    static #location(path: string): string {
-        return `/${path.replace(/^[/\\]+/u, "")}`;
-    }
-
-    /** Copy a request below a route's base as at the origin's root, as it is without a route. */
-    static #below(given: Request, mount: ViewMount | undefined): Request {
-        // take the request as it is at the installation's own origin
-        if (mount === undefined || mount.base === "") {
-            return given;
-        }
-
-        // require the base as the path's first segments, as the machine matched them
-        const below = new URL(given.url);
-        const { base } = mount;
-        if (below.pathname !== base && !below.pathname.startsWith(`${base}/`)) {
-            throw MachineError.of(
-                "ROUTE_BASE_BROKEN",
-                `'${below.pathname}' is outside the route's path '${base}'`,
-            );
-        }
-        below.pathname = below.pathname.slice(base.length) || "/";
-
-        return copyRequest(given, {}, below.href);
-    }
-
-    /** Read an address's path decoded, refusing an encoded slash and a malformed escape. */
-    static #decoded(url: URL): string {
-        try {
-            return url.pathname
-                .split("/")
-                .map((segment) => {
-                    const decoded = decodeURIComponent(segment);
-                    if (decoded.includes("/") || decoded.includes("\\")) {
-                        throw new URIError(`'${segment}' encodes a separator`);
-                    }
-
-                    return decoded;
-                })
-                .join("/");
-        } catch (error) {
-            throw MachineError.of(
-                "PATH_INVALID",
-                `path '${url.pathname}' is invalid: does not decode`,
-                {
-                    cause: error,
-                },
-            );
-        }
-    }
-
-    /** Answer a file under its ETag. */
-    async #file(
-        request: Request,
-        file: PackageFile,
-        load: () => Promise<Uint8Array<ArrayBuffer>>,
-        headers: Readonly<Record<string, string>>,
-        rewritten?: {
-            readonly rewrite: (text: string) => Promise<string>;
-            readonly version?: string;
-            readonly status?: number;
-        },
-    ): Promise<Response> {
-        // answer an unchanged file as such, its tag following from what it is rewritten for and its coding
-        const status = rewritten?.status ?? 200;
-        const version = rewritten?.version;
-        const isCompressed =
-            COMPRESSIBLE.test(file.mediaType) &&
-            ACCEPTS_GZIP.test(request.headers.get("accept-encoding") ?? "");
-        const tag = [file.digest, ...(version === undefined ? [] : [version])].join(".");
-        const etag = isCompressed ? `"${tag}-gzip"` : `"${tag}"`;
-        const described = {
-            ...headers,
-            "content-type": file.mediaType,
-            "x-content-type-options": "nosniff",
-            vary: "accept-encoding",
-            ...(isCompressed ? { "content-encoding": "gzip" } : {}),
-            etag,
-        };
-        if (status === 200 && request.headers.get("if-none-match") === etag) {
-            return new Response(null, { status: 304, headers: described });
-        }
-
-        // answer its headers alone for HEAD
-        if (request.method === "HEAD") {
-            return new Response(null, { status, headers: described });
-        }
-
-        // read the body, a rewritten file's as its text
-        const body =
-            rewritten === undefined
-                ? await load()
-                : new TextEncoder().encode(
-                      await rewritten.rewrite(new TextDecoder().decode(await load())),
-                  );
-
-        // answer it gzip-compressed, sent as compressed by workerd too, else its bytes
-        if (isCompressed) {
-            const { compression } = this.#space.machine.environment;
-            const compressed = Pipe.through(
-                new Blob([body]).stream(),
-                compression.compress("gzip"),
-            );
-            const options: ResponseInit & { readonly encodeBody: "manual" } = {
-                status,
-                headers: described,
-                encodeBody: "manual",
-            };
-
-            return new Response(compressed, options);
-        }
-        // answer its bytes
-        else {
-            return new Response(body, {
-                status,
-                headers: { ...described, "content-length": String(body.byteLength) },
-            });
-        }
-    }
-
-    /** Read a page's registration body, refusing one its schema rejects as a bad request. */
-    static #registration<Shape extends schema.Schema>(
-        shape: Shape,
-        body: unknown,
-    ): schema.Infer<Shape> {
-        const parsed = shape.safeParse(body);
-        if (!parsed.success) {
-            throw MachineError.of(
-                "REGISTRATION_INVALID",
-                "registration is invalid: does not match its schema",
-                {
-                    cause: parsed.error,
-                },
-            );
-        }
-
-        return parsed.data;
-    }
-
-    /** Refuse a page's cookie call from any origin but its own, by Origin or Fetch Metadata. */
-    static #requireSameOrigin(request: Request, url: URL): void {
-        // pass a bearer, which a browser never sends on its own
-        if (InstallationOriginServer.#bearer(request.headers) !== undefined) {
-            return;
-        }
-
-        // compare the sending origin
-        const origin = request.headers.get("origin");
-        const isSame =
-            origin === null
-                ? request.headers.get("sec-fetch-site") === "same-origin"
-                : origin === url.origin;
-        if (!isSame) {
-            throw MachineError.of(
-                "ORIGIN_DENIED",
-                "page origin is forbidden: can only be called from the page itself",
-            );
-        }
     }
 
     /** Read the objects a path below a view opens on the first screen that reads it. */
@@ -2331,7 +2006,7 @@ const SignInAttempt = schema.object({
 });
 
 /** A person's session at an installation's origin: their grant and their credential. */
-const OriginSession = schema.object({
+const OriginSessionClaims = schema.object({
     /** The person (RFC 7519 sub). */
     sub: schema.identifier("user"),
     /** The person's session or client that launched the page, which its tokens live within. */
@@ -2346,4 +2021,4 @@ const OriginSession = schema.object({
     exp: schema.number().int(),
 });
 /** A person's session at an installation's origin. */
-type OriginSession = schema.Infer<typeof OriginSession>;
+type OriginSessionClaims = schema.Infer<typeof OriginSessionClaims>;
