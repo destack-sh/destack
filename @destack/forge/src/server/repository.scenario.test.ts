@@ -286,7 +286,7 @@ test("sync references and packages", async () => {
     const query = async (user: TestPerson) => {
         const controller = new AbortController();
         const connection = tenant.forge.home.person(user).connect(forgePackage);
-        onTestFinished(() => connection.close());
+        onTestFinished(() => connection.close("the test finished"));
         const pages = await connection.store.stream(
             {
                 name: "objects",
@@ -316,7 +316,7 @@ test("sync references and packages", async () => {
         const connection = tenant.forge.home
             .as(principal.space.reference(Scope.universe.id, space))
             .connect(forgePackage);
-        onTestFinished(() => connection.close());
+        onTestFinished(() => connection.close("the test finished"));
         const pages = await connection.store.stream(
             {
                 ...Shape.subscription(
