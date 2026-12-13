@@ -601,9 +601,7 @@ export class Feed implements Cache {
 
     /** Report whether watched tables and scopes may have changed after a sequence. */
     isChanged(watches: readonly Watch[], sequence: number): boolean {
-        return (
-            !this.#covers(watches, sequence) || this.#isTouched(Watch.routes(watches, []), sequence)
-        );
+        return !this.#covers(watches, sequence) || this.#hasTouchedWatch(watches, sequence);
     }
 
     /** Read the watched changes after a sequence, absent once compacted. */
@@ -939,6 +937,34 @@ export class Feed implements Cache {
                 (watch) => sequence >= (this.#lateStarts.get(watch.table[TABLE].sqlName) ?? 0),
             )
         );
+    }
+
+    /** Decide whether any watched table and scope changed past a sequence, without allocating. */
+    #hasTouchedWatch(watches: readonly Watch[], sequence: number): boolean {
+        // treat sequences before the buffered window as touched when newer changes exist
+        if (sequence < this.#start && this.#sequence > sequence) {
+            return true;
+        }
+
+        // check each watched table-scope route directly against the touched map
+        for (const watch of watches) {
+            // check the wildcard route when watching every scope
+            if (watch.scopes === "every") {
+                if ((this.#touched.get(Watch.route(watch.table, EVERY_SCOPE)) ?? -1) > sequence) {
+                    return true;
+                }
+            }
+            // check each watched scope route
+            else {
+                for (const scope of watch.scopes) {
+                    if ((this.#touched.get(Watch.route(watch.table, scope)) ?? -1) > sequence) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     /** Decide whether some scopes changed past a sequence. */
