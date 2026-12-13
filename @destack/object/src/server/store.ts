@@ -160,7 +160,7 @@ import {
     type ObjectTypeImplementation,
 } from "./catalog.ts";
 import type { ResourceControllerOptions } from "./provisioned.ts";
-import { type ObjectConnectionState, ObjectRemote, type Signer } from "../replica/remote.ts";
+import { ObjectConnectionState, ObjectRemote, type Signer } from "../replica/remote.ts";
 import { Observable } from "../client/observable.ts";
 import { Outbox, type OutboxOptions } from "./outbox.ts";
 import { TrackedHistory } from "./tracked.ts";
@@ -1730,7 +1730,7 @@ export class ObjectStore {
         const trace = traceCalls("server", PROCESS_SYSTEM, this.environment);
 
         return {
-            connection: new Observable<ObjectConnectionState>("online"),
+            connection: new Observable<ObjectConnectionState>(ObjectConnectionState.online),
             stream: (subscription, signal) =>
                 ObjectStore.#flatten(
                     trace(["stream"], async () =>

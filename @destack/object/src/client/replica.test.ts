@@ -1666,7 +1666,9 @@ test("show the device's connection and waiting changes in a tab", async () => {
     });
     await tab.$ready;
     const seen = async (expected: readonly [string, number]) => {
-        await expect.poll(() => [tab.$connection.value, tab.$waiting.value]).toEqual(expected);
+        await expect
+            .poll(() => [tab.$connection.value.status, tab.$waiting.value])
+            .toEqual(expected);
     };
 
     // write while the push is held, then release it

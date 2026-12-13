@@ -19,7 +19,7 @@ import {
 } from "./package.ts";
 import { Subscription, type SubscribeOptions } from "./query.ts";
 import { Observable } from "./observable.ts";
-import type { ObjectConnectionState } from "../replica/remote.ts";
+import { ObjectConnectionState } from "../replica/remote.ts";
 
 /** The field naming a change's request, which its home deduplicates retries by. */
 const REQUEST_FIELD = "requestId";
@@ -33,7 +33,7 @@ type ArrivedPage = schema.Infer<typeof ARRIVED_PAGE>;
 /** A package's procedures over HTTP, read once through each type's list and get, and called. */
 export class ObjectLink implements ObjectSource {
     /** Online: each read is whole once the endpoint answers it. */
-    readonly connection = new Observable<ObjectConnectionState>("online");
+    readonly connection = new Observable<ObjectConnectionState>(ObjectConnectionState.online);
     /** Call a procedure at the endpoint. */
     readonly #procedure: ProcedureCall;
     /** Name each change's request. */

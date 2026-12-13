@@ -187,7 +187,7 @@ const Frame = schema.discriminatedUnion("kind", [
     schema.object({ kind: schema.literal("probe") }),
     schema.object({
         kind: schema.literal("serving"),
-        connection: schema.enum(ObjectConnectionState.all),
+        connection: ObjectConnectionState,
         waiting: schema.number().int().nonnegative(),
         refusals: schema.array(sync.Refusal),
     }),
@@ -272,7 +272,7 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 3, oldest: 3 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 4, oldest: 4 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 const Envelope = schema.object({
@@ -399,7 +399,9 @@ export class ObjectChannel implements ObjectRemote {
         // else listen for every party sharing the channel, then ask whether a node serves
         else {
             this.#base = undefined;
-            this.connection = new Observable<ObjectConnectionState>("connecting");
+            this.connection = new Observable<ObjectConnectionState>(
+                ObjectConnectionState.connecting,
+            );
             this.waiting = new Observable<number>(0);
             this.refusals = new Observable<readonly sync.Refusal[]>([]);
             this.#channel = ObjectChannel.#propagate(
@@ -1248,14 +1250,18 @@ export class ObjectChannel implements ObjectRemote {
         // send once a node serves
         if (frame.kind === "serving") {
             this.#serving.resolve();
-            this.connection.setIfChanged(frame.connection);
+
+            // take a changed connection, its counts and refusals
+            if (!ObjectConnectionState.equals(this.connection.value, frame.connection)) {
+                this.connection.set(frame.connection);
+            }
             this.waiting.setIfChanged(frame.waiting);
             this.refusals.set(frame.refusals);
         }
         // fail the open sends once it stops, holding later ones until the next node serves
         else if (frame.kind === "stopped") {
             this.#serving = Promise.withResolvers<void>();
-            this.connection.setIfChanged("connecting");
+            this.connection.setIfChanged(ObjectConnectionState.connecting);
             for (const open of this.#open.values()) {
                 open.fail(
                     ObjectChannel.#unavailable("the channel's replica is unavailable: stopped"),

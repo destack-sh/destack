@@ -10,6 +10,7 @@ import {
 } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
 import { Failure } from "@destack/error";
+import { SyncError } from "@destack/sync";
 import { waitAborted, TaskGroup } from "@destack/environment";
 import type { ApplyResult, PushResult, StoreDescription } from "./replica.ts";
 import type { ObjectDescription } from "../object/description.ts";
@@ -19,8 +20,6 @@ import { Observable } from "../client/observable.ts";
 
 /** The results of a mutation's calls, in call order. */
 const CALL_RESULTS = schema.array(schema.json());
-/** The states of a connection, in the order a remote goes through them. */
-const CONNECTION_STATES = ["connecting", "online", "offline"] as const;
 
 /** Whom a forwarding node signs as: a principal it holds keys for, or one acting under grants. */
 export type Signer = Pick<Caller, "subject" | "actors" | "grants">;
@@ -40,39 +39,75 @@ export interface Push {
 }
 
 /** Whether a remote answers: before its first answer, answering, or unreachable since the last. */
-export type ObjectConnectionState = (typeof CONNECTION_STATES)[number];
+const connectionState = schema.discriminatedUnion("status", [
+    schema.object({ status: schema.literal("connecting") }),
+    schema.object({ status: schema.literal("online") }),
+    schema.object({ status: schema.literal("offline"), failure: Failure }),
+]);
+/** Whether a remote answers, and why not once offline. */
+export type ObjectConnectionState = schema.Infer<typeof connectionState>;
 
-/** The verbs of connection states. */
-export const ObjectConnectionState = {
-    /** Every state. */
-    all: CONNECTION_STATES,
+/** The connecting state, one object so an unchanged state stays identical. */
+const CONNECTING: ObjectConnectionState = { status: "connecting" };
+/** The online state, one object so an unchanged state stays identical. */
+const ONLINE: ObjectConnectionState = { status: "online" };
+
+/** The schema and verbs of connection states. */
+export const ObjectConnectionState = Object.assign(connectionState, {
+    /** The state before a remote's first answer. */
+    connecting: CONNECTING,
+    /** The state of a remote that answers. */
+    online: ONLINE,
+
+    /** Read a remote unreachable since its last answer, and why. */
+    offline(error: unknown): ObjectConnectionState {
+        return { status: "offline", failure: Failure.of(error) };
+    },
 
     /** Report whether a state is offline. */
     isOffline(state: ObjectConnectionState): boolean {
-        return state === "offline";
+        return state.status === "offline";
     },
 
-    /** Combine remotes' states: offline once any is, else online once any is, else connecting. */
+    /** Report whether two states match: one status, and once offline one failure. */
+    equals(left: ObjectConnectionState, right: ObjectConnectionState): boolean {
+        // compare offline states by their failures
+        if (left.status === "offline" && right.status === "offline") {
+            const { failure } = left;
+            const other = right.failure;
+
+            return (
+                failure.code === other.code &&
+                failure.reason === other.reason &&
+                failure.message === other.message
+            );
+        }
+
+        return left.status === right.status;
+    },
+
+    /** Combine remotes' states: the first offline one, else online once any is, else connecting. */
     combine(states: readonly ObjectConnectionState[]): ObjectConnectionState {
-        // offline while any remote is
-        if (states.includes("offline")) {
-            return "offline";
+        // offline while any remote is, with its failure
+        const offline = states.find((state) => state.status === "offline");
+        if (offline !== undefined) {
+            return offline;
         }
         // online once a remote answered, the others yet untried
-        else if (states.includes("online")) {
-            return "online";
+        else if (states.some((state) => state.status === "online")) {
+            return ONLINE;
         }
         // connecting before any answered
         else {
-            return "connecting";
+            return CONNECTING;
         }
     },
-};
+});
 
 /** The connections of the remotes a node uses, combined into one. */
 export class ObjectConnectionSet {
     /** The combined connection, connecting until a remote answers. */
-    readonly connection = new Observable<ObjectConnectionState>("connecting");
+    readonly connection = new Observable<ObjectConnectionState>(ObjectConnectionState.connecting);
     /** Each followed connection's latest state. */
     readonly #states = new Map<Observable<ObjectConnectionState>, ObjectConnectionState>();
     /** The watches of the followed connections. */
@@ -167,7 +202,7 @@ export const ObjectRemote = {
         const refuse = () => Promise.reject(refusal());
 
         return {
-            connection: new Observable<ObjectConnectionState>("offline"),
+            connection: new Observable(ObjectConnectionState.offline(refusal())),
             stream: () => ({ [Symbol.asyncIterator]: () => ({ next: refuse }) }),
             request: refuse,
             push: refuse,
@@ -184,7 +219,14 @@ export const ObjectRemote = {
     /** A remote that never answers, as an offline machine: its follows wait until stopped. */
     unanswered(): ObjectRemote {
         return {
-            connection: new Observable<ObjectConnectionState>("offline"),
+            connection: new Observable(
+                ObjectConnectionState.offline(
+                    SyncError.of(
+                        "CONNECTION_UNAVAILABLE",
+                        "connection is unavailable: the remote does not answer",
+                    ),
+                ),
+            ),
             stream: (_subscription, signal) => ({
                 [Symbol.asyncIterator]: () => ({
                     next: async () => {

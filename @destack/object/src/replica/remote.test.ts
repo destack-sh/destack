@@ -13,6 +13,7 @@ import { TABLE, defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { present, schema, Uuid } from "@destack/schema";
 import { ObjectConnection } from "../client/index.ts";
+import { ObjectConnectionState } from "./remote.ts";
 import { tapSocket } from "../../tests/fixture/socket.ts";
 import { TEST_CONNECTION_URL } from "../test/caller.ts";
 import { implementPackage } from "../server/index.ts";
@@ -329,4 +330,27 @@ test("read within the bound space", async () => {
         refused,
         described.map((each) => each.name).toSorted(),
     ]).toEqual(["https://destack.com", "NOT_FOUND", ["bookmark", "label", "shelf", "space"]]);
+});
+
+test("combine connections to the first offline one with its failure", () => {
+    const lost = ObjectConnectionState.offline(new Error("connection is unavailable: lost"));
+    const lostAgain = ObjectConnectionState.offline(new Error("connection is unavailable: lost"));
+    const refused = ObjectConnectionState.offline(new Error("connection is unavailable: refused"));
+    const { connecting, online } = ObjectConnectionState;
+
+    // keep the first offline state whole, else online once any answered, else connecting
+    expect([
+        ObjectConnectionState.combine([online, lost, refused]),
+        ObjectConnectionState.combine([connecting, online]),
+        ObjectConnectionState.combine([connecting]),
+        ObjectConnectionState.combine([]),
+    ]).toEqual([lost, online, connecting, connecting]);
+
+    // match offline states by their failure, others by their status
+    expect([
+        ObjectConnectionState.equals(lost, lostAgain),
+        ObjectConnectionState.equals(lost, refused),
+        ObjectConnectionState.equals(online, { status: "online" }),
+        ObjectConnectionState.equals(online, connecting),
+    ]).toEqual([true, false, true, false]);
 });
