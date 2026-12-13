@@ -127,6 +127,7 @@ test("remove expired objects", async () => {
 
     // remove the two expired alerts, then the third once its window passes
     expect(Object.keys(alert.procedures).toSorted()).toEqual([
+        "$watch",
         "attach",
         "create",
         "delete",
