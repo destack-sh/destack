@@ -43,16 +43,16 @@ export class PointerDriver {
             const left = from === undefined ? [] : ancestry(from);
             const entered = ancestry(element);
             for (const each of left.filter((node) => !entered.includes(node))) {
-                each.dispatchEvent(this.#event("pointerleave", 0, false));
+                each.dispatchEvent(this.#event("pointerleave", 0, false, 0));
             }
             for (const each of entered.filter((node) => !left.includes(node)).toReversed()) {
-                each.dispatchEvent(this.#event("pointerenter", 0, false));
+                each.dispatchEvent(this.#event("pointerenter", 0, false, 0));
             }
         }
 
         // send the move to the pointer's target
         if (this.pressed !== undefined || this.kind !== "touch") {
-            this.#target().dispatchEvent(this.#event("pointermove", -1, true));
+            this.#target().dispatchEvent(this.#event("pointermove", -1, true, 0));
         }
     }
 
@@ -95,7 +95,7 @@ export class PointerDriver {
         }
         const pressed = { element, button: button === "primary" ? 0 : 2 };
         this.pressed = pressed;
-        element.dispatchEvent(this.#event("pointerdown", pressed.button, true));
+        element.dispatchEvent(this.#event("pointerdown", pressed.button, true, 0));
 
         // focus the element unless a handler prevents it
         const isFocusing = element.dispatchEvent(
@@ -119,7 +119,7 @@ export class PointerDriver {
         }
         const target = this.#target();
         this.pressed = undefined;
-        target.dispatchEvent(this.#event("pointerup", pressed.button, true));
+        target.dispatchEvent(this.#event("pointerup", pressed.button, true, 0));
         target.dispatchEvent(
             new MouseEvent("mouseup", { button: pressed.button, bubbles: true, cancelable: true }),
         );
@@ -135,8 +135,10 @@ export class PointerDriver {
                     cancelable: true,
                 }),
             );
-        } else if (this.element === pressed.element) {
-            pressed.element.click();
+        }
+        // click as a pointer does, one press counted in its detail
+        else if (this.element === pressed.element) {
+            pressed.element.dispatchEvent(this.#event("click", pressed.button, true, 1));
         }
     }
 
@@ -148,9 +150,10 @@ export class PointerDriver {
         return pressed?.element.hasPointerCapture(POINTER_ID) === true ? pressed.element : under;
     }
 
-    /** Create a pointer event at the pointer. */
-    #event(type: string, button: number, bubbles: boolean): PointerEvent {
+    /** Create a pointer event at the pointer, its detail the count of presses a click makes. */
+    #event(type: string, button: number, bubbles: boolean, detail: number): PointerEvent {
         return new PointerEvent(type, {
+            detail,
             pointerId: POINTER_ID,
             pointerType: this.kind,
             button,
