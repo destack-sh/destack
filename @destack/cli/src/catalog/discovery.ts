@@ -231,7 +231,7 @@ export class DiscoveryEntry {
     ): Promise<ObjectConnection> {
         // close the connection once the command line ran
         const connection = await DiscoveryEntry.#open(context, store, implementation, scope);
-        context.defer(() => connection.close());
+        context.defer(() => connection.close("the command finished"));
 
         return connection;
     }

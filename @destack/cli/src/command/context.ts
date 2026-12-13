@@ -421,7 +421,7 @@ export class CommandContext implements AsyncDisposable {
             async () => PlacementEndpoint.host(location),
             this.consent(),
         );
-        this.defer(() => connection.close());
+        this.defer(() => connection.close("the command finished"));
 
         return ObjectCollection.connection(handle, connection);
     }
