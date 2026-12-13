@@ -1076,7 +1076,7 @@ async function* watch(
     remote: ObjectConnection,
     query: Pick<ObjectQueryInput, "where" | "orderBy" | "limit">,
     signal: AbortSignal,
-    _context: CommandContext,
+    context: CommandContext,
 ): AsyncGenerator<readonly JsonObject[]> {
     // refuse a type with rows only in the log
     const definition = noun.type.table[TABLE];
@@ -1087,8 +1087,15 @@ async function* watch(
         );
     }
 
-    // stream rows over the store's watch procedure
-    for await (const records of remote.watch(noun.type, query, signal)) {
-        yield records;
+    // stream each page's rows over the store's watch procedure
+    let isNoted = false;
+    for await (const watched of remote.watch(noun.type, query, signal)) {
+        // note once that a page shows the first rows alone
+        if (watched.cursor !== null && !isNoted) {
+            isNoted = true;
+            const text = `showing the first ${watched.items.length} ${noun.plural}: pass --limit for more`;
+            await context.terminal.printDiagnostic(context.terminal.hint("note", text));
+        }
+        yield watched.items;
     }
 }

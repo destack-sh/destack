@@ -3,7 +3,7 @@ import { mentionHome, boardHome } from "../test/home.ts";
 import { TerminalSize } from "@destack/environment";
 import { join } from "node:path";
 import { card } from "@example/board/object";
-import { PART_BYTES } from "@destack/object";
+import { DEFAULT_PAGE_LIMIT, PART_BYTES } from "@destack/object";
 import { placement } from "@destack/account/object";
 import { TestMachine } from "@destack/universe/test";
 import { schema } from "@destack/schema";
@@ -44,6 +44,11 @@ async function create(terminal: TestCli, title: string): Promise<string> {
     const created = await line(terminal, ["card", "create", "--title", title, "--json"]);
 
     return Printed.parse(JSON.parse(created.output)).id;
+}
+
+/** Count the printed objects in a JSON array. */
+function counted(rows: unknown): number {
+    return schema.array(Printed).parse(rows).length;
 }
 
 /** Write the JSON line a failure prints on standard error. */
@@ -567,5 +572,36 @@ test("watch objects", async () => {
         code: 130,
         lines: [[], [stored]],
         error: "",
+    });
+});
+
+test("note a partial watch", async () => {
+    // create one card more than a list page holds by default
+    const terminal = await open(boardHome);
+    const count = DEFAULT_PAGE_LIMIT + 1;
+    const titles = Array.from(
+        { length: count },
+        (_, index) => `Card ${String(index + 1).padStart(2, "0")}`,
+    );
+    for (const title of titles) {
+        await create(terminal, title);
+    }
+
+    // list them once, then watch them until the first answer, as Ctrl-C stops it
+    const listed = await line(terminal, ["cards", "--json"]);
+    const watching = terminal.start(["--space", "home", "cards", "--watch", "--json"]);
+    await watching.waitLines(1);
+    watching.interrupt();
+    const watched = await watching.printed;
+
+    // list every card, and watch the first page with a note on standard error
+    expect({
+        listed: counted(JSON.parse(listed.output)),
+        watched: jsonLines(watched.output).map(counted),
+        error: watched.error,
+    }).toEqual({
+        listed: count,
+        watched: [count - 1],
+        error: `note  showing the first ${count - 1} cards: pass --limit for more\n`,
     });
 });
