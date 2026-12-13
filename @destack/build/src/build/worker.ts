@@ -14,7 +14,7 @@ import {
     type SideEffects,
     TEST_EXPORT,
 } from "@destack/package";
-import { Digest, found, type JsonObject, JsonValue, present, schema } from "@destack/schema";
+import { Digest, found, JsonValue, present, schema } from "@destack/schema";
 import type {
     BuildExtension,
     BundleMode,
@@ -22,7 +22,13 @@ import type {
     TransformCache,
 } from "@destack/package/build";
 import { type SourceMapReference } from "@destack/package/source";
-import { BuildListCache, BuildReader, MANIFEST_PATH } from "@destack/package/manifest";
+import {
+    type BuildContent,
+    BuildListCache,
+    BuildReader,
+    MANIFEST_PATH,
+    type PackageOutput,
+} from "@destack/package/manifest";
 import { Resolver } from "@destack/package/resolver";
 import { BuildEngine } from "./engine.ts";
 import type { Toolchain } from "@destack/package/toolchain";
@@ -484,24 +490,25 @@ export class CompilerWorker implements AsyncDisposable {
             source,
             declarations.map((declaration) => declaration.description),
         );
-        const tables = await this.#tables(source, described.list(), options.tree);
+        const outputs = Object.fromEntries(
+            [...compiled.outputs].map(([name, { output }]) => [name, output]),
+        );
+        const metadata = await this.#describe(source, described.list(), outputs, options.tree);
         await files.finish({
             destack: options.versions?.[TOOLCHAIN.name] ?? TOOLCHAIN.version,
             package: source,
             role: opened.packageJson.definition.role,
+            ...metadata,
             sideEffects: CompilerWorker.#sideEffects(
                 opened.packageJson.sideEffects,
                 compiled.outputs,
             ),
-            outputs: Object.fromEntries(
-                [...compiled.outputs].map(([name, { output }]) => [name, output]),
-            ),
+            outputs,
             requires,
             singletons: opened.packageJson.definition.singletons ?? [],
             sourceMaps: compiled.sourceMaps,
             declarations: described.list(),
             relationships: described.relationships(),
-            tables,
             interface: opened.extensions.flatMap((extension) => extension.interface ?? []),
             ...(opened.packageJson.definition.build === undefined
                 ? {}
@@ -623,51 +630,59 @@ export class CompilerWorker implements AsyncDisposable {
         return Digest.parse(hash.digest("hex"));
     }
 
-    /** Describe the tables the package's object types keep, with its dependencies' types. */
-    async #tables(
+    /** Describe the build's space role, protocols and static resource states. */
+    async #describe(
         source: PackageVersion,
         declarations: readonly graph.Declaration[],
+        outputs: Readonly<Record<string, PackageOutput>>,
         tree: Readonly<Record<string, string>>,
-    ): Promise<JsonObject> {
+    ): Promise<Partial<Pick<BuildContent, "space" | "protocols">> & Pick<BuildContent, "states">> {
         // skip loading @destack/object for a package with no declarations
         if (declarations.length === 0) {
-            return {};
+            return { states: {} };
         }
 
-        // describe no tables for a package declaring no object types
-        const { ObjectDescription } = await import("@destack/object");
+        // describe the tables of any declared object types with its dependencies' types
+        const { ObjectDescription, PackageDescription } = await import("@destack/object");
         const own = ObjectDescription.installed(declarations);
-        if (own.length === 0) {
-            return {};
+        let tables;
+        if (own.length > 0) {
+            const { files } = this.environment;
+            const directories = Object.entries(tree).filter(([name]) => name !== source.name);
+            const depended = await Promise.all(
+                directories.map(async ([, directory]) => {
+                    // pass a directory without a build, such as an npm package's
+                    if (!(await files.exists(join(directory, MANIFEST_PATH)))) {
+                        return [];
+                    }
+
+                    // read the build's declarations at its release's version
+                    const reader = await BuildReader.openDirectory(
+                        directory,
+                        files,
+                        this.environment.crypto,
+                        new BuildListCache(),
+                    );
+
+                    return ObjectDescription.installed([
+                        ...(await reader.declarations()),
+                        ...(await reader.members()),
+                    ]);
+                }),
+            );
+            tables = ObjectDescription.tables([...depended.flat(), ...own], [source.id]).tables;
         }
 
-        // read the object types the builds of its dependencies describe, from the tree it compiles against
-        const { files } = this.environment;
-        const directories = Object.entries(tree).filter(([name]) => name !== source.name);
-        const depended = await Promise.all(
-            directories.map(async ([, directory]) => {
-                // pass a directory without a build, such as an npm package's
-                if (!(await files.exists(join(directory, MANIFEST_PATH)))) {
-                    return [];
-                }
+        // classify the build's space role, protocols and static resource states
+        const space = ObjectDescription.space(declarations, outputs);
+        const protocols = PackageDescription.find(declarations)?.protocols ?? [];
+        const states = ObjectDescription.states(declarations, tables);
 
-                // read the build's declarations at its release's version
-                const reader = await BuildReader.openDirectory(
-                    directory,
-                    files,
-                    this.environment.crypto,
-                    new BuildListCache(),
-                );
-
-                return ObjectDescription.installed([
-                    ...(await reader.declarations()),
-                    ...(await reader.members()),
-                ]);
-            }),
-        );
-
-        // describe its own tables, as a protocol's tables are the host's
-        return ObjectDescription.tables([...depended.flat(), ...own], [source.id]).tables;
+        return {
+            ...(space === undefined ? {} : { space }),
+            ...(protocols.length === 0 ? {} : { protocols }),
+            states,
+        };
     }
 
     /** Read how a build bundles and whether it stays warm, dropping warm state of other inputs. */

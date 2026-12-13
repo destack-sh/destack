@@ -16,7 +16,6 @@ import {
     ObjectDescription,
     type ObjectType,
     ObjectTypePool,
-    PackageDescription,
     ReleaseSource,
     SERVER_EXPORT,
 } from "@destack/object";
@@ -510,23 +509,16 @@ export class BuildCache {
     ): Promise<PackageBuild | undefined> {
         return this.#dependencies.take(built.manifest, () => {
             const resolving = (async (): Promise<PackageBuild | undefined> => {
-                // check whether the build stores space objects and exports a server
-                const reader = await read();
-                const declared = await PackageDescription.of(reader);
-                const types = await ObjectDescription.read(reader);
-                const isStoring =
-                    declared !== undefined &&
-                    types.some((type) => ObjectDescription.isInSpace(type));
-                if (!isStoring) {
+                // classify the build from its manifest's space role, reading the layer first
+                const layered = this.store.layer.manifest(built.manifest);
+                const manifest =
+                    layered === undefined
+                        ? ((await this.store.find(built.manifest)) ?? (await read())).manifest
+                        : await layered;
+                if (manifest.space === undefined) {
                     return undefined;
                 }
-                const outputs = await Promise.all(
-                    Object.keys(reader.manifest.outputs).map((name) => reader.output(name)),
-                );
-                const isServing = outputs.some((output) =>
-                    Object.hasOwn(output.exports, SERVER_EXPORT),
-                );
-                if (isServing) {
+                if (manifest.space === "server") {
                     return built;
                 }
 
@@ -555,16 +547,26 @@ export class BuildCache {
             // read each release's declared protocols from its root manifest
             const entries = await Promise.all(
                 [...this.distribution.releases.values()].map(async (each) => {
-                    // pull the root manifest when absent, then read its package description
+                    // read the root manifest from the layer or store, pulling it first when absent
                     const { root } = await this.store.image(each.image);
-                    if ((await this.store.find(root)) === undefined) {
-                        await this.pull(each.package.id, { kind: "manifest", digest: root }, []);
+                    const layered = this.store.layer.manifest(root);
+                    let manifest: BuildManifest;
+                    if (layered !== undefined) {
+                        manifest = await layered;
+                    } else {
+                        if ((await this.store.find(root)) === undefined) {
+                            await this.pull(
+                                each.package.id,
+                                { kind: "manifest", digest: root },
+                                [],
+                            );
+                        }
+                        manifest = await this.store.get(root);
                     }
-                    const described = await PackageDescription.of(await this.store.contents(root));
 
                     return {
                         build: { package: each.package, manifest: root },
-                        protocols: described?.protocols ?? [],
+                        protocols: manifest.protocols ?? [],
                     };
                 }),
             );

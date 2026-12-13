@@ -44,7 +44,7 @@ import { testHost } from "@destack/test/host";
 import type { Crypto } from "@destack/environment";
 import objectHandle from "@destack/object/package";
 import { MemoryBuild } from "@destack/package/manifest";
-import { testIdentity, describedTables } from "@destack/object/test";
+import { testIdentity, describedBuild } from "@destack/object/test";
 import { Plan } from "@destack/resource";
 import { Scope, RequestId } from "@destack/sync";
 import { expect, refusal, single, test, onTestFinished } from "@destack/test";
@@ -209,24 +209,26 @@ async function dependencyBuild(owner: PackageVersion, crypto: Crypto): Promise<B
         },
     ];
 
-    return await MemoryBuild.of(owner, declared, crypto, {
-        tables: describedTables(declared, owner.id, KNOWN_TYPES),
-        outputs: fixtureOutputs({
-            server: {
-                runtime: "bun",
-                emit: true,
-                workloads: {},
-                views: {},
-                exports: {
-                    [SERVER_EXPORT]: {
-                        path: "server/index.js",
-                        imports: [],
-                        stylesheets: [],
-                        assets: [],
-                    },
+    const outputs = fixtureOutputs({
+        server: {
+            runtime: "bun",
+            emit: true,
+            workloads: {},
+            views: {},
+            exports: {
+                [SERVER_EXPORT]: {
+                    path: "server/index.js",
+                    imports: [],
+                    stylesheets: [],
+                    assets: [],
                 },
             },
-        }),
+        },
+    });
+
+    return await MemoryBuild.of(owner, declared, crypto, {
+        ...describedBuild(declared, owner.id, KNOWN_TYPES, outputs),
+        outputs,
     });
 }
 
@@ -302,10 +304,11 @@ async function notesBuild(
         name: entry.name,
         description: entry.description,
     }));
+    const outputs = fixtureOutputs({ server: output("bun"), worker: output("workerd") });
     const built = await MemoryBuild.of({ ...notesPackage, version }, listed, crypto, {
-        outputs: fixtureOutputs({ server: output("bun"), worker: output("workerd") }),
+        outputs,
         requires,
-        tables: describedTables(listed, notesPackage.id, KNOWN_TYPES),
+        ...describedBuild(listed, notesPackage.id, KNOWN_TYPES, outputs),
     });
 
     return built;

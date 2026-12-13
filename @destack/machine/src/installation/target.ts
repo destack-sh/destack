@@ -23,22 +23,19 @@ import {
     InstallationKind,
     InstallationSource,
     ObjectType,
-    PackageDescription,
     type Decision,
     type MethodCallOf,
     type Report,
 } from "@destack/object";
-import { type DependencyRelease, type PackageBuild, PackageId } from "@destack/package";
-import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import {
-    Digest,
-    type DigestCrypto,
-    Identifier,
-    type JsonValue,
-    present,
-    schema,
-    Version,
-} from "@destack/schema";
+    type DependencyRelease,
+    type graph,
+    type PackageBuild,
+    PackageId,
+    type PackageVersion,
+} from "@destack/package";
+import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
+import { Digest, type DigestCrypto, Identifier, present, schema, Version } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { channel, type Release, release } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
@@ -457,36 +454,43 @@ export class InstallationTarget {
                 "destack.revision.dependencies": dependencies.map((each) => each.package.name),
             });
 
-            // describe the state each declaration requires: main's tables, an installation's release, a resource's own
-            const required = new Map<string, JsonValue>();
-            const tables = await scope.span("destack.installation.describe.tables", {}, () =>
-                mainState(reader, options),
-            );
-            if (tables !== undefined) {
-                required.set(MAIN_DATABASE, tables);
-            }
-            const declared = await scope.span("destack.installation.describe.states", {}, () =>
-                declaredStates(reader, requires),
-            );
-            for (const [name, state] of declared) {
-                required.set(name, state);
-            }
-
-            // take each state as a blob, keyed by its declaration
-            const { crypto } = options.space.machine.environment;
-            const states = await Promise.all(
-                [...required].map(
-                    async ([name, state]) => [name, await BlobUpload.json(state, crypto)] as const,
-                ),
-            );
-
             // take the release and declarations the next upgrade plans from
+            const { crypto } = options.space.machine.environment;
             const read = await scope.span("destack.installation.describe.declarations", {}, () =>
                 options.space.machine.cache.image(image).declarations(async () => reader),
             );
             const declarations = await BlobUpload.json(read, crypto);
 
-            return { dependencies, states, release: built.version, declarations };
+            // collect the state blobs: main's tables, build-time resource states and installation bindings
+            const states = new Map<string, BlobUpload>();
+            const tables = await scope.span("destack.installation.describe.tables", {}, () =>
+                mainState(reader, options),
+            );
+            if (tables !== undefined) {
+                states.set(MAIN_DATABASE, await BlobUpload.json(tables, crypto));
+            }
+            for (const [name, file] of Object.entries(reader.manifest.lists.states)) {
+                if (name !== MAIN_DATABASE) {
+                    states.set(name, {
+                        digest: file.digest,
+                        size: file.size,
+                        open: () => reader.stream(file.path),
+                    });
+                }
+            }
+            const bindings = await scope.span("destack.installation.describe.states", {}, () =>
+                installationStates(read, BuildManifest.package(reader.manifest), requires, crypto),
+            );
+            for (const [name, blob] of bindings) {
+                states.set(name, blob);
+            }
+
+            return {
+                dependencies,
+                states: [...states],
+                release: built.version,
+                declarations,
+            };
         });
 
         // store the states and declarations in this space's blob store in one pack
@@ -712,22 +716,21 @@ async function mainState(
     reader: BuildReader,
     options: Pick<RevisionOptions, "space" | "known">,
 ): Promise<DatabaseState | undefined> {
-    // read the digest-verified tables its build wrote of its own package
+    // read the digest-verified main state its build wrote of its own package
     const released = BuildManifest.package(reader.manifest);
-    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- BuildWriter writes digest-verified TableState arrays per dialect
-    const listed = (await reader.tables()) as {
-        readonly sqlite?: readonly TableState[];
-        readonly postgresql?: readonly TableState[];
-    };
+    const protocols = reader.manifest.protocols ?? [];
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- BuildWriter writes digest-verified DatabaseState for main
+    const storedMain = (await reader.state(MAIN_DATABASE)) as DatabaseState | undefined;
+    if (storedMain === undefined && protocols.length === 0) {
+        return undefined;
+    }
     const isOwn = (state: TableState) => state.package.id === released.id;
     const own = {
-        sqlite: (listed.sqlite ?? []).filter(isOwn),
-        postgresql: (listed.postgresql ?? []).filter(isOwn),
+        sqlite: (storedMain?.tables.sqlite ?? []).filter(isOwn),
+        postgresql: (storedMain?.tables.postgresql ?? []).filter(isOwn),
     };
 
     // take the tables of the protocols it implements, for a package with tables of its own
-    const description = await PackageDescription.of(reader);
-    const protocols = description?.protocols ?? [];
     const isOwning = own.sqlite.length > 0 || own.postgresql.length > 0;
     const implemented = Table.affected(
         options.known
@@ -766,31 +769,19 @@ async function mainState(
         : { tables: state };
 }
 
-/** Describe the state each resource declaration of a build requires of its target, by name. */
-async function declaredStates(
-    reader: BuildReader,
+/** Describe the callee release blob each installation binding of a build requires, by name. */
+async function installationStates(
+    declarations: readonly graph.Declaration[],
+    own: PackageVersion,
     requires: Readonly<Record<string, DependencyRelease>>,
-): Promise<Map<string, JsonValue>> {
-    // read the digest-verified resource declarations from the build
-    const own = BuildManifest.package(reader.manifest);
-    const resources = (await reader.declarations())
-        .filter((declaration) => declaration.provisioned === true)
-        .map((declaration) => {
-            const { name, spec, ...state } = declaration.description;
-
-            return {
-                isInstallation: InstallationKind.has(declaration),
-                name: schema.string().parse(name),
-                spec,
-                state,
-            };
-        });
-
-    // record an installation's callee release and every stateful resource's declared state
-    const states = new Map<string, JsonValue>();
-    for (const { name, isInstallation, spec, state } of resources) {
-        // record the callee's version in the image
-        if (isInstallation) {
+    crypto: DigestCrypto,
+): Promise<Map<string, BlobUpload>> {
+    // record the callee's version in the image for each installation binding
+    const states = new Map<string, BlobUpload>();
+    for (const declaration of declarations) {
+        if (declaration.provisioned === true && InstallationKind.has(declaration)) {
+            const { name, spec } = declaration.description;
+            const binding = schema.string().parse(name);
             const callee = InstallationBindingSpec.parse(spec).package;
             const version =
                 callee === own.id
@@ -801,15 +792,11 @@ async function declaredStates(
             if (version === undefined) {
                 throw InstallationError.of(
                     "DEFINITION_INVALID",
-                    `binding of installation '${name}' is invalid: the build binds it without requiring '${callee}'`,
+                    `binding of installation '${binding}' is invalid: the build binds it without requiring '${callee}'`,
                 );
             }
             const recorded: InstallationBindingState = { release: Version.parse(version) };
-            states.set(name, recorded);
-        }
-        // take the state another resource requires, none for a stateless one
-        else if (Object.keys(state).length > 0) {
-            states.set(name, state);
+            states.set(binding, await BlobUpload.json(recorded, crypto));
         }
     }
 

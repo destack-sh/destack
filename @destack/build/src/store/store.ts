@@ -1598,13 +1598,16 @@ export class BuildStore<
 
     /** List the digests of a build's lists. */
     static #lists(manifest: BuildManifest): Digest[] {
-        const { files, sourceMaps, declarations, relationships, tables, outputs, exports } =
+        const { files, sourceMaps, declarations, relationships, states, outputs, exports } =
             manifest.lists;
-        const lists = [files, sourceMaps, declarations, relationships, tables];
+        const lists = [files, sourceMaps, declarations, relationships];
 
-        return [...lists, ...Object.values(outputs), ...Object.values(exports)].map(
-            (list) => list.digest,
-        );
+        return [
+            ...lists,
+            ...Object.values(states),
+            ...Object.values(outputs),
+            ...Object.values(exports),
+        ].map((list) => list.digest);
     }
 
     /** Open a build's reader over its manifest's listed files, parsing its lists into a cache. */

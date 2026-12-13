@@ -26,7 +26,7 @@ import { SecretDeclaration } from "@destack/vault/declare";
 import { TestVault } from "@destack/vault/test";
 import { VIEW_KIND, VIEW_WORKLOAD } from "@destack/view/declare";
 import { KNOWN_TYPES } from "@destack/installation/stack";
-import { describedTables } from "@destack/object/test";
+import { describedBuild } from "@destack/object/test";
 
 /** The public origin a written static view declares for its pages. */
 const SITE_ORIGIN = "https://example.test";
@@ -162,23 +162,26 @@ export const TestViewBuild = {
             files.set(path, bytes);
         }
 
+        // write the view build with its described space role and static resource states
+        const outputs = {
+            browser: {
+                runtime: "browser" as const,
+                emit: true,
+                workloads: {},
+                views,
+                ...(options.scenario === undefined ? {} : { scenario: options.scenario }),
+                directory: "browser",
+                exports,
+                peers: {},
+            },
+            ...rendering?.outputs,
+        };
+
         return MemoryBuild.of(built, declared, crypto, {
             files,
             requires,
-            tables: describedTables(declared, built.id, KNOWN_TYPES),
-            outputs: {
-                browser: {
-                    runtime: "browser",
-                    emit: true,
-                    workloads: {},
-                    views,
-                    ...(options.scenario === undefined ? {} : { scenario: options.scenario }),
-                    directory: "browser",
-                    exports,
-                    peers: {},
-                },
-                ...rendering?.outputs,
-            },
+            ...describedBuild(declared, built.id, KNOWN_TYPES, outputs),
+            outputs,
         });
     },
 

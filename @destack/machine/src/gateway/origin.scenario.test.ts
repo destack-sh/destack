@@ -1,6 +1,6 @@
 import { HOME_INSTALLATION } from "@destack/account/object";
 import { PLAN_PACKAGE, TEST_UNIVERSE } from "@destack/universe/test";
-import { describedTables, testIdentity } from "@destack/object/test";
+import { describedBuild, testIdentity } from "@destack/object/test";
 import { KNOWN_TYPES } from "@destack/installation/stack";
 import { type Crypto, Pipe, WebSocketUpgrade } from "@destack/environment";
 import { testHost } from "@destack/test/host";
@@ -434,25 +434,27 @@ function tasksBuild(
     // render the board in the view workload a view build derives
     const rendering = TestViewBuild.views(tasks);
 
+    const outputs = {
+        ...rendering.outputs,
+        browser: {
+            runtime: "browser" as const,
+            emit: true,
+            workloads: {},
+            views: { board },
+            directory: "browser",
+            exports: {},
+            peers: {},
+        },
+    };
+
     return MemoryBuild.of(tasks, declared, crypto, {
         files: new Map([
             [board.entrypoint, new TextEncoder().encode("export {};\n")],
             [board.render.module, new TextEncoder().encode("export {};\n")],
             ...rendering.files,
         ]),
-        tables: describedTables(declared, tasks.id, KNOWN_TYPES),
-        outputs: {
-            ...rendering.outputs,
-            browser: {
-                runtime: "browser",
-                emit: true,
-                workloads: {},
-                views: { board },
-                directory: "browser",
-                exports: {},
-                peers: {},
-            },
-        },
+        ...describedBuild(declared, tasks.id, KNOWN_TYPES, outputs),
+        outputs,
     });
 }
 
@@ -558,26 +560,30 @@ function articlesBuild(crypto: Crypto): Promise<BuildReader> {
         },
     ];
 
+    const outputs = {
+        browser: {
+            runtime: "browser" as const,
+            emit: true,
+            workloads: {},
+            views: { reader },
+            directory: "browser",
+            exports: {},
+            peers: {},
+        },
+    };
+
     return MemoryBuild.of(articles, declared, crypto, {
         files: new Map([
             [reader.entrypoint, new TextEncoder().encode("export {};\n")],
             [reader.render.module, new TextEncoder().encode("export {};\n")],
         ]),
-        tables: describedTables(declared, articles.id, [
-            ...KNOWN_TYPES,
-            ...article.attachments.map((attachment) => attachment.object),
-        ]),
-        outputs: {
-            browser: {
-                runtime: "browser",
-                emit: true,
-                workloads: {},
-                views: { reader },
-                directory: "browser",
-                exports: {},
-                peers: {},
-            },
-        },
+        ...describedBuild(
+            declared,
+            articles.id,
+            [...KNOWN_TYPES, ...article.attachments.map((attachment) => attachment.object)],
+            outputs,
+        ),
+        outputs,
     });
 }
 

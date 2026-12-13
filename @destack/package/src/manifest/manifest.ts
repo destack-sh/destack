@@ -14,6 +14,7 @@ import {
     DependencyName,
     Language,
     NpmPackage,
+    PackageId,
     PackageVersion,
     PackageRole,
     SideEffects,
@@ -25,9 +26,14 @@ import type { Runtime } from "../runtime/index.ts";
 
 /** The format of a build's manifest. */
 export const MANIFEST_FORMAT = new Format("@destack/package", "manifest", {
-    current: 17,
-    oldest: 17,
+    current: 18,
+    oldest: 18,
 });
+
+/** How a space installs a build: as a server or through a protocol's server. */
+export const SpaceRole = schema.enum(["server", "protocol"]);
+/** How a space installs a build: as a server or through a protocol's server. */
+export type SpaceRole = schema.Infer<typeof SpaceRole>;
 
 /** The directory of a build's catalogs, which every runtime loads. */
 export const CATALOG_DIRECTORY = "locale";
@@ -40,6 +46,10 @@ const manifest = schema.object({
     package: schema.union([PackageVersion, NpmPackage]),
     /** What the package is, a library for an npm release. */
     role: PackageRole,
+    /** How a space installs this build: as a server or a protocol, absent otherwise. */
+    space: SpaceRole.exactOptional(),
+    /** The protocol packages this build implements, absent when none. */
+    protocols: schema.array(PackageId).exactOptional(),
     /** The Destack version whose toolchain built it, and whose builtins it links. */
     destack: Version,
     /** The package's source language. */
@@ -60,8 +70,8 @@ const manifest = schema.object({
         declarations: PackageFile,
         /** The relationships between the declarations and members, as edges. */
         relationships: PackageFile,
-        /** The tables the package's object types keep in a database, by dialect. */
-        tables: PackageFile,
+        /** The static resource states the package's declarations require, by resource name. */
+        states: schema.record(DeclarationName, PackageFile),
         /** The files each output's runtime loads: its own, the package.json and the catalogs. */
         outputs: schema.record(DeclarationName, PackageFile),
         /** Each output's exports, read on demand. */
@@ -107,6 +117,25 @@ export const BuildManifest = Object.assign(manifest, {
         }
 
         return value.package;
+    },
+
+    /** Set the package of each owned entry of a resource state to an identity. */
+    identifyState(
+        name: string,
+        state: JsonObject,
+        owner: PackageVersion,
+        identity: JsonObject,
+    ): JsonObject {
+        // identify the tables of the main database state
+        const tables = name === "main" ? state["tables"] : undefined;
+        if (tables !== undefined && JsonValue.isObject(tables)) {
+            return {
+                ...state,
+                tables: BuildManifest.identifyTables(tables, owner, identity),
+            };
+        }
+
+        return state;
     },
 
     /** Set the package of each table of a tables list to an identity where it is the owner's. */

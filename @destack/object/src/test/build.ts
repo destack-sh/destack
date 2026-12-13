@@ -1,14 +1,21 @@
 import type { DatabaseState } from "@destack/db";
 import type { Crypto } from "@destack/environment";
-import { type PackageId, PackageVersion } from "@destack/package";
-import { type BuildReader, type PackageOutput, BuildManifest } from "@destack/package/manifest";
+import { PackageId, PackageVersion } from "@destack/package";
+import {
+    type BuildReader,
+    type PackageOutput,
+    BuildManifest,
+    type SpaceRole,
+} from "@destack/package/manifest";
 import { MemoryBuild, type MemoryDeclaration } from "@destack/package/manifest";
 import { ResourceDeclaration } from "@destack/resource";
+import { type JsonObject, schema } from "@destack/schema";
 import {
     PACKAGE_KIND,
     PACKAGE_EXPORT,
     type Package,
     type PackageIdentity,
+    PackageDescription,
     SERVER_EXPORT,
 } from "../declare/index.ts";
 import { describePackage } from "../inspect/index.ts";
@@ -78,13 +85,24 @@ export async function testBuild(
         }),
     );
 
-    // list the tables its stored types keep, as its compiler does
-    const tables = testTables(handle);
+    // describe the space role, protocols and static resource states as its compiler does
+    const all = [...described, ...declared];
+    const outputs = contents.outputs ?? { server: SERVER_OUTPUT };
+    const parsed = all.map((entry) => ({
+        ...entry,
+        kindPackageId: PackageId.parse(entry.kindPackageId),
+        description: schema.jsonObject().parse(entry.description),
+    }));
+    const space = ObjectDescription.space(parsed, outputs);
+    const protocols = PackageDescription.find(parsed)?.protocols ?? [];
+    const states = ObjectDescription.states(parsed, testTables(handle));
 
     // write the build with a server output unless given others
-    return MemoryBuild.of(PackageVersion.of(handle), [...described, ...declared], crypto, {
-        outputs: { server: SERVER_OUTPUT },
-        tables,
+    return MemoryBuild.of(PackageVersion.of(handle), all, crypto, {
+        outputs,
+        ...(space === undefined ? {} : { space }),
+        ...(protocols.length === 0 ? {} : { protocols }),
+        states,
         ...contents,
         requires,
     });
@@ -121,24 +139,54 @@ function testTables(
     return ObjectDescription.tables(described, [handle.id], known).tables;
 }
 
-/** List the tables a hand-written build's described types keep, as a compiler writes them. */
-export function describedTables(
+/** Describe a hand-written build's space role, protocols and static resource states. */
+export function describedBuild(
     declared: readonly {
         /** The declaration's kind. */
         readonly kind: string;
         /** The package defining the kind. */
         readonly kindPackageId?: string;
+        /** Whether the declaration is a provisioned resource. */
+        readonly provisioned?: boolean;
         /** The declaration's description. */
         readonly description?: Readonly<Record<string, unknown>>;
     }[],
     packageId: PackageId,
     known: Iterable<KnownDeclaration>,
-): DatabaseState["tables"] {
-    // take the object types among the declarations
+    outputs: Readonly<Record<string, { readonly exports: Readonly<Record<string, unknown>> }>> = {},
+): {
+    readonly space?: SpaceRole;
+    readonly protocols?: readonly PackageId[];
+    readonly states: Record<string, JsonObject>;
+} {
+    // parse the declarations into JSON objects for build-time description
+    const parsed = declared.flatMap((each) => {
+        const kindPackageId = PackageId.safeParse(each.kindPackageId).data;
+        if (kindPackageId === undefined) {
+            return [];
+        }
+
+        return [
+            {
+                kind: each.kind,
+                kindPackageId,
+                ...(each.provisioned === true ? { provisioned: true as const } : {}),
+                description: schema.jsonObject().parse(each.description ?? {}),
+            },
+        ];
+    });
     const { kind, kindPackageId } = OBJECT_KIND.identity;
-    const descriptions = declared
+    const descriptions = parsed
         .filter((each) => each.kind === kind && each.kindPackageId === kindPackageId)
         .map((each) => ObjectDescription.parse(each.description));
+    const tables = ObjectDescription.tables(descriptions, [packageId], known).tables;
+    const space = ObjectDescription.space(parsed, outputs);
+    const protocols = PackageDescription.find(parsed)?.protocols ?? [];
+    const states = ObjectDescription.states(parsed, tables);
 
-    return ObjectDescription.tables(descriptions, [packageId], known).tables;
+    return {
+        ...(space === undefined ? {} : { space }),
+        ...(protocols.length === 0 ? {} : { protocols }),
+        states,
+    };
 }

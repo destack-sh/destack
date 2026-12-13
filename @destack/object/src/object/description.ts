@@ -10,7 +10,7 @@ import {
     type PackageId,
     PackageVersion,
 } from "@destack/package";
-import type { BuildReader } from "@destack/package/manifest";
+import type { BuildReader, SpaceRole } from "@destack/package/manifest";
 import { ResourceDeclaration } from "@destack/resource";
 import {
     fromJsonSchema,
@@ -24,6 +24,8 @@ import { ObjectTypeReference } from "@destack/sync";
 import { field, Field, FIELD_MODIFIERS } from "../field/field.ts";
 import { Method } from "../method/method.ts";
 import { method } from "../method/builder.ts";
+import { PackageDescription, SERVER_EXPORT } from "../declare/description.ts";
+import { InstallationKind } from "../declare/binding.ts";
 import { MethodDescription, ObjectType, type ObjectDefinition } from "./object.ts";
 import { TEXT_READ } from "../text/policy.ts";
 import * as objectIndexExports from "./index.ts";
@@ -378,6 +380,51 @@ export const ObjectDescription = Object.assign(objectDescription, {
 
         // describe them beside the known types' tables that cascade from theirs
         return DatabaseState.of([...tables], { packages });
+    },
+
+    /** Classify how a space installs a build: as a server, a protocol, or not at all. */
+    space(
+        declarations: readonly Pick<graph.Declaration, "kind" | "kindPackageId" | "description">[],
+        outputs: Readonly<Record<string, { readonly exports: Readonly<Record<string, unknown>> }>>,
+    ): SpaceRole | undefined {
+        // leave libraries and packages without space objects uninstalled
+        const declared = PackageDescription.find(declarations);
+        const types = ObjectDescription.installed(declarations);
+        if (declared === undefined || !types.some((type) => ObjectDescription.isInSpace(type))) {
+            return undefined;
+        }
+        const isServing = Object.values(outputs).some((output) =>
+            Object.hasOwn(output.exports, SERVER_EXPORT),
+        );
+
+        return isServing ? "server" : "protocol";
+    },
+
+    /** Collect the static resource states a build's declarations require, by resource name. */
+    states(
+        declarations: readonly Pick<
+            graph.Declaration,
+            "kind" | "kindPackageId" | "provisioned" | "description"
+        >[],
+        tables?: DatabaseState["tables"],
+    ): Record<string, JsonObject> {
+        // include the main database tables when present
+        const states: Record<string, JsonObject> = {};
+        if (tables !== undefined && (tables.sqlite.length > 0 || tables.postgresql.length > 0)) {
+            states["main"] = { tables };
+        }
+
+        // include each static stateful resource declaration, leaving installation bindings to image time
+        for (const declaration of declarations) {
+            if (declaration.provisioned === true && !InstallationKind.has(declaration)) {
+                const { name, spec: _spec, ...state } = declaration.description;
+                if (Object.keys(state).length > 0) {
+                    states[schema.string().parse(name)] = state;
+                }
+            }
+        }
+
+        return states;
     },
 
     /** Read the object descriptions among an installation's declarations. */

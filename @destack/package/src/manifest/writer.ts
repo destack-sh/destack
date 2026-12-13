@@ -2,6 +2,7 @@ import type { Crypto } from "@destack/environment";
 import { canonicalize, Digest, type JsonObject, type Version } from "@destack/schema";
 import {
     type NpmPackage,
+    type PackageId,
     PackageVersion,
     type PackageRole,
     type SideEffects,
@@ -12,7 +13,7 @@ import { PackageError } from "../error/error.ts";
 import { PackageFile } from "../file/file.ts";
 import { MediaType } from "../file/media.ts";
 import type { SourceMapReference } from "../source/map.ts";
-import { CATALOG_DIRECTORY, MANIFEST_FORMAT, BuildManifest } from "./manifest.ts";
+import { CATALOG_DIRECTORY, MANIFEST_FORMAT, BuildManifest, type SpaceRole } from "./manifest.ts";
 import { PackageOutput } from "./output.ts";
 import { MANIFEST_PATH } from "./reader.ts";
 
@@ -22,8 +23,10 @@ export const MANIFEST_LISTS = {
     sourceMaps: "manifest/sourceMaps.json",
     declarations: "manifest/declarations.json",
     relationships: "manifest/relationships.json",
-    tables: "manifest/tables.json",
 } as const;
+
+/** The directory of each static resource state, inside the build. */
+const STATE_LISTS = "manifest/states";
 
 /** The directory of each output's list of the files its runtime loads, inside the build. */
 const OUTPUT_LISTS = "manifest/outputs";
@@ -52,6 +55,10 @@ export interface BuildContent {
     readonly package: PackageVersion | NpmPackage;
     /** What the package is, a library for an npm release. */
     readonly role: PackageRole;
+    /** How a space installs this build: as a server or a protocol, absent otherwise. */
+    readonly space?: SpaceRole;
+    /** The protocol packages this build implements, none when absent. */
+    readonly protocols?: readonly PackageId[];
     /** The Destack version whose toolchain builds it, and whose builtins it links. */
     readonly destack: Version;
     /** Which of its modules run code on import, as its package.json declares them. */
@@ -68,8 +75,8 @@ export interface BuildContent {
     readonly declarations?: readonly Declaration[];
     /** The relationships between the declarations and members, none when absent. */
     readonly relationships?: readonly Edge[];
-    /** The tables its object types keep in a database, by dialect, none when absent. */
-    readonly tables?: JsonObject;
+    /** The static resource states the package requires, by resource name, none when absent. */
+    readonly states?: Readonly<Record<string, JsonObject>>;
     /** The digest of the modules a build extension's export loads, absent for other packages. */
     readonly extension?: Digest;
     /** The names of its files that dependents' compilations read, none when absent. */
@@ -150,10 +157,14 @@ export class BuildWriter {
         );
         // leave a Destack package's version out of its lists, as the manifest carries it
         const owner = contents.package;
-        const { declarations, tables } =
+        const { declarations, states: identifiedStates } =
             "id" in owner
                 ? BuildWriter.#identified(contents, owner, { id: owner.id, name: owner.name })
-                : { declarations: contents.declarations ?? [], tables: contents.tables ?? {} };
+                : { declarations: contents.declarations ?? [], states: contents.states ?? {} };
+        const states: BuildManifest["lists"]["states"] = {};
+        for (const [name, state] of Object.entries(identifiedStates)) {
+            states[name] = await this.#writeJson(`${STATE_LISTS}/${name}.json`, state);
+        }
         const lists = {
             files: await this.#writeJson(MANIFEST_LISTS.files, files),
             sourceMaps: await this.#writeJson(MANIFEST_LISTS.sourceMaps, contents.sourceMaps ?? []),
@@ -162,7 +173,7 @@ export class BuildWriter {
                 MANIFEST_LISTS.relationships,
                 contents.relationships ?? [],
             ),
-            tables: await this.#writeJson(MANIFEST_LISTS.tables, tables),
+            states,
         };
 
         // check each output, and list the files its runtime loads and its exports
@@ -210,10 +221,13 @@ export class BuildWriter {
         );
 
         // write the manifest last, which makes the build readable
+        const protocols = contents.protocols ?? [];
         const manifest: BuildManifest = {
             format: MANIFEST_FORMAT.tag,
             package: contents.package,
             role: contents.role,
+            ...(contents.space === undefined ? {} : { space: contents.space }),
+            ...(protocols.length === 0 ? {} : { protocols: [...protocols] }),
             destack: contents.destack,
             language: "typescript",
             sideEffects: contents.sideEffects,
@@ -229,20 +243,28 @@ export class BuildWriter {
         return bytes;
     }
 
-    /** Set an identity on the declarations and tables that are the owner's. */
+    /** Set an identity on the declarations and states that are the owner's. */
     static #identified(
-        contents: Pick<BuildContent, "declarations" | "tables">,
+        contents: Pick<BuildContent, "declarations" | "states">,
         owner: PackageVersion,
         identity: JsonObject,
-    ): { readonly declarations: readonly Declaration[]; readonly tables: JsonObject } {
-        // set the identity on each declaration and each table that is the owner's
+    ): {
+        readonly declarations: readonly Declaration[];
+        readonly states: Readonly<Record<string, JsonObject>>;
+    } {
+        // set the identity on each declaration and each state that is the owner's
         const declarations = (contents.declarations ?? []).map((declaration) => ({
             ...declaration,
             description: PackageVersion.identify(declaration.description, owner, identity),
         }));
-        const tables = BuildManifest.identifyTables(contents.tables ?? {}, owner, identity);
+        const states = Object.fromEntries(
+            Object.entries(contents.states ?? {}).map(([name, state]) => [
+                name,
+                BuildManifest.identifyState(name, state, owner, identity),
+            ]),
+        );
 
-        return { declarations, tables };
+        return { declarations, states };
     }
 
     /** Refuse a page whose file is missing. */

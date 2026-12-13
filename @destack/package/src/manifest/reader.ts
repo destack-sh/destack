@@ -417,9 +417,9 @@ export class BuildReader {
         );
     }
 
-    /** List the manifest's own list files: its lists and each output's. */
+    /** List the manifest's own list files: its lists, states and each output's. */
     lists(): PackageFile[] {
-        const { files, sourceMaps, declarations, relationships, tables, outputs, exports } =
+        const { files, sourceMaps, declarations, relationships, states, outputs, exports } =
             this.manifest.lists;
 
         return [
@@ -427,7 +427,7 @@ export class BuildReader {
             sourceMaps,
             declarations,
             relationships,
-            tables,
+            ...Object.values(states),
             ...Object.values(outputs),
             ...Object.values(exports),
         ];
@@ -453,18 +453,24 @@ export class BuildReader {
         return this.read<Edge[]>(this.manifest.lists.relationships);
     }
 
-    /** Read the tables the package's object types keep, by dialect, at the release's version. */
-    async tables(): Promise<JsonObject> {
-        const tables = JsonValue.object(await this.read<JsonValue>(this.manifest.lists.tables));
+    /** Read a static resource state by name, at the release's version, absent when none. */
+    async state(name: string): Promise<JsonObject | undefined> {
+        // read the listed state file and attach the release's package identity
+        const listed = this.manifest.lists.states[name];
+        if (listed === undefined) {
+            return undefined;
+        }
+        const state = JsonValue.object(await this.read<JsonValue>(listed));
         const { manifest } = this;
 
         return BuildManifest.isPackage(manifest)
-            ? BuildManifest.identifyTables(
-                  tables,
+            ? BuildManifest.identifyState(
+                  name,
+                  state,
                   manifest.package,
                   PackageVersion.of(manifest.package),
               )
-            : tables;
+            : state;
     }
 
     /** Read the declaration list once per release, identifying the package's own declarations. */
@@ -516,14 +522,16 @@ export class BuildReader {
     /** Refuse lists without their formats, as a store checks a build it takes in from outside. */
     async check(): Promise<void> {
         // parse each list against its format
-        const { files, sourceMaps, declarations, relationships, tables, outputs, exports } =
+        const { files, sourceMaps, declarations, relationships, states, outputs, exports } =
             this.manifest.lists;
         const checked = [
             [files, schema.array(PackageFile)],
             [sourceMaps, schema.array(SourceMapReference)],
             [declarations, schema.array(Declaration)],
             [relationships, schema.array(Edge)],
-            [tables, schema.record(schema.string(), schema.unknown())],
+            ...Object.values(states).map(
+                (list) => [list, schema.record(schema.string(), schema.unknown())] as const,
+            ),
             ...Object.values(outputs).map((list) => [list, schema.array(PackageFile)] as const),
             ...Object.values(exports).map((list) => [list, PackageExports] as const),
         ] as const;
