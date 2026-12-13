@@ -481,15 +481,15 @@ export class ObjectConnection implements ObjectRemote {
 
     /** Open the sockets anew at their next calls, as the caller's session is now. */
     async reconnect(): Promise<void> {
-        this.close();
+        this.close("the session changed");
     }
 
     /** Close the sockets and the homes' and signers' connections, failing their calls as lost. */
-    close(): void {
-        this.#shared.close();
-        this.#moved?.close();
+    close(reason: string): void {
+        this.#shared.close(reason);
+        this.#moved?.close(reason);
         for (const connection of [...this.#homes.values(), ...this.#signers.values()]) {
-            connection.close();
+            connection.close(reason);
         }
     }
 
@@ -528,7 +528,7 @@ export class ObjectConnection implements ObjectRemote {
 
             // open a socket of the scope's own at the machine, leaving the origin's to its other scopes
             const url = machine(moved.machine);
-            this.#moved?.close();
+            this.#moved?.close("the scope moved");
             this.#moved = new ObjectConnectionSocket(this.#options, async () => url);
 
             return await send(this.#moved.store);
@@ -645,9 +645,9 @@ class ObjectConnectionSocket {
         return `${parsed.origin}${parsed.pathname}`;
     }
 
-    /** Close the socket, failing its calls and follows as lost. */
-    close(): void {
-        this.#live?.close();
+    /** Close the socket for a reason the other end reads, failing its calls and follows as lost. */
+    close(reason: string): void {
+        this.#live?.close(WebSocketClosure.normal, reason);
         this.#live = undefined;
         this.#opened = undefined;
     }

@@ -460,7 +460,7 @@ test("open a subject's sockets as the subject", async () => {
     const asked = { subject: principal.user.reference("universe", "alice"), grants: [] };
     const connection = present(server, "the workload's server").connectAs(asked);
     await connection.store.watermark({ scope: spaceId, homes: [] }).catch(() => undefined);
-    connection.close();
+    connection.close("the test finished");
 
     // offer the bearer token and the person on the socket
     expect(opened[0]).toEqual([

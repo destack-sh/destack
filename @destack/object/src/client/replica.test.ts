@@ -1006,7 +1006,7 @@ test("follow a moved scope separately", async () => {
         },
         environment,
     });
-    onTestFinished(() => connection.close());
+    onTestFinished(() => connection.close("the test finished"));
     const other = connection.at(Identifier.create("space", world));
 
     // describe through the other scope, then push the moved space's note, then describe again
