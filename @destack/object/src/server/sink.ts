@@ -5,7 +5,6 @@ import { TelemetryScope } from "@destack/telemetry";
 import { Scope, type ObjectTypeReference } from "@destack/sync";
 import {
     asc,
-    DatabaseError,
     eq,
     isNotNull,
     Key,
@@ -205,29 +204,34 @@ export class ObjectSink {
 
     /** Count the replicated object rows. */
     async #count(): Promise<number> {
-        // count on from the last count through the log, recounting once the log dropped its changes
-        const { database } = this.store;
+        // count on from the last count through the feed or log, recounting once the log dropped its changes
+        const { database, feed } = this.store;
         const tables = this.#budgeted().filter((table) => table !== shapeFollower);
         if (this.#counted !== undefined) {
-            try {
-                let { sequence, rows } = this.#counted;
-                for (let after = sequence; ; after = sequence) {
-                    const page = await database.log.read({ tables, after });
-                    for (const change of page.changes) {
-                        rows += ROW_DELTAS[change.operation];
-                    }
-                    sequence = Math.max(sequence, page.sequence);
-                    if (page.sequence <= after) {
-                        break;
-                    }
+            const watches = tables.map((table) => dataflow.Watch.of(table, "every"));
+            let { sequence, rows } = this.#counted;
+            if (!feed.isChanged(watches, sequence)) {
+                return rows;
+            }
+            let isComplete = true;
+            for (let after = sequence; ; after = sequence) {
+                const page = await feed.changes(watches, after);
+                if (page === undefined) {
+                    isComplete = false;
+                    break;
                 }
+                for (const change of page.changes) {
+                    rows += ROW_DELTAS[change.operation];
+                }
+                sequence = Math.max(sequence, page.sequence);
+                if (page.sequence <= after) {
+                    break;
+                }
+            }
+            if (isComplete) {
                 this.#counted = { sequence, rows };
 
                 return rows;
-            } catch (error) {
-                if (!DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
-                    throw error;
-                }
             }
         }
 
@@ -512,32 +516,24 @@ export class ObjectSink {
             return undefined;
         }
 
-        // read every page up to the sequence, listing afresh once the log dropped them or an unlogged table is watched
+        // read every page up to the sequence from the feed or log, listing afresh once dropped or unlogged
         const tables = this.#replicaWatches();
         const isLogged = tables.every((table) => table[TABLE].retention !== "none");
-        try {
-            const changes: Change[] = [];
-            let sequence = after;
-            while (sequence < through) {
-                const page = await this.store.database.log.read({
-                    tables,
-                    after: sequence,
-                });
-                if (page.changes.length === 0) {
-                    break;
-                }
-                changes.push(...page.changes);
-                sequence = page.sequence;
-            }
-
-            return changes.length === 0 && !isLogged ? undefined : changes;
-        } catch (error) {
-            if (!DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
-                throw error;
-            }
-
+        const watches = tables.map((table) => dataflow.Watch.of(table, "every"));
+        if (isLogged && !this.store.feed.isChanged(watches, after)) {
+            return [];
+        }
+        const changes = await this.store.feed.changesThrough(
+            watches,
+            after,
+            through,
+            this.store.database,
+        );
+        if (changes === undefined) {
             return undefined;
         }
+
+        return changes.length === 0 && !isLogged ? undefined : changes;
     }
 
     /** List the tables whose changes decide the replicas again, none the follows write. */
