@@ -64,27 +64,6 @@ export type PaneShape =
 
 /** The shapes of pane layouts. */
 export const PaneShape = {
-    /** Report whether two shapes split the same way, in the same shares. */
-    equals(left: PaneShape, right: PaneShape): boolean {
-        // compare a pane, or a split's direction, shares and parts in order
-        if (left === "pane" || right === "pane") {
-            return left === right;
-        }
-
-        return (
-            left.direction === right.direction &&
-            left.parts.length === right.parts.length &&
-            left.sizes.every((size, index) => {
-                const other = present(right.sizes[index], "the shape's share");
-
-                return Math.abs(size - other) < EPSILON;
-            }) &&
-            left.parts.every((part, index) =>
-                PaneShape.equals(part, present(right.parts[index], "the shape's part")),
-            )
-        );
-    },
-
     /** List the boxes of a shape's panes in order, within a box. */
     boxes(shape: PaneShape, box: PaneBox = WHOLE): readonly PaneBox[] {
         // take the box, or share it out among the parts
@@ -147,8 +126,7 @@ export type PaneChange =
     | { readonly verb: "resize"; readonly at: PanePath; readonly sizes: readonly number[] }
     | { readonly verb: "distribute"; readonly at: PanePath | null }
     | { readonly verb: "place"; readonly float: string; readonly bounds: PaneBox }
-    | { readonly verb: "empty"; readonly empty: PaneLayout["empty"] }
-    | { readonly verb: "arrange"; readonly shape: PaneShape };
+    | { readonly verb: "empty"; readonly empty: PaneLayout["empty"] };
 
 /** A layout while a verb takes panes out, which settle gives a pane again. */
 type PaneDraft = Omit<PaneLayout, "root" | "active"> & {
@@ -330,18 +308,6 @@ const pathSchema: schema.Schema<PanePath> = schema.object({
     path: schema.array(schema.number().int().min(0)).readonly(),
 });
 
-/** The schema of a shape of panes. */
-const shapeSchema: schema.Schema<PaneShape> = schema.lazy(() =>
-    schema.union([
-        schema.literal("pane"),
-        schema.object({
-            direction: schema.enum(["horizontal", "vertical"]),
-            parts: schema.array(shapeSchema).readonly(),
-            sizes: schema.array(shareSchema).readonly(),
-        }),
-    ]),
-);
-
 /** The schema of a change, which checks one sent to an owner that saves it. */
 const changeSchema = schema.discriminatedUnion("verb", [
     schema.object({ verb: schema.literal("select"), item: schema.string().min(1) }),
@@ -372,7 +338,6 @@ const changeSchema = schema.discriminatedUnion("verb", [
         bounds: boxSchema,
     }),
     schema.object({ verb: schema.literal("empty"), empty: schema.enum(["close", "keep"]) }),
-    schema.object({ verb: schema.literal("arrange"), shape: shapeSchema }),
 ]);
 
 /** The verbs of layouts, each of which returns another layout, and their schema. */
@@ -409,8 +374,6 @@ export const PaneLayout = {
                 return PaneLayout.place(layout, change.float, change.bounds);
             case "empty":
                 return PaneLayout.empty(layout, change.empty);
-            case "arrange":
-                return PaneLayout.arrange(layout, change.shape);
         }
     },
 
@@ -441,44 +404,6 @@ export const PaneLayout = {
         };
 
         return layoutOf(leaves.length > 1 ? row : only, [], only.id, undefined, "close");
-    },
-
-    /** Lay a layout's items out again in the panes of a shape, in order, as even runs. */
-    arrange(layout: PaneLayout, shape: PaneShape): PaneLayout {
-        // build the shape's panes, numbered in order
-        let count = 0;
-        const build = (part: PaneShape): PaneNode => {
-            // number a pane
-            if (part === "pane") {
-                count += 1;
-
-                return emptyPane(`pane-${String(count)}`);
-            }
-
-            return {
-                kind: "split",
-                direction: part.direction,
-                children: part.parts.map(build),
-                sizes: part.sizes,
-            };
-        };
-        const root = build(shape);
-
-        // deal the items into the panes, the first ones taking any extra, the rest left empty
-        const items = PaneLayout.panes(layout).flatMap((pane) => pane.items);
-        const run = Math.ceil(items.length / count);
-        let dealt = 0;
-        const filled = mapPanes(root, (pane) => {
-            const taken = items.slice(dealt * run, (dealt + 1) * run);
-            dealt += 1;
-
-            return { ...pane, items: taken, recent: taken.slice(0, 1).map((item) => item.id) };
-        });
-
-        // leave the empty panes open, since the person chose them
-        const empty = items.length < count ? "keep" : layout.empty;
-
-        return layoutOf(filled, [], firstPane(filled).id, undefined, empty);
     },
 
     /** Read the shape of a layout's panes beside each other, those floating over them left out. */

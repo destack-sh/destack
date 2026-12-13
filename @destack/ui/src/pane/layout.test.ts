@@ -48,48 +48,6 @@ test("split and restore a pane", () => {
     expect([start, split, closed].map((each) => write(each))).toEqual(["*a b", "[*a | *b]", "*a"]);
 });
 
-test("arrange items in the panes of a shape", () => {
-    // deal five items into two columns, a column beside two rows, and three columns of two items
-    const COLUMNS: PaneShape = {
-        direction: "horizontal",
-        parts: ["pane", "pane"],
-        sizes: [0.5, 0.5],
-    };
-    const ROWS: PaneShape = { direction: "vertical", parts: ["pane", "pane"], sizes: [0.5, 0.5] };
-    const SIDE: PaneShape = { direction: "horizontal", parts: ["pane", ROWS], sizes: [0.5, 0.5] };
-    const THREE: PaneShape = {
-        direction: "horizontal",
-        parts: ["pane", "pane", "pane"],
-        sizes: [1 / 3, 1 / 3, 1 / 3],
-    };
-    const five = PaneLayout.of(["a", "b", "c", "d", "e"]);
-    const two = PaneLayout.of(["a", "b"]);
-    const arranged = [
-        PaneLayout.arrange(five, COLUMNS),
-        PaneLayout.arrange(five, SIDE),
-        PaneLayout.arrange(two, THREE),
-    ];
-
-    // leave the third's empty pane, and match each to its own shape only
-    expect({
-        written: arranged.map((each) => write(each)),
-        empty: arranged.map((each) => each.empty),
-        shapes: arranged.map((each) => PaneLayout.shape(each)),
-        equals: arranged.map((each) =>
-            [COLUMNS, SIDE, THREE].map((shape) => PaneShape.equals(PaneLayout.shape(each), shape)),
-        ),
-    }).toEqual({
-        written: ["[*a b c | *d e]", "[*a b | (*c d / *e)]", "[*a | *b | ]"],
-        empty: ["close", "close", "keep"],
-        shapes: [COLUMNS, SIDE, THREE],
-        equals: [
-            [true, false, false],
-            [false, true, false],
-            [false, false, true],
-        ],
-    });
-});
-
 test("draw a shape's panes as tiles", () => {
     // place a column beside two rows, and outline two columns a gap apart
     const ROWS: PaneShape = { direction: "vertical", parts: ["pane", "pane"], sizes: [0.5, 0.5] };
@@ -500,7 +458,6 @@ test("make each change through its verb, and store it as JSON", () => {
             PaneLayout.place(layout, float.id, { start: 0, top: 0, width: 1, height: 1 }),
         ],
         [{ verb: "empty", empty: "keep" }, PaneLayout.empty(layout, "keep")],
-        [{ verb: "arrange", shape: "pane" }, PaneLayout.arrange(layout, "pane")],
     ];
 
     // run each change as its verb, and read it back from JSON unchanged
