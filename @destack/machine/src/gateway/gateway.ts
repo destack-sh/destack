@@ -49,7 +49,7 @@ import { PeerCall } from "./peer.ts";
 import { ScopePrimary } from "./primary.ts";
 import accountPackage from "@destack/account/package";
 import type { IdentityKeystore } from "@destack/account/identity";
-import type { Machine } from "../machine/index.ts";
+import type { BuildCache, Machine } from "../machine/index.ts";
 import {
     Bearer,
     Exchange,
@@ -68,7 +68,7 @@ import {
     HttpMethod,
     WebSocketUpgrade,
 } from "@destack/environment";
-import type { Space, SpaceStart } from "../space/space.ts";
+import type { SpacePartition, SpacePartitionStart } from "../space/partition.ts";
 import { BucketKind } from "@destack/bucket";
 import { S3_PACKAGE } from "@destack/bucket/s3";
 import { ConnectionKind, ConnectionSpec } from "@destack/connection/declare";
@@ -83,7 +83,7 @@ import {
     type WorkloadResource,
 } from "../runtime/runtime.ts";
 import { Subject } from "@destack/sync";
-import { InstallationOriginServer } from "./origin.ts";
+import { Origin } from "./origin.ts";
 import { MachineError } from "../error/index.ts";
 import { Failure } from "@destack/error";
 import { InstallationOrigin, S3Origin, SpaceAddress } from "@destack/account/address";
@@ -178,7 +178,7 @@ export interface TokenExchange {
 
 /** The space a gateway serves, as its calls read it: its identity, calls, telemetry and builds. */
 export type GatewaySpace = Pick<
-    Space,
+    SpacePartition,
     | "id"
     | "database"
     | "find"
@@ -227,8 +227,9 @@ export type GatewaySpace = Pick<
         | "fetch"
         | "distribution"
         | "authorize"
-        | "bundle"
     > & {
+        /** The machine's build cache, which reads bundles of the space's pages. */
+        readonly cache: Pick<BuildCache, "bundle">;
         /** The machine's builds, which read the images of the space's pages. */
         readonly builds: Pick<BuildStore, "image">;
     };
@@ -237,11 +238,11 @@ export type GatewaySpace = Pick<
 /** A space's gateway: every call into and out of its installations, their origins and telemetry. */
 export class Gateway {
     /** The origins of the space's installations, serving their views' pages. */
-    readonly #originServer: InstallationOriginServer;
+    readonly #originServer: Origin;
     /** The space the gateway serves. */
     readonly #space: GatewaySpace;
     /** What the workload's run serves with: the S3 API over the space's buckets. */
-    readonly #serving: Pick<SpaceStart, "s3">;
+    readonly #serving: Pick<SpacePartitionStart, "s3">;
     /** What the space's store serves: the packages its workloads call by package name. */
     readonly #served: { readonly packages: readonly { readonly package: Package }[] };
     /** The runtimes running the space's instances, by server runtime. */
@@ -257,7 +258,7 @@ export class Gateway {
     /** Serve a space's installations through its machine's runtimes. */
     constructor(
         space: GatewaySpace,
-        serving: Pick<SpaceStart, "s3">,
+        serving: Pick<SpacePartitionStart, "s3">,
         store: { readonly packages: readonly { readonly package: Package }[] },
         tokens: TokenExchange = Gateway.#exchange(space),
     ) {
@@ -269,7 +270,7 @@ export class Gateway {
         this.#tokens = tokens;
 
         // serve the installations' origins through the gateway
-        this.#originServer = new InstallationOriginServer(space, this);
+        this.#originServer = new Origin(space, this);
     }
 
     /** List the packages the space's store serves now. */

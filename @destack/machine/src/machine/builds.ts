@@ -1,0 +1,751 @@
+import { Cache } from "@destack/db";
+import { Failure } from "@destack/error";
+import { BuildObject, type BuildStore, RemoteBuildStore } from "@destack/build/store";
+import type { BuildBundle, BuildBundleRuntime } from "@destack/build/bundle";
+import type * as packageRuntime from "@destack/package/runtime";
+import type { BlobUpload } from "@destack/db/database";
+import type { TelemetryScope } from "@destack/telemetry";
+import { Account } from "@destack/account/object";
+import type { Directory, Session } from "@destack/account/client";
+import { InstallationError } from "@destack/installation/error";
+import { KNOWN_TYPES } from "@destack/installation/stack";
+import type { BuildKey } from "@destack/installation/object";
+import {
+    type Fetch,
+    type KnownDeclaration,
+    ObjectDescription,
+    type ObjectType,
+    ObjectTypePool,
+    PackageDescription,
+    ReleaseSource,
+    SERVER_EXPORT,
+} from "@destack/object";
+import { PackageImplementation } from "@destack/object/server";
+import { Workload } from "@destack/object/workload";
+import {
+    Distribution,
+    type graph,
+    type PackageBuild,
+    PackageId,
+    PackageName,
+    PackageRelease,
+} from "@destack/package";
+import {
+    BuildImage,
+    BuildManifest,
+    type BuildReader,
+    type ImportMap,
+} from "@destack/package/manifest";
+import { RegistryError } from "@destack/registry/error";
+import { packageObject, Release, release } from "@destack/registry/object";
+import registryPackage from "@destack/registry/package";
+import { type Digest, type Identifier, Version } from "@destack/schema";
+import type { Setting } from "@destack/setting";
+import { type ObjectReference, ObjectTypeReference } from "@destack/sync";
+import { VIEW_EXPORT } from "@destack/view/declare";
+import { MachineError } from "../error/index.ts";
+import { findOwnerHome } from "./registry.ts";
+
+/** The declarations of images a machine keeps, the least recently used dropped first. */
+const DECLARED_IMAGES = 64;
+
+/** The dependency build resolutions kept per machine, least recently used dropped first. */
+const RESOLVED_DEPENDENCIES = 256;
+
+/** The prefix of the root retaining a space's builds in its machine's builds. */
+const SPACE_ROOT_PREFIX = "space:";
+
+/** The immutable revision description of an image, before storing its blobs per space. */
+export interface ImageRevision {
+    /** The installable builds the image requires. */
+    readonly dependencies: PackageBuild[];
+    /** The state blobs its declarations require, by declaration name. */
+    readonly states: readonly (readonly [string, BlobUpload])[];
+    /** The root package's version. */
+    readonly release: string;
+    /** The serialized declarations blob for upgrade planning. */
+    readonly declarations: BlobUpload;
+}
+
+/** The object descriptions an image's own builds declare, with its root package identifier. */
+interface ImageObjects {
+    /** The image's root package identifier. */
+    readonly root: PackageId;
+    /** The object descriptions of the image's non-builtin builds. */
+    readonly descriptions: readonly ObjectDescription[];
+}
+
+/** Cached immutable metadata of one image digest on a machine. */
+export class MachineImage {
+    /** The image's non-builtin object descriptions and root package, loaded once. */
+    #objects: Promise<ImageObjects> | undefined;
+    /** The image's root build declarations, loaded once. */
+    #declarations: Promise<graph.Declaration[]> | undefined;
+    /** The image's required space settings, loaded once. */
+    #requiredSettings: Promise<readonly Setting[]> | undefined;
+    /** The image's revision description, computed once. */
+    #revision: Promise<ImageRevision> | undefined;
+    /** The image's installable dependencies, resolved once. */
+    #dependencies: Promise<PackageBuild[]> | undefined;
+    /** The image's opened root build reader, loaded once. */
+    #root: Promise<BuildReader> | undefined;
+    /** The image's opened dependency build readers, loaded once. */
+    #readers: Promise<readonly BuildReader[]> | undefined;
+    /** The image's import maps by runtime and base URL, computed once. */
+    readonly #maps = new Map<string, Promise<ImportMap>>();
+
+    /** Load the image's non-builtin object descriptions and root package once. */
+    objects(read: () => Promise<ImageObjects>): Promise<ImageObjects> {
+        this.#objects ??= read().catch((error: unknown) => {
+            this.#objects = undefined;
+            throw error;
+        });
+
+        return this.#objects;
+    }
+
+    /** Load the image's root build declarations once. */
+    declarations(read: () => Promise<BuildReader>): Promise<graph.Declaration[]> {
+        this.#declarations ??= read()
+            .then((reader) => reader.declarations())
+            .catch((error: unknown) => {
+                this.#declarations = undefined;
+                throw error;
+            });
+
+        return this.#declarations;
+    }
+
+    /** Load the image's required space settings once. */
+    requiredSettings(read: () => Promise<readonly Setting[]>): Promise<readonly Setting[]> {
+        this.#requiredSettings ??= read().catch((error: unknown) => {
+            this.#requiredSettings = undefined;
+            throw error;
+        });
+
+        return this.#requiredSettings;
+    }
+
+    /** Describe the image's revision once. */
+    revision(describe: () => Promise<ImageRevision>): Promise<ImageRevision> {
+        this.#revision ??= describe().catch((error: unknown) => {
+            this.#revision = undefined;
+            throw error;
+        });
+
+        return this.#revision;
+    }
+
+    /** Resolve the image's installable dependencies once. */
+    dependencies(read: () => Promise<PackageBuild[]>): Promise<PackageBuild[]> {
+        this.#dependencies ??= read().catch((error: unknown) => {
+            this.#dependencies = undefined;
+            throw error;
+        });
+
+        return this.#dependencies;
+    }
+
+    /** Open the image's root build reader once. */
+    root(read: () => Promise<BuildReader>): Promise<BuildReader> {
+        this.#root ??= read().catch((error: unknown) => {
+            this.#root = undefined;
+            throw error;
+        });
+
+        return this.#root;
+    }
+
+    /** Open the image's dependency build readers once. */
+    readers(read: () => Promise<readonly BuildReader[]>): Promise<readonly BuildReader[]> {
+        this.#readers ??= read().catch((error: unknown) => {
+            this.#readers = undefined;
+            throw error;
+        });
+
+        return this.#readers;
+    }
+
+    /** Build an import map for a runtime and base URL once. */
+    importMap(key: string, read: () => Promise<ImportMap>): Promise<ImportMap> {
+        // reuse a cached map for this runtime and base
+        const known = this.#maps.get(key);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // compute once and forget a failed build
+        const building = read().catch((error: unknown) => {
+            this.#maps.delete(key);
+            throw error;
+        });
+        this.#maps.set(key, building);
+
+        return building;
+    }
+}
+
+/** The dependencies a build cache needs from its machine to resolve and pull releases. */
+export interface BuildCacheOptions {
+    /** The machine's build store. */
+    readonly store: BuildStore;
+    /** The machine's shipped distribution. */
+    readonly distribution: Distribution;
+    /** The runtimes the machine pulls builds for. */
+    readonly targets: readonly packageRuntime.Runtime[];
+    /** The Destack version the machine runs. */
+    readonly destack: string;
+    /** The shared type cache, created when omitted. */
+    readonly types?: Cache<Promise<readonly ObjectType[]>>;
+    /** The machine's telemetry scope. */
+    readonly scope: TelemetryScope;
+    /** The machine's directory replica. */
+    readonly directory: Directory;
+    /** The machine's clock. */
+    readonly now: () => number;
+    /** Import a compiled module export from an image into this process. */
+    readonly importModule: (image: Digest, subpath: string) => Promise<unknown>;
+    /** Open the machine's session for registry queries. */
+    readonly session: () => Promise<Session>;
+    /** Build an authenticated fetch for a package at a partition. */
+    readonly fetch: (
+        packageId: PackageId,
+        options: { readonly partition: Identifier<"space"> },
+    ) => Fetch;
+}
+
+/** Machine-wide cache of releases, images, manifests, object types, bundles and import maps. */
+export class BuildCache {
+    /** Create an empty type cache shared across a process or isolate. */
+    static typeCache(scope: TelemetryScope): Cache<Promise<readonly ObjectType[]>> {
+        return new Cache({ name: "machine_types", capacity: DECLARED_IMAGES, scope });
+    }
+
+    /** The machine's build store. */
+    readonly store: BuildStore;
+    /** The machine's shipped distribution. */
+    readonly distribution: Distribution;
+    /** The runtimes the machine pulls builds for. */
+    readonly targets: readonly packageRuntime.Runtime[];
+    /** The Destack version the machine runs. */
+    readonly destack: string;
+    /** The shared declared-type cache. */
+    readonly #types: Cache<Promise<readonly ObjectType[]>>;
+    /** Cached per-digest image metadata. */
+    readonly #images: Cache<MachineImage>;
+    /** Cached dependency resolutions by manifest digest. */
+    readonly #dependencies: Cache<Promise<PackageBuild | undefined>>;
+    /** In-flight pulls by package, root kind, digest and runtime set. */
+    readonly #pulling = new Map<string, Promise<void>>();
+    /** Resolved release versions by package and version. */
+    readonly #releases = new Map<string, Promise<Digest>>();
+    /** Names of packages provided by builtins, loaded once. */
+    #provides: Promise<ReadonlySet<string>> | undefined;
+    /** Protocol-to-release index of the distribution, loaded once. */
+    #implementations: Promise<ReadonlyMap<PackageId, PackageBuild>> | undefined;
+    /** The host callbacks and directory access. */
+    readonly #options: BuildCacheOptions;
+
+    /** Create a build cache over a machine's build store and distribution. */
+    constructor(options: BuildCacheOptions) {
+        // store the build store, distribution and caches
+        this.#options = options;
+        this.store = options.store;
+        this.distribution = options.distribution;
+        this.targets = options.targets;
+        this.destack = options.destack;
+        this.#types = options.types ?? BuildCache.typeCache(options.scope);
+        this.#images = new Cache({
+            name: "machine_images",
+            capacity: DECLARED_IMAGES,
+            scope: options.scope,
+        });
+        this.#dependencies = new Cache({
+            name: "machine_dependencies",
+            capacity: RESOLVED_DEPENDENCIES,
+            scope: options.scope,
+        });
+    }
+
+    /** The toolchain key for builds produced on this machine. */
+    get toolchain(): Pick<BuildKey, "destack" | "layer"> {
+        return { destack: this.destack, layer: this.store.layer.digest ?? null };
+    }
+
+    /** Pull an image or build into the machine's build store once. */
+    pull(
+        packageId: PackageId,
+        root: { readonly kind: "image" | "manifest"; readonly digest: Digest },
+        runtimes: readonly packageRuntime.Runtime[] | "all" = this.targets,
+    ): Promise<void> {
+        // reuse an in-flight pull for the same root and runtime set
+        const target = runtimes === "all" ? "all" : [...runtimes].toSorted().join(",");
+        const key = `${packageId} ${root.kind} ${root.digest} ${target}`;
+        const active = this.#pulling.get(key);
+        if (active !== undefined) {
+            return active;
+        }
+
+        // pull once and forget when settled
+        const pulling = this.#pull(packageId, root, runtimes);
+        this.#pulling.set(key, pulling);
+        void pulling.finally(() => this.#pulling.delete(key)).catch(() => undefined);
+
+        return pulling;
+    }
+
+    /** Pull an image or build from its package's forge into the build store. */
+    #pull(
+        packageId: PackageId,
+        root: { readonly kind: "image" | "manifest"; readonly digest: Digest },
+        runtimes: readonly packageRuntime.Runtime[] | "all",
+    ): Promise<void> {
+        return this.#options.scope.span(
+            "destack.machine.pull",
+            { "destack.package.id": packageId },
+            async () => {
+                // open the remote store lazily only if objects are missing
+                let opened: Promise<RemoteBuildStore> | undefined;
+                const open = () => (opened ??= this.#remote(packageId, root));
+                const source = {
+                    read: async function* (
+                        this: void,
+                        objects: readonly Pick<BuildObject, "kind" | "digest">[],
+                    ) {
+                        if (objects.length > 0) {
+                            yield* (await open()).read(objects);
+                        }
+                    },
+                    attachments: async () => await (await open()).attachments(),
+                };
+                await this.store.pull(source, root, runtimes);
+
+                // verify the root build belongs to the requested package
+                const build =
+                    root.kind === "image"
+                        ? (await this.store.image(root.digest)).root
+                        : root.digest;
+                const built = BuildManifest.package(await this.store.get(build));
+                if (built.id !== packageId) {
+                    const kind = root.kind === "image" ? "image" : "build";
+                    throw RegistryError.of(
+                        "MANIFEST_INVALID",
+                        `${kind} '${root.digest}' is invalid: its root is a build of '${built.name}' instead of the requested package`,
+                    );
+                }
+            },
+        );
+    }
+
+    /** Read the distribution's release of a package, refusing one it does not ship. */
+    require(packageId: PackageId): PackageRelease {
+        const found = this.distribution.release(packageId);
+        if (found === undefined) {
+            throw InstallationError.of(
+                "TARGET_BLOCKED",
+                `cannot follow the distribution's release of '${packageId}': not provided by this machine`,
+            );
+        }
+
+        return found;
+    }
+
+    /** Load the server an image's root exports into this process, absent for none. */
+    async server(image: Digest): Promise<PackageImplementation | undefined> {
+        // skip images without a server export
+        const module = await this.#options.importModule(image, SERVER_EXPORT);
+        if (module === undefined) {
+            return undefined;
+        }
+
+        // validate the default export is a package implementation
+        const exported = BuildCache.#default(module);
+        if (!PackageImplementation.is(exported)) {
+            throw MachineError.of(
+                "SERVER_BROKEN",
+                `image '${image}' must export a package implementation as its server`,
+            );
+        }
+
+        return exported;
+    }
+
+    /** Load an image's root view workload into this process, absent for none. */
+    async views(image: Digest): Promise<Workload | undefined> {
+        // skip images without a view workload export
+        const module = await this.#options.importModule(image, VIEW_EXPORT);
+        if (module === undefined) {
+            return undefined;
+        }
+
+        // validate the default export is a workload
+        const exported = BuildCache.#default(module);
+        if (!Workload.is(exported)) {
+            throw MachineError.of(
+                "SERVER_BROKEN",
+                `image '${image}' must export a workload from its view workload module`,
+            );
+        }
+
+        return exported;
+    }
+
+    /** Read a module's default export. */
+    static #default(module: unknown): unknown {
+        return typeof module === "object" && module !== null && "default" in module
+            ? module.default
+            : undefined;
+    }
+
+    /** Open the root build of the distribution's release of a package. */
+    async build(packageId: PackageId): Promise<BuildReader> {
+        return await this.store.root(this.require(packageId).image);
+    }
+
+    /** Resolve a release's image from the distribution first, else at its publisher's forge. */
+    async resolve(packageId: PackageId, named: string): Promise<Digest> {
+        // prefer the distribution's release when it matches
+        const shipped = PackageRelease.select(
+            [...this.distribution.releases.values()],
+            packageId,
+            named,
+        );
+        if (shipped !== undefined) {
+            return shipped.image;
+        }
+
+        // cache immutable versions, re-resolving moving tags
+        const isVersion = Version.safeParse(named).success && Version.isRelease(named);
+        const key = `${packageId}@${named}`;
+        const known = isVersion ? this.#releases.get(key) : undefined;
+        if (known !== undefined) {
+            return known;
+        }
+        const resolving = this.#resolveAtForge(packageId, named);
+        if (isVersion) {
+            this.#releases.set(key, resolving);
+            resolving.catch(() => this.#releases.delete(key));
+        }
+
+        return resolving;
+    }
+
+    /** Resolve a release's image at its publisher's forge. */
+    async #resolveAtForge(packageId: PackageId, named: string): Promise<Digest> {
+        // locate the publisher's home and query its registry
+        const home = await findOwnerHome(this.#options, packageObject, packageId);
+        const session = await this.#options.session();
+        const registry = session.client(registryPackage, {
+            partition: home,
+            url: this.#options.directory,
+        });
+        const found = await Release.find(registry, home, packageId, ReleaseSource.of(named));
+
+        return found.image;
+    }
+
+    /** Push a stored image and its builds to an account's forge. */
+    async push(
+        store: BuildStore,
+        image: Digest,
+        account: Identifier<"account">,
+        fetch?: Fetch,
+    ): Promise<void> {
+        return this.#options.scope.span(
+            "destack.machine.push",
+            { "destack.account.id": account },
+            async () => {
+                // push under the root package handle at the account's home forge
+                const read = await store.image(image);
+                const { handle } = PackageName.split(
+                    BuildManifest.package(await store.get(read.root)).name,
+                );
+                const home = Account.home(account);
+                const url = `${await this.#registryUrl(home)}${registryPackage.mounts.builds.path}/${handle}/`;
+                const uploads = new RemoteBuildStore(
+                    url,
+                    fetch ?? this.#options.fetch(registryPackage.id, { partition: home }),
+                );
+                await uploads.push(store, [image]);
+            },
+        );
+    }
+
+    /** Locate the forge in a home space. */
+    #registryUrl(home: Identifier<"space">): Promise<string> {
+        return this.#options.directory.package(home, registryPackage.id, this.#options.now());
+    }
+
+    /** Open a published image's or build's remote store at its package's forge. */
+    async #remote(
+        packageId: PackageId,
+        root: Pick<BuildObject, "kind" | "digest">,
+    ): Promise<RemoteBuildStore> {
+        const home = await findOwnerHome(this.#options, packageObject, packageId);
+        const url = `${await this.#registryUrl(home)}${registryPackage.mounts.builds.path}/${BuildObject.path(root)}/`;
+
+        return new RemoteBuildStore(
+            url,
+            this.#options.fetch(registryPackage.id, { partition: home }),
+        );
+    }
+
+    /** Retain the builds a space runs in the machine's build store. */
+    async retain(space: Identifier<"space">, images: Iterable<Digest>): Promise<void> {
+        await this.store.retain(`${SPACE_ROOT_PREFIX}${space}`, new Set(images));
+    }
+
+    /** Forget the retained builds of spaces this machine no longer stores. */
+    async prune(spaces: readonly Identifier<"space">[]): Promise<void> {
+        const kept = new Set(spaces.map((space) => `${SPACE_ROOT_PREFIX}${space}`));
+        for (const name of (await this.store.roots()).keys()) {
+            if (name.startsWith(SPACE_ROOT_PREFIX) && !kept.has(name)) {
+                await this.store.forget(name);
+            }
+        }
+    }
+
+    /** Read the package names provided by builtins, once. */
+    provides(): Promise<ReadonlySet<string>> {
+        this.#provides ??= this.#options.scope.span("destack.machine.provides", {}, async () => {
+            // pull each builtin image and collect its package names
+            const images = await Promise.all(
+                [...this.distribution.builtins.values()].map(async (each) => {
+                    await this.pull(each.package.id, { kind: "image", digest: each.image });
+
+                    return await this.store.image(each.image);
+                }),
+            );
+            const builds = images.flatMap((image) => BuildImage.builds(image));
+            const manifests = await Promise.all(builds.map((build) => this.store.get(build)));
+
+            return new Set(
+                manifests.flatMap((manifest) =>
+                    BuildManifest.isPackage(manifest) ? [manifest.package.name] : [],
+                ),
+            );
+        });
+        this.#provides.catch(() => {
+            this.#provides = undefined;
+        });
+
+        return this.#provides;
+    }
+
+    /** Resolve the build a space installs for a required build: itself, its server, or none. */
+    dependency(
+        built: PackageBuild,
+        read: () => Promise<BuildReader>,
+    ): Promise<PackageBuild | undefined> {
+        return this.#dependencies.take(built.manifest, () => {
+            const resolving = (async (): Promise<PackageBuild | undefined> => {
+                // check whether the build stores space objects and exports a server
+                const reader = await read();
+                const declared = await PackageDescription.of(reader);
+                const types = await ObjectDescription.read(reader);
+                const isStoring =
+                    declared !== undefined &&
+                    types.some((type) => ObjectDescription.isInSpace(type));
+                if (!isStoring) {
+                    return undefined;
+                }
+                const outputs = await Promise.all(
+                    Object.keys(reader.manifest.outputs).map((name) => reader.output(name)),
+                );
+                const isServing = outputs.some((output) =>
+                    Object.hasOwn(output.exports, SERVER_EXPORT),
+                );
+                if (isServing) {
+                    return built;
+                }
+
+                // resolve a protocol's implementing release from the distribution
+                const indexed = await this.#implement();
+                const found = indexed.get(built.package.id);
+                if (found !== undefined) {
+                    return found;
+                }
+
+                // refuse an unimplemented protocol
+                throw InstallationError.of(
+                    "DEPENDENCY_BLOCKED",
+                    `cannot install protocol '${built.package.id}': this machine's releases do not implement it`,
+                );
+            })();
+            resolving.catch(() => this.#dependencies.delete(built.manifest));
+
+            return resolving;
+        });
+    }
+
+    /** Index the distribution's releases by the protocol packages they implement, once. */
+    #implement(): Promise<ReadonlyMap<PackageId, PackageBuild>> {
+        this.#implementations ??= (async () => {
+            // read each release's declared protocols from its root manifest
+            const entries = await Promise.all(
+                [...this.distribution.releases.values()].map(async (each) => {
+                    // pull the root manifest when absent, then read its package description
+                    const { root } = await this.store.image(each.image);
+                    if ((await this.store.find(root)) === undefined) {
+                        await this.pull(each.package.id, { kind: "manifest", digest: root }, []);
+                    }
+                    const described = await PackageDescription.of(await this.store.contents(root));
+
+                    return {
+                        build: { package: each.package, manifest: root },
+                        protocols: described?.protocols ?? [],
+                    };
+                }),
+            );
+            const indexed = new Map<PackageId, PackageBuild>();
+            for (const { build, protocols } of entries) {
+                for (const protocol of protocols) {
+                    if (!indexed.has(protocol)) {
+                        indexed.set(protocol, build);
+                    }
+                }
+            }
+
+            return indexed;
+        })();
+        this.#implementations.catch(() => {
+            this.#implementations = undefined;
+        });
+
+        return this.#implementations;
+    }
+
+    /** Return the cached metadata entry for an immutable image digest. */
+    image(digest: Digest): MachineImage {
+        return this.#images.take(digest, () => new MachineImage());
+    }
+
+    /** Read an image's own object descriptions and root package once per digest. */
+    #readImageObjects(image: Digest): Promise<ImageObjects> {
+        return this.image(image).objects(async () => {
+            // take the image's non-builtin Destack builds
+            const provided = await this.provides();
+            const read = await this.store.image(image);
+            const builds = BuildImage.builds(read);
+            const manifests = await Promise.all(
+                builds.map(async (build) => [build, await this.store.get(build)] as const),
+            );
+            const own = manifests.flatMap(([build, manifest]) =>
+                BuildManifest.isPackage(manifest) && !provided.has(manifest.package.name)
+                    ? [build]
+                    : [],
+            );
+
+            // read their descriptions and the root package identifier
+            const descriptions = (
+                await Promise.all(
+                    own.map(async (build) =>
+                        ObjectDescription.read(await this.store.contents(build)),
+                    ),
+                )
+            ).flat();
+            const root = BuildManifest.package(await this.store.get(read.root)).id;
+
+            return { root, descriptions };
+        });
+    }
+
+    /** Declare an image's root types once per outside resolution, absent while any is unknown. */
+    async types(
+        image: Digest,
+        resolve: (reference: ObjectTypeReference) => KnownDeclaration | undefined,
+    ): Promise<readonly ObjectType[] | undefined> {
+        // read the image's cached object descriptions
+        const { root, descriptions: described } = await this.#readImageObjects(image);
+
+        // resolve outside references, waiting while any is unknown
+        const missing = ObjectTypePool.of(KNOWN_TYPES).missing(described);
+        const outside = missing.map((reference) => resolve(reference));
+        if (outside.some((each) => each === undefined)) {
+            return undefined;
+        }
+        const resolved = outside.filter((each) => each !== undefined);
+
+        // key by the image and outside type versions
+        const key = [
+            image,
+            ...resolved
+                .map(
+                    (each) =>
+                        `${ObjectTypeReference.key(each.typeReference)} ${each.package.version}`,
+                )
+                .toSorted(),
+        ].join("\n");
+
+        // declare once per key
+        const declared = await this.#types.take(key, () => {
+            const declaring = this.#options.scope.span("destack.machine.types", {}, async () =>
+                ObjectTypePool.of([...KNOWN_TYPES, ...resolved]).declare(described),
+            );
+            declaring.catch(() => this.#types.delete(key));
+
+            return declaring;
+        });
+
+        return declared.filter((type) => type.package.id === root);
+    }
+
+    /** Read an image's bundle for a runtime, pulling missing dependency images. */
+    async bundle(image: Digest, runtime: BuildBundleRuntime): Promise<BuildBundle> {
+        const bundle = await this.store.bundle(image, runtime);
+        for (const missing of await bundle.missing(this.store)) {
+            await this.pull(missing.packageId, { kind: "image", digest: missing.image });
+        }
+
+        return bundle;
+    }
+
+    /** Resolve the release a source names: its registry row or the distribution's image. */
+    async select(
+        packageId: PackageId,
+        source: ReleaseSource,
+    ): Promise<{
+        readonly version: ObjectReference | undefined;
+        readonly hostImage: Digest | null;
+    }> {
+        // use the distribution release without a registry row
+        if (source.kind === "distribution") {
+            return {
+                version: undefined,
+                hostImage: this.distribution.release(packageId)?.image ?? null,
+            };
+        }
+
+        return { version: await this.#published(packageId, source), hostImage: null };
+    }
+
+    /** Find the release a version or channel selects at its registry, none if unpublished. */
+    async #published(
+        packageId: PackageId,
+        source: Exclude<ReleaseSource, { readonly kind: "distribution" }>,
+    ): Promise<ObjectReference | undefined> {
+        // locate the publisher's home
+        const publisher = await this.#options.directory.owner(packageObject, packageId);
+        if (publisher === undefined) {
+            return undefined;
+        }
+        const home = Account.home(publisher);
+
+        // look up the selected release at the home
+        const session = await this.#options.session();
+        const registry = session.client(registryPackage, {
+            partition: home,
+            url: this.#options.directory,
+        });
+        const found = await Release.find(registry, home, packageId, source).catch(
+            (error: unknown) => {
+                if (Failure.of(error).reason === "RELEASE_NOT_FOUND") {
+                    return undefined;
+                }
+                throw error;
+            },
+        );
+
+        return found === undefined ? undefined : release.reference(found.scope, found.id);
+    }
+}

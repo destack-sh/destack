@@ -1,6 +1,6 @@
 import { Health } from "@destack/object/server";
 import { OtlpExporter } from "@destack/telemetry/otlp";
-import { TokenVerifier, Bearer } from "@destack/access/token";
+import { Bearer } from "@destack/access/token";
 import { CloudflareMachine, CONNECTING_IP_HEADER, type MachineBindings } from "./machine.ts";
 import { CLOUD_RUNTIMES } from "@destack/package/runtime";
 import { DistributionManifest, WorkloadPath } from "@destack/package";
@@ -45,7 +45,7 @@ import {
 import { Machine } from "../machine/index.ts";
 import machinePackage from "../package.ts";
 import {
-    type Space,
+    SpacePartition,
     SPACE_HEADER,
     SPACE_RETRY_MILLISECONDS,
     SpaceRequest,
@@ -101,7 +101,7 @@ const TUNNELS_HOST = "tunnels";
 /** The space a partition's object serves, with its storage and its instances' runtime. */
 interface ServedSpace {
     /** The space. */
-    readonly space: Space;
+    readonly space: SpacePartition;
     /** The space's storage in the object. */
     readonly host: DurableObjectSpaceStorage;
     /** The runtime running the space's instances in the object's facets. */
@@ -474,8 +474,8 @@ export class PartitionObject {
         });
 
         // run the space's instances in the object's facets, rooted in the space's identity
-        let served: Space | undefined;
-        const serving = (): Space => {
+        let served: SpacePartition | undefined;
+        const serving = (): SpacePartition => {
             // refuse a space still starting, asking the caller to retry
             if (served === undefined) {
                 throw MachineError.of("SPACE_UNAVAILABLE", `'${space}' is unavailable: starting`, {
@@ -485,12 +485,7 @@ export class PartitionObject {
 
             return served;
         };
-        const directory = new Directory(cloud.replica.snapshot());
-        const verifier = new TokenVerifier({
-            issuers: (issuer) =>
-                accountObject.Identity.trust(directory.snapshot, issuer, cloud.issuer),
-            environment: cloud.environment,
-        });
+        const { directory, verifier } = cloud;
         const runtime = new WorkerdRuntime({
             instances: Jurisdiction.narrow(bindings.PARTITION, bindings.DESTACK_JURISDICTION),
             facet: (installation) => this.#facets.facet(installation),
@@ -512,7 +507,7 @@ export class PartitionObject {
         });
 
         // serve the space on the one machine, enrolled by the universe's declaration of it
-        const bundled = await WorkerdDistribution.read();
+        const bundled = await cloud.bundled();
         const machine = new Machine({
             id: cloud.id,
             environment: cloud.environment,
@@ -558,7 +553,7 @@ export class PartitionObject {
 
                 // require a call into the space bound to it, or to the account the space is the home of
                 if (partition === space) {
-                    (await machine.space(space)).requirePartition(verified);
+                    serving().requirePartition(verified);
                 }
                 // refuse a token bound to another partition
                 else if (partition !== undefined) {
@@ -580,9 +575,13 @@ export class PartitionObject {
                 }
             },
         });
-        // read the machine's health from its directory copy, then start the space, which refuses unless it serves
+        // read the machine's health from its directory copy, then start the partition directly
         await machine.updateHealth();
-        served = await machine.space(space);
+        const refused = machine.health.refusal();
+        if (refused !== undefined) {
+            throw refused;
+        }
+        served = await SpacePartition.start(machine, space);
 
         return { space: served, host, runtime };
     }

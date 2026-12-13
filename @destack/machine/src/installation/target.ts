@@ -13,7 +13,7 @@ import {
     DEPLOY_CONDITION,
 } from "@destack/installation/object";
 import type { Machine } from "../machine/machine.ts";
-import type { Space } from "../space/space.ts";
+import type { SpacePartition } from "../space/partition.ts";
 import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/installation/declare";
 import { TABLE, DatabaseState, replicatedState, Table, TableState } from "@destack/db";
 import { type BlobStore, BlobUpload, type Snapshot } from "@destack/db/database";
@@ -53,7 +53,7 @@ export interface RevisionOptions {
     readonly binder: Binder;
     /** The space whose builds are read, through to its machine's builds and registries. */
     readonly space: Pick<
-        Space,
+        SpacePartition,
         | "builds"
         | "machine"
         | "root"
@@ -150,7 +150,7 @@ export class InstallationTarget {
         // resolve a release at the machine, a channel's by the space's replica, a build or a checkout's
         let version: ObjectReference | undefined;
         if (source.kind === "release" || source.kind === "distribution") {
-            ({ version } = await this.space.machine.select(packageId, source));
+            ({ version } = await this.space.machine.cache.select(packageId, source));
         }
         // take the release the followed channel points at, none before the channel arrives
         else if (source.kind === "channel") {
@@ -390,7 +390,9 @@ export class InstallationTarget {
         }
 
         // leave a distribution's release already on the machine
-        const shipped = this.isDistribution ? this.space.machine.require(packageId) : undefined;
+        const shipped = this.isDistribution
+            ? this.space.machine.cache.require(packageId)
+            : undefined;
         if (shipped !== undefined && (await this.space.isPulled(shipped.image))) {
             return undefined;
         }
@@ -433,7 +435,7 @@ export class InstallationTarget {
         options: Pick<RevisionOptions, "space" | "blobs" | "known">,
     ): Promise<RevisionDescription> {
         // describe the immutable image once per machine, then store its blobs in this space
-        const described = await options.space.machine.image(image).revision(async () => {
+        const described = await options.space.machine.cache.image(image).revision(async () => {
             // read the image's root and the builds of the installable packages the image has
             const { scope } = options.space.machine;
             const opened = await options.space.builds.image(image);
@@ -486,7 +488,7 @@ export class InstallationTarget {
 
             // take the release and declarations the next upgrade plans from
             const read = await scope.span("destack.installation.describe.declarations", {}, () =>
-                options.space.machine.image(image).declarations(async () => reader),
+                options.space.machine.cache.image(image).declarations(async () => reader),
             );
             const declarations = await BlobUpload.json(read, crypto);
 
@@ -510,9 +512,9 @@ export class InstallationTarget {
     /** List the installable builds an image requires, a protocol's by its implementing server. */
     static async dependencies(
         image: Digest,
-        reading: Pick<Space, "builds" | "machine" | "read">,
+        reading: Pick<SpacePartition, "builds" | "machine" | "read">,
     ): Promise<PackageBuild[]> {
-        return await reading.machine.image(image).dependencies(async () => {
+        return await reading.machine.cache.image(image).dependencies(async () => {
             // read the image's root and entries, then resolve its installable Destack dependencies
             const opened = await reading.builds.image(image);
             const reader = await reading.builds.contents(opened.root);
@@ -530,7 +532,7 @@ export class InstallationTarget {
     static async #dependencies(
         requires: Readonly<Record<string, DependencyRelease>>,
         root: PackageId,
-        reading: Pick<Space, "machine" | "read">,
+        reading: Pick<SpacePartition, "machine" | "read">,
     ): Promise<PackageBuild[]> {
         // list the Destack builds other than the root's and the space's own packages
         const own = new Set<PackageId>(Object.values(BOOTSTRAP_PACKAGES).map((each) => each.id));
@@ -543,7 +545,7 @@ export class InstallationTarget {
         // resolve each required build once on the machine, keeping one build per package
         const resolved = await Promise.all(
             destack.map((built) =>
-                reading.machine.dependency(built, () =>
+                reading.machine.cache.dependency(built, () =>
                     reading.read(built.package.id, built.manifest),
                 ),
             ),
@@ -651,7 +653,7 @@ async function selectBuild(
 
     // take the release the machine provides for one following the distribution, reusing its current build
     if (target.isDistribution) {
-        const { image } = options.space.machine.require(packageId);
+        const { image } = options.space.machine.cache.require(packageId);
         const source = current?.source;
         if (source?.kind === "release" && current !== undefined && Build.image(current) === image) {
             return { image, source, build: current.id };
@@ -694,7 +696,7 @@ async function selectBuild(
 async function selectedRelease(
     snapshot: Pick<Snapshot, "read">,
     target: InstallationTarget,
-    served: Pick<Space, "machine">,
+    served: Pick<SpacePartition, "machine">,
 ): Promise<{ readonly version: string; readonly image: Digest } | undefined> {
     // resolve nothing for a source not published yet
     if (target.isPending) {

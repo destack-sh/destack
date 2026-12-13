@@ -22,7 +22,7 @@ import {
 } from "./instance.ts";
 import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";
 import { BuildManifest } from "@destack/package/manifest";
-import type { Space } from "../../space/space.ts";
+import type { SpacePartition } from "../../space/partition.ts";
 import { MachineError } from "../../error/index.ts";
 
 /** The origin of the requests an instance's object serves, which its stub alone routes. */
@@ -81,7 +81,7 @@ export class WorkerdRuntime implements Runtime {
     /** The randomness the instances' secrets draw from. */
     readonly #random: Random;
     /** Read the space's builds, which map a build's imports and open its dependencies. */
-    readonly #served: () => Pick<Space, "machine" | "builds">;
+    readonly #served: () => Pick<SpacePartition, "machine" | "builds">;
     /** The instances starting and running. */
     readonly #registry: InstanceRegistry<Runner>;
     /** The runtime's spans, such as reading an instance's modules. */
@@ -117,7 +117,7 @@ export class WorkerdRuntime implements Runtime {
         /** The telemetry the runtime's instances are counted on. */
         readonly telemetry: Telemetry;
         /** Read the space's builds, which map a build's imports and open its dependencies. */
-        readonly served: () => Pick<Space, "machine" | "builds">;
+        readonly served: () => Pick<SpacePartition, "machine" | "builds">;
     }) {
         // set the objects and facets, the space, its egress, the workload telemetry and the spaces' identities
         this.#instances = options.instances;
@@ -226,7 +226,7 @@ export class WorkerdRuntime implements Runtime {
 
     /** Read an image's worker bundle. */
     async #bundle(image: Digest): Promise<BuildBundle> {
-        return await this.#served().machine.bundle(image, WORKERD_RUNTIME);
+        return await this.#served().machine.cache.bundle(image, WORKERD_RUNTIME);
     }
 
     /** Read the specifier of a root's export. */

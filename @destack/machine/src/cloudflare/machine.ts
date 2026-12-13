@@ -1,7 +1,8 @@
 import { TelemetryScope } from "@destack/telemetry";
 import type { HealthState } from "@destack/object/server";
 import type * as Cloudflare from "@cloudflare/workers-types";
-import { MachineKey } from "@destack/account/client";
+import { Directory, MachineKey } from "@destack/account/client";
+import { TokenVerifier } from "@destack/access/token";
 import * as accountObject from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import { UniverseOrigin } from "@destack/account/address";
@@ -35,13 +36,14 @@ import { DIRECTORY_PREFIX, directoryConfiguration, directoryWorkload } from "./d
 import { R2Bucket } from "@destack/bucket/cloudflare";
 import { BucketBlobStorage } from "@destack/bucket/blob";
 import { BuildLayer, type AssetBinding } from "@destack/package/manifest";
+import { WorkerdDistribution } from "@destack/package/workerd";
 import type { DurableObjectWorkloadInstance } from "@destack/object/cloudflare";
 import { ObjectConnection } from "@destack/object/client";
 import { WorkloadInstance } from "@destack/object/workload";
 import { ResourceContext } from "@destack/resource/context";
 import { MachineError } from "../error/index.ts";
-import type { MachineEnrollment } from "../computer/device/object/index.ts";
-import { DRAIN_TIMEOUT_MILLISECONDS, Machine } from "../machine/index.ts";
+import type { MachineEnrollment } from "../machine/enrollment.ts";
+import { BuildCache, DRAIN_TIMEOUT_MILLISECONDS, Machine } from "../machine/index.ts";
 
 /** The header Cloudflare writes a public request's client address into, which marks it public. */
 export const CONNECTING_IP_HEADER = "cf-connecting-ip";
@@ -53,9 +55,13 @@ const RELAY_OBJECT = "relay";
 /** The releases the Worker version ships, opened once per isolate and read by its space objects. */
 let releases: Promise<BuildLayer> | undefined;
 
+// NOTE #Architecture: module state, read-only and fixed to the Worker version
+/** The bundled workerd distribution manifest, read once per isolate. */
+let bundled: ReturnType<typeof WorkerdDistribution.read> | undefined;
+
 // NOTE #Architecture: module state, shared by the isolate's space objects
 /** The object types images declare, declared once per isolate for its space objects. */
-let types: ReturnType<typeof Machine.typeCache> | undefined;
+let types: ReturnType<typeof BuildCache.typeCache> | undefined;
 
 /** The bindings of a managed machine's spaces' storage. */
 export interface CloudflareStorageBindings {
@@ -167,6 +173,10 @@ export class CloudflareMachine {
     readonly environment: Environment;
     /** The directory replica in the machine's object. */
     readonly replica: DatabaseConnection;
+    /** The isolate-shared directory reader over the replica. */
+    readonly directory: Directory;
+    /** The isolate-shared token verifier over the directory. */
+    readonly verifier: TokenVerifier;
     /** The universe's OAuth issuer. */
     readonly issuer: string;
 
@@ -177,7 +187,7 @@ export class CloudflareMachine {
             "bindings" | "id" | "keyring" | "identity" | "environment" | "replica" | "issuer"
         >,
     ) {
-        // set the bindings, keys and directory replica
+        // set the bindings, keys, directory replica and shared verifier
         this.bindings = fields.bindings;
         this.id = fields.id;
         this.keyring = fields.keyring;
@@ -185,6 +195,12 @@ export class CloudflareMachine {
         this.environment = fields.environment;
         this.replica = fields.replica;
         this.issuer = fields.issuer;
+        this.directory = new Directory(fields.replica.snapshot());
+        this.verifier = new TokenVerifier({
+            issuers: (issuer) =>
+                accountObject.Identity.trust(this.directory.snapshot, issuer, fields.issuer),
+            environment: fields.environment,
+        });
     }
 
     /** Read the universe's address from a Worker's bindings. */
@@ -269,9 +285,21 @@ export class CloudflareMachine {
         return opening;
     }
 
+    /** Read the bundled workerd distribution once per isolate. */
+    bundled(): ReturnType<typeof WorkerdDistribution.read> {
+        // read once per isolate, forgetting a failed read
+        const reading = bundled ?? WorkerdDistribution.read();
+        bundled = reading;
+        reading.catch(() => {
+            bundled = undefined;
+        });
+
+        return reading;
+    }
+
     /** Share the object types images declare between the isolate's space objects. */
-    types(): ReturnType<typeof Machine.typeCache> {
-        types ??= Machine.typeCache(
+    types(): ReturnType<typeof BuildCache.typeCache> {
+        types ??= BuildCache.typeCache(
             TelemetryScope.of(import.meta.destack.package, this.environment.telemetry),
         );
 

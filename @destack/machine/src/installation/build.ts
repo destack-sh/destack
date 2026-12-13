@@ -257,7 +257,7 @@ export function implementBuild(options: BuildOptions) {
                     // push a succeeded build's image and its builds to its account's registry before the transaction
                     const image = Build.image(context.target);
                     const { machine, builds } = options.space;
-                    await machine.push(builds, image, context.input.account.id);
+                    await machine.cache.push(builds, image, context.input.account.id);
 
                     return { image };
                 },
