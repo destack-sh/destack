@@ -432,8 +432,12 @@ test("skip dropped tunnels", async () => {
     expect(opened).toEqual([2, ["open"]]);
 });
 
-test("leave requests the relay reset", async () => {
-    // dial a relay that forwards a request the machine answers once the request aborts
+test.for([
+    ["the reset", (signal: AbortSignal): unknown => signal.reason, []],
+    ["an abort", (): unknown => new DOMException("The operation was aborted.", "AbortError"), []],
+    ["its own error", (): unknown => new Error("the handler broke"), ["the handler broke"]],
+] as const)("leave requests the relay reset, failing with %s", async ([, failure, captured]) => {
+    // dial a relay that forwards a request the machine fails once the request aborts
     await using simulation = testSimulation();
     using telemetry = TestTelemetry.of(simulation.telemetry);
     const relay = forwardingRelay(simulation);
@@ -444,13 +448,13 @@ test("leave requests the relay reset", async () => {
         machineId: MACHINE,
         token: async () => "token",
         fetch: (request) => {
-            // fail with the reset once the relay drops the stream
+            // fail once the relay drops the stream
             forwarded.resolve(request);
 
             return new Promise<Response>((_, reject) => {
                 request.signal.addEventListener("abort", () => {
                     left.resolve(request.signal.reason);
-                    reject(request.signal.reason);
+                    reject(failure(request.signal));
                 });
             });
         },
@@ -468,11 +472,11 @@ test("leave requests the relay reset", async () => {
     const reason = await simulation.wait(left.promise);
     await client.close();
 
-    // answer nothing on the stream and capture nothing: the relay left, the machine did not fail
-    const exceptions = telemetry.records().filter((record) => record.event === "exception");
+    // answer nothing on the stream, capturing only the handler's own error: the relay left
+    const exceptions = telemetry.take().map((exception) => exception.message);
     expect([reason, relay.answers, exceptions]).toEqual([
         new Error("stream '2' was reset by the peer"),
         [],
-        [],
+        captured,
     ]);
 });

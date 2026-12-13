@@ -1,4 +1,5 @@
 import { TelemetryScope } from "@destack/telemetry";
+import { Failure } from "@destack/error";
 import { Backoff, RetryPolicy, TaskGroup } from "@destack/environment";
 import {
     PING_MESSAGE,
@@ -464,11 +465,16 @@ export class TunnelClient {
             // answer a forwarded request
             response = await this.#options.fetch(request);
         } catch (error) {
-            // leave a request the relay dropped, whose handler fails with the stream's reset
-            if (error === request.signal.reason) {
+            // capture the handler's failure, apart from the reset or an abort once the relay dropped it
+            const isDropped = request.signal.aborted;
+            if (!isDropped || (error !== request.signal.reason && !Failure.isAbort(error))) {
+                this.#instruments.captureException(error);
+            }
+
+            // answer nothing on a dropped request, else answer the failure as a bad gateway
+            if (isDropped) {
                 return;
             }
-            this.#instruments.captureException(error);
             response = new Response(null, { status: BAD_GATEWAY });
         }
 
