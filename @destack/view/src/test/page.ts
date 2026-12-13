@@ -38,8 +38,16 @@ import { BrowserScreen, VIEWPORT } from "./screen.ts";
 /** The milliseconds a page may take to load. */
 const LOAD_TIME = 60_000;
 
-/** The microseconds between a step profile's samples, 80 to an 8 ms frame. */
-const STEP_SAMPLING = 100;
+/** The trace categories of a step: style, layout, paint and V8 samples, as DevTools records. */
+const STEP_TRACING = [
+    "devtools.timeline",
+    "disabled-by-default-devtools.timeline",
+    "disabled-by-default-devtools.timeline.frame",
+    "v8.execute",
+    "disabled-by-default-v8.cpu_profiler",
+    "blink.user_timing",
+    "latencyInfo",
+];
 
 /** The microseconds between a start profile's samples: V8's default, for a start of seconds. */
 const START_SAMPLING = 1000;
@@ -187,7 +195,6 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         const address = host.kind === "memory" ? SCENARIO_ADDRESS : host.space;
         const mode = scenario.globals?.action ?? "control";
         const { profiler } = tab;
-        await profiler?.send("Profiler.setSamplingInterval", { interval: STEP_SAMPLING });
         const driver = new BrowserViewDriver(
             scenario,
             host.kind,
@@ -219,12 +226,10 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
     /** Stop a step past its limit. */
     async halt(): Promise<string> {
-        // sample the page's stacks, and save the halted step's profile when the run profiles
+        // sample the page's stacks, and save the halted step's trace when the run profiles
         const stacks = await this.#tab.debugger.stacks();
         if (this.#profiler !== undefined) {
-            const { profile } = await this.#profiler.send("Profiler.stop");
-            const name = `step-${String(this.#steps)}.cpuprofile`;
-            await Driver.save(this.#scenario, name, schema.json().parse(profile));
+            await this.#trace();
         }
 
         // close the browser
@@ -233,22 +238,26 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         return `the page ran:\n${stacks}`;
     }
 
-    /** Take one step with real input, saving its CPU profile when the run profiles. */
+    /** Take one step with real input, saving its trace when the run profiles. */
     async act(step: SetStep | Step | SimulationStep): Promise<void> {
-        // take the step without a profile outside a profiling run
-        const profiler = this.#profiler;
-        if (profiler === undefined) {
+        // take the step without a trace outside a profiling run
+        if (this.#profiler === undefined) {
             await this.#act(step);
         }
-        // else profile the step, then save its profile by its place among the steps
+        // else trace the step, then save its trace by its place among the steps
         else {
             this.#steps += 1;
-            await profiler.send("Profiler.start");
+            await this.#tab.browser.startTracing(this.#tab.page, { categories: STEP_TRACING });
             await this.#act(step);
-            const { profile } = await profiler.send("Profiler.stop");
-            const name = `step-${String(this.#steps)}.cpuprofile`;
-            await Driver.save(this.#scenario, name, schema.json().parse(profile));
+            await this.#trace();
         }
+    }
+
+    /** Stop the step's trace and save it, which DevTools' performance panel opens. */
+    async #trace(): Promise<void> {
+        const trace = await this.#tab.browser.stopTracing();
+        const name = `step-${String(this.#steps)}.trace.json`;
+        await Driver.save(this.#scenario, name, new TextDecoder().decode(trace));
     }
 
     /** Take one step with real input. */
