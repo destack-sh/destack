@@ -197,11 +197,11 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         );
         tab.page.on("load", driver.#reloaded);
 
-        // take the start's steps with real input, as the scenario's own, but for the properties
-        //  the view took as it opened, its opening calls taken as done
+        // take the start's steps with real input, unprofiled, but for the properties the view took
+        //  as it opened, its opening calls taken as done
         for (const step of Scenario.start(scenario)) {
             if (!("set" in Object(step))) {
-                await driver.act(step);
+                await driver.#act(step);
             }
         }
 
