@@ -38,6 +38,9 @@ import { OtlpExport } from "@destack/telemetry/otlp";
  */
 const PURGE_DELAY = "0";
 
+/** The rayon threads each compiler's rolldown uses, bounding N² threads across pooled compilers. */
+const RAYON_THREADS = "2";
+
 /** The most diagnostics a compiler retains, 1 MiB. */
 const MAX_DIAGNOSTICS = 1_048_576;
 
@@ -878,6 +881,7 @@ function spawn(
                 TMPDIR: temporary,
                 NO_COLOR: "1",
                 MIMALLOC_PURGE_DELAY: PURGE_DELAY,
+                RAYON_NUM_THREADS: RAYON_THREADS,
                 ...compiler.variables,
             },
             read: [...read],
