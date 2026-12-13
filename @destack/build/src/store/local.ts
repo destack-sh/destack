@@ -4,6 +4,7 @@ import { LocalBlobStorage } from "@destack/bucket/bun";
 import { BlobStore } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
 import { type Environment, type FileSystem, FileSystemError } from "@destack/environment";
+import { PackageError } from "@destack/package/error";
 import { type PackageFile, PackagePath } from "@destack/package/file";
 import { BuildBundle } from "../bundle/bundle.ts";
 import { BATCH_ROWS, type BlobLocation, BuildStore } from "./store.ts";
@@ -1149,10 +1150,18 @@ export class LocalBuildStore
 
     /** Count the bytes of a stored build's files, which a tree or the pool copies. */
     async #bytes(digest: Digest): Promise<number> {
-        const reader = await super.contents(digest);
-        const references = await reader.references();
+        // skip builds of an older manifest format left in the cache across format bumps
+        try {
+            const reader = await super.contents(digest);
+            const references = await reader.references();
 
-        return references.reduce((total, file) => total + file.size, 0);
+            return references.reduce((total, file) => total + file.size, 0);
+        } catch (error) {
+            if (PackageError.is(error, "BUILD_INVALID")) {
+                return 0;
+            }
+            throw error;
+        }
     }
 
     /** List a directory's entries by name, none for a directory that does not exist. */

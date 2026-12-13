@@ -161,10 +161,19 @@ export const BuildManifest = Object.assign(manifest, {
 
     /** Read a manifest's bytes from a store that verified their digest. */
     deserialize(bytes: Uint8Array<ArrayBuffer>): BuildManifest {
+        // refuse a manifest of another format, whose fields differ
         const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        const parsed: unknown = JSON.parse(text);
+        const { format } = schema.looseObject({ format: schema.string() }).parse(parsed);
+        if (format !== MANIFEST_FORMAT.tag) {
+            throw PackageError.of(
+                "BUILD_INVALID",
+                `manifest is invalid: its format is '${format}', not '${MANIFEST_FORMAT.tag}'`,
+            );
+        }
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the verified digest fixes the bytes a parsed manifest wrote
-        return JSON.parse(text) as BuildManifest;
+        return parsed as BuildManifest;
     },
 });
 
