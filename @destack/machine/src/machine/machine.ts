@@ -1652,7 +1652,7 @@ export class Machine {
         if (known?.url === url) {
             return known;
         }
-        known?.close();
+        known?.close("the space moved");
 
         // connect to another machine with this machine's token bound to the space, else to this one through itself, vouched for at each call
         const host = this.hibernation;
@@ -2132,10 +2132,12 @@ export class Machine {
     #closeConnections(): void {
         // close each, forgetting them for the next serving to open anew
         for (const connection of this.#connections.values()) {
-            connection.close();
+            connection.close("the machine stopped serving");
         }
         this.#connections.clear();
-        this.#accountConnection?.then((connection) => connection.close()).catch(reportError);
+        this.#accountConnection
+            ?.then((connection) => connection.close("the machine stopped serving"))
+            .catch(reportError);
         this.#accountConnection = undefined;
     }
 

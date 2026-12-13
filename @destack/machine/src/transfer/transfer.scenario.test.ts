@@ -775,7 +775,7 @@ test("release sockets after a move", async () => {
 
     // move the space to the target, then close the source's socket to it
     await moveSpace(source, target, targetId);
-    connection.close();
+    connection.close("the space moved");
     await source.simulation.idle();
 
     // refuse nothing at the close, as the move released the socket on the source

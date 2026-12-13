@@ -704,7 +704,7 @@ test("install a package with its settings in one mutation", async () => {
     const session = await device.session(ownerLogin.id);
     const host = await device.host({ space: regionalSpace });
     const connection = session.connection(installationPackage, regionalSpace, async () => host);
-    onTestFinished(() => connection.close());
+    onTestFinished(() => connection.close("the test finished"));
     const installations = async () =>
         (
             await session
