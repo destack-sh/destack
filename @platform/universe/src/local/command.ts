@@ -48,15 +48,21 @@ export async function desktopLocal(
     }
 }
 
-/** Abort at the first interrupt or termination, listening until the stack is disposed. */
+/** Abort at the first interrupt or termination, releasing the handlers so a second exits. */
 function interruption(
     environment: Environment<"process">,
     listening: DisposableStack,
 ): AbortSignal {
-    // abort with the signal's name as the reason
+    // abort with the signal's name and release the handlers so a second signal terminates
     const stopping = new AbortController();
+    const handlers = listening.use(new DisposableStack());
     for (const name of ["SIGINT", "SIGTERM"] as const) {
-        listening.use(environment.process.on(name, () => stopping.abort(name)));
+        handlers.use(
+            environment.process.on(name, () => {
+                handlers.dispose();
+                stopping.abort(name);
+            }),
+        );
     }
 
     return stopping.signal;
