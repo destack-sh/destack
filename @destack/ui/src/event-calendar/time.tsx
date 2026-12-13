@@ -56,7 +56,7 @@ import {
     useEventCalendarDay,
     type EventCalendarView,
 } from "./control.ts";
-import { Paging } from "./paging.ts";
+import { EventCalendarSwipe } from "./swipe.ts";
 import { OfferedView } from "./view.tsx";
 import { CalendarEvent, type TimedCalendarEvent } from "./event.ts";
 
@@ -447,7 +447,7 @@ function TimeView(properties: EventCalendarPartProperties): JSX.Element {
     const control = useEventCalendar();
     const rest = omit(properties, "children");
     const locale = useLocale();
-    const paging = new Paging(control, () => locale().direction === "rtl");
+    const swipe = new EventCalendarSwipe(control, () => locale().direction === "rtl");
     const [grid, setGrid] = createSignal<HTMLElement>();
     const gridSize = createElementSize(grid);
     const unit = new Length(() => space[4]);
@@ -470,7 +470,7 @@ function TimeView(properties: EventCalendarPartProperties): JSX.Element {
         "div",
         "event-calendar-time",
         rest,
-        () => [styles.grid, paging.style()],
+        () => [styles.grid, swipe.style()],
         mergeProperties(
             {
                 get children() {
@@ -489,7 +489,7 @@ function TimeView(properties: EventCalendarPartProperties): JSX.Element {
                     );
                 },
             },
-            mergeProperties({ ref: setGrid }, paging.attributes()),
+            mergeProperties({ ref: setGrid }, swipe.attributes()),
         ),
     );
 }

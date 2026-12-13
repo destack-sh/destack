@@ -1,7 +1,7 @@
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
 import { motion } from "@destack/theme/tokens.stylex";
-import { type Accessor, createSignal, flush } from "@destack/view";
+import { type Accessor, createSignal } from "@destack/view";
 import type { EventCalendarControl } from "./control.ts";
 
 /** The distance a finger travels before a view follows it, past a wavering tap or scroll. */
@@ -16,6 +16,9 @@ const FLICK_SPEED = 0.4;
 /** The distance a flick travels at least, in pixels. */
 const FLICK_DISTANCE = 24;
 
+/** The milliseconds in a second, as computed styles give durations in seconds. */
+const SECOND = 1000;
+
 /** The styles of a view a finger swipes. */
 const styles = style.create({
     view: {
@@ -25,14 +28,14 @@ const styles = style.create({
         transitionTimingFunction: motion.easingStandard,
     },
     moving: {
-        transitionDuration: "0s",
+        transitionProperty: "none",
         userSelect: "none",
     },
     at: (offset: number) => ({ translate: `${String(offset)}px 0` }),
 });
 
 /** A finger's place and time. */
-interface Touched {
+interface Place {
     /** The horizontal place. */
     readonly x: number;
     /** The vertical place. */
@@ -42,17 +45,17 @@ interface Touched {
 }
 
 /** A finger that swipes a view. */
-interface Swiping {
+interface Finger {
     /** Where it pressed. */
-    readonly start: Touched;
+    readonly start: Place;
     /** Where it is. */
-    last: Touched;
+    last: Place;
     /** Whether the view follows it, undecided until it travelled. */
     isFollowed: boolean | undefined;
 }
 
-/** The pages of a view, turned by a finger's swipe. */
-export class Paging {
+/** A finger's swipe across a calendar view, which turns its pages. */
+export class EventCalendarSwipe {
     /** Read how far the view is swiped, undefined while it rests. */
     readonly offset: Accessor<number | undefined>;
     /** The calendar. */
@@ -62,7 +65,7 @@ export class Paging {
     /** Set how far the view is swiped. */
     readonly #setOffset: (offset: number | undefined) => void;
     /** The finger. */
-    #swiping: Swiping | undefined;
+    #finger: Finger | undefined;
 
     /** Turn the pages of a calendar. */
     constructor(control: EventCalendarControl, isReversed: () => boolean) {
@@ -74,7 +77,7 @@ export class Paging {
         this.#control = control;
         this.#isReversed = isReversed;
         this.#setOffset = (next) => void setOffset(next);
-        this.#swiping = undefined;
+        this.#finger = undefined;
     }
 
     /** Read the handlers of the view's element, which leave its pointer to what is inside. */
@@ -106,27 +109,27 @@ export class Paging {
             return;
         }
         const start = { x: touch.clientX, y: touch.clientY, time: event.timeStamp };
-        this.#swiping = { start, last: start, isFollowed: undefined };
+        this.#finger = { start, last: start, isFollowed: undefined };
     }
 
     /** Follow the finger along the view, unless it scrolls, drags an event or sweeps a time. */
     #follow(event: TouchEvent & { readonly currentTarget: HTMLElement }): void {
         // step to where it is
-        const swiping = this.#swiping;
+        const finger = this.#finger;
         const [touch] = event.touches;
-        if (swiping === undefined || touch === undefined) {
+        if (finger === undefined || touch === undefined) {
             return;
         }
-        swiping.last = { x: touch.clientX, y: touch.clientY, time: event.timeStamp };
+        finger.last = { x: touch.clientX, y: touch.clientY, time: event.timeStamp };
 
         // decide once it travelled
-        const across = swiping.last.x - swiping.start.x;
-        const along = swiping.last.y - swiping.start.y;
-        if (swiping.isFollowed === undefined && Math.hypot(across, along) > DISTANCE) {
+        const across = finger.last.x - finger.start.x;
+        const along = finger.last.y - finger.start.y;
+        if (finger.isFollowed === undefined && Math.hypot(across, along) > DISTANCE) {
             const isTaken = event.currentTarget.querySelector("[data-moving]") !== null;
-            swiping.isFollowed = Math.abs(across) > Math.abs(along) && !isTaken;
+            finger.isFollowed = Math.abs(across) > Math.abs(along) && !isTaken;
         }
-        if (swiping.isFollowed === true) {
+        if (finger.isFollowed === true) {
             this.#setOffset(across);
         }
     }
@@ -134,32 +137,48 @@ export class Paging {
     /** Turn the page where the view was swiped far or fast enough, else rest. */
     #end(view: HTMLElement): void {
         // measure how far and how fast
-        const swiping = this.#swiping;
-        if (swiping?.isFollowed !== true) {
+        const finger = this.#finger;
+        if (finger?.isFollowed !== true) {
             this.#rest();
 
             return;
         }
-        const { start, last } = swiping;
+        const { start, last } = finger;
         const travel = last.x - start.x;
         const speed = Math.abs(travel) / Math.max(1, last.time - start.time);
         const { width } = view.getBoundingClientRect();
         const isFar = Math.abs(travel) > width * TURN_SHARE;
         const isFlick = speed > FLICK_SPEED && Math.abs(travel) > FLICK_DISTANCE;
 
-        // bring the next page in from the other side
+        // bring the next page in from the other side, as fast and smooth as the view slides back
         if (isFar || isFlick) {
             this.#control.step(travel < 0 !== this.#isReversed() ? 1 : -1);
-            this.#setOffset(-Math.sign(travel) * width);
-            flush();
-            void view.getBoundingClientRect();
+            this.#finger = undefined;
+            this.#setOffset(0);
+            const { transitionDuration, transitionTimingFunction } = getComputedStyle(view);
+            const from = `${String(-Math.sign(travel) * width)}px 0`;
+            const turn = view.animate([{ translate: from }, { translate: "0 0" }], {
+                duration: Number.parseFloat(transitionDuration) * SECOND,
+                easing: transitionTimingFunction,
+            });
+            turn.onfinish = () => this.#settle();
         }
-        this.#rest();
+        // else slide back
+        else {
+            this.#rest();
+        }
+    }
+
+    /** Let the view rest after a turn, unless a finger took it again. */
+    #settle(): void {
+        if (this.#finger === undefined) {
+            this.#setOffset(undefined);
+        }
     }
 
     /** Let the view rest. */
     #rest(): void {
-        this.#swiping = undefined;
+        this.#finger = undefined;
         this.#setOffset(undefined);
     }
 }

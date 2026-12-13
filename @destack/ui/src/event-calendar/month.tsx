@@ -31,7 +31,7 @@ import {
     useEventCalendarDay,
     type EventCalendarView,
 } from "./control.ts";
-import { Paging } from "./paging.ts";
+import { EventCalendarSwipe } from "./swipe.ts";
 import { OfferedView } from "./view.tsx";
 import { CalendarEvent } from "./event.ts";
 
@@ -320,7 +320,7 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
     );
 
     // turn the pages by a finger's swipe
-    const paging = new Paging(control, () => locale().direction === "rtl");
+    const swipe = new EventCalendarSwipe(control, () => locale().direction === "rtl");
 
     return (
         <EventCalendarMonthContext value={month}>
@@ -328,7 +328,7 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
                 "div",
                 "event-calendar-month",
                 rest,
-                () => [styles.month, paging.style()],
+                () => [styles.month, swipe.style()],
                 mergeProperties(
                     {
                         role: "grid" as const,
@@ -342,7 +342,7 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
                         },
                     },
                     {
-                        ...paging.attributes(),
+                        ...swipe.attributes(),
                         ref: (created: HTMLDivElement) => (element = created),
                         onKeyDown: (event: KeyboardEvent) =>
                             event.defaultPrevented
