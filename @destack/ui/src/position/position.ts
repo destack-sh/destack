@@ -12,8 +12,8 @@ const ANCHOR_PROPERTY = "position-area";
 /** The area whose support places popovers in their own writing direction. */
 const ANCHOR_AREA = "self-block-end span-self-inline-end";
 
-/** The gap between an overlay at a point and the edges of the screen, in pixels. */
-const EDGE = 4;
+/** The gap between an overlay and the screen's edges in pixels, the second spacing step. */
+const EDGE = 8;
 
 /** The inset keeping an overlay the edge's gap below the screen's top, past a trigger there. */
 const KEEP_START = `max(0px, calc(${EDGE}px - anchor(start)))`;
