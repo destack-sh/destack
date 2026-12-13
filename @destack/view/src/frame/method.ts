@@ -10,7 +10,7 @@ import { ActionAnswer } from "../page/action.ts";
 import { StatusEntry } from "../status/status.ts";
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 17, oldest: 17 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 18, oldest: 18 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -163,7 +163,7 @@ export type FrameRefusal = schema.Infer<typeof FrameRefusal>;
 /** A frame's sync: whether its replicas answer, how many changes wait and which were refused. */
 export const FrameSync = schema.object({
     /** Whether the replicas answer. */
-    connection: schema.enum(ObjectConnectionState.all),
+    connection: ObjectConnectionState,
     /** How many changes wait for their homes. */
     waiting: schema.number().int().min(0),
     /** The changes their homes refused, until dismissed. */

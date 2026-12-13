@@ -13,7 +13,7 @@ import { ActionRegistry } from "../page/action.ts";
 import type { LocationState } from "../location/location.ts";
 import { useSync, type ViewSync } from "../scope/sync.ts";
 import { defineStatus } from "../status/status.ts";
-import type { Keybinding } from "@destack/object";
+import { type Keybinding, ObjectConnectionState } from "@destack/object";
 import { FrameChannel } from "./channel.ts";
 import { Frame, FrameRegistry, useFrames } from "./frame.ts";
 import { framedMount } from "../test/frame.ts";
@@ -28,6 +28,9 @@ import {
 
 /** A refused mutation the shell dismisses. */
 const REFUSED = "01996ab0-0000-7000-8000-00000000000a";
+
+/** The state of replicas that lost their network. */
+const OFFLINE = ObjectConnectionState.offline(new Error("connection is unavailable"));
 
 /** Where the test opens an object: in the pane beside, taking focus. */
 const BESIDE: FramePlacement = "beside";
@@ -192,12 +195,16 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("document.set", { title: "Ship v2", icon: null, object: TASK });
     app.channel.notify("actions.set", { actions: [action] });
     app.channel.notify("status.show", item);
-    app.channel.notify("sync.set", { connection: "offline", waiting: 2, refusals: [] });
+    app.channel.notify("sync.set", { connection: OFFLINE, waiting: 2, refusals: [] });
     app.channel.notify("size.set", { height: 480 });
     app.channel.notify("object.open", { object: TASK, placement: BESIDE });
     app.channel.notify("keybinding.run", PALETTE);
     app.channel.notify("focus.leave", { direction: "forward" });
-    other.channel.notify("sync.set", { connection: "online", waiting: 0, refusals: [] });
+    other.channel.notify("sync.set", {
+        connection: ObjectConnectionState.online,
+        waiting: 0,
+        refusals: [],
+    });
     await frame.dismiss(REFUSED);
 
     // follow only the frame's own app, and tell it the shell's keybindings and its lifecycle
@@ -219,7 +226,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             document: { title: "Ship v2", icon: null, object: TASK },
             actions: [action],
             items: [item],
-            sync: { connection: "offline", waiting: 2, refusals: [] },
+            sync: { connection: OFFLINE, waiting: 2, refusals: [] },
             size: 480,
             shell: {
                 navigated: [
@@ -432,7 +439,7 @@ test("join a framed app's sync with its view's, and dismiss its refusal in the a
         title: "Rename task",
     });
     const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
-    app.channel.notify("sync.set", { connection: "offline", waiting: 1, refusals: [refusal] });
+    app.channel.notify("sync.set", { connection: OFFLINE, waiting: 1, refusals: [refusal] });
     const joined = present(sync, "the view's sync");
     await expect
         .poll(() => ({
@@ -440,7 +447,7 @@ test("join a framed app's sync with its view's, and dismiss its refusal in the a
             waiting: joined.waiting(),
             refusals: joined.refusals(),
         }))
-        .toEqual({ connection: "offline", waiting: 1, refusals: [refusal] });
+        .toEqual({ connection: OFFLINE, waiting: 1, refusals: [refusal] });
 
     // dismiss the refusal in the app that made it
     await joined.dismiss(REFUSED);
