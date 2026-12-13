@@ -1,6 +1,7 @@
 import { principal, relation, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { schema, canonicalize, nth, toJsonSchema } from "@destack/schema";
+import { ObjectTypeReference } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { field } from "../field/index.ts";
 import { defineObject } from "./index.ts";
@@ -522,7 +523,7 @@ test("refuse code declarations", () => {
             "a description cannot store 'coded.methods.rename.mutation[0].inverse': no loaded package exports it",
         ),
     );
-    const key = JSON.stringify([note.package.id, "note"]);
+    const key = ObjectTypeReference.key({ packageId: note.package.id, type: "note" });
     expect(() => ObjectTypePool.of([space]).declare([ObjectDescription.of(sample)])).toThrow(
         new TypeError(`a description refers to unknown object type '${key}'`),
     );
