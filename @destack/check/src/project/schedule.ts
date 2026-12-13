@@ -176,6 +176,15 @@ export class Schedule {
                 weight: weighFiles(entry.unitFiles, entry.durations),
                 databases: entry.unitDatabases,
             }));
+        const scenarioTotal = sum(
+            read
+                .filter((entry) => entry.scenarioFiles.length > 0)
+                .map((entry) => entry.setup + weighFiles(entry.scenarioFiles, entry.durations)),
+        );
+        const scenarioTarget = Math.max(
+            TARGET_SCENARIO_MILLISECONDS,
+            Math.ceil(scenarioTotal / MOST_SCENARIO_RUNNERS),
+        );
         const scenarioItems: TierItem[] = read
             .filter((entry) => entry.scenarioFiles.length > 0)
             .flatMap((entry) =>
@@ -183,10 +192,20 @@ export class Schedule {
                     entry,
                     entry.scenarioFiles,
                     fileMedian,
-                    TARGET_SCENARIO_MILLISECONDS,
+                    scenarioTarget,
+                    MOST_SCENARIO_RUNNERS,
                     entry.browserFiles.length > 0,
                 ),
             );
+        const browserTotal = sum(
+            read
+                .filter((entry) => entry.browserFiles.length > 0)
+                .map((entry) => entry.setup + weighFiles(entry.browserFiles, entry.durations)),
+        );
+        const browserTarget = Math.max(
+            TARGET_SCENARIO_MILLISECONDS,
+            Math.ceil(browserTotal / MOST_BROWSER_RUNNERS),
+        );
         const browserItems: TierItem[] = read
             .filter((entry) => entry.browserFiles.length > 0)
             .flatMap((entry) =>
@@ -194,7 +213,8 @@ export class Schedule {
                     entry,
                     entry.browserFiles,
                     fileMedian,
-                    TARGET_SCENARIO_MILLISECONDS,
+                    browserTarget,
+                    MOST_BROWSER_RUNNERS,
                     true,
                 ),
             );
@@ -267,6 +287,21 @@ function packTests(
             const used = new Set(sorted.flatMap((item) => item.databases));
             const databases = TestDatabase.options.filter((database) => used.has(database));
 
+            // merge shards of the same package on one runner so vitest starts once per package
+            const merged = new Map<string, string[]>();
+            for (const item of sorted) {
+                const existing = merged.get(item.package);
+                if (existing === undefined) {
+                    merged.set(item.package, [...item.files]);
+                } else {
+                    existing.push(...item.files);
+                }
+            }
+            const work = [...merged].map(([name, files]) => ({
+                package: name,
+                files: files.toSorted(),
+            }));
+
             return {
                 label: labelOf(
                     prefix,
@@ -276,7 +311,7 @@ function packTests(
                 ),
                 milliseconds: Math.round(bin.weight),
                 databases,
-                work: sorted.map((item) => ({ package: item.package, files: item.files })),
+                work,
             };
         });
 }
@@ -292,16 +327,16 @@ function splitItems(
     files: readonly string[],
     fileMedian: number,
     target: number,
+    limit: number,
     forceFiles: boolean,
 ): TierItem[] {
     // keep small or single-file packages as one item
     const own = median([...entry.durations.values()]);
     const weightOf = (file: string) => entry.durations.get(file) ?? own ?? fileMedian;
     const total = sum(files.map(weightOf));
-    const budget = Math.max(1, target - entry.setup);
     const shards =
-        files.length > 1 && entry.setup + total > target
-            ? Math.min(files.length, Math.ceil(total / budget))
+        files.length > 1 && total > target
+            ? Math.min(files.length, limit, Math.ceil(total / target))
             : 1;
     if (shards === 1) {
         return [
