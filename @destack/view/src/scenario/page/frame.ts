@@ -22,11 +22,11 @@ import {
     Contrast,
     DEFAULT_DISPLAY,
     Density,
+    Display,
     Motion,
     TextSize,
     Theme,
     type ThemeDescription,
-    Typeface,
 } from "@destack/theme";
 import { destackTheme, THEMES, themeOf } from "@destack/theme/declare";
 import { setting } from "@destack/setting/object";
@@ -63,7 +63,7 @@ export const GlobalsDisplay = schema.object({
     /** The density, or null for the theme's own. */
     density: Density.nullable().exactOptional(),
     /** The interface typeface, or null for the theme's. */
-    typeface: Typeface.nullable().exactOptional(),
+    typeface: Display.shape.typeface.exactOptional(),
     /** The contrast. */
     contrast: Contrast.exactOptional(),
     /** The motion. */

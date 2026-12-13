@@ -9,10 +9,9 @@ import {
     DEFAULT_DISPLAY,
     Density,
     Motion,
-    type Display,
+    Display,
     TextSize,
     ThemeDefinition,
-    Typeface,
 } from "@destack/theme";
 import { t } from "@destack/locale";
 import { Hue } from "@destack/style";
@@ -136,7 +135,7 @@ export const typeface = defineSetting({
     name: "typeface",
     group: appearanceGroup,
     title: t.context("title")`Font`,
-    schema: Typeface.nullable(),
+    schema: Display.shape.typeface,
     choices: {
         plex: { title: t.context("option")`IBM Plex Sans` },
         inter: { title: t.context("option")`Inter` },
