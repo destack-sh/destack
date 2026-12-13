@@ -24,7 +24,7 @@ import { TestAccess } from "@destack/access/test";
 import { IdentityKeystore } from "@destack/account/identity";
 import { LocalKeyring } from "@destack/identity";
 import { account, Placement } from "@destack/account/object";
-import { TestAccount, TestDirectory } from "@destack/account/test";
+import { TestAccount, TestDirectory } from "@destack/account/test/server";
 import { spaceDatabase } from "../test/index.ts";
 import type { EventStore } from "@destack/event/store";
 import { defineObject, field, shareable } from "@destack/object";

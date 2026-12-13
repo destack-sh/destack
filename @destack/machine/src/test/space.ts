@@ -62,7 +62,8 @@ import {
     principal,
 } from "@destack/access";
 import { Account, type Home } from "@destack/account/object";
-import { HOME, OPERATOR_EMAIL, type TestPerson } from "@destack/account/test";
+import { HOME, type TestPerson } from "@destack/account/test";
+import { OPERATOR_EMAIL } from "@destack/account/test/server";
 import accountPackage from "@destack/account/package";
 import { Session } from "@destack/account/client";
 import { ObjectType, type Package, PackageMount, SERVER_EXPORT, SpaceMount } from "@destack/object";

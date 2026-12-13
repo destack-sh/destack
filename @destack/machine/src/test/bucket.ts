@@ -15,7 +15,8 @@ import {
     Authorization,
     Relationship,
 } from "@destack/access";
-import { HOME, TestAccount, TestDirectory } from "@destack/account/test";
+import { HOME } from "@destack/account/test";
+import { TestAccount, TestDirectory } from "@destack/account/test/server";
 import { approval, CallEvent, call, grantRequest, CallError } from "@destack/object";
 import {
     Health,
