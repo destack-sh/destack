@@ -705,8 +705,7 @@ export class ScenarioPage {
         // serve the globals and the space of the scenario to the framed pages
         this.#hosted = {
             globals: schema.jsonObject().parse(synthetic.globals),
-            socket: (scope, url, protocols) =>
-                synthetic.memory().machine.socket(scope, url, protocols),
+            socket: (url, protocols) => synthetic.memory().machine.socket(url, protocols),
             find: async (type, text) => await synthetic.memory().find(type, text),
         };
         TestGlobal.expose("screen", synthetic.screen);

@@ -9,7 +9,7 @@ import {
     WebSocketUpgrade,
     waitAborted,
 } from "@destack/environment";
-import { CONNECTION_SCOPE_PARAMETER, ObjectStorePath } from "@destack/object";
+import { CONNECTION_SCOPE_PARAMETER, ObjectStorePath, ScopePath } from "@destack/object";
 import { ObjectConnection } from "@destack/object/client";
 import type { ObjectStore } from "@destack/object/server";
 import { Health, ObjectConnectionHost, Server } from "@destack/object/server";
@@ -17,7 +17,6 @@ import type { PackageId } from "@destack/package";
 import { ResourceContext } from "@destack/resource/context";
 import { present } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
-import { ScopePath } from "../../declare/context.ts";
 import type { MemoryPort } from "./port.ts";
 
 /** The origin a memory space's homes serve at, which no request leaves the page for. */
@@ -83,11 +82,8 @@ export class MemoryMachine {
 
     /** Connect the device to a scope's home, opening enclosing homes' connections as asked. */
     connect(scope: string): ObjectConnection {
-        return ObjectConnection.open({
-            scope,
-            url: ObjectConnection.url(`${MEMORY_ORIGIN}${ScopePath.of(scope)}`),
-            homes: (home) => this.connect(home),
-            websocket: (url, protocols) => this.socket(scope, url, protocols),
+        return ObjectConnection.at(MEMORY_ORIGIN, scope, {
+            websocket: (url, protocols) => this.socket(url, protocols),
             environment: this.#environment,
         });
     }
@@ -145,8 +141,8 @@ export class MemoryMachine {
         await Promise.all([...servers].map(async (server) => server.close()));
     }
 
-    /** Open a socket to the home of a scope, on this page or the framing page. */
-    socket(scope: string, url: string, protocols: readonly string[]): ClientSocket {
+    /** Open a socket to the home of the scope its URL's path names, here or on the framing page. */
+    socket(url: string, protocols: readonly string[]): ClientSocket {
         // fail without reaching the home while offline, in a later task as a browser's socket does
         if (this.#isOffline) {
             const failed = new MemoryWebSocket(
@@ -166,13 +162,14 @@ export class MemoryMachine {
 
         // open the socket on the framing page
         if (this.#host !== null) {
-            const relayed = this.#host.socket(scope, url, protocols);
+            const relayed = this.#host.socket(url, protocols);
             this.#track(relayed);
 
             return relayed;
         }
 
-        // confine the upgrade to the scope at its home's connection path, as a machine's gateway does
+        // confine the upgrade to the scope its path names, as a machine's gateway does
+        const { scope } = present(ScopePath.parse(new URL(url).pathname), `the scope of '${url}'`);
         const { server, sockets } = present(this.#homes.get(scope), `the home of '${scope}'`);
         const confined = new URL(`${MEMORY_ORIGIN}${ObjectStorePath.connect}`);
         confined.searchParams.set(CONNECTION_SCOPE_PARAMETER, scope);
