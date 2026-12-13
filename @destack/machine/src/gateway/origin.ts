@@ -2,7 +2,7 @@ import { Catalog } from "@destack/locale";
 import * as accountObject from "@destack/account/object";
 import { AccountError } from "@destack/account/error";
 import { Failure, HTTP_DOMAIN } from "@destack/error";
-import { OriginPath, PackageId, PackageModule, PackageVersion, Sandbox } from "@destack/package";
+import { OriginPath, PackageId, PackageModule, Sandbox } from "@destack/package";
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
@@ -14,9 +14,9 @@ import {
     PackageDescription,
     PackageMount,
     SpaceMount,
-    CallFrame,
     RequestBody,
     ObjectStorePath,
+    ScopePath,
 } from "@destack/object";
 import {
     Build,
@@ -65,7 +65,6 @@ import {
     HOST_PARAMETER,
     LINK_PARAMETER,
     RELOAD_EVENT,
-    ScopePath,
     TOKEN_PARAMETER,
     ADDRESS_PARAMETER,
     OpenPath,
@@ -168,7 +167,10 @@ export class InstallationOriginServer {
     /** The space whose installations' origins it serves. */
     readonly #space: GatewaySpace;
     /** The gateway routing a page's calls into the space, exchanging its person's tokens. */
-    readonly #gateway: Pick<Gateway, "serve" | "record" | "exchange" | "act" | "render" | "refuse">;
+    readonly #gateway: Pick<
+        Gateway,
+        "serve" | "record" | "exchange" | "act" | "render" | "refuse" | "primary"
+    >;
     /** The static site of each build served so far, none for a build without, by build and view. */
     readonly #sites = new Memo<StaticHost | undefined>();
     /** The build of each revision served so far, which a revision never changes, by revision. */
@@ -191,7 +193,10 @@ export class InstallationOriginServer {
     /** Serve the origins of a space's installations through its gateway. */
     constructor(
         space: GatewaySpace,
-        gateway: Pick<Gateway, "serve" | "record" | "exchange" | "act" | "render" | "refuse">,
+        gateway: Pick<
+            Gateway,
+            "serve" | "record" | "exchange" | "act" | "render" | "refuse" | "primary"
+        >,
     ) {
         this.#space = space;
         this.#gateway = gateway;
@@ -1054,64 +1059,11 @@ export class InstallationOriginServer {
 
     /** Forward a page's call below a scope's path to that scope's primary, as its person. */
     async #primary(request: Request, url: URL, page: Page): Promise<Response> {
-        // call a space's stack at the machine serving it, else the account package at the universe
+        // forward to the primary of the scope the path names, as the page's visitor
         const scope = ScopePrimary.scopeOf(url);
-        const spaceId = schema.identifier("space").safeParse(scope);
-        const { machine } = this.#space;
-        const { universe } = this.#space;
-        const { directory } = this.#space.machine;
-        const located = spaceId.success
-            ? (await directory.locate(spaceId.data, machine.clock.now())).url
-            : undefined;
-        const reached =
-            located === undefined
-                ? {
-                      package: PackageVersion.of(accountPackage),
-                      url: PackageMount.url(universe.origin, accountPackage.id),
-                      home: { kind: "universe" as const },
-                  }
-                : {
-                      package: PackageVersion.of(installationPackage),
-                      url: new URL(
-                          `${SpaceMount.path(scope)}${PackageMount.path(installationPackage.id)}`,
-                          located,
-                      ).href,
-                      home: { kind: "space" as const, origin: new URL(located).origin },
-                  };
-
-        // send as the visitor with their links, exchanging a person's token per package called
         const { visitor } = page;
-        const primary = new ScopePrimary({ scope, ...reached }, async (sent, audience) => {
-            // attach the visitor's links to calls into the serving space alone
-            const isServing = spaceId.success && spaceId.data === this.#space.id;
-            const headers = isServing
-                ? InstallationOriginServer.#linked(sent.headers, page)
-                : new Headers(sent.headers);
-
-            // take a person's token for the request and for each call of a socket, as the universe vouches for each
-            const token =
-                visitor.kind === "person"
-                    ? () =>
-                          this.#gateway.exchange(this.#actor(page), visitor, {
-                              audience,
-                              ...(spaceId.success ? { scope: spaceId.data } : {}),
-                          })
-                    : undefined;
-            if (token !== undefined) {
-                headers.set("authorization", `Bearer ${await token()}`);
-            }
-            const forwarded = new Request(sent, { headers });
-
-            // forward a socket, signing each of its calls anew, else send the request
-            if (WebSocketUpgrade.of(forwarded) === undefined) {
-                return machine.send(forwarded);
-            }
-            const bridge = present(machine.bridge, "the machine's socket bridge");
-
-            return token === undefined
-                ? bridge.forward(forwarded)
-                : bridge.forward(forwarded, (frame) => CallFrame.authorize(frame, token));
-        });
+        const subject = visitor.kind === "person" ? visitor : { subject: ANONYMOUS, grants: [] };
+        const primary = await this.#gateway.primary(scope, this.#actor(page), subject, {});
 
         return primary.forward(request, url);
     }

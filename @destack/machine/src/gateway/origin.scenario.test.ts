@@ -37,6 +37,7 @@ import {
     presentable,
     shareable,
     Address,
+    ScopePath,
 } from "@destack/object";
 import { comment } from "@destack/social/object";
 import { ObjectCollection, ObjectFileClient, ObjectConnection } from "@destack/object/client";
@@ -60,7 +61,6 @@ import {
     SCENARIO_VIEW,
     OpenPath,
     RELOAD_EVENT,
-    ScopePath,
     TOKEN_PARAMETER,
     ViewAddress,
     ViewContext,

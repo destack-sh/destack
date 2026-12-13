@@ -18,6 +18,7 @@ import {
     SpacePath,
     PackageId,
     PackageName,
+    PackageVersion,
     WorkloadPath,
 } from "@destack/package";
 import {
@@ -30,6 +31,7 @@ import {
 } from "@destack/schema";
 import {
     CallError,
+    CallFrame,
     Egress,
     HandlerAnswer,
     type HandlerRequest,
@@ -38,11 +40,14 @@ import {
     InstallationMount,
     type Package,
     PackageMount,
+    ScopePath,
     RequestBody,
     SpaceMount,
     VERSION_HEADER,
 } from "@destack/object";
 import { PeerCall } from "./peer.ts";
+import { ScopePrimary } from "./primary.ts";
+import accountPackage from "@destack/account/package";
 import type { IdentityKeystore } from "@destack/account/identity";
 import type { Machine } from "../machine/index.ts";
 import {
@@ -1119,8 +1124,26 @@ export class Gateway {
         Exchange.remove(unasked);
         const call = copyRequest(sent, { headers: unasked });
 
-        // resolve the address for the path called below it
+        // forward a call below a scope's path at the stack to the scope's primary, as the asked subject
         const url = new URL(call.url);
+        const acting = principal.installation.reference(caller.scope, caller.installationId);
+        const confinement = Gateway.#isRendering(caller) ? { access: "read" as const } : {};
+        const scoped =
+            address === installationPackage.name ? ScopePath.parse(url.pathname) : undefined;
+        if (scoped !== undefined) {
+            // refuse an installation calling a scope's primary as itself
+            if (asked === undefined) {
+                throw MachineError.of(
+                    "SUBJECT_DENIED",
+                    `scope '${scoped.scope}' is forbidden: an installation cannot call it as itself`,
+                );
+            }
+            const primary = await this.primary(scoped.scope, acting, asked, confinement);
+
+            return await primary.forward(call, url);
+        }
+
+        // resolve the address for the path called below it
         const destination = await this.resolve(caller, address, url.pathname);
 
         // call an external API with the connection's credential applied
@@ -1132,11 +1155,10 @@ export class Gateway {
 
             return this.#space.machine.send(lent.request, lent);
         }
-        const acting = principal.installation.reference(caller.scope, caller.installationId);
         const target = {
             audience: destination.audience,
             ...Gateway.#scope(caller, destination),
-            ...(Gateway.#isRendering(caller) ? { access: "read" as const } : {}),
+            ...confinement,
         };
         const own = () =>
             Gateway.#authentication(caller, destination, this.#space.machine.clock.now());
@@ -1391,6 +1413,69 @@ export class Gateway {
             url: InstallationMount.url(located.url, spaceId, name),
             audience: installationPackage.id,
         };
+    }
+
+    /** Find a scope's primary as a visitor: its confined store and a send that signs as them. */
+    async primary(
+        scope: string,
+        acting: Subject,
+        visitor: ExchangeSubject,
+        confinement: Pick<ExchangeTarget, "access">,
+    ): Promise<ScopePrimary> {
+        // call a space's stack at the machine serving it, else the account package at the universe
+        const spaceId = schema.identifier("space").safeParse(scope);
+        const { machine, universe } = this.#space;
+        const located = spaceId.success ? (await machine.locate(spaceId.data)).url : undefined;
+        const reached =
+            located === undefined
+                ? {
+                      package: PackageVersion.of(accountPackage),
+                      url: PackageMount.url(universe.origin, accountPackage.id),
+                      home: { kind: "universe" as const },
+                  }
+                : {
+                      package: PackageVersion.of(installationPackage),
+                      url: new URL(
+                          `${SpaceMount.path(scope)}${PackageMount.path(installationPackage.id)}`,
+                          located,
+                      ).href,
+                      home: { kind: "space" as const, origin: new URL(located).origin },
+                  };
+
+        // send as the visitor, exchanging a person's token per package called
+        return new ScopePrimary({ scope, ...reached }, async (sent, audience) => {
+            // serve this machine's own hosts in process, vouching for a person at each call
+            const target = {
+                audience,
+                ...(spaceId.success ? { scope: spaceId.data } : {}),
+                ...confinement,
+            };
+            const isOwn = new URL(sent.url).origin === new URL(machine.origin).origin;
+            if (isOwn) {
+                return machine.serve(sent, async () => await this.vouch(acting, visitor, target));
+            }
+
+            // take a person's token for the request and for each call of a socket, as the universe vouches for each
+            // TODO #Security: confine an anonymous visitor's remote calls to reads, once exchange issues for anyone
+            const token = Caller.isAnonymous(visitor)
+                ? undefined
+                : () => this.exchange(acting, visitor, target);
+            const headers = new Headers(sent.headers);
+            if (token !== undefined) {
+                headers.set("authorization", `Bearer ${await token()}`);
+            }
+            const forwarded = new Request(sent, { headers });
+
+            // forward a socket, signing each of its calls anew, else send the request
+            if (WebSocketUpgrade.of(forwarded) === undefined) {
+                return machine.send(forwarded);
+            }
+            const bridge = present(machine.bridge, "the machine's socket bridge");
+
+            return token === undefined
+                ? bridge.forward(forwarded)
+                : bridge.forward(forwarded, (frame) => CallFrame.authorize(frame, token));
+        });
     }
 
     /** Exchange an installation's token for a subject's under its grant to it, at the universe. */
