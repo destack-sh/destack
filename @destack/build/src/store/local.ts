@@ -1182,12 +1182,16 @@ export class LocalBuildStore
             ? schema.int().parse(Number(await files.readTextFile(path)))
             : undefined;
 
-        // collect once forced or the day since passed, and record it
-        if (
-            options.isForced === true ||
-            collected === undefined ||
-            now - collected >= COLLECT_MILLISECONDS
-        ) {
+        // collect immediately when forced and over budget
+        if (options.isForced === true) {
+            const limit = options.maxBytes ?? MAX_BYTES;
+            if ((await this.size()) > limit) {
+                await this.#collectIdle(limit);
+                await files.writeTextFile(path, String(now));
+            }
+        }
+        // otherwise collect once the day since passed
+        else if (collected === undefined || now - collected >= COLLECT_MILLISECONDS) {
             await this.#collectIdle(options.maxBytes);
             await files.writeTextFile(path, String(now));
         }
