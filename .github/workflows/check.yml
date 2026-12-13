@@ -54,8 +54,8 @@ jobs:
                       jq --raw-output ".[] | \"  \(.label) (\(.milliseconds / 1000 | round) s)\"" <<< "$runners"
                   done
 
-    build-store:
-        name: build-store
+    build:
+        name: build
         runs-on: ubuntu-24.04
         timeout-minutes: 15
         env:
@@ -79,7 +79,7 @@ jobs:
                       build-
             - name: Build workspace packages and fixture images
               if: steps.build-cache.outputs.cache-hit != 'true'
-              run: just build-test-store
+              run: just warm
             - name: Save the build store for scenario runners
               if: steps.build-cache.outputs.cache-hit != 'true'
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -194,7 +194,7 @@ jobs:
 
     scenario:
         name: ${{ matrix.label }}
-        needs: [prepare, build-store]
+        needs: [prepare, build]
         if: needs.prepare.outputs.scenario != '[]'
         runs-on: ubuntu-24.04
         timeout-minutes: 20
@@ -271,7 +271,7 @@ jobs:
 
     browser:
         name: ${{ matrix.label }}
-        needs: [prepare, build-store]
+        needs: [prepare, build]
         if: needs.prepare.outputs.browser != '[]'
         runs-on: ubuntu-24.04
         timeout-minutes: 20

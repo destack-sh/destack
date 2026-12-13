@@ -115,7 +115,7 @@ test directory *arguments:
     bun run --silent dev test "{{justfile_directory()}}/{{directory}}" ${options[@]+"${options[@]}"} ${files[@]+"${files[@]}"}
 
 # build the workspace packages and fixture images into the shared build store once
-build-test-store:
+warm:
     @cd "{{justfile_directory()}}/@destack/machine" && bun --preload @destack/package/bun/preload -e 'import { TestDistribution } from "./src/computer/test/distribution.ts"; await TestDistribution.warm();'
 
 # bench every package's scenarios --count times in one run, then print the medians
