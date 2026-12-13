@@ -182,7 +182,7 @@ export class Telemetry {
         const { traces, logs } = options.signals(this.meters);
         this.#spanProcessors = [
             this.#sessionProcessor.spans,
-            ...(traces.spanProcessors ?? []).map((each) => Telemetry.#rootSpans(each, context)),
+            ...(traces.spanProcessors ?? []).map((each) => this.#rootSpans(each)),
         ];
         this.tracers = new TracerProvider({
             idGenerator: new TraceIdGenerator(environment),
@@ -194,7 +194,7 @@ export class Telemetry {
             ...logs,
             processors: [
                 this.#sessionProcessor.logs,
-                ...(logs.processors ?? []).map((each) => Telemetry.#rootLogs(each, context)),
+                ...(logs.processors ?? []).map((each) => this.#rootLogs(each)),
             ],
             resource,
         });
@@ -208,6 +208,11 @@ export class Telemetry {
                 description: "The sessions that ended, by how they ended.",
                 valueType: ValueType.INT,
             });
+    }
+
+    /** Run work in the active context without tracing it. */
+    untraced<Result>(work: () => Result): Result {
+        return this.context.with(suppressTracing(this.context.active()), work);
     }
 
     /** Take another process's ended spans through the span processors, with their durations. */
@@ -320,31 +325,26 @@ export class Telemetry {
 
     // flush and shut down in the caller's context, untraced
     /** Hand a processor ended spans untraced in the root context, which its batch timers keep. */
-    static #rootSpans(processor: SpanProcessor, context: ContextManager): SpanProcessor {
+    #rootSpans(processor: SpanProcessor): SpanProcessor {
         return {
             onStart: (span, parent) => processor.onStart(span, parent),
             onEnd: (span) =>
-                context.with(suppressTracing(ROOT_CONTEXT), () => processor.onEnd(span)),
-            forceFlush: () => Telemetry.#untraced(context, () => processor.forceFlush()),
-            shutdown: () => Telemetry.#untraced(context, () => processor.shutdown()),
+                this.context.with(suppressTracing(ROOT_CONTEXT), () => processor.onEnd(span)),
+            forceFlush: () => this.untraced(() => processor.forceFlush()),
+            shutdown: () => this.untraced(() => processor.shutdown()),
         };
     }
 
     /** Hand a processor emitted records untraced in the root context, which its timers keep. */
-    static #rootLogs(processor: LogRecordProcessor, context: ContextManager): LogRecordProcessor {
+    #rootLogs(processor: LogRecordProcessor): LogRecordProcessor {
         return {
             onEmit: (record, emitted) =>
-                context.with(suppressTracing(ROOT_CONTEXT), () =>
+                this.context.with(suppressTracing(ROOT_CONTEXT), () =>
                     processor.onEmit(record, emitted),
                 ),
-            forceFlush: () => Telemetry.#untraced(context, () => processor.forceFlush()),
-            shutdown: () => Telemetry.#untraced(context, () => processor.shutdown()),
+            forceFlush: () => this.untraced(() => processor.forceFlush()),
+            shutdown: () => this.untraced(() => processor.shutdown()),
         };
-    }
-
-    /** Run delivery in the caller's context without tracing it. */
-    static #untraced<Result>(context: ContextManager, work: () => Result): Result {
-        return context.with(suppressTracing(context.active()), work);
     }
 
     /** Pass the SDK's warnings and failures to a telemetry until the returned removal. */
