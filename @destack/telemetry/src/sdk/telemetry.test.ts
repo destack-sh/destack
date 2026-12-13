@@ -225,6 +225,41 @@ test("hand exporting processors the root context", async () => {
     ]);
 });
 
+test("export no spans of its own delivery", async () => {
+    // deliver each ended span and each flush in a span of its own, as an instrumented exporter does
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const ended: string[] = [];
+    let telemetry: Telemetry | undefined;
+    const deliver = () =>
+        telemetry?.tracers
+            .getTracer(source.name)
+            .startSpan("deliver", {}, telemetry.context.active())
+            .end();
+    const spans: SpanProcessor = {
+        onStart: () => {},
+        onEnd: (span) => {
+            ended.push(span.name);
+            deliver();
+        },
+        forceFlush: async () => deliver(),
+        shutdown: async () => {},
+    };
+    telemetry = await startTelemetry(
+        { ...options(), signals: () => ({ traces: { spanProcessors: [spans] }, logs: {} }) },
+        environment,
+    );
+
+    // end one span, then flush idle twice
+    telemetry.tracers.getTracer(source.name).startSpan("answer").end();
+    await telemetry.flush();
+    await telemetry.flush();
+    await telemetry.shutdown();
+
+    // see the answer alone, without a span of any delivery
+    expect(ended).toEqual(["answer"]);
+});
+
 test("flush per request", async () => {
     // record a span, a log record and a counter on telemetry recording each signal it sends
     await using simulation = testSimulation();

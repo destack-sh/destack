@@ -12,7 +12,7 @@ import {
     type TextMapPropagator,
     ValueType,
 } from "@opentelemetry/api";
-import { loggingErrorHandler, setGlobalErrorHandler } from "@opentelemetry/core";
+import { loggingErrorHandler, setGlobalErrorHandler, suppressTracing } from "@opentelemetry/core";
 import { type Resource, resourceFromAttributes } from "@opentelemetry/resources";
 import {
     type LogRecordProcessor,
@@ -318,25 +318,33 @@ export class Telemetry {
         return telemetry;
     }
 
-    // leave flush and shutdown in the caller's context, which bounds a per-request flush
-    /** Hand a processor ended spans in the root context, which its batch timers then keep. */
+    // flush and shut down in the caller's context, untraced
+    /** Hand a processor ended spans untraced in the root context, which its batch timers keep. */
     static #rootSpans(processor: SpanProcessor, context: ContextManager): SpanProcessor {
         return {
             onStart: (span, parent) => processor.onStart(span, parent),
-            onEnd: (span) => context.with(ROOT_CONTEXT, () => processor.onEnd(span)),
-            forceFlush: () => processor.forceFlush(),
-            shutdown: () => processor.shutdown(),
+            onEnd: (span) =>
+                context.with(suppressTracing(ROOT_CONTEXT), () => processor.onEnd(span)),
+            forceFlush: () => Telemetry.#untraced(context, () => processor.forceFlush()),
+            shutdown: () => Telemetry.#untraced(context, () => processor.shutdown()),
         };
     }
 
-    /** Hand a processor emitted records in the root context, which its batch timers then keep. */
+    /** Hand a processor emitted records untraced in the root context, which its timers keep. */
     static #rootLogs(processor: LogRecordProcessor, context: ContextManager): LogRecordProcessor {
         return {
             onEmit: (record, emitted) =>
-                context.with(ROOT_CONTEXT, () => processor.onEmit(record, emitted)),
-            forceFlush: () => processor.forceFlush(),
-            shutdown: () => processor.shutdown(),
+                context.with(suppressTracing(ROOT_CONTEXT), () =>
+                    processor.onEmit(record, emitted),
+                ),
+            forceFlush: () => Telemetry.#untraced(context, () => processor.forceFlush()),
+            shutdown: () => Telemetry.#untraced(context, () => processor.shutdown()),
         };
+    }
+
+    /** Run delivery in the caller's context without tracing it. */
+    static #untraced<Result>(context: ContextManager, work: () => Result): Result {
+        return context.with(suppressTracing(context.active()), work);
     }
 
     /** Pass the SDK's warnings and failures to a telemetry until the returned removal. */
