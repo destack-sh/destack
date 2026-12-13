@@ -1,3 +1,4 @@
+import { completionCommand } from "../device/completion.ts";
 import type { Command } from "./command.ts";
 import type { CommandContext } from "./context.ts";
 
@@ -190,8 +191,7 @@ const COMMANDS = {
     },
     completion: {
         description: "Print the completion script of a shell: bash, zsh or fish",
-        load: async (context) =>
-            (await context.module(() => import("../device/completion.ts"))).completionCommand,
+        load: async () => completionCommand,
     },
 } as const satisfies Readonly<Record<string, Command>>;
 
