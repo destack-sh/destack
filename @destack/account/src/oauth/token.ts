@@ -2,6 +2,7 @@ import {
     MAX_TOKEN_LIFETIME_MILLISECONDS,
     TOKEN_LIFETIME_MILLISECONDS,
     ACCESS_TOKEN_TYPE,
+    AccessToken,
     TokenIdentity,
     TokenIssuerAuthority,
 } from "@destack/access/token";
@@ -165,27 +166,26 @@ export class TokenEndpoint {
 
     /** Decide a grant, then issue its tokens in one transaction with its writes. */
     async #grant(grant: GrantType, request: TokenRequest, span: Span): Promise<Response> {
-        // decide by the grant, refusing a grant check as an invalid grant
-        const decided = await grant(request).catch((error: unknown) => {
+        // decide by the grant, refusing a grant check or an oversized token as an invalid grant
+        const refuse = (error: unknown) => {
             throw TokenEndpoint.refusal(error);
-        });
+        };
+        const decided = await grant(request).catch(refuse);
 
         // issue a write-free grant's tokens as they are
         if (typeof decided !== "function") {
             TokenEndpoint.#trace(span, decided);
 
-            return Response.json(await this.issue(decided));
+            return Response.json(await this.issue(decided).catch(refuse));
         }
         // write the grant's records and its tokens in one transaction otherwise
         else {
             const tokens = await this.#options.database
                 .commit(async (transaction) => {
-                    const issue = await decided(transaction).catch((error: unknown) => {
-                        throw TokenEndpoint.refusal(error);
-                    });
+                    const issue = await decided(transaction).catch(refuse);
                     TokenEndpoint.#trace(span, issue);
 
-                    return this.issue(issue, transaction);
+                    return this.issue(issue, transaction).catch(refuse);
                 })
                 .catch(async (error: unknown) => this.#reused(error));
 
@@ -321,7 +321,7 @@ export class TokenEndpoint {
     }
 
     /** Sign an access token for a caller toward its audiences. */
-    #accessToken(
+    async #accessToken(
         terms: Pick<Issue, "authentication" | "clientId" | "scopes" | "consent"> & {
             /** The receivers: the package's resource and the userinfo endpoint. */
             readonly audiences: readonly string[];
@@ -336,8 +336,7 @@ export class TokenEndpoint {
         const { authentication } = terms;
         TokenIssuerAuthority.require({ kind: "universe" }, authentication);
         const [single] = terms.audiences;
-
-        return options.sign(
+        const signed = await options.sign(
             {
                 ...TokenIdentity.claims(authentication),
                 iss: options.issuer,
@@ -355,6 +354,8 @@ export class TokenEndpoint {
             },
             { typ: ACCESS_TOKEN_TYPE },
         );
+
+        return AccessToken.require(signed);
     }
 
     /** Sign an ID token of a consenting person for the client (OIDC Core 2). */
