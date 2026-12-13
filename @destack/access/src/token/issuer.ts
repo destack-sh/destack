@@ -59,7 +59,8 @@ export class TokenIssuer {
             jti: Uuid.v7(environment),
             ...TokenIdentity.claims(authentication),
         } satisfies AccessToken;
-        const accessToken = await this.options.sign(claims, { typ: ACCESS_TOKEN_TYPE });
+        const signed = await this.options.sign(claims, { typ: ACCESS_TOKEN_TYPE });
+        const accessToken = AccessToken.require(signed);
 
         return { accessToken, tokenType: "Bearer" as const, expiresAt: expiresAt * 1000 };
     }

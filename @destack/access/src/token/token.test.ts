@@ -2,13 +2,20 @@ import { TEST_START, testSimulation } from "@destack/test/world";
 import { expect, refusal, test } from "@destack/test";
 import { Scope, type Subject } from "@destack/sync";
 import { Jwk, Jwt, type JwtClaims } from "@destack/identity";
-import { ACCESS_TOKEN_TYPE, INSTALLATION_KEY, SPACE_KEY, TokenVerifier } from "./token.ts";
+import {
+    ACCESS_TOKEN_TYPE,
+    INSTALLATION_KEY,
+    MAX_TOKEN_BYTES,
+    SPACE_KEY,
+    TokenVerifier,
+} from "./token.ts";
 import { TokenIssuer } from "./issuer.ts";
 import { universe } from "../index.ts";
 import { type Authentication, Caller, Credential } from "../context/index.ts";
 import { principal } from "../declare/index.ts";
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
+import { BearerProtocol } from "@destack/environment";
 
 /** Verify signed identity and reject cross-package, cross-partition and stale authority. */
 test("verify scoped tokens", async () => {
@@ -566,6 +573,127 @@ test("issue universe tokens", async () => {
     });
     const verified = await verifier.verify(issued.accessToken, { audience: audience, now: now });
     expect([verified.caller.subject, verified.credential.client]).toEqual([subject, undefined]);
+});
+
+test("fit a delegated token in a socket's header", async () => {
+    // sign tokens with a test key the verifier trusts
+    await using simulation = testSimulation();
+    const world = simulation.environment("test");
+    const keys = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
+        "sign",
+        "verify",
+    ]);
+    const publicKey = {
+        ...(await Jwk.export(keys.publicKey, world.crypto)),
+        kid: "current",
+        alg: "ES256",
+    };
+    const issuer = "https://account.example";
+    const authority = new TokenIssuer({
+        authority: { kind: "universe" },
+        issuer,
+        sign: async (payload: JwtClaims, header: { readonly typ: string }) =>
+            Jwt.sign(
+                payload,
+                { alg: "ES256", kid: "current", ...header },
+                keys.privateKey,
+                world.crypto,
+            ),
+    });
+    const verifier = new TokenVerifier({
+        issuers: async (name) =>
+            name === issuer
+                ? { authority: { kind: "universe" }, keys: { keys: [publicKey] } }
+                : undefined,
+        environment: world,
+    });
+
+    // let two installations act for a person, with 20 permissions in each of three packages
+    const spaceId = schema.identifier("space").parse("space-019f7480-0000-7000-8000-000000000002");
+    const person = principal.user.reference(
+        "universe",
+        "user-019f7480-0000-7000-8000-000000000003",
+    );
+    const actors = [
+        "installation-019f7480-0000-7000-8000-000000000004",
+        "installation-019f7480-0000-7000-8000-000000000005",
+    ].map((id) => principal.installation.reference(spaceId, id));
+    const audience = PackageId.parse("package-019f7480-0000-7000-8000-000000000001");
+    const packages = [
+        audience,
+        PackageId.parse("package-019f7480-0000-7000-8000-000000000006"),
+        PackageId.parse("package-019f7480-0000-7000-8000-000000000007"),
+    ];
+    const permissions = packages.flatMap((packageId) =>
+        Array.from({ length: 20 }, (_, index) => ({
+            permission: { packageId, type: `type-${index % 4}`, name: `verb-${index}` },
+            scope: spaceId,
+        })),
+    );
+    const now = TEST_START;
+    const authentication: Authentication = {
+        caller: {
+            ...Caller.of(person),
+            actors,
+            grants: [
+                schema.identifier("grant").parse("grant-019f7480-0000-7000-8000-000000000008"),
+                schema.identifier("grant").parse("grant-019f7480-0000-7000-8000-000000000009"),
+            ],
+            permissions,
+        },
+        credential: {
+            kind: "session",
+            id: "session-019f7480-0000-7000-8000-00000000000a",
+            audience,
+            scope: spaceId,
+            verifiedAt: now,
+            expiresAt: now + 60_000,
+            assurance: { level: 2, authenticatedAt: now },
+            runs: actors.map((subject, index) => ({
+                subject,
+                id: schema
+                    .identifier("deployment")
+                    .parse(`deployment-019f7480-0000-7000-8000-00000000000${index + 1}`),
+            })),
+        },
+    };
+
+    // issue the token, write it as a socket's bearer, and read the permissions back
+    const issued = await authority.issue(authentication, now, world);
+    const header = BearerProtocol.write(issued.accessToken);
+    const verified = await verifier.verify(issued.accessToken, {
+        audience,
+        now,
+        partition: spaceId,
+    });
+
+    // refuse a grant of 200 permissions on one object each, too many for a token
+    const objects = Array.from({ length: 200 }, (_, index) => ({
+        permission: { packageId: audience, type: "note", name: "read" },
+        scope: spaceId,
+        objectId: `note-019f7480-0000-7000-8000-${index.toString().padStart(12, "0")}`,
+    }));
+    const oversized = {
+        ...authentication,
+        caller: { ...authentication.caller, permissions: objects },
+    };
+
+    // fit the token and its header, give back what the chain gives, and refuse the oversized grant
+    expect([
+        issued.accessToken.length <= MAX_TOKEN_BYTES,
+        header.length,
+        verified.caller.permissions,
+        await refusal(authority.issue(oversized, now, world)),
+    ]).toEqual([
+        true,
+        4628,
+        permissions,
+        [
+            "BAD_REQUEST",
+            "TOKEN_SIZE_INVALID",
+            "token is invalid: 55798 bytes exceed 7680, grant fewer permissions",
+        ],
+    ]);
 });
 
 /** Require an authentication current at a time in a scope, and answer its caller. */

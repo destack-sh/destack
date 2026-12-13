@@ -23,6 +23,9 @@ export const TOKEN_LIFETIME_MILLISECONDS = 60000;
 /** The longest lifetime a caller may ask for: ten minutes, as a machine's tunnel token lasts. */
 export const MAX_TOKEN_LIFETIME_MILLISECONDS = 10 * 60_000;
 
+/** The longest access token an issuer signs: nginx's 8 KiB header line, less other subprotocols. */
+export const MAX_TOKEN_BYTES = 7680;
+
 /** The verified bearer tokens cached per verifier, oldest evicted first. */
 const VERIFIED_TOKENS = 256;
 /** The credential kind of a machine's key. */
@@ -101,7 +104,7 @@ export type TokenIdentity = schema.Infer<typeof tokenIdentity>;
 export const ACCESS_TOKEN_TYPE = "at+jwt";
 
 /** An access token as RFC 9068 shapes it, with RFC 8693's `act` and Destack's claims. */
-export const AccessToken = schema
+const accessToken = schema
     .object({
         /** The issuer: the token endpoint's issuer URL, or a space signing for itself. */
         iss: schema.string(),
@@ -142,6 +145,21 @@ export const AccessToken = schema
         caller: TokenIdentity,
     })
     .loose();
+
+/** An access token as RFC 9068 shapes it, and the size a signed one may take. */
+export const AccessToken = Object.assign(accessToken, {
+    /** Require a signed token to fit a header, refusing a grant that gives too much for one. */
+    require(token: string): string {
+        if (token.length > MAX_TOKEN_BYTES) {
+            throw AccessError.of(
+                "TOKEN_SIZE_INVALID",
+                `token is invalid: ${token.length} bytes exceed ${MAX_TOKEN_BYTES}, grant fewer permissions`,
+            );
+        }
+
+        return token;
+    },
+});
 /** An access token as RFC 9068 shapes it. */
 export type AccessToken = schema.Infer<typeof AccessToken>;
 

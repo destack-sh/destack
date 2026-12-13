@@ -36,6 +36,7 @@ export const AccessError = defineErrorFamily({
         RELATIONSHIP_INVALID: {},
         REQUEST_TIME_INVALID: {},
         SUBJECT_INVALID: {},
+        TOKEN_SIZE_INVALID: {},
         WILDCARD_ROLE_INVALID: {},
 
         // required
