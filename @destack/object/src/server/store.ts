@@ -5454,9 +5454,19 @@ export class ObjectStore {
             return;
         }
 
-        // read the object after the call, leaving one the call removed
+        // take the object's last row the call wrote, else read it after a write of its texts alone
         const id = present(context.id, "the changed object");
-        const after = await context.transaction.read(object.table).findFirst({ where: { id } });
+        const isObjectRow = (change: RowChange) =>
+            change.table === object.table && (change.after ?? change.before)?.["id"] === id;
+        const written = changes.findLast(isObjectRow);
+        const after =
+            written === undefined
+                ? await context.transaction.read(object.table).findFirst({ where: { id } })
+                : written.after === null
+                  ? undefined
+                  : Row.parse(object.table[TABLE].record(written.after));
+
+        // skip an object the call removed
         if (after === undefined) {
             return;
         }
