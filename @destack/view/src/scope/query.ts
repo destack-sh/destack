@@ -8,6 +8,7 @@ import {
     ObjectConnectionSet,
     ObjectConnectionState,
     type ObjectType,
+    ScopePath,
 } from "@destack/object";
 import { mapValues, present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
@@ -22,7 +23,7 @@ import {
     Submission,
     Subscription,
 } from "@destack/object/client";
-import { type ContextScope, ScopePath, ViewContext } from "../declare/context.ts";
+import { type ContextScope, ViewContext } from "../declare/context.ts";
 import { RENDER_DEADLINE } from "../declare/render.ts";
 import { abortable, type Scheduler } from "@destack/environment";
 import { ViewError } from "../error/error.ts";

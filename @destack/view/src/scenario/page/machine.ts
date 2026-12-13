@@ -9,7 +9,7 @@ import {
     WebSocketUpgrade,
     waitAborted,
 } from "@destack/environment";
-import { CONNECTION_SCOPE_PARAMETER, ObjectStorePath } from "@destack/object";
+import { CONNECTION_SCOPE_PARAMETER, ObjectStorePath, ScopePath } from "@destack/object";
 import { ObjectConnection } from "@destack/object/client";
 import type { ObjectStore } from "@destack/object/server";
 import { Health, ObjectConnectionHost, Server } from "@destack/object/server";
@@ -17,7 +17,6 @@ import type { PackageId } from "@destack/package";
 import { ResourceContext } from "@destack/resource/context";
 import { present } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
-import { ScopePath } from "../../declare/context.ts";
 import type { MemoryPort } from "./port.ts";
 
 /** The origin a memory space's homes serve at, which no request leaves the page for. */
@@ -83,7 +82,7 @@ export class MemoryMachine {
 
     /** Connect the device to a scope's home, opening enclosing homes' connections as asked. */
     connect(scope: string): ObjectConnection {
-        return ScopePath.connect(MEMORY_ORIGIN, scope, {
+        return ObjectConnection.at(MEMORY_ORIGIN, scope, {
             websocket: (url, protocols) => this.socket(url, protocols),
             environment: this.#environment,
         });

@@ -4,6 +4,7 @@ import { broadcastChannel, connectWasmSqlite, WasmClient } from "@destack/db/bro
 import { BrowserDevice, type DeviceWorkerScope } from "@destack/object/device/browser";
 import { DeviceReplica } from "@destack/object/device";
 import type { ObjectType } from "@destack/object";
+import { ObjectConnection } from "@destack/object/client";
 import { OriginPath, type PackageVersion } from "@destack/package";
 import { Version } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
@@ -11,7 +12,6 @@ import { LineExporter } from "@destack/environment/line";
 import { startWorkerTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { type CaptureScope, TelemetryMeterProvider } from "@destack/telemetry/sdk";
-import { ScopePath } from "../declare/context.ts";
 import { DeviceRequest, DeviceRole } from "../browser/request.ts";
 import { PageAuthorization } from "../browser/authorization.ts";
 
@@ -89,7 +89,7 @@ export function serveDevice(
                 await DeviceReplica.migrate(database, request.caller.id, stored);
 
                 // follow and write each scope over a connection at its own path, which its gateway confines it to
-                const connection = ScopePath.connect(request.root, request.caller.id, {
+                const connection = ObjectConnection.at(request.root, request.caller.id, {
                     authorize,
                     environment: traced,
                 });

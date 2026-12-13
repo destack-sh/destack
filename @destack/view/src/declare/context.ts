@@ -1,53 +1,9 @@
 import { principal } from "@destack/access";
 import { SpaceAddress } from "@destack/account/address";
-import { PackageMount } from "@destack/object";
-import { ObjectConnection, type ObjectConnectionSettings } from "@destack/object/client";
-import { DeclarationName, OriginPath } from "@destack/package";
+import { DeclarationName } from "@destack/package";
 import { Digest, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { ViewError } from "../error/error.ts";
-
-/** A scope: the universe, or an identifier such as `space-<uuid>`. */
-const SCOPE_SEGMENT =
-    /^(?:universe|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/u;
-
-/** The same-origin path of a scope, below which a page calls its packages. */
-export const ScopePath = {
-    /** Write a scope's path, such as `/.destack/space-<uuid>`, the packages' mounts below it. */
-    of(scope: string): `${typeof OriginPath.root}/${string}` {
-        return `${OriginPath.root}/${scope}`;
-    },
-
-    /** Connect to a scope at its path below an origin, each enclosing home at its own path. */
-    connect(
-        origin: string,
-        scope: string,
-        settings: Omit<ObjectConnectionSettings, "scope" | "homes">,
-    ): ObjectConnection {
-        return ObjectConnection.open({
-            ...settings,
-            scope,
-            url: ObjectConnection.url(`${origin}${ScopePath.of(scope)}`),
-            homes: (home) => ScopePath.connect(origin, home, settings),
-        });
-    },
-
-    /** Write the path of a package's mount below a scope's path, where its store serves. */
-    package(scope: string, packageId: string): string {
-        return `${ScopePath.of(scope)}${PackageMount.path(packageId)}`;
-    },
-
-    /** Read the scope a path addresses and the path below it, absent for another reserved path. */
-    parse(pathname: string): { readonly scope: string; readonly path: string } | undefined {
-        // take the first segment below the root as a scope, refusing the other reserved names
-        if (!pathname.startsWith(`${OriginPath.root}/`)) {
-            return undefined;
-        }
-        const [scope = "", ...rest] = pathname.slice(OriginPath.root.length + 1).split("/");
-
-        return SCOPE_SEGMENT.test(scope) ? { scope, path: `/${rest.join("/")}` } : undefined;
-    },
-};
 
 /** The identifier of the script element with the view's context. */
 export const CONTEXT_ELEMENT = "destack-view";

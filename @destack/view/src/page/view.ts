@@ -1,4 +1,4 @@
-import type { Package } from "@destack/object";
+import { type Package, ScopePath } from "@destack/object";
 import {
     type ObjectClient,
     type ObjectsOf,
@@ -9,7 +9,6 @@ import {
 } from "@destack/object/client";
 import type { ThemeDescription } from "@destack/theme";
 import type { IconDescription } from "@destack/icon/declare";
-import { ScopePath } from "../declare/context.ts";
 import type { ActionDeclaration } from "../palette/declaration.ts";
 import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount } from "./context.ts";
