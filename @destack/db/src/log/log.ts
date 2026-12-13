@@ -44,11 +44,10 @@ import {
     type Write,
 } from "./change.ts";
 import {
-    canonicalize,
     Digest,
     type DigestCrypto,
     type JsonObject,
-    type JsonValue,
+    JsonValue,
     mapValues,
     present,
     schema,
@@ -1737,11 +1736,14 @@ function imageOf(
 
 /** Take the prior values of the columns an update changed. */
 function changedValues(before: JsonObject, after: JsonObject): JsonObject {
-    return Object.fromEntries(
-        Object.entries(before).filter(
-            ([name, value]) => canonicalize(value) !== canonicalize(after[name] ?? null),
-        ),
-    );
+    const changed: Record<string, JsonValue> = {};
+    for (const [name, value] of Object.entries(before)) {
+        if (value !== undefined && !JsonValue.equals(value, after[name] ?? null)) {
+            changed[name] = value;
+        }
+    }
+
+    return changed;
 }
 
 /** Decode a logged row's values by column name through its logged columns. */

@@ -1,4 +1,4 @@
-import { canonicalize, present, schema, Version } from "@destack/schema";
+import { canonicalize, JsonValue, present, schema, Version } from "@destack/schema";
 import { Expression } from "../expression/expression.ts";
 import { PackageVersion, type PackageId } from "@destack/package";
 import { TABLE, type Table } from "../table/table.ts";
@@ -176,10 +176,9 @@ export function coversState(applied: TableState, declared: TableState): boolean 
     if (
         Version.compare(applied.package.version, declared.package.version) < 0 ||
         logOf(applied) !== logOf(declared) ||
-        canonicalize(applied.multikeyIndexes ?? []) !==
-            canonicalize(declared.multikeyIndexes ?? []) ||
-        canonicalize(applied.aggregates ?? []) !== canonicalize(declared.aggregates ?? []) ||
-        canonicalize(applied.dependents ?? []) !== canonicalize(declared.dependents ?? [])
+        !JsonValue.equals(applied.multikeyIndexes ?? [], declared.multikeyIndexes ?? []) ||
+        !JsonValue.equals(applied.aggregates ?? [], declared.aggregates ?? []) ||
+        !JsonValue.equals(applied.dependents ?? [], declared.dependents ?? [])
     ) {
         return false;
     }
@@ -192,7 +191,7 @@ export function coversState(applied: TableState, declared: TableState): boolean 
         return (
             current !== undefined &&
             (current.nullable || !column.nullable) &&
-            canonicalize({ ...current, nullable: column.nullable }) === canonicalize(column)
+            JsonValue.equals({ ...current, nullable: column.nullable }, column)
         );
     });
 
@@ -200,11 +199,15 @@ export function coversState(applied: TableState, declared: TableState): boolean 
     const entries = new Map(
         [...applied.table.constraints, ...applied.table.indexes].map((entry) => [
             entry.name,
-            canonicalize(entry),
+            entry,
         ]),
     );
     const hasConstraints = [...declared.table.constraints, ...declared.table.indexes].every(
-        (entry) => entries.get(entry.name) === canonicalize(entry),
+        (entry) => {
+            const current = entries.get(entry.name);
+
+            return current !== undefined && JsonValue.equals(current, entry);
+        },
     );
 
     // require every declared logged column

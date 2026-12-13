@@ -26,7 +26,7 @@ import {
     type Select,
     type Table,
 } from "../table/index.ts";
-import { canonicalize, found, nth, present, schema, Uuid } from "@destack/schema";
+import { canonicalize, found, JsonValue, nth, present, schema, Uuid } from "@destack/schema";
 import { type Link, TelemetryScope } from "@destack/telemetry";
 import { PackageName } from "@destack/package";
 import { Failure } from "@destack/error";
@@ -1465,8 +1465,7 @@ export class ControlLoop {
             this.#notify(job, ControlLoop.#keyOf(compiled, before));
         }
         const isRead = [...compiled.fields].some(
-            (field) =>
-                canonicalize(before?.[field] ?? null) !== canonicalize(after?.[field] ?? null),
+            (field) => !JsonValue.equals(before?.[field] ?? null, after?.[field] ?? null),
         );
         if (after !== null && (!isObservation || isRead)) {
             this.#select(compiled, after, at, change);
@@ -1648,10 +1647,11 @@ export class ControlLoop {
             fields !== undefined &&
             before !== null &&
             after !== null &&
-            fields.every(
-                (field) =>
-                    canonicalize(JsonKey.read(before, field) ?? null) ===
-                    canonicalize(JsonKey.read(after, field) ?? null),
+            fields.every((field) =>
+                JsonValue.equals(
+                    JsonKey.read(before, field) ?? null,
+                    JsonKey.read(after, field) ?? null,
+                ),
             )
         ) {
             return [];
