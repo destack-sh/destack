@@ -625,10 +625,28 @@ export const Scenario = {
         );
     },
 
+    /** List a scenario's steps from nothing, repeated and numbered as a play outside the bench. */
+    steps(scenario: Scenario): readonly unknown[] {
+        // resolve its own steps, after those of the scenario it continues
+        const parameters = Scenario.once(scenario);
+        const own = scenario.when.flatMap((entry) => {
+            // take each warm-up and repetition, numbered as a play numbers them
+            const resolved = Reference.resolve(entry, parameters);
+            const { times = 1, warmup = 0 } = Operation.of(resolved);
+            const step = Operation.step(resolved);
+
+            return Array.from({ length: warmup + times }, (_, repetition) =>
+                Reference.repeat(step, repetition),
+            );
+        });
+
+        return [...Scenario.start(scenario), ...own];
+    },
+
     /** List the steps of the scenarios a scenario continues, as a play outside the bench. */
     start<Step>(scenario: Scenario<unknown, Step>): readonly (SetStep | Step)[] {
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a continued scenario speaks the same interaction
-        return (scenario.from === undefined ? [] : played(scenario.from)) as readonly (
+        return (scenario.from === undefined ? [] : Scenario.steps(scenario.from)) as readonly (
             | SetStep
             | Step
         )[];
@@ -821,24 +839,6 @@ function requireDescription(kind: string, name: string, description: Message): v
             `${kind} '${name}' is invalid: needs a description`,
         );
     }
-}
-
-/** List a scenario's steps from nothing, each repeated as a play outside the bench. */
-function played(scenario: Scenario): readonly unknown[] {
-    // resolve its own steps, after those of the scenario it continues
-    const parameters = Scenario.once(scenario);
-    const own = scenario.when.flatMap((entry) => {
-        // take each warm-up and repetition, numbered as a play numbers them
-        const resolved = Reference.resolve(entry, parameters);
-        const { times = 1, warmup = 0 } = Operation.of(resolved);
-        const step = Operation.step(resolved);
-
-        return Array.from({ length: warmup + times }, (_, repetition) =>
-            Reference.repeat(step, repetition),
-        );
-    });
-
-    return [...Scenario.start(scenario), ...own];
 }
 
 /** Read a bound output's identifier: its `id` field, or the output itself when it is one. */
