@@ -9,7 +9,7 @@ import { createComponent, createSignal } from "solid-js";
 import { type Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { ActionHost, ActionRegistry } from "../../page/action.ts";
 import { ViewRoot } from "../../page/mount.ts";
-import { Operation, type PropertiesOf, Scenario } from "@destack/scenario";
+import { type PropertiesOf, Scenario } from "@destack/scenario";
 import { CallStep } from "@destack/object";
 import type { Globals } from "../interaction.ts";
 import { View } from "../../declare/view.ts";
@@ -377,11 +377,8 @@ function elementOf(rendered: unknown): JSX.Element {
 
 /** List the calls a view makes as it opens: its start's, then its own leading ones. */
 function callsOf(scenario: Scenario): CallStep[] {
-    // take the calls leading the start's steps and the scenario's own, until a step other than a call or a property
-    const steps = [
-        ...Scenario.start(scenario),
-        ...scenario.when.map((entry) => Operation.step(entry)),
-    ];
+    // take the calls leading the scenario's steps, until a step other than a call or a property
+    const steps = Scenario.steps(scenario);
     const first = steps.findIndex((step) => !("set" in Object(step)) && !("call" in Object(step)));
     const leading = first === -1 ? steps : steps.slice(0, first);
 
