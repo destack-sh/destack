@@ -1,9 +1,8 @@
-import { ObjectFile, type ObjectType } from "@destack/object";
+import { ObjectFile, type ObjectType, ScopePath } from "@destack/object";
 import { type ObjectReplica, Subscription } from "@destack/object/client";
 import { type JsonObject, present, schema } from "@destack/schema";
 import { type ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { useContext } from "solid-js";
-import { ScopePath } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
 import { ObjectLookupContext, type ViewMount } from "../page/context.ts";
 import { isServer } from "../solid/component.ts";
