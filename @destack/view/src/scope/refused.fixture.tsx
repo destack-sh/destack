@@ -56,6 +56,7 @@ function followTitles(): Subscription<readonly string[]> {
     return {
         ready: Promise.reject(REFUSAL),
         read: async () => await Promise.reject(REFUSAL),
+        latest: () => undefined,
         watch: async function* () {
             yield* [];
             throw REFUSAL;

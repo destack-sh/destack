@@ -5,7 +5,7 @@ import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/local
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { defineObject, field, ObjectError } from "@destack/object";
-import { ObjectRemote } from "@destack/object/client";
+import { ObjectRemote, type Subscription } from "@destack/object/client";
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import { Digest, type Identifier, present, schema } from "@destack/schema";
 import { type ObjectReference, Scope } from "@destack/sync";
@@ -23,7 +23,7 @@ import {
     useSetting,
     useSync,
 } from "./index.ts";
-import { follow } from "./query.ts";
+import { QueryState } from "./query.ts";
 import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 import { followScope, openSettings } from "@destack/setting/test";
 import { changed, frame } from "../test/dom.ts";
@@ -376,23 +376,57 @@ test("stop a follow between values", async () => {
     const client = await openClient(environment);
     await client.card.create({ title: "Apples" }).predicted;
     const stopping = new AbortController();
-    const values = follow(
-        client.card.findMany({}).plain,
-        "cards",
-        stopping.signal,
-        () => undefined,
-        (ready) => void ready.catch(() => undefined),
-        environment.scheduler,
-    );
-    const first = await values.next();
+    const live = client.card.findMany({}).subscribe();
+    const state = QueryState.of(live, live.ready, card, stopping.signal, false, {
+        value: () => undefined,
+        readiness: () => undefined,
+    });
+    const first = await state.first;
 
-    // stop the reader, then read again
+    // stop the reader
     stopping.abort(new DOMException("the reader stopped", "AbortError"));
     await yieldToEventLoop();
-    const ended = await values.next();
 
-    // expect the follow to end without a value
-    expect([first.done, ended]).toEqual([false, { done: true, value: undefined }]);
+    // expect the follow to end without a failure
+    expect([first.length, state.failure()]).toEqual([1, undefined]);
+});
+
+test("hold an empty value until the replica has the query whole", async () => {
+    // follow a query whose replica sees no rows yet, then the rows, then none once answered
+    const { promise: answered, resolve: answer } = Promise.withResolvers<void>();
+    const values = [[], ["Apples"], []];
+    const { promise: shown, resolve: show } = Promise.withResolvers<void>();
+    const steps: (readonly string[] | undefined)[] = [];
+    const live: Subscription<readonly string[]> = {
+        ready: answered,
+        read: async () => [],
+        latest: () => undefined,
+        async *watch() {
+            for (const [sequence, value] of values.entries()) {
+                yield { value, position: { log: "cards", epoch: "0", sequence } };
+                await shown;
+            }
+            await answered;
+        },
+        close: async () => {},
+    };
+    const state = QueryState.of(live, answered, card, new AbortController().signal, false, {
+        value: () => undefined,
+        readiness: () => undefined,
+    });
+
+    // read the value before the rows, after them and their removal, then once answered
+    await yieldToEventLoop();
+    steps.push(state.latest()?.value);
+    show();
+    await yieldToEventLoop();
+    steps.push(state.latest()?.value);
+    answer();
+    await yieldToEventLoop();
+    steps.push(state.latest()?.value);
+
+    // expect no value for the early empty one, the rows through their removal, then none once answered
+    expect(steps).toEqual([undefined, ["Apples"], []]);
 });
 
 test("end a query quietly once its scope stops opening", async () => {

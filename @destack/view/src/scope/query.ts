@@ -24,7 +24,7 @@ import {
 } from "@destack/object/client";
 import { type ContextScope, ViewContext } from "../declare/context.ts";
 import { RENDER_DEADLINE } from "../declare/render.ts";
-import { abortable, type Scheduler } from "@destack/environment";
+import { abortable } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
 import {
     ActionRegistryContext,
@@ -50,8 +50,6 @@ import { useLocale } from "../page/locale.ts";
 const ITEMS_ATTRIBUTE = "destack.view.items";
 /** The reason a followed query stops. */
 const STOPPED_REASON = "its reader built it again or went";
-/** The mark a followed query takes once the replica has it whole or goes offline. */
-const ANSWERED: unique symbol = Symbol("answered");
 
 /** Where a hook reads and writes: a scope of the view's context, or a scope by its identifier. */
 export interface ScopeOptions {
@@ -61,6 +59,11 @@ export interface ScopeOptions {
 
 /** Whether a followed query is whole: pending, complete, or offline before it completed. */
 export type QueryStatus = "pending" | "complete" | "offline";
+
+/** Whether the replica has a followed query whole, or why it failed. */
+type QueryReadiness =
+    | { readonly status: "pending" | "complete" }
+    | { readonly status: "failed"; readonly failure: unknown };
 
 /** A followed query's local value, and whether the replica has the query whole. */
 export type QueryAccessor<Value> = Accessor<Value> & {
@@ -85,81 +88,108 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
             .catch(reportError);
     };
 
-    // track whether the replica has the whole query, or why it failed
-    const [readiness, setReadiness] = createSignal<
-        | { readonly status: "pending" | "complete" }
-        | { readonly status: "failed"; readonly failure: unknown }
-    >({ status: isServer || isHydrating() ? "complete" : "pending" }, { ownedWrite: true });
-    let latest: Promise<void> | undefined;
-    const complete = (ready: Promise<void>) => {
-        latest = ready;
-        setReadiness({ status: "pending" });
-        ready.then(
-            () => latest === ready && setReadiness({ status: "complete" }),
-            (failure: unknown) => latest === ready && setReadiness({ status: "failed", failure }),
-        );
-    };
-
     // build the query in a box, as a memo awaits a bare thenable
     const built = createMemo(() => ({ query: query() }));
 
-    // follow its plain reads until the next build or the mount's end
+    // follow its plain reads until the next build or the mount's end, waking the reads at each change
+    const [valueChanges, setValueChanges] = createSignal(0, { ownedWrite: true });
+    const [readinessChanges, setReadinessChanges] = createSignal(0, { ownedWrite: true });
+    const follow = createMemo(() => {
+        // read once on the server, else follow live in the browser
+        const { plain } = built().query;
+        const mount = mounted();
+        if (isServer) {
+            return undefined;
+        }
+
+        // follow until the next build or the mount's end, counted as the world's work until its first value
+        const signal = stopAtCleanup(plain, mount.signal);
+        const live = Subscription.counted(plain.subscribe(), environment.scheduler);
+        const answered = Promise.race([
+            live.ready,
+            plain.connection.until((state) => ObjectConnectionState.isOffline(state), signal),
+        ]);
+
+        return QueryState.of(live, answered, plain.object, signal, isHydrating(), {
+            value: () => setValueChanges((count) => count + 1),
+            readiness: () => setReadinessChanges((count) => count + 1),
+        });
+    });
+
+    // read whether the replica has the whole query, or why it failed, complete on the server
+    const readiness = (): QueryReadiness => {
+        readinessChanges();
+
+        return follow()?.readiness() ?? { status: "complete" };
+    };
+
+    // read the value the browser has now, waiting only for its first local read, or once on the server
     const read = createMemo(
         () => {
-            // stop a browser's follow at the next build, a server's read with the render
-            const { plain } = built().query;
-            const mount = mounted();
-            const signal = isServer ? mount.signal : stopAtCleanup(plain, mount.signal);
-            const { view } = mount.context;
+            // read once complete on the server
+            const state = follow();
+            if (state === undefined) {
+                const { plain } = built().query;
+                const mount = mounted();
 
-            return startOnRead(
-                follow(plain, view, signal, render, complete, environment.scheduler),
-            );
+                return startOnRead(readOnServer(plain, mount.context.view, mount.signal));
+            }
+
+            // fail with the follow's failure, else take the value the browser has, else wait for the first
+            valueChanges();
+            const failed = state.failure();
+            const latest = state.latest();
+            if (failed !== undefined) {
+                throw failed.error;
+            }
+
+            // measure each value until the frame that shows it
+            if (latest === undefined) {
+                return startOnRead(state.yieldFirst());
+            }
+            render(latest.value);
+
+            return latest.value;
         },
-        // show the server's read first, then follow the query in the browser
+        // show the server's read first, then the browser's
         { ssrSource: "hybrid" },
     );
 
     // follow whether the query's remote answers, in the browser only
     const connection = createMemo(
         () => {
-            const followed = built().query;
-            const signal = stopAtCleanup(followed, mounted().signal);
+            const current = built().query;
+            const signal = stopAtCleanup(current, mounted().signal);
 
-            return followed.connection.watch(signal);
+            return current.connection.watch(signal);
         },
         { ssrSource: "client", loadingValue: ObjectConnectionState.connecting },
     );
 
-    // read why the query cannot complete: a failed readiness, or a lasting refusal of its remote
-    const failure = createMemo((): { readonly failure: unknown } | undefined => {
-        const ready = readiness();
+    // read the remote's lasting refusal, which the follow itself does not see
+    const refusal = createMemo((): { readonly failure: unknown } | undefined => {
         const state = connection();
 
-        // the follow failed
-        if (ready.status === "failed") {
-            return ready;
-        }
-        // the remote refuses for good
-        else if (state.status === "offline" && !Failure.isTransient(state.failure)) {
-            return { failure: Failure.error(state.failure) };
-        }
-        // no failure
-        else {
-            return undefined;
-        }
+        return state.status === "offline" && !Failure.isTransient(state.failure)
+            ? { failure: Failure.error(state.failure) }
+            : undefined;
     });
 
     // read the status, throwing a failure to the reader's boundary
     const status = (): QueryStatus => {
-        const failed = failure();
+        const ready = readiness();
+        const refused = refusal();
 
-        // throw a failure
-        if (failed !== undefined) {
-            throw failed.failure;
+        // throw the follow's failure
+        if (ready.status === "failed") {
+            throw ready.failure;
+        }
+        // throw the remote's refusal
+        else if (refused !== undefined) {
+            throw refused.failure;
         }
         // complete once the replica has the query
-        else if (readiness().status === "complete") {
+        else if (ready.status === "complete") {
             return "complete";
         }
         // else offline or pending as its remote is
@@ -168,18 +198,18 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         }
     };
 
-    // shape each read on its own side, as only plain reads cross to the page, throwing a failure
+    // shape each read on its own side, as only plain reads cross to the page, throwing a refusal
     const value = createMemo(() => {
-        const failed = failure();
-        if (failed !== undefined) {
-            throw failed.failure;
+        const refused = refusal();
+        if (refused !== undefined) {
+            throw refused.failure;
         }
 
         return built().query.shape(read());
     });
 
     // wait for the follow of the query as built now
-    const ready = () => present(latest, "the follow of the query");
+    const ready = () => present(follow(), "the follow of the query").ready;
 
     return Object.assign(value, { status, ready });
 }
@@ -295,14 +325,16 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
 
 /** Follow a subscription that opens later, as one opened now. */
 function deferred<Value>(opening: Promise<Subscription<Value>>): Subscription<Value> {
-    // observe a refused open, which the subscription's reader takes
-    opening.catch(() => undefined);
+    // observe a refused open, which the subscription's reader takes, keeping what opened
+    let open: Subscription<Value> | undefined;
+    opening.then((opened) => (open = opened)).catch(() => undefined);
     const ready = opening.then((opened) => opened.ready);
     ready.catch(() => undefined);
 
     return {
         ready,
         read: async () => await (await opening).read(),
+        latest: () => open?.latest(),
         watch: async function* (signal) {
             // watch once open, ending quietly when aborted first
             const opened = await opening.catch((error: unknown) => {
@@ -370,85 +402,136 @@ function stopAtCleanup(query: ObjectQuery<unknown>, signal: AbortSignal): AbortS
     return AbortSignal.any([stopping.signal, signal]);
 }
 
-/** Follow one query until the signal aborts, or read it once complete in a server render. */
-export async function* follow<Value>(
-    query: ObjectQuery<Value>,
-    view: string,
-    signal: AbortSignal,
-    render: (value: Value) => void,
-    complete: (ready: Promise<void>) => void,
-    scheduler: Scheduler,
-): AsyncGenerator<Value> {
-    // render one complete snapshot on the server, which ends the page's stream
-    if (isServer) {
-        yield await readOnce(query, view, signal);
+/** A query a view follows in the browser: its latest value, its first, and how it failed. */
+export class QueryState<Value> {
+    /** Settles with the first value. */
+    readonly first: Promise<Value>;
+    /** Settles once the replica has the query whole. */
+    readonly ready: Promise<void>;
+    /** Whether the replica has the query whole, or why it failed. */
+    #readiness: QueryReadiness;
+    /** The latest value, absent before the first. */
+    #latest: { readonly value: Value } | undefined;
+    /** The failure that stopped the follow, absent while it follows. */
+    #failure: { readonly error: unknown } | undefined;
+
+    /** Start without a value, pending unless the server's read is shown. */
+    private constructor(first: Promise<Value>, ready: Promise<void>, isFromServer: boolean) {
+        // start complete where the server's read shows, else pending
+        this.first = first;
+        this.ready = ready;
+        this.#latest = undefined;
+        this.#readiness = { status: isFromServer ? "complete" : "pending" };
     }
-    // else follow it live until aborted, counted as the world's work until its first value
-    else {
-        const live = Subscription.counted(query.subscribe(), scheduler);
-        complete(live.ready);
 
-        // hold an empty answer until the replica has the query whole or goes offline
-        const answered = Promise.race([
-            live.ready,
-            query.connection.until((state) => ObjectConnectionState.isOffline(state), signal),
-        ]);
-        const answer: Promise<typeof ANSWERED> = answered.then(
-            () => ANSWERED,
-            () => ANSWERED,
-        );
-        const values = Subscription.values(live, signal);
-        let isAnswered = false;
-        let latest: { readonly value: Value } | undefined;
+    /** Follow a subscription until aborted, waking its readers at each change, then close it. */
+    static of<Value>(
+        live: Subscription<Value>,
+        answered: Promise<unknown>,
+        object: ObjectType,
+        signal: AbortSignal,
+        isFromServer: boolean,
+        wake: { readonly value: () => void; readonly readiness: () => void },
+    ): QueryState<Value> {
+        // start from the value the browser has, else from the first one watched
+        const first = Promise.withResolvers<Value>();
+        first.promise.catch(() => {});
+        const state = new QueryState(first.promise, live.ready, isFromServer);
 
-        // read ahead, catching a read left pending at a stop
-        const read = () => {
-            const reading = values.next();
-            reading.catch(() => undefined);
-
-            return reading;
+        // take a new value as the latest, waking the readers
+        const take = (value: Value) => {
+            if (state.#latest === undefined || state.#latest.value !== value) {
+                state.#latest = { value };
+                first.resolve(value);
+                wake.value();
+            }
         };
-        let next = read();
-        try {
-            // take each value, and the answer once it comes
-            for (;;) {
-                const step = await (isAnswered ? next : Promise.race([next, answer]));
 
-                // show the held value once answered
-                if (step === ANSWERED) {
-                    isAnswered = true;
-                    if (latest !== undefined) {
-                        render(latest.value);
-                        yield latest.value;
-                    }
-                }
-                // fail a view still following once its replica closed
-                else if (step.done === true) {
-                    signal.throwIfAborted();
-                    throw ViewError.of(
-                        "QUERY_UNAVAILABLE",
-                        `query of '${query.object.name}' is unavailable: its replica closed`,
-                    );
-                }
-                // show rows as they arrive, and nothing only once it is known
-                else {
-                    next = read();
-                    latest = { value: step.value };
-                    if (isAnswered || !isNone(step.value)) {
-                        render(step.value);
-                        yield step.value;
-                    }
-                }
+        // hold an empty value until the replica has the query whole or goes offline
+        let held: { readonly value: Value } | undefined;
+        let isAnswered = false;
+        const offer = (value: Value) => {
+            held = !isAnswered && isNone(value) ? { value } : undefined;
+            if (held === undefined) {
+                take(value);
             }
-        } catch (error) {
-            // fail unless the reader stopped
-            if (!signal.aborted) {
-                throw error;
+        };
+        const answer = () => {
+            isAnswered = true;
+            if (held !== undefined) {
+                take(held.value);
             }
-        } finally {
-            // close the query
-            await live.close();
+        };
+        answered.then(answer, answer);
+        const known = live.latest();
+        if (known !== undefined) {
+            offer(known.value);
         }
+
+        // complete once the replica has the query, or fail with why not
+        live.ready.then(
+            () => {
+                state.#readiness = { status: "complete" };
+                wake.readiness();
+            },
+            (failure: unknown) => {
+                state.#readiness = { status: "failed", failure };
+                wake.readiness();
+            },
+        );
+
+        // keep each value until stopped, failing a follow whose replica closed
+        const follow = async () => {
+            for await (const value of Subscription.values(live, signal)) {
+                offer(value);
+            }
+            signal.throwIfAborted();
+            throw ViewError.of(
+                "QUERY_UNAVAILABLE",
+                `query of '${object.name}' is unavailable: its replica closed`,
+            );
+        };
+
+        // keep a failure for the reader unless stopped, then close the query
+        follow()
+            .catch((error: unknown) => {
+                // leave a stopped follow
+                if (signal.aborted) {
+                    return;
+                }
+
+                // fail the first read, or wake a reader of a value
+                state.#failure = { error };
+                if (state.#latest === undefined) {
+                    first.reject(error);
+                } else {
+                    wake.value();
+                }
+            })
+            .then(async () => await live.close())
+            .catch(reportError);
+
+        return state;
+    }
+
+    /** Yield the first value, as a stream hydration steps once. */
+    async *yieldFirst(): AsyncGenerator<Value> {
+        yield await this.first;
+    }
+
+    /** Read the latest value, absent before the first. */
+    latest(): { readonly value: Value } | undefined {
+        return this.#latest;
+    }
+
+    /** Read whether the replica has the query whole, or why it failed. */
+    readiness(): QueryReadiness {
+        return this.#readiness;
+    }
+
+    /** Read the failure that stopped the follow, absent while it follows. */
+    failure(): { readonly error: unknown } | undefined {
+        return this.#failure;
     }
 }
 
@@ -494,6 +577,15 @@ export function firstOnServer<Value>(
 
         return await pending<Value>();
     });
+}
+
+/** Read a query once on the server, at the first read of the stream. */
+async function* readOnServer<Value>(
+    query: ObjectQuery<Value>,
+    view: string,
+    signal: AbortSignal,
+): AsyncGenerator<Value> {
+    yield await readOnce(query, view, signal);
 }
 
 /** Read a query once on the server. */

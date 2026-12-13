@@ -63,6 +63,7 @@ function followTitles(): Subscription<readonly string[]> {
     return {
         ready: Promise.resolve(),
         read: async () => TITLES,
+        latest: () => undefined,
         watch: async function* (signal) {
             yield { value: TITLES, position: TITLES_POSITION };
             await abortable(Promise.withResolvers<never>().promise, signal);
