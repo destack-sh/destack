@@ -174,10 +174,10 @@ test("publish checkouts with --yes", async () => {
     const pointed = new URL(`/${name}.git`, url).href;
     await git(directory, "remote", "set-url", remote, new URL("/@gone/notebooks.git", url).href);
 
-    // publish it, then one with uncommitted changes
+    // publish it, then try one with uncommitted changes
     const published = Published.parse(await json(terminal, ["publish", directory, "--yes"]));
     const uncommitted = await notebooks(terminal, "uncommitted");
-    const noted = await terminal.printed([
+    const refused = await terminal.printed([
         "--space",
         "home",
         "publish",
@@ -188,15 +188,15 @@ test("publish checkouts with --yes", async () => {
     expect({
         version: present(published.releases.at(-1), "the published checkout").package.version,
         remote: await git(directory, "remote", "get-url", remote),
-        noted: [noted.code, noted.error.split("\n")[0]],
+        refused: [refused.code, refused.error.split("\n")[0]],
     }).toEqual({
         // release at the month's first, pointing the remote at the package's own repository again
         version: NEXT_RELEASE,
         remote: pointed,
-        // publish HEAD, noting the uncommitted changes the release leaves out
-        noted: [
-            0,
-            `note  uncommitted changes in '${uncommitted.directory}' are not in this release`,
+        // refuse to release the uncommitted changes, since a release is a commit
+        refused: [
+            1,
+            `error  cannot release checkout '${uncommitted.directory}': uncommitted changes in 'src/change.ts'`,
         ],
     });
 });
