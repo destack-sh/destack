@@ -458,6 +458,18 @@ export class Follower implements Audience {
             }
         }
 
+        // collect scopes created in this batch, which have no pre-existing rows
+        const createdScopes = new Set(
+            changes.flatMap((change) => {
+                const after =
+                    change.table === Scope.table && change.operation === "insert"
+                        ? Change.after(change)
+                        : null;
+
+                return after === null ? [] : [Follower.#identifier(after, "scope")];
+            }),
+        );
+
         // find the other rows from every change's objects and scopes at once
         const seeds = changes.flatMap((change) => this.#seed(change) ?? []);
         const rows =
@@ -466,7 +478,9 @@ export class Follower implements Audience {
                 : this.#rows({
                       objects: seeds.flatMap((seed) => seed.objects),
                       keys: seeds.flatMap((seed) => seed.keys),
-                      scopes: seeds.flatMap((seed) => seed.scopes),
+                      scopes: seeds
+                          .flatMap((seed) => seed.scopes)
+                          .filter((scope) => !createdScopes.has(scope)),
                   });
 
         return { access, all, rows };
