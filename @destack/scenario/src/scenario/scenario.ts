@@ -702,9 +702,9 @@ function requireSteps(
     when: readonly unknown[],
     interaction: Interaction | undefined,
 ): void {
-    // parse each step as the shared set step or one of the interaction's, and its checks
+    // parse each step as its first repetition takes it, as the set step or the interaction's
     for (const entry of when) {
-        const step = Operation.step(entry);
+        const step = Reference.repeat(Operation.step(entry), 0);
         (isSetStep(step)
             ? SetStep
             : present(interaction, `the interaction of scenario '${name}'`).step
@@ -823,12 +823,20 @@ function requireDescription(kind: string, name: string, description: Message): v
     }
 }
 
-/** List a scenario's steps from nothing, each operation's once, resolved by its parameters. */
+/** List a scenario's steps from nothing, each repeated as a play outside the bench. */
 function played(scenario: Scenario): readonly unknown[] {
     // resolve its own steps, after those of the scenario it continues
-    const own = scenario.when.map((entry) =>
-        Reference.repeat(Operation.step(Reference.resolve(entry, scenario.parameters)), 0),
-    );
+    const parameters = Scenario.once(scenario);
+    const own = scenario.when.flatMap((entry) => {
+        // take each warm-up and repetition, numbered as a play numbers them
+        const resolved = Reference.resolve(entry, parameters);
+        const { times = 1, warmup = 0 } = Operation.of(resolved);
+        const step = Operation.step(resolved);
+
+        return Array.from({ length: warmup + times }, (_, repetition) =>
+            Reference.repeat(step, repetition),
+        );
+    });
 
     return [...Scenario.start(scenario), ...own];
 }

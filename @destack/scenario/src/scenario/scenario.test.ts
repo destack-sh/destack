@@ -209,6 +209,28 @@ test("number repetitions", () => {
     ).toEqual({ call: "issue.create", input: { title: "Issue 3", rank: 3, tags: [3] } });
 });
 
+test("continue a scenario as a play outside the bench", () => {
+    // seed three marks, then measure one, warmed up once, of ten bench repetitions
+    const counted = { mark: {} } as const;
+    const seeded = declare(
+        [
+            { ...counted, times: "{marks}" },
+            { ...counted, operation: "counter.count", times: "{calls}", warmup: 1 },
+        ],
+        { marks: 3, calls: 10 },
+    );
+    const continued = defineScenario({
+        of: createCounter,
+        interaction: countInteraction,
+        name: "continued",
+        description: t`Count after the seeded marks.`,
+        from: seeded,
+    });
+
+    // take the first mark, the three seeded, then the warm-up and one measured repetition
+    expect(Scenario.start(continued)).toEqual(Array.from({ length: 6 }, () => counted));
+});
+
 test("bind references to outputs and people", () => {
     // bind two books and a claimed domain, then refer to them and to a person
     const outputs = new Map([
