@@ -968,7 +968,7 @@ export class Binder {
     }
 
     /** Write desired states and approval threshold for every changed resource in a space. */
-    async specifyAll(
+    async specify(
         store: ObjectStore,
         scope: Identifier<"space">,
         known?: {

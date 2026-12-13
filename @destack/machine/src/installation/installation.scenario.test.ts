@@ -629,8 +629,8 @@ test("observe databases from their provisioner alone", async () => {
             ];
         });
 
-    // observe the databases from the provision controller alone
-    expect([...new Set(observers)]).toEqual(["destack.database.provision"]);
+    // observe the databases from the space converge controller alone
+    expect([...new Set(observers)]).toEqual(["destack.space.reconcile"]);
 });
 
 test("wait for a granted type", async () => {

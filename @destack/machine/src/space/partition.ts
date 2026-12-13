@@ -1614,7 +1614,7 @@ export class SpacePartition {
                 if (!this.isPrimary || isSuspended) {
                     return;
                 }
-                await this.#reconcileSpace(store, binder, reconciliation);
+                await this.#converge(store, binder, reconciliation);
             },
         };
     }
@@ -1625,7 +1625,7 @@ export class SpacePartition {
     }
 
     /** Converge the space in one ordered pass, or restart one serving moved partitions. */
-    async #reconcileSpace(
+    async #converge(
         store: ObjectStore,
         binder: Binder,
         reconciliation: Reconciliation,
@@ -1652,7 +1652,7 @@ export class SpacePartition {
         let transientError: Error | undefined;
         let state = await InstallationController.readState(store, this.id);
         for (let pass = 0; pass < 16; pass += 1) {
-            const planned = await InstallationController.planAll(
+            const planned = await InstallationController.plan(
                 this,
                 store,
                 binder,
@@ -1675,15 +1675,16 @@ export class SpacePartition {
             }
         }
 
-        // specify every changed resource of the space in one batch, reusing the loaded installations
-        await binder.specifyAll(store, this.id, {
+        // specify every changed resource of the space in one batch, then provision them directly
+        await binder.specify(store, this.id, {
             ...(row === undefined ? {} : { approval: row.approval }),
             installed: state.rows,
             revisions: state.revisions,
         });
+        await store.provision(this.id, reconciliation);
 
         // deploy every ready installation before updating the object store
-        const deployed = await InstallationController.deployAll(
+        const deployed = await InstallationController.deploy(
             this,
             store,
             binder,
@@ -1695,7 +1696,7 @@ export class SpacePartition {
         // apply the converged installations to the object store once when the served set may have moved
         const serveKey = SpacePartition.#serveKeyOf(deployed.rows, deployed.main);
         if (this.#servedState?.start !== start || this.#servedState.key !== serveKey) {
-            await this.#reconcile(reconciliation.signal);
+            await this.#applyServed(reconciliation.signal);
             this.#servedState = { start, key: await this.#serveStateKey() };
         }
 
@@ -2752,7 +2753,7 @@ export class SpacePartition {
     }
 
     /** Apply a primary's installed set, report the space up, and report serving once none waits. */
-    async #reconcile(signal: AbortSignal): Promise<void> {
+    async #applyServed(signal: AbortSignal): Promise<void> {
         // read the start's role
         const serving = present(this.#start, `the serving of ${this.id}`);
         let unavailable: readonly Digest[] = [];

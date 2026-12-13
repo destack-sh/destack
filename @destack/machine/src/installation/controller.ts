@@ -356,7 +356,7 @@ export class InstallationController {
     }
 
     /** Plan every installation in a space whose target or bindings moved. */
-    static async planAll(
+    static async plan(
         served: SpacePartition,
         store: ObjectStore,
         binder: Binder,
@@ -754,7 +754,7 @@ export class InstallationController {
     }
 
     /** Deploy every ready, stale installation in a space until no more become ready. */
-    static async deployAll(
+    static async deploy(
         served: SpacePartition,
         store: ObjectStore,
         binder: Binder,
