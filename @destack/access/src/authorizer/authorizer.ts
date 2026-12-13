@@ -607,17 +607,20 @@ export class Authorizer {
         target: ObjectReference,
         access: Access,
     ): string {
-        // key by caller, resolved scope chain, grant mode, permission and target
+        // key by caller, resolved access state, permission and target
         const caller = this.#keyOf(
             access.scope,
             access.context,
             undefined,
             access.permissions === undefined,
-            false,
+            access.isApproved,
         );
         const scopes = this.#written(access.scopes);
+        const permissions =
+            access.permissions === undefined ? "" : this.#written(access.permissions);
+        const flags = `${access.isSuspended ? 1 : 0}${access.isCapped ? 1 : 0}${access.moved?.scope ?? ""}`;
 
-        return `${caller}\0${scopes}\0${PermissionReference.key(permission)}\0${ObjectReference.key(target)}`;
+        return `${caller}\0${scopes}\0${permissions}\0${access.grantedRoles}\0${flags}\0${PermissionReference.key(permission)}\0${ObjectReference.key(target)}`;
     }
 
     /** Write a list canonically once per list. */

@@ -75,7 +75,7 @@ export class Access {
     /** The permissions the scope's roles give only on approval, by key. */
     readonly #waiting: ReadonlySet<string>;
     /** Whether the decision assumes an approval, as a probe of what one would lift. */
-    readonly #isApproved: boolean;
+    readonly isApproved: boolean;
     /** The authorizer whose reserved, elevated and suspended permissions apply. */
     readonly #authorizer: Authorizer;
     /** The scope and every scope enclosing it, nearest first. */
@@ -150,7 +150,7 @@ export class Access {
         this.#owning = owning;
         this.#confined = resolved.confined;
         this.#waiting = waiting;
-        this.#isApproved = resolved.isApproved;
+        this.isApproved = resolved.isApproved;
 
         // list each role under its permission keys, a confined role once per binding it grants through
         const entries = (key: string, role: string) => {
@@ -401,7 +401,7 @@ export class Access {
             links: chain,
             grants: roles.grants,
             confined: roles.confined,
-            isApproved: this.#isApproved,
+            isApproved: this.isApproved,
             bindings,
             replicas: [...this.replicas, ...replicas],
             until: earliest([this.until, roles.until, expanded?.until]),
@@ -785,7 +785,7 @@ export class Access {
             links: this.#links.map((link) => ({ ...link, isSuspended: false })),
             grants: this.grants,
             confined: this.#confined,
-            isApproved: this.#isApproved,
+            isApproved: this.isApproved,
             bindings: this.bindings,
             replicas: this.replicas,
             until: this.until,
