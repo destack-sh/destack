@@ -241,7 +241,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
             const mounted = `${SpaceMount.url(located.url, spaceId)}${PackageMount.path(packageId)}`;
             const url = ObjectConnection.url(mounted);
             if (current?.url !== url) {
-                current?.close();
+                current?.close("the space moved");
                 following.abort();
                 const opened = ObjectConnection.open({ scope, url, authorize, environment });
                 following = tasks.run((signal) => connection.follow(opened.connection, signal));
@@ -285,7 +285,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
             // close the connection to where the space is
             [Symbol.dispose]: () => {
                 tasks.close().catch(reportError);
-                current?.close();
+                current?.close("the directory closed");
             },
         };
     }
