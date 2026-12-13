@@ -612,7 +612,6 @@
         "@destack/setting": "workspace:*",
         "@destack/style": "workspace:*",
         "@destack/sync": "workspace:*",
-        "@destack/view": "workspace:*",
         "@destack/workflow": "workspace:*",
       },
       "devDependencies": {
