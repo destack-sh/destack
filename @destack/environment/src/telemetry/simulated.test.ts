@@ -47,6 +47,34 @@ test("count histogram records", async () => {
     });
 });
 
+/** Record one select statement on a telemetry. */
+function recordSelect(telemetry: SimulatedTelemetry): void {
+    telemetry.meters
+        .getMeter("test")
+        .createHistogram("db.client.operation.duration", { unit: "s" })
+        .record(1, { "db.operation.name": "SELECT" });
+}
+
+test("count another process's metrics as it last reported them", async () => {
+    // record a statement in a world, and two in a page's process, reported once after each
+    const options = { clock: SimulatedClock.owned(0).clock, random: new SimulatedRandom(1) };
+    const world = new SimulatedTelemetry(options);
+    const page = new SimulatedTelemetry(options);
+    recordSelect(world);
+    recordSelect(page);
+    world.receive("page", await page.metrics());
+    recordSelect(page);
+    world.receive("page", await page.metrics());
+
+    // count the world's statement and the page's two, its earlier report replaced
+    expect(await world.counts()).toEqual({
+        "db.client.operation.duration.count": 3,
+        "db.client.operation.duration.seconds": 3,
+        "db.client.operation.duration.count.SELECT": 3,
+        "db.client.operation.duration.seconds.SELECT": 3,
+    });
+});
+
 test("count and time statements by shape across databases", async () => {
     // record selects of one table on two databases with their engine time and a prepare, an insert,
     //  a transaction and a statement of neither

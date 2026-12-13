@@ -147,6 +147,8 @@ export class SimulatedTelemetry implements Telemetry {
     readonly #spanProcessors: readonly SpanProcessor[];
     /** The readers collecting the world's metrics and each host's. */
     readonly #readers: ManualReader[] = [];
+    /** The latest cumulative metrics of other processes, such as a browser page's, by process. */
+    readonly #received = new Map<string, readonly ResourceMetrics[]>();
     /** The watch rejecting on the first captured exception. */
     readonly #exceptions = new ExceptionWatch();
     /** The identifiers of every span, drawn from the world's randomness. */
@@ -207,6 +209,11 @@ export class SimulatedTelemetry implements Telemetry {
     /** Take another process's ended spans into the readback, recording their durations. */
     ingest(spans: readonly ReadableSpan[]): void {
         this.#ingest(spans, this.meters);
+    }
+
+    /** Receive a process's cumulative metrics, replacing the ones it sent before. */
+    receive(process: string, metrics: readonly ResourceMetrics[]): void {
+        this.#received.set(process, metrics);
     }
 
     /** Run work in the active context without tracing it. */
@@ -284,11 +291,14 @@ export class SimulatedTelemetry implements Telemetry {
         return this.#logs.getFinishedLogRecords();
     }
 
-    /** Collect the metrics recorded so far, the world's and each host's. */
+    /** Collect the metrics recorded so far: the world's, each host's and other processes'. */
     async metrics(): Promise<readonly ResourceMetrics[]> {
         const collected = await Promise.all(this.#readers.map((reader) => reader.collect()));
 
-        return collected.map(({ resourceMetrics }) => resourceMetrics);
+        return [
+            ...collected.map(({ resourceMetrics }) => resourceMetrics),
+            ...[...this.#received.values()].flat(),
+        ];
     }
 
     /** Describe the spans as a tree of name paths with world and host time, then histograms. */
