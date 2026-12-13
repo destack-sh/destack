@@ -730,8 +730,8 @@ test("carry socket messages in order", async () => {
 
     // the answers arrived in order, and the close reached both ends
     expect([client.events, server.events]).toEqual([
-        ["open echo", "ada: one", "ada: two", "ada: three", "close 1000"],
-        ["open ada", "close ada 1000"],
+        ["open echo", "ada: one", "ada: two", "ada: three", "close 1005"],
+        ["open ada", "close ada 1005"],
     ]);
 });
 
