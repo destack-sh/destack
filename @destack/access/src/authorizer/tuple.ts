@@ -1,11 +1,11 @@
 import { AccessContext } from "../context/context.ts";
 import { ObjectReference, type ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import { type Match, Predicate, type Row, TABLE, type SelectRecord } from "@destack/db";
-import type { Snapshot } from "@destack/db/database";
+import { ReadSet, type Snapshot } from "@destack/db/database";
 import { found, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { CONTAINED, type AccessExpression } from "../declare/expression.ts";
-import type { PermissionReference } from "../declare/permission.ts";
+import { PermissionReference } from "../declare/permission.ts";
 import { accepts, type RelationDescription } from "../declare/subject.ts";
 import { Relationship } from "../relationship/relationship.ts";
 import type { RoleBinding, accessRelationship } from "../relationship/table.ts";
@@ -866,22 +866,76 @@ export class Reader {
         // decide the permission on each related object, a global type's at the universe it lives in
         const within = target.scope === undefined ? Scope.universe.id : (field.scope ?? scope);
         const column = expression.transitive ? target.id : (field.key ?? target.id);
-        const rows = await this.#rows(target, within, ids, column);
-        const trees: Tree[] = [];
-        for (const related of rows) {
-            trees.push(
-                await this.#permission(
-                    target.policy.permission(expression.permission),
-                    target,
-                    related,
-                    {
+        const targetPermission = target.policy.permission(expression.permission);
+
+        // reuse a cached target tree when following a single direct field reference under a complete watch
+        const { database } = this.#snapshot;
+        const { commits } = database.state;
+        const singleId = ids.length === 1 && !expression.transitive ? ids[0] : undefined;
+        const rowKey =
+            singleId === undefined ? undefined : Reader.#rowKey(target, within, column, singleId);
+        if (
+            singleId !== undefined &&
+            rowKey !== undefined &&
+            !this.#loaded.has(rowKey) &&
+            trail.arrows.length === 0 &&
+            commits.isComplete
+        ) {
+            const cache = this.#authorizer.cache(database);
+            const scopeKeys = this.#scopes.map((scopeObject) => ObjectReference.key(scopeObject));
+            const key = `${PermissionReference.key(targetPermission)}\0${within}\0${column}\0${singleId}\0${expression.relation}\0${scopeKeys.join("\0")}\0${trail.path.join("\0")}`;
+            const answer = await cache.getTree(key, this.#snapshot);
+            if ("tree" in answer) {
+                return answer.tree;
+            }
+
+            // collect the target's tree recording its tables and reads, then cache it when current
+            const tables = new Set<string>();
+            const reads = new ReadSet();
+            const generation = commits.generation;
+            const recorded = this.#snapshot.tracking(tables).recording(reads);
+            const reader = new Reader(this.#authorizer, recorded, this.#scopes);
+            const rows = await reader.#rows(target, within, [singleId], column);
+            const collected = await Promise.all(
+                rows.map((related) =>
+                    reader.#permission(targetPermission, target, related, {
                         ...trail,
                         path: [
                             ...trail.path,
                             `through ${expression.relation} to ${target.policy.definition.name} ${schema.string().parse(related[target.id])}`,
                         ],
-                    },
+                    }),
                 ),
+            );
+            const tree = Tree.some(collected);
+            this.#snapshot.reads?.add(reads);
+            const read = [
+                ...new Set([...tables, ...reads.tables.map((table) => table[TABLE].sqlName)]),
+            ];
+            const isPositioned = this.#snapshot.position !== undefined;
+            const isCacheable =
+                (isPositioned || generation === commits.generation) &&
+                read.every((table) => commits.isVersioned(table)) &&
+                (isPositioned || (await this.#snapshot.touched(reads)) === undefined);
+            if (isCacheable) {
+                await cache.putTree(key, tree, read, reads, this.#snapshot);
+            }
+
+            return tree;
+        }
+
+        // read and evaluate each related object through this reader
+        const rows = await this.#rows(target, within, ids, column);
+        const trees: Tree[] = [];
+        for (const related of rows) {
+            trees.push(
+                await this.#permission(targetPermission, target, related, {
+                    ...trail,
+                    path: [
+                        ...trail.path,
+                        `through ${expression.relation} to ${target.policy.definition.name} ${schema.string().parse(related[target.id])}`,
+                    ],
+                }),
             );
         }
 

@@ -7,12 +7,16 @@ import type { Access } from "./access.ts";
 import type { Authority } from "./authority.ts";
 import type { Decision } from "./decision.ts";
 import { Lookup } from "./lookup.ts";
+import type { Tree } from "./tuple.ts";
 
 /** The accesses cached per database: a few per active caller and scope, about 1 KB each. */
 const CACHED_ACCESSES = 4096;
 
 /** The decisions cached per database: a few per active caller and object, about 512 B each. */
 const CACHED_DECISIONS = 8192;
+
+/** The tuple trees cached per database: shared across callers per target object and permission. */
+const CACHED_TREES = 8192;
 
 /** The SQL name of the relationship table, whose version the cached bindings follow. */
 const RELATIONSHIPS = accessRelationship[TABLE].sqlName;
@@ -47,6 +51,9 @@ export type CacheAnswer = { readonly access: Access } | { readonly miss: CacheMi
 /** A decision cache's answer: a current decision, else why it has none. */
 export type DecisionCacheAnswer = { readonly decision: Decision } | { readonly miss: CacheMiss };
 
+/** A tree cache's answer: a current tuple tree, else why it has none. */
+export type TreeCacheAnswer = { readonly tree: Tree } | { readonly miss: CacheMiss };
+
 /** The objects an authority's role bindings sit on, current while the relationship table stays. */
 interface BindingsEntry {
     /** The objects, all past the bound, which calls reuse while the read runs. */
@@ -65,6 +72,11 @@ export class AuthorizerCache {
     readonly #accesses = new Map<string, CacheEntry<Access>>();
     /** The checked decisions by caller, scope chain, permission and target, oldest first. */
     readonly #decisions = new Map<string, CacheEntry<Decision>>();
+    /** The collected tuple trees by target, permission and path, oldest first. */
+    readonly #trees = new Map<
+        string,
+        CacheEntry<{ readonly tree: Tree; readonly until?: undefined }>
+    >();
     /** The objects each authority's role bindings sit on, by authority. */
     readonly #bindings = new WeakMap<Authority, BindingsEntry>();
 
@@ -102,6 +114,24 @@ export class AuthorizerCache {
         snapshot: Snapshot,
     ): Promise<boolean> {
         return this.#put(this.#decisions, CACHED_DECISIONS, key, decision, tables, reads, snapshot);
+    }
+
+    /** Read a cached tuple tree current at the snapshot, adding its reads. */
+    async getTree(key: string, snapshot: Snapshot): Promise<TreeCacheAnswer> {
+        const answer = await this.#get(this.#trees, key, snapshot, 0);
+
+        return "value" in answer ? { tree: answer.value.tree } : answer;
+    }
+
+    /** Cache a tuple tree current up to the head, dropping the oldest, else refuse it. */
+    putTree(
+        key: string,
+        tree: Tree,
+        tables: readonly string[],
+        reads: ReadSet,
+        snapshot: Snapshot,
+    ): Promise<boolean> {
+        return this.#put(this.#trees, CACHED_TREES, key, { tree }, tables, reads, snapshot);
     }
 
     /** Read a cached entry current at the snapshot, before its expiry, adding its reads. */
