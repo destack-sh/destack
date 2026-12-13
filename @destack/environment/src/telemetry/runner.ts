@@ -260,9 +260,12 @@ export const SpanRunner = {
                 throw error;
             } finally {
                 const seconds = (monotonic.now() - started) / MILLISECONDS_PER_SECOND;
-                const failed =
-                    failure === undefined ? {} : { "error.type": Failure.of(failure).code };
-                durations(name).record(seconds, { ...attributes, ...failed });
+                durations(name).record(
+                    seconds,
+                    failure === undefined
+                        ? attributes
+                        : { ...attributes, "error.type": Failure.of(failure).code },
+                );
                 measured?.(seconds);
             }
         };
