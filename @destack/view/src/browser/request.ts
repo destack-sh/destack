@@ -54,8 +54,6 @@ export const DeviceRequest = schema.object({
     root: schema.string().min(1),
     /** The root's bearer session, null for a cookie. */
     session: schema.string().min(1).nullable(),
-    /** The space of the page's installation, whose store the device connects to. */
-    space: schema.string().min(1),
     /** The image of the build a released page runs from, null for source. */
     build: Digest.nullable(),
 });

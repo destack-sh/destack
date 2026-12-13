@@ -12,7 +12,6 @@ import { LineExporter } from "@destack/environment/line";
 import { startWorkerTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { type CaptureScope, TelemetryMeterProvider } from "@destack/telemetry/sdk";
-import { ScopePath } from "../declare/context.ts";
 import { DeviceRequest, DeviceRole } from "../browser/request.ts";
 import { PageAuthorization } from "../browser/authorization.ts";
 
@@ -89,21 +88,11 @@ export function serveDevice(
                 );
                 await DeviceReplica.migrate(database, request.caller.id, stored);
 
-                // follow and write every scope over one connection to the package's origin, connecting to enclosing homes below its home path
-                const connection = ObjectConnection.open({
-                    scope: request.caller.id,
-                    url: ObjectConnection.url(`${request.root}${ScopePath.of(request.space)}`),
-                    homes: (home: string) =>
-                        ObjectConnection.open({
-                            scope: home,
-                            url: ObjectConnection.url(`${request.root}${ScopePath.of(home)}`),
-                            authorize,
-                            environment: traced,
-                        }),
+                // follow and write each scope over a connection at its own path
+                const connection = ObjectConnection.at(request.root, request.caller.id, {
                     authorize,
                     environment: traced,
                 });
-                const publisher = (followed: string) => connection.at(followed);
 
                 // serve the person's device in the person's scope, storing the telemetry in it
                 const device = await instruments.span("destack.device.client", {}, () =>
@@ -115,7 +104,7 @@ export function serveDevice(
                         caller: request.caller,
                         ...(request.device === undefined ? {} : { device: request.device }),
                         remote: connection,
-                        publisher,
+                        publisher: (followed) => connection.home(followed),
                         deliver: (signal, body, abort) =>
                             OtlpExporter.post(target, signal, body, abort),
                         environment: traced,
