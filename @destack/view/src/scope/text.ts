@@ -30,6 +30,9 @@ export function useTextField(
                 });
             }
 
+            // open the editor on the text the replica has
+            await followed.ready;
+
             return followed;
         },
         { ssrSource: "client" },

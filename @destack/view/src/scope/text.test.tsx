@@ -128,12 +128,16 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
         stopping.signal,
     );
 
-    // render the note's body in a scope the test changes, noting each buffer
+    // render the note's body in a scope the test changes, noting each buffer and its first text
     const [scope, setScope] = createSignal<string>(SCOPE, { ownedWrite: true });
     const buffers: TextBuffer[] = [];
+    const opened: string[] = [];
     const Body = () => {
         const text = useTextField(note, id, "body", { scope });
-        createEffect(text, (buffer) => void buffers.push(buffer));
+        createEffect(text, (buffer) => {
+            buffers.push(buffer);
+            opened.push(textOf(buffer.read()));
+        });
 
         return undefined;
     };
@@ -203,5 +207,7 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
             texts: ["Apples", "Apples and pears", "Apples"],
             isEnded: true,
         });
-    expect([restored, second === first]).toEqual([["before"], false]);
+
+    // open each buffer on the note's text
+    expect([restored, second === first, opened]).toEqual([["before"], false, ["Apples", "Apples"]]);
 });
