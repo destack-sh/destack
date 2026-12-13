@@ -39,7 +39,7 @@ import {
 import { ClientPeer } from "@orpc/standard-server-peer";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
-import { MAX_PAGE_LIMIT } from "../method/page.ts";
+import { ListPage, MAX_PAGE_LIMIT } from "../method/page.ts";
 import { Method } from "../method/method.ts";
 import { ObjectDescription } from "../object/description.ts";
 import type { ObjectType } from "../object/object.ts";
@@ -78,11 +78,8 @@ export const CONNECTION_SCOPE_PARAMETER = "scope";
 /** The state of an open WebSocket (WHATWG WebSockets 4). */
 const OPEN = 1;
 
-/** A page of a list method: its rows and the cursor continuing it, null after the last. */
-const ListPage = schema.looseObject({
-    items: schema.array(schema.jsonObject()),
-    cursor: schema.string().nullable(),
-});
+/** A page of a list method's rows. */
+const PAGE = ListPage.schema(schema.jsonObject());
 
 /** The store procedures a connection calls, as one router. */
 const STORE_ROUTER = { store: objectStoreProcedures };
@@ -421,7 +418,7 @@ export class ObjectConnection implements ObjectRemote {
         let cursor: string | null = null;
         do {
             const size = Math.min(MAX_PAGE_LIMIT, (limit ?? Infinity) - rows.length);
-            const page = ListPage.parse(
+            const page = PAGE.parse(
                 await this.run(object, method, {
                     ...input,
                     limit: size,
@@ -435,13 +432,13 @@ export class ObjectConnection implements ObjectRemote {
         return rows;
     }
 
-    /** Stream a type's list query rows on each commit until the signal aborts. */
+    /** Stream a type's list query page on each commit until the signal aborts. */
     async *watch(
         object: ObjectType,
         query: Pick<ObjectQueryInput, "where" | "orderBy" | "limit" | "permission"> &
             Readonly<Record<string, unknown>>,
         signal: AbortSignal,
-    ): AsyncGenerator<readonly JsonObject[]> {
+    ): AsyncGenerator<ListPage<JsonObject>> {
         // find the type's list method and scope
         const method = Object.entries(object.methods).find(
             ([, declared]) => declared.kind === "list" && Method.isRouted(declared),
@@ -470,7 +467,7 @@ export class ObjectConnection implements ObjectRemote {
                 if (signal.aborted) {
                     return;
                 }
-                yield ListPage.parse(raw).items;
+                yield PAGE.parse(raw);
             }
         } finally {
             watching.abort();

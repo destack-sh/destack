@@ -31,7 +31,7 @@ export {
     type ReadSchema,
     type RowSchema,
 } from "./procedure.ts";
-export { ListPage } from "./page.ts";
+export { DEFAULT_PAGE_LIMIT, ListPage } from "./page.ts";
 export { CallSite } from "./site.ts";
 export { Step } from "./step.ts";
 export { settlement, SettlementContext } from "./settlement.ts";
