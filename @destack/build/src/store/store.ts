@@ -1448,6 +1448,12 @@ export class BuildStore<
 
     /** Read a build's manifest, verified and parsed once. */
     async get(digest: Digest): Promise<BuildManifest> {
+        // return a layered manifest directly without reading its bytes from disk
+        const layered = this.layer.manifest(digest);
+        if (layered !== undefined) {
+            return await layered;
+        }
+
         return (await this.contents(digest)).manifest;
     }
 
