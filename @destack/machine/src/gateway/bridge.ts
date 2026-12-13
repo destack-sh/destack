@@ -133,10 +133,10 @@ export class SocketBridge {
         opened.addEventListener("message", (event) =>
             deliver(SocketMessage.request(WebSocketMessage.of(event.data))),
         );
-        opened.addEventListener("close", () => {
+        opened.addEventListener("close", (event) => {
             this.#opened.delete(id);
             this.#signing.delete(id);
-            deliver({ method: "DELETE" });
+            deliver(SocketMessage.close(event.code, event.reason));
         });
         this.#opened.set(id, opened);
         if (sign !== undefined) {
@@ -165,11 +165,12 @@ export class SocketBridge {
         if (opened === undefined || request.method === "PUT") {
             await request.body?.cancel();
         }
-        // close the other end
+        // close the other end with the code and reason the client closed with
         else if (request.method === "DELETE") {
             this.#opened.delete(instance);
             this.#signing.delete(instance);
-            opened.close();
+            const closed = await SocketMessage.closed(request);
+            opened.close(closed?.code, closed?.reason);
         }
         // send the message on, signing a text frame as its bridge asks
         else {
