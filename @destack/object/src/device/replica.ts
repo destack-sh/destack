@@ -652,7 +652,7 @@ class Replica<
         stack: AsyncDisposableStack,
     ): Promise<DeviceReplica<Objects>> {
         // open the client, closed with the stack before its connection
-        stack.defer(() => options.remote.close());
+        stack.defer(() => options.remote.close("the device replica closed"));
         const client = await Replica.open(options);
         stack.defer(() => client.$close());
 

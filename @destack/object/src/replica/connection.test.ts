@@ -197,7 +197,7 @@ test("reopen after a failed open", async () => {
     // fail the first call as a lost connection before any socket, then answer the next over the one socket it opens
     const lost = await refusal(connection.store.watermark({ scope: spaceId, homes: [] }));
     await connection.store.watermark({ scope: spaceId, homes: [] });
-    connection.close();
+    connection.close("the test finished");
 
     expect({ lost, sockets: opened.length }).toEqual({
         lost: [
@@ -241,7 +241,7 @@ test("keep the wait a failed credential exchange states", async () => {
         (error: unknown) => Failure.of(error),
     );
     await connection.store.watermark({ scope: spaceId, homes: [] });
-    connection.close();
+    connection.close("the test finished");
 
     // expect the connection's failure to state the server's wait, which logs it as a change
     expect({
@@ -285,7 +285,7 @@ test("refuse a socket offering a format the store does not speak", async () => {
         environment: served.environment,
     });
     const refused = await refusal(connection.store.watermark({ scope: spaceId, homes: [] }));
-    connection.close();
+    connection.close("the test finished");
 
     expect(refused).toEqual([
         "SERVICE_UNAVAILABLE",
