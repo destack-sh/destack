@@ -6,7 +6,7 @@ import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { defineObject, field, ObjectError } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
-import { DeviceReplica } from "@destack/object/device";
+import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import { Digest, type Identifier, present, schema } from "@destack/schema";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
@@ -93,7 +93,7 @@ const CONTEXT = {
 async function openClient(
     environment: Environment,
     remote: ObjectRemote = ObjectRemote.unanswered(),
-): Promise<DeviceReplica<{ readonly card: typeof card }>> {
+): Promise<DeviceClient<{ readonly card: typeof card }>> {
     // keep the cards in a local database whose server never answers
     const storage = await TestDatabase.create(DeviceReplica.tables({ card }), {
         environment,
@@ -140,7 +140,7 @@ function Status() {
 
     return (
         <p>
-            {sync.connection().status} {sync.waiting()}
+            {sync.sync().connection.status} {sync.sync().push.waiting}
         </p>
     );
 }

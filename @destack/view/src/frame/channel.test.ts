@@ -77,14 +77,24 @@ test("notify and request across a frame's channel", async () => {
     // set the sync from the app, then run an action and dismiss a refusal from the shell
     const ran: DeclarationReference[] = [];
     const { shell, frame, synced, dismissed } = openPair((action) => void ran.push(action));
-    frame.notify("sync.set", { connection: OFFLINE, waiting: 2, refusals: [] });
+    frame.notify("sync.set", {
+        connection: OFFLINE,
+        push: { waiting: 2, refusals: [] },
+        pull: { pending: 0 },
+    });
     const answer = await shell.request("action.run", { action: GO_TO_LINE, input: {} });
     const dismissal = await shell.request("sync.dismiss", { id: REFUSED });
 
     expect({ answer, ran, synced, dismissal, dismissed }).toEqual({
         answer: null,
         ran: [GO_TO_LINE],
-        synced: [{ connection: OFFLINE, waiting: 2, refusals: [] }],
+        synced: [
+            {
+                connection: OFFLINE,
+                push: { waiting: 2, refusals: [] },
+                pull: { pending: 0 },
+            },
+        ],
         dismissal: null,
         dismissed: [REFUSED],
     });
@@ -114,8 +124,8 @@ test("refuse a notification sent as a request, and a request sent as a notificat
     expect(() =>
         frame.request("sync.set", {
             connection: ObjectConnectionState.online,
-            waiting: 0,
-            refusals: [],
+            push: { waiting: 0, refusals: [] },
+            pull: { pending: 0 },
         }),
     ).toThrow(new TypeError("method 'sync.set' is invalid: it does not answer, so notify it"));
     expect(() => shell.notify("action.run", { action: GO_TO_LINE, input: {} })).toThrow(

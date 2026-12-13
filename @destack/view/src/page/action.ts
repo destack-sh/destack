@@ -841,7 +841,7 @@ export class ActionRegistry {
             .$collection(type)
             .findMany({ where: { [under]: { id: { in: ids } } } })
             .subscribe();
-        const rows = await this.#read(live, client.$connection);
+        const rows = await this.#read(live, client.$source.connection);
 
         return { type, rows: rows.map((row) => JsonValue.object(row)), client };
     }
@@ -933,7 +933,7 @@ export class ActionRegistry {
             .$collection(call.object)
             .findMany({ where: { id: { in: targets.map(({ id }) => id) } } })
             .subscribe();
-        const rows = await this.#read(live, client.$connection);
+        const rows = await this.#read(live, client.$source.connection);
 
         // take the one value they all share, none where any lacks it or they differ
         const ids = new Set(rows.map((row) => ObjectReference.safeParse(row[shared]).data?.id));
@@ -1009,7 +1009,7 @@ export class ActionRegistry {
             where,
             limit: CHOICES,
         });
-        const { hits } = await this.#read(live, client.$connection);
+        const { hits } = await this.#read(live, client.$source.connection);
         const context = client.$context();
 
         return hits.map((hit) => Choice.hit(hit, context, localization));

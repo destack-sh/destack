@@ -6,7 +6,7 @@ import { createContext, useContext } from "../solid/context.ts";
 import { type Accessor, createEffect, createSignal } from "../solid/reactive.ts";
 import type { ActionAnswer, ActionRegistry } from "../page/action.ts";
 import { StatusRegistry, type StatusEntry } from "../status/status.ts";
-import { type Keybinding, ObjectConnectionState } from "@destack/object";
+import { type Keybinding, ObjectSync } from "@destack/object";
 import type { LocationState } from "../location/location.ts";
 import type { Log } from "@destack/telemetry";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
@@ -91,10 +91,7 @@ export class Frame {
         const owned = { ownedWrite: true };
         const [document, setDocument] = createSignal<FrameDocument | null>(null, owned);
         const [actions, setActions] = createSignal<readonly FrameAction[]>([], owned);
-        const [sync, setSync] = createSignal<FrameSync>(
-            { connection: ObjectConnectionState.connecting, waiting: 0, refusals: [] },
-            owned,
-        );
+        const [sync, setSync] = createSignal<FrameSync>(ObjectSync.connecting, owned);
         const [size, setSize] = createSignal<number | null>(null, owned);
         const [failure, setFailure] = createSignal<Error | null>(null, owned);
         const [isShown, setShown] = createSignal(false, owned);

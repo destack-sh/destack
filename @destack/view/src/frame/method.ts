@@ -1,6 +1,6 @@
 import { IconName } from "@destack/icon";
 import { Shortcut } from "@destack/locale";
-import { Icon, Keybinding, ObjectConnectionState } from "@destack/object";
+import { Icon, Keybinding, ObjectSync } from "@destack/object";
 import { ObjectReference, Refusal } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
 import { Format, schema } from "@destack/schema";
@@ -160,14 +160,15 @@ export const FrameRefusal = Refusal.extend({
 /** A change its home refused, titled by the app. */
 export type FrameRefusal = schema.Infer<typeof FrameRefusal>;
 
-/** A frame's sync: whether its replicas answer, how many changes wait and which were refused. */
-export const FrameSync = schema.object({
-    /** Whether the replicas answer. */
-    connection: ObjectConnectionState,
-    /** How many changes wait for their homes. */
-    waiting: schema.number().int().min(0),
-    /** The changes their homes refused, until dismissed. */
-    refusals: schema.array(FrameRefusal),
+/** A frame's sync, with each refused change titled by the app. */
+export const FrameSync = ObjectSync.extend({
+    /** The changes the frame pushes to their homes. */
+    push: schema.object({
+        /** How many changes wait for their homes. */
+        waiting: schema.number().int().nonnegative(),
+        /** The changes their homes refused, until dismissed. */
+        refusals: schema.array(FrameRefusal),
+    }),
 });
 /** A frame's sync. */
 export type FrameSync = schema.Infer<typeof FrameSync>;

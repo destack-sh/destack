@@ -195,15 +195,19 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("document.set", { title: "Ship v2", icon: null, object: TASK });
     app.channel.notify("actions.set", { actions: [action] });
     app.channel.notify("status.show", item);
-    app.channel.notify("sync.set", { connection: OFFLINE, waiting: 2, refusals: [] });
+    app.channel.notify("sync.set", {
+        connection: OFFLINE,
+        push: { waiting: 2, refusals: [] },
+        pull: { pending: 0 },
+    });
     app.channel.notify("size.set", { height: 480 });
     app.channel.notify("object.open", { object: TASK, placement: BESIDE });
     app.channel.notify("keybinding.run", PALETTE);
     app.channel.notify("focus.leave", { direction: "forward" });
     other.channel.notify("sync.set", {
         connection: ObjectConnectionState.online,
-        waiting: 0,
-        refusals: [],
+        push: { waiting: 0, refusals: [] },
+        pull: { pending: 0 },
     });
     await frame.dismiss(REFUSED);
 
@@ -226,7 +230,11 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             document: { title: "Ship v2", icon: null, object: TASK },
             actions: [action],
             items: [item],
-            sync: { connection: OFFLINE, waiting: 2, refusals: [] },
+            sync: {
+                connection: OFFLINE,
+                push: { waiting: 2, refusals: [] },
+                pull: { pending: 0 },
+            },
             size: 480,
             shell: {
                 navigated: [
@@ -439,15 +447,14 @@ test("join a framed app's sync with its view's, and dismiss its refusal in the a
         title: "Rename task",
     });
     const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
-    app.channel.notify("sync.set", { connection: OFFLINE, waiting: 1, refusals: [refusal] });
+    const told = {
+        connection: OFFLINE,
+        push: { waiting: 1, refusals: [refusal] },
+        pull: { pending: 2 },
+    };
+    app.channel.notify("sync.set", told);
     const joined = present(sync, "the view's sync");
-    await expect
-        .poll(() => ({
-            connection: joined.connection(),
-            waiting: joined.waiting(),
-            refusals: joined.refusals(),
-        }))
-        .toEqual({ connection: OFFLINE, waiting: 1, refusals: [refusal] });
+    await expect.poll(() => joined.sync()).toEqual(told);
 
     // dismiss the refusal in the app that made it
     await joined.dismiss(REFUSED);

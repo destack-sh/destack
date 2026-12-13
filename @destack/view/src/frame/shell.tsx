@@ -31,7 +31,6 @@ import type {
     FrameDocument,
     FrameLifecycle,
     FramePlacement,
-    FrameSync,
 } from "./method.ts";
 
 /** The elements a person tabs to, as the browser's sequential focus navigation takes them. */
@@ -248,14 +247,7 @@ export class Shell {
     /** Tell the shell each sync of the app, and dismiss what it dismisses. */
     sync(sync: ViewSync): void {
         // tell each change
-        createEffect(
-            (): FrameSync => ({
-                connection: sync.connection(),
-                waiting: sync.waiting(),
-                refusals: [...sync.refusals()],
-            }),
-            (state) => this.#channel.notify("sync.set", state),
-        );
+        createEffect(sync.sync, (state) => this.#channel.notify("sync.set", state));
 
         // dismiss through it from now
         this.#dismiss.resolve(sync.dismiss);

@@ -1,62 +1,42 @@
-import { ObjectConnectionState } from "@destack/object";
+import { ObjectConnectionState, type ObjectSync } from "@destack/object";
 import { ObjectTypeReference, type Refusal } from "@destack/sync";
 import { present } from "@destack/schema";
-import { Observable, type ObjectReplica } from "@destack/object/client";
+import { Observable } from "@destack/object/client";
 import { useMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { useFrames } from "../frame/frame.ts";
-import type { FrameRefusal } from "../frame/method.ts";
+import type { FrameRefusal, FrameSync } from "../frame/method.ts";
 import { type Accessor, createMemo, onCleanup } from "../solid/reactive.ts";
 
-/** Whether the view's changes reach their homes, its frames' with its own, followed live. */
+/** The sync of the view's replicas and frames. */
 export interface ViewSync {
-    /** Whether the replicas answer: offline once any is, online once any answered. */
-    readonly connection: Accessor<ObjectConnectionState>;
-    /** How many changes made in the view wait for their homes. */
-    readonly waiting: Accessor<number>;
-    /** The changes made in the view that their homes refused, titled, until dismissed. */
-    readonly refusals: Accessor<readonly FrameRefusal[]>;
+    /** The sync of the view's replicas and frames, combined. */
+    readonly sync: Accessor<FrameSync>;
     /** Remove a refused change once its person dismisses it, where it was made. */
     readonly dismiss: (id: string) => Promise<void>;
 }
 
-/** Follow the sync of the view's replicas and frames: connection, waiting and refused changes. */
+/** Follow the sync of the view's replicas and frames. */
 export function useSync(): ViewSync {
-    // follow each connection and count of the view's replicas, in the browser only
+    // follow the sync of each of the view's replicas, in the browser only
     const mount = useMount();
     const frames = useFrames();
     const locale = useLocale();
-    const follow = <Value, Combined>(
-        read: (replica: ObjectReplica) => Observable<Value>,
-        combine: (values: readonly Value[]) => Combined,
-    ): Accessor<Combined> =>
-        createMemo<Combined>(
-            () => {
-                // follow anew whenever the view opens or closes a replica
-                const stopping = new AbortController();
-                onCleanup(() => stopping.abort());
-                const { signal: ending, clients } = mount();
-                const signal = AbortSignal.any([stopping.signal, ending]);
-                const observed = new Set([...clients().values()].map(read));
+    const replicas = createMemo<readonly ObjectSync[]>(
+        () => {
+            // follow anew whenever the view opens or closes a replica
+            const stopping = new AbortController();
+            onCleanup(() => stopping.abort());
+            const { signal: ending, clients } = mount();
+            const signal = AbortSignal.any([stopping.signal, ending]);
+            const observed = new Set([...clients().values()].map((replica) => replica.$sync));
 
-                return Observable.latest(
-                    [...observed].map((each) => each.watch(signal)),
-                    combine,
-                );
-            },
-            { ssrSource: "client", loadingValue: combine([]) },
-        );
-    const connections = follow(
-        (replica) => replica.$connection,
-        (states) => states,
-    );
-    const counts = follow(
-        (replica) => replica.$waiting,
-        (each) => each,
-    );
-    const lists = follow(
-        (replica) => replica.$refusals,
-        (each) => each.flat(),
+            return Observable.latest(
+                [...observed].map((each) => each.watch(signal)),
+                (each) => each,
+            );
+        },
+        { ssrSource: "client", loadingValue: [] },
     );
 
     // title the view's own refusals by their call's method, beside each frame's titled ones
@@ -75,38 +55,43 @@ export function useSync(): ViewSync {
         return { ...refusal, title: locale.render(type.methodTitle(call.method)) };
     };
 
-    return {
-        connection: () =>
-            ObjectConnectionState.combine([
-                ...connections(),
-                ...frames()
-                    .frames()
-                    .map((frame) => frame.sync().connection),
-            ]),
-        waiting: () =>
-            [
-                ...counts(),
-                ...frames()
-                    .frames()
-                    .map((frame) => frame.sync().waiting),
-            ].reduce((total, count) => total + count, 0),
-        refusals: () => [
-            ...lists().map(title),
+    // combine the replicas' syncs, their refusals titled, with each frame's
+    const sync = (): FrameSync => {
+        const all: readonly FrameSync[] = [
+            ...replicas().map((each) => ({
+                ...each,
+                push: { ...each.push, refusals: each.push.refusals.map(title) },
+            })),
             ...frames()
                 .frames()
-                .flatMap((frame) => frame.sync().refusals),
-        ],
+                .map((frame) => frame.sync()),
+        ];
+        const sum = (count: (each: FrameSync) => number) =>
+            all.reduce((total, each) => total + count(each), 0);
+
+        return {
+            connection: ObjectConnectionState.combine(all.map((each) => each.connection)),
+            push: {
+                waiting: sum((each) => each.push.waiting),
+                refusals: all.flatMap((each) => each.push.refusals),
+            },
+            pull: { pending: sum((each) => each.pull.pending) },
+        };
+    };
+
+    return {
+        sync,
         dismiss: async (id) => {
             // dismiss the refusal at each replica listing it
             const listing = [...mount().clients().values()].filter((replica) =>
-                replica.$refusals.value.some((refusal) => refusal.id === id),
+                replica.$sync.value.push.refusals.some((refusal) => refusal.id === id),
             );
             await Promise.all(listing.map((replica) => replica.$dismiss(id)));
 
             // dismiss it at each frame listing it
             const framed = frames()
                 .frames()
-                .filter((frame) => frame.sync().refusals.some((refusal) => refusal.id === id));
+                .filter((frame) => frame.sync().push.refusals.some((refusal) => refusal.id === id));
             await Promise.all(framed.map((frame) => frame.dismiss(id)));
         },
     };
