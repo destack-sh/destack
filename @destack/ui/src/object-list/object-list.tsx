@@ -98,6 +98,7 @@ const styles = style.create({
         minHeight: 0,
         maxHeight: "none",
         paddingInline: space[2],
+        paddingBlockStart: space[2],
         paddingBlockEnd: space[8],
     },
     // sit in the page's flow, its rows at the page's inset
