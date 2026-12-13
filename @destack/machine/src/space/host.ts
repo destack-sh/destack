@@ -189,11 +189,6 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
                     .catch((error: unknown) => this.#options.capture(error)),
             ),
         );
-
-        // evict idle partitions under on-demand policy without background polling
-        if (this.policy.kind === "on-demand") {
-            await this.sweepIdle();
-        }
     }
 
     /** Evict an idle partition, returning true if it was closed. */
