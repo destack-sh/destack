@@ -6,7 +6,7 @@ import {
     type ObjectRow,
     Numbered,
     ObjectConnectionSet,
-    type ObjectConnectionState,
+    ObjectConnectionState,
     type ObjectType,
 } from "@destack/object";
 import { mapValues, present, schema } from "@destack/schema";
@@ -342,7 +342,10 @@ export async function* follow<Value>(
         complete(live.ready);
 
         // hold an empty answer until the replica has the query whole or goes offline
-        const answered = Promise.race([live.ready, query.connection.until(isOffline, signal)]);
+        const answered = Promise.race([
+            live.ready,
+            query.connection.until((state) => ObjectConnectionState.isOffline(state), signal),
+        ]);
         const answer: Promise<typeof ANSWERED> = answered.then(
             () => ANSWERED,
             () => ANSWERED,
@@ -400,11 +403,6 @@ export async function* follow<Value>(
             await live.close();
         }
     }
-}
-
-/** Report whether a connection is offline. */
-function isOffline(state: ObjectConnectionState): boolean {
-    return state === "offline";
 }
 
 /** Report whether a query's value holds nothing: no rows, or no object. */
