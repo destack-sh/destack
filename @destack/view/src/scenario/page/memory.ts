@@ -10,7 +10,16 @@ import {
     ViewScreen,
 } from "@destack/package/manifest";
 import { AccessContext, Authorization, Caller, type Creation, principal } from "@destack/access";
-import { account, claim, space, User, user } from "@destack/account/object";
+import {
+    Account,
+    account,
+    claim,
+    Region,
+    region,
+    type RegionDefinition,
+    space,
+    user,
+} from "@destack/account/object";
 import { SOURCE_LOCALE } from "@destack/locale";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { LocalKeyring } from "@destack/identity";
@@ -29,7 +38,7 @@ import { WasmClient } from "@destack/db/browser";
 import { BlobStore } from "@destack/db/database";
 import { MemoryBlobStorage } from "@destack/resource";
 import { SqliteDatabase } from "@destack/db/sqlite";
-import { call, CallKey, CallStep, ObjectType, Package, Published } from "@destack/object";
+import { call, CallKey, CallStep, grant, ObjectType, Package, Published } from "@destack/object";
 import { ObjectConnection, ObjectRemote, ObjectStoreDescription } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { Digest, type JsonValue, nth, present, schema } from "@destack/schema";
@@ -154,18 +163,27 @@ export class MemorySpace {
     static readonly space = "space-01996ab0-0000-7000-8000-00000000e001";
     /** Another space of the space's account, which the person can open too. */
     static readonly #work = "space-01996ab0-0000-7000-8000-00000000e007";
-    /** The person's home. */
-    static readonly #userHome = "space-01996ab0-0000-7000-8000-00000000e002";
     /** The universe's origin, the platform's own. */
     static readonly #universe = "https://destack.app";
     /** The image of the scenario page's build: the SHA-256 digest of no bytes. */
     static readonly #build = Digest.parse(
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     );
-    /** The space's account. */
-    static readonly #account = "account-01996ab0-0000-7000-8000-00000000e003";
     /** The person. */
     static readonly user = "user-01996ab0-0000-7000-8000-00000000e004";
+    /** The space's account, the person's personal account. */
+    static readonly #account = Account.personal(MemorySpace.user);
+    /** The person's home, their personal account's. */
+    static readonly #userHome = Account.home(MemorySpace.#account);
+    /** The person's handle, which their personal account takes. */
+    static readonly #handle = "example";
+    /** The region the person signs up in. */
+    static readonly #region: RegionDefinition = {
+        code: "eu",
+        name: "Europe",
+        relay: "https://relay.destack.test",
+        countries: [],
+    };
     /** The person's name, after the fixtures' handle. */
     static readonly #name = "Example";
     /** The person's email, the fixtures' owner's. */
@@ -251,7 +269,7 @@ export class MemorySpace {
         // open within the lifetime, which closes only once the opening ends
         return await lifetime.open(async () => {
             // serve the settings, the claims and the people, then the view's other types in the universe
-            const always = [claim, user];
+            const always = [claim, user, account, region, grant];
             const served = MemorySpace.#universal(objects).filter(
                 (object) =>
                     object.package.id !== settingPackage.id &&
@@ -282,7 +300,6 @@ export class MemorySpace {
                 environment,
                 lifetime,
             );
-            await MemorySpace.#create(universe, person, User.creation());
             await MemorySpace.#signUp(universe);
             await created.#own();
 
@@ -642,10 +659,12 @@ export class MemorySpace {
     ): Promise<ObjectStore> {
         // open within the lifetime, which closes only once the opening ends
         return await lifetime.open(async () => {
-            // create the scope at the universe's home, owned by the person
+            // create the scope at the universe's home, owned by the person, unless their sign-up created it
             const { environment } = universe;
             const reference = lives.reference(Scope.universe.id, scope);
-            await MemorySpace.#create(universe, reference, { owner: this.person });
+            if (scope !== MemorySpace.#account) {
+                await MemorySpace.#create(universe, reference, { owner: this.person });
+            }
 
             // receive the scope with its settings at its home, through its chain from the universe's home
             const served = objects.filter((object) => object.package.id !== settingPackage.id);
@@ -703,9 +722,10 @@ export class MemorySpace {
         });
     }
 
-    /** Sign the person up at the universe's home, writing their row. */
+    /** Sign the person up at the universe's home in its region, as a machine's sign-up does. */
     static async #signUp(universe: ObjectStore): Promise<void> {
-        // write the person's row through the universe's log, as its replicas follow
+        // open the region, then sign the person up with their personal account
+        await Region.apply(universe, [MemorySpace.#region]);
         const person = {
             id: MemorySpace.user,
             name: MemorySpace.#name,
@@ -713,10 +733,11 @@ export class MemorySpace {
             timeZone: MemorySpace.#timeZone,
             locale: SOURCE_LOCALE,
         };
+        const personal = { handle: MemorySpace.#handle, region: MemorySpace.#region.code };
         const now = universe.environment.clock.now();
         await universe.database.commit(
             async (transaction) =>
-                await User.signUp(transaction, person, MemorySpace.#userHome, now),
+                await Account.signUp(universe, transaction, person, personal, now),
         );
     }
 
