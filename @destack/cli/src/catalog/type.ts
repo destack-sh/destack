@@ -1093,7 +1093,7 @@ async function* watch(
         if (answered.cursor !== null && !isNoted) {
             isNoted = true;
             const text = `showing the first ${answered.items.length} ${noun.plural}: pass --limit for more`;
-            await context.terminal.printDiagnostic(context.terminal.hint("partial", text));
+            await context.terminal.printDiagnostic(context.terminal.hint("note", text));
         }
         yield answered.items;
     }

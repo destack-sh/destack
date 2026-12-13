@@ -605,6 +605,6 @@ test("list every card, and watch the first page with a note", async () => {
     }).toEqual({
         listed: count,
         watched: [count - 1],
-        error: `partial  showing the first ${count - 1} cards: pass --limit for more\n`,
+        error: `note  showing the first ${count - 1} cards: pass --limit for more\n`,
     });
 });
