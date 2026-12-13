@@ -155,7 +155,7 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
                     throw new TypeError(`a test page opens no '${scope}'`);
                 },
             }),
-            localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+            localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
             environment: tab,
         }),
     );

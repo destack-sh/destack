@@ -183,7 +183,7 @@ test("show and rerender rows", async () => {
                     signal: new AbortController().signal,
                     open: noSpace,
                 }),
-                localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
                 environment: tab,
             },
         ),
@@ -245,7 +245,7 @@ test("tell of a refused change", async () => {
                 signal: new AbortController().signal,
                 open: noSpace,
             }),
-            localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+            localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
             environment: tab,
         }),
     );
@@ -292,7 +292,7 @@ test("show the connection and waiting changes", async () => {
                     signal: new AbortController().signal,
                     open: noSpace,
                 }),
-                localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
                 environment: tab,
             },
         ),
@@ -343,7 +343,7 @@ test("follow a changing filter", async () => {
                     signal: new AbortController().signal,
                     open: noSpace,
                 }),
-                localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
                 environment: tab,
             },
         ),
@@ -377,10 +377,7 @@ test("stop a follow between values", async () => {
     await client.card.create({ title: "Apples" }).predicted;
     const stopping = new AbortController();
     const live = client.card.findMany({}).subscribe();
-    const state = QueryState.of(live, live.ready, card, stopping.signal, false, {
-        value: () => undefined,
-        readiness: () => undefined,
-    });
+    const state = QueryState.of(live, live.ready, card, stopping.signal, false);
     const first = await state.first;
 
     // stop the reader
@@ -410,10 +407,7 @@ test("hold an empty value until the replica has the query whole", async () => {
         },
         close: async () => {},
     };
-    const state = QueryState.of(live, answered, card, new AbortController().signal, false, {
-        value: () => undefined,
-        readiness: () => undefined,
-    });
+    const state = QueryState.of(live, answered, card, new AbortController().signal, false);
 
     // read the value before the rows, after them and their removal, then once answered
     await yieldToEventLoop();
@@ -464,7 +458,7 @@ test("end a query quietly once its scope stops opening", async () => {
                     throw new DOMException("signal is aborted without reason", "AbortError");
                 },
             }),
-            localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+            localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
             environment: tab,
         },
     );
@@ -504,7 +498,7 @@ test("follow objects by reference", async () => {
                     signal: new AbortController().signal,
                     open: noSpace,
                 }),
-                localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
                 environment: tab,
             },
         ),
@@ -578,7 +572,7 @@ test("open and close a space", async () => {
                 signal: new AbortController().signal,
                 open,
             }),
-            localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+            localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
             environment: tab,
         },
     );
@@ -631,7 +625,7 @@ test("keep an opened space as the page's tabs arrive", async () => {
                     signal: new AbortController().signal,
                     open,
                 }),
-                localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
                 environment: tab,
             },
         ),
@@ -682,7 +676,7 @@ test("fail types the home does not describe", async () => {
                     signal: new AbortController().signal,
                     open: noSpace,
                 }),
-                localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
                 environment: tab,
             },
         ),
@@ -722,7 +716,7 @@ test("fail a query its home refuses for good", async () => {
                     signal: new AbortController().signal,
                     open: noSpace,
                 }),
-                localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
                 environment: tab,
             },
         ),
@@ -795,7 +789,7 @@ test("show a setting's value and move it", async () => {
                 signal: new AbortController().signal,
                 open: noSpace,
             }),
-            localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+            localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
             environment: tab,
         }),
     );
@@ -858,7 +852,7 @@ test("set a value on one device alone", async () => {
                     signal: new AbortController().signal,
                     open: noSpace,
                 }),
-                localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
                 environment: tab,
             }),
         );
@@ -928,7 +922,7 @@ test("show a setting on a page without a device", async () => {
                     signal: new AbortController().signal,
                     open: noSpace,
                 }),
-                localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
                 environment: tab,
             },
         ),
@@ -976,7 +970,7 @@ test("refuse a device setting on a page without a device", async () => {
                     signal: new AbortController().signal,
                     open: noSpace,
                 }),
-                localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
                 environment: tab,
             },
         ),
@@ -1015,7 +1009,7 @@ test("show and set a device's own setting", async () => {
                 signal: new AbortController().signal,
                 open: noSpace,
             }),
-            localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+            localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
             environment: tab,
         }),
     );

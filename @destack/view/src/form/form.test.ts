@@ -54,7 +54,7 @@ function open(options: Partial<FormOptions<Shopping>> = {}) {
             ),
             ...options,
         },
-        ENGLISH,
+        () => ENGLISH,
     );
     const change = (values: Partial<Shopping>) => {
         setStart((current) => ({ ...current, ...values }));
@@ -291,7 +291,7 @@ test("submit cleared optionals as absent", () => {
                 return undefined;
             },
         },
-        ENGLISH,
+        () => ENGLISH,
     );
     form.field("count").set(undefined);
     form.submit();
@@ -323,7 +323,7 @@ test("keep a cleared field through a JSON draft", () => {
     const edit = () =>
         new FormControl<Order>(
             { values: () => ({ title: "Milk", count: 2 }), submit: () => undefined, draft },
-            ENGLISH,
+            () => ENGLISH,
         );
 
     // clear the count, then read the draft back in another form
@@ -350,7 +350,7 @@ test("refuse unions by closest member", () => {
             ),
             submit: () => undefined,
         },
-        ENGLISH,
+        () => ENGLISH,
     );
     form.field("shape").set({ kind: "square", side: "two" });
     form.submit();
@@ -409,7 +409,7 @@ test("explain by the schema", () => {
             ),
             submit: () => undefined,
         },
-        ENGLISH,
+        () => ENGLISH,
     );
     form.submit();
     flush();

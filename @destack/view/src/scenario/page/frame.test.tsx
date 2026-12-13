@@ -20,7 +20,7 @@ function Greeting(properties: GreetingProperties): JSX.Element {
 
     return (
         <p>
-            {locale.tag} {locale.direction}:{" "}
+            {locale().tag} {locale().direction}:{" "}
             {properties.tone === "loud" ? properties.name.toUpperCase() : properties.name}
         </p>
     );

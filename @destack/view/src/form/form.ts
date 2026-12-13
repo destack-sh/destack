@@ -243,7 +243,7 @@ export class FormControl<Values extends object> {
     /** What the form edits. */
     readonly #options: FormOptions<Values>;
     /** The language problems are written in. */
-    readonly #locale: Localization;
+    readonly #locale: Accessor<Localization>;
     /** The edited values. */
     #edits: Partial<Values> = {};
     /** The values the edited ones started from. */
@@ -272,7 +272,7 @@ export class FormControl<Values extends object> {
     readonly #setWaiting: Setter<number>;
 
     /** Edit some values. */
-    constructor(options: FormOptions<Values>, locale: Localization) {
+    constructor(options: FormOptions<Values>, locale: Accessor<Localization>) {
         // start without edits, refusals and submissions
         this.#options = options;
         this.#locale = locale;
@@ -498,7 +498,7 @@ export class FormControl<Values extends object> {
                 refused.set(
                     pointer,
                     issue.message === UNWORDED
-                        ? explain(issue, value, this.#locale)
+                        ? explain(issue, value, this.#locale())
                         : issue.message,
                 );
             }
@@ -568,7 +568,7 @@ export class FormControl<Values extends object> {
             for (const issue of error.data.issues) {
                 this.#refused.set(
                     jsonPointer(issue.path),
-                    this.#locale.render(t`Enter a valid value`),
+                    this.#locale().render(t`Enter a valid value`),
                 );
             }
         }

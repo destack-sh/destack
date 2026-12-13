@@ -5,7 +5,7 @@ import type { ObjectType } from "@destack/object";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
-import { createComponent, createSignal } from "solid-js";
+import { type Accessor, createComponent, createSignal } from "solid-js";
 import { type Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { ActionHost, ActionRegistry } from "../../page/action.ts";
 import { ViewRoot } from "../../page/mount.ts";
@@ -76,8 +76,8 @@ export const GlobalsDisplay = schema.object({
 export interface Frame extends Disposable {
     /** The actions of the frame's page. */
     readonly actions: ActionRegistry;
-    /** The language the frame renders in. */
-    readonly localization: Localization;
+    /** The language the frame renders in now. */
+    readonly localization: Accessor<Localization>;
     /** Read the memory space the frame's view opened, failing before it opens or without a view. */
     readonly memory: () => MemorySpace;
 }
@@ -192,13 +192,13 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     const [localized, setLocalized] = createSignal(first, { ownedWrite: true });
 
     // follow the person's language in a view's frame, else take the part's
-    const localization = frame.scenario.of instanceof View ? Localization.follow(localized) : first;
+    const localization = frame.scenario.of instanceof View ? localized : () => first;
 
     // make the frame's element, styled in the locale, direction and theme
     const container = document.createElement("div");
     container.dataset["slot"] = "scenario";
     container.lang = locale;
-    container.dir = localization.direction;
+    container.dir = localization().direction;
     const shown = frameTheme(given, frame.declared?.theme);
     for (const [name, value] of Object.entries(frameStyle(given, shown))) {
         container.style.setProperty(name, value);

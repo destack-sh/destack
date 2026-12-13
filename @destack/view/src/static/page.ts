@@ -156,7 +156,7 @@ export class ViewPage {
     > {
         return {
             actions: new ActionRegistry({ keys: this.view.keys }),
-            localization: SOURCE_LOCALIZATION,
+            localization: () => SOURCE_LOCALIZATION,
             environment,
             components: () => this.theme.components,
             sprite: new IconSprite(this.icons, target),

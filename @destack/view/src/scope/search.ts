@@ -117,7 +117,7 @@ export function useSearch(
 
         return firstOnServer(
             follow(searches, stopping.signal, (results) =>
-                listing(typed, results, options.limit, locale),
+                listing(typed, results, options.limit, locale()),
             ),
             mounted,
             { kind: "search", name: typed },
@@ -132,7 +132,7 @@ export function useSearch(
             const found = result();
 
             return found?.isCorrected === true
-                ? locale.render(t`Results for “${found.text}”`)
+                ? locale().render(t`Results for “${found.text}”`)
                 : undefined;
         },
         choices: () => result()?.choices,

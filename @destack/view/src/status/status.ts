@@ -201,7 +201,7 @@ export function StatusItem(properties: StatusItemProperties): JSX.Element {
     const registry = useStatuses();
     const locale = useLocale();
     createEffect(
-        () => properties.status.entry(properties.content, (message) => locale.render(message)),
+        () => properties.status.entry(properties.content, (message) => locale().render(message)),
         (entry) => registry.show(entry),
     );
     onCleanup(() => registry.hide(DeclarationReference.of(properties.status)));

@@ -83,7 +83,7 @@ export async function hydrateIslands(
             package: view.package,
             environment: rendered,
             actions,
-            localization,
+            localization: () => localization,
             components: () => theme.components,
             sprite: new IconSprite(icons, new IconSpriteDocument(document)),
         }),

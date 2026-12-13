@@ -26,8 +26,8 @@ export interface ViewRootProperties {
     readonly environment: BrowserEnvironment;
     /** The actions the components handle. */
     readonly actions: ActionRegistry;
-    /** The person's localization. */
-    readonly localization: Localization;
+    /** The person's current localization. */
+    readonly localization: Accessor<Localization>;
     /** The defaults the theme gives components. */
     readonly components: Accessor<readonly ComponentDefaults[]>;
     /** The page's icons: the package's and its dependencies' declared ones, and the named ones. */

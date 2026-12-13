@@ -338,7 +338,7 @@ export class SyntheticScreen {
         // open the palette at the target, type the action's title, and run the first found
         else if (this.#mode === "palette") {
             const [opening, ...rest] = this.#presses(palette);
-            const title = this.#frame.localization.render(action.title);
+            const title = this.#frame.localization().render(action.title);
 
             return [
                 ...(opening === undefined ? [] : [{ ...opening, ...at }]),

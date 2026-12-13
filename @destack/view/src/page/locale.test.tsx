@@ -13,7 +13,7 @@ const CLOSE = String.fromCodePoint(0x2069);
 function status(): string {
     const locale = useLocale();
 
-    return `${locale.tag}: ${locale.render(t`Saved ${"3"} notes`)}`;
+    return `${locale().tag}: ${locale().render(t`Saved ${"3"} notes`)}`;
 }
 
 test("render source or provided locale", () => {
@@ -29,7 +29,7 @@ test("render source or provided locale", () => {
         // read the provider's lazy children, which run inside the provided locale
         const tree = children(() =>
             createComponent(LocaleContext, {
-                value: Localization.of("de", [], { timeZone: "UTC" }),
+                value: () => Localization.of("de", [], { timeZone: "UTC" }),
                 get children() {
                     provided = status();
 

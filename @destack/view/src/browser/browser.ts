@@ -265,7 +265,7 @@ async function attach(
         () =>
             loaded.content(opened.mount, {
                 actions,
-                localization: Localization.follow(localization),
+                localization,
                 environment,
                 components: page.components,
                 sprite: new IconSprite(loaded.icons, new IconSpriteDocument(document)),
@@ -430,7 +430,7 @@ export async function mount(
                     () =>
                         page.render(opened.mount, {
                             actions,
-                            localization: Localization.follow(localization),
+                            localization,
                             environment: rendered,
                             components,
                             sprite: server.sprite,

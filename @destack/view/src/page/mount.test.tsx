@@ -66,7 +66,7 @@ const CATALOGS: readonly Catalog[] = [
 function Status() {
     const locale = useLocale();
 
-    return <p>{`${locale.tag}: ${locale.render(SAVED)}`}</p>;
+    return <p>{`${locale().tag}: ${locale().render(SAVED)}`}</p>;
 }
 
 /** Render the status into a detached element in a language and read its text. */
@@ -83,7 +83,7 @@ function readText(locale: LocaleTag, environment: BrowserEnvironment): string {
             signal: new AbortController().signal,
             open: noSpace,
         }),
-        localization: Localization.of(locale, CATALOGS, { timeZone: "UTC" }),
+        localization: () => Localization.of(locale, CATALOGS, { timeZone: "UTC" }),
         environment: environment,
     });
     const text = element.textContent;
@@ -189,7 +189,7 @@ test("call declared packages only", async () => {
             open: noSpace,
             packages,
         }),
-        localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+        localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
         environment: new BrowserSimulation(simulation).environment("view"),
     });
 
@@ -222,7 +222,7 @@ test("call declared packages only", async () => {
                 signal: new AbortController().signal,
                 open: noSpace,
             }),
-            localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+            localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
             environment: new BrowserSimulation(simulation).environment("view"),
         },
     );
@@ -256,7 +256,7 @@ test("tick the view's clock", async () => {
             signal: new AbortController().signal,
             open: noSpace,
         }),
-        localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+        localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
         environment: new BrowserSimulation(simulation).environment("view"),
     });
     const first = element.textContent;

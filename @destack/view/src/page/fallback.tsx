@@ -68,21 +68,21 @@ export function ErrorFallback(properties: ErrorFallbackProperties): JSX.Element 
     // show the title, the description, and a way out
     const body = (
         <div {...style.attrs(styles.state)}>
-            <h1 {...style.attrs(styles.title)}>{locale.render(described().title)}</h1>
-            <p {...style.attrs(styles.description)}>{locale.render(described().description)}</p>
+            <h1 {...style.attrs(styles.title)}>{locale().render(described().title)}</h1>
+            <p {...style.attrs(styles.description)}>{locale().render(described().description)}</p>
 
             {/* Ask for the grant, sign in, or retry */}
             {state() === "ungranted" ? (
                 <button type="button" onClick={() => properties.retry()}>
-                    {locale.render(t.context("action")`Continue`)}
+                    {locale().render(t.context("action")`Continue`)}
                 </button>
             ) : state() === "unauthorized" ? (
                 <button type="button" onClick={signIn}>
-                    {locale.render(t.context("action")`Sign in`)}
+                    {locale().render(t.context("action")`Sign in`)}
                 </button>
             ) : Failure.isTransient(properties.failure) ? (
                 <button type="button" onClick={() => properties.retry()}>
-                    {locale.render(t.context("action")`Try again`)}
+                    {locale().render(t.context("action")`Try again`)}
                 </button>
             ) : undefined}
         </div>

@@ -368,7 +368,7 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
         () =>
             actions.actions(actions.last()).map((action) => ({
                 action: action.reference,
-                title: localization.render(action.title),
+                title: localization().render(action.title),
                 icon: action.icon ?? null,
                 shortcut: actions.shortcut(action) ?? null,
             })),

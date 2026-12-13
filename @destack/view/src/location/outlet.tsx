@@ -140,11 +140,11 @@ function followShell<State extends schema.Object>(
             // fall back to the view's title without an object
             const found = object();
             if (found === undefined) {
-                return { title: localization.render(view.title), icon: null, object: null };
+                return { title: localization().render(view.title), icon: null, object: null };
             }
 
             // present the object as its type does
-            const appearance = found.type.appearance(found.row, context(), localization);
+            const appearance = found.type.appearance(found.row, context(), localization());
 
             return {
                 title: appearance.title,

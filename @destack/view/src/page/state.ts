@@ -103,7 +103,7 @@ export function useAction<Inputs extends ActionInputs>(
 
             return own === undefined || text === undefined || !isListed()
                 ? undefined
-                : { ...own, text };
+                : { ...own, text, localization: locale() };
         },
         (own) => {
             // leave none listed without a place
@@ -114,7 +114,7 @@ export function useAction<Inputs extends ActionInputs>(
             // list those the text finds, dropping a search a later one replaced
             let isCurrent = true;
             const listed = untrack(() =>
-                actions.choices(own.action, own.input, own.element, own.text, locale),
+                actions.choices(own.action, own.input, own.element, own.text, own.localization),
             );
             void listed.then((found) => isCurrent && setChoices(found), reportError);
 
@@ -159,9 +159,6 @@ export function useAction<Inputs extends ActionInputs>(
 
     // title each chosen value
     const chosen = createMemo((): readonly Choice[] | Promise<readonly Choice[]> => {
-        // follow the locale the titles render in, read before the rows they await
-        void locale.tag;
-
         // keep an unset value only where the input lists one, such as no priority
         const own = place();
         const asked = input();
@@ -174,7 +171,7 @@ export function useAction<Inputs extends ActionInputs>(
         }
 
         return Promise.all(
-            set.map((value) => actions.choice(own.action, asked, own.element, value, locale)),
+            set.map((value) => actions.choice(own.action, asked, own.element, value, locale())),
         );
     });
 
