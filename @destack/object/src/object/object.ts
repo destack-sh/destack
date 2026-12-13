@@ -1158,6 +1158,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.derived.numbering();
     }
 
+    /** Report whether people read the objects by an identifier, such as TRK-214. */
+    get isIdentified(): boolean {
+        return this.numbering?.identifier !== undefined || this.numbering?.prefix !== undefined;
+    }
+
     /** The fields search ranks and lists filter and order the objects by, if any. */
     get search(): SearchFields | undefined {
         return this.derived.search();

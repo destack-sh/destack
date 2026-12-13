@@ -142,12 +142,7 @@ export const ObjectAppearance = {
             return keyed;
         }
         // read a plain number, without a prefix or a key, after its type's name
-        else if (
-            type.numbering !== undefined &&
-            type.numbering.identifier === undefined &&
-            type.numbering.prefix === undefined &&
-            typeof number === "number"
-        ) {
+        else if (type.numbering !== undefined && !type.isIdentified && typeof number === "number") {
             const name = localization.render(type.declared.title, { count: 1 });
 
             return `${name} ${number}`;
