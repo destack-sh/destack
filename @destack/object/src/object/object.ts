@@ -2178,19 +2178,22 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     sorts(this: ObjectType, properties: Readonly<Record<string, Field>> = {}): ActionInput[] {
         const fields = Object.entries({ ...this.fields, ...properties }).flatMap(
             ([name, field]) => {
-                // order by stored values people read in that order: a status of strings does not
+                // order by stored values people read in that order, choices by number or in declared order
                 if (field.label === undefined || field.type === "text") {
                     return [];
                 }
                 const input = field.actionInput(name, "optional");
                 const { value } = input;
+                const isDeclared =
+                    this.table[TABLE].columns[name]?.definition.enumValues !== undefined;
                 const isOrdered =
                     value.kind === "text" ||
                     value.kind === "number" ||
                     value.kind === "time" ||
                     value.kind === "date" ||
                     (value.kind === "choice" &&
-                        value.choices.every((choice) => typeof choice.value === "number"));
+                        (isDeclared ||
+                            value.choices.every((choice) => typeof choice.value === "number")));
 
                 return isOrdered ? [input] : [];
             },
