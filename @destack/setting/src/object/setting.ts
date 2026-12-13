@@ -284,6 +284,7 @@ export const SettingValue = {
                     () => {},
                 ),
                 read,
+                latest: () => undefined,
                 watch: (signal) => watchChain(followed, node.$ready, read, signal),
                 close: async () => {
                     await Promise.all(followed.map((live) => live.close()));
