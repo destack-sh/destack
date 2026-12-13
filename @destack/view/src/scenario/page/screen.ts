@@ -8,7 +8,7 @@ import { OBSERVED_STATES, type Observation } from "../observation.ts";
 export const TEST_GLOBAL = "destackTest";
 
 /** An object of a page that a browser's driver calls through the test global. */
-export type TestTarget = "screen" | "synthetic" | "spans" | "page";
+export type TestTarget = "screen" | "synthetic" | "telemetry" | "page";
 
 /** The page's test global, which a browser's driver calls into. */
 export const TestGlobal = {

@@ -1,8 +1,13 @@
 import type { ObjectType } from "@destack/object";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { type Clock, Environment, type Scheduler } from "@destack/environment";
-import { LineExporter, LOG_LEVEL_VARIABLE, SeverityNumber } from "@destack/environment/line";
-import { SpanBuffer } from "@destack/telemetry/otlp";
+import {
+    LineExporter,
+    LOG_LEVEL_VARIABLE,
+    ManualReader,
+    SeverityNumber,
+} from "@destack/environment/line";
+import { OtlpExport, SpanBuffer } from "@destack/telemetry/otlp";
 import { Scenario, SetStep } from "@destack/scenario";
 import { SimulationStep } from "@destack/environment/simulation/step";
 import { type JsonObject, present, schema, Uuid } from "@destack/schema";
@@ -473,16 +478,21 @@ export class ScenarioPage {
             LineExporter.options({ [LOG_LEVEL_VARIABLE]: level }),
         );
 
-        // export the spans a page in real time ended, which times them itself, to its host
+        // hand the page's metrics to its host, and its spans in real time, which times them itself
         const time = ScreenTime.parse(url.searchParams.get(TIME_PARAMETER) ?? "paused");
-        const buffer = new SpanBuffer();
-        if (time === "real") {
-            TestGlobal.expose("spans", { take: () => buffer.take().body });
-        }
+        const spans = new SpanBuffer();
+        const reader = new ManualReader();
+        TestGlobal.expose("telemetry", {
+            take: async () => ({
+                traces: spans.take().body,
+                metrics: OtlpExport.metrics((await reader.collect()).resourceMetrics).body,
+            }),
+        });
         const telemetry = exporter.telemetry(
             system.clock,
             system.telemetry.context,
-            time === "real" ? [buffer] : [],
+            time === "real" ? [spans] : [],
+            [reader],
         );
         const environment = Environment.instrument(system, telemetry);
 

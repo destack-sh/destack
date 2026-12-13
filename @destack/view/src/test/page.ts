@@ -44,6 +44,9 @@ const STEP_SAMPLING = 100;
 /** The microseconds between a start profile's samples: V8's default, for a start of seconds. */
 const START_SAMPLING = 1000;
 
+/** A memory page's telemetry, as OTLP/JSON: the spans it ended and its metrics. */
+const PageTelemetry = schema.object({ traces: schema.json(), metrics: schema.json() });
+
 /** Where a run plays its view scenarios: the package's scenario page, or a space. */
 export type ScenarioHost =
     | {
@@ -246,9 +249,6 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             const name = `step-${String(this.#steps)}.cpuprofile`;
             await Driver.save(this.#scenario, name, schema.json().parse(profile));
         }
-
-        // take the spans the step ended on the page
-        await this.#ingest();
     }
 
     /** Take one step with real input. */
@@ -313,18 +313,18 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         }
     }
 
-    /** Take the spans a page in real time ended into the run's telemetry. */
-    async #ingest(): Promise<void> {
-        if (this.#screen.time === "real" && this.#kind === "memory") {
-            const taken = await this.#screen.call("spans", "take");
-            this.simulation.telemetry.ingest(new OtlpExport("traces", taken).spans());
+    /** Flush a memory page's metrics and the spans it ended into the run's telemetry. */
+    async flush(): Promise<void> {
+        if (this.#kind === "memory") {
+            const taken = PageTelemetry.parse(await this.#screen.call("telemetry", "take"));
+            const { telemetry } = this.simulation;
+            telemetry.ingest(new OtlpExport("traces", taken.traces).spans());
+            telemetry.receive("page", new OtlpExport("metrics", taken.metrics).metrics());
         }
     }
 
     /** Read one observation from the page. */
     async observe(observation: Observation): Promise<JsonValue> {
-        await this.#ingest();
-
         return await this.#screen.observe(Observation.parse(this.#bind(observation)));
     }
 
