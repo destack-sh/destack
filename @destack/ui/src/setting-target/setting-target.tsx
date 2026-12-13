@@ -5,6 +5,7 @@ import { space } from "@destack/theme/tokens.stylex";
 import {
     For,
     type JSX,
+    Show,
     type SettingTarget,
     type SettingTargetKind,
     useLocale,
@@ -43,7 +44,7 @@ export interface SettingTargetMenuProperties {
     readonly target: SettingTarget;
 }
 
-/** Render a menu of where a setting's value applies, moving the value on a choice. */
+/** Render a menu of where a setting's value applies, moving the value to one of several. */
 export function SettingTargetMenu(properties: SettingTargetMenuProperties): JSX.Element {
     // move the value to the chosen target, one of the offered options
     const locale = useLocale();
@@ -56,29 +57,34 @@ export function SettingTargetMenu(properties: SettingTargetMenuProperties): JSX.
     };
 
     return (
-        <DropdownMenu>
-            {/* Current target */}
-            <DropdownMenuTrigger
-                render={(attributes) => (
-                    <Button {...attributes} variant="ghost" size="sm" xstyle={styles.trigger} />
-                )}
-            >
-                {locale.render(TARGET_LABELS[properties.target.current()])}
-                <Icon icon="chevron-down" />
-            </DropdownMenuTrigger>
+        <Show when={properties.target.options.length > 1}>
+            <DropdownMenu>
+                {/* Current target */}
+                <DropdownMenuTrigger
+                    render={(attributes) => (
+                        <Button {...attributes} variant="ghost" size="sm" xstyle={styles.trigger} />
+                    )}
+                >
+                    {locale.render(TARGET_LABELS[properties.target.current()])}
+                    <Icon icon="chevron-down" />
+                </DropdownMenuTrigger>
 
-            {/* Targets to move to */}
-            <DropdownMenuContent>
-                <DropdownMenuRadioGroup value={properties.target.current()} onValueChange={choose}>
-                    <For each={properties.target.options}>
-                        {(option) => (
-                            <DropdownMenuRadioItem value={option}>
-                                {locale.render(TARGET_LABELS[option])}
-                            </DropdownMenuRadioItem>
-                        )}
-                    </For>
-                </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-        </DropdownMenu>
+                {/* Targets to move to */}
+                <DropdownMenuContent>
+                    <DropdownMenuRadioGroup
+                        value={properties.target.current()}
+                        onValueChange={choose}
+                    >
+                        <For each={properties.target.options}>
+                            {(option) => (
+                                <DropdownMenuRadioItem value={option}>
+                                    {locale.render(TARGET_LABELS[option])}
+                                </DropdownMenuRadioItem>
+                            )}
+                        </For>
+                    </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </Show>
     );
 }
