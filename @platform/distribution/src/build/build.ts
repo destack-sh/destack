@@ -39,7 +39,6 @@ import { RemoteBuildStore } from "@destack/build/store";
 import { ObjectCollection } from "@destack/object/client";
 import type { MethodInput } from "@destack/object";
 import { packageObject, Release } from "@destack/registry/object";
-import { NpmTarball } from "@destack/registry/npm";
 import registryPackage from "@destack/registry/package";
 import { Toolchain } from "@destack/package/toolchain";
 import accountPackage from "@destack/account/package";
@@ -175,11 +174,6 @@ export class PlatformBuild implements AsyncDisposable {
                 ? (options.runtimes ?? BUNDLE_RUNTIMES)
                 : BuildBundle.runtimes(DistributionPlatform.targets(options.platform));
         const bundles = await new Linker(store).layer([...images.values()], runtimes);
-
-        // pack each release's npm tarball in parallel
-        await Promise.all(
-            [...images.values()].map((image) => NpmTarball.attach(store, image, store.environment)),
-        );
 
         // hand the store to the build, which closes it
         const owned = opened.move();
