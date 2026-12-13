@@ -379,8 +379,12 @@ export class NpmCopy {
         const outputs: Record<string, PackageOutput> = {};
         const required = new Map<string, NpmCopy>();
         for (const runtime of runtimes) {
-            const { output, imported } = await schedule(() =>
-                this.#convert(files, runtime, mode, writer),
+            const { output, imported } = await this.#convert(
+                files,
+                runtime,
+                mode,
+                writer,
+                schedule,
             );
             outputs[runtime] = output;
             for (const [each, npmPackage] of imported) {
@@ -420,6 +424,7 @@ export class NpmCopy {
         runtime: Runtime,
         mode: BuildMode,
         writer: BuildWriter,
+        schedule: <Result>(work: () => Promise<Result>) => Promise<Result>,
     ): Promise<{ readonly output: PackageOutput; readonly imported: [string, NpmCopy][] }> {
         // keep the published files for the host, its runtime loading no declarations, else convert them
         const converted =
@@ -438,7 +443,7 @@ export class NpmCopy {
                       runtime,
                       mode,
                       this.#environment,
-                  ).convert(this.directory, files);
+                  ).convert(this.directory, files, schedule);
         await Promise.all(
             [...converted.files].map(([path, bytes]) => writer.write(`${runtime}/${path}`, bytes)),
         );

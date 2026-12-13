@@ -127,6 +127,7 @@ export class NpmConversion {
     async convert(
         directory: string,
         installed: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,
+        schedule: <Result>(work: () => Promise<Result>) => Promise<Result> = (work) => work(),
     ): Promise<ConvertedPackage> {
         // read the installed copy where it lies, keying its modules by their paths below it
         const { files, scheduler } = this.#environment;
@@ -146,11 +147,13 @@ export class NpmConversion {
         const foreign = new Set<string>();
         const converted = new Map<string, Uint8Array<ArrayBuffer>>();
         if (modules.length > 0) {
-            // bundle as a long operation, as its plugin reads the world's files
-            const bundled = scheduler.waitUntil(
-                lexer
-                    .init()
-                    .then(() => this.#rolldown(root, modules, installed, imported, foreign)),
+            // bundle under the caller's scheduler, as its plugin reads the world's files
+            const bundled = schedule(() =>
+                scheduler.waitUntil(
+                    lexer
+                        .init()
+                        .then(() => this.#rolldown(root, modules, installed, imported, foreign)),
+                ),
             );
             for (const { path, bytes } of await bundled) {
                 converted.set(path, bytes);
