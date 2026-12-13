@@ -23,6 +23,7 @@ import { testCallKey } from "@destack/object/test";
 import { TestDatabase } from "@destack/db/test";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { CallError } from "@destack/object";
+import { ObjectError } from "../error/error.ts";
 import { eq, Table } from "@destack/db";
 import { Identifier, present, schema, toJsonSchema, Uuid } from "@destack/schema";
 import { Settlement } from "../server/index.ts";
@@ -1174,6 +1175,66 @@ test("run prepare and cancel apart", async () => {
     const after = await execute("get", { id: created.id });
 
     expect({ seen, title: after.title }).toEqual({ seen: ["prepared"], title: "cancelled" });
+});
+
+test("deny a creation before its handler", async () => {
+    // serve task versions whose handler refuses every creation
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const storage = await TestDatabase.create(objectDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const guarded = taskVersion.implement({
+        methods: {
+            create: {
+                authorize: async () => {
+                    throw ObjectError.of(
+                        "OBJECT_BLOCKED",
+                        "cannot create task: the handler refused",
+                    );
+                },
+            },
+        },
+    });
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([task, comment, guarded, taskCopy, folder]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: {
+            package: task.package,
+        },
+    });
+    const access = (user: Identifier<"user">) =>
+        userContext(user, spaceId, { environment: world }).access();
+    const created = await store
+        .mutate(access(users.frank), {
+            id: RequestId.create(world),
+            calls: [task.call("create", { spaceId, title: "Plan" })],
+        })
+        .then(([written]) => written);
+    const version = taskVersion.call("create", {
+        spaceId,
+        parent: { id: created.id },
+        title: "Draft",
+    });
+    const create = (user: Identifier<"user">) =>
+        refusal(
+            store
+                .mutate(access(user), { id: RequestId.create(world), calls: [version] })
+                .then(([written]) => written),
+        );
+
+    // deny grace before the handler, and let the handler refuse frank
+    expect([await create(users.grace), await create(users.frank)]).toEqual([
+        ["NOT_FOUND", "NOT_FOUND", `task '${created.id}' not found`],
+        ["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot create task: the handler refused"],
+    ]);
 });
 
 test("settle after failed confirmation", async () => {

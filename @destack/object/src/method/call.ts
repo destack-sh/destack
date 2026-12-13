@@ -1337,9 +1337,9 @@ export class MethodCall<
         return undefined;
     }
 
-    /** Require the receiving parent and the create permission, over grants read once. */
+    /** Require the receiving parent and the create permission on the input, reading grants once. */
     async authorizeCreate(this: MethodCall, grants?: Reader): Promise<void> {
-        // require the receiving parent and the creation
+        // require the receiving parent and the creation as the input gives it, before any hook runs
         const reader = grants ?? (await this.authorization.reader(this.scope));
         const parent = this.object.parent && this.parent();
         if (parent) {
@@ -1441,7 +1441,7 @@ export class MethodCall<
         const { object } = this;
         if (object.storage === "events" && !this.isPredicted) {
             const rows = await this.#eachItem(async (item) =>
-                Table.complete(object.table, await item.createdValues()),
+                Table.complete(object.table, await item.build()),
             );
             await EventLog.append(this, rows);
 
@@ -1486,7 +1486,7 @@ export class MethodCall<
         // build each item's row under an unused identifier
         const created = await this.#eachItem(async (item) => {
             const id = await item.#createdId();
-            const row = Table.complete(this.object.table, await item.with({ id }).createdValues());
+            const row = Table.complete(this.object.table, await item.with({ id }).build());
 
             return { item: item.with({ id }), id, row };
         });
@@ -1736,15 +1736,16 @@ export class MethodCall<
         this: MethodCall<MethodConfiguration, unknown, string>,
         conflict?: MethodConflict,
     ): Promise<Select<Table>> {
-        // answer the object the row as written matches on the key, changing the fields the conflict updates
-        const written = Row.parse(await this.createdValues());
+        // answer the object the row matches on the key, changing the fields the conflict updates
+        const columns = this.#columns();
         const existing =
-            conflict === undefined ? undefined : await this.#existing(conflict.key, written);
+            conflict === undefined ? undefined : await this.#existing(conflict.key, columns);
         if (conflict !== undefined && existing !== undefined) {
-            return this.#updateConflict(existing, written, conflict);
+            return this.#updateConflict(existing, columns, conflict);
         }
 
-        // write the created row and record its number, then record its access
+        // write the row, record a number its caller assigned, then record its access
+        const written = await this.build();
         const row = Table.complete(this.object.table, written);
         await this.write({
             table: this.object.table,
@@ -1821,8 +1822,44 @@ export class MethodCall<
         }
     }
 
-    /** Build the columns a created object is inserted with. */
-    async createdValues(this: MethodCall): Promise<Row> {
+    /** Build the row a creation writes, requiring the caller's grant to allow it at the home. */
+    async build(this: MethodCall): Promise<Row> {
+        // place an ordered object after its last sibling unless the caller placed it
+        const { object } = this;
+        const columns = this.#columns();
+        const position =
+            object.ordering === undefined || this.input["position"] !== undefined
+                ? undefined
+                : await Orderable.place(object, columns, "last", this);
+
+        // number a numbered object, unless its creator assigned the number or a later method issues it
+        const numbered =
+            object.numbering === undefined ? {} : await Numbered.created(object, columns, this);
+
+        // give a customizable object the defaults of the properties covering it
+        const properties = object.isCustomizable
+            ? await Property.created(object, Table.parse(object.table, this.input), this)
+            : {};
+
+        // assemble the row
+        const row = {
+            ...columns,
+            ...properties,
+            ...(position === undefined ? {} : { position }),
+            ...numbered,
+        };
+
+        // require the grant to allow the written row
+        const location = this.#location;
+        if (location.kind === "store" && !location.isPredicted) {
+            await location.authorization.requireWrittenWithinGrant(this.permission(), object, row);
+        }
+
+        return row;
+    }
+
+    /** Build the columns a creation gives without reads: input, callers, scope, times, manager. */
+    #columns(this: MethodCall): Row {
         // fill caller fields with a calling principal of the declared kinds, a reference by its identifier column
         const { object } = this;
         const caller = this.caller.subject;
@@ -1845,18 +1882,6 @@ export class MethodCall<
             Object.assign(callers, { [name]: Subject.object(caller) });
         }
 
-        // place an ordered object after its last sibling unless the caller placed it
-        const decoded = Table.parse(object.table, this.input);
-        const position =
-            object.ordering === undefined || this.input["position"] !== undefined
-                ? undefined
-                : await Orderable.place(
-                      object,
-                      { ...decoded, ...callers, scope: this.scope },
-                      "last",
-                      this,
-                  );
-
         // require the writer
         if (object.storage === "ephemeral" && this.writerId === undefined) {
             throw ObjectError.of(
@@ -1866,18 +1891,13 @@ export class MethodCall<
         }
 
         // assemble the columns, stamping the times and the author where the table records them
+        const decoded = Table.parse(object.table, this.input);
         const columns = object.table[TABLE].columns;
         const isCreatedTimed = Object.hasOwn(columns, "createdAt");
         const isUpdatedTimed = Object.hasOwn(columns, "updatedAt");
         const isAuthored = Object.hasOwn(columns, "createdById");
         const manager = this.manager;
         const managed = manager === null || !object.isDeclarable() ? {} : Manager.values(manager);
-
-        // number a numbered object, unless its creator assigned the number or a later method issues it
-        const numbered =
-            object.numbering === undefined
-                ? {}
-                : await Numbered.created(object, { ...decoded, scope: this.scope }, this);
 
         // stamp the time each state field starts in its state, and each field filled with the call's time
         const states = object.stamps(decoded, undefined, this.now);
@@ -1887,18 +1907,10 @@ export class MethodCall<
             ),
         );
 
-        // give a customizable object the defaults of the properties covering it
-        const properties = object.isCustomizable
-            ? await Property.created(object, decoded, this)
-            : {};
-
         return {
             ...decoded,
-            ...properties,
-            ...(position === undefined ? {} : { position }),
             ...(this.id === undefined ? {} : { id: this.id }),
             scope: this.scope,
-            ...numbered,
             ...states,
             ...times,
             ...(object.storage === "ephemeral" ? { writerId: this.writerId } : {}),
@@ -1920,11 +1932,11 @@ export class MethodCall<
         await Property.updated(this.object, this.input["properties"], this);
     }
 
-    /** Read the object that already exists under a creation's unique key, as written. */
+    /** Read the object that already exists under a creation's unique key. */
     async #existing(
         this: MethodCall,
         key: string | undefined,
-        written?: Row,
+        values: Row,
     ): Promise<Row | undefined> {
         // find nothing without a key
         if (key === undefined) {
@@ -1934,10 +1946,9 @@ export class MethodCall<
         // read the key's columns: the identifier, or a unique key's
         const { on: columns, where: covered } = this.object.uniqueKey(key);
 
-        // match the written values on those columns, the identifier the caller gives among them
-        const created = written ?? Row.parse(await this.createdValues());
-        const stored = Table.values(this.object.table, created);
-        const values = this.id === undefined ? stored : { ...stored, id: this.id };
+        // match the values on those columns, the identifier the caller gives among them
+        const stored = Table.values(this.object.table, values);
+        const keyed = this.id === undefined ? stored : { ...stored, id: this.id };
         if (columns.includes("id") && this.id === undefined) {
             throw new TypeError(
                 `answering a ${this.object.name} on an id conflict needs the caller's id`,
@@ -1945,7 +1956,7 @@ export class MethodCall<
         }
         const definition = this.object.table[TABLE];
         const matched = MATCH.parse(
-            Object.fromEntries(columns.map((column) => [column, values[column]])),
+            Object.fromEntries(columns.map((column) => [column, keyed[column]])),
         );
         const equal = {
             AND: Object.entries(matched).map(([column, value]) =>
@@ -2001,14 +2012,13 @@ export class MethodCall<
         }
     }
 
-    /** Require the create permission on the object as written. */
+    /** Require the create permission on the object as its input gives it. */
     async #requireCreatable(this: MethodCall, reader?: Reader): Promise<void> {
-        // build the row as it will be written, with column defaults
-        // TODO #Architecture: generate the identifier once before authorizing, so the check sees the inserted object
+        // build the row under an identifier, with column defaults
         const id = this.id ?? this.object.generateId(this.environment);
         const definition = this.object.table[TABLE];
-        const values = await this.with({ id }).createdValues();
-        const row = definition.defaults(Table.values(this.object.table, Row.parse(values)));
+        const values = this.with({ id }).#columns();
+        const row = definition.defaults(Table.values(this.object.table, values));
 
         // grant the creation's first relationships, then check the permission on the row
         const { authorization } = this;
