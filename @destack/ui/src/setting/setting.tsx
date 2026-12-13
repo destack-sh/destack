@@ -1,6 +1,5 @@
 import { Search } from "@destack/db";
-import { present, schema } from "@destack/schema";
-import type { ActionValue } from "@destack/object";
+import { schema } from "@destack/schema";
 import { Highlight } from "../highlight/index.ts";
 import {
     Item,
@@ -47,7 +46,7 @@ export function SettingList(properties: {
             const last = all.at(-1);
 
             // set a large control on its own, add a row to the last run of rows, or start one
-            if (inputs.placement(typeOf(setting)) !== "inline") {
+            if (inputs.placement(setting.type) !== "inline") {
                 all.push({ kind: "block", setting });
             } else if (last?.kind === "rows") {
                 last.settings.push(setting);
@@ -130,7 +129,7 @@ export function SettingBlock(properties: {
     const inputs = useSchemaInputs();
     const setting = untrack(() => properties.setting);
     const { definition } = setting;
-    const isRows = inputs.placement(typeOf(setting)) === "rows";
+    const isRows = inputs.placement(setting.type) === "rows";
     const control = () => (
         <SettingControl
             setting={properties.setting}
@@ -236,7 +235,7 @@ export function SettingControl(properties: {
 
     return (
         <ValueInput
-            type={typeOf(setting)}
+            type={setting.type}
             choices={setting.choices(locale)}
             value={schema.json().parse(value())}
             onValueChange={(next) => void set(next)}
@@ -246,11 +245,4 @@ export function SettingControl(properties: {
             search={properties.search}
         />
     );
-}
-
-/** Read the value a setting takes: its action's input. */
-export function typeOf(setting: Setting): ActionValue {
-    const [input] = setting.action.inputs;
-
-    return present(input, `the input of setting '${setting.definition.name}'`).value;
 }
