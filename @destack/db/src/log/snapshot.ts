@@ -252,7 +252,7 @@ export class Snapshot {
         }
         const order = Order.complete(Order.of(orderBy), table);
 
-        return rows.toSorted((left, right) => Order.rows(order, left, right));
+        return rows.toSorted((left, right) => Order.compare(order, table, left, right));
     }
 
     /** Read a table's rows matching a condition in no order. */
@@ -585,7 +585,9 @@ export class Snapshot {
         const windows = windowsOf(table, kept, partition);
 
         return windows.map((window) =>
-            window.toSorted((left, right) => Order.rows(order, left, right)).slice(0, query.limit),
+            window
+                .toSorted((left, right) => Order.compare(order, table, left, right))
+                .slice(0, query.limit),
         );
     }
 
@@ -714,7 +716,8 @@ export class Snapshot {
             if (
                 augmented !== null &&
                 (await decides(match, predicate, table, augmented, relations)) &&
-                (query.after === undefined || Order.rows(order, augmented, query.after) > 0)
+                (query.after === undefined ||
+                    Order.compare(order, table, augmented, query.after) > 0)
             ) {
                 matching.push(augmented);
             }

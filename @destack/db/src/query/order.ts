@@ -112,7 +112,7 @@ export const Order = {
     /** Render an order as ORDER BY expressions. */
     render(order: Order, table: Table, namespace: Namespace = { extras: {} }): SQL[] {
         return order.map((key) => {
-            const expression = Order.expression(table, key.column, namespace);
+            const expression = Order.sortKey(table, key, namespace);
 
             return key.direction === "asc"
                 ? sql`${expression} ASC NULLS FIRST`
@@ -138,19 +138,9 @@ export const Order = {
         return alternatives.length === 0 ? sql`false` : combine(alternatives, "OR");
     },
 
-    /** Compare two rows by an order. */
-    rows(order: Order, left: Row, right: Row): number {
-        for (const key of order) {
-            const compared = Order.missingFirst(
-                JsonKey.read(left, key.column),
-                JsonKey.read(right, key.column),
-            );
-            if (compared !== 0) {
-                return key.direction === "asc" ? compared : -compared;
-            }
-        }
-
-        return 0;
+    /** Compare two rows of a table by an order, enum columns in their declared order. */
+    compare(order: Order, table: Table, left: Row, right: Row): number {
+        return compareAcross(order, table, left, table, right);
     },
 
     /** Merge ordered rows of several tables with their list names. */
@@ -165,13 +155,13 @@ export const Order = {
     ): { readonly name: string; readonly row: Listed }[] {
         // take every row with its list name and key
         const entries = lists.flatMap(({ name, table, rows }) =>
-            rows.map((row) => ({ name, row, key: Key.name(table, Key.of(table, row)) })),
+            rows.map((row) => ({ name, table, row, key: Key.name(table, Key.of(table, row)) })),
         );
 
         // sort and take the first
         entries.sort(
             (left, right) =>
-                Order.rows(order, left.row, right.row) ||
+                compareAcross(order, left.table, left.row, right.table, right.row) ||
                 Order.codePoints(left.name, right.name) ||
                 Order.codePoints(left.key, right.key),
         );
@@ -251,6 +241,43 @@ export const Order = {
         return leftPoint < rightPoint ? -1 : 1;
     },
 
+    /** Read the value a column sorts a row's value by: its declared position for an enum column. */
+    rank<Value extends ColumnValue | undefined>(
+        table: Table,
+        column: string,
+        value: Value,
+    ): Value | number {
+        // keep values of other columns, and missing ones
+        const values = enumValues(table, column);
+        if (values === undefined || typeof value !== "string") {
+            return value;
+        }
+
+        // refuse a value the enum lacks, which its check keeps out of the column
+        const index = values.indexOf(value);
+        if (index === -1) {
+            throw DatabaseError.of(
+                "QUERY_INVALID",
+                `value '${value}' is invalid: '${column}' takes '${values.join("', '")}'`,
+            );
+        }
+
+        return index;
+    },
+
+    /** Render the value a key sorts by: an enum column's declared position, else the field. */
+    sortKey(table: Table, key: OrderKey, namespace: Namespace): SQLWrapper {
+        // rank an enum column's values in declared order
+        const field = Order.expression(table, key.column, namespace);
+        const values = enumValues(table, key.column);
+        if (values === undefined) {
+            return field;
+        }
+        const cases = values.map((value, index) => sql` WHEN ${value} THEN ${index}`);
+
+        return sql`(CASE ${field}${sql.join(cases, sql.raw(""))} END)`;
+    },
+
     /** Render a computed value, a key of a JSON column or a column to sort by. */
     expression(table: Table, name: string, namespace: Namespace = { extras: {} }): SQLWrapper {
         const expression = namespace.extras[name];
@@ -276,29 +303,66 @@ export const Order = {
 /** Match rows equal to a row's value of one key. */
 function equal(table: Table, key: OrderKey, row: Row, namespace: Namespace): SQL {
     // match a missing value, or a present one bound as the field reads it
-    const field = Order.expression(table, key.column, namespace);
-    const value = JsonKey.read(row, key.column);
+    const field = Order.sortKey(table, key, namespace);
+    const value = Order.rank(table, key.column, JsonKey.read(row, key.column));
 
     return value === null || value === undefined
         ? sql`${field} IS NULL`
-        : sql`${field} = ${Order.bind(field, value)}`;
+        : sql`${field} = ${bindSortKey(table, field, key, value)}`;
 }
 
 /** Match rows after a row's value of one key. */
 function follow(table: Table, key: OrderKey, row: Row, namespace: Namespace): SQL {
     // follow a missing value by every present one when ascending
-    const field = Order.expression(table, key.column, namespace);
-    const value = JsonKey.read(row, key.column);
+    const field = Order.sortKey(table, key, namespace);
+    const value = Order.rank(table, key.column, JsonKey.read(row, key.column));
     if (value === null || value === undefined) {
         return key.direction === "asc" ? sql`${field} IS NOT NULL` : sql`false`;
     }
 
     // follow a present value by greater ones, or smaller and missing ones when descending
-    const bound = Order.bind(field, value);
+    const bound = bindSortKey(table, field, key, value);
 
     return key.direction === "asc"
         ? sql`${field} > ${bound}`
         : sql`(${field} < ${bound} OR ${field} IS NULL)`;
+}
+
+/** Bind a row's sort key: an enum's position as it is, else as the field reads it. */
+function bindSortKey(
+    table: Table,
+    field: SQLWrapper,
+    key: OrderKey,
+    value: ColumnValue,
+): SQLWrapper {
+    return enumValues(table, key.column) === undefined ? Order.bind(field, value) : sql`${value}`;
+}
+
+/** Compare two rows, each of its own table, by an order, missing values lowest. */
+function compareAcross(
+    order: Order,
+    leftTable: Table,
+    left: Row,
+    rightTable: Table,
+    right: Row,
+): number {
+    for (const key of order) {
+        // rank each value by its own table, then compare
+        const compared = Order.missingFirst(
+            Order.rank(leftTable, key.column, JsonKey.read(left, key.column)),
+            Order.rank(rightTable, key.column, JsonKey.read(right, key.column)),
+        );
+        if (compared !== 0) {
+            return key.direction === "asc" ? compared : -compared;
+        }
+    }
+
+    return 0;
+}
+
+/** Read the values an enum column declares, in their order, absent for any other column. */
+function enumValues(table: Table, column: string): readonly string[] | undefined {
+    return table[TABLE].columns[column]?.definition.enumValues;
 }
 
 /** Compare two numbers or exact integers by value. */

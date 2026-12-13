@@ -121,7 +121,9 @@ function random(seed: { value: number }): number {
 
 /** Sort rows of the item table by key. */
 function byKey(rows: readonly Row[]): Row[] {
-    return rows.toSorted((left, right) => Order.rows(Order.complete([], item), left, right));
+    return rows.toSorted((left, right) =>
+        Order.compare(Order.complete([], item), item, left, right),
+    );
 }
 
 test("read earlier positions", async () => {
@@ -171,7 +173,7 @@ test("read earlier positions", async () => {
         const snapshot = database.log.at(position);
         const matching = rows.filter((row) => row.scope === "inbox" && row.rank >= 2);
         const sorted = matching.toSorted((left, right) =>
-            Order.rows(Order.complete(Order.of(orderBy), item), left, right),
+            Order.compare(Order.complete(Order.of(orderBy), item), item, left, right),
         );
 
         // read the first rows of each folder at once, as a read per folder has them
@@ -179,7 +181,7 @@ test("read earlier positions", async () => {
             rows
                 .filter((row) => row.scope === scope && row.rank >= 2)
                 .toSorted((left, right) =>
-                    Order.rows(Order.complete(Order.of(orderBy), item), left, right),
+                    Order.compare(Order.complete(Order.of(orderBy), item), item, left, right),
                 )
                 .slice(0, 3);
         expect([
@@ -405,7 +407,7 @@ test("read under an overlay", async () => {
         const shown = [...kept, ...[...overlay.values()].filter((row) => row !== null)];
         const matching = shown.filter((row) => row.scope === "inbox" && row.rank >= 2);
         const sorted = matching.toSorted((left, right) =>
-            Order.rows(Order.complete(Order.of(orderBy), item), left, right),
+            Order.compare(Order.complete(Order.of(orderBy), item), item, left, right),
         );
         expect([
             position?.sequence,
@@ -453,7 +455,7 @@ test("select by text and integer keys", async () => {
         ],
     );
     expect(
-        rows.toSorted((left, right) => Order.rows(Order.complete([], part), left, right)),
+        rows.toSorted((left, right) => Order.compare(Order.complete([], part), part, left, right)),
     ).toEqual([
         { upload: "u", number: 2, scope: "inbox", size: 20 },
         { upload: "v", number: 1, scope: "inbox", size: 30 },

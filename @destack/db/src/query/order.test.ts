@@ -2,7 +2,7 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { type JsonValue, schema } from "@destack/schema";
 import { TestDatabase } from "../test/database.ts";
 import { defineTable, Table } from "../table/table.ts";
-import { boolean, integer, json, text } from "../table/column.ts";
+import { boolean, integer, json, text, textEnum } from "../table/column.ts";
 import { Order, type OrderKey } from "./order.ts";
 import { testSimulation } from "@destack/test/world";
 
@@ -21,6 +21,8 @@ const sample = defineTable("order_sample", {
     isOpen: boolean("is_open"),
     /** An instant. */
     dueAt: integer("due_at"),
+    /** A stage, which sorts in its declared order. */
+    stage: textEnum("stage", ["later", "now", "done"]),
     /** The same kinds of values under keys of one JSON object, a key missing for a null. */
     extra: json("extra", schema.record(schema.string(), schema.json())).notNull(),
 });
@@ -31,6 +33,7 @@ const VALUES: Readonly<Record<string, readonly JsonValue[]>> = {
     rank: [-1, 0, 3, null],
     isOpen: [true, false, null],
     dueAt: [0, 1790244000123, null],
+    stage: ["later", "now", "done", null],
 };
 
 /** The fields orders sort by: the columns, and the same values under keys of the JSON column. */
@@ -98,7 +101,7 @@ test("sort and page alike", async () => {
             direction: pick(["asc", "desc"] as const, seed),
         }));
         const order = Order.complete(keys, sample);
-        const sorted = rows.toSorted((left, right) => Order.rows(order, left, right));
+        const sorted = rows.toSorted((left, right) => Order.compare(order, sample, left, right));
         const cursor = pick(sorted, seed);
 
         // match the SQL order and page

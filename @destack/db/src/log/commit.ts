@@ -877,7 +877,7 @@ export class Transaction {
         }
 
         // order and bound the rows
-        const sorted = kept.toSorted((left, right) => Order.rows(order, left, right));
+        const sorted = kept.toSorted((left, right) => Order.compare(order, table, left, right));
         const bounded = options.limit === undefined ? sorted : sorted.slice(0, options.limit);
 
         return bounded.map((row) => Table.completeRow(table, row));
