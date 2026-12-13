@@ -359,9 +359,10 @@ export class GridListControl<Item> {
         });
     }
 
-    /** Report whether the list has no items, pending while they are. */
+    /** Report whether the list draws no rows: no items, and no headings of folded sections. */
     isEmpty(): boolean {
-        return this.collection.size() === 0;
+        // count headings too, as a folded section draws its heading without its items
+        return this.#rows().keys.length === 0;
     }
 
     /** The focused item, undefined while the grid list has none. */

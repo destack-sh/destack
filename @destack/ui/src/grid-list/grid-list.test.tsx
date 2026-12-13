@@ -110,6 +110,36 @@ test("wait in a loading boundary, then tell it is empty", async () => {
     ]);
 });
 
+test("tell a list empty only without rows, the headings of folded sections included", () => {
+    // render a list of one folded section, then of none
+    const [sections, setSections] = createSignal<CollectionSection<string>[]>([
+        { key: "todo", label: "To do", items: [] },
+    ]);
+    const { container } = render(() => {
+        const grid = new GridListControl<string>({
+            sections,
+            key: (each) => each,
+            text: (each) => each,
+            hasEmptySections: true,
+        });
+
+        return (
+            <GridListProvider control={grid}>
+                <GridListEmpty>No tasks</GridListEmpty>
+            </GridListProvider>
+        );
+    });
+    const folded = markup(container);
+    setSections([]);
+    flush();
+
+    // expect the note only once no heading is left
+    expect([folded, markup(container)]).toEqual([
+        "",
+        '<div data-slot="grid-list-empty">No tasks</div>',
+    ]);
+});
+
 test("refuse disabled cells", () => {
     // render the digits with the second disabled, and click the first two
     const picked: string[] = [];
