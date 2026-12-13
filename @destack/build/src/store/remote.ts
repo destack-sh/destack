@@ -14,6 +14,9 @@ import { type BuildStore, FileParts, MAX_WRITE_BYTES, PACK_BYTES } from "./store
 import { BuildAttachment, BuildObject } from "./object.ts";
 import { FORMAT_HEADER } from "./server.ts";
 
+/** How many independent file uploads push concurrently before recording manifests and images. */
+const UPLOAD_CONCURRENCY = 4;
+
 /** A build store another host serves over HTTP: has, read and write below a scope. */
 export class RemoteBuildStore {
     /** The URL the store is reached at below its scope, ending in a slash. */
@@ -224,21 +227,38 @@ export class RemoteBuildStore {
                 (BuildObject.isSubject(object) && found(attachments, object.digest).length > 0),
         );
 
-        // send each file past a pack in parts first, so every build's files arrive before it
-        for (const file of lacking.filter((object) => RemoteBuildStore.#isParted(object))) {
+        // send each file past a pack in parts first, concurrently, so every build's files arrive before it
+        const parted = lacking.filter((object) => RemoteBuildStore.#isParted(object));
+        for (let start = 0; start < parted.length; start += UPLOAD_CONCURRENCY) {
             signal?.throwIfAborted();
-            await this.#sendParts(store, file, signal);
+            await Promise.all(
+                parted
+                    .slice(start, start + UPLOAD_CONCURRENCY)
+                    .map((file) => this.#sendParts(store, file, signal)),
+            );
         }
 
-        // write the others in order, attachments after their builds
+        // write file-only uploads concurrently first, then uploads carrying manifests or images in order
         const whole = lacking.filter((object) => !RemoteBuildStore.#isParted(object));
-        for (const upload of RemoteBuildStore.uploads(whole, attachments)) {
+        const uploads = RemoteBuildStore.uploads(whole, attachments);
+        const send = (upload: (typeof uploads)[number]) => {
             signal?.throwIfAborted();
             const entries = concatenated(
                 store.read(upload.objects),
                 BuildObject.attachments(upload.attachments, store.environment.crypto),
             );
-            await this.write(entries, signal);
+
+            return this.write(entries, signal);
+        };
+        const isFileOnly = (upload: (typeof uploads)[number]) =>
+            upload.attachments.length === 0 &&
+            upload.objects.every((object) => object.kind === "file");
+        const fileUploads = uploads.filter(isFileOnly);
+        for (let start = 0; start < fileUploads.length; start += UPLOAD_CONCURRENCY) {
+            await Promise.all(fileUploads.slice(start, start + UPLOAD_CONCURRENCY).map(send));
+        }
+        for (const upload of uploads.filter((each) => !isFileOnly(each))) {
+            await send(upload);
         }
     }
 
