@@ -16,12 +16,11 @@ import {
     authenticatorCode,
     Enrollment,
     TestBrowser,
-    OPERATOR_EMAIL,
     PersonSignIn,
     HOME,
     TestPerson,
-    PLATFORM_HANDLE,
 } from "@destack/account/test";
+import { OPERATOR_EMAIL, PLATFORM_HANDLE } from "@destack/account/test/server";
 import { TestDatabase } from "@destack/db/test";
 import type { Clock, Environment } from "@destack/environment";
 import { testBuild, testSimulation } from "@destack/object/test";
