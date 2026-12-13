@@ -256,10 +256,12 @@ export class Deployment {
         const login = present(await device.login(), "a login on the device");
         const session = await device.session(login.id);
 
-        // install each one, which Home brings later
-        for (const handle of [PLATFORM.handle, ...PLATFORM.publishers]) {
-            await Deployment.#forge(device, session, handle);
-        }
+        // install each one in parallel, which Home brings later
+        await Promise.all(
+            [PLATFORM.handle, ...PLATFORM.publishers].map((handle) =>
+                Deployment.#forge(device, session, handle),
+            ),
+        );
     }
 
     /** Set up the platform's published home as its operator: apps, plans, routes, payments. */
