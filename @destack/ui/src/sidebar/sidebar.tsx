@@ -170,6 +170,8 @@ const styles = style.create({
         paddingBlockStart: space[2],
     },
     sized: (pixels: number) => ({ width: `${String(pixels)}px` }),
+    // fill the box its container sizes, as a sidebar that never collapses
+    fill: { width: "100%" },
     resizing: { transitionDuration: "0s" },
     offcanvas: { width: 0, borderWidth: 0 },
     icon: { width: width.sidebarIcon },
@@ -579,7 +581,7 @@ const SIDEBAR_COLLAPSES = {
     },
     none: {
         title: t.context("option")`None`,
-        description: t`Stays open at its full width.`,
+        description: t`Stays open, as wide as its container.`,
     },
 };
 
@@ -724,10 +726,20 @@ export const Sidebar = defineComponent({
 
             return pixels === undefined ? widths[control.placement] : styles.sized(pixels);
         };
-        const sizing = () =>
-            control.isOpen() || properties.collapsible === "none"
-                ? dragged()
-                : styles[properties.collapsible === "icon" ? "icon" : "offcanvas"];
+        const sizing = () => {
+            // fill the container
+            if (properties.collapsible === "none") {
+                return styles.fill;
+            }
+            // follow the drag or the theme while open
+            else if (control.isOpen()) {
+                return dragged();
+            }
+            // collapse to icons or away
+            else {
+                return styles[properties.collapsible === "icon" ? "icon" : "offcanvas"];
+            }
+        };
 
         return (
             <>
@@ -773,7 +785,7 @@ export const Sidebar = defineComponent({
                                     {...style.attrs(
                                         styles.inner,
                                         properties.variant === "inset" && styles.insetInner,
-                                        dragged(),
+                                        properties.collapsible === "none" ? styles.fill : dragged(),
                                     )}
                                 >
                                     {properties.children}
