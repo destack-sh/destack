@@ -311,9 +311,11 @@ export class Deployment {
         const finance = session.client(financePackage, host);
         await Deployment.#seller(finance, home, owner);
         const products = await finance.product.findMany({ scope: home, where: { account: owner } });
-        for (const plan of Object.values(PLANS)) {
-            await Deployment.#plan(finance, home, owner, plan, products);
-        }
+        await Promise.all(
+            Object.values(PLANS).map((plan) =>
+                Deployment.#plan(finance, home, owner, plan, products),
+            ),
+        );
 
         // serve the universe's pages from Home
         const { domain } = this.universe;
@@ -520,34 +522,44 @@ export class Deployment {
                   });
         const parent = { id: product.id };
 
+        // read the plan's prices and grants in parallel
+        const [priced, granted] = await Promise.all([
+            finance.price.findMany({ scope: space, where: { parent } }),
+            finance.productFeature.findMany({ scope: space, where: { parent } }),
+        ]);
+
         // create the missing prices, refusing a changed one, since prices never change
-        const priced = await finance.price.findMany({ scope: space, where: { parent } });
-        for (const price of Object.values(prices)) {
+        const missingPrices = Object.values(prices).filter((price) => {
             const same = priced.find((each) => each.currency === price.currency);
-            if (same === undefined) {
-                await finance.price.create({ spaceId: space, parent, ...price });
-            } else if (same.unitAmount !== price.unitAmount) {
+            if (same !== undefined && same.unitAmount !== price.unitAmount) {
                 throw new Error(
                     `price '${price.currency}' of '${plan.name.source}' changed: archive it, then seed again`,
                 );
             }
-        }
 
-        // create or update the grants
-        const granted = await finance.productFeature.findMany({ scope: space, where: { parent } });
-        for (const grant of Object.values(productFeatures)) {
-            const same = granted.find(
-                (each) => each.packageId === grant.packageId && each.feature === grant.feature,
-            );
-            await (same === undefined
-                ? finance.productFeature.create({ spaceId: space, parent, ...grant })
-                : finance.productFeature.update({
-                      spaceId: space,
-                      id: same.id,
-                      revision: same.revision,
-                      value: grant.value,
-                  }));
-        }
+            return same === undefined;
+        });
+
+        // create the missing prices and create or update the grants concurrently
+        await Promise.all([
+            ...missingPrices.map((price) =>
+                finance.price.create({ spaceId: space, parent, ...price }),
+            ),
+            ...Object.values(productFeatures).map((grant) => {
+                const same = granted.find(
+                    (each) => each.packageId === grant.packageId && each.feature === grant.feature,
+                );
+
+                return same === undefined
+                    ? finance.productFeature.create({ spaceId: space, parent, ...grant })
+                    : finance.productFeature.update({
+                          spaceId: space,
+                          id: same.id,
+                          revision: same.revision,
+                          value: grant.value,
+                      });
+            }),
+        ]);
     }
 
     /** Create a route, or update the installation and rules of the one at its hostname and path. */
