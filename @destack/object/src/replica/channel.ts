@@ -272,15 +272,19 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 2, oldest: 2 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 3, oldest: 3 });
 
-/** A frame on the channel with its format, its address and its trace, as W3C headers. */
+/** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 const Envelope = schema.object({
     format: schema.unknown(),
     to: schema.string(),
     trace: schema.record(schema.string(), schema.string()),
+    isTraced: schema.boolean(),
     frame: schema.unknown(),
 });
+
+/** An envelope's format and address, which every format shares, ignoring its other fields. */
+const EnvelopeAddress = Envelope.pick({ format: true, to: true }).loose();
 
 /** An open send of a party: its pages, then its answer or failure. */
 interface OpenSend {
@@ -1499,7 +1503,7 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
-    /** Send frames with their trace, and take each one in a span below its sender's. */
+    /** Send frames with their trace, and take each traced one in a span below its sender's. */
     static #propagate(
         channel: Channel<unknown>,
         isOwn: (to: string) => boolean,
@@ -1507,7 +1511,7 @@ export class ObjectChannel implements ObjectRemote {
         scope: TelemetryScope,
         telemetry: Environment["telemetry"],
     ): Channel<Frame> {
-        // send each frame to its address with the active trace
+        // send each frame to its address with the active trace and whether it traces
         const notify = (frame: Frame) => {
             const trace = new Headers();
             Telemetry.inject(trace, telemetry);
@@ -1515,6 +1519,7 @@ export class ObjectChannel implements ObjectRemote {
                 format: CHANNEL_FORMAT.tag,
                 to: address(frame),
                 trace: Object.fromEntries(trace),
+                isTraced: telemetry.isTraced(),
                 frame,
             });
         };
@@ -1528,14 +1533,14 @@ export class ObjectChannel implements ObjectRemote {
                     ...listener,
                     receive: (value) => {
                         // skip another party's frames before parsing them
-                        const envelope = Envelope.parse(value);
-                        if (!isOwn(envelope.to)) {
+                        const addressed = EnvelopeAddress.parse(value);
+                        if (!isOwn(addressed.to)) {
                             return;
                         }
 
                         // refuse a frame of another build's format, which this build cannot read
-                        if (envelope.format !== CHANNEL_FORMAT.tag) {
-                            const format = JSON.stringify(envelope.format) ?? "none";
+                        if (addressed.format !== CHANNEL_FORMAT.tag) {
+                            const format = JSON.stringify(addressed.format) ?? "none";
                             refuse(
                                 ObjectChannel.#unavailable(
                                     `the channel is unavailable: format ${format} is not ${CHANNEL_FORMAT.tag}`,
@@ -1544,23 +1549,33 @@ export class ObjectChannel implements ObjectRemote {
                             return;
                         }
 
-                        // take each own frame below its sender's trace, parsing it in the span
-                        const parent = Telemetry.extract(new Headers(envelope.trace), telemetry);
-                        const received = telemetry.context.with(parent, () =>
-                            scope.span("destack.channel.receive", {}, (span) => {
-                                // read the frame's kind and items, then take it
-                                const frame = Frame.parse(envelope.frame);
-                                span.setAttribute(FRAME_ATTRIBUTE, frame.kind);
-                                if (
-                                    frame.kind === "value" ||
-                                    (frame.kind === "advance" && "value" in frame)
-                                ) {
-                                    span.setAttribute(ITEMS_ATTRIBUTE, count(frame.value));
-                                }
-                                listener.receive(frame);
-                            }),
-                        );
-                        received.catch((error: unknown) => globalThis.reportError(error));
+                        // take an untraced frame without a span, as its sender suppressed tracing
+                        const envelope = Envelope.parse(value);
+                        if (!envelope.isTraced) {
+                            telemetry.untraced(() => listener.receive(Frame.parse(envelope.frame)));
+                        }
+                        // take a traced frame below its sender's trace, parsing it in the span
+                        else {
+                            const parent = Telemetry.extract(
+                                new Headers(envelope.trace),
+                                telemetry,
+                            );
+                            const received = telemetry.context.with(parent, () =>
+                                scope.span("destack.channel.receive", {}, (span) => {
+                                    // read the frame's kind and items, then take it
+                                    const frame = Frame.parse(envelope.frame);
+                                    span.setAttribute(FRAME_ATTRIBUTE, frame.kind);
+                                    if (
+                                        frame.kind === "value" ||
+                                        (frame.kind === "advance" && "value" in frame)
+                                    ) {
+                                        span.setAttribute(ITEMS_ATTRIBUTE, count(frame.value));
+                                    }
+                                    listener.receive(frame);
+                                }),
+                            );
+                            received.catch((error: unknown) => globalThis.reportError(error));
+                        }
                     },
                 }),
         };
