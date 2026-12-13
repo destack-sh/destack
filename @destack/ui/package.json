@@ -133,6 +133,7 @@
         "./text": "./src/text/index.ts",
         "./text-editor": "./src/text-editor/index.ts",
         "./textarea": "./src/textarea/index.ts",
+        "./theme-swatch": "./src/theme-swatch/index.ts",
         "./time-field": "./src/time-field/index.ts",
         "./timing-field": "./src/timing-field/index.ts",
         "./toast": "./src/toast/index.ts",
