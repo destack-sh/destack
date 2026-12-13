@@ -214,25 +214,7 @@ export class PostgresPool {
             }
 
             // set the session defaults one creator at a time, as concurrent changes fail
-            await sql.begin(async (transaction) => {
-                // read the defaults set, under the lock
-                await transaction`SELECT pg_advisory_xact_lock(${DEFAULTS_LOCK}, hashtext(${name}))`;
-                const [read] = await transaction<{ readonly settings: string[] | null }[]>`
-                    SELECT setting.setconfig AS settings FROM pg_database AS database
-                    LEFT JOIN pg_db_role_setting AS setting
-                        ON setting.setdatabase = database.oid AND setting.setrole = 0
-                    WHERE database.datname = ${name}`;
-                const settings = read?.settings ?? [];
-
-                // set each one missing
-                for (const { name: setting, value, shown } of SESSION_DEFAULTS) {
-                    if (!settings.includes(`${setting}=${shown}`)) {
-                        await transaction.unsafe(
-                            `ALTER DATABASE "${name}" SET ${setting} = ${value}`,
-                        );
-                    }
-                }
-            });
+            await PostgresPool.#applyDefaults(sql, name);
         });
     }
 
@@ -243,6 +225,53 @@ export class PostgresPool {
     ): Promise<void> {
         await this.run(environment, async (sql) => {
             await sql.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+        });
+    }
+
+    /** Clone an existing database into a target database, replacing the target if present. */
+    async clone(
+        source: string,
+        target: string,
+        environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
+    ): Promise<void> {
+        await this.run(environment, async (sql) => {
+            // drop any existing target, clone from template, and apply session defaults
+            await sql.unsafe(`DROP DATABASE IF EXISTS "${target}" WITH (FORCE)`);
+            await sql.unsafe(`CREATE DATABASE "${target}" TEMPLATE "${source}"`);
+            await PostgresPool.#applyDefaults(sql, target);
+        });
+    }
+
+    /** Report whether a database exists on the server. */
+    async exists(
+        name: string,
+        environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
+    ): Promise<boolean> {
+        return this.run(environment, async (sql) => {
+            const rows = await sql`SELECT 1 FROM pg_database WHERE datname = ${name}`;
+
+            return rows.length > 0;
+        });
+    }
+
+    /** Apply the pool's required session defaults to a database under an advisory lock. */
+    static async #applyDefaults(sql: postgres.Sql, name: string): Promise<void> {
+        await sql.begin(async (transaction) => {
+            // read the defaults set, under the lock
+            await transaction`SELECT pg_advisory_xact_lock(${DEFAULTS_LOCK}, hashtext(${name}))`;
+            const [read] = await transaction<{ readonly settings: string[] | null }[]>`
+                SELECT setting.setconfig AS settings FROM pg_database AS database
+                LEFT JOIN pg_db_role_setting AS setting
+                    ON setting.setdatabase = database.oid AND setting.setrole = 0
+                WHERE database.datname = ${name}`;
+            const settings = read?.settings ?? [];
+
+            // set each one missing
+            for (const { name: setting, value, shown } of SESSION_DEFAULTS) {
+                if (!settings.includes(`${setting}=${shown}`)) {
+                    await transaction.unsafe(`ALTER DATABASE "${name}" SET ${setting} = ${value}`);
+                }
+            }
         });
     }
 
