@@ -19,12 +19,14 @@ export type PointerButton = "primary" | "secondary";
 
 /** The device a browser driver points with: it moves, presses and releases as that device does. */
 export interface BrowserPointer {
-    /** Move from one point to another in steps. */
-    readonly move: (from: ViewportPoint, to: ViewportPoint) => Promise<void>;
-    /** Press a button at a point. */
-    readonly down: (at: ViewportPoint, button: PointerButton) => Promise<void>;
-    /** Release the button it pressed, at a point. */
-    readonly up: (at: ViewportPoint) => Promise<void>;
+    /** Where the pointer is. */
+    readonly point: ViewportPoint;
+    /** Move to a point in steps. */
+    readonly move: (to: ViewportPoint) => Promise<void>;
+    /** Press a button where the pointer is. */
+    readonly down: (button: PointerButton) => Promise<void>;
+    /** Release the button it pressed, where the pointer is. */
+    readonly up: () => Promise<void>;
 }
 
 /** Open the pointer a scenario's globals ask for on a page, a mouse when they ask for none. */
@@ -51,19 +53,27 @@ class MousePointer implements BrowserPointer {
     readonly #page: Page;
     /** The button it pressed last. */
     #button: "left" | "right" = "left";
+    /** Where the mouse is. */
+    #point: ViewportPoint = { x: 0, y: 0 };
 
     /** Create a mouse on a page. */
     constructor(page: Page) {
         this.#page = page;
     }
 
+    /** Read where the pointer is. */
+    get point(): ViewportPoint {
+        return this.#point;
+    }
+
     /** Move the mouse to a point in steps. */
-    async move(_from: ViewportPoint, to: ViewportPoint): Promise<void> {
+    async move(to: ViewportPoint): Promise<void> {
+        this.#point = to;
         await this.#page.mouse.move(to.x, to.y, { steps: MOVE_STEPS });
     }
 
     /** Press a mouse button. */
-    async down(_at: ViewportPoint, button: PointerButton): Promise<void> {
+    async down(button: PointerButton): Promise<void> {
         this.#button = buttonOf(button);
         await this.#page.mouse.down({ button: this.#button });
     }
@@ -80,17 +90,29 @@ class TouchPointer implements BrowserPointer {
     readonly #session: CDPSession;
     /** Whether the finger is on the screen, which a move needs to send anything. */
     #isDown = false;
+    /** Where the finger is, or hovers. */
+    #point: ViewportPoint = { x: 0, y: 0 };
 
     /** Create a finger on a session. */
     constructor(session: CDPSession) {
         this.#session = session;
     }
 
+    /** Read where the pointer is. */
+    get point(): ViewportPoint {
+        return this.#point;
+    }
+
     /** Slide a finger that is down to a point, and send nothing for one that hovers. */
-    async move(from: ViewportPoint, to: ViewportPoint): Promise<void> {
+    async move(to: ViewportPoint): Promise<void> {
+        // move the finger, sending nothing while it hovers
+        const from = this.#point;
+        this.#point = to;
         if (!this.#isDown) {
             return;
         }
+
+        // slide it in steps
         for (const point of stepsBetween(from, to)) {
             await this.#session.send("Input.dispatchTouchEvent", {
                 type: "touchMove",
@@ -99,12 +121,12 @@ class TouchPointer implements BrowserPointer {
         }
     }
 
-    /** Land the finger at a point. */
-    async down(at: ViewportPoint): Promise<void> {
+    /** Land the finger where it is. */
+    async down(): Promise<void> {
         this.#isDown = true;
         await this.#session.send("Input.dispatchTouchEvent", {
             type: "touchStart",
-            touchPoints: [{ ...at, id: 1 }],
+            touchPoints: [{ ...this.#point, id: 1 }],
         });
     }
 
@@ -121,28 +143,38 @@ class PenPointer implements BrowserPointer {
     readonly #session: CDPSession;
     /** The button the pen presses, none while it hovers. */
     #button: "left" | "right" | "none" = "none";
+    /** Where the pen is. */
+    #point: ViewportPoint = { x: 0, y: 0 };
 
     /** Create a pen on a session. */
     constructor(session: CDPSession) {
         this.#session = session;
     }
 
+    /** Read where the pointer is. */
+    get point(): ViewportPoint {
+        return this.#point;
+    }
+
     /** Move the pen to a point in steps. */
-    async move(from: ViewportPoint, to: ViewportPoint): Promise<void> {
+    async move(to: ViewportPoint): Promise<void> {
+        // move the pen in steps
+        const from = this.#point;
+        this.#point = to;
         for (const point of stepsBetween(from, to)) {
             await this.#send("mouseMoved", point);
         }
     }
 
-    /** Press the pen at a point. */
-    async down(at: ViewportPoint, button: PointerButton): Promise<void> {
+    /** Press the pen where it is. */
+    async down(button: PointerButton): Promise<void> {
         this.#button = buttonOf(button);
-        await this.#send("mousePressed", at);
+        await this.#send("mousePressed", this.#point);
     }
 
-    /** Lift the pen at a point. */
-    async up(at: ViewportPoint): Promise<void> {
-        await this.#send("mouseReleased", at);
+    /** Lift the pen where it is. */
+    async up(): Promise<void> {
+        await this.#send("mouseReleased", this.#point);
         this.#button = "none";
     }
 

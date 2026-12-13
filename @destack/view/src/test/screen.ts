@@ -68,8 +68,6 @@ export class BrowserScreen {
     readonly #errors: string[];
     /** The server's answer to the page's load. */
     readonly #load: Response;
-    /** Where the pointer is. */
-    #point: ViewportPoint = { x: 0, y: 0 };
 
     /** Create the screen of a loaded page, its pointer and the errors it collects. */
     constructor(
@@ -194,14 +192,14 @@ export class BrowserScreen {
             await this.#focus(step.focus, false);
         } else if ("click" in step) {
             await this.#pointerMove(step.click, step.position);
-            await this.#pointer.down(this.#point, step.button ?? "primary");
-            await this.#pointer.up(this.#point);
+            await this.#pointer.down(step.button ?? "primary");
+            await this.#pointer.up();
         } else if ("pointerMove" in step) {
             await this.#pointerMove(step.pointerMove, step.position);
         } else if ("pointerDown" in step) {
-            await this.#pointer.down(this.#point, step.pointerDown.button ?? "primary");
+            await this.#pointer.down(step.pointerDown.button ?? "primary");
         } else if ("pointerUp" in step) {
-            await this.#pointer.up(this.#point);
+            await this.#pointer.up();
         } else if ("wheel" in step) {
             const { deltaX = 0, deltaY = 0 } = step.wheel;
             await this.#scroll(() => this.page.mouse.wheel(deltaX, deltaY));
@@ -399,7 +397,6 @@ export class BrowserScreen {
         position: { readonly x: number; readonly y: number } | undefined,
     ): Promise<void> {
         // read the point of the element in the page, add the offset of the frame, and move there
-        const from = this.#point;
         const { frame, locator, offset } = await this.#enter(target);
         const point = Point.parse(await this.#call(frame, "screen", "point", [locator, position]));
         const to = { x: offset.x + point.x, y: offset.y + point.y };
@@ -411,8 +408,7 @@ export class BrowserScreen {
                 `pointing at ${JSON.stringify(target)} is invalid: its point '${String(to.x)}', '${String(to.y)}' lies outside the viewport`,
             );
         }
-        this.#point = to;
-        await this.#pointer.move(from, to);
+        await this.#pointer.move(to);
     }
 
     /** Focus the element of a locator. */
