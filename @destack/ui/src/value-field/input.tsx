@@ -7,6 +7,7 @@ import { swatches } from "@destack/theme/swatch";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import { Checkbox, CheckboxGroup } from "../checkbox/index.ts";
+import { useFieldSize } from "../field/index.ts";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "../item/index.ts";
 import { Switch } from "../switch/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -93,6 +94,9 @@ export function ChoiceInput(
         properties.choices.some((choice) => choice.color !== undefined) &&
         properties.choices.every((choice) => choice.color !== undefined || choice.value === null);
 
+    // read the size of the fields around
+    const fieldSize = useFieldSize();
+
     // show swatches for colors, segments for a few icons, and otherwise a select
     return (
         <Show when={!isColored()} fallback={<SwatchInput {...properties} choose={choose} />}>
@@ -101,6 +105,7 @@ export function ChoiceInput(
                 fallback={
                     <Select
                         xstyle={styles.control}
+                        size={fieldSize}
                         aria-label={properties["aria-label"]}
                         aria-describedby={properties["aria-describedby"]}
                         required={properties.required}
@@ -137,6 +142,7 @@ export function ChoiceInput(
                 {/* Segments, for a few choices side by side */}
                 <ToggleGroup
                     variant="segmented"
+                    size={fieldSize}
                     aria-label={properties["aria-label"]}
                     aria-describedby={properties["aria-describedby"]}
                     disabled={properties.disabled === true}

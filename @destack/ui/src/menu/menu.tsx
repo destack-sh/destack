@@ -66,7 +66,7 @@ import {
 import { Calendar } from "../calendar/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { gutter } from "./gutter.stylex.ts";
-import { Field, FieldLabel } from "../field/index.ts";
+import { Field, FieldLabel, FieldSizeContext } from "../field/index.ts";
 import type { LabelProperties } from "../label/index.ts";
 import { Input } from "../input/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -1398,18 +1398,21 @@ export function MenuChoice(properties: MenuElementProperties<HTMLSpanElement>): 
 
 /** Render a control in a menu beside its label, lined up with the items. */
 export function MenuField(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
+    // size the control down to fit the row
     return (
         <Field
             orientation="horizontal"
-            {...properties}
+            {...omit(properties, "children")}
             xstyle={[styles.field, properties.xstyle]}
-        />
+        >
+            <FieldSizeContext value="sm">{properties.children}</FieldSizeContext>
+        </Field>
     );
 }
 
-/** Render the label of a menu's control, with its icon, as an item's text reads. */
+/** Render the label of a menu's control, with its icon, at the size of an item's text. */
 export function MenuFieldLabel(properties: LabelProperties): JSX.Element {
-    return <FieldLabel {...properties} xstyle={[styles.fieldLabel, properties.xstyle]} />;
+    return <FieldLabel {...properties} xstyle={[text.sm, styles.fieldLabel, properties.xstyle]} />;
 }
 
 /** Render the keyboard shortcut of an item at its end. */
