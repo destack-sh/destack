@@ -1,5 +1,5 @@
 import { Bookmark } from "@destack/object/client";
-import { schema, Uuid } from "@destack/schema";
+import { canonicalize, schema, Uuid } from "@destack/schema";
 import type { Environment } from "@destack/environment";
 import { type Authentication, Caller, principal, universe } from "@destack/access";
 import type { ExchangeSubject } from "@destack/access/token";
@@ -10,6 +10,7 @@ import {
     ASSERTION_TYPE,
     SPACE_KEY,
     TOKEN_LIFETIME_MILLISECONDS,
+    TokenCache,
     TokenIssuer,
 } from "@destack/access/token";
 import { bearer, type Credential, IssuerCredential, type Signer } from "../client/credential.ts";
@@ -48,6 +49,8 @@ export class Identity implements Credential, Signer {
     readonly #signing: TokenIssuer;
     /** The subject's tokens the universe's issuer grants for its assertions. */
     readonly granted: IssuerCredential;
+    /** The subject's exchanged tokens, reused until 80% of their life passed. */
+    readonly #exchanged = new TokenCache();
 
     /** Call out as a subject whose identity's keys a keystore stores. */
     constructor(
@@ -140,17 +143,22 @@ export class Identity implements Credential, Signer {
     }
 
     /** Exchange the subject's token for a person's token of a package (RFC 8693). */
-    async exchange(audience: PackageId, bound: TokenBinding): Promise<string> {
-        // exchange the subject's account token at the universe's issuer
-        const accountToken = await this.granted.token(accountPackage.id, {});
-        const issuer = new Issuer(this.issuer, this.send, this.environment, new Bookmark());
-        const exchanged = await issuer.exchange(
-            { token: accountToken, type: ACCESS_TOKEN_TYPE },
-            audience,
-            bound,
-        );
+    exchange(audience: PackageId, bound: TokenBinding): Promise<string> {
+        // reuse an exchanged token for the same audience and binding while within its window
+        const key = canonicalize([audience, bound]);
 
-        return exchanged.accessToken;
+        return this.#exchanged.token(key, this.environment.clock.now(), async () => {
+            // exchange the subject's account token at the universe's issuer
+            const accountToken = await this.granted.token(accountPackage.id, {});
+            const issuer = new Issuer(this.issuer, this.send, this.environment, new Bookmark());
+            const exchanged = await issuer.exchange(
+                { token: accountToken, type: ACCESS_TOKEN_TYPE },
+                audience,
+                bound,
+            );
+
+            return exchanged.accessToken;
+        });
     }
 
     /** Sign an assertion of the subject for a token endpoint (RFC 7523). */
