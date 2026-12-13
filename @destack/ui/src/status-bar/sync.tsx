@@ -47,33 +47,36 @@ export function SyncStatus(): JSX.Element {
         input: { id: refusal.id },
     });
 
-    // tell of the changes refused, the changes waiting while offline, the first answer awaited,
-    //  or the changes on their way
+    // tell what needs the person in words, and a calm sync by its icon alone
     const content = (): StatusContent => {
-        // count the changes waiting, in words
-        const count = viewSync.waiting();
-        const changes = locale.render(
-            t`${plural(count, { one: "# unsynced change", other: "# unsynced changes" })}`,
-        );
-        const offline = locale.render(t.context("label")`Offline`);
+        // read the changes refused and waiting, and the connection
         const refused = viewSync.refusals();
+        const count = viewSync.waiting();
         const connection = viewSync.connection();
 
-        // refused, with a row for each to dismiss
+        // failed, with a row for each refused change to dismiss
         if (refused.length > 0) {
             return {
                 text: locale.render(
-                    t`${plural(refused.length, { one: "# change refused", other: "# changes refused" })}`,
+                    t`${plural(refused.length, { one: "# failed", other: "# failed" })}`,
                 ),
                 icon: "triangle-alert",
                 tone: "danger",
                 rows: refused.map(rowOf),
             };
         }
-        // offline, with the changes waiting
+        // offline, with changes waiting to sync
+        else if (connection === "offline" && count > 0) {
+            return {
+                text: locale.render(t`${plural(count, { one: "# waiting", other: "# waiting" })}`),
+                icon: "cloud-off",
+                tone: "warning",
+            };
+        }
+        // offline
         else if (connection === "offline") {
             return {
-                text: count === 0 ? offline : `${offline} · ${changes}`,
+                text: locale.render(t.context("label")`Offline`),
                 icon: "cloud-off",
                 tone: "warning",
             };
@@ -81,17 +84,26 @@ export function SyncStatus(): JSX.Element {
         // connecting
         else if (connection === "connecting") {
             return {
-                text: locale.render(t.context("label")`Connecting…`),
+                text: locale.render(t.context("label")`Connecting`),
+                display: "icon",
                 progress: "indeterminate",
             };
         }
-        // online, with the changes on their way
+        // syncing changes
         else if (count > 0) {
-            return { text: changes, icon: "cloud-upload" };
+            return {
+                text: locale.render(t.context("label")`Syncing`),
+                icon: "cloud-upload",
+                display: "icon",
+            };
         }
-        // online, all synced
+        // synced
         else {
-            return { text: locale.render(t.context("label")`Synced`), icon: "cloud-check" };
+            return {
+                text: locale.render(t.context("label")`Synced`),
+                icon: "cloud-check",
+                display: "icon",
+            };
         }
     };
 

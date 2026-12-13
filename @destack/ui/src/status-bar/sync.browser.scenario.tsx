@@ -36,7 +36,7 @@ export const syncOffline = defineScenario({
     ],
     then: [
         { count: { text: "Rename Deploys!" }, is: 1 },
-        { count: { text: "Offline · 1 unsynced change" }, is: 1 },
+        { count: { text: "1 waiting" }, is: 1 },
     ],
 });
 
@@ -49,7 +49,7 @@ export const syncRefused = defineScenario({
     from: syncOffline,
     parameters: {},
     when: [{ call: "note.delete", as: "owner", input: { id: "$deploys" } }, { rejoin: "device" }],
-    then: [{ count: { text: "1 change refused" }, is: 1 }],
+    then: [{ count: { text: "1 failed" }, is: 1 }],
 });
 
 /** Dismiss a refused change from the sync status's panel. */
@@ -60,9 +60,9 @@ export const syncDismissed = defineScenario({
     description: t`A refused change dismissed from the sync status, leaving the space synced.`,
     from: syncRefused,
     parameters: {},
-    when: [{ click: { text: "1 change refused" } }, { click: { text: "Change Note" } }],
+    when: [{ click: { text: "1 failed" } }, { click: { text: "Change Note" } }],
     then: [
-        { count: { text: "1 change refused" }, is: 0 },
+        { count: { text: "1 failed" }, is: 0 },
         { count: { text: "Synced" }, is: 1 },
     ],
 });
