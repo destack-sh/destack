@@ -8,12 +8,10 @@ import { Lease } from "@destack/resource";
 import { WorkingTree, WorkingTreeSource } from "./tree.ts";
 import { argument, plural, t } from "@destack/locale";
 
-/** What a push answers: the commit pushed, and whether the working tree matched HEAD. */
+/** What a push answers: the commit pushed. */
 const pushed = schema.object({
     /** The commit pushed: HEAD, or the working tree as it was. */
     commit: Commit,
-    /** Whether the working tree matched HEAD. */
-    isClean: schema.boolean(),
 });
 
 /** How long a burst of saves stays quiet before a sync by default: longer than an editor's save. */
@@ -83,7 +81,7 @@ export const checkout = defineObject(
             input: schema.object({
                 /** The lease to write the repository, which the person takes from its forge. */
                 lease: Lease,
-                /** What to push: the working tree as it is, or HEAD. */
+                /** What to push: the working tree as it is, or HEAD with no uncommitted changes. */
                 of: schema.enum(["tree", "head"]),
                 /** The author of the snapshot commit. */
                 author: GitAuthor,

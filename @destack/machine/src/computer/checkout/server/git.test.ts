@@ -156,12 +156,12 @@ test("snapshot a working tree", async () => {
     await git(repository, "add", "README.md");
     await git(repository, "commit", "--quiet", "--message=Add README");
     const head = await git(repository, "rev-parse", "HEAD");
-    const clean = (await new Git(host).snapshot(repository, "Snapshot", AUTHOR)).commit;
+    const clean = await new Git(host).snapshot(repository, "Snapshot", AUTHOR);
 
     // change the committed file, add an untracked one, and snapshot again
     await files.writeTextFile(join(repository, "README.md"), "# Changed\n");
     await files.writeTextFile(join(repository, "new.ts"), "export {};\n");
-    const changed = (await new Git(host).snapshot(repository, "Snapshot", AUTHOR)).commit;
+    const changed = await new Git(host).snapshot(repository, "Snapshot", AUTHOR);
     const read = (path: string) => git(repository, "show", `${changed}:${path}`);
 
     // resolve the root from a directory inside and refuse a relative one
@@ -195,6 +195,37 @@ test("snapshot a working tree", async () => {
     ]);
 });
 
+test("release only committed working trees", async () => {
+    // commit one file into a new working tree
+    const repository = await files.realPath(
+        await files.makeTemporaryDirectory("destack-checkout-"),
+    );
+    onTestFinished(() => files.remove(repository, { recursive: true }));
+    await git(repository, "init", "--quiet", "--initial-branch=main");
+    await git(repository, "config", "user.name", "Ada");
+    await git(repository, "config", "user.email", "ada@example.com");
+    await files.writeTextFile(join(repository, "README.md"), "# Site\n");
+    await git(repository, "add", "README.md");
+    await git(repository, "commit", "--quiet", "--message=Add README");
+
+    // change the committed file and add an untracked one, then commit both
+    await files.writeTextFile(join(repository, "README.md"), "# Changed\n");
+    await files.writeTextFile(join(repository, "new.ts"), "export {};\n");
+    const refused = await new Git(host).release(repository).catch((error: unknown) => error);
+    await git(repository, "add", "README.md", "new.ts");
+    await git(repository, "commit", "--quiet", "--message=Change README");
+    const head = await git(repository, "rev-parse", "HEAD");
+
+    // refuse both uncommitted files, then answer HEAD once they are committed
+    expect([refused, await new Git(host).release(repository)]).toEqual([
+        MachineError.of(
+            "RELEASE_BLOCKED",
+            `cannot release checkout '${repository}': uncommitted changes in 'README.md', 'new.ts'`,
+        ),
+        head,
+    ]);
+});
+
 test("refuse a directory outside every repository", async () => {
     // ask for the working tree of a temporary directory Git never initialized
     const directory = await files.realPath(await files.makeTemporaryDirectory("destack-plain-"));
@@ -225,7 +256,7 @@ test("mirror snapshots", async () => {
     await files.writeTextFile(join(first, "node_modules", "kept.js"), "\n");
     await files.writeTextFile(join(first, "stray.ts"), "\n");
     await files.writeTextFile(join(repository, "README.md"), "# Edited\n");
-    const edited = (await new Git(host).snapshot(repository, "Snapshot", AUTHOR)).commit;
+    const edited = await new Git(host).snapshot(repository, "Snapshot", AUTHOR);
     const second = await new Git(host).mirror(repository, edited);
     const listed = (await files.readDirectory(second)).map((entry) => entry.name).toSorted();
     const readme = await files.readTextFile(join(second, "README.md"));

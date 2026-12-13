@@ -226,30 +226,16 @@ export class Git {
         return this.root(directory, name);
     }
 
-    /** Commit a working tree as it is on its HEAD, which the commit is for a clean tree. */
-    async snapshot(
-        root: string,
-        message: string,
-        author: GitAuthor,
-    ): Promise<{ readonly commit: string; readonly head: string }> {
-        // read HEAD, refusing a working tree without a commit
-        const { code, output } = await Command.run(
-            this.host,
-            ["git", "-C", root, "rev-parse", "--verify", "--quiet", "HEAD"],
-            { outcomes: [1] },
-        );
-        if (code !== 0) {
-            throw MachineError.of(
-                "HEAD_NOT_FOUND",
-                `HEAD of '${root}' not found: the working tree has no commit, so commit first`,
-            );
-        }
-        const head = output.trim();
+    /** Commit a working tree as it is on its HEAD, answering HEAD for a clean tree. */
+    async snapshot(root: string, message: string, author: GitAuthor): Promise<string> {
+        // read HEAD and the working tree's tree
+        const head = await this.#head(root);
+        const tree = await this.tree(root);
 
         // answer HEAD when the working tree is its tree, else commit the tree on HEAD as the person
-        const tree = await this.tree(root);
         const isClean = tree === (await this.#git(root, "rev-parse", `${head}^{tree}`));
-        const commit = isClean
+
+        return isClean
             ? head
             : await this.#local(
                   root,
@@ -262,8 +248,25 @@ export class Git {
                   "-m",
                   message,
               );
+    }
 
-        return { commit, head };
+    /** Read the HEAD a release builds, refusing a working tree with uncommitted changes. */
+    async release(root: string): Promise<string> {
+        // list the files where the working tree differs from HEAD, untracked ones included
+        const head = await this.#head(root);
+        const tree = await this.tree(root);
+        const changed = await this.#git(root, "diff-tree", "-r", "--name-only", head, tree);
+
+        // refuse uncommitted changes, since a release is a commit
+        if (changed !== "") {
+            const files = changed.split("\n").join("', '");
+            throw MachineError.of(
+                "RELEASE_BLOCKED",
+                `cannot release checkout '${root}': uncommitted changes in '${files}'`,
+            );
+        }
+
+        return head;
     }
 
     /** Commit every file of a new working tree as the person, answering the commit and branch. */
@@ -389,6 +392,24 @@ export class Git {
     /** Write the configuration of a commit's author and committer. */
     static #identity(author: GitAuthor): readonly string[] {
         return ["-c", `user.name=${author.name}`, "-c", `user.email=${author.email}`];
+    }
+
+    /** Read the HEAD commit of a working tree, refusing a working tree without a commit. */
+    async #head(root: string): Promise<string> {
+        // read HEAD, refusing a working tree without a commit
+        const { code, output } = await Command.run(
+            this.host,
+            ["git", "-C", root, "rev-parse", "--verify", "--quiet", "HEAD"],
+            { outcomes: [1] },
+        );
+        if (code !== 0) {
+            throw MachineError.of(
+                "HEAD_NOT_FOUND",
+                `HEAD of '${root}' not found: the working tree has no commit, so commit first`,
+            );
+        }
+
+        return output.trim();
     }
 
     /** Run a local Git command as the person running the machine, with more variables. */
