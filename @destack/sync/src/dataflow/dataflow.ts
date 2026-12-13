@@ -373,16 +373,8 @@ export class Dataflow implements Arrangement {
         });
     }
 
-    /** Log a run, and count the rows it took in, decided and sent on its span and the counter. */
+    /** Count the rows a run took in, decided and sent on its span and the counter. */
     #count(span: Span | undefined, kind: (typeof RUN_KINDS)[number], run: Run): void {
-        // log the run's roots, position and changes
-        this.#scope.log.debug("destack.dataflow.run", {
-            "destack.dataflow.kind": kind,
-            "destack.dataflow.roots": this.roots.map((root) => root.name).join(", "),
-            "destack.dataflow.position": run.position.sequence,
-            "destack.dataflow.changes": run.changes.map((change) => change.sequence).join(", "),
-        });
-
         // count the rows on the span and the counter
         const rows = [
             ["changed", run.changes.length],
