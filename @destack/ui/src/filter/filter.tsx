@@ -78,14 +78,16 @@ const LISTED = 2;
 
 /** The styles of a filter and its parts. */
 const styles = style.create({
-    // the conditions in a row under a list's header, ruled off from the list
+    // stand under a list's header as high as a view bar, ruled off from the list
     bar: {
         display: "flex",
         flexWrap: "wrap",
         alignItems: "center",
         columnGap: space[2],
+        rowGap: space[1],
+        minBlockSize: size[3],
         paddingBlock: space[1],
-        paddingInline: space[3],
+        paddingInline: space[2],
         borderBlockEndWidth: stroke.border,
         borderBlockEndStyle: "solid",
         borderBlockEndColor: color.border,
@@ -381,7 +383,7 @@ export function FilterField(properties: FilterElementProperties): JSX.Element {
         <ButtonGroupText
             data-slot="filter-field"
             {...properties}
-            xstyle={[text.xs, styles.field, properties.xstyle]}
+            xstyle={[styles.field, properties.xstyle]}
         >
             {contentOr(properties, () => (
                 <Show
