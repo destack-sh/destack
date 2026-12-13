@@ -73,7 +73,7 @@ export const PermissionReference = Object.assign(permissionReference, {
 
     /** Key a permission without collisions. */
     key(permission: Pick<PermissionReference, "packageId" | "type" | "name">): string {
-        return JSON.stringify([permission.packageId, permission.type, permission.name]);
+        return `${permission.packageId}:${permission.type}:${permission.name}`;
     },
 });
 
