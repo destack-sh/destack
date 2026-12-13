@@ -25,6 +25,8 @@ export const WebSocketClosure = {
     normal: 1000,
     /** An end that goes away, such as a server stopping or a page leaving. */
     goingAway: 1001,
+    /** A close frame without a status code, which a peer reports but never sends. */
+    noStatus: 1005,
     /** A connection lost without a close frame, which a peer reports but never sends. */
     abnormal: 1006,
     /** A message or opening that breaks the endpoint's policy, such as a refused upgrade. */
