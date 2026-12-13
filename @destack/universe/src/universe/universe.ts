@@ -30,7 +30,7 @@ import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
 import type { BuildLayer, BuildReader } from "@destack/package/manifest";
 import accountPackage from "@destack/account/package";
 import { ACCESS_TOKEN_TYPE } from "@destack/account/oauth";
-import { accountServer, DnsOverHttps, Platform } from "@destack/account/server";
+import { AccountServer, DnsOverHttps, Platform } from "@destack/account/server";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import type { Keyring } from "@destack/identity";
 import {
@@ -319,14 +319,13 @@ export class Universe implements AsyncDisposable {
         // serve the object, account, setting and universe packages over one store, acting as the universe
         const implementations = [
             objectServer,
-            accountServer({
+            new AccountServer({
                 universe: options.origin,
                 resolver: new DnsOverHttps((request) => network.fetch(request)),
                 home: definition.platform.home,
-                signIn: signIn.promise,
                 entitlement,
                 entitlementWatches: Entitlement.watches,
-            }),
+            }).implementation(signIn.promise),
             settingServer({ after: [] }),
             implementPackage(universePackage, {
                 follows: UNIVERSE_FOLLOWS,
