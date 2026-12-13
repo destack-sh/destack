@@ -8,6 +8,7 @@ import {
     SeverityNumber,
 } from "@destack/environment/line";
 import { OtlpExport, SpanBuffer } from "@destack/telemetry/otlp";
+import { TelemetryScope } from "@destack/telemetry";
 import { Scenario, SetStep } from "@destack/scenario";
 import { SimulationStep } from "@destack/environment/simulation/step";
 import { type JsonObject, present, schema, Uuid } from "@destack/schema";
@@ -495,6 +496,12 @@ export class ScenarioPage {
             [reader],
         );
         const environment = Environment.instrument(system, telemetry);
+
+        // log the page's uncaught errors and unhandled rejections, as a served page captures them
+        const { captureException } = TelemetryScope.of(import.meta.destack.package, telemetry);
+        const window = globalThis.window;
+        window.addEventListener("error", (event) => captureException(event.error ?? event.message));
+        window.addEventListener("unhandledrejection", (event) => captureException(event.reason));
 
         // fetch every catalog the page's builds serve, as its context lists them
         const catalogs = await fetchCatalogs(owner, environment);
