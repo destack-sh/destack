@@ -20,6 +20,7 @@ import {
 } from "@opentelemetry/api";
 import {
     CompositePropagator,
+    isTracingSuppressed,
     suppressTracing,
     W3CBaggagePropagator,
     W3CTraceContextPropagator,
@@ -97,6 +98,11 @@ export const Telemetry = {
         const links = running === undefined ? [] : [{ context: running }];
 
         return telemetry.context.with(ROOT_CONTEXT, () => run(links));
+    },
+
+    /** Read whether the active context traces, false inside an untraced run. */
+    isTraced(telemetry: Pick<Telemetry, "context">): boolean {
+        return !isTracingSuppressed(telemetry.context.active());
     },
 
     /** Read a remote trace from a request's headers, inheriting no active context. */
