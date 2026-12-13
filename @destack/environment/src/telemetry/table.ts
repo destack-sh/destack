@@ -95,12 +95,24 @@ export class SpanTable implements SpanProcessor {
         this.#indexes.set(span.spanContext().spanId, index);
 
         // add its world times and host times, and its status
-        this.#times.push(...span.startTime, ...span.endTime, ...span.duration);
+        const { startTime, endTime, duration, attributes, status, links, events } = span;
+        this.#times.push(
+            startTime[0],
+            startTime[1],
+            endTime[0],
+            endTime[1],
+            duration[0],
+            duration[1],
+        );
         this.#hostTimes.push(host?.start ?? Number.NaN, host?.end ?? Number.NaN);
-        this.#codes.push(span.status.code);
+        this.#codes.push(status.code);
 
-        // add its attributes, interning keys and texts
-        for (const [key, value] of Object.entries(span.attributes)) {
+        // add its attributes, interning keys and texts without allocating entry tuples
+        for (const key in attributes) {
+            if (!Object.hasOwn(attributes, key)) {
+                continue;
+            }
+            const value = attributes[key];
             if (value !== undefined) {
                 this.#keys.push(this.#intern(key));
                 this.#values.push(typeof value === "string" ? this.#intern(value) : value);
@@ -108,24 +120,25 @@ export class SpanTable implements SpanProcessor {
         }
         this.#offsets.push(this.#keys.length);
 
-        // keep the rare parts of a span that has them
-        const rare = {
-            message: span.status.message,
-            links: span.links,
-            events: span.events,
-            dropped: [
-                span.droppedAttributesCount,
-                span.droppedEventsCount,
-                span.droppedLinksCount,
-            ] as const,
-        };
-        const isRare =
-            rare.message !== undefined ||
-            rare.links.length > 0 ||
-            rare.events.length > 0 ||
-            rare.dropped.some((count) => count > 0);
-        if (isRare) {
-            this.#rare.set(index, rare);
+        // allocate rare fields only when the span actually carries them
+        if (
+            status.message !== undefined ||
+            links.length > 0 ||
+            events.length > 0 ||
+            span.droppedAttributesCount > 0 ||
+            span.droppedEventsCount > 0 ||
+            span.droppedLinksCount > 0
+        ) {
+            this.#rare.set(index, {
+                message: status.message,
+                links,
+                events,
+                dropped: [
+                    span.droppedAttributesCount,
+                    span.droppedEventsCount,
+                    span.droppedLinksCount,
+                ] as const,
+            });
         }
     }
 
