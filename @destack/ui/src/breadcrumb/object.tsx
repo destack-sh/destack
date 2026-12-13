@@ -1,5 +1,7 @@
-import type { ObjectType } from "@destack/object";
+import { ObjectAppearance, type ObjectType } from "@destack/object";
 import type { schema } from "@destack/schema";
+import * as style from "@destack/style";
+import { color, space } from "@destack/theme/tokens.stylex";
 import { ObjectReference } from "@destack/sync";
 import { type JSX, Show, useContext, useLink, useLocale, useObject } from "@destack/view";
 import type { View } from "@destack/view/declare";
@@ -10,18 +12,60 @@ import {
     OverflowMenuContent,
     OverflowMenuTrigger,
 } from "../overflow/index.ts";
-import { BreadcrumbItem, BreadcrumbLink, BreadcrumbSeparator } from "./breadcrumb.tsx";
+import {
+    BreadcrumbItem,
+    BreadcrumbLink,
+    BreadcrumbPage,
+    BreadcrumbSeparator,
+} from "./breadcrumb.tsx";
 
-/** The properties of the steps before an object. */
+/** The styles of an object's steps. */
+const styles = style.create({
+    identifier: {
+        color: color.mutedForeground,
+        marginInlineEnd: space[1],
+    },
+});
+
+/** The properties of an object's trail. */
 export interface ObjectTrailProperties<State extends schema.Object> {
     /** The view whose screens the trail links to. */
     readonly view: View<State>;
-    /** The object the steps lead to. */
+    /** The object the trail leads to. */
     readonly reference: ObjectReference;
 }
 
-/** Render the steps before an object in a breadcrumb: its parents, else its type's list. */
+/** Render an object's trail in a breadcrumb: the steps before it, then its identifier and title. */
 export function ObjectTrail<State extends schema.Object>(
+    properties: ObjectTrailProperties<State>,
+): JSX.Element {
+    // read the identifier of a numbered type, such as TSK-12
+    const found = useObject(() => properties.reference);
+    const identifier = () => {
+        const object = found();
+
+        return object !== undefined && object.type.isIdentified
+            ? ObjectAppearance.identifier(object.type, object.row)
+            : undefined;
+    };
+
+    return (
+        <>
+            <ObjectTrailParents view={properties.view} reference={properties.reference} />
+            <BreadcrumbItem>
+                <BreadcrumbPage>
+                    <Show when={identifier()}>
+                        {(shown) => <span {...style.attrs(styles.identifier)}>{shown()}</span>}
+                    </Show>
+                    <ObjectTitle reference={properties.reference} />
+                </BreadcrumbPage>
+            </BreadcrumbItem>
+        </>
+    );
+}
+
+/** Render the steps before an object: its parents, else its type's list. */
+function ObjectTrailParents<State extends schema.Object>(
     properties: ObjectTrailProperties<State>,
 ): JSX.Element {
     // follow the object to read its type and its parent, none for a type without parents
@@ -47,7 +91,7 @@ export function ObjectTrail<State extends schema.Object>(
                 >
                     {(shown) => (
                         <>
-                            <ObjectTrail view={properties.view} reference={shown()} />
+                            <ObjectTrailParents view={properties.view} reference={shown()} />
                             <ObjectTrailLink view={properties.view} reference={shown()} />
                         </>
                     )}
