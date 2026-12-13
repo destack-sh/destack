@@ -343,7 +343,7 @@ const probe = defineObject(
             return {
                 subject: acting.subject.id,
                 actors: acting.actors.map((actor) => actor.id),
-                grant: acting.grants.at(-1)?.id ?? null,
+                grant: acting.grants.at(-1) ?? null,
             };
         },
     },

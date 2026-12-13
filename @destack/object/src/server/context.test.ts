@@ -467,7 +467,8 @@ test.each(["direct", "forwarded"])("host personal notes through %s requests", as
             caller: {
                 ...Caller.of(owner),
                 actors: [token],
-                grants: [granted],
+                grants: [granted.id],
+                permissions: granted.permissions,
             },
             credential: {
                 kind: "personal",

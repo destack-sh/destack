@@ -8,11 +8,10 @@ import {
     relation,
     union,
     universe,
-    type GrantClaim,
 } from "@destack/access";
 import type { Environment } from "@destack/environment";
 import { PackageVersion } from "@destack/package";
-import { Identifier, schema } from "@destack/schema";
+import { Identifier, present, schema } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
 import { onTestFinished } from "@destack/test";
 import {
@@ -138,12 +137,12 @@ export interface TestApproval {
     readonly universal: TestObjectStore;
     /** The world the space's store runs in. */
     readonly environment: Environment;
-    /** Let a delegate act for a person, granted at the universe, answering its claim. */
+    /** Let a delegate act for a person, granted at the universe, answering the space's grant. */
     readonly grant: (
         delegator: Subject,
         delegate: Subject,
         permissions: readonly GrantPermission[],
-    ) => Promise<GrantClaim>;
+    ) => Promise<Grant>;
     /** Run the world until a condition holds, failing on the controllers' errors. */
     readonly when: (isMet: () => Promise<boolean>) => Promise<void>;
     /** Write a note as alice, which bob and carol approve as members, answering its identifier. */
@@ -268,7 +267,10 @@ export async function openApprovals(): Promise<TestApproval> {
             (await Grant.read(served.database.snapshot(), created.id)) !== undefined;
         await served.database.log.waitUntil(isFollowed, signal);
 
-        return { id: created.id, scope: delegator.id, permissions: [...permissions] };
+        return present(
+            await Grant.read(served.database.snapshot(), created.id),
+            "the replicated grant",
+        );
     };
 
     // run the world idle, then until the condition holds, the controllers' reports failing it

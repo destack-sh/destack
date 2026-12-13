@@ -5,7 +5,7 @@ import { Recording } from "@destack/test/scenario";
 import { testCallKey } from "../test/context.ts";
 import { reconciliation, TestDatabase } from "@destack/db/test";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
-import { AccessContext, Caller, none, principal, relation } from "@destack/access";
+import { AccessContext, Caller, Grant, none, principal, relation } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { defineDatabase, eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
@@ -91,7 +91,11 @@ async function delegated(
     );
 
     return AccessContext.of(
-        { ...Caller.of(space), actors: [installation], grants: [granted] },
+        Grant.caller(
+            { subject: space, actors: [installation] },
+            [granted],
+            environment.clock.now(),
+        ),
         environment.clock.now(),
     );
 }

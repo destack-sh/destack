@@ -45,7 +45,7 @@ import {
     relation,
     self,
     through,
-    type GrantClaim,
+    type Grant,
     accessInvitation,
     Invitation,
     INVITATION_LIFETIME_MILLISECONDS,
@@ -1646,7 +1646,7 @@ async function serveTasks(simulation: Simulation) {
     // decide as the current user, through the current delegate
     let current = users.frank;
     let agent: Subject | undefined;
-    let granted: GrantClaim | undefined;
+    let granted: Grant | undefined;
     const sign = () =>
         userContext(current, spaceId, {
             environment: world,

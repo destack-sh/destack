@@ -557,7 +557,7 @@ export class ObjectConnection implements ObjectRemote {
         const key = JSON.stringify([
             Subject.key(signer.subject),
             signer.actors.map((actor) => Subject.key(actor)),
-            signer.grants.map((grant) => grant.id),
+            [...signer.grants],
         ]);
         const connected = this.#signers.get(key) ?? signing(signer);
         this.#signers.set(key, connected);

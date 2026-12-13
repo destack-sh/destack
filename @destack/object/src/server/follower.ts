@@ -268,9 +268,9 @@ export class Follower implements Audience {
         const scope = this.#scope;
         throw ObjectError.of(
             "GRANT_DENIED",
-            `'${listed.listing.name}' on ${listed.object.name} in '${scope}' is forbidden: outside grant '${grant.id}'`,
+            `'${listed.listing.name}' on ${listed.object.name} in '${scope}' is forbidden: outside grant '${grant}'`,
             {
-                data: { permission: listed.listing, scope, objectId: null, grant: grant.id },
+                data: { permission: listed.listing, scope, objectId: null, grant },
             },
         );
     }
@@ -335,10 +335,17 @@ export class Follower implements Audience {
     async digest(crypto: DigestCrypto): Promise<Digest> {
         // canonicalize the caller's access as the rows are decided by it
         const access = this.#authorization.access;
-        const { actors, groups, grants, linkSecrets } = access.context;
+        const { actors, groups, grants, permissions, linkSecrets } = access.context;
         const decided = canonicalize({
             scope: this.#scope,
-            caller: { subject: access.context.subject, actors, groups, grants, linkSecrets },
+            caller: {
+                subject: access.context.subject,
+                actors,
+                groups,
+                grants,
+                permissions,
+                linkSecrets,
+            },
             roles: access.grantedRoles,
             subjects: access.authority.subjects.map((subject) => Subject.key(subject)).toSorted(),
             chain: access.chainKey,

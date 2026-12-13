@@ -489,11 +489,11 @@ export class Authorization extends access.Authorization {
         const { scope, id } = target;
         if (governing.context.grants.length > 0) {
             const { subject } = governing.context;
-            const alone = await this.authorizer.resolve(this.snapshot, governing.scope, {
-                ...governing.context,
-                actors: [],
-                grants: [],
-            });
+            const alone = await this.authorizer.resolve(
+                this.snapshot,
+                governing.scope,
+                Caller.alone(governing.context),
+            );
             const [row] = await select(alone);
             const isOnApproval =
                 row !== undefined &&
@@ -548,7 +548,7 @@ export class Authorization extends access.Authorization {
         if (grant === undefined) {
             return;
         }
-        const subject = { ...governing.context, actors: [], grants: [] };
+        const subject = Caller.alone(governing.context);
 
         // refuse a grant giving less than its subject has, unless it gives the permission once approved
         const governingScope = this.authorizer.chain.governingScope(object.reference(scope, id));
@@ -563,8 +563,8 @@ export class Authorization extends access.Authorization {
         if (row !== undefined && !isOnApproval) {
             throw ObjectError.of(
                 "GRANT_DENIED",
-                `'${permission.name}' on ${object.name} '${id}' is forbidden: outside grant '${grant.id}'`,
-                { data: { permission, scope, objectId: id, grant: grant.id } },
+                `'${permission.name}' on ${object.name} '${id}' is forbidden: outside grant '${grant}'`,
+                { data: { permission, scope, objectId: id, grant } },
             );
         }
     }
@@ -591,8 +591,8 @@ export class Authorization extends access.Authorization {
         if (!isAllowed) {
             throw ObjectError.of(
                 "GRANT_DENIED",
-                `'${permission.name}' on ${object.name} '${id}' is forbidden: outside grant '${grant.id}'`,
-                { data: { permission, scope: this.access.scope, objectId: id, grant: grant.id } },
+                `'${permission.name}' on ${object.name} '${id}' is forbidden: outside grant '${grant}'`,
+                { data: { permission, scope: this.access.scope, objectId: id, grant } },
             );
         }
     }
@@ -629,7 +629,7 @@ export class Authorization extends access.Authorization {
         // decide for the caller, or only for its subject where its grant gives something in the scope
         const first = this.access.scopes[0];
         const permissions = this.access.permissions;
-        const subject = { ...this.access.context, actors: [], grants: [] };
+        const subject = Caller.alone(this.access.context);
         const isScope = first?.id === scope && objects.some((object) => object.livesIn(first));
 
         return (
@@ -776,7 +776,7 @@ export class Authorization extends access.Authorization {
         if (refused !== undefined) {
             throw ObjectError.of(
                 "GRANT_REFUSES_METHOD_DENIED",
-                `'${refused.object.name}.${refused.name}' in '${scope}' is forbidden: outside grant '${grant.id}'`,
+                `'${refused.object.name}.${refused.name}' in '${scope}' is forbidden: outside grant '${grant}'`,
             );
         }
     }
@@ -826,14 +826,14 @@ export class Authorization extends access.Authorization {
         if (!isGranted) {
             const message =
                 call.id === undefined
-                    ? `'${permission}' on ${call.object.name} in '${scope}' is forbidden: outside grant '${grant.id}'`
-                    : `'${permission}' on ${call.object.name} '${call.id}' is forbidden: outside grant '${grant.id}'`;
+                    ? `'${permission}' on ${call.object.name} in '${scope}' is forbidden: outside grant '${grant}'`
+                    : `'${permission}' on ${call.object.name} '${call.id}' is forbidden: outside grant '${grant}'`;
             throw ObjectError.of("GRANT_DENIED", message, {
                 data: {
                     permission: reference,
                     scope,
                     objectId: call.id ?? null,
-                    grant: grant.id,
+                    grant,
                 },
             });
         }

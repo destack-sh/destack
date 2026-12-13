@@ -1719,9 +1719,12 @@ export class ObjectStore {
     asRemote(caller: Signer): ObjectRemote {
         // act as the caller, else as the one a forwarded verb names
         const callerOf = (given: Signer | undefined) => {
-            const { subject, actors, grants } = given ?? caller;
+            const { subject, actors, grants, permissions } = given ?? caller;
 
-            return AccessContext.of({ ...Caller.of(subject), actors, grants }, this.clock.now());
+            return AccessContext.of(
+                { ...Caller.of(subject), actors, grants, permissions },
+                this.clock.now(),
+            );
         };
 
         // trace each verb as a server call of the process, as a channel traces its own

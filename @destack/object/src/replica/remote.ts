@@ -22,7 +22,7 @@ import { Observable } from "../client/observable.ts";
 const CALL_RESULTS = schema.array(schema.json());
 
 /** Whom a forwarding node signs as: a principal it holds keys for, or one acting under grants. */
-export type Signer = Pick<Caller, "subject" | "actors" | "grants">;
+export type Signer = Pick<Caller, "subject" | "actors" | "grants" | "permissions">;
 
 /** One home's mutations a follower pushes through its remote. */
 export interface Push {

@@ -39,7 +39,7 @@ test("persist caller identities", async () => {
                     { subject: actor, id: deploymentId },
                 ],
                 actors: [actor],
-                grants: [{ id: grantId, scope: represented.id, permissions: [] }],
+                grants: [grantId],
             },
             { subject: principal.installation.reference("space-example", "share") },
         ];

@@ -1,4 +1,4 @@
-import { AccessContext, Caller } from "@destack/access";
+import { AccessContext, Grant } from "@destack/access";
 import { eq, Table } from "@destack/db";
 import { present, schema } from "@destack/schema";
 import { RequestId, type Subject } from "@destack/sync";
@@ -108,13 +108,17 @@ test("refuse agents deciding for delegators", async () => {
     const scope = fixture.served.scope;
     const asking = await ask(fixture, id, bob);
     const agent = agentOf(scope);
-    const grantId = await fixture.grant(bob, agent, [
+    const granted = await fixture.grant(bob, agent, [
         { permission: note.permission("read"), scope },
         { permission: note.permission("approve"), scope },
         { permission: approval.permission("decide"), scope },
     ]);
     const acting = AccessContext.of(
-        { ...Caller.of(bob), actors: [agent], grants: [grantId] },
+        Grant.caller(
+            { subject: bob, actors: [agent] },
+            [granted],
+            fixture.served.store.clock.now(),
+        ),
         fixture.served.store.clock.now(),
     );
 

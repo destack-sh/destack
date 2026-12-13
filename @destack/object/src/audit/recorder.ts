@@ -132,7 +132,7 @@ export class AuditRecorder {
                 ...(sessionId === undefined ? {} : { sessionId }),
                 ...(tokenId === undefined ? {} : { tokenId }),
                 ...(traceId === undefined ? {} : { traceId }),
-                ...(grant === undefined ? {} : { grantId: grant.id }),
+                ...(grant === undefined ? {} : { grantId: grant }),
             },
             journal,
             requestId,

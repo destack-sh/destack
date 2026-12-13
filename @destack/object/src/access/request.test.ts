@@ -100,8 +100,8 @@ function call(fixture: TestApproval, caller: AccessContext, entry: ReturnType<ty
 /** Run the world until the space follows a lapsing grant entry. */
 async function follow(fixture: TestApproval, delegator: Subject, delegate: Subject) {
     await fixture.when(async () =>
-        (await fixture.acting(delegator, delegate)).grants.some((grant) =>
-            grant.permissions.some((entry) => entry.until !== undefined),
+        (await fixture.acting(delegator, delegate)).permissions.some(
+            (entry) => entry.until !== undefined,
         ),
     );
 }
@@ -169,10 +169,7 @@ test("withdraw a request before decision", async () => {
 
     // expect the request withdrawn and the grant unchanged
     const after = await fixture.acting(alice, agent);
-    expect([
-        await stateOf(fixture, fixture.universal, request),
-        after.grants[0]?.permissions,
-    ]).toEqual([
+    expect([await stateOf(fixture, fixture.universal, request), after.permissions]).toEqual([
         "withdrawn",
         [
             { permission: grantRequest.permission("open"), scope: alice.id },

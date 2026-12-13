@@ -1,5 +1,5 @@
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
-import type { Caller, Credential } from "@destack/access";
+import { type Caller, type Credential, Grant } from "@destack/access";
 import { PackageId } from "@destack/package";
 import type { Subject } from "@destack/sync";
 import { ResourceContext } from "@destack/resource/context";
@@ -20,8 +20,10 @@ export const testCallKey: CallKey = (crypto) => CallKey.import(TEST_KEY_BYTES, c
 /** How a hand-built test caller signs in, and the signal and world of its requests. */
 export interface SubjectContextOptions
     extends
-        Partial<Pick<Caller, "actors" | "groups" | "contacts" | "grants">>,
+        Partial<Pick<Caller, "actors" | "groups" | "contacts">>,
         Partial<Pick<Credential, "assurance" | "attributes" | "client" | "access">> {
+    /** The grants the actors act under, one per actor. */
+    readonly grants?: readonly Grant[];
     /** The signal ending the request. */
     readonly signal?: AbortSignal;
     /** The world calls run in. */
@@ -45,17 +47,17 @@ export function subjectContext(
         client,
         access,
         bookmark,
+        actors = [],
+        grants = [],
         ...restrictions
     } = options;
     const { clock } = environment;
     const now = clock.now();
     const caller: Caller = {
-        actors: [],
+        ...Grant.caller({ subject, actors }, grants, now),
         groups: [],
         contacts: [],
-        grants: [],
         ...restrictions,
-        subject,
     };
     const credential: Credential = {
         kind: "session",
