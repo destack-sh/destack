@@ -5,6 +5,7 @@ import {
     SpanStatusCode,
 } from "@opentelemetry/api";
 import { type ReadableSpan, type SpanProcessor, TracerProvider } from "@opentelemetry/sdk-trace";
+import { MeterProvider, type MetricReader } from "@opentelemetry/sdk-metrics";
 export { ManualReader } from "./reader.ts";
 import {
     SPAN_ELAPSED_ATTRIBUTE,
@@ -90,16 +91,18 @@ export class LineExporter {
         };
     }
 
-    /** Make telemetry writing log records and info spans as lines, with more span processors. */
+    /** Make telemetry writing log records and info spans as lines, with more readers. */
     telemetry(
         clock: Clock,
         context: ContextManager,
         processors: readonly SpanProcessor[] = [],
+        readers: readonly MetricReader[] = [],
     ): Telemetry {
         return {
             ...Telemetry.none(clock, context),
             tracers: new TracerProvider({ spanProcessors: [this.spans, ...processors] }),
             loggers: new LoggerProvider({ processors: [this.processor] }),
+            meters: new MeterProvider({ readers: [...readers] }),
             // write the spans another process ended, such as a compiler's, as lines too
             ingest: (spans) => {
                 for (const span of spans) {
