@@ -101,9 +101,17 @@ export function FrameElement(properties: {
                 setLocation(at.href);
             },
             (error: unknown) => {
+                // show and log a refused launch
                 if (!signal.aborted) {
+                    const refused = Failure.of(error);
+                    log.info("destack.frame.refused", {
+                        "destack.failure.code": refused.code,
+                        "destack.failure.reason": refused.reason,
+                        "destack.failure.domain": refused.domain,
+                        "destack.failure.message": refused.message,
+                    });
                     setLocation(undefined);
-                    setFailure(Failure.of(error));
+                    setFailure(refused);
                 }
             },
         );
