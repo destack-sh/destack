@@ -1,6 +1,7 @@
 import { type Environment, type FileSystem, Pipe, waitAborted } from "@destack/environment";
 import { Digest, found, present, schema, type Version } from "@destack/schema";
 import type { BlobStorage } from "@destack/resource";
+import { ResourceError } from "@destack/resource/error";
 import {
     and,
     defineDatabase,
@@ -574,12 +575,28 @@ export class BuildStore<
         let size = 0;
         const recorded = new Set<Digest>();
         const flush = async () => {
-            // store the pack, verifying digests from outside, then record its manifests and images from their bytes
-            if (digests === "verify") {
-                await this.#verify(gathered);
-            }
+            // verify attachments and already-stored blobs; blob storage verifies every newly written blob
             const attachments = gathered.filter((object) => object.kind === "attachment");
-            await this.#put(gathered.filter((object) => object.kind !== "attachment"));
+            const blobs = gathered.filter((object) => object.kind !== "attachment");
+            if (digests === "verify") {
+                const stored = new Set(
+                    (await this.blobs.placements(blobs.map((object) => object.digest))).map(
+                        ({ digest }) => digest,
+                    ),
+                );
+                await this.#verify([
+                    ...attachments,
+                    ...blobs.filter((object) => stored.has(object.digest)),
+                ]);
+            }
+            try {
+                await this.#put(blobs);
+            } catch (error: unknown) {
+                if (ResourceError.is(error, "DIGEST_INVALID")) {
+                    throw BuildError.of("DIGEST_INVALID", error.message, { cause: error });
+                }
+                throw error;
+            }
             const buffers = new Map(gathered.map(({ digest, bytes }) => [digest, bytes]));
             await this.#recordObjects(
                 gathered.filter((object) => object.kind === "manifest" || object.kind === "image"),
@@ -1690,22 +1707,34 @@ export class BuildStore<
             object.kind === "file" ? !packed.has(object.digest) : !rows.has(object.digest),
         );
 
-        // store the files from the layer, each read as its pack reaches it
+        // store the files from the layer, prefetching ahead so disk reads overlap with pack writes
+        const copiedFiles = copied.filter((object) => object.kind === "file");
+        const prefetched = new Map<number, Promise<Uint8Array<ArrayBuffer>>>();
+        const readAt = (index: number): void => {
+            const item = copiedFiles[index];
+            if (item !== undefined && !prefetched.has(index)) {
+                prefetched.set(
+                    index,
+                    present(this.layer.read(item.digest), `the layered blob ${item.digest}`),
+                );
+            }
+        };
+        const prefetchWindow = 32;
         await this.blobs.put(
-            copied
-                .filter((object) => object.kind === "file")
-                .map(({ digest }) => ({
-                    digest,
-                    size: present(this.layer.size(digest), `the layered blob ${digest}`),
-                    open: async () => {
-                        const bytes = await present(
-                            this.layer.read(digest),
-                            `the layered blob ${digest}`,
-                        );
+            copiedFiles.map(({ digest }, index) => ({
+                digest,
+                size: present(this.layer.size(digest), `the layered blob ${digest}`),
+                open: async () => {
+                    // keep the prefetch window full ahead of the pack writer
+                    for (let offset = 0; offset < prefetchWindow; offset++) {
+                        readAt(index + offset);
+                    }
+                    const bytes = await found(prefetched, index);
+                    prefetched.delete(index);
 
-                        return BuildStore.#chunks(bytes);
-                    },
-                })),
+                    return BuildStore.#chunks(bytes);
+                },
+            })),
             this.#lease,
         );
 
@@ -2014,14 +2043,16 @@ export class BuildStore<
 
     /** Lease and store blobs, refusing bytes of another digest. */
     async #verify(blobs: readonly StoredObject[]): Promise<void> {
-        for (const { digest, bytes } of blobs) {
-            if ((await Digest.of(bytes, this.environment.crypto)) !== digest) {
-                throw BuildError.of(
-                    "DIGEST_INVALID",
-                    `object is invalid: does not match its digest '${digest}'`,
-                );
-            }
-        }
+        await Promise.all(
+            blobs.map(async ({ digest, bytes }) => {
+                if ((await Digest.of(bytes, this.environment.crypto)) !== digest) {
+                    throw BuildError.of(
+                        "DIGEST_INVALID",
+                        `object is invalid: does not match its digest '${digest}'`,
+                    );
+                }
+            }),
+        );
     }
 
     /** Store blobs in one pack, leased until the store's lease ends. */
