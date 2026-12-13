@@ -1,11 +1,12 @@
 import { t } from "@destack/locale";
 import { defineTable, identifier, integer, TABLE, text, unique } from "@destack/db";
-import type { Snapshot } from "@destack/db/database";
+import type { RowChange, Snapshot, Transaction } from "@destack/db/database";
 import { JsonValue, present, schema } from "@destack/schema";
 import { field } from "../field/field.ts";
 import { ObjectError } from "../error/error.ts";
 import type { MethodCall } from "../method/call.ts";
 import type { ObjectDefinition, ObjectType } from "../object/object.ts";
+import type { ObjectStore } from "../server/store.ts";
 import { type Erasure, type TraitBehavior, callableTrait, derivePermissions } from "./trait.ts";
 
 /** The permission whose holders set numbers themselves, as an import keeping its numbers. */
@@ -51,14 +52,14 @@ export interface Numbering {
     readonly prefix: string | undefined;
 }
 
-/** The fields numbering adds: the number, and the identifier or former numbers it keeps. */
+/** The fields numbering adds: the number, and the identifier it reads as. */
 export type NumberedFieldsOf<Definition> = Definition extends NumberedDefinition
     ? {
           /** The object's number, null until its store issues it. */
           readonly number: ReturnType<typeof Numbered.numberField>;
-      } & (Definition extends { readonly identifier: "frozen" }
+      } & (Definition extends { readonly identifier: "live" | "frozen" }
           ? {
-                /** The identifier as issued, never read again from the prefix and key. */
+                /** The identifier, such as TRK-214, null until its store issues the number. */
                 readonly identifier: ReturnType<typeof Numbered.identifierField>;
             }
           : {})
@@ -96,11 +97,11 @@ export const Numbered = {
             return definition;
         }
 
-        // add the number, and the identifier a frozen one keeps
+        // add the number, and the identifier it reads as
         const options = numbered === true ? {} : numbered;
         const added = {
             number: Numbered.numberField(),
-            ...(options.identifier === "frozen" ? { identifier: Numbered.identifierField() } : {}),
+            ...(options.identifier === undefined ? {} : { identifier: Numbered.identifierField() }),
         };
 
         // refuse a declared field of the same name
@@ -125,7 +126,7 @@ export const Numbered = {
             .labeled(t.context("label")`ID`, "hash");
     },
 
-    /** The field storing a frozen identifier, set once, by holders of the assign permission. */
+    /** The field storing an identifier, which its store sets, or an assign holder once. */
     identifierField() {
         return field.string().optional().immutable().guardWrite(ASSIGN);
     },
@@ -234,11 +235,16 @@ export const Numbered = {
         values: Readonly<Record<string, unknown>>,
         context: MethodCall,
     ): Promise<Readonly<Record<string, unknown>>> {
-        // keep an assigned number, and leave one a later method issues unset
+        // keep an assigned number with its live identifier, and leave one a later method issues unset
+        const numbering = Numbered.numbering(object);
         const assigned = values["number"];
-        if (assigned !== undefined && assigned !== null) {
+        if (assigned !== undefined && assigned !== null && numbering.identifier === "live") {
+            const key = await Numbered.key(object, values, context);
+
+            return { identifier: Numbered.format(numbering, key, schema.number().parse(assigned)) };
+        } else if (assigned !== undefined && assigned !== null) {
             return {};
-        } else if (Numbered.numbering(object).at !== undefined) {
+        } else if (numbering.at !== undefined) {
             return { number: null };
         }
 
@@ -257,9 +263,9 @@ export const Numbered = {
             return { number: null };
         }
 
-        // issue the next number, fixing the identifier it reads as now when frozen
+        // issue the next number, with the identifier it reads as now
         const number = await Numbered.issue(object, values, context);
-        if (numbering.identifier !== "frozen") {
+        if (numbering.identifier === undefined) {
             return { number };
         }
         const key = await Numbered.key(object, values, context);
@@ -281,14 +287,21 @@ export const Numbered = {
             return Numbered.take(object, values, context);
         }
 
+        // rewrite a live identifier once its key object changes
+        const { key } = numbering;
+        const number = target["number"];
+        const isRekeyed =
+            numbering.identifier === "live" && key !== undefined && changes[key] !== undefined;
+        if (isRekeyed && typeof number === "number") {
+            const read = await Numbered.key(object, values, context);
+
+            return { identifier: Numbered.format(numbering, read, number) };
+        }
+
         // keep the number of a target staying within its value
         const moved =
             changes[numbering.field] === undefined ? undefined : Numbered.value(object, changes);
-        if (
-            moved === undefined ||
-            moved === Numbered.value(object, target) ||
-            target["number"] === null
-        ) {
+        if (moved === undefined || moved === Numbered.value(object, target) || number === null) {
             return {};
         }
 
@@ -333,26 +346,79 @@ export const Numbered = {
         return present(row.number, "the number its store issued");
     },
 
-    /** Read an object's identifier, such as TRK-214, absent while it waits for its number. */
-    async identifier(
-        object: ObjectType,
-        row: Readonly<Record<string, unknown>>,
-        reader: Pick<Snapshot, "read">,
-    ): Promise<string | undefined> {
-        // read a frozen identifier as issued, and none before the number
-        const numbering = Numbered.numbering(object);
-        if (numbering.identifier === undefined) {
-            throw new TypeError(`object ${object.name} has no identifiers`);
-        } else if (numbering.identifier === "frozen") {
-            return schema.string().nullable().parse(row["identifier"]) ?? undefined;
-        } else if (row["number"] === null) {
-            return undefined;
+    /** Enlist a store's written rows in their transaction's commit, to rewrite live identifiers. */
+    enlist(transaction: Transaction, store: Pick<ObjectStore, "objects" | "principal">): void {
+        transaction.enlist(`destack.object.numbered:${store.principal.id}`, {
+            prepare: () => Numbered.rekey(transaction, store.objects),
+            confirm: async () => {},
+            cancel: async () => {},
+        });
+    },
+
+    /** Rewrite the live identifiers that read a key a transaction changed, before it commits. */
+    async rekey(transaction: Transaction, types: readonly ObjectType[]): Promise<void> {
+        for (const type of types) {
+            // read the type giving the live identifiers' keys, none for other types
+            const keyType =
+                type.numbering?.identifier === "live" ? Numbered.keyType(type) : undefined;
+            if (keyType === undefined) {
+                continue;
+            }
+
+            // rewrite them in each scope with a key object whose key or parent changed
+            const table = keyType.table[TABLE].sqlName;
+            const scopes = new Set(
+                transaction.changes.changes
+                    .filter((change) => change.table[TABLE].sqlName === table)
+                    .filter((change) => Numbered.isRekeyed(keyType, change))
+                    .map((change) => Numbered.scope(present(change.after, "the key object"))),
+            );
+            for (const scope of scopes) {
+                await Numbered.rewrite(transaction, type, scope);
+            }
+        }
+    },
+
+    /** Report whether a written key object changed its key or parent, which identifiers read. */
+    isRekeyed(keyType: ObjectType, change: RowChange): boolean {
+        // skip a created or deleted key object, which no identifier read before
+        const { before, after } = change;
+        if (before === null || after === null) {
+            return false;
         }
 
-        // read a live one from the prefix and the current key
-        const key = await Numbered.key(object, row, reader);
+        // compare its keys and parents
+        const parent = Target.nullish().parse(before["parent"])?.id;
+        const moved = Target.nullish().parse(after["parent"])?.id;
 
-        return Numbered.format(numbering, key, schema.number().parse(row["number"]));
+        return keyType.readKey(before) !== keyType.readKey(after) || parent !== moved;
+    },
+
+    /** Rewrite the live identifiers of a type's objects in a scope that read another key now. */
+    async rewrite(transaction: Transaction, type: ObjectType, scope: string): Promise<void> {
+        // read the scope's key objects, few such as projects, and the type's objects
+        const view = transaction.view();
+        const keyType = present(Numbered.keyType(type), `the key type of ${type.name}`);
+        const keys = await view.read(keyType.table).findMany({ where: { scope } });
+        const byId = new Map(keys.map((row) => [schema.string().parse(row["id"]), row]));
+        const rows = await view.read(type.table).findMany({ where: { scope } });
+
+        // write each numbered object whose identifier reads differently
+        const numbering = Numbered.numbering(type);
+        const writes = rows.flatMap((before) => {
+            // read the identifier the object reads as now, none before its number
+            const number = before["number"];
+            const key = Numbered.keyOf(type, before, byId);
+            const read =
+                typeof number === "number" ? Numbered.format(numbering, key, number) : null;
+
+            return read === before["identifier"]
+                ? []
+                : [{ table: type.table, before, after: { ...before, identifier: read } }];
+        });
+        if (writes.length > 0) {
+            await transaction.write(...writes);
+        }
     },
 
     /** Find the object an identifier names in a scope: frozen as issued, live by its number. */

@@ -2403,7 +2403,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         context: ActionContext,
         localization: Localization,
     ): ObjectAppearance {
-        return ObjectAppearance.of(this, row, context, localization, undefined);
+        return ObjectAppearance.of(this, row, context, localization);
     }
 
     /** Write a condition on the type's objects as JSON. */

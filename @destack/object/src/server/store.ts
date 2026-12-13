@@ -1,5 +1,6 @@
 import { Follower } from "./follower.ts";
 import { FormerKey } from "../object/former.ts";
+import { Numbered } from "../trait/numbered.ts";
 import type { Health } from "./health.ts";
 import { Casing } from "../object/name.ts";
 import { RelationGraph } from "../query/query.ts";
@@ -3245,7 +3246,7 @@ export class ObjectStore {
             );
         }
 
-        // keep former keys and claim the written names before the commit, and commit the prepared work with it
+        // keep former keys, rewrite identifiers and claim the written names before the commit, and commit the prepared work with it
         progress.running = undefined;
         this.#enlist(transaction, run.observed);
         transaction.record((committing) => this.#commit(committing, run.prepared));
@@ -3265,9 +3266,11 @@ export class ObjectStore {
         return this.#fileKey;
     }
 
-    /** Enlist the written objects' former keys, names and files in a transaction's commit. */
+    /** Enlist the written objects' keys, identifiers, names and files in a transaction's commit. */
     #enlist(transaction: Transaction, observed: Bookmark | undefined): void {
+        // keep former keys, rewrite identifiers, and claim names
         FormerKey.enlist(transaction, this);
+        Numbered.enlist(transaction, this);
         Reservation.enlist(transaction, this, observed ?? new Bookmark());
 
         // leave the files of a replica's predictions to their home

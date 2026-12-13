@@ -105,8 +105,8 @@ test("derive views and narrow queries by a declared one", () => {
 
 test("read appearance and card", () => {
     expect({
-        appearance: ObjectAppearance.of(task, TASK, CONTEXT, SOURCE, undefined),
-        projectAppearance: ObjectAppearance.of(project, PROJECT, CONTEXT, SOURCE, undefined),
+        appearance: ObjectAppearance.of(task, TASK, CONTEXT, SOURCE),
+        projectAppearance: ObjectAppearance.of(project, PROJECT, CONTEXT, SOURCE),
         cards: [task.card, project.card],
         shown: [task.shown, project.shown],
     }).toEqual({
@@ -163,9 +163,7 @@ test("color by first condition", () => {
     ];
 
     expect({
-        colors: rows.map(
-            (row) => ObjectAppearance.of(chore, row, CONTEXT, SOURCE, undefined).color,
-        ),
+        colors: rows.map((row) => ObjectAppearance.of(chore, row, CONTEXT, SOURCE).color),
         stored: Object.hasOwn(chore.fields, "color"),
     }).toEqual({ colors: ["red", "yellow", undefined], stored: false });
 });
@@ -227,18 +225,12 @@ test("title every type", () => {
 
     // read each title, and no decoration fields without the trait
     expect({
-        named: ObjectAppearance.of(named, { ...row, name: "Archive" }, CONTEXT, SOURCE, undefined),
-        labelled: ObjectAppearance.of(
-            labelled,
-            { ...row, name: t`Pro` },
-            CONTEXT,
-            SOURCE,
-            undefined,
-        ).title,
-        keyed: ObjectAppearance.title(keyed, { ...row, handle: "tasks" }, SOURCE, undefined),
-        bare: ObjectAppearance.of(bare, { ...row, at: 1 }, CONTEXT, SOURCE, undefined).title,
-        counted: ObjectAppearance.title(counted, { ...row, at: 1, number: 7 }, SOURCE, undefined),
-        cycled: ObjectAppearance.title(cycled, { ...row, at: 1, number: 3 }, SOURCE, undefined),
+        named: ObjectAppearance.of(named, { ...row, name: "Archive" }, CONTEXT, SOURCE),
+        labelled: ObjectAppearance.of(labelled, { ...row, name: t`Pro` }, CONTEXT, SOURCE).title,
+        keyed: ObjectAppearance.title(keyed, { ...row, handle: "tasks" }, SOURCE),
+        bare: ObjectAppearance.of(bare, { ...row, at: 1 }, CONTEXT, SOURCE).title,
+        counted: ObjectAppearance.title(counted, { ...row, at: 1, number: 7 }, SOURCE),
+        cycled: ObjectAppearance.title(cycled, { ...row, at: 1, number: 3 }, SOURCE),
         fields: [named, labelled, bare].map((type) => type.presentation.title),
         decorated: Object.hasOwn(named.fields, "icon") || Object.hasOwn(named.fields, "color"),
     }).toEqual({

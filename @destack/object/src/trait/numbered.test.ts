@@ -212,10 +212,8 @@ test("number issues across the space, each reading its nearest key", async () =>
 
     // read each identifier, and find issues by number with any key or none
     const reader = objects.database.snapshot();
-    const identifiers = await Promise.all(
-        (await client.issue.findMany({ scope: spaceId })).map((item) =>
-            Numbered.identifier(issue, item, reader),
-        ),
+    const identifiers = (await client.issue.findMany({ scope: spaceId })).map(
+        (item) => item.identifier,
     );
     const titleOf = async (named: string) =>
         (await Numbered.find(issue, spaceId, named, reader))?.["title"];
@@ -234,7 +232,7 @@ test("number issues across the space, each reading its nearest key", async () =>
     // rename the engine's key, which renames its issues' identifiers
     await client.project.update({ ...request(), id: engine.id, key: "EN" });
     const renamed = [
-        await Numbered.identifier(issue, moved, reader),
+        (await client.issue.get({ scope: spaceId, id: moved.id })).identifier,
         await titleOf("EN-4"),
         await titleOf("ENG-4"),
         (await client.project.get({ scope: spaceId, id: "ENG" })).key,
@@ -371,9 +369,7 @@ test("number orders from 1001", async () => {
 
     // read their identifiers, and find the second by its own
     const reader = objects.database.snapshot();
-    const identifiers = await Promise.all(
-        orders.map((each) => Numbered.identifier(order, each, reader)),
-    );
+    const identifiers = orders.map((each) => each.identifier);
     const found = await Numbered.find(order, spaceId, "#1002", reader);
 
     expect({ identifiers, found: found?.["total"] }).toEqual({
@@ -443,13 +439,11 @@ test("number invoices on finalize", async () => {
     expect({
         draft: [kept.number, kept.identifier],
         finalized: [finalized.number, finalized.identifier],
-        printed: await Numbered.identifier(invoice, finalized, reader),
         found: (await Numbered.find(invoice, spaceId, "INV-ACME-1", reader))?.["id"],
         moved,
     }).toEqual({
         draft: [null, null],
         finalized: [1, "INV-ACME-1"],
-        printed: "INV-ACME-1",
         found: kept.id,
         moved: [
             "PRECONDITION_FAILED",
@@ -609,22 +603,21 @@ async function openDevice(
 
 test("read the public identifier", () => {
     expect({
-        issue: ObjectAppearance.identifier(
-            issue,
-            { id: "issue-1", number: 214, projectId: "project-1" },
-            "TRK",
-        ),
-        order: ObjectAppearance.identifier(order, { id: "order-1", number: 1001 }, undefined),
-        invoice: ObjectAppearance.identifier(
-            invoice,
-            { id: "invoice-1", number: 7, identifier: "INV-TRK-7" },
-            undefined,
-        ),
-        draft: ObjectAppearance.identifier(invoice, { id: "invoice-2", number: null }, undefined),
+        issue: ObjectAppearance.identifier(issue, {
+            id: "issue-1",
+            number: 214,
+            identifier: "TRK-214",
+        }),
+        order: ObjectAppearance.identifier(order, {
+            id: "order-1",
+            number: 1001,
+            identifier: "#1001",
+        }),
+        invoice: ObjectAppearance.identifier(invoice, {
+            id: "invoice-1",
+            number: 7,
+            identifier: "INV-TRK-7",
+        }),
+        draft: ObjectAppearance.identifier(invoice, { id: "invoice-2", number: null }),
     }).toEqual({ issue: "TRK-214", order: "#1001", invoice: "INV-TRK-7", draft: "invoice-2" });
-
-    // refuse a live identifier without its key
-    expect(() =>
-        ObjectAppearance.identifier(issue, { id: "issue-1", number: 214 }, undefined),
-    ).toThrow(new TypeError("the identifier of issue 'issue-1' needs its key"));
 });

@@ -1254,7 +1254,7 @@ const team = defineObject({
     fields: { key: field.string() },
 });
 
-// number issues within their team, read live as TRK-214 from the team's current key
+// number issues across the scope, as TRK-214 from the team's current key
 const issue = defineObject(
     {
         name: "issue",
@@ -1263,7 +1263,7 @@ const issue = defineObject(
         container: "scope",
         fields: { team: field.reference(team, { delete: "restrict" }), title: field.string() },
         access: { permissions: ["read", "write"] },
-        traits: [numbered({ within: "team", identifier: "live" })],
+        traits: [numbered({ key: "team", identifier: "live" })],
     },
     (method) => ({ create: method.create() }),
 );
@@ -1291,11 +1291,10 @@ export async function file(
     client: DeviceClient<{ readonly issue: typeof issue }>,
     scope: string,
     team: ObjectReference & { readonly id: Identifier<"team"> },
-    reader: Pick<Snapshot, "read">,
 ) {
     const filed = await client.issue.create({ scope, team, title: "Usage" });
 
-    return await Numbered.identifier(issue, filed, reader);
+    return filed.identifier;
 }
 
 /** Open an issue by its identifier, also one it had before it moved. */

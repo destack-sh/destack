@@ -30,10 +30,9 @@ export const ObjectAppearance = {
         row: JsonObject,
         context: ActionContext,
         localization: Localization,
-        key: string | undefined,
     ): ObjectAppearance {
         return {
-            title: ObjectAppearance.title(type, row, localization, key),
+            title: ObjectAppearance.title(type, row, localization),
             icon: ObjectAppearance.icon(type, row, localization),
             color: ObjectAppearance.color(type, row, context, localization),
             description: ObjectAppearance.description(type, row, localization),
@@ -128,12 +127,7 @@ export const ObjectAppearance = {
     },
 
     /** Read an object's title, else its key, else its type and number, else its identifier. */
-    title(
-        type: ObjectType,
-        row: JsonObject,
-        localization: Localization,
-        key: string | undefined,
-    ): string {
+    title(type: ObjectType, row: JsonObject, localization: Localization): string {
         // read the title, the key and the number it has
         const title = Presentation.title(type.presentation, row, localization);
         const keyed = type.readKey(row);
@@ -160,40 +154,32 @@ export const ObjectAppearance = {
         }
         // read the identifier people use, such as TRK-214
         else {
-            return ObjectAppearance.identifier(type, row, key);
+            return ObjectAppearance.identifier(type, row);
         }
     },
 
     /** Read the label people read for an object: its key, else its title. */
-    label(
-        type: ObjectType,
-        row: JsonObject,
-        localization: Localization,
-        key: string | undefined,
-    ): string {
+    label(type: ObjectType, row: JsonObject, localization: Localization): string {
         return type.keyed === undefined
-            ? ObjectAppearance.title(type, row, localization, key)
+            ? ObjectAppearance.title(type, row, localization)
             : present(type.readKey(row), `the key of a ${type.name}`);
     },
 
     /** Read the identifier people use for an object: its number's, such as TRK-214, else its id. */
-    identifier(type: ObjectType, row: JsonObject, key: string | undefined): string {
+    identifier(type: ObjectType, row: JsonObject): string {
         // read the id for a type without numbering, or an object waiting for its number
         const numbering = type.numbering;
-        const id = schema.string().parse(row["id"]);
         const number = row["number"];
         if (numbering === undefined || typeof number !== "number") {
-            return id;
+            return schema.string().parse(row["id"]);
         }
-        // read a frozen identifier as issued
-        else if (numbering.identifier === "frozen") {
+        // read the identifier its store wrote
+        else if (numbering.identifier !== undefined) {
             return schema.string().parse(row["identifier"]);
         }
-        // refuse a live identifier without its key
-        else if (key === undefined && Numbered.keyType(type) !== undefined) {
-            throw new TypeError(`the identifier of ${type.name} '${id}' needs its key`);
+        // read the number after its prefix
+        else {
+            return Numbered.format(numbering, undefined, number);
         }
-
-        return Numbered.format(numbering, key, number);
     },
 };
