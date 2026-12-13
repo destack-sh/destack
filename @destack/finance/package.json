@@ -23,6 +23,7 @@
         "@destack/connection": "workspace:*",
         "@destack/db": "workspace:*",
         "@destack/error": "workspace:*",
+        "@destack/environment": "workspace:*",
         "@destack/event": "workspace:*",
         "@destack/locale": "workspace:*",
         "@destack/notification": "workspace:*",

@@ -451,6 +451,7 @@
         "@destack/account": "workspace:*",
         "@destack/connection": "workspace:*",
         "@destack/db": "workspace:*",
+        "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",
         "@destack/event": "workspace:*",
         "@destack/installation": "workspace:*",

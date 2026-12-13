@@ -1,8 +1,9 @@
 import type { Decision, FeatureReference } from "@destack/object";
 import { type ObjectQueryInput, type RowShape, Shape } from "@destack/object";
-import { space, Space, type Tenancy } from "@destack/account/object";
+import { Account, space, Space, type Tenancy } from "@destack/account/object";
+import type { Clock } from "@destack/environment";
 import type { DatabaseConnection, Snapshot, Watch } from "@destack/db/database";
-import { type Identifier, schema } from "@destack/schema";
+import { type Identifier, present, schema } from "@destack/schema";
 import { Scope, replica } from "@destack/sync";
 import type { Allowance, EntitlementResource } from "../feature/allowance.ts";
 import { FeatureLimit } from "../feature/feature.ts";
@@ -100,6 +101,29 @@ export class Entitlement {
                 const account = schema.identifier("account").parse(row.scope);
 
                 return Entitlement.shape(account, Scope.universe.id);
+            },
+        });
+    }
+
+    /** Read each account's plan from the rows a universe follows from its platform's home. */
+    static platform(
+        database: DatabaseConnection,
+        handle: string,
+        clock: Clock,
+    ): (accountId: Identifier<"account">) => {
+        readonly decide: (use: EntitlementUse) => Promise<Decision>;
+    } {
+        return (accountId) => ({
+            decide: async (use) => {
+                // read the plan from the platform's home, where finance sells
+                const platform = present(
+                    await Account.byHandle(database.snapshot(), handle),
+                    "the platform's account",
+                );
+                const followed = Entitlement.shape("every", Account.home(platform.id));
+                const plan = new Entitlement(database, accountId, followed);
+
+                return await plan.decide(use, clock.now());
             },
         });
     }
