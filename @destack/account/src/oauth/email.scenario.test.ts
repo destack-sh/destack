@@ -67,7 +67,6 @@ test("sign in by mailed code", async () => {
             sub: owner.id,
             aud: [ACCOUNT_RESOURCE, `${ISSUER}/oauth2/userinfo`],
             client_id: clientId,
-            azp: clientId,
             sid: nth(signedIn, 0).id,
             scope: "openid profile offline_access",
             jti: ANY_STRING,

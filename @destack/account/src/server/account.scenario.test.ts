@@ -318,7 +318,6 @@ test("exchange tokens as a member", async () => {
         sub: member.id,
         aud: PackageId.resource(accountPackage.id),
         client_id: administrator.clientId,
-        azp: administrator.clientId,
         scope: "",
         jti: ANY_STRING,
         iat: issuedAt,

@@ -468,7 +468,6 @@ test("issue tokens on the store clock", async () => {
             sub: identity.machineId,
             aud: PackageId.resource(AUDIENCE),
             client_id: identity.machineId,
-            azp: identity.machineId,
             scope: "",
             iss: ISSUER,
             iat: issuedAt,

@@ -265,7 +265,6 @@ test("sign in a loopback client", async () => {
             sub: owner.id,
             aud: [ACCOUNT_RESOURCE, `${ISSUER}/oauth2/userinfo`],
             client_id: clientId,
-            azp: clientId,
             sid: sessionId,
             scope: "openid profile email offline_access",
             jti: ANY_STRING,
