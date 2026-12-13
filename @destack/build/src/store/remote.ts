@@ -156,11 +156,15 @@ export class RemoteBuildStore {
                 ),
             ),
         );
-        const attached = [...attachments.values()].flat().map((file) => ({
-            kind: "file" as const,
-            digest: file.digest,
-            size: file.size,
-        }));
+        // deduplicate attached files against each other and the build objects
+        const seen = new Set(objects.map((object) => object.digest));
+        const attached: BuildObject[] = [];
+        for (const file of [...attachments.values()].flat()) {
+            if (!seen.has(file.digest)) {
+                seen.add(file.digest);
+                attached.push({ kind: "file", digest: file.digest, size: file.size });
+            }
+        }
 
         // write what the server lacks, each build's attachments in the write that records the build
         await this.#upload(store, [...attached, ...objects], attachments, signal);

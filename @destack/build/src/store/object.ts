@@ -140,10 +140,20 @@ export const BuildObject = {
         attachments: readonly BuildAttachment[],
         crypto: DigestCrypto,
     ): AsyncIterable<TarballEntry> {
-        for (const attachment of attachments) {
-            const bytes = BuildAttachment.bytes(attachment);
-            const digest = await Digest.of(bytes, crypto);
-            yield TarballEntry.of(BuildObject.path({ kind: "attachment", digest }), bytes);
+        // hash attachment records in parallel batches to avoid serial digest overhead
+        const batchSize = 64;
+        for (let start = 0; start < attachments.length; start += batchSize) {
+            const entries = await Promise.all(
+                attachments.slice(start, start + batchSize).map(async (attachment) => {
+                    const bytes = BuildAttachment.bytes(attachment);
+                    const digest = await Digest.of(bytes, crypto);
+
+                    return TarballEntry.of(BuildObject.path({ kind: "attachment", digest }), bytes);
+                }),
+            );
+            for (const entry of entries) {
+                yield entry;
+            }
         }
     },
 
