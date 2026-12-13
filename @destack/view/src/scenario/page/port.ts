@@ -8,7 +8,6 @@ type MemoryRequest =
     | {
           readonly kind: "open";
           readonly socket: number;
-          readonly scope: string;
           readonly url: string;
           readonly protocols: readonly string[];
       }
@@ -60,8 +59,8 @@ type MemoryResponse =
 export interface MemoryPortHost {
     /** The globals of the scenario on the framing page. */
     readonly globals: JsonObject;
-    /** Open a socket to the home of a scope. */
-    readonly socket: (scope: string, url: string, protocols: readonly string[]) => ClientSocket;
+    /** Open a socket to the home of the scope its URL's path names. */
+    readonly socket: (url: string, protocols: readonly string[]) => ClientSocket;
     /** Find an object of a type by its text in the space. */
     readonly find: (
         type: ObjectTypeReference,
@@ -156,8 +155,8 @@ export class MemoryPort {
         port.start();
     }
 
-    /** Open a socket to the home of a scope through the port. */
-    socket(scope: string, url: string, protocols: readonly string[]): ClientSocket {
+    /** Open a socket to the home of the scope its URL's path names, through the port. */
+    socket(url: string, protocols: readonly string[]): ClientSocket {
         // number the socket, and send and close through the port
         const socket = this.#next++;
         const opened = new MemoryWebSocket(
@@ -166,7 +165,7 @@ export class MemoryPort {
             (code, reason) => this.#post({ kind: "close", socket, code, reason }),
         );
         this.#sockets.set(socket, opened);
-        this.#post({ kind: "open", socket, scope, url, protocols: [...protocols] });
+        this.#post({ kind: "open", socket, url, protocols: [...protocols] });
 
         return opened;
     }
@@ -222,7 +221,7 @@ export class MemoryPort {
     ): void {
         // open a socket, and post each open, message and close back
         if (request.kind === "open") {
-            const socket = host.socket(request.scope, request.url, request.protocols);
+            const socket = host.socket(request.url, request.protocols);
             const number = request.socket;
             sockets.set(number, socket);
             socket.addEventListener("open", () =>

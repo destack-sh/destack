@@ -1,6 +1,7 @@
 import { principal } from "@destack/access";
 import { SpaceAddress } from "@destack/account/address";
 import { PackageMount } from "@destack/object";
+import { ObjectConnection, type ObjectConnectionSettings } from "@destack/object/client";
 import { DeclarationName, OriginPath } from "@destack/package";
 import { Digest, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
@@ -15,6 +16,20 @@ export const ScopePath = {
     /** Write a scope's path, such as `/.destack/space-<uuid>`, the packages' mounts below it. */
     of(scope: string): `${typeof OriginPath.root}/${string}` {
         return `${OriginPath.root}/${scope}`;
+    },
+
+    /** Connect to a scope at its path below an origin, each enclosing home at its own path. */
+    connect(
+        origin: string,
+        scope: string,
+        settings: Omit<ObjectConnectionSettings, "scope" | "homes">,
+    ): ObjectConnection {
+        return ObjectConnection.open({
+            ...settings,
+            scope,
+            url: ObjectConnection.url(`${origin}${ScopePath.of(scope)}`),
+            homes: (home) => ScopePath.connect(origin, home, settings),
+        });
     },
 
     /** Write the path of a package's mount below a scope's path, where its store serves. */
