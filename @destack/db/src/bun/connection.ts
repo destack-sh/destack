@@ -119,6 +119,13 @@ function configure(database: Database, path: string, options: SqliteConnectOptio
         "destack.database.configure",
         attributes,
         (span) => {
+            // apply pragmas directly when tracing is not recording, skipping schema and page scans
+            if (!span.isRecording()) {
+                applyPragmas(database);
+
+                return;
+            }
+
             // wait for other connections' locks, then parse the file's schema as a first read does
             const started = Clock.monotonic.now();
             database.run(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MILLISECONDS}`);
