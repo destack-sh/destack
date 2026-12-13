@@ -1,4 +1,5 @@
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
+import { TOKENS } from "../token/index.ts";
 import { HexColor, Hue } from "@destack/style";
 
 /** The body size of each text size relative to the default medium, from 14 to 23 points over 16. */
@@ -47,7 +48,7 @@ export const Contrast = schema.enum(["system", "standard", "more"]);
 /** How far text, lines and graphics stand out. */
 export type Contrast = schema.Infer<typeof Contrast>;
 
-/** The interface typeface a person chooses. */
+/** A face the platform ships. */
 export const Typeface = schema.enum([
     "plex",
     "inter",
@@ -55,18 +56,22 @@ export const Typeface = schema.enum([
     "atkinson",
     "newsreader",
     "plexMono",
+    "systemMono",
+    "fraunces",
 ]);
-/** The interface typeface a person chooses. */
+/** A face the platform ships. */
 export type Typeface = schema.Infer<typeof Typeface>;
 
-/** The CSS font stack of each interface typeface, IBM Plex first. */
+/** The CSS font stack of each face, IBM Plex first. */
 export const TYPEFACES: Readonly<Record<Typeface, string>> = {
     plex: '"IBM Plex Sans", "Helvetica", "Arial", sans-serif',
     inter: '"Inter", "Helvetica", "Arial", sans-serif',
-    system: 'system-ui, -apple-system, "Segoe UI", "Roboto", "Helvetica Neue", sans-serif',
+    system: tokenFont("text"),
     atkinson: '"Atkinson Hyperlegible Next", "Helvetica", "Arial", sans-serif',
     newsreader: '"Newsreader", "Georgia", serif',
     plexMono: '"IBM Plex Mono", ui-monospace, "SFMono-Regular", "Menlo", monospace',
+    systemMono: tokenFont("code"),
+    fraunces: '"Fraunces", "Georgia", serif',
 };
 
 /** The motion of transitions: the device preference, full or reduced to none. */
@@ -93,8 +98,8 @@ export const Display = schema.object({
     motion: Motion,
     /** The accent, or null for the theme's. */
     accent: Accent.nullable(),
-    /** The interface typeface, or null for the theme's. */
-    typeface: Typeface.nullable(),
+    /** The interface face, or null for the theme's. */
+    typeface: Typeface.exclude(["systemMono", "fraunces"]).nullable(),
 });
 /** How a person wants pages displayed. */
 export type Display = schema.Infer<typeof Display>;
@@ -109,3 +114,13 @@ export const DEFAULT_DISPLAY: Display = {
     accent: null,
     typeface: null,
 };
+
+/** Read the CSS stack of a token font, which the system faces take. */
+function tokenFont(name: "text" | "code"): string {
+    const [, stack] = present(
+        TOKENS.entry(["font", name]).values(1)[0],
+        `the token font '${name}'`,
+    );
+
+    return stack;
+}

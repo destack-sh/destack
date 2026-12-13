@@ -15,10 +15,11 @@ import {
     Accent,
     DENSITY_SCALES,
     Density,
+    Display,
     TEXT_SCALES,
+    Typeface,
     TYPEFACES,
     type Contrast,
-    type Display,
 } from "./display.ts";
 import {
     COLOR_ROLES,
@@ -68,6 +69,12 @@ const DEFAULT_SCALING = "100%";
 
 /** The density of a theme that names none. */
 const DEFAULT_DENSITY = "regular";
+
+/** The interface face of a theme without one, which the token tracking fits. */
+const DEFAULT_TEXT_FACE = "system";
+
+/** The code face of a theme without one. */
+const DEFAULT_CODE_FACE = "systemMono";
 
 /** The windows a fluid text size grows between: a small phone, and the 1280px frame. */
 const FLUID_WINDOWS = { min: 360, max: 1280 } as const;
@@ -201,15 +208,15 @@ export const ThemeDefinition = schema
         radius: Radius.exactOptional(),
         /** The interface scale, 100% when absent. */
         scaling: Scaling.exactOptional(),
-        /** The font stacks of interface, heading and code text as CSS `font-family` values. */
+        /** The faces of interface, heading and code text. */
         fonts: schema
             .object({
-                /** The interface font stack. */
-                text: schema.string().min(1).exactOptional(),
-                /** The heading font stack, the interface font when absent. */
-                display: schema.string().min(1).exactOptional(),
-                /** The code font stack. */
-                code: schema.string().min(1).exactOptional(),
+                /** The interface face, the system's when absent. */
+                text: Display.shape.typeface.unwrap().exactOptional(),
+                /** The heading face, the interface face when absent. */
+                display: Typeface.exactOptional(),
+                /** The code face, the system's when absent. */
+                code: Typeface.exactOptional(),
             })
             .exactOptional(),
         /** The text styles the theme changes, such as lighter headings for its font. */
@@ -275,6 +282,15 @@ export class Theme {
     readonly scaling: Scaling;
     /** The density a person's density setting overrides. */
     readonly density: Density;
+    /** The faces of interface, heading and code text. */
+    readonly fonts: {
+        /** The interface face. */
+        readonly text: NonNullable<Display["typeface"]>;
+        /** The heading face. */
+        readonly display: Typeface;
+        /** The code face. */
+        readonly code: Typeface;
+    };
     /** The text styles the theme changes. */
     readonly text: Readonly<Partial<Record<TextStyleName, TextOverride>>>;
     /** The defaults it gives components. */
@@ -298,6 +314,14 @@ export class Theme {
         this.density = definition.density ?? DEFAULT_DENSITY;
         this.text = definition.text ?? {};
         this.components = definition.components ?? [];
+
+        // set the faces, headings in the text face by default
+        const text = definition.fonts?.text ?? DEFAULT_TEXT_FACE;
+        this.fonts = {
+            text,
+            display: definition.fonts?.display ?? text,
+            code: definition.fonts?.code ?? DEFAULT_CODE_FACE,
+        };
 
         // apply the replacements under the accent
         this.#accent = this.color(definition.accent ?? DEFAULT_ACCENT);
@@ -587,34 +611,28 @@ export class Theme {
 
     /** Set the theme's font stacks and full radius, and the person's motion. */
     #customize(style: ThemeStyle, display: Display): void {
-        // replace the token text font with the person's face, else the theme's
-        const fonts = this.definition.fonts;
-        const chosen = display.typeface === null ? undefined : TYPEFACES[display.typeface];
-        const isThemeFace = chosen === undefined || chosen === fonts?.text;
-        const face = chosen ?? fonts?.text;
-        if (face !== undefined) {
-            style[TOKENS.entry(["font", "text"]).variable] = face;
-        }
+        // set the person's face, else the theme's
+        const face = display.typeface ?? this.fonts.text;
+        const isThemeFace = face === this.fonts.text;
+        style[TOKENS.entry(["font", "text"]).variable] = TYPEFACES[face];
 
         // size a face other than the theme's to Plex's lowercase, so faces read at one size
         style[FONT_SIZE_ADJUST] = isThemeFace ? "none" : `ex-height ${String(PLEX_EX_HEIGHT)}`;
 
         // drop the tracking that fits only the token font
-        if (face !== undefined) {
+        if (face !== DEFAULT_TEXT_FACE) {
             for (const entry of TOKENS.family("text").entries) {
                 style[entry.member("letterSpacing")] = "0px";
             }
         }
 
-        // set headings in the theme's display face, else in the text face
-        const heading = TOKENS.entry(["font", "display"]).variable;
+        // set headings in the theme's heading face, else in the text face
         const text = TOKENS.entry(["font", "text"]).variable;
-        style[heading] = fonts?.display ?? `var(${text})`;
+        style[TOKENS.entry(["font", "display"]).variable] =
+            this.fonts.display === this.fonts.text ? `var(${text})` : TYPEFACES[this.fonts.display];
 
-        // replace the token code font with the theme's
-        if (fonts?.code !== undefined) {
-            style[TOKENS.entry(["font", "code"]).variable] = fonts.code;
-        }
+        // set the theme's code face
+        style[TOKENS.entry(["font", "code"]).variable] = TYPEFACES[this.fonts.code];
 
         // change the text styles the theme overrides, sizes scaled by the person's text size
         const scale = present(this.#factor("text", display), "the text factor");

@@ -1,11 +1,11 @@
-import { Theme, type ThemeDefinition, TYPEFACES } from "../theme/index.ts";
+import { Theme, type ThemeDefinition } from "../theme/index.ts";
 import { defineTheme } from "./theme.ts";
 
 /** Destack's type: IBM Plex for interface and code text, soft Fraunces for headings. */
 export const DESTACK_FONTS = {
-    text: TYPEFACES.plex,
-    display: '"Fraunces", "Georgia", serif',
-    code: '"IBM Plex Mono", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"',
+    text: "plex",
+    display: "fraunces",
+    code: "plexMono",
 } as const;
 
 /** The tracking of large headings in ems, tightened so they read as one shape. */

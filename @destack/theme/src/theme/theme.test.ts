@@ -4,6 +4,7 @@ import { defineTheme, THEMES } from "../declare/index.ts";
 import { Color, type ColorToken, DEFAULT_HUES, HUES } from "@destack/style";
 import {
     DEFAULT_DISPLAY,
+    TYPEFACES,
     GRAPHIC_CONTRAST,
     NEUTRAL_NAMES,
     ROLE_NAMES,
@@ -792,7 +793,7 @@ test("apply radius scale and fonts", () => {
             name: "publication",
             radius: "full",
             scaling: "90%",
-            fonts: { text: '"IBM Plex Sans", sans-serif', code: '"IBM Plex Mono", monospace' },
+            fonts: { text: "plex", code: "plexMono" },
         },
         { package: notes },
     );
@@ -814,8 +815,8 @@ test("apply radius scale and fonts", () => {
         return [size, ...spacing];
     });
     expect(changed).toEqual({
-        "--destack-font-text": '"IBM Plex Sans", sans-serif',
-        "--destack-font-code": '"IBM Plex Mono", monospace',
+        "--destack-font-text": TYPEFACES.plex,
+        "--destack-font-code": TYPEFACES.plexMono,
         ...Object.fromEntries(text),
         ...Object.fromEntries(scaled("space", SPACE, 0.9)),
         ...Object.fromEntries(scaled("size", SIZE, 0.9)),
