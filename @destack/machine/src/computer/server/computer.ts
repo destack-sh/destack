@@ -144,7 +144,7 @@ export class ComputerServer {
             implementations.map(async (implementation) => ({
                 kind: "builtin",
                 implementation,
-                build: await this.machine.build(implementation.package.id),
+                build: await this.machine.cache.build(implementation.package.id),
                 // NOTE #Incomplete: the device's builtins describe only their root builds
                 dependencies: async () => [],
             })),
@@ -193,7 +193,13 @@ export class ComputerServer {
         const control = () => [
             {
                 controllers: [
-                    this.machine.controller(),
+                    {
+                        name: "destack.computer.serve",
+                        table: computer.table,
+                        when: { machineId: this.machine.id },
+                        follow: (_rows: unknown, following: Parameters<Machine["follow"]>[0]) =>
+                            this.machine.follow(following),
+                    },
                     new SignInRunner(this.device, store).controller(),
                 ],
                 projections: [],

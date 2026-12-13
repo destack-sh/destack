@@ -40,7 +40,7 @@ import { DurableObjectGraphStorage } from "./graph.ts";
 import * as stackObject from "@destack/installation/object";
 import { SocketRegistry } from "../space/socket.ts";
 import type { Environment } from "@destack/environment";
-import { SpaceDatabaseHost, SpaceStorage, type Volume } from "../space/index.ts";
+import { SpaceDatabaseHost, SpaceStorage, type SpaceVolume } from "../space/index.ts";
 import { Measurement } from "../meter/index.ts";
 import { Traffic } from "../gateway/index.ts";
 import { CACHE_NAMESPACE, DurableObjectSpaceDatabaseHost, SPACE_NAMESPACE } from "./database.ts";
@@ -197,7 +197,7 @@ export class DurableObjectSpaceStorage implements SpaceStorage {
     }
 
     /** Open the volume of the space the object stores, refusing any other space. */
-    open(space: Identifier<"space">): Promise<DurableObjectVolume> {
+    open(space: Identifier<"space">): Promise<DurableObjectSpaceVolume> {
         // open the space's volume in its span, timed by the provider
         return TelemetryScope.of(
             import.meta.destack.package,
@@ -228,7 +228,7 @@ export class DurableObjectSpaceStorage implements SpaceStorage {
                     },
                 });
 
-                return new DurableObjectVolume({
+                return new DurableObjectSpaceVolume({
                     options: this.#options,
                     kinds: this.kinds,
                     host,
@@ -249,7 +249,7 @@ export class DurableObjectSpaceStorage implements SpaceStorage {
 }
 
 /** A space's volume in its Durable Object: its database, events, blobs, buckets and sockets. */
-export class DurableObjectVolume implements Volume {
+export class DurableObjectSpaceVolume implements SpaceVolume {
     /** The space's database. */
     readonly database: DatabaseConnection;
     /** The space's blobs, below its prefix of the region's files. */

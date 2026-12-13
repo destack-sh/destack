@@ -70,7 +70,7 @@ import {
     MachineOrigin,
 } from "@destack/account/address";
 import { ComputerServer } from "./server/index.ts";
-import { LocalSpaceStorage } from "./storage.ts";
+import { LocalSpaceStorage } from "../bun/storage.ts";
 import { computer, type MachineEnrollment, signIn } from "./device/object/index.ts";
 import { ENDPOINT_FORMAT, MachineProcess, LOCK_FILE, UniverseHome } from "./process/index.ts";
 import { Builder } from "./build.ts";

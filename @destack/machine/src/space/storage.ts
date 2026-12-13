@@ -42,13 +42,13 @@ export interface SpaceStorage {
     /** List the spaces whose storage the host stores. */
     readonly list: () => Promise<readonly Identifier<"space">[]>;
     /** Open a space's volume with its database migrated to the space's tables, until it closes. */
-    readonly open: (space: Identifier<"space">) => Promise<Volume>;
+    readonly open: (space: Identifier<"space">) => Promise<SpaceVolume>;
     /** Delete a closed space's volume. */
     readonly delete: (space: Identifier<"space">) => Promise<void>;
 }
 
 /** One space's volume while it runs: its database, blobs, events, buckets, sockets and graphs. */
-export interface Volume {
+export interface SpaceVolume {
     /** The space's database. */
     readonly database: DatabaseConnection;
     /** The space's blobs, which its rows' blob columns and its event segments keep alive. */

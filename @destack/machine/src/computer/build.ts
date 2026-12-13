@@ -33,7 +33,7 @@ import type { RunnerContext } from "./runner.ts";
 import { WorkingTree } from "./checkout/index.ts";
 import type { Machine } from "../machine/index.ts";
 import { MachineError } from "../error/index.ts";
-import type { LocalSpaceStorage } from "./storage.ts";
+import type { LocalSpaceStorage } from "../bun/storage.ts";
 
 /** A build's row as the run's actor reads it. */
 type BuildRow = SelectRecord<typeof build.table>;
@@ -165,7 +165,7 @@ export class Builder {
             [...builtins.values()].map(async (release) => {
                 // pull the image whole, then read it
                 const root = { kind: "image", digest: release.image } as const;
-                await this.#machine.pull(release.package.id, root, "all");
+                await this.#machine.cache.pull(release.package.id, root, "all");
 
                 return await this.#machine.builds.image(release.image);
             }),
@@ -179,8 +179,8 @@ export class Builder {
     /** Pull a required release's image with every build it lists. */
     async #release(dependency: PackageVersion): Promise<Digest> {
         // pull the image whole
-        const digest = await this.#machine.resolve(dependency.id, dependency.version);
-        await this.#machine.pull(dependency.id, { kind: "image", digest }, "all");
+        const digest = await this.#machine.cache.resolve(dependency.id, dependency.version);
+        await this.#machine.cache.pull(dependency.id, { kind: "image", digest }, "all");
 
         return digest;
     }

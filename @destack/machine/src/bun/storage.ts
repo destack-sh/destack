@@ -30,7 +30,7 @@ import type { BuildStore } from "@destack/build/store";
 import { SocketRegistry } from "../space/socket.ts";
 import { Traffic } from "../gateway/index.ts";
 import { Measurement } from "../meter/index.ts";
-import { SpaceDatabaseHost, SpaceStorage, type Volume } from "../space/index.ts";
+import { SpaceDatabaseHost, SpaceStorage, type SpaceVolume } from "../space/index.ts";
 
 /** The memory a local instance's run time counts in GB-seconds at: 128 MB. */
 const INSTANCE_GIGABYTES = 0.125;
@@ -146,7 +146,7 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
     }
 
     /** Open a space's volume: its database migrated to its tables, its events and blobs. */
-    open(space: Identifier<"space">): Promise<LocalVolume> {
+    open(space: Identifier<"space">): Promise<LocalSpaceVolume> {
         // open the space's volume in its span, timed by the provider
         return TelemetryScope.of(
             import.meta.destack.package,
@@ -183,7 +183,7 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
                         ),
                     });
 
-                    return new LocalVolume({
+                    return new LocalSpaceVolume({
                         space,
                         options: this.#options,
                         databases: this.#databases,
@@ -262,7 +262,7 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
 }
 
 /** A space's volume on a computer: its database, events, blobs, buckets and graphs. */
-export class LocalVolume implements Volume {
+export class LocalSpaceVolume implements SpaceVolume {
     /** The space's database: its SQLite file, or its schema in a cluster. */
     readonly database: DatabaseConnection & { readonly close: () => Promise<void> };
     /** The space's blobs, in a directory of its own. */
@@ -291,7 +291,7 @@ export class LocalVolume implements Volume {
     /** Take what the host opened for a space. */
     constructor(
         fields: Pick<
-            LocalVolume,
+            LocalSpaceVolume,
             "database" | "blobs" | "events" | "sockets" | "providers" | "connectors"
         > & {
             readonly space: Identifier<"space">;

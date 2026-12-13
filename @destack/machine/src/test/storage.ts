@@ -15,9 +15,9 @@ import type { SpaceProvider, StoreProvider } from "@destack/installation/object"
 import * as stackObject from "@destack/installation/object";
 import { BlobStore, type DatabaseCluster, databaseProvider } from "@destack/db/database";
 import { SpaceDatabaseHost } from "../space/database.ts";
-import { BunGraphStorage } from "../computer/graph.ts";
+import { BunGraphStorage } from "../bun/graph.ts";
 import { SocketRegistry } from "../space/socket.ts";
-import type { SpaceStorage, Volume } from "../space/storage.ts";
+import type { SpaceStorage, SpaceVolume } from "../space/storage.ts";
 
 /** A test machine's space volumes: one test database per space. */
 export class TestSpaceStorage implements SpaceStorage {
@@ -71,7 +71,7 @@ export class TestSpaceStorage implements SpaceStorage {
     }
 
     /** Open a space's volume over its database, a new one for a space it stores not yet. */
-    async open(space: Identifier<"space">): Promise<Volume> {
+    async open(space: Identifier<"space">): Promise<SpaceVolume> {
         // take the space's database, creating it migrated for a new space
         const { environment, files, references } = this.#options;
         const test = this.#databases.get(space) ?? (await this.#options.create(space));

@@ -1,5 +1,5 @@
 import { contained, principal } from "@destack/access";
-import { SpaceAddress, UniverseOrigin } from "@destack/account/address";
+import { SpaceAddress } from "@destack/account/address";
 import { PlacementEndpoint, SpaceRole } from "@destack/account/object";
 import { MachineName } from "@destack/account/object";
 import { defineObject, device, field } from "@destack/object";
@@ -10,19 +10,8 @@ import { argument, plural, t } from "@destack/locale";
 /** Whether the machine's relay tunnel runs: none without a relay, else the tunnel's status. */
 export const COMPUTER_TUNNELS = ["none", ...TUNNEL_STATUSES] as const;
 
-/** An enrollment the universe verified. */
-export const MachineEnrollment = schema.object({
-    /** Whether its account enrolled the machine or a provider runs it for the platform. */
-    kind: schema.enum(["self", "managed"]),
-    /** The account the machine belongs to. */
-    accountId: schema.identifier("account"),
-    /** The universe the machine enrolled at, whose issuer signs its credentials. */
-    universe: UniverseOrigin.schema,
-    /** Whether the enrollment is valid, or was revoked. */
-    status: schema.enum(["enrolled", "revoked"]),
-});
-/** An enrollment the universe verified. */
-export type MachineEnrollment = schema.Infer<typeof MachineEnrollment>;
+import { MachineEnrollment } from "../../../machine/enrollment.ts";
+export { MachineEnrollment };
 
 /** This computer as its machine process runs it, stored in its device by the machine's id. */
 export const computer = defineObject(
