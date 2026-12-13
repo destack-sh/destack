@@ -102,6 +102,25 @@ const order = defineObject(
     (method) => ({ create: method.create({ permission: "manage" }), delete: method.delete() }),
 );
 
+/** A ticket per code, updated by a repeated create. */
+const ticket = defineObject(
+    {
+        name: "ticket",
+        plural: "tickets",
+        title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+        scope: space,
+        fields: { code: field.string(schema.string().min(1)), title: field.string() },
+        constraints: { code: { kind: "index", on: ["scope", "code"], unique: true } },
+        traits: [numbered({ identifier: "live", prefix: "#" }), shareable({})],
+    },
+    (method) => ({
+        create: method.create({
+            permission: "manage",
+            onConflict: { key: "code", update: ["title"] },
+        }),
+    }),
+);
+
 /** A team's invoice, numbered once finalized, its identifier printed as issued. */
 const invoice = defineObject(
     {
@@ -131,10 +150,18 @@ const invoice = defineObject(
     }),
 );
 
-/** Teams with their issues and invoices, orders, and object's roles granting their permissions. */
+/** Teams with their issues, invoices, orders and tickets, and the roles granting permissions. */
 const issuesPackage = definePackage({
     ...testIdentity,
-    objects: [...Object.values(objectPackage.objects), team, project, issue, order, invoice],
+    objects: [
+        ...Object.values(objectPackage.objects),
+        team,
+        project,
+        issue,
+        order,
+        invoice,
+        ticket,
+    ],
 });
 
 test("number issues across the space, each reading its nearest key", async () => {
@@ -353,6 +380,30 @@ test("number orders from 1001", async () => {
         identifiers: ["#1001", "#1002"],
         found: 75,
     });
+});
+
+test("number an upserted ticket once", async () => {
+    // serve alice's space and raise three tickets, two with one code
+    await using objects = await TestObjectStore.open({
+        packages: [issuesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000323"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(issuesPackage);
+    const spaceId = objects.scope;
+    const raise = (code: string, title: string) => client.ticket.create({ spaceId, code, title });
+    const first = await raise("disk", "Disk full");
+    const again = await raise("disk", "Disk still full");
+    const second = await raise("cpu", "CPU hot");
+
+    // number the upsert as its first ticket, and the next ticket without a gap
+    expect(
+        [first, again, second].map((each) => [each.id === first.id, each.number, each.title]),
+    ).toEqual([
+        [true, 1, "Disk full"],
+        [true, 1, "Disk still full"],
+        [false, 2, "CPU hot"],
+    ]);
 });
 
 test("number invoices on finalize", async () => {

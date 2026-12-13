@@ -203,8 +203,8 @@ export const Numbered = {
         };
     },
 
-    /** Read the number a store issues next within a row's value: one past its counter's last. */
-    async next(
+    /** Issue the next number within a row's value, raising its counter to it. */
+    async issue(
         object: ObjectType,
         values: Readonly<Record<string, unknown>>,
         context: MethodCall,
@@ -215,9 +215,17 @@ export const Numbered = {
             ...Numbered.counterKey(object, values),
             within: Numbered.within(object, values),
         };
-        const [issued] = await context.read(counter).findMany({ where: key });
+        const [before] = await context.read(counter).findMany({ where: key });
+        const number = before === undefined ? numbering.start : before.last + 1;
 
-        return issued === undefined ? numbering.start : issued.last + 1;
+        // raise the counter to the issued number, so no later object takes it again
+        await context.write({
+            table: counter,
+            before: before ?? null,
+            after: { ...key, last: number },
+        });
+
+        return number;
     },
 
     /** Read the columns a creation writes: none when assigned or issued later, else its number. */
@@ -249,8 +257,8 @@ export const Numbered = {
             return { number: null };
         }
 
-        // take the next number, fixing the identifier it reads as now when frozen
-        const number = await Numbered.next(object, values, context);
+        // issue the next number, fixing the identifier it reads as now when frozen
+        const number = await Numbered.issue(object, values, context);
         if (numbering.identifier !== "frozen") {
             return { number };
         }
@@ -295,7 +303,7 @@ export const Numbered = {
         return Numbered.take(object, values, context);
     },
 
-    /** Raise the counter to a number a store issued, so no later object takes it again. */
+    /** Raise the counter to a number a caller assigned, so no later object takes it again. */
     async raise(
         object: ObjectType,
         row: Readonly<Record<string, unknown>>,

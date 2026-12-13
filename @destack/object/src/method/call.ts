@@ -1100,13 +1100,6 @@ export class MethodCall<
 
         // write the row
         const row = await this.#patch(revised);
-        if (
-            numbered["number"] !== undefined &&
-            location.kind === "store" &&
-            !location.isPredicted
-        ) {
-            await Numbered.raise(this.object, row, this);
-        }
 
         return this.#record(row);
     }
@@ -1758,7 +1751,13 @@ export class MethodCall<
             before: null,
             after: row,
         });
-        if (this.object.numbering !== undefined && !this.isPredicted) {
+        const assigned = this.input["number"];
+        if (
+            this.object.numbering !== undefined &&
+            !this.isPredicted &&
+            assigned !== undefined &&
+            assigned !== null
+        ) {
             await Numbered.raise(this.object, row, this);
         }
         await this.#recordCreation(this.id);
