@@ -231,6 +231,19 @@ export class ObjectSource {
         const publication = this.publication(request);
         const subscription = publication.read(request);
         this.store.requireProtocolSubscription(context, request);
+
+        // log the follow and who asks for it, before deciding it
+        const asking = context.authentication?.caller;
+        this.#instruments.log.debug("destack.replica.open", {
+            "destack.replica.name": request.name,
+            "destack.replica.publication": request.publication,
+            "destack.replica.scope": request.scope,
+            "destack.replica.target": request.target,
+            "destack.replica.caller": asking === undefined ? "" : Subject.key(asking.subject),
+            "destack.replica.actors": (asking?.actors ?? []).map((actor) => Subject.key(actor)),
+            "destack.replica.subject":
+                request.subject === undefined ? "" : Subject.key(request.subject),
+        });
         const follower = await this.#authorizeFollower(publication, subscription, context);
         // refuse a session whose credential lapsed already, for the follower to resume with a fresh one
         const credential = context.authentication?.credential;
