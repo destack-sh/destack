@@ -310,7 +310,7 @@ function ActionPick(properties: {
     const { action, element } = question;
     const title = () => locale.render(action.title);
     const own = useAction(() => ({ action, element, given: question.values }));
-    const chosen = createMemo(() => own.chosen().map((value) => JSON.stringify(value)));
+    const chosen = createMemo(() => own.values().map((value) => JSON.stringify(value)));
     const [first] = untrack(chosen);
     const start = first === undefined ? {} : { defaultValue: first };
     const close = (isOpen: boolean): void => {

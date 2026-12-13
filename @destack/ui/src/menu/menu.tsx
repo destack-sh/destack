@@ -1792,7 +1792,7 @@ export function MenuValue(properties: {
     const own = untrack(() => properties.state);
     const input = untrack(() => properties.input);
     const shared = () => {
-        const [first, ...others] = own.chosen();
+        const [first, ...others] = own.values();
 
         return others.length === 0 ? first : undefined;
     };
@@ -1874,9 +1874,9 @@ function MenuChoices(properties: {
 }): JSX.Element {
     // read the values the targets have, one shared value keyed for the radio group
     const own = untrack(() => properties.state);
-    const isMarked = () => own.chosen().length > 0;
+    const isMarked = () => own.values().length > 0;
     const shared = () => {
-        const [first, ...others] = own.chosen();
+        const [first, ...others] = own.values();
 
         return first === undefined || others.length > 0 ? undefined : canonicalize(first);
     };
