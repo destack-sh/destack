@@ -755,9 +755,18 @@ function reinstallTriggers(
         }),
     );
 
+    // remove triggers only from the declared tables and the tables they rename
+    const declaredTables = new Set(
+        declared.flatMap((state) =>
+            state.moved?.table === undefined
+                ? [state.table.name]
+                : [state.table.name, state.moved.table],
+        ),
+    );
+
     return {
         before: applied
-            .filter((state) => !kept.has(state.table.name))
+            .filter((state) => declaredTables.has(state.table.name) && !kept.has(state.table.name))
             .flatMap((state) => TRIGGERS.flatMap((triggers) => triggers.remove(state, dialect))),
         after: [
             ...createLog(dialect, namespace),

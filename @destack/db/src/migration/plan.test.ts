@@ -143,6 +143,18 @@ const attachment = defineTable(
     ATTACHMENT_RELEASE,
 );
 
+/** Logged comments of another package. */
+const comment = defineTable(
+    "comment",
+    {
+        id: text("id").primaryKey(),
+        scope: text("scope").notNull(),
+        body: text("body").notNull(),
+    },
+    { log: {} },
+    ATTACHMENT_RELEASE,
+);
+
 /** Labels whose codes may repeat. */
 const labelPlain = defineTable(
     "label",
@@ -669,6 +681,26 @@ test("keep tables a manager leaves", async () => {
         purged: [taskOne[TABLE].package.id],
     });
     expect(review(purged)).toEqual([`destructive delete table/${table(taskOne)}: drop table`]);
+});
+
+test("log a left package's tables once declared again", async () => {
+    // apply the labels and another package's logged comments under one manager
+    const database = await open([]);
+    await database.migrate([labelPlain, comment], { scope: TEST_SCOPE, manager: "files" });
+
+    // leave the comments out of a plan, then declare them again
+    await database.migrate([labelUnique], { scope: TEST_SCOPE, manager: "files" });
+    await database.migrate([labelUnique, comment], { scope: TEST_SCOPE, manager: "files" });
+
+    // log a comment written after
+    await database.transaction((transaction) =>
+        transaction
+            .insert(comment)
+            .values({ id: "thanks", scope: TEST_SCOPE, body: "Thanks" })
+            .execute(),
+    );
+    const logged = await database.log.read({ tables: [comment], after: 0 });
+    expect(logged.changes.map((change) => change.key)).toEqual([{ id: "thanks" }]);
 });
 
 test("forget the tables a plan drops", async () => {
