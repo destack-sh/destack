@@ -138,12 +138,13 @@ function unwrapped(definition: z.core.$ZodType): z.core.$ZodType {
         : definition;
 }
 
-/** Report whether patches merge into a schema's values: objects, records, unions of objects. */
+/** Report whether patches merge into a schema's values: objects, records, plain object unions. */
 function isMerged(definition: z.core.$ZodType): boolean {
     return (
         definition instanceof z.core.$ZodObject ||
         definition instanceof z.core.$ZodRecord ||
         (definition instanceof z.core.$ZodUnion &&
+            !(definition instanceof z.core.$ZodDiscriminatedUnion) &&
             definition._zod.def.options.every(
                 (option) => resolved(option) instanceof z.core.$ZodObject,
             ))
