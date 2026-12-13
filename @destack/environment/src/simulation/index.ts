@@ -5,6 +5,7 @@ export * from "../network/simulated.ts";
 export * from "../process/simulated.ts";
 export * from "./simulation.ts";
 export * from "../telemetry/simulated.ts";
+export * from "../telemetry/reader.ts";
 export * from "../worker/simulated.ts";
 export * from "./step.ts";
 export * from "./runtime.ts";

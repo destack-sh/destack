@@ -5,6 +5,7 @@ import {
     SpanStatusCode,
 } from "@opentelemetry/api";
 import { type ReadableSpan, type SpanProcessor, TracerProvider } from "@opentelemetry/sdk-trace";
+export { ManualReader } from "./reader.ts";
 import {
     SPAN_ELAPSED_ATTRIBUTE,
     SPAN_LEVEL_ATTRIBUTE,

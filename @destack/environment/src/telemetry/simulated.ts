@@ -10,7 +10,6 @@ import {
     DataPointType,
     type Histogram,
     MeterProvider,
-    MetricReader,
     type ResourceMetrics,
 } from "@opentelemetry/sdk-metrics";
 import {
@@ -39,6 +38,7 @@ import { EXCEPTION_EVENT, exceptionCauses } from "./exception.ts";
 import { STATE_ATTRIBUTE } from "./state.ts";
 import { recordSpanDuration } from "./runner.ts";
 import { type HostTime, SpanTable } from "./table.ts";
+import { ManualReader } from "./reader.ts";
 
 /** The span attribute counting the statements run inside a span, as the database totals them. */
 const STATEMENTS = "db.client.operation.count";
@@ -80,15 +80,6 @@ export interface StatementCount {
     readonly name: string;
     /** The statements. */
     readonly count: number;
-}
-
-/** A metric reader the world collects from on demand, beside no timer. */
-class CollectedMetrics extends MetricReader {
-    /** Flush nothing, as collections happen on demand. */
-    protected override async onForceFlush(): Promise<void> {}
-
-    /** Stop nothing, as no timer runs. */
-    protected override async onShutdown(): Promise<void> {}
 }
 
 /** Rejects once a package of the world captures its first exception. */
@@ -155,7 +146,7 @@ export class SimulatedTelemetry implements Telemetry {
     /** The further processors each ended span passes through, such as a printer's. */
     readonly #spanProcessors: readonly SpanProcessor[];
     /** The readers collecting the world's metrics and each host's. */
-    readonly #readers: CollectedMetrics[] = [];
+    readonly #readers: ManualReader[] = [];
     /** The watch rejecting on the first captured exception. */
     readonly #exceptions = new ExceptionWatch();
     /** The identifiers of every span, drawn from the world's randomness. */
@@ -234,7 +225,7 @@ export class SimulatedTelemetry implements Telemetry {
         readonly meters: MeterProvider;
         readonly loggers: LoggerProvider;
     } {
-        const reader = new CollectedMetrics();
+        const reader = new ManualReader();
         this.#readers.push(reader);
 
         return {
