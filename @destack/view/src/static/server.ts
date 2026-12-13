@@ -379,7 +379,7 @@ export class ViewServer {
             { ...asked.head, context: asked.context },
             (lifetime, opened) => {
                 const remote = server.connectAs(asked.visitor);
-                opened.defer(() => remote.close());
+                opened.defer(() => remote.close("the render finished"));
 
                 return this.#mount(asked, { remote, ephemeral }, opened, lifetime);
             },
