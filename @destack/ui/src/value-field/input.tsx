@@ -161,6 +161,7 @@ export function ChoiceInput(
                                     {...attributes}
                                     value={keyOf(choice.value)}
                                     aria-label={choice.title}
+                                    isIconOnly
                                 >
                                     <ChoiceIcon choice={choice} />
                                 </ToggleGroupItem>
