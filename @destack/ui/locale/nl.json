@@ -6765,6 +6765,11 @@
             "locations": ["src/diff/diff.tsx"],
             "translation": "Aan het einde"
         },
+        "3bmygjl2125j6": {
+            "source": "Open a controlled dropdown menu under a still pointer onto its first item, then follow the pointer as it moves.",
+            "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
+            "translation": "Een gestuurd vervolgkeuzemenu onder een stilstaande aanwijzer op het eerste item openen en daarna de aanwijzer volgen zodra die beweegt."
+        },
         "3bnkm3rhi5uxy": {
             "source": "Widen the panel to its limit with Home on its splitter.",
             "locations": ["src/peek/peek.scenario.tsx"],

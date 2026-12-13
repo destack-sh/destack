@@ -451,6 +451,10 @@ export class MenuControl<Payload = unknown> {
     #content: HTMLElement | undefined;
     /** The item to focus once the menu shows. */
     #focus: MenuFocus;
+    /** Whether the pointer has stayed still since the menu opened. */
+    #isPointerStill: boolean;
+    /** The last hover the still pointer made, applied once it moves. */
+    #held: (() => void) | undefined;
     /** Whether the trigger takes the focus back once the menu hides. */
     #isReturningFocus: boolean;
     /** How the menu opens and closes. */
@@ -499,6 +503,8 @@ export class MenuControl<Payload = unknown> {
         this.#anchor = undefined;
         this.#content = undefined;
         this.#focus = "first";
+        this.#isPointerStill = false;
+        this.#held = undefined;
         this.#isReturningFocus = false;
         this.#options = options;
         this.#unplace = () => undefined;
@@ -591,8 +597,10 @@ export class MenuControl<Payload = unknown> {
             unfit();
         };
 
-        // dismiss it from outside, and focus the item asked for
+        // dismiss it from outside, hold hovers until the pointer moves, and focus the item asked for
         this.#dismissal.start(content);
+        this.#isPointerStill = true;
+        this.#held = undefined;
         untrack(() => this.#focusItem(content));
     }
 
@@ -673,8 +681,28 @@ export class MenuControl<Payload = unknown> {
         }
     }
 
+    /** Take a pointer's move over the menu, applying a hover it held once the pointer travels. */
+    move(event: PointerEvent): void {
+        // apply the held hover once, skipping the moves a browser sends as content shows under the pointer
+        const isTravelled = event.movementX !== 0 || event.movementY !== 0;
+        if (this.#isPointerStill && isTravelled) {
+            const held = this.#held;
+            this.#isPointerStill = false;
+            this.#held = undefined;
+            held?.();
+        }
+    }
+
     /** Focus a hovered item in place of an open submenu, unless the pointer heads for that one. */
     hover(element: HTMLElement, applies: () => boolean): void {
+        // hold a hover of a still pointer, as a menu shown under one fires hovers
+        if (this.#isPointerStill) {
+            this.#held = () => this.hover(element, applies);
+
+            return;
+        }
+
+        // focus the item once the pointer stops heading for a submenu
         this.polygon.defer(applies, () => {
             this.#highlight(element);
             this.closeSubmenus();
@@ -683,9 +711,15 @@ export class MenuControl<Payload = unknown> {
 
     /** Open the submenu of a hovered trigger a moment later, in place of any other. */
     hoverTrigger(element: HTMLElement, applies: () => boolean): void {
-        // return to the trigger of an open submenu
+        // hold a hover of a still pointer
         const parent = present(this.parent, "the submenu's parent menu");
-        if (untrack(this.isOpen)) {
+        if (parent.#isPointerStill) {
+            parent.#held = () => this.hoverTrigger(element, applies);
+
+            return;
+        }
+        // return to the trigger of an open submenu
+        else if (untrack(this.isOpen)) {
             parent.polygon.stop();
             parent.#highlight(element);
 
@@ -996,6 +1030,7 @@ export const MenuContent = defineComponent({
                         },
                         onToggle: (event) => control.follow(event),
                         onKeyDown: (event) => navigate(event, control, locale.direction),
+                        onPointerMove: (event) => control.move(event),
                         onFocusOut: (event) => control.list.focus.focusOut(event),
                     },
                 )}

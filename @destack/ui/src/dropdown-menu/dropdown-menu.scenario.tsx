@@ -578,3 +578,35 @@ function IconNoteMenu(properties: PropertiesOf<typeof DropdownMenu>): JSX.Elemen
         </DropdownMenu>
     );
 }
+
+/** Keep the first item focused as a controlled menu opens under a still pointer. */
+export const dropdownMenuOpenUnderStillPointer = defineScenario({
+    of: DropdownMenu,
+    interaction: viewInteraction,
+    name: "openUnderStillPointer",
+    description: t`Open a controlled dropdown menu under a still pointer onto its first item, then follow the pointer as it moves.`,
+    from: dropdownMenuControlled,
+    parameters: {},
+    when: [
+        {
+            set: { open: true },
+            then: [{ focused: {}, is: "Rename" }],
+        },
+        {
+            pointerMove: { role: "menuitem", name: "Duplicate" },
+            then: [{ focused: {}, is: "Duplicate" }],
+        },
+        {
+            set: { open: false },
+            then: [{ visible: { css: "[data-slot=dropdown-menu-content]" }, is: false }],
+        },
+        {
+            set: { open: true },
+            then: [{ focused: {}, is: "Rename" }],
+        },
+        {
+            pointerMove: { role: "menuitem", name: "Move to" },
+            then: [{ focused: {}, is: "Move to" }],
+        },
+    ],
+});

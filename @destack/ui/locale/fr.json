@@ -6765,6 +6765,11 @@
             "locations": ["src/diff/diff.tsx"],
             "translation": "En fin de ligne"
         },
+        "3bmygjl2125j6": {
+            "source": "Open a controlled dropdown menu under a still pointer onto its first item, then follow the pointer as it moves.",
+            "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
+            "translation": "Ouvrir un menu déroulant contrôlé sous un pointeur immobile sur son premier élément, puis suivre le pointeur quand il bouge."
+        },
         "3bnkm3rhi5uxy": {
             "source": "Widen the panel to its limit with Home on its splitter.",
             "locations": ["src/peek/peek.scenario.tsx"],
