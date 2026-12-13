@@ -534,7 +534,7 @@ export class Node {
 
     /** Compare two rows by the node's order. */
     compare(left: Row, right: Row): number {
-        return Order.rows(this.order, left, right);
+        return Order.compare(this.order, this.table, left, right);
     }
 
     /** Find the node of a relation under a condition. */

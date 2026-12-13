@@ -128,7 +128,7 @@ function select(
     // select the first rows with hidden columns concealed, measure their relations and select their includes
     const order = Order.complete(Order.of(query.orderBy ?? {}), table);
     const selected = rows
-        .toSorted((left, right) => Order.rows(order, left, right))
+        .toSorted((left, right) => Order.compare(order, table, left, right))
         .slice(0, query.limit);
     for (const row of selected) {
         retain(table, row, evaluation);
