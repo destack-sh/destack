@@ -166,7 +166,7 @@ function TextDateNode(properties: {
     const written = () => {
         const isDay = !properties.value.includes("T");
         const format = new Intl.DateTimeFormat(
-            locale.tag,
+            locale().tag,
             isDay
                 ? { dateStyle: "medium", timeZone: "UTC" }
                 : { dateStyle: "medium", timeStyle: "short" },

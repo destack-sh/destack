@@ -172,7 +172,7 @@ function EdgeHandle(
             onClick: leave,
             "data-edge": edge,
             get "aria-label"() {
-                return locale.render(label(bar.item().label));
+                return locale().render(label(bar.item().label));
             },
         }),
     );
@@ -185,7 +185,7 @@ function ProgressHandle(properties: TimelineBarHandleProperties): JSX.Element {
     const bar = useTimelineBar();
     const rest = omit(properties, "edge");
     const onKeyDown = (event: KeyboardEvent): void => {
-        const done = progressAfter(event.key, bar.progress() ?? 0, locale.direction);
+        const done = progressAfter(event.key, bar.progress() ?? 0, locale().direction);
         if (done !== undefined) {
             event.preventDefault();
             event.stopPropagation();
@@ -206,7 +206,7 @@ function ProgressHandle(properties: TimelineBarHandleProperties): JSX.Element {
             "aria-valuemin": 0,
             "aria-valuemax": 100,
             get "aria-label"() {
-                return locale.render(t`How much of ${bar.item().label} is done`);
+                return locale().render(t`How much of ${bar.item().label} is done`);
             },
             get "aria-valuenow"() {
                 return percentOf(bar.progress());
@@ -214,7 +214,7 @@ function ProgressHandle(properties: TimelineBarHandleProperties): JSX.Element {
             get "aria-valuetext"() {
                 const done = bar.progress();
 
-                return done === undefined ? undefined : locale.number(done, { style: "percent" });
+                return done === undefined ? undefined : locale().number(done, { style: "percent" });
             },
         }),
     );

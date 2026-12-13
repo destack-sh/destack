@@ -11,7 +11,7 @@ const MORNING = Date.UTC(2026, 10, 24, 9, 30);
 /** Read the field of the morning in a language, on a clock. */
 function written(tag: string, hourCycle?: HourCycle): string | null {
     return render(() => (
-        <LocaleContext value={Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
+        <LocaleContext value={() => Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
             <DateTimeField value={MORNING} timeZone="Europe/Zurich" hourCycle={hourCycle} />
         </LocaleContext>
     )).container.textContent;
@@ -20,7 +20,7 @@ function written(tag: string, hourCycle?: HourCycle): string | null {
 /** Type a key into the day of the morning in a language, and read it. */
 function type(tag: string, key: string): string | null | undefined {
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
+        <LocaleContext value={() => Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
             <DateTimeField defaultValue={MORNING} timeZone="Europe/Zurich" />
         </LocaleContext>
     ));
@@ -81,7 +81,7 @@ test("lay out time by locale", () => {
 test("validate submit and reset", () => {
     const english = Localization.of(Locale.parse("en-US"), [], { timeZone: "UTC" });
     const { container } = render(() => (
-        <LocaleContext value={english}>
+        <LocaleContext value={() => english}>
             <form>
                 <DateTimeField
                     name="due"
@@ -149,7 +149,7 @@ test("show the instant in the person's time zone by default", () => {
     // read the morning in Auckland, 13 hours ahead of UTC
     const { container } = render(() => (
         <LocaleContext
-            value={Localization.of(Locale.parse("en"), [], { timeZone: "Pacific/Auckland" })}
+            value={() => Localization.of(Locale.parse("en"), [], { timeZone: "Pacific/Auckland" })}
         >
             <DateTimeField value={MORNING} />
         </LocaleContext>

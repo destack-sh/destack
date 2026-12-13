@@ -66,7 +66,7 @@ export function ShortcutDialog(): JSX.Element {
         const sought = words().trim().toLowerCase();
         const rows = (isOpen() ? actions.actions(place()) : []).flatMap((action) => {
             // take the first keys of each binding's input values, titled by what they run
-            const category = locale.render(action.category ?? t.context("title")`Other`);
+            const category = locale().render(action.category ?? t.context("title")`Other`);
             const bindings = actions.keybindings(action);
             const firsts = bindings.filter(
                 (binding, index) =>
@@ -75,7 +75,7 @@ export function ShortcutDialog(): JSX.Element {
 
             return firsts.flatMap((binding) => {
                 // title the first keys on the person's keyboard by what they run
-                const title = actions.sentence(action, place(), locale, binding.input);
+                const title = actions.sentence(action, place(), locale(), binding.input);
                 const [keys] = Keybinding.on(binding, actions.keyboard());
                 const isSought = keys !== undefined && title.toLowerCase().includes(sought);
 
@@ -84,7 +84,7 @@ export function ShortcutDialog(): JSX.Element {
         });
 
         // put those of no category last
-        const other = locale.render(t.context("title")`Other`);
+        const other = locale().render(t.context("title")`Other`);
         const grouped = [...Map.groupBy(rows, ({ category }) => category)];
 
         return grouped.toSorted(([one], [two]) => Number(one === other) - Number(two === other));
@@ -94,11 +94,11 @@ export function ShortcutDialog(): JSX.Element {
         <Dialog open={isOpen()} onOpenChange={(next) => void setOpen(next)}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{locale.render(showShortcuts.title)}</DialogTitle>
+                    <DialogTitle>{locale().render(showShortcuts.title)}</DialogTitle>
                 </DialogHeader>
                 <SearchField
-                    aria-label={locale.render(t.context("label")`Search shortcuts`)}
-                    placeholder={locale.render(t.context("label")`Search shortcuts`)}
+                    aria-label={locale().render(t.context("label")`Search shortcuts`)}
+                    placeholder={locale().render(t.context("label")`Search shortcuts`)}
                     value={words()}
                     onValueChange={(next) => void setWords(next)}
                 />
@@ -107,7 +107,7 @@ export function ShortcutDialog(): JSX.Element {
                         each={groups()}
                         fallback={
                             <span {...style.attrs(styles.note)}>
-                                {locale.render(t.context("title")`No results.`)}
+                                {locale().render(t.context("title")`No results.`)}
                             </span>
                         }
                     >

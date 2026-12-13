@@ -164,10 +164,10 @@ function TimingFieldBody(
             {/* Kind, then how it eases over its time, an own curve edited on a plot */}
             <FieldGroup columns={1}>
                 <ChoiceInput
-                    aria-label={locale.render(t.context("label")`Kind`)}
+                    aria-label={locale().render(t.context("label")`Kind`)}
                     required
                     disabled={properties.disabled}
-                    choices={CHOICES.kind.map((each) => Choice.of(each, locale))}
+                    choices={CHOICES.kind.map((each) => Choice.of(each, locale()))}
                     value={kind()}
                     onValueChange={(next) =>
                         properties.onValueChange(STARTS[TimingKind.parse(next)])
@@ -181,7 +181,9 @@ function TimingFieldBody(
                                     <button
                                         {...attributes}
                                         type="button"
-                                        aria-label={locale.render(t.context("action")`Edit curve`)}
+                                        aria-label={locale().render(
+                                            t.context("action")`Edit curve`,
+                                        )}
                                         disabled={properties.disabled}
                                         {...style.attrs(styles.trigger)}
                                     >
@@ -190,11 +192,11 @@ function TimingFieldBody(
                                 )}
                             />
                             <PopoverContent
-                                aria-label={locale.render(t.context("action")`Edit curve`)}
+                                aria-label={locale().render(t.context("action")`Edit curve`)}
                                 xstyle={styles.editor}
                             >
                                 <CurveField
-                                    aria-label={locale.render(t.context("label")`Easing`)}
+                                    aria-label={locale().render(t.context("label")`Easing`)}
                                     disabled={properties.disabled}
                                     value={current()}
                                     onValueChange={(next) => properties.onValueChange(next)}
@@ -209,7 +211,7 @@ function TimingFieldBody(
             <Show when={curve()}>
                 {(current) => (
                     <CubicBezierInput
-                        aria-label={locale.render(t.context("label")`Easing`)}
+                        aria-label={locale().render(t.context("label")`Easing`)}
                         disabled={properties.disabled}
                         value={current()}
                         onValueChange={(next) => properties.onValueChange(next)}
@@ -222,7 +224,7 @@ function TimingFieldBody(
                 {(current) => (
                     <FieldGroup columns={2}>
                         <NumberInput
-                            aria-label={locale.render(t.context("label")`Steps`)}
+                            aria-label={locale().render(t.context("label")`Steps`)}
                             min={1}
                             step={1}
                             disabled={properties.disabled}
@@ -237,10 +239,10 @@ function TimingFieldBody(
                             <NumberFieldInput />
                         </NumberInput>
                         <ChoiceInput
-                            aria-label={locale.render(t.context("label")`Jump`)}
+                            aria-label={locale().render(t.context("label")`Jump`)}
                             required
                             disabled={properties.disabled}
-                            choices={CHOICES.position.map((each) => Choice.of(each, locale))}
+                            choices={CHOICES.position.map((each) => Choice.of(each, locale()))}
                             value={current().position}
                             onValueChange={(position) =>
                                 properties.onValueChange({
@@ -258,7 +260,7 @@ function TimingFieldBody(
                 {(current) => (
                     <FieldGroup columns={2}>
                         <TimeInput
-                            aria-label={locale.render(t.context("label")`Duration`)}
+                            aria-label={locale().render(t.context("label")`Duration`)}
                             icon="timer"
                             disabled={properties.disabled}
                             value={current().duration}
@@ -269,7 +271,7 @@ function TimingFieldBody(
                             }}
                         />
                         <NumberInput
-                            aria-label={locale.render(t.context("label")`Bounce`)}
+                            aria-label={locale().render(t.context("label")`Bounce`)}
                             min={0}
                             max={1}
                             step={0.05}

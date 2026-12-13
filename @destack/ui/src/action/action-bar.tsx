@@ -114,7 +114,7 @@ export function ActionBar(properties: ActionBarProperties): JSX.Element {
                             reference: (key) => properties.reference?.(key),
                         }),
                         get "aria-label"() {
-                            return locale.render(t.context("title")`Actions`);
+                            return locale().render(t.context("title")`Actions`);
                         },
                         get "data-placement"() {
                             return placement();
@@ -144,7 +144,7 @@ export function ActionBarCount(properties: ActionBarElementProperties): JSX.Elem
         "aria-live": "polite",
         get children() {
             return contentOr(properties, () =>
-                locale.render(t`${locale.number(count())} selected`),
+                locale().render(t`${locale().number(count())} selected`),
             );
         },
     });
@@ -168,7 +168,7 @@ export function ActionBarMenu(properties: ButtonProperties): JSX.Element {
                         />
                     )}
                 >
-                    {contentOr(properties, () => locale.render(t.context("title")`Actions`))}
+                    {contentOr(properties, () => locale().render(t.context("title")`Actions`))}
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="top">
                     <MenuActionList />
@@ -191,7 +191,7 @@ export function ActionBarClear(properties: ButtonProperties): JSX.Element {
                     size="sm"
                     variant="ghost"
                     data-slot="action-bar-clear"
-                    aria-label={locale.render(clearSelection.title)}
+                    aria-label={locale().render(clearSelection.title)}
                     onClick={() => run()()}
                     {...properties}
                 >

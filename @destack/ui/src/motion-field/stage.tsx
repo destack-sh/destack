@@ -63,16 +63,16 @@ export function MotionStage(properties: {
                     variant="ghost"
                     size="sm"
                     isIconOnly
-                    aria-label={locale.render(t.context("action")`Play again`)}
+                    aria-label={locale().render(t.context("action")`Play again`)}
                     onClick={() => setPlay((count) => count + 1)}
                 >
                     <Icon icon="play" />
                 </Button>
                 <Toggle size="sm" pressed={isOpen()} onPressedChange={setOpen}>
-                    {locale.render(MOTION_STATES.open.title)}
+                    {locale().render(MOTION_STATES.open.title)}
                 </Toggle>
                 <Toggle size="sm" pressed={isHidden()} onPressedChange={setHidden}>
-                    {locale.render(t.context("action")`Hide`)}
+                    {locale().render(t.context("action")`Hide`)}
                 </Toggle>
             </div>
         </>

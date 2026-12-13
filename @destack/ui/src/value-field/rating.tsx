@@ -33,7 +33,7 @@ export function RatingInput(
                 {(star) => (
                     <ToggleGroupItem
                         value={String(star)}
-                        aria-label={locale.render(
+                        aria-label={locale().render(
                             t.context(
                                 "option",
                             )`${plural(star, { one: "# star", other: "# stars" })}`,

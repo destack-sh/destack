@@ -390,7 +390,7 @@ export const DialogContent = defineComponent({
                                             variant="ghost"
 
                                             data-slot="dialog-close"
-                                            aria-label={locale.render(t.context("action")`Close`)}
+                                            aria-label={locale().render(t.context("action")`Close`)}
                                             onClick={(event) =>
                                                 control.close(new OpenChange("close-press", event))
                                             }

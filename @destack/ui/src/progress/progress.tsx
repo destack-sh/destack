@@ -194,8 +194,8 @@ export function Progress(properties: ProgressProperties): JSX.Element {
         }
 
         return properties.format === undefined
-            ? locale.number(share() ?? 0, { style: "percent" })
-            : locale.number(current, properties.format);
+            ? locale().number(share() ?? 0, { style: "percent" })
+            : locale().number(current, properties.format);
     };
     const label = (): string | undefined => {
         const current = value();

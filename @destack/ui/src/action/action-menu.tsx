@@ -77,8 +77,8 @@ export function MenuActionList(): JSX.Element {
             {/* Search */}
             <Show when={control.search}>
                 <MenuSearch
-                    aria-label={locale.render(t.context("label")`Search actions`)}
-                    placeholder={locale.render(t.context("label")`Search actions…`)}
+                    aria-label={locale().render(t.context("label")`Search actions`)}
+                    placeholder={locale().render(t.context("label")`Search actions…`)}
                 />
                 <MenuSeparator />
             </Show>
@@ -132,7 +132,7 @@ export function ActionMenuButton(properties: ButtonProperties): JSX.Element {
                             size="sm"
                             isIconOnly
                             variant="ghost"
-                            aria-label={locale.render(t.context("label")`More actions`)}
+                            aria-label={locale().render(t.context("label")`More actions`)}
                             data-slot="action-menu-button"
                             {...properties}
                         />

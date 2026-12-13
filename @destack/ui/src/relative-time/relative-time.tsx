@@ -88,9 +88,9 @@ export const RelativeTime = defineComponent({
         const locale = useLocale();
         const isExact = untrack(() => properties.precision === "second");
         const now = useNow(isExact ? { seconds: 1 } : { minutes: 1 });
-        const zone = (): string => properties.timeZone ?? locale.timeZone;
+        const zone = (): string => properties.timeZone ?? locale().timeZone;
         const date = (format: Intl.DateTimeFormatOptions): string =>
-            locale.date(properties.value, { ...format, timeZone: zone() });
+            locale().date(properties.value, { ...format, timeZone: zone() });
         const words = (): string => {
             // write the date before the clock is read, and past the threshold
             const current = now();
@@ -99,7 +99,7 @@ export const RelativeTime = defineComponent({
                 current !== undefined && Math.abs(properties.value - current) < threshold;
 
             return isNear
-                ? locale.relative(properties.value, current, {
+                ? locale().relative(properties.value, current, {
                       style: properties.length,
                       precision: properties.precision,
                   })

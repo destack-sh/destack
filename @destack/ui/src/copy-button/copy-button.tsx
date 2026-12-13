@@ -51,11 +51,11 @@ export function CopyButton(properties: CopyButtonProperties): JSX.Element {
 
     // label a lone icon without building the children
     const isAlone = !("children" in properties);
-    const label = (): string => properties.label ?? locale.render(t.context("action")`Copy`);
+    const label = (): string => properties.label ?? locale().render(t.context("action")`Copy`);
     const told = (): string =>
         outcome() === "none"
             ? ""
-            : locale.render(
+            : locale().render(
                   outcome() === "copied"
                       ? t.context("option")`Copied`
                       : t.context("option")`Not copied`,

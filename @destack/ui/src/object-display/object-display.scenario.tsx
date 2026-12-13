@@ -99,13 +99,13 @@ export const objectDisplayNotes = defineScenario({
                             <Separator />
                             <ObjectDisplayFooter>
                                 <ObjectDisplayNote>
-                                    {locale.render(t`Changed by you`)}
+                                    {locale().render(t`Changed by you`)}
                                 </ObjectDisplayNote>
                                 <Button variant="ghost" size="sm" onClick={() => setView(VIEW)}>
-                                    {locale.render(t.context("action")`Reset`)}
+                                    {locale().render(t.context("action")`Reset`)}
                                 </Button>
                                 <Button variant="outline" size="sm" onClick={() => setView(VIEW)}>
-                                    {locale.render(t.context("action")`Use for everyone`)}
+                                    {locale().render(t.context("action")`Use for everyone`)}
                                 </Button>
                             </ObjectDisplayFooter>
                         </Show>

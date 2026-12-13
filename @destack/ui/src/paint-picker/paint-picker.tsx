@@ -273,7 +273,7 @@ export const PaintSwatch = defineComponent({
             get "aria-label"() {
                 const { paint } = properties;
 
-                return locale.render(
+                return locale().render(
                     paint === undefined ? t.context("label")`Paint` : PAINT_KINDS[paint.kind].title,
                 );
             },
@@ -407,7 +407,7 @@ export const PaintPicker = defineComponent({
                         <ToggleGroup
                             variant="segmented"
                             size="sm"
-                            aria-label={locale.render(t.context("label")`Kind`)}
+                            aria-label={locale().render(t.context("label")`Kind`)}
                             disabled={isDisabled()}
                             disallowEmptySelection
                             value={shown()}
@@ -416,7 +416,7 @@ export const PaintPicker = defineComponent({
                             <For each={Object.entries(PAINT_KINDS)}>
                                 {([key, kind]) => (
                                     <ToggleGroupItem value={key}>
-                                        {locale.render(kind.title)}
+                                        {locale().render(kind.title)}
                                     </ToggleGroupItem>
                                 )}
                             </For>
@@ -503,7 +503,7 @@ function GradientParts(properties: {
                     variant="segmented"
                     size="sm"
                     xstyle={styles.grow}
-                    aria-label={locale.render(t.context("label")`Shape`)}
+                    aria-label={locale().render(t.context("label")`Shape`)}
                     disabled={properties.disabled}
                     disallowEmptySelection
                     value={shape().kind}
@@ -512,7 +512,7 @@ function GradientParts(properties: {
                     <For each={Object.entries(GRADIENT_SHAPES)}>
                         {([key, choice]) => (
                             <ToggleGroupItem value={key}>
-                                {locale.render(choice.title)}
+                                {locale().render(choice.title)}
                             </ToggleGroupItem>
                         )}
                     </For>
@@ -526,10 +526,12 @@ function GradientParts(properties: {
 
             {/* Space it mixes in, as CSS's "in oklch longer hue" heads a gradient */}
             <div {...style.attrs(styles.line)}>
-                <span {...style.attrs(styles.label)}>{locale.render(t.context("label")`Mix`)}</span>
+                <span {...style.attrs(styles.label)}>
+                    {locale().render(t.context("label")`Mix`)}
+                </span>
                 <Select
                     xstyle={[styles.grow, styles.rest]}
-                    aria-label={locale.render(t.context("label")`Mix`)}
+                    aria-label={locale().render(t.context("label")`Mix`)}
                     disabled={properties.disabled}
                     value={mixOf(gradient())}
                     onValueChange={(key) => {
@@ -539,7 +541,7 @@ function GradientParts(properties: {
                 >
                     <For each={Object.entries(MIXES)}>
                         {([key, mix]) => (
-                            <SelectItem value={key}>{locale.render(mix.title)}</SelectItem>
+                            <SelectItem value={key}>{locale().render(mix.title)}</SelectItem>
                         )}
                     </For>
                 </Select>
@@ -560,10 +562,10 @@ function GradientParts(properties: {
                 {(stop) => (
                     <div {...style.attrs(styles.line)}>
                         <span {...style.attrs(styles.label)}>
-                            {locale.render(t.context("label")`Stop`)}
+                            {locale().render(t.context("label")`Stop`)}
                         </span>
                         <NumberField
-                            aria-label={locale.render(t.context("label")`Position`)}
+                            aria-label={locale().render(t.context("label")`Position`)}
                             value={stop().position}
                             min={0}
                             max={1}
@@ -577,7 +579,7 @@ function GradientParts(properties: {
                             variant="ghost"
                             size="sm"
                             isIconOnly
-                            aria-label={locale.render(t.context("action")`Remove stop`)}
+                            aria-label={locale().render(t.context("action")`Remove stop`)}
                             disabled={properties.disabled || gradient().stops.length <= 2}
                             onClick={() => remove(selected())}
                         >
@@ -632,7 +634,7 @@ function ShapeFields(properties: {
             <Show when={angled()}>
                 {(shape) => (
                     <NumberField
-                        aria-label={locale.render(t.context("label")`Angle`)}
+                        aria-label={locale().render(t.context("label")`Angle`)}
                         xstyle={styles.number}
                         value={shape().angle}
                         min={0}
@@ -674,7 +676,7 @@ function PointFields(properties: {
     return (
         <>
             <NumberField
-                aria-label={locale.render(t.context("label")`Across`)}
+                aria-label={locale().render(t.context("label")`Across`)}
                 xstyle={styles.number}
                 value={properties.point.x}
                 min={0}
@@ -686,7 +688,7 @@ function PointFields(properties: {
                 onValueChange={(x) => properties.onPointChange({ ...properties.point, x })}
             />
             <NumberField
-                aria-label={locale.render(t.context("label")`Down`)}
+                aria-label={locale().render(t.context("label")`Down`)}
                 xstyle={styles.number}
                 value={properties.point.y}
                 min={0}
@@ -812,11 +814,11 @@ function GradientStrip(properties: {
                             tabindex={properties.disabled ? -1 : 0}
                             data-slot="gradient-picker-stop"
                             data-selected={properties.selected === index() ? "" : undefined}
-                            aria-label={locale.render(t.context("label")`Stop ${index() + 1}`)}
+                            aria-label={locale().render(t.context("label")`Stop ${index() + 1}`)}
                             aria-valuemin={0}
                             aria-valuemax={100}
                             aria-valuenow={Math.round(stop.position * 100)}
-                            aria-valuetext={`${locale.number(stop.position, PERCENT)}, ${stop.color}`}
+                            aria-valuetext={`${locale().number(stop.position, PERCENT)}, ${stop.color}`}
                             aria-disabled={properties.disabled ? "true" : undefined}
                             {...style.attrs(
                                 state.focus,
@@ -867,7 +869,7 @@ function ImageParts(properties: {
             {/* NOTE #Robustness: a write from elsewhere while the person types replaces the typed text */}
             <Input
                 type="url"
-                aria-label={locale.render(t.context("label")`Address`)}
+                aria-label={locale().render(t.context("label")`Address`)}
                 placeholder="https://"
                 value={image()?.source ?? ""}
                 disabled={properties.disabled}
@@ -879,7 +881,7 @@ function ImageParts(properties: {
                 <ToggleGroup
                     variant="segmented"
                     size="sm"
-                    aria-label={locale.render(t.context("label")`Fit`)}
+                    aria-label={locale().render(t.context("label")`Fit`)}
                     disabled={properties.disabled || image() === undefined}
                     disallowEmptySelection
                     value={image()?.fit ?? "cover"}
@@ -888,7 +890,7 @@ function ImageParts(properties: {
                     <For each={Object.entries(IMAGE_FITS)}>
                         {([key, fit]) => (
                             <ToggleGroupItem value={key}>
-                                {locale.render(fit.title)}
+                                {locale().render(fit.title)}
                             </ToggleGroupItem>
                         )}
                     </For>

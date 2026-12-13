@@ -98,7 +98,7 @@ export function FormError(properties: FormErrorProperties): JSX.Element {
                 get children() {
                     return (
                         properties.children?.(form.error()) ??
-                        locale.render(t`This could not be saved. Try again.`)
+                        locale().render(t`This could not be saved. Try again.`)
                     );
                 },
             })}
@@ -165,13 +165,13 @@ export function FormStatus(properties: FormStatusProperties): JSX.Element {
     const words = (): string => {
         switch (standing()) {
             case "pending":
-                return locale.render(t.context("option")`Saving…`);
+                return locale().render(t.context("option")`Saving…`);
             case "failed":
-                return locale.render(t.context("option")`Not saved`);
+                return locale().render(t.context("option")`Not saved`);
             case "edited":
-                return locale.render(t.context("option")`Unsaved changes`);
+                return locale().render(t.context("option")`Unsaved changes`);
             case "saved":
-                return locale.render(t.context("option")`Saved`);
+                return locale().render(t.context("option")`Saved`);
             case "clean":
                 return "";
         }

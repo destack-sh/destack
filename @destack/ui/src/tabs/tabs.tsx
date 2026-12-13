@@ -578,7 +578,7 @@ export const Tabs = defineComponent({
                         },
                         ref: TabsControl.handlers(
                             () => control,
-                            () => locale.direction,
+                            () => locale().direction,
                             (value) => control.properties.reference?.(value),
                         ),
                     },
@@ -651,7 +651,7 @@ export const TabsList = defineComponent({
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
                 return;
             }
-            const target = control.list.focus.move(event, locale.direction);
+            const target = control.list.focus.move(event, locale().direction);
             if (target !== undefined && control.properties.activationMode === "automatic") {
                 control.select(target);
             }
@@ -852,7 +852,7 @@ export function TabsClose(
             type: "button" as const,
             tabindex: -1,
             get "aria-label"() {
-                return locale.render(t.context("action")`Close`);
+                return locale().render(t.context("action")`Close`);
             },
             get "aria-describedby"() {
                 return control.tabId(item.value);

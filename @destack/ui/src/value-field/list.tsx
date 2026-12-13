@@ -40,7 +40,7 @@ export function ListInput(properties: ListInputProperties): JSX.Element {
     const choices = (): readonly Choice[] =>
         properties.choices ??
         (properties.item.kind === "choice"
-            ? properties.item.choices.map((each) => Choice.of(each, locale))
+            ? properties.item.choices.map((each) => Choice.of(each, locale()))
             : []);
 
     return (
@@ -112,7 +112,7 @@ function RowsInput(
                             variant="ghost"
                             size="sm"
                             isIconOnly
-                            aria-label={locale.render(t.context("action")`Remove`)}
+                            aria-label={locale().render(t.context("action")`Remove`)}
                             disabled={properties.disabled === true}
                             onClick={() => replace(entry.index, undefined)}
                         >
@@ -133,7 +133,7 @@ function RowsInput(
                 onClick={() => setAdding(true)}
             >
                 <Icon icon="plus" />
-                {locale.render(t.context("action")`Add`)}
+                {locale().render(t.context("action")`Add`)}
             </Button>
         </div>
     );

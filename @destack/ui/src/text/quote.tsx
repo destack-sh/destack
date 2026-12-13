@@ -80,7 +80,9 @@ export function TextCalloutBlock(properties: TextBlockProperties): JSX.Element {
                             {(handler) => (
                                 <Popover>
                                     <PopoverTrigger
-                                        aria-label={locale.render(t.context("action")`Change icon`)}
+                                        aria-label={locale().render(
+                                            t.context("action")`Change icon`,
+                                        )}
                                         xstyle={styles.calloutButton}
                                     >
                                         {icon()}

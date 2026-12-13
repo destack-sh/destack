@@ -59,10 +59,10 @@ export function PositionInput(properties: InputProperties<Position>): JSX.Elemen
             {/* How it is placed */}
             <FieldGroup columns={1}>
                 <ChoiceInput
-                    aria-label={locale.render(t.context("label")`Placement`)}
+                    aria-label={locale().render(t.context("label")`Placement`)}
                     required
                     disabled={properties.disabled}
-                    choices={CHOICES.kind.map((each) => Choice.of(each, locale))}
+                    choices={CHOICES.kind.map((each) => Choice.of(each, locale()))}
                     value={position().kind}
                     onValueChange={(next) => change({ kind: PositionKind.parse(next) })}
                 />
@@ -72,20 +72,20 @@ export function PositionInput(properties: InputProperties<Position>): JSX.Elemen
             <FieldGroup columns={2}>
                 <div {...style.attrs(valueStyles.group)}>
                     <ChoiceInput
-                        aria-label={locale.render(t.context("label")`Across`)}
+                        aria-label={locale().render(t.context("label")`Across`)}
                         required
                         disabled={properties.disabled}
-                        choices={CHOICES.x.map((each) => Choice.of(each, locale))}
+                        choices={CHOICES.x.map((each) => Choice.of(each, locale()))}
                         value={position().x.kind}
                         onValueChange={(next) =>
                             change({ x: constrain("x", ConstraintKind.parse(next)) })
                         }
                     />
                     <ChoiceInput
-                        aria-label={locale.render(t.context("label")`Down`)}
+                        aria-label={locale().render(t.context("label")`Down`)}
                         required
                         disabled={properties.disabled}
-                        choices={CHOICES.y.map((each) => Choice.of(each, locale))}
+                        choices={CHOICES.y.map((each) => Choice.of(each, locale()))}
                         value={position().y.kind}
                         onValueChange={(next) =>
                             change({ y: constrain("y", ConstraintKind.parse(next)) })
@@ -135,7 +135,7 @@ function OffsetsInput(properties: {
     // read the constraint by its kind
     const locale = useLocale();
     const name = (key: "start" | "end" | "center"): string =>
-        locale.render(EDGES[properties.axis][key].name);
+        locale().render(EDGES[properties.axis][key].name);
     const mark = (key: "start" | "end" | "center"): string => EDGES[properties.axis][key].mark;
     const pinned = () => {
         const constraint = properties.value;

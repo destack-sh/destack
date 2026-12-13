@@ -36,7 +36,7 @@ export function MoneyInput(properties: InputProperties<Money>): JSX.Element {
     const locale = useLocale();
     const money = (): Money => properties.value ?? NO_MONEY;
     const scale = (): number => 10 ** Currency.digits(money().currency);
-    const names = createMemo(() => new Intl.DisplayNames([locale.tag], { type: "currency" }));
+    const names = createMemo(() => new Intl.DisplayNames([locale().tag], { type: "currency" }));
     const titleOf = (code: string): string =>
         Currency.isCustom(code)
             ? code
@@ -52,7 +52,7 @@ export function MoneyInput(properties: InputProperties<Money>): JSX.Element {
         >
             {/* Amount */}
             <NumberField
-                aria-label={locale.render(t.context("label")`Amount`)}
+                aria-label={locale().render(t.context("label")`Amount`)}
                 xstyle={styles.amount}
                 required
                 disabled={properties.disabled}
@@ -76,12 +76,14 @@ export function MoneyInput(properties: InputProperties<Money>): JSX.Element {
                 }
             >
                 <ComboboxInput
-                    aria-label={locale.render(t.context("label")`Currency`)}
+                    aria-label={locale().render(t.context("label")`Currency`)}
                     disabled={properties.disabled}
                     xstyle={styles.currency}
                 />
                 <ComboboxContent>
-                    <ComboboxEmpty>{locale.render(t.context("title")`No results.`)}</ComboboxEmpty>
+                    <ComboboxEmpty>
+                        {locale().render(t.context("title")`No results.`)}
+                    </ComboboxEmpty>
                     <For each={currencies()}>
                         {(code) => (
                             <ComboboxItem value={code} textValue={titleOf(code)}>

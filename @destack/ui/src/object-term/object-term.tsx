@@ -36,7 +36,7 @@ export function ObjectTermDefinition(properties: ObjectTermDefinitionProperties)
                 scope={properties.term.scope}
                 id={properties.term.id}
                 field="definition"
-                placeholder={locale.render(
+                placeholder={locale().render(
                     present(term.label("definition"), "the definition's label"),
                 )}
             />
@@ -55,7 +55,7 @@ export function ObjectTermProperties(properties: ObjectTermPropertiesProperties)
     return (
         <ObjectProperties ref={current}>
             <ObjectPropertiesTitle>
-                {locale.render(term.declared.title, { count: 1 })}
+                {locale().render(term.declared.title, { count: 1 })}
             </ObjectPropertiesTitle>
             <ObjectPropertiesValues>
                 <For each={PROPERTIES}>

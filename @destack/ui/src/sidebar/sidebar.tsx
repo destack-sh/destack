@@ -818,7 +818,7 @@ export const Sidebar = defineComponent({
                             xstyle={[styles.sheet, widths[control.placement]]}
                         >
                             <SheetTitle xstyle={visuallyHiddenStyle()}>
-                                {locale.render(
+                                {locale().render(
                                     control.placement === "inspector"
                                         ? t.context("title")`Inspector`
                                         : t.context("title")`Sidebar`,
@@ -847,7 +847,7 @@ export function SidebarTrigger(properties: Omit<ButtonProperties, "onClick">): J
         <Button
             isIconOnly
             variant="ghost"
-            aria-label={locale.render(control.toggleAction.title)}
+            aria-label={locale().render(control.toggleAction.title)}
             aria-controls={control.id}
             aria-expanded={
                 (control.isMobile() ? control.isMobileOpen() : control.isOpen()) ? "true" : "false"
@@ -890,7 +890,7 @@ export function SidebarRail(
                 }
                 start = sidebar.getBoundingClientRect().width;
                 const isRight =
-                    (sidebar.dataset["side"] === "right") !== (locale.direction === "rtl");
+                    (sidebar.dataset["side"] === "right") !== (locale().direction === "rtl");
                 sign = isRight ? -1 : 1;
                 isDragged = true;
                 control.setResizing(true);
@@ -925,7 +925,7 @@ export function SidebarRail(
                 type: "button" as const,
                 tabindex: -1,
                 get "aria-label"() {
-                    return locale.render(t.context("action")`Toggle sidebar`);
+                    return locale().render(t.context("action")`Toggle sidebar`);
                 },
             },
             mergeProperties(move.attributes(), press),

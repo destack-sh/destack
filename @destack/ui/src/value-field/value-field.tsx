@@ -239,7 +239,7 @@ export function ValueInput(properties: ValueInputProperties): JSX.Element {
         (properties.type.kind === "choice"
             ? properties.type.choices
                   .filter((each) => Choice.isOffered(each, properties.value))
-                  .map((each) => Choice.of(each, locale))
+                  .map((each) => Choice.of(each, locale()))
             : []);
     const isListed = (): boolean =>
         (properties.choices ?? []).length > 0 &&
@@ -395,10 +395,10 @@ function FoundInput(properties: ValueInputProperties): JSX.Element {
                 aria-describedby={properties["aria-describedby"]}
                 required={properties.required}
                 disabled={properties.disabled}
-                placeholder={locale.render(t.context("label")`Choose…`)}
+                placeholder={locale().render(t.context("label")`Choose…`)}
             />
             <ComboboxContent>
-                <ComboboxEmpty>{locale.render(t.context("title")`No results.`)}</ComboboxEmpty>
+                <ComboboxEmpty>{locale().render(t.context("title")`No results.`)}</ComboboxEmpty>
                 <For each={properties.choices ?? []}>
                     {(choice) => (
                         <ComboboxItem value={keyOf(choice.value)} textValue={choice.title}>

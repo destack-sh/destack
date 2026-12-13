@@ -409,7 +409,7 @@ export const Calendar = defineComponent({
             }
             const time = now();
 
-            return time === undefined ? undefined : TimeZone.date(locale.timeZone, time);
+            return time === undefined ? undefined : TimeZone.date(locale().timeZone, time);
         });
 
         // take the first start: the given month, the selection's, or today's once known
@@ -447,8 +447,8 @@ function CalendarMonths(properties: {
     const locale = useLocale();
     const week = (): Week =>
         calendar.weekStartsOn === undefined
-            ? locale.week
-            : { ...locale.week, firstDay: calendar.weekStartsOn };
+            ? locale().week
+            : { ...locale().week, firstDay: calendar.weekStartsOn };
     const control = new CalendarControl(
         calendar,
         week,
@@ -474,7 +474,7 @@ function CalendarMonths(properties: {
                 return (
                     <>
                         <CalendarHeader
-                            direction={locale.direction}
+                            direction={locale().direction}
                             canMove={(step) => control.canShift(step)}
                             onMove={(step) => control.shift(step)}
                         />
@@ -548,7 +548,7 @@ function CalendarMonth(properties: {
     const locale = useLocale();
     const captionId = createUniqueId();
     const name = (month: PlainDate, options: Intl.DateTimeFormatOptions): string =>
-        locale.plainDate(month, options);
+        locale().plainDate(month, options);
     const years = (): number[] => {
         // span the years around the shown month
         const center = PlainDate.year(properties.month);
@@ -582,7 +582,7 @@ function CalendarMonth(properties: {
                         {name(properties.month, { month: "long", year: "numeric" })}
                     </span>
                     <Select
-                        aria-label={locale.render(t.context("label")`Month`)}
+                        aria-label={locale().render(t.context("label")`Month`)}
                         value={String(PlainDate.month(properties.month))}
                         onValueChange={(month) =>
                             properties.onPick(
@@ -606,7 +606,7 @@ function CalendarMonth(properties: {
                         </For>
                     </Select>
                     <Select
-                        aria-label={locale.render(t.context("label")`Year`)}
+                        aria-label={locale().render(t.context("label")`Year`)}
                         value={String(PlainDate.year(properties.month))}
                         onValueChange={(year) =>
                             properties.onPick(
@@ -661,7 +661,7 @@ function CalendarGrid(properties: CalendarGridProperties): JSX.Element {
         <table
             role="grid"
             aria-labelledby={properties.captionId}
-            onKeyDown={(event) => properties.focus.move(event, locale.direction)}
+            onKeyDown={(event) => properties.focus.move(event, locale().direction)}
             {...style.attrs(styles.grid, styles.columns(properties.weekNumbers ? "8" : "7"))}
         >
             <CalendarWeekdays
@@ -725,17 +725,17 @@ function CalendarWeekdays(properties: {
             <tr>
                 <Show when={properties.weekNumbers}>
                     <th scope="col" {...style.attrs(text.xs, styles.weekday)}>
-                        <VisuallyHidden>{locale.render(t.context("label")`Week`)}</VisuallyHidden>
+                        <VisuallyHidden>{locale().render(t.context("label")`Week`)}</VisuallyHidden>
                     </th>
                 </Show>
                 <For each={properties.week}>
                     {(day) => (
                         <th
                             scope="col"
-                            abbr={locale.plainDate(day, { weekday: "long" })}
+                            abbr={locale().plainDate(day, { weekday: "long" })}
                             {...style.attrs(text.xs, styles.weekday)}
                         >
-                            {locale.plainDate(day, { weekday: "short" })}
+                            {locale().plainDate(day, { weekday: "short" })}
                         </th>
                     )}
                 </For>
@@ -761,7 +761,7 @@ function CalendarHeader(properties: {
             <Button
                 variant="ghost"
                 isIconOnly
-                aria-label={locale.render(t`Go to the previous month`)}
+                aria-label={locale().render(t`Go to the previous month`)}
                 data-slot="calendar-previous"
                 disabled={!properties.canMove(-1)}
                 onClick={() => properties.onMove(-1)}
@@ -772,7 +772,7 @@ function CalendarHeader(properties: {
             <Button
                 variant="ghost"
                 isIconOnly
-                aria-label={locale.render(t`Go to the next month`)}
+                aria-label={locale().render(t`Go to the next month`)}
                 data-slot="calendar-next"
                 disabled={!properties.canMove(1)}
                 onClick={() => properties.onMove(1)}
@@ -819,7 +819,7 @@ function CalendarCell(properties: {
                         ? true
                         : undefined
                 }
-                aria-label={locale.plainDate(properties.day, { dateStyle: "full" })}
+                aria-label={locale().plainDate(properties.day, { dateStyle: "full" })}
                 aria-current={properties.isToday ? "date" : undefined}
                 disabled={properties.isDisabled}
                 data-day={properties.day}
@@ -839,7 +839,7 @@ function CalendarCell(properties: {
                     isMiddle() && [state.selected, styles.middle],
                 ]}
             >
-                {locale.plainDate(properties.day, { day: "numeric" })}
+                {locale().plainDate(properties.day, { day: "numeric" })}
             </Button>
         </td>
     );

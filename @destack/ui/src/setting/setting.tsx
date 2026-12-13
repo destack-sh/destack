@@ -160,13 +160,16 @@ export function SettingBlock(properties: {
             {/* Title and description */}
             <SectionHeader>
                 <SectionTitle>
-                    <Highlight text={locale.render(definition.title)} search={properties.search} />
+                    <Highlight
+                        text={locale().render(definition.title)}
+                        search={properties.search}
+                    />
                 </SectionTitle>
                 <Show when={definition.description}>
                     {(description) => (
                         <SectionDescription>
                             <Highlight
-                                text={locale.render(description())}
+                                text={locale().render(description())}
                                 search={properties.search}
                             />
                         </SectionDescription>
@@ -205,7 +208,7 @@ export function SettingTexts(properties: {
         <>
             <ItemTitle>
                 <Highlight
-                    text={locale.render(properties.setting.definition.title)}
+                    text={locale().render(properties.setting.definition.title)}
                     search={properties.search}
                 />
             </ItemTitle>
@@ -227,7 +230,7 @@ export function SettingDescription(properties: {
         <Show when={properties.setting.definition.description}>
             {(description) => (
                 <ItemDescription>
-                    <Highlight text={locale.render(description())} search={properties.search} />
+                    <Highlight text={locale().render(description())} search={properties.search} />
                 </ItemDescription>
             )}
         </Show>
@@ -251,10 +254,10 @@ export function SettingControl(properties: {
     return (
         <ValueInput
             type={setting.type}
-            choices={setting.choices(locale)}
+            choices={setting.choices(locale())}
             value={schema.json().parse(value())}
             onValueChange={(next) => void set(next)}
-            aria-label={locale.render(setting.definition.title)}
+            aria-label={locale().render(setting.definition.title)}
             disabled={false}
             required
             search={properties.search}

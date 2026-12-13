@@ -52,7 +52,7 @@ export function StrokeInput(properties: InputProperties<Stroke>): JSX.Element {
                     {/* Color */}
                     <FieldGroup columns={1}>
                         <ColorInput
-                            aria-label={locale.render(t.context("label")`Color`)}
+                            aria-label={locale().render(t.context("label")`Color`)}
                             disabled={properties.disabled}
                             value={current().color}
                             onValueChange={(color) => change({ color })}
@@ -62,15 +62,15 @@ export function StrokeInput(properties: InputProperties<Stroke>): JSX.Element {
                     {/* Where it runs, and its weight */}
                     <FieldGroup columns={2}>
                         <ChoiceInput
-                            aria-label={locale.render(t.context("label")`Position`)}
+                            aria-label={locale().render(t.context("label")`Position`)}
                             required
                             disabled={properties.disabled}
-                            choices={CHOICES.align.map((each) => Choice.of(each, locale))}
+                            choices={CHOICES.align.map((each) => Choice.of(each, locale()))}
                             value={current().align}
                             onValueChange={(next) => change({ align: StrokeAlign.parse(next) })}
                         />
                         <DimensionInput
-                            aria-label={locale.render(t.context("label")`Weight`)}
+                            aria-label={locale().render(t.context("label")`Weight`)}
                             disabled={properties.disabled === true}
                             value={current().width}
                             onValueChange={(width) => change({ width })}
@@ -85,10 +85,10 @@ export function StrokeInput(properties: InputProperties<Stroke>): JSX.Element {
                     {/* How it is drawn */}
                     <FieldGroup columns={1}>
                         <ChoiceInput
-                            aria-label={locale.render(t.context("label")`Style`)}
+                            aria-label={locale().render(t.context("label")`Style`)}
                             required
                             disabled={properties.disabled}
-                            choices={CHOICES.style.map((each) => Choice.of(each, locale))}
+                            choices={CHOICES.style.map((each) => Choice.of(each, locale()))}
                             value={current().style}
                             onValueChange={(next) => change({ style: LineStyle.parse(next) })}
                         />

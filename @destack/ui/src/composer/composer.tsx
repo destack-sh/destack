@@ -412,7 +412,7 @@ export function ComposerInput(properties: TextareaProperties): JSX.Element {
             variant="plain"
             data-slot="composer-input"
             rows={1}
-            aria-label={locale.render(t.context("label")`Message`)}
+            aria-label={locale().render(t.context("label")`Message`)}
             disabled={composer.isDisabled()}
             {...mergeProperties(
                 {
@@ -492,8 +492,8 @@ export function ComposerSubmit(properties: ButtonProperties): JSX.Element {
     const locale = useLocale();
     const label = (): string =>
         composer.isBusy()
-            ? locale.render(t.context("action")`Stop`)
-            : locale.render(t.context("action")`Send`);
+            ? locale().render(t.context("action")`Stop`)
+            : locale().render(t.context("action")`Send`);
 
     return (
         <Button

@@ -372,8 +372,8 @@ export const CropperSelection = defineComponent({
         const words = (): string => {
             const { width, height } = control.area();
 
-            return locale.render(
-                t`${locale.number(Math.round(width))} by ${locale.number(Math.round(height))} pixels`,
+            return locale().render(
+                t`${locale().number(Math.round(width))} by ${locale().number(Math.round(height))} pixels`,
             );
         };
 
@@ -396,7 +396,7 @@ export const CropperSelection = defineComponent({
                             return control.options.disabled === true ? undefined : 0;
                         },
                         get "aria-label"() {
-                            return locale.render(t.context("title")`Crop area`);
+                            return locale().render(t.context("title")`Crop area`);
                         },
                         get "aria-description"() {
                             return words();
@@ -503,7 +503,7 @@ export function CropperZoom(
 
     return (
         <Slider
-            aria-label={locale.render(t.context("label")`Zoom`)}
+            aria-label={locale().render(t.context("label")`Zoom`)}
             step={0.01}
             format={{ style: "percent" }}
             {...properties}
@@ -541,7 +541,7 @@ export function CropperRotate(
             data-slot="cropper-rotate"
             variant="ghost"
 
-            aria-label={locale.render(
+            aria-label={locale().render(
                 properties.direction === -1
                     ? t.context("action")`Rotate left`
                     : t.context("action")`Rotate right`,
@@ -575,7 +575,7 @@ export function CropperFlip(
             data-slot="cropper-flip"
             variant="ghost"
 
-            aria-label={locale.render(
+            aria-label={locale().render(
                 isVertical()
                     ? t.context("action")`Flip vertically`
                     : t.context("action")`Flip horizontally`,

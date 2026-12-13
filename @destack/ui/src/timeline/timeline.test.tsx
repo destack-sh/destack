@@ -529,7 +529,9 @@ test("pan by dragging track", () => {
     ];
     const panned = (tag: string) => {
         const { container } = render(() => (
-            <LocaleContext value={Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
+            <LocaleContext
+                value={() => Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}
+            >
                 <Plan items={plan} timeZone="UTC" />
             </LocaleContext>
         ));
@@ -603,7 +605,9 @@ test("move and stretch by pointer", () => {
     const changesIn = (tag: string, slot: string) => {
         const changes: TimelineItem[] = [];
         const { container } = render(() => (
-            <LocaleContext value={Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
+            <LocaleContext
+                value={() => Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}
+            >
                 <Plan
                     items={plan}
                     timeZone="UTC"
@@ -780,7 +784,9 @@ test("nest by drag travel", () => {
     const moves: TimelineRowMove[] = [];
     const nestIn = (tag: string, travel: number) => {
         const { container } = render(() => (
-            <LocaleContext value={Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
+            <LocaleContext
+                value={() => Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}
+            >
                 <Plan items={items} timeZone="UTC" onRowMove={(move) => moves.push(move)} />
             </LocaleContext>
         ));
@@ -995,7 +1001,7 @@ test("refuse looping items", () => {
 /** Read the x of the first link's two ends in a locale. */
 function linkEndsIn(tag: string): number[] {
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
+        <LocaleContext value={() => Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
             <Plan
                 items={PLAN}
                 links={[{ from: "design", to: "build", type: "finish-to-start", lag: 0 }]}
@@ -1510,7 +1516,9 @@ test("keep marks on hidden days", () => {
     measureElements();
     const monday = Date.UTC(2026, 10, 2);
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse("en-US"), [], { timeZone: "UTC" })}>
+        <LocaleContext
+            value={() => Localization.of(Locale.parse("en-US"), [], { timeZone: "UTC" })}
+        >
             <Plan
                 items={PLAN}
                 timeZone="UTC"
@@ -1747,7 +1755,9 @@ test("drag progress", () => {
     const doneIn = (tag: string, x: number) => {
         const changes: TimelineItem[] = [];
         const { container } = render(() => (
-            <LocaleContext value={Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
+            <LocaleContext
+                value={() => Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}
+            >
                 <Plan
                     items={items}
                     timeZone="UTC"
@@ -1792,7 +1802,9 @@ test("pinch zoom and wheel pan", () => {
     const windowsIn = (tag: string) => {
         const windows: TimeScale[] = [];
         const { container } = render(() => (
-            <LocaleContext value={Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
+            <LocaleContext
+                value={() => Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}
+            >
                 <Plan
                     items={PLAN}
                     timeZone="UTC"

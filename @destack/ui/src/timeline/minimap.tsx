@@ -91,7 +91,7 @@ export function TimelineMinimap(properties: TimelinePartProperties): JSX.Element
         if (element === undefined) {
             throw new TypeError("timeline minimap moved before it mounted");
         }
-        const travel = locale.direction === "rtl" ? -deltaX : deltaX;
+        const travel = locale().direction === "rtl" ? -deltaX : deltaX;
 
         return (travel / element.getBoundingClientRect().width) * (span().end - span().start);
     };

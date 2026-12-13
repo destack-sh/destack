@@ -147,7 +147,7 @@ export function UnitParts<Unit extends string>(properties: {
         <>
             {/* Number */}
             <NumberField
-                aria-label={locale.render(t.context("label")`Amount`)}
+                aria-label={locale().render(t.context("label")`Amount`)}
                 xstyle={styles.number}
                 value={properties.value.value}
                 required
@@ -159,7 +159,7 @@ export function UnitParts<Unit extends string>(properties: {
 
             {/* Unit */}
             <Select
-                aria-label={locale.render(t.context("label")`Unit`)}
+                aria-label={locale().render(t.context("label")`Unit`)}
                 xstyle={properties.unitStyle}
                 disabled={properties.disabled}
                 value={properties.value.unit}

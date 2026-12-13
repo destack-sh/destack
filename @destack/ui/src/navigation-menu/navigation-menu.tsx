@@ -417,7 +417,7 @@ export function NavigationMenuList(
         onKeyDown: (event) => {
             // move between the top-level links and triggers
             if (event.target instanceof Element && event.target.matches(TOP)) {
-                control.list.focus.move(event, locale.direction);
+                control.list.focus.move(event, locale().direction);
             }
         },
         onFocusOut: (event) => control.list.focus.focusOut(event),

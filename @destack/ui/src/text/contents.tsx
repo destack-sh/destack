@@ -82,14 +82,14 @@ export function TextContentsBlock(properties: TextBlockProperties): JSX.Element 
     return (
         <TextVoid block={properties.block}>
             {/* Headings, else a hint to add some */}
-            <nav aria-label={locale.render(t.context("label")`Table of contents`)}>
+            <nav aria-label={locale().render(t.context("label")`Table of contents`)}>
                 <ul {...style.attrs(styles.contents)}>
                     <For
                         each={headings()}
                         keyed={({ block }) => block.key}
                         fallback={
                             <li {...style.attrs(styles.contentsEmpty)}>
-                                {locale.render(t`Add headings to list them here.`)}
+                                {locale().render(t`Add headings to list them here.`)}
                             </li>
                         }
                     >

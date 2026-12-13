@@ -42,14 +42,14 @@ export function TransitionInput(properties: InputProperties<Transition>): JSX.El
                     {/* How long it takes and waits */}
                     <FieldGroup columns={2}>
                         <TimeInput
-                            aria-label={locale.render(t.context("label")`Duration`)}
+                            aria-label={locale().render(t.context("label")`Duration`)}
                             icon="timer"
                             disabled={properties.disabled}
                             value={current().duration}
                             onValueChange={(duration) => change({ duration })}
                         />
                         <TimeInput
-                            aria-label={locale.render(t.context("label")`Delay`)}
+                            aria-label={locale().render(t.context("label")`Delay`)}
                             icon="hourglass"
                             disabled={properties.disabled}
                             value={current().delay}
@@ -60,7 +60,7 @@ export function TransitionInput(properties: InputProperties<Transition>): JSX.El
                     {/* How it eases */}
                     <FieldGroup columns={1}>
                         <TimingField
-                            aria-label={locale.render(t.context("label")`Easing`)}
+                            aria-label={locale().render(t.context("label")`Easing`)}
                             disabled={properties.disabled}
                             value={current().timingFunction}
                             onValueChange={(timingFunction) => change({ timingFunction })}

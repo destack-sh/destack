@@ -391,7 +391,7 @@ export function ComboboxInput(
                     control.autocomplete.type(event.currentTarget.value);
                     control.open(true, new OpenChange("input", event));
                 }}
-                onKeyDown={(event) => steer(event, control, locale.direction)}
+                onKeyDown={(event) => steer(event, control, locale().direction)}
                 onClick={(event) => {
                     // show every option, the text of the chosen one ready to be typed over
                     const { currentTarget } = event;
@@ -422,7 +422,7 @@ function ComboboxTrigger(properties: { readonly disabled: boolean }): JSX.Elemen
             type="button"
             tabindex={-1}
             disabled={properties.disabled}
-            aria-label={locale.render(t.context("action")`Show options`)}
+            aria-label={locale().render(t.context("action")`Show options`)}
             aria-expanded={control.isOpen() ? "true" : "false"}
             aria-controls={control.list.id}
             data-slot="combobox-trigger"
@@ -671,7 +671,7 @@ export function ComboboxChipRemove(
         type: "button" as const,
         tabindex: -1,
         get "aria-label"() {
-            return locale.render(t`Remove ${control.labelOf(value)}`);
+            return locale().render(t`Remove ${control.labelOf(value)}`);
         },
         onClick: () => control.selection.toggle(value),
         get children() {
@@ -699,7 +699,7 @@ export function ComboboxCreate(properties: {
                 keywords={[typed()]}
                 onSelect={(created) => control.properties.onCreate?.(created)}
             >
-                {properties.children?.(typed()) ?? locale.render(t`Create "${typed()}"`)}
+                {properties.children?.(typed()) ?? locale().render(t`Create "${typed()}"`)}
             </ListBoxItem>
         </Show>
     );

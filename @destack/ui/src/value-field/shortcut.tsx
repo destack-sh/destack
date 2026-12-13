@@ -36,7 +36,7 @@ export function ShortcutInput(properties: ValueInputProperties): JSX.Element {
             value={typeof properties.value === "string" ? properties.value : null}
             onValueChange={properties.onValueChange}
             isRemovable={properties.required !== true}
-            placeholder={locale.render(t.context("label")`Record shortcut`)}
+            placeholder={locale().render(t.context("label")`Record shortcut`)}
             variant="outline"
             size="sm"
             aria-label={properties["aria-label"]}
@@ -151,7 +151,7 @@ export function ShortcutRecorder(properties: ShortcutRecorderProperties): JSX.El
                 {(recorded) => (
                     <Show
                         when={recorded().length > 0}
-                        fallback={locale.render(t.context("label")`Press keys…`)}
+                        fallback={locale().render(t.context("label")`Press keys…`)}
                     >
                         <KbdShortcut keys={recorded().join(" ")} />…
                     </Show>

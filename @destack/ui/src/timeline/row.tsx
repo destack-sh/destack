@@ -310,7 +310,7 @@ export function TimelineRowGrip(properties: TimelineElementProperties): JSX.Elem
             {
                 tabindex: -1,
                 get "aria-label"() {
-                    return locale.render(t`Move ${node().item.label}`);
+                    return locale().render(t`Move ${node().item.label}`);
                 },
                 get children() {
                     return <Icon icon="grip-vertical" />;
@@ -364,7 +364,7 @@ export function TimelineRowToggle(
                         tabindex: -1,
                         onClick: () => control.tree.toggle(key),
                         get "aria-label"() {
-                            return locale.render(
+                            return locale().render(
                                 isFolded()
                                     ? t.context("action")`Expand`
                                     : t.context("action")`Collapse`,

@@ -231,11 +231,11 @@ export function EventCalendarPrevious(properties: Omit<ButtonProperties, "onClic
             variant="outline"
 
             data-slot="event-calendar-previous"
-            aria-label={locale.render(t.context("action")`Previous`)}
+            aria-label={locale().render(t.context("action")`Previous`)}
             {...properties}
             onClick={() => control.step(-1)}
         >
-            <Icon icon={locale.direction === "rtl" ? "chevron-right" : "chevron-left"} />
+            <Icon icon={locale().direction === "rtl" ? "chevron-right" : "chevron-left"} />
         </Button>
     );
 }
@@ -253,7 +253,7 @@ export function EventCalendarToday(properties: Omit<ButtonProperties, "onClick">
             xstyle={[styles.tight, properties.xstyle]}
             onClick={() => control.showToday()}
         >
-            {contentOr(properties, () => locale.render(t.context("action")`Today`))}
+            {contentOr(properties, () => locale().render(t.context("action")`Today`))}
         </Button>
     );
 }
@@ -269,11 +269,11 @@ export function EventCalendarNext(properties: Omit<ButtonProperties, "onClick">)
             variant="outline"
 
             data-slot="event-calendar-next"
-            aria-label={locale.render(t.context("action")`Next`)}
+            aria-label={locale().render(t.context("action")`Next`)}
             {...properties}
             onClick={() => control.step(1)}
         >
-            <Icon icon={locale.direction === "rtl" ? "chevron-left" : "chevron-right"} />
+            <Icon icon={locale().direction === "rtl" ? "chevron-left" : "chevron-right"} />
         </Button>
     );
 }
@@ -288,17 +288,17 @@ export function EventCalendarTitle(properties: EventCalendarPartProperties): JSX
         const date = control.date();
         const view = control.view();
         if (view === "year") {
-            return locale.plainDate(date, { year: "numeric" });
+            return locale().plainDate(date, { year: "numeric" });
         } else if (view === "month") {
-            return locale.plainDate(date, { month: "long", year: "numeric" });
+            return locale().plainDate(date, { month: "long", year: "numeric" });
         } else if (view === "day") {
-            return locale.plainDate(date, { dateStyle: "full" });
+            return locale().plainDate(date, { dateStyle: "full" });
         }
         // title the other views by their first and last shown days
         else {
             const days = control.days();
 
-            return locale.plainDateRange(nth(days, 0), nth(days, -1), {
+            return locale().plainDateRange(nth(days, 0), nth(days, -1), {
                 month: "short",
                 day: "numeric",
                 year: "numeric",
@@ -315,7 +315,7 @@ export function EventCalendarTitle(properties: EventCalendarPartProperties): JSX
         const date = control.date();
         const isMonth = control.view() === "month";
 
-        return locale.plainDateRange(isMonth ? date : range.from, isMonth ? date : range.to, {
+        return locale().plainDateRange(isMonth ? date : range.from, isMonth ? date : range.to, {
             month: "short",
             year: "numeric",
         });
@@ -361,7 +361,7 @@ export function EventCalendarViewSwitcher(): JSX.Element {
             <For each={control.views()}>
                 {(view) => (
                     <ToggleGroupItem value={view}>
-                        {locale.render(control.viewTitle(view))}
+                        {locale().render(control.viewTitle(view))}
                     </ToggleGroupItem>
                 )}
             </For>
@@ -374,7 +374,7 @@ export function EventCalendarViewMenu(properties: ButtonProperties): JSX.Element
     // write the view shown
     const control = useEventCalendar();
     const locale = useLocale();
-    const title = (view: EventCalendarView): string => locale.render(control.viewTitle(view));
+    const title = (view: EventCalendarView): string => locale().render(control.viewTitle(view));
 
     return (
         <DropdownMenu>

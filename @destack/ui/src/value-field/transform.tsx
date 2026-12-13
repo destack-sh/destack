@@ -21,7 +21,7 @@ export function TransformInput(properties: InputProperties<Transform>): JSX.Elem
             {/* Position and rotation */}
             <FieldGroup columns={3}>
                 <DimensionInput
-                    aria-label={locale.render(t.context("label")`Across`)}
+                    aria-label={locale().render(t.context("label")`Across`)}
                     disabled={properties.disabled === true}
                     value={transform().x}
                     onValueChange={(x) => change({ x })}
@@ -30,7 +30,7 @@ export function TransformInput(properties: InputProperties<Transform>): JSX.Elem
                     <NumberFieldInput />
                 </DimensionInput>
                 <DimensionInput
-                    aria-label={locale.render(t.context("label")`Down`)}
+                    aria-label={locale().render(t.context("label")`Down`)}
                     disabled={properties.disabled === true}
                     value={transform().y}
                     onValueChange={(y) => change({ y })}
@@ -39,7 +39,7 @@ export function TransformInput(properties: InputProperties<Transform>): JSX.Elem
                     <NumberFieldInput />
                 </DimensionInput>
                 <NumberInput
-                    aria-label={locale.render(t.context("label")`Rotation`)}
+                    aria-label={locale().render(t.context("label")`Rotation`)}
                     min={-360}
                     max={360}
                     format={{ style: "unit", unit: "degree", unitDisplay: "narrow" }}
@@ -55,10 +55,10 @@ export function TransformInput(properties: InputProperties<Transform>): JSX.Elem
             </FieldGroup>
 
             {/* Scale */}
-            <ValueSet label={locale.render(t.context("label")`Scale`)}>
+            <ValueSet label={locale().render(t.context("label")`Scale`)}>
                 <FieldGroup columns={2}>
                     <NumberInput
-                        aria-label={locale.render(t.context("label")`Width scale`)}
+                        aria-label={locale().render(t.context("label")`Width scale`)}
                         step={0.1}
                         disabled={properties.disabled}
                         value={transform().scaleX}
@@ -68,7 +68,7 @@ export function TransformInput(properties: InputProperties<Transform>): JSX.Elem
                         <NumberFieldInput />
                     </NumberInput>
                     <NumberInput
-                        aria-label={locale.render(t.context("label")`Height scale`)}
+                        aria-label={locale().render(t.context("label")`Height scale`)}
                         step={0.1}
                         disabled={properties.disabled}
                         value={transform().scaleY}

@@ -48,7 +48,7 @@ export function TextCodeBlock(properties: TextBlockProperties): JSX.Element {
 
         return name === null ? undefined : grammars()[name];
     };
-    const plain = () => locale.render(t.context("option")`Plain text`);
+    const plain = () => locale().render(t.context("option")`Plain text`);
     const title = () => language() ?? plain();
 
     return (
@@ -58,7 +58,7 @@ export function TextCodeBlock(properties: TextBlockProperties): JSX.Element {
                 <Show when={onValueChange()} fallback={<CodeBlockTitle>{title()}</CodeBlockTitle>}>
                     {(handler) => (
                         <Select
-                            aria-label={locale.render(t.context("label")`Language`)}
+                            aria-label={locale().render(t.context("label")`Language`)}
                             size="sm"
                             variant="ghost"
                             xstyle={styles.language}
@@ -84,7 +84,7 @@ export function TextCodeBlock(properties: TextBlockProperties): JSX.Element {
                 </Show>
                 <CopyButton
                     value={plainOf(properties.block.spans)}
-                    label={locale.render(t.context("action")`Copy code`)}
+                    label={locale().render(t.context("action")`Copy code`)}
                     isIconOnly
                     size="sm"
                     disabled={isStreaming()}

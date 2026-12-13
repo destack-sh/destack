@@ -247,7 +247,7 @@ function TrackItem(properties: {
         // mirror the pointer's place right to left
         const bounds = lane.getBoundingClientRect();
         const along = (clientX - bounds.left) / bounds.width;
-        const at = locale.direction === "rtl" ? 1 - along : along;
+        const at = locale().direction === "rtl" ? 1 - along : along;
 
         return Math.min(1, Math.max(0, (at - from()) / (to() - from())));
     };
@@ -397,7 +397,7 @@ function UndatedTrack(properties: {
         }
         const bounds = element.getBoundingClientRect();
         const along = (x - bounds.left) / bounds.width;
-        const share = locale.direction === "rtl" ? 1 - along : along;
+        const share = locale().direction === "rtl" ? 1 - along : along;
 
         return control.window.instant(share);
     };
@@ -433,7 +433,7 @@ function UndatedTrack(properties: {
             {/* The hint on a hovered or focused row, before any sweep */}
             <Show when={sweep.span() === undefined && control.options.onItemsChange !== undefined}>
                 <span data-slot="timeline-undated-hint" {...style.attrs(text.xs, styles.hint)}>
-                    {locale.render(t`Drag to set dates`)}
+                    {locale().render(t`Drag to set dates`)}
                 </span>
             </Show>
 

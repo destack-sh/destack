@@ -335,7 +335,7 @@ function ShellHandle(properties: {
         return Math.round(properties.region === "bottom" ? bounds.height : bounds.width);
     };
     const sign = (): number => {
-        const mirror = locale.direction === "rtl" ? -1 : 1;
+        const mirror = locale().direction === "rtl" ? -1 : 1;
 
         return properties.region === "start" ? mirror : -mirror;
     };
@@ -378,7 +378,7 @@ function ShellHandle(properties: {
             "aria-orientation":
                 properties.region === "bottom" ? ("horizontal" as const) : ("vertical" as const),
             get "aria-label"() {
-                return locale.render(t.context("action")`Resize`);
+                return locale().render(t.context("action")`Resize`);
             },
             get "data-moving"() {
                 return move.isMoving() ? "" : undefined;

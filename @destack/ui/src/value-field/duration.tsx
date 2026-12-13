@@ -91,7 +91,7 @@ export function DurationInput(properties: InputProperties<Duration>): JSX.Elemen
                     <div {...style.attrs(styles.unit)}>
                         <UnitParts
                             units={DURATION_UNITS}
-                            title={(each) => locale.render(UNIT_TITLES[each])}
+                            title={(each) => locale().render(UNIT_TITLES[each])}
                             unitStyle={styles.menu}
                             value={{ value: duration()[unit()] ?? 0, unit: unit() }}
                             disabled={properties.disabled === true}
@@ -102,8 +102,8 @@ export function DurationInput(properties: InputProperties<Duration>): JSX.Elemen
                             isIconOnly
                             hidden={units().length === 1}
                             disabled={properties.disabled}
-                            aria-label={locale.render(
-                                t.context("action")`Remove ${locale.render(UNIT_TITLES[unit()])}`,
+                            aria-label={locale().render(
+                                t.context("action")`Remove ${locale().render(UNIT_TITLES[unit()])}`,
                             )}
                             onClick={() => {
                                 const { [unit()]: _left, ...rest } = duration();
@@ -130,7 +130,7 @@ export function DurationInput(properties: InputProperties<Duration>): JSX.Elemen
                 }}
             >
                 <Icon icon="plus" />
-                {locale.render(t.context("action")`Add unit`)}
+                {locale().render(t.context("action")`Add unit`)}
             </Button>
         </ValueSet>
     );

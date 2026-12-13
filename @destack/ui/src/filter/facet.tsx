@@ -66,19 +66,19 @@ export function FilterFacet(properties: FilterFacetProperties): JSX.Element {
             {/* Every value, then each value */}
             <ItemGroup xstyle={styles.values}>
                 <FacetItem
-                    count={locale.number(properties.facet.total)}
+                    count={locale().number(properties.facet.total)}
                     isPicked={picked() === undefined}
                     onPick={() => control.pick(name(), undefined)}
                 >
                     <ItemMedia xstyle={styles.media} />
                     <ItemContent>
-                        <ItemTitle>{locale.render(t.context("option")`All`)}</ItemTitle>
+                        <ItemTitle>{locale().render(t.context("option")`All`)}</ItemTitle>
                     </ItemContent>
                 </FacetItem>
                 <For each={properties.facet.values} keyed={(each) => canonicalize(each.value)}>
                     {(each) => (
                         <FacetItem
-                            count={locale.number(each().count)}
+                            count={locale().number(each().count)}
                             isPicked={picked() === canonicalize(each().value)}
                             onPick={() => pick(each().value)}
                         >
@@ -136,8 +136,8 @@ function FacetLabel(properties: {
         const { value } = properties.value;
 
         return value === null
-            ? Choice.none(locale, field())
-            : field().choice(scalarOf(value), locale);
+            ? Choice.none(locale(), field())
+            : field().choice(scalarOf(value), locale());
     };
 
     return (

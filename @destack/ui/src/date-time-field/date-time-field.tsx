@@ -32,7 +32,11 @@ export const DateTimeField = defineComponent({
         const hourCycle = untrack(() => properties.hourCycle);
         const format = createMemo(
             () =>
-                new DateTimeFormat(locale, () => properties.timeZone ?? locale.timeZone, hourCycle),
+                new DateTimeFormat(
+                    locale(),
+                    () => properties.timeZone ?? locale().timeZone,
+                    hourCycle,
+                ),
         );
         const rest = omit(properties, "timeZone", "hourCycle");
 

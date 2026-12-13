@@ -209,7 +209,7 @@ export function Filter(properties: FilterProperties): JSX.Element {
     const actions = useActions();
     const locale = useLocale();
     const control = new FilterControl(properties, (value, typed) =>
-        actions.search(value, typed, undefined, locale),
+        actions.search(value, typed, undefined, untrack(locale)),
     );
 
     // clear the conditions while any are set
@@ -240,7 +240,7 @@ export function Filter(properties: FilterProperties): JSX.Element {
         <FilterContext value={control}>
             {renderElement("div", "filter", rest, styles.filter, {
                 role: "group" as const,
-                "aria-label": locale.render(t.context("title")`Filter`),
+                "aria-label": locale().render(t.context("title")`Filter`),
                 children: (
                     <>
                         <FilterList />
@@ -344,7 +344,9 @@ export function FilterItem(properties: FilterElementProperties): JSX.Element {
     const label = (): string | undefined => {
         const entry = item();
 
-        return entry.kind === "rule" ? control.filter(entry.field)?.input.title(locale) : undefined;
+        return entry.kind === "rule"
+            ? control.filter(entry.field)?.input.title(locale())
+            : undefined;
     };
 
     return (
@@ -388,12 +390,12 @@ export function FilterField(properties: FilterElementProperties): JSX.Element {
             {contentOr(properties, () => (
                 <Show
                     when={field()}
-                    fallback={locale.render(t.context("label")`Another condition`)}
+                    fallback={locale().render(t.context("label")`Another condition`)}
                 >
                     {(each) => (
                         <>
                             <ValueIcon type={each().input.value} icon={each().input.icon} />
-                            {each().input.title(locale)}
+                            {each().input.title(locale())}
                         </>
                     )}
                 </Show>
@@ -410,7 +412,7 @@ export function FilterOperator(properties: ButtonProperties): JSX.Element {
     const item = useFilterItem();
     const rule = (): FilterRule | undefined => ruleOf(item());
     const title = (comparison: Comparison, count: number): string =>
-        comparison.title(locale, count);
+        comparison.title(locale(), count);
     const comparisons = (): readonly Comparison[] => control.comparisons(rule()?.field ?? "");
 
     return (
@@ -549,7 +551,7 @@ export function FilterValueIcons(): JSX.Element {
     const rule = useFilterValue();
 
     return (
-        <For each={listed(rule(), control.choices(rule().field, locale))}>
+        <For each={listed(rule(), control.choices(rule().field, locale()))}>
             {(choice) => <ChoiceIcon choice={choice} />}
         </For>
     );
@@ -567,7 +569,7 @@ export function FilterValueWords(
     return renderElement("span", "filter-value-words", properties, styles.words, {
         get children() {
             return contentOr(properties, () =>
-                wordsOf(rule(), control.choices(rule().field, locale), control, locale),
+                wordsOf(rule(), control.choices(rule().field, locale()), control, locale()),
             );
         },
     });
@@ -598,17 +600,17 @@ export function FilterEditor(properties: {
     const field = (): ObjectFilter | undefined => control.filter(properties.rule.field);
     const arity = (): Comparison["arity"] | undefined => control.comparison(properties.rule)?.arity;
     const name = createMemo(() => properties.rule.field);
-    const title = (): string | undefined => field()?.input.title(locale);
+    const title = (): string | undefined => field()?.input.title(locale());
     const spans = createMemo(() =>
         TIME_SPANS.map((span) => ({
             value: span.name,
-            title: locale.render(span.title),
+            title: locale().render(span.title),
         })),
     );
 
     // find the objects of an object filter as it opens, before the person types
     untrack(() => control.search(name(), ""));
-    const listing = createMemo(() => control.choices(name(), locale));
+    const listing = createMemo(() => control.choices(name(), locale()));
     const entered = (): ActionValue | undefined => {
         // type what is not chosen from a list
         const type = field()?.input.value;
@@ -626,12 +628,12 @@ export function FilterEditor(properties: {
         arity() !== "range"
             ? label
             : place === 0
-              ? locale.render(t`${label}, from`)
-              : locale.render(t`${label}, to`);
+              ? locale().render(t`${label}, from`)
+              : locale().render(t`${label}, to`);
     const tally = (value: JsonValue): string => {
         const count = control.count(name(), value);
 
-        return count === undefined ? "" : locale.number(count);
+        return count === undefined ? "" : locale().number(count);
     };
     const toggle = (value: JsonValue): void => {
         // add or drop one of several, else take it alone
@@ -695,7 +697,7 @@ export function FilterEditor(properties: {
                     onValueChange={(typed) => control.search(name(), typed)}
                 />
                 <CommandList>
-                    <CommandEmpty>{locale.render(t.context("title")`No results.`)}</CommandEmpty>
+                    <CommandEmpty>{locale().render(t.context("title")`No results.`)}</CommandEmpty>
                     <CommandGroup>
                         <For each={choices()}>
                             {(choice) => (
@@ -758,7 +760,7 @@ export function FilterRemove(properties: ButtonProperties): JSX.Element {
             data-slot="filter-remove"
             variant="secondary"
             size="sm"
-            aria-label={locale.render(t.context("action")`Remove filter`)}
+            aria-label={locale().render(t.context("action")`Remove filter`)}
             {...mergeProperties({ onClick: remove }, properties)}
         >
             {contentOr(properties, () => (
@@ -784,7 +786,7 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
     const [typed, setTyped] = createSignal("", { ownedWrite: true });
     const rest = omit(properties, "groups", "children");
     const filters = createMemo(() => control.filters());
-    const label = (): string => locale.render(t.context("action")`Filter`);
+    const label = (): string => locale().render(t.context("action")`Filter`);
     let trigger: HTMLElement | undefined;
     if (set === null) {
         const actions = useActions();
@@ -826,25 +828,25 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
             <PopoverContent align="start" xstyle={styles.menu}>
                 <Command aria-label={label()}>
                     <CommandInput
-                        placeholder={locale.render(t.context("label")`Filter by…`)}
+                        placeholder={locale().render(t.context("label")`Filter by…`)}
                         onValueChange={(next) => void setTyped(next)}
                     />
                     <CommandList>
                         <CommandEmpty>
-                            {locale.render(t.context("title")`No results.`)}
+                            {locale().render(t.context("title")`No results.`)}
                         </CommandEmpty>
                         <CommandGroup>
                             <For each={filters()}>
                                 {({ input }) => (
                                     <CommandItem
                                         value={input.name}
-                                        keywords={[input.title(locale)]}
+                                        keywords={[input.title(locale())]}
                                         onSelect={() =>
                                             add((id) => control.add(input.name, [], id), true)
                                         }
                                     >
                                         <ValueIcon type={input.value} icon={input.icon} />
-                                        {input.title(locale)}
+                                        {input.title(locale())}
                                     </CommandItem>
                                 )}
                             </For>
@@ -853,7 +855,7 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
                             <CommandGroup>
                                 <For each={filters()}>
                                     {({ input }) => (
-                                        <For each={control.suggestions(input.name, locale)}>
+                                        <For each={control.suggestions(input.name, locale())}>
                                             {(choice) => (
                                                 <CommandItem
                                                     value={`${input.name} ${JSON.stringify(choice.value)}`}
@@ -875,7 +877,7 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
                                                         icon={input.icon}
                                                     />
                                                     <span {...style.attrs(styles.of)}>
-                                                        {input.title(locale)}
+                                                        {input.title(locale())}
                                                     </span>
                                                     <ChoiceIcon choice={choice} />
                                                     {choice.title}
@@ -891,11 +893,11 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
                             <CommandGroup>
                                 <CommandItem
                                     value="group"
-                                    keywords={[locale.render(t.context("title")`Filter group`)]}
+                                    keywords={[locale().render(t.context("title")`Filter group`)]}
                                     onSelect={() => add((id) => control.addSet(id), true)}
                                 >
                                     <Icon icon="list-plus" />
-                                    {locale.render(t.context("title")`Filter group`)}
+                                    {locale().render(t.context("title")`Filter group`)}
                                 </CommandItem>
                             </CommandGroup>
                         </Show>
@@ -931,8 +933,8 @@ export function FilterMenu(properties: ButtonProperties): JSX.Element {
                     <>
                         <Icon icon="funnel" />
                         {count() === 0
-                            ? locale.render(t.context("action")`Filter`)
-                            : countWords(count(), locale)}
+                            ? locale().render(t.context("action")`Filter`)
+                            : countWords(count(), locale())}
                     </>
                 ))}
             </PopoverTrigger>
@@ -974,7 +976,7 @@ export function FilterSummary(properties: FilterElementProperties): JSX.Element 
                     data-rule={item().id}
                 >
                     <Icon icon="list-plus" />
-                    {countWords(count(), locale)}
+                    {countWords(count(), locale())}
                 </PopoverTrigger>
                 <PopoverContent align="start" xstyle={styles.panel}>
                     <FilterGroup removable={false} />
@@ -1009,7 +1011,7 @@ export function FilterClear(properties: ButtonProperties): JSX.Element {
                 size="sm"
                 {...mergeProperties({ onClick: () => control.clear() }, properties)}
             >
-                {contentOr(properties, () => locale.render(t.context("action")`Clear filters`))}
+                {contentOr(properties, () => locale().render(t.context("action")`Clear filters`))}
             </Button>
         </Show>
     );
@@ -1065,14 +1067,18 @@ export function FilterMatch(properties: ButtonProperties): JSX.Element {
     const index = useContext(IndexContext);
     const isAll = (): boolean => set().match === "AND";
     const word = (): string =>
-        isAll() ? locale.render(t.context("label")`and`) : locale.render(t.context("label")`or`);
+        isAll()
+            ? locale().render(t.context("label")`and`)
+            : locale().render(t.context("label")`or`);
     const words = (): string => {
         // say how all combine beside a list, and before a condition how it joins the others
         if (index !== null) {
             return word();
         }
 
-        return isAll() ? locale.render(t`Match all filters`) : locale.render(t`Match any filter`);
+        return isAll()
+            ? locale().render(t`Match all filters`)
+            : locale().render(t`Match any filter`);
     };
 
     return (
@@ -1080,7 +1086,7 @@ export function FilterMatch(properties: ButtonProperties): JSX.Element {
             when={index === null || index() === 1}
             fallback={
                 <span data-slot="filter-match" {...style.attrs(text.xs, styles.connective)}>
-                    {index?.() === 0 ? locale.render(t.context("label")`Where`) : word()}
+                    {index?.() === 0 ? locale().render(t.context("label")`Where`) : word()}
                 </span>
             }
         >

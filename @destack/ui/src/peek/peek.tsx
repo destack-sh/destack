@@ -152,7 +152,7 @@ export function PeekPanel(
     return (
         <Show when={control.isOpen()}>
             {/* Splitter */}
-            <ResizableHandle aria-label={locale.render(t.context("label")`Resize the peek`)} />
+            <ResizableHandle aria-label={locale().render(t.context("label")`Resize the peek`)} />
 
             {/* Panel */}
             <ResizablePanel
@@ -194,7 +194,7 @@ export function PeekHeader(
                     variant="ghost"
                     size="sm"
                     data-slot="peek-close"
-                    aria-label={locale.render(t.context("action")`Close`)}
+                    aria-label={locale().render(t.context("action")`Close`)}
                     onClick={(event) => control.close(new OpenChange("close-press", event))}
                 >
                     <Icon icon="x" />

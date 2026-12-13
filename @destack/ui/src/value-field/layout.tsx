@@ -71,7 +71,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
                                         variant="ghost"
                                         size="sm"
                                         isIconOnly
-                                        aria-label={locale.render(
+                                        aria-label={locale().render(
                                             t.context("label")`Layout settings`,
                                         )}
                                         disabled={properties.disabled}
@@ -85,7 +85,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
                                     checked={current().isWrapping}
                                     onCheckedChange={(isWrapping) => change({ isWrapping })}
                                 >
-                                    {locale.render(t.context("label")`Wrap`)}
+                                    {locale().render(t.context("label")`Wrap`)}
                                 </DropdownMenuCheckboxItem>
                                 <DropdownMenuCheckboxItem
                                     checked={current().justify === "space-between"}
@@ -93,7 +93,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
                                         change({ justify: isSpaced ? "space-between" : "start" })
                                     }
                                 >
-                                    {locale.render(t.context("label")`Space between`)}
+                                    {locale().render(t.context("label")`Space between`)}
                                 </DropdownMenuCheckboxItem>
                                 <DropdownMenuCheckboxItem
                                     checked={current().align === "stretch"}
@@ -101,7 +101,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
                                         change({ align: isStretched ? "stretch" : "start" })
                                     }
                                 >
-                                    {locale.render(t.context("label")`Stretch`)}
+                                    {locale().render(t.context("label")`Stretch`)}
                                 </DropdownMenuCheckboxItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
@@ -110,17 +110,17 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
                     <FieldGroup columns={2}>
                         <div {...style.attrs(valueStyles.group)}>
                             <ChoiceInput
-                                aria-label={locale.render(t.context("label")`Direction`)}
+                                aria-label={locale().render(t.context("label")`Direction`)}
                                 required
                                 disabled={properties.disabled}
-                                choices={CHOICES.direction.map((each) => Choice.of(each, locale))}
+                                choices={CHOICES.direction.map((each) => Choice.of(each, locale()))}
                                 value={current().direction}
                                 onValueChange={(next) =>
                                     change({ direction: LayoutDirection.parse(next) })
                                 }
                             />
                             <DimensionInput
-                                aria-label={locale.render(t.context("label")`Gap`)}
+                                aria-label={locale().render(t.context("label")`Gap`)}
                                 disabled={properties.disabled === true}
                                 value={current().gap}
                                 onValueChange={(gap) => change({ gap })}
@@ -132,7 +132,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
                             </DimensionInput>
                         </div>
                         <AlignmentField
-                            aria-label={locale.render(t.context("label")`Alignment`)}
+                            aria-label={locale().render(t.context("label")`Alignment`)}
                             disabled={properties.disabled}
                             value={placeOf(current())}
                             onValueChange={(place) =>
@@ -143,7 +143,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
 
                     {/* Padding, a set of its own */}
                     <BoxSidesInput
-                        label={locale.render(t.context("label")`Padding`)}
+                        label={locale().render(t.context("label")`Padding`)}
                         aria-label={undefined}
                         disabled={properties.disabled}
                         value={current().padding}

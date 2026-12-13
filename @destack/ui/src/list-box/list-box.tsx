@@ -437,7 +437,7 @@ export const ListBox = defineComponent({
                         get "data-layout"() {
                             return properties.layout;
                         },
-                        onKeyDown: (event) => steer(event, control, locale.direction),
+                        onKeyDown: (event) => steer(event, control, locale().direction),
                         onFocusOut: (event) => control.focus.focusOut(event),
                     },
                 )}

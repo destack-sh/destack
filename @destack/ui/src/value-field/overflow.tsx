@@ -16,7 +16,7 @@ export function OverflowInput(properties: InputProperties<Overflow>): JSX.Elemen
             aria-label={properties["aria-label"]}
             required
             disabled={properties.disabled}
-            choices={CHOICES.map((each) => Choice.of(each, locale))}
+            choices={CHOICES.map((each) => Choice.of(each, locale()))}
             value={properties.value ?? Overflow.initial}
             onValueChange={(next) => properties.onValueChange(Overflow.parse(next))}
         />

@@ -110,7 +110,7 @@ export function ValueReset(properties: {
             variant="ghost"
             size="sm"
             isIconOnly
-            aria-label={locale.render(t.context("action")`Reset ${properties.label}`)}
+            aria-label={locale().render(t.context("action")`Reset ${properties.label}`)}
             disabled={properties.disabled}
             onClick={() => properties.onReset()}
         >
@@ -142,7 +142,7 @@ export function ValueMixed(properties: {
             xstyle={stateStyles.mixed}
             onClick={() => properties.onEdit()}
         >
-            {locale.render(t.context("option")`Mixed`)}
+            {locale().render(t.context("option")`Mixed`)}
         </Button>
     );
 }

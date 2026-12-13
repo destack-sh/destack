@@ -251,7 +251,7 @@ export function AutocompleteInput(properties: AutocompleteInputProperties): JSX.
         <Input
             type={properties.type ?? "search"}
             data-slot="autocomplete-input"
-            {...control.input(() => locale.direction)}
+            {...control.input(() => locale().direction)}
             {...rest}
         />
     );

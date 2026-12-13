@@ -50,7 +50,7 @@ export interface ValueProperties {
 export function Value(properties: ValueProperties): JSX.Element {
     const locale = useLocale();
 
-    return <>{draw(properties.value, locale)}</>;
+    return <>{draw(properties.value, locale())}</>;
 }
 
 /** The properties of an object's field value. */
@@ -74,7 +74,7 @@ export function ObjectFieldValue(properties: ObjectFieldValueProperties): JSX.El
             properties.object,
             properties.name,
             ObjectValue.at(properties.row, properties.name),
-            locale,
+            locale(),
             properties.properties,
         );
 

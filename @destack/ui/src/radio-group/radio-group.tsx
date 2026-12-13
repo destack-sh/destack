@@ -300,7 +300,7 @@ export const RadioGroup = defineComponent({
                         },
                         onKeyDown: (event) => {
                             // move to the next or previous radio and check it
-                            const target = control.list.focus.move(event, locale.direction);
+                            const target = control.list.focus.move(event, locale().direction);
                             if (target !== undefined) {
                                 control.choose(target);
                             }

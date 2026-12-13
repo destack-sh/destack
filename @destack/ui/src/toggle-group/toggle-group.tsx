@@ -169,7 +169,7 @@ export const ToggleGroup = defineComponent({
                         get "data-disabled"() {
                             return properties.disabled ? "" : undefined;
                         },
-                        onKeyDown: (event) => control.list.focus.move(event, locale.direction),
+                        onKeyDown: (event) => control.list.focus.move(event, locale().direction),
                         onFocusOut: (event) => control.list.focus.focusOut(event),
                     },
                 )}

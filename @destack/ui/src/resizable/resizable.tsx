@@ -531,7 +531,7 @@ export const ResizableHandle = defineComponent({
                 onMove: (event) => {
                     // step by an arrow key along the group's axis, mirrored right to left
                     const isHorizontal = control.direction() === "horizontal";
-                    const mirror = isHorizontal && locale.direction === "rtl" ? -1 : 1;
+                    const mirror = isHorizontal && locale().direction === "rtl" ? -1 : 1;
                     if (event.pointerType === "keyboard") {
                         const steps = isHorizontal ? event.deltaX * mirror : event.deltaY;
                         control.move(handle(), steps * KEYBOARD_STEP);

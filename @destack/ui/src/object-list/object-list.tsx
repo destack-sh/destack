@@ -271,7 +271,7 @@ export class ObjectListControl<Row extends ObjectRow> {
                                       options.view(),
                                       group,
                                       context(),
-                                      locale,
+                                      locale(),
                                   ).title,
                               }),
                         items: this.isCollapsed(group.key)
@@ -499,7 +499,7 @@ export function ObjectListRows<Row extends ObjectRow>(
     return (
         <GridList
             control={control().grid}
-            aria-label={locale.render(control().view.title)}
+            aria-label={locale().render(control().view.title)}
             label={(row) => appearance(row).title}
             groupHeader={(heading) =>
                 properties.heading(
@@ -712,7 +712,7 @@ export function ObjectListGroupCheck(): JSX.Element {
         >
             <Checkbox
                 tabindex={-1}
-                aria-label={locale.render(t.context("action")`Select ${argument("group")}`, {
+                aria-label={locale().render(t.context("action")`Select ${argument("group")}`, {
                     group: heading.label,
                 })}
                 checked={picked() === "all"}
@@ -748,7 +748,7 @@ export function ObjectListGroupTotal(properties: {
     const locale = useLocale();
     const heading = useHeading();
     const value = (): ObjectValue =>
-        properties.totals.value(properties.name, locale, heading.group);
+        properties.totals.value(properties.name, locale(), heading.group);
 
     // leave out a total the group has no value for
     return (
@@ -783,9 +783,9 @@ export function ObjectListGroupCreate(properties: {
                 isIconOnly
                 size="sm"
                 variant="ghost"
-                aria-label={locale.render(
+                aria-label={locale().render(
                     t.context("action")`${argument("action")} in ${argument("group")}`,
-                    { action: locale.render(properties.action.title), group: heading.label },
+                    { action: locale().render(properties.action.title), group: heading.label },
                 )}
             />
         </span>

@@ -200,8 +200,8 @@ export const ColorSwatchPickerItem = defineComponent({
             picker === null && isHue(properties.value) ? swatches[properties.value].solid : value();
         const label = (): string =>
             isHue(properties.value)
-                ? locale.render(HUE_NAMES[properties.value])
-                : nameOf(colorOf(properties.value), locale);
+                ? locale().render(HUE_NAMES[properties.value])
+                : nameOf(colorOf(properties.value), locale());
 
         return (
             <ListBoxItem

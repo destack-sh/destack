@@ -57,7 +57,7 @@ export function HoursInput(properties: ValueInputProperties): JSX.Element {
 
     // title each weekday in the reader's language
     const dayOf = (day: number): string =>
-        locale.plainDate(PlainDate.add(MONDAY, { days: day - 1 }), { weekday: "short" });
+        locale().plainDate(PlainDate.add(MONDAY, { days: day - 1 }), { weekday: "short" });
 
     return (
         <div {...style.attrs(styles.hours)}>
@@ -65,7 +65,7 @@ export function HoursInput(properties: ValueInputProperties): JSX.Element {
             <ToggleGroup
                 multiple
                 variant="segmented"
-                aria-label={locale.render(t.context("label")`Days`)}
+                aria-label={locale().render(t.context("label")`Days`)}
                 disabled={properties.disabled === true}
                 value={draft().days.map(String)}
                 onValueChange={(keys) =>
@@ -79,13 +79,13 @@ export function HoursInput(properties: ValueInputProperties): JSX.Element {
 
             {/* Start and end */}
             <TimeField
-                aria-label={locale.render(t.context("label")`From`)}
+                aria-label={locale().render(t.context("label")`From`)}
                 disabled={properties.disabled === true}
                 value={draft().from}
                 onValueChange={(from) => change({ from })}
             />
             <TimeField
-                aria-label={locale.render(t.context("label")`To`)}
+                aria-label={locale().render(t.context("label")`To`)}
                 disabled={properties.disabled === true}
                 value={draft().to}
                 onValueChange={(to) => change({ to })}

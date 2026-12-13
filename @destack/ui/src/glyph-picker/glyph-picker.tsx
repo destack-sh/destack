@@ -237,7 +237,7 @@ export function GlyphPickerTrigger(
     return (
         <PopoverTrigger
             {...rest}
-            aria-label={locale.render(t.context("action")`Change icon`)}
+            aria-label={locale().render(t.context("action")`Change icon`)}
             xstyle={[styles.trigger, triggerSizes[drawn()], picker.tile(), properties.xstyle]}
         >
             <Show when={picker.glyph} fallback={<Icon icon="shapes" />}>
@@ -281,7 +281,7 @@ export function GlyphPickerRemove(): JSX.Element {
     return (
         <Show when={picker.glyph}>
             <Button variant="ghost" size="sm" onClick={remove}>
-                {locale.render(t.context("action")`Remove`)}
+                {locale().render(t.context("action")`Remove`)}
             </Button>
         </Show>
     );
@@ -407,16 +407,16 @@ export function GlyphPickerTabs(): JSX.Element {
         <Tabs defaultValue={picker.isEmoji ? "emoji" : "icons"} activationMode="manual">
             {/* Tabs and removing the icon */}
             <GlyphPickerHeader>
-                <TabsList variant="line" aria-label={locale.render(t.context("label")`Icon`)}>
+                <TabsList variant="line" aria-label={locale().render(t.context("label")`Icon`)}>
                     <TabsTrigger value="emoji">
-                        <TabsTitle>{locale.render(t.context("title")`Emoji`)}</TabsTitle>
+                        <TabsTitle>{locale().render(t.context("title")`Emoji`)}</TabsTitle>
                     </TabsTrigger>
                     <TabsTrigger value="icons">
-                        <TabsTitle>{locale.render(t.context("title")`Icons`)}</TabsTitle>
+                        <TabsTitle>{locale().render(t.context("title")`Icons`)}</TabsTitle>
                     </TabsTrigger>
                     <Show when={picker.onImage}>
                         <TabsTrigger value="upload">
-                            <TabsTitle>{locale.render(t.context("title")`Upload`)}</TabsTitle>
+                            <TabsTitle>{locale().render(t.context("title")`Upload`)}</TabsTitle>
                         </TabsTrigger>
                     </Show>
                 </TabsList>
@@ -481,7 +481,7 @@ export function GlyphPickerColorTrigger(): JSX.Element {
     return (
         <PopoverTrigger
             render={(attributes) => <Button {...attributes} variant="outline" isIconOnly />}
-            aria-label={locale.render(t.context("label")`Color`)}
+            aria-label={locale().render(t.context("label")`Color`)}
         >
             <span {...style.attrs(styles.dot, picker.fill())} />
         </PopoverTrigger>
@@ -496,7 +496,7 @@ export function GlyphPickerColorContent(): JSX.Element {
     return (
         <PopoverContent align="end" xstyle={styles.colors}>
             <ColorSwatchPicker
-                aria-label={locale.render(t.context("label")`Color`)}
+                aria-label={locale().render(t.context("label")`Color`)}
                 columns={SWATCH_COLUMNS}
                 value={picker.color}
                 onValueChange={(value) => picker.onColorChange?.(Hue.parse(value))}

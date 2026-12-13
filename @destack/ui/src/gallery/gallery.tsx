@@ -188,7 +188,7 @@ export function Gallery<Item>(properties: GalleryProperties<Item>): JSX.Element 
                             event.target instanceof Element &&
                             event.target.matches("[data-slot=gallery-open]")
                         ) {
-                            list.moveAcross(event, locale.direction);
+                            list.moveAcross(event, locale().direction);
                         }
                     }}
                     onFocusOut={(event) => list.focus.focusOut(event)}
@@ -252,7 +252,7 @@ export function GalleryItem(properties: GalleryItemProperties): JSX.Element {
     const locale = useLocale();
     const rest = omit(properties, "onOpen", "label", "reference", "children");
     const more = (): string =>
-        item.more() > 0 ? locale.number(item.more(), { signDisplay: "always" }) : "";
+        item.more() > 0 ? locale().number(item.more(), { signDisplay: "always" }) : "";
     const key = createUniqueId();
     let button: HTMLElement | undefined;
     item.list.add({

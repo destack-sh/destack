@@ -143,7 +143,7 @@ export function Timeline(properties: TimelineProperties): JSX.Element {
     const isLinkable = untrack(() => properties.onLinkCreate !== undefined);
     const pan = (sign: 1 | -1): void => {
         // pan the way the arrow points, mirrored in right-to-left text
-        control.window.pan((locale.direction === "rtl" ? -sign : sign) * PAN_STEP);
+        control.window.pan((locale().direction === "rtl" ? -sign : sign) * PAN_STEP);
     };
     const rowAt = (element: Element | null): string | undefined => {
         // find the row the person is on, none while a drag takes the keys
@@ -243,12 +243,12 @@ export function Timeline(properties: TimelineProperties): JSX.Element {
                 }
             }
             // fold or unfold the focused row on the inline arrows
-            else if (control.fold(event, locale.direction)) {
+            else if (control.fold(event, locale().direction)) {
                 event.preventDefault();
             }
             // move the focus, extending the selection with Shift
             else {
-                const target = control.focus.move(event, locale.direction);
+                const target = control.focus.move(event, locale().direction);
                 if (target !== undefined && focused !== undefined && event.shiftKey) {
                     control.selection.extendFrom(focused, target, control.tree.collection);
                 }
@@ -301,7 +301,7 @@ export function TimelineBody(properties: TimelinePartProperties): JSX.Element {
     // zoom by pinches and trackpads around the pointer
     const control = useTimeline();
     const locale = useLocale();
-    const mirror = (share: number) => (locale.direction === "rtl" ? -share : share);
+    const mirror = (share: number) => (locale().direction === "rtl" ? -share : share);
     const rest = omit(properties, "children");
     let track: HTMLElement | undefined;
     const zoom = new Zoom({
@@ -309,7 +309,7 @@ export function TimelineBody(properties: TimelinePartProperties): JSX.Element {
             const bounds = track?.getBoundingClientRect();
             if (bounds !== undefined && bounds.width > 0) {
                 const along = (event.clientX - bounds.left) / bounds.width;
-                const around = locale.direction === "rtl" ? 1 - along : along;
+                const around = locale().direction === "rtl" ? 1 - along : along;
                 control.window.zoom(event.scale, around, mirror(-event.panX / bounds.width));
             }
         },
@@ -341,7 +341,7 @@ export function TimelineBody(properties: TimelinePartProperties): JSX.Element {
                 event.target instanceof Element && event.target.matches(EMPTY_TRACK),
             onMove: (event) => {
                 const width = control.window.width();
-                const travel = locale.direction === "rtl" ? event.deltaX : -event.deltaX;
+                const travel = locale().direction === "rtl" ? event.deltaX : -event.deltaX;
                 if (width !== undefined && width > 0) {
                     control.window.pan(travel / width);
                 }
@@ -363,7 +363,7 @@ export function TimelineBody(properties: TimelinePartProperties): JSX.Element {
             {
                 role: "treegrid" as const,
                 get "aria-label"() {
-                    return locale.render(t.context("title")`Timeline`);
+                    return locale().render(t.context("title")`Timeline`);
                 },
                 get "aria-rowcount"() {
                     return control.tree.rows().length;

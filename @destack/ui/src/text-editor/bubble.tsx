@@ -194,7 +194,7 @@ export function TextEditorBubble(properties: TextEditorBubbleProperties): JSX.El
                     align="center"
                     width="fit"
                     data-slot="text-editor-bubble"
-                    aria-label={locale.render(t.context("label")`Format`)}
+                    aria-label={locale().render(t.context("label")`Format`)}
                     ref={(element: HTMLElement) => control.attach(element)}
                     onFocusOut={() => queueMicrotask(() => control.update())}
                     onPointerDown={(event) => {
@@ -207,7 +207,7 @@ export function TextEditorBubble(properties: TextEditorBubbleProperties): JSX.El
                     <Show
                         when={control.isLinking()}
                         fallback={
-                            <Toolbar aria-label={locale.render(t.context("label")`Format`)}>
+                            <Toolbar aria-label={locale().render(t.context("label")`Format`)}>
                                 {properties.children}
                             </Toolbar>
                         }
@@ -230,14 +230,14 @@ function TextEditorBubbleAddress(): JSX.Element {
     const href = link === undefined ? undefined : Link.parse(link).href;
 
     return (
-        <Toolbar aria-label={locale.render(t.context("label")`Link`)}>
+        <Toolbar aria-label={locale().render(t.context("label")`Link`)}>
             <Input
                 autofocus
                 size="sm"
                 type="url"
                 value={href ?? ""}
-                placeholder={locale.render(t`Paste or type a link…`)}
-                aria-label={locale.render(t.context("label")`Address`)}
+                placeholder={locale().render(t`Paste or type a link…`)}
+                aria-label={locale().render(t.context("label")`Address`)}
                 xstyle={styles.address}
                 ref={(element: HTMLInputElement) => queueMicrotask(() => element.focus())}
                 onKeyDown={(event) => {
@@ -255,7 +255,7 @@ function TextEditorBubbleAddress(): JSX.Element {
             <Show when={href !== undefined}>
                 <ToolbarButton
                     size="sm"
-                    aria-label={locale.render(t.context("action")`Remove link`)}
+                    aria-label={locale().render(t.context("action")`Remove link`)}
                     onClick={() => bubble.apply(null)}
                 >
                     <Icon icon="unlink" />
@@ -295,10 +295,10 @@ export function TextEditorBubbleColor(properties: TextEditorBubbleColorPropertie
             </DropdownMenuTrigger>
             <DropdownMenuContent>
                 {/* Text colors, then backgrounds; the first of each clears it */}
-                <MenuLabel>{locale.render(colorText.title)}</MenuLabel>
+                <MenuLabel>{locale().render(colorText.title)}</MenuLabel>
                 <MenuActionInput action={colorText} />
                 <MenuSeparator />
-                <MenuLabel>{locale.render(colorBackground.title)}</MenuLabel>
+                <MenuLabel>{locale().render(colorBackground.title)}</MenuLabel>
                 <MenuActionInput action={colorBackground} />
             </DropdownMenuContent>
         </DropdownMenu>
@@ -334,7 +334,7 @@ export function TextEditorBubbleActions(): JSX.Element {
 
             {/* Colors and link */}
             <Show when={marks.has(TextType.color.name) && marks.has(TextType.background.name)}>
-                <TextEditorBubbleColor aria-label={locale.render(t.context("action")`Color`)} />
+                <TextEditorBubbleColor aria-label={locale().render(t.context("action")`Color`)} />
             </Show>
             <Show when={marks.has(TextType.link.name)}>
                 <ActionButton action={linkText} icon="link" isIconOnly size="sm" variant="ghost" />

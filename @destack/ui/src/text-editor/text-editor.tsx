@@ -129,7 +129,7 @@ export function TextEditorRoot(properties: {
         <TextEditorContext value={control}>
             <div
                 data-slot="text-editor"
-                ref={actionsOf(control, locale)}
+                ref={actionsOf(control, locale())}
                 {...style.attrs(styles.root)}
             >
                 {properties.children}
@@ -368,7 +368,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             return placeholder;
         }
 
-        return nameOf(block, locale);
+        return nameOf(block, locale());
     };
 
     // undo and redo through the page, since browsers take these keys in fields

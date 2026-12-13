@@ -167,7 +167,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                                     scope={properties.row.scope}
                                     id={id}
                                     field={subtitle}
-                                    placeholder={locale.render(
+                                    placeholder={locale().render(
                                         t.context("label")`Add a description…`,
                                     )}
                                 />
@@ -176,7 +176,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                     ) : (
                         <Editable
                             multiline
-                            placeholder={locale.render(t.context("label")`Add a description…`)}
+                            placeholder={locale().render(t.context("label")`Add a description…`)}
                             value={schema.string().nullish().parse(properties.row[subtitle]) ?? ""}
                             onValueCommitted={(value) => write(subtitle, value)}
                         />
@@ -264,7 +264,7 @@ function ObjectIcon(properties: {
         <FilesContext value={files}>
             <ObjectIconPicker
                 type={input.value}
-                aria-label={locale.render(setter.title)}
+                aria-label={locale().render(setter.title)}
                 required={false}
                 disabled={false}
                 size="xl"
@@ -309,7 +309,7 @@ function ObjectIconPicker(properties: GlyphInputProperties): JSX.Element {
                             )}
                         >
                             <Icon icon="smile" />
-                            {locale.render(t.context("action")`Add icon`)}
+                            {locale().render(t.context("action")`Add icon`)}
                         </PopoverTrigger>
                     }
                 >

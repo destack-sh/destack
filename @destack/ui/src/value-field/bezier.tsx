@@ -85,7 +85,7 @@ function CurveSelect(properties: InputProperties<CubicBezier>): JSX.Element {
                         <SelectItem value={easing}>
                             <span {...style.attrs(styles.item)}>
                                 <CurveIcon curve={EASINGS[easing].curve} />
-                                {locale.render(EASINGS[easing].title)}
+                                {locale().render(EASINGS[easing].title)}
                             </span>
                         </SelectItem>
                     )}
@@ -94,7 +94,7 @@ function CurveSelect(properties: InputProperties<CubicBezier>): JSX.Element {
                     <SelectItem value={CUSTOM}>
                         <span {...style.attrs(styles.item)}>
                             <CurveIcon curve={curve()} />
-                            {locale.render(t.context("option")`Custom`)}
+                            {locale().render(t.context("option")`Custom`)}
                         </span>
                     </SelectItem>
                 </Show>

@@ -43,7 +43,7 @@ export function TagsInput(
                     <div {...style.attrs(valueStyles.row)}>
                         {/* NOTE #Robustness: a write from elsewhere while the person types replaces the typed text */}
                         <Input
-                            aria-label={locale.render(t.context("label")`Tag`)}
+                            aria-label={locale().render(t.context("label")`Tag`)}
                             disabled={properties.disabled}
                             value={entry()[0]}
                             onChange={(event) =>
@@ -66,7 +66,7 @@ export function TagsInput(
                             variant="ghost"
                             isIconOnly
                             disabled={properties.disabled}
-                            aria-label={locale.render(t.context("action")`Remove ${entry()[0]}`)}
+                            aria-label={locale().render(t.context("action")`Remove ${entry()[0]}`)}
                             onClick={() => write(entries().toSpliced(index, 1))}
                         >
                             <Icon icon="minus" />
@@ -78,7 +78,7 @@ export function TagsInput(
             {/* A tag to add */}
             <div {...style.attrs(valueStyles.row)}>
                 <Input
-                    aria-label={locale.render(t.context("label")`New tag`)}
+                    aria-label={locale().render(t.context("label")`New tag`)}
                     disabled={properties.disabled}
                     value={added()}
                     onInput={(event) => setAdded(event.currentTarget.value)}
@@ -92,7 +92,7 @@ export function TagsInput(
                     }}
                 >
                     <Icon icon="plus" />
-                    {locale.render(t.context("action")`Add`)}
+                    {locale().render(t.context("action")`Add`)}
                 </Button>
             </div>
         </ValueSet>

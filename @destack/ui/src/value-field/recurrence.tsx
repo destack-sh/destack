@@ -52,7 +52,7 @@ export function RecurrenceInput(properties: InputProperties<RecurrenceRule>): JS
         >
             {/* How often, and every how many */}
             <Select
-                aria-label={locale.render(t.context("label")`Repeat`)}
+                aria-label={locale().render(t.context("label")`Repeat`)}
                 disabled={properties.disabled}
                 value={rule().frequency}
                 onValueChange={(key) =>
@@ -64,11 +64,13 @@ export function RecurrenceInput(properties: InputProperties<RecurrenceRule>): JS
                 }
             >
                 <For each={Object.entries(FREQUENCIES)}>
-                    {([key, title]) => <SelectItem value={key}>{locale.render(title)}</SelectItem>}
+                    {([key, title]) => (
+                        <SelectItem value={key}>{locale().render(title)}</SelectItem>
+                    )}
                 </For>
             </Select>
             <NumberField
-                aria-label={locale.render(t.context("label")`Every`)}
+                aria-label={locale().render(t.context("label")`Every`)}
                 xstyle={styles.every}
                 min={1}
                 disabled={properties.disabled}
@@ -85,7 +87,7 @@ export function RecurrenceInput(properties: InputProperties<RecurrenceRule>): JS
                 multiple
                 size="sm"
                 hidden={rule().frequency !== "weekly"}
-                aria-label={locale.render(t.context("label")`On`)}
+                aria-label={locale().render(t.context("label")`On`)}
                 disabled={properties.disabled}
                 value={(rule().byDay ?? []).map((each) => String(each.day))}
                 onValueChange={(keys) => {
@@ -103,9 +105,9 @@ export function RecurrenceInput(properties: InputProperties<RecurrenceRule>): JS
                     {([day, date]) => (
                         <ToggleGroupItem
                             value={String(day)}
-                            aria-label={locale.plainDate(date, { weekday: "long" })}
+                            aria-label={locale().plainDate(date, { weekday: "long" })}
                         >
-                            {locale.plainDate(date, { weekday: "short" })}
+                            {locale().plainDate(date, { weekday: "short" })}
                         </ToggleGroupItem>
                     )}
                 </For>

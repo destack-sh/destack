@@ -171,7 +171,7 @@ function FrameLayout(properties: { readonly view: View }): JSX.Element {
             <Show when={placed("start").length > 0}>
                 <Sidebar collapsible="offcanvas">
                     <Header>
-                        <HeaderTitle>{locale.render(properties.view.title)}</HeaderTitle>
+                        <HeaderTitle>{locale().render(properties.view.title)}</HeaderTitle>
                     </Header>
                     <For each={placed("start")}>
                         {(panel) => <PanelOutlet view={properties.view} name={panel.name} />}

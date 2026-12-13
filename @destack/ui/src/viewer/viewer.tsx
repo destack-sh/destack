@@ -340,7 +340,7 @@ export function Viewer<Item>(properties: ViewerProperties<Item>): JSX.Element {
         const isOwn = event.target instanceof Element && event.target.matches(OWN_KEYS);
         const isPlain = !event.altKey && !event.ctrlKey && !event.metaKey;
         if (!event.defaultPrevented && !isOwn && isPlain) {
-            steer(event, control, locale.direction);
+            steer(event, control, locale().direction);
         }
     };
 
@@ -451,7 +451,7 @@ export function ViewerCount(properties: DialogElementProperties<HTMLSpanElement>
         role: "status",
         get children() {
             return contentOr(properties, () =>
-                locale.render(t`${viewer.index() + 1} of ${viewer.count()}`),
+                locale().render(t`${viewer.index() + 1} of ${viewer.count()}`),
             );
         },
     });
@@ -468,7 +468,7 @@ export function ViewerClose(properties: ButtonProperties): JSX.Element {
             data-slot="viewer-close"
             variant="ghost"
             size="lg"
-            aria-label={locale.render(t.context("action")`Close`)}
+            aria-label={locale().render(t.context("action")`Close`)}
             {...mergeProperties(
                 {
                     onClick: (event: MouseEvent) =>
@@ -578,7 +578,7 @@ function ViewerStep(
     const locale = useLocale();
     const isNext = (): boolean => properties.step === 1;
     const icon = () =>
-        isNext() === (locale.direction === "ltr") ? "chevron-right" : "chevron-left";
+        isNext() === (locale().direction === "ltr") ? "chevron-right" : "chevron-left";
 
     return (
         <Show when={viewer.has(properties.step)}>
@@ -635,7 +635,7 @@ export function ViewerStage<Item>(properties: ViewerStageProperties<Item>): JSX.
     let hasMoved = false;
     let pointer = "";
     onCleanup(() => clock.clearTimeout(tap?.timer));
-    const stepOf = (x: number): 1 | -1 => (x < 0 === (locale.direction === "ltr") ? 1 : -1);
+    const stepOf = (x: number): 1 | -1 => (x < 0 === (locale().direction === "ltr") ? 1 : -1);
     const zoom = new Zoom({
         onZoom: ({ scale, clientX, clientY, panX, panY }) => {
             viewer.scale.zoom(scale, { x: clientX, y: clientY });
@@ -781,7 +781,7 @@ export function ViewerStage<Item>(properties: ViewerStageProperties<Item>): JSX.
                                             styles.pane,
                                             isShown() && styles.shown,
                                             isSliding() && !move.isMoving() && styles.sliding,
-                                            paneAt(pane().place, offset(), locale.direction),
+                                            paneAt(pane().place, offset(), locale().direction),
                                         ])}
                                     >
                                         {properties.children(() => pane().item)}

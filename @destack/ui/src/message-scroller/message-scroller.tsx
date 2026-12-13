@@ -186,7 +186,7 @@ export function MessageScrollerViewport(properties: MessageScrollerElementProper
             role: "region" as const,
             tabindex: 0,
             get "aria-label"() {
-                return locale.render(t.context("title")`Messages`);
+                return locale().render(t.context("title")`Messages`);
             },
         }),
     );
@@ -303,12 +303,12 @@ export const MessageScrollerButton = defineComponent({
         const label = (): string => {
             // count what came while the reader was elsewhere
             if (isStart()) {
-                return locale.render(t`Jump to first message`);
+                return locale().render(t`Jump to first message`);
             }
 
             return unseen() === 0
-                ? locale.render(t`Jump to latest message`)
-                : locale.render(
+                ? locale().render(t`Jump to latest message`)
+                : locale().render(
                       t`${plural(unseen(), { one: "# new message", other: "# new messages" })}`,
                   );
         };

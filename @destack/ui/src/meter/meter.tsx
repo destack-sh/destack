@@ -124,8 +124,8 @@ export function Meter(properties: MeterProperties): JSX.Element {
     const share = (): number => (max() === min() ? 0 : (value() - min()) / (max() - min()));
     const written = (): string =>
         properties.format === undefined
-            ? locale.number(share(), { style: "percent" })
-            : locale.number(properties.value, properties.format);
+            ? locale().number(share(), { style: "percent" })
+            : locale().number(properties.value, properties.format);
     const level = (): MeterLevel =>
         levelOf(value(), {
             low: properties.low ?? min(),

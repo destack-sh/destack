@@ -190,7 +190,7 @@ export function TimelineHeader(properties: TimelinePartProperties): JSX.Element 
                 start = widthOf(labels);
             },
             onMove: (event) => {
-                const travel = locale.direction === "rtl" ? -event.offsetX : event.offsetX;
+                const travel = locale().direction === "rtl" ? -event.offsetX : event.offsetX;
                 const step = event.pointerType === "keyboard" ? travel * RESIZE_STEP : travel;
                 control.resizeLabels(start + step, widthOf(header()));
             },
@@ -220,7 +220,7 @@ export function TimelineHeader(properties: TimelinePartProperties): JSX.Element 
                             role="separator"
                             tabindex={0}
                             aria-orientation="vertical"
-                            aria-label={locale.render(t`Resize the labels`)}
+                            aria-label={locale().render(t`Resize the labels`)}
                             aria-valuemin={MIN_LABEL_WIDTH}
                             aria-valuenow={
                                 cornerSize.width === null ? undefined : Math.round(cornerSize.width)
@@ -265,7 +265,7 @@ export function TimelineToolbar(properties: TimelinePartProperties): JSX.Element
     return renderElement("div", "timeline-toolbar", rest, styles.toolbar, {
         role: "toolbar" as const,
         get "aria-label"() {
-            return locale.render(t.context("title")`Timeline`);
+            return locale().render(t.context("title")`Timeline`);
         },
     });
 }
@@ -283,7 +283,7 @@ export function TimelineZoom(
     return (
         <ToggleGroup
             variant="outline"
-            aria-label={locale.render(t.context("label")`Zoom`)}
+            aria-label={locale().render(t.context("label")`Zoom`)}
             data-slot="timeline-zoom"
             {...properties}
             behavior="replace"
@@ -301,7 +301,7 @@ export function TimelineZoom(
             <For each={TIMELINE_ZOOM_LEVELS}>
                 {(level) => (
                     <ToggleGroupItem value={level}>
-                        {locale.render(LEVEL_LABELS[level])}
+                        {locale().render(LEVEL_LABELS[level])}
                     </ToggleGroupItem>
                 )}
             </For>
@@ -323,7 +323,7 @@ export function TimelineToday(properties: Omit<ButtonProperties, "onClick">): JS
             {...properties}
             onClick={() => control.window.reveal(control.window.now() ?? clock.now())}
         >
-            {contentOr(properties, () => locale.render(t.context("action")`Today`))}
+            {contentOr(properties, () => locale().render(t.context("action")`Today`))}
         </Button>
     );
 }
@@ -346,7 +346,7 @@ export function TimelineAxis(properties: TimelinePartProperties): JSX.Element {
         }
         const along = (clientX - bounds.left) / bounds.width;
 
-        return locale.direction === "rtl" ? 1 - along : along;
+        return locale().direction === "rtl" ? 1 - along : along;
     };
     const zoom = new Sweep(
         {

@@ -148,9 +148,9 @@ export function AnimationField(properties: {
         <ValueSet aria-label={properties["aria-label"]}>
             {/* Its time: how long, after what wait, how often and which way, as property rows */}
             <Field orientation="horizontal">
-                <FieldLabel>{locale.render(t.context("label")`Duration`)}</FieldLabel>
+                <FieldLabel>{locale().render(t.context("label")`Duration`)}</FieldLabel>
                 <TimeInput
-                    aria-label={locale.render(t.context("label")`Duration`)}
+                    aria-label={locale().render(t.context("label")`Duration`)}
                     icon="timer"
                     disabled={properties.disabled}
                     value={properties.value.duration}
@@ -158,9 +158,9 @@ export function AnimationField(properties: {
                 />
             </Field>
             <Field orientation="horizontal">
-                <FieldLabel>{locale.render(t.context("label")`Delay`)}</FieldLabel>
+                <FieldLabel>{locale().render(t.context("label")`Delay`)}</FieldLabel>
                 <TimeInput
-                    aria-label={locale.render(t.context("label")`Delay`)}
+                    aria-label={locale().render(t.context("label")`Delay`)}
                     icon="hourglass"
                     disabled={properties.disabled}
                     value={properties.value.delay}
@@ -168,10 +168,10 @@ export function AnimationField(properties: {
                 />
             </Field>
             <Field orientation="horizontal">
-                <FieldLabel>{locale.render(t.context("label")`Iterations`)}</FieldLabel>
+                <FieldLabel>{locale().render(t.context("label")`Iterations`)}</FieldLabel>
                 <div {...style.attrs(styles.iterations)}>
                     <NumberInput
-                        aria-label={locale.render(t.context("label")`Iterations`)}
+                        aria-label={locale().render(t.context("label")`Iterations`)}
                         min={1}
                         step={1}
                         disabled={
@@ -189,7 +189,7 @@ export function AnimationField(properties: {
                     <Toggle
                         size="sm"
                         isIconOnly
-                        aria-label={locale.render(t.context("action")`Repeat forever`)}
+                        aria-label={locale().render(t.context("action")`Repeat forever`)}
                         pressed={properties.value.iterations === "infinite"}
                         disabled={properties.disabled}
                         onPressedChange={(isForever) =>
@@ -201,7 +201,7 @@ export function AnimationField(properties: {
                 </div>
             </Field>
             <ValueField
-                label={locale.render(t.context("label")`Direction`)}
+                label={locale().render(t.context("label")`Direction`)}
                 orientation="horizontal"
                 required
                 disabled={properties.disabled}
@@ -211,13 +211,13 @@ export function AnimationField(properties: {
                 {(input) => (
                     <ChoiceInput
                         {...input}
-                        choices={CHOICES.direction.map((each) => Choice.of(each, locale))}
+                        choices={CHOICES.direction.map((each) => Choice.of(each, locale()))}
                         onValueChange={(next) => input.onValueChange(Direction.parse(next))}
                     />
                 )}
             </ValueField>
             <ValueField
-                label={locale.render(t.context("label")`Fill`)}
+                label={locale().render(t.context("label")`Fill`)}
                 orientation="horizontal"
                 required
                 disabled={properties.disabled}
@@ -227,7 +227,7 @@ export function AnimationField(properties: {
                 {(input) => (
                     <ChoiceInput
                         {...input}
-                        choices={CHOICES.fill.map((each) => Choice.of(each, locale))}
+                        choices={CHOICES.fill.map((each) => Choice.of(each, locale()))}
                         onValueChange={(next) => input.onValueChange(Fill.parse(next))}
                     />
                 )}
@@ -237,7 +237,7 @@ export function AnimationField(properties: {
 
             {/* What its progress follows: time, a scroll, or the element's view */}
             <ValueField
-                label={locale.render(t.context("label")`Timeline`)}
+                label={locale().render(t.context("label")`Timeline`)}
                 orientation="horizontal"
                 required
                 disabled={properties.disabled}
@@ -247,7 +247,7 @@ export function AnimationField(properties: {
                 {(input) => (
                     <ChoiceInput
                         {...input}
-                        choices={CHOICES.timeline.map((each) => Choice.of(each, locale))}
+                        choices={CHOICES.timeline.map((each) => Choice.of(each, locale()))}
                         onValueChange={(next) => input.onValueChange(TimelineKind.parse(next))}
                     />
                 )}
@@ -256,7 +256,7 @@ export function AnimationField(properties: {
                 {(timeline) => (
                     <>
                         <ValueField
-                            label={locale.render(t.context("label")`Axis`)}
+                            label={locale().render(t.context("label")`Axis`)}
                             orientation="horizontal"
                             required
                             disabled={properties.disabled}
@@ -266,7 +266,7 @@ export function AnimationField(properties: {
                             {(input) => (
                                 <ChoiceInput
                                     {...input}
-                                    choices={CHOICES.axis.map((each) => Choice.of(each, locale))}
+                                    choices={CHOICES.axis.map((each) => Choice.of(each, locale()))}
                                     onValueChange={(next) =>
                                         input.onValueChange(TimelineAxis.parse(next))
                                     }
@@ -274,7 +274,7 @@ export function AnimationField(properties: {
                             )}
                         </ValueField>
                         <ValueField
-                            label={locale.render(t.context("label")`Scroller`)}
+                            label={locale().render(t.context("label")`Scroller`)}
                             orientation="horizontal"
                             required
                             disabled={properties.disabled}
@@ -287,7 +287,7 @@ export function AnimationField(properties: {
                                 <ChoiceInput
                                     {...input}
                                     choices={CHOICES.scroller.map((each) =>
-                                        Choice.of(each, locale),
+                                        Choice.of(each, locale()),
                                     )}
                                     onValueChange={(next) =>
                                         input.onValueChange(Scroller.parse(next))
@@ -324,10 +324,10 @@ export function AnimationField(properties: {
             <FieldSeparator />
 
             {/* Its tracks, one per property, a menu adding the others */}
-            <ValueSet label={locale.render(t.context("label")`Tracks`)}>
+            <ValueSet label={locale().render(t.context("label")`Tracks`)}>
                 <ValueSetActions>
                     <PropertyMenu
-                        label={locale.render(t.context("action")`Add track`)}
+                        label={locale().render(t.context("action")`Add track`)}
                         properties={free()}
                         disabled={properties.disabled}
                         onSelect={(property) =>
@@ -373,13 +373,13 @@ function RangeOffsetInput(properties: {
 
     return (
         <Field orientation="horizontal">
-            <FieldLabel>{locale.render(properties.label)}</FieldLabel>
+            <FieldLabel>{locale().render(properties.label)}</FieldLabel>
             <ValueSet xstyle={styles.range}>
                 <ChoiceInput
-                    aria-label={locale.render(properties.label)}
+                    aria-label={locale().render(properties.label)}
                     required
                     disabled={properties.disabled}
-                    choices={CHOICES.range.map((each) => Choice.of(each, locale))}
+                    choices={CHOICES.range.map((each) => Choice.of(each, locale()))}
                     value={properties.value.range}
                     onValueChange={(next) =>
                         properties.onValueChange({
@@ -389,7 +389,7 @@ function RangeOffsetInput(properties: {
                     }
                 />
                 <NumberInput
-                    aria-label={locale.render(properties.offsetLabel)}
+                    aria-label={locale().render(properties.offsetLabel)}
                     disabled={properties.disabled}
                     value={properties.value.percent}
                     onValueChange={(percent) =>
@@ -415,16 +415,16 @@ export function AnimationSummary(properties: {
     const locale = useLocale();
     const titles = (): string =>
         properties.value.tracks
-            .map((track) => locale.render(MOTION_PROPERTIES[track.property].title))
+            .map((track) => locale().render(MOTION_PROPERTIES[track.property].title))
             .join(", ");
     const timing = (): string => {
         const { duration, timeline } = properties.value;
 
         return timeline.kind !== "time"
-            ? locale.render(TIMELINES[timeline.kind].title)
+            ? locale().render(TIMELINES[timeline.kind].title)
             : Reference.is(duration)
               ? Reference.path(duration).join(".")
-              : locale.number(Duration.seconds(duration), {
+              : locale().number(Duration.seconds(duration), {
                     style: "unit",
                     unit: "second",
                     unitDisplay: "narrow",

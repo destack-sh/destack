@@ -60,7 +60,7 @@ export function FrameField(properties: {
         <ValueSet label={properties.label}>
             <ValueSetActions>
                 <PropertyMenu
-                    label={locale.render(t.context("action")`Add value`)}
+                    label={locale().render(t.context("action")`Add value`)}
                     properties={free()}
                     disabled={properties.disabled}
                     onSelect={add}
@@ -70,7 +70,7 @@ export function FrameField(properties: {
             <For each={values()}>
                 {(each, index) => (
                     <ValueField
-                        label={locale.render(MOTION_PROPERTIES[each.property].title)}
+                        label={locale().render(MOTION_PROPERTIES[each.property].title)}
                         layout="fieldset"
                         value={each}
                         disabled={properties.disabled}
@@ -84,7 +84,7 @@ export function FrameField(properties: {
 
             {/* How it moves to them */}
             <TransitionInput
-                label={locale.render(t.context("label")`Transition`)}
+                label={locale().render(t.context("label")`Transition`)}
                 aria-label={undefined}
                 disabled={properties.disabled}
                 value={properties.value.transition}
@@ -130,7 +130,7 @@ export function PropertyMenu(properties: {
                     <For each={properties.properties}>
                         {(property) => (
                             <DropdownMenuItem onSelect={() => properties.onSelect(property)}>
-                                {locale.render(MOTION_PROPERTIES[property].title)}
+                                {locale().render(MOTION_PROPERTIES[property].title)}
                             </DropdownMenuItem>
                         )}
                     </For>
@@ -157,8 +157,8 @@ export function FramePopover(properties: {
     const locale = useLocale();
     const summary = (): string =>
         properties.value.values
-            .map((value) => locale.render(MOTION_PROPERTIES[value.property].title))
-            .join(", ") || locale.render(t.context("label")`No values`);
+            .map((value) => locale().render(MOTION_PROPERTIES[value.property].title))
+            .join(", ") || locale().render(t.context("label")`No values`);
 
     return (
         <Popover>

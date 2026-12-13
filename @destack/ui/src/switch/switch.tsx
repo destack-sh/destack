@@ -299,10 +299,10 @@ export function SwitchThumb(properties: SwitchThumbProperties): JSX.Element {
             styles.thumb,
             control.isSmall() && styles.smallThumb,
             control.isChecked() &&
-                (locale.direction === "rtl" ? styles.thumbCheckedReversed : styles.thumbChecked),
+                (locale().direction === "rtl" ? styles.thumbCheckedReversed : styles.thumbChecked),
             control.isChecked() &&
                 control.isSmall() &&
-                (locale.direction === "rtl"
+                (locale().direction === "rtl"
                     ? styles.smallThumbCheckedReversed
                     : styles.smallThumbChecked),
         ],

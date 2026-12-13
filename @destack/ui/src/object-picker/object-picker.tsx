@@ -95,7 +95,7 @@ export function ObjectPickerInput(properties: Parameters<typeof CommandInput>[0]
     const locale = useLocale();
 
     return (
-        <CommandInput placeholder={locale.render(t.context("label")`Search…`)} {...properties} />
+        <CommandInput placeholder={locale().render(t.context("label")`Search…`)} {...properties} />
     );
 }
 
@@ -107,15 +107,17 @@ export function ObjectPickerList(properties: {
     // say what the list waits for, and title what a corrected search found
     const locale = useLocale();
     const { found } = useObjectPicker();
-    const searching = <CommandEmpty>{locale.render(t.context("option")`Searching…`)}</CommandEmpty>;
+    const searching = (
+        <CommandEmpty>{locale().render(t.context("option")`Searching…`)}</CommandEmpty>
+    );
 
     return (
         <CommandList>
             <Loading fallback={searching}>
                 <CommandEmpty>
                     {found.isPending()
-                        ? locale.render(t.context("option")`Searching…`)
-                        : locale.render(t.context("title")`No results.`)}
+                        ? locale().render(t.context("option")`Searching…`)
+                        : locale().render(t.context("title")`No results.`)}
                 </CommandEmpty>
                 <CommandGroup>
                     <CommandGroupLabel>{found.title()}</CommandGroupLabel>

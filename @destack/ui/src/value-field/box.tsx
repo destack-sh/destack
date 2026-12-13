@@ -122,7 +122,7 @@ function SidesInput<Key extends string>(properties: {
                 <Toggle
                     size="sm"
                     isIconOnly
-                    aria-label={locale.render(properties.each)}
+                    aria-label={locale().render(properties.each)}
                     disabled={properties.disabled}
                     pressed={isEach()}
                     onPressedChange={setEach}
@@ -136,7 +136,7 @@ function SidesInput<Key extends string>(properties: {
                 fallback={
                     <FieldGroup columns={1}>
                         <DimensionInput
-                            aria-label={locale.render(properties.every)}
+                            aria-label={locale().render(properties.every)}
                             disabled={properties.disabled}
                             value={present(lengths()[0], "the first length")}
                             onValueChange={(length) =>
@@ -155,7 +155,7 @@ function SidesInput<Key extends string>(properties: {
                     <For each={properties.keys}>
                         {(key) => (
                             <DimensionInput
-                                aria-label={locale.render(properties.labels[key])}
+                                aria-label={locale().render(properties.labels[key])}
                                 disabled={properties.disabled}
                                 value={properties.value[key]}
                                 onValueChange={(length) =>

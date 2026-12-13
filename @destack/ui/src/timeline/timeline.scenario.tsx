@@ -143,7 +143,7 @@ export const timelineTrace = defineScenario({
                                     </TimelineRowLabel>
                                     <Show when={isWide()}>
                                         <TimelineCell xstyle={styles.figure}>
-                                            {locale.number(seconds(), {
+                                            {locale().number(seconds(), {
                                                 style: "unit",
                                                 unit: "second",
                                                 unitDisplay: "narrow",
@@ -152,7 +152,7 @@ export const timelineTrace = defineScenario({
                                         </TimelineCell>
                                         <TimelineCell xstyle={styles.figure}>
                                             <Show when={shown().tokens}>
-                                                {(tokens) => <>{locale.number(tokens())}</>}
+                                                {(tokens) => <>{locale().number(tokens())}</>}
                                             </Show>
                                         </TimelineCell>
                                     </Show>

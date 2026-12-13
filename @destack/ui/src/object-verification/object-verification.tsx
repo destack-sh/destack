@@ -74,7 +74,7 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
     const state = () => Verifiable.state(properties.row, now());
     const run = (method: string, given: Readonly<Record<string, number | null>> = {}) =>
         actions.start(properties.object.action(method), trigger() ?? null, given);
-    const methodTitle = (method: string) => locale.render(properties.object.methodTitle(method));
+    const methodTitle = (method: string) => locale().render(properties.object.methodTitle(method));
 
     return (
         <DropdownMenu>
@@ -91,7 +91,7 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
                         color={STATE_HUES[state()]}
                         render={(badge) => <button {...badge} type="button" />}
                     >
-                        {titleOf(state(), properties.row, locale)}
+                        {titleOf(state(), properties.row, locale())}
                     </Badge>
                 )}
             />
@@ -103,7 +103,7 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
                         <DropdownMenuItem
                             onSelect={() => run("verify", { until: clock.now() + days * DAY })}
                         >
-                            {locale.render(
+                            {locale().render(
                                 t.context("action")`Verify for ${argument("days")} days`,
                                 { days },
                             )}
@@ -111,7 +111,7 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
                     )}
                 </For>
                 <DropdownMenuItem onSelect={() => run("verify", { until: null })}>
-                    {locale.render(t.context("action")`Verify for good`)}
+                    {locale().render(t.context("action")`Verify for good`)}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <Show when={state() === "verified" || state() === "expired"}>
@@ -146,7 +146,7 @@ export function ObjectVerificationBadge(
 
     return (
         <Badge variant="soft" color={STATE_HUES[state()]}>
-            {titleOf(state(), properties.row, locale)}
+            {titleOf(state(), properties.row, locale())}
         </Badge>
     );
 }

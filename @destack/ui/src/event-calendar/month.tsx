@@ -311,7 +311,7 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
 
                 return {
                     kind: "label",
-                    label: locale.plainDate(target.key, { dateStyle: "full" }),
+                    label: locale().plainDate(target.key, { dateStyle: "full" }),
                 };
             },
             drop: (operation) => control.drop(operation),
@@ -320,7 +320,7 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
     );
 
     // turn the pages by a finger's swipe
-    const paging = new Paging(control, () => locale.direction === "rtl");
+    const paging = new Paging(control, () => locale().direction === "rtl");
 
     return (
         <EventCalendarMonthContext value={month}>
@@ -347,7 +347,7 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
                         onKeyDown: (event: KeyboardEvent) =>
                             event.defaultPrevented
                                 ? undefined
-                                : control.focus.move(event, locale.direction),
+                                : control.focus.move(event, locale().direction),
                         onFocusOut: (event: FocusEvent & { readonly currentTarget: Element }) =>
                             control.focus.focusOut(event),
                     },
@@ -377,10 +377,10 @@ export function EventCalendarWeekdayHeader(properties: EventCalendarPartProperti
                         {(day) => (
                             <div role="columnheader" {...style.attrs(text.xs, styles.weekday)}>
                                 <abbr
-                                    title={locale.plainDate(day, { weekday: "long" })}
+                                    title={locale().plainDate(day, { weekday: "long" })}
                                     {...style.attrs(styles.weekdayName)}
                                 >
-                                    {locale.plainDate(day, { weekday: "short" })}
+                                    {locale().plainDate(day, { weekday: "short" })}
                                 </abbr>
                             </div>
                         )}
@@ -464,7 +464,7 @@ export function EventCalendarWeek(
                                 aria-hidden="true"
                                 {...style.attrs(text.xs, styles.weekNumber)}
                             >
-                                {locale.render(control.weekNumber(nth(days, 0)))}
+                                {locale().render(control.weekNumber(nth(days, 0)))}
                             </span>
                         </Show>
 
@@ -591,10 +591,10 @@ export function EventCalendarDate(
                     return control.focus.isActive(day) ? 0 : -1;
                 },
                 get "aria-label"() {
-                    return locale.plainDate(day, { dateStyle: "full" });
+                    return locale().plainDate(day, { dateStyle: "full" });
                 },
                 get children() {
-                    return contentOr(properties, () => locale.number(PlainDate.day(day)));
+                    return contentOr(properties, () => locale().number(PlainDate.day(day)));
                 },
             },
             {
@@ -657,7 +657,7 @@ export function EventCalendarMore(
                         type: "button" as const,
                         get children() {
                             return contentOr(properties, () =>
-                                locale.render(
+                                locale().render(
                                     t`${plural(hidden(), { one: "+# more", other: "+# more" })}`,
                                 ),
                             );

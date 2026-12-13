@@ -128,7 +128,7 @@ export function Sort(properties: SortProperties): JSX.Element {
         <SortContext value={control}>
             {renderElement("div", "sort", rest, styles.sort, {
                 role: "group" as const,
-                "aria-label": locale.render(t.context("title")`Sort`),
+                "aria-label": locale().render(t.context("title")`Sort`),
                 get children() {
                     return contentOr(properties, () => <SortMenu />);
                 },
@@ -171,7 +171,7 @@ export const SortList = defineComponent({
                 >
                     <SortableContainer
                         id="sort"
-                        label={locale.render(t.context("action")`Sort`)}
+                        label={locale().render(t.context("action")`Sort`)}
                         orientation={orientation()}
                         xstyle={[styles.list, orientation() === "vertical" && styles.vertical]}
                     >
@@ -201,11 +201,11 @@ export function SortItem(properties: SortElementProperties): JSX.Element {
     const rest = omit(properties, "children");
 
     return (
-        <SortableItem id={name} label={control.title(name, locale)}>
+        <SortableItem id={name} label={control.title(name, locale())}>
             <ButtonGroup
                 divided
                 data-slot="sort-item"
-                aria-label={control.title(name, locale)}
+                aria-label={control.title(name, locale())}
                 {...rest}
             >
                 {contentOr(properties, () => (
@@ -294,7 +294,7 @@ function FieldLabel(properties: {
             <Show when={control.field(properties.name)}>
                 {(each) => <ValueIcon type={each().value} icon={each().icon} />}
             </Show>
-            {control.title(properties.name, locale)}
+            {control.title(properties.name, locale())}
         </>
     );
 }
@@ -321,7 +321,7 @@ export function SortDirection(properties: ButtonProperties): JSX.Element {
             {contentOr(properties, () => (
                 <>
                     <Icon icon={direction() === "asc" ? "arrow-up" : "arrow-down"} />
-                    {control.words(name, direction(), locale)}
+                    {control.words(name, direction(), locale())}
                 </>
             ))}
         </Button>
@@ -358,7 +358,7 @@ export function SortRemove(properties: ButtonProperties): JSX.Element {
             data-slot="sort-remove"
             variant="secondary"
             size="sm"
-            aria-label={locale.render(t.context("action")`Remove sort`)}
+            aria-label={locale().render(t.context("action")`Remove sort`)}
             {...mergeProperties({ onClick: remove }, properties)}
         >
             {contentOr(properties, () => (
@@ -401,7 +401,7 @@ export function SortAdd(properties: ButtonProperties): JSX.Element {
                     {contentOr(properties, () => (
                         <>
                             <Icon icon="plus" />
-                            {locale.render(t.context("action")`Sort`)}
+                            {locale().render(t.context("action")`Sort`)}
                         </>
                     ))}
                 </PopoverTrigger>
@@ -424,16 +424,16 @@ function FieldCommand(properties: {
     const others = createMemo(() => control.others());
 
     return (
-        <Command aria-label={locale.render(t.context("title")`Sort`)}>
-            <CommandInput placeholder={locale.render(t.context("label")`Sort by…`)} />
+        <Command aria-label={locale().render(t.context("title")`Sort`)}>
+            <CommandInput placeholder={locale().render(t.context("label")`Sort by…`)} />
             <CommandList>
-                <CommandEmpty>{locale.render(t.context("title")`No results.`)}</CommandEmpty>
+                <CommandEmpty>{locale().render(t.context("title")`No results.`)}</CommandEmpty>
                 <CommandGroup>
                     <For each={others()}>
                         {(name) => (
                             <CommandItem
                                 value={name}
-                                keywords={[control.title(name, locale)]}
+                                keywords={[control.title(name, locale())]}
                                 onSelect={() => properties.onSelect(name)}
                             >
                                 <FieldLabel name={name} />
@@ -495,8 +495,8 @@ export function SortMenu(properties: ButtonProperties): JSX.Element {
                             <>
                                 <Icon icon="arrow-down-up" />
                                 {control.keys().length === 0
-                                    ? locale.render(t.context("action")`Sort`)
-                                    : locale.render(
+                                    ? locale().render(t.context("action")`Sort`)
+                                    : locale().render(
                                           t`${plural(control.keys().length, { one: "# sort", other: "# sorts" })}`,
                                       )}
                             </>
@@ -507,7 +507,7 @@ export function SortMenu(properties: ButtonProperties): JSX.Element {
                                 <Icon
                                     icon={key().direction === "asc" ? "arrow-up" : "arrow-down"}
                                 />
-                                {control.title(key().field, locale)}
+                                {control.title(key().field, locale())}
                             </>
                         )}
                     </Show>
@@ -543,7 +543,7 @@ export function SortClear(properties: ButtonProperties): JSX.Element {
                 size="sm"
                 {...mergeProperties({ onClick: () => control.clear() }, properties)}
             >
-                {contentOr(properties, () => locale.render(t.context("action")`Clear sort`))}
+                {contentOr(properties, () => locale().render(t.context("action")`Clear sort`))}
             </Button>
         </Show>
     );

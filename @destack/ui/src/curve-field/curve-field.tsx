@@ -300,7 +300,7 @@ function CurvePlot(
                                 <button
                                     type="button"
                                     data-slot="curve-field-point"
-                                    aria-label={`${locale.render(point.name)}: ${locale.number(value()[point.x] ?? 0)}, ${locale.number(value()[point.y] ?? 0)}`}
+                                    aria-label={`${locale().render(point.name)}: ${locale().number(value()[point.x] ?? 0)}, ${locale().number(value()[point.y] ?? 0)}`}
                                     disabled={properties.disabled}
                                     onPointerDown={(event) => {
                                         event.currentTarget.setPointerCapture(event.pointerId);

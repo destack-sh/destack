@@ -148,7 +148,7 @@ export function TextEditorMenu(properties: TextEditorMenuProperties): JSX.Elemen
         untrack(() => properties.trigger),
         untrack(() => properties.onSearch) ?? null,
     );
-    editor.menu(control.typeahead, () => locale.direction);
+    editor.menu(control.typeahead, () => locale().direction);
     createEffect(
         () => [editor.content(), editor.lines(), editor.selection()],
         () => control.update(),
@@ -229,13 +229,13 @@ export function TextEditorMenuBlocks(): JSX.Element {
             {(block) => (
                 <ListBoxItem
                     value={block.id}
-                    textValue={locale.render(block.title)}
+                    textValue={locale().render(block.title)}
                     keywords={block.keywords}
                     onSelect={() => menu.apply(block)}
                     xstyle={styles.item}
                 >
                     <Glyph glyph={block.icon} xstyle={styles.icon} />
-                    {locale.render(block.title)}
+                    {locale().render(block.title)}
                 </ListBoxItem>
             )}
         </For>

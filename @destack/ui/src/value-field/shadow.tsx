@@ -65,7 +65,7 @@ export function ShadowInput(properties: InputProperties<Shadow>): JSX.Element {
             {/* Color, and whether it falls inside */}
             <div {...style.attrs(valueStyles.row)}>
                 <ColorInput
-                    aria-label={locale.render(t.context("label")`Color`)}
+                    aria-label={locale().render(t.context("label")`Color`)}
                     disabled={properties.disabled}
                     value={shadow().color}
                     onValueChange={(color) => change({ color })}
@@ -76,7 +76,7 @@ export function ShadowInput(properties: InputProperties<Shadow>): JSX.Element {
                         checked={shadow().inset}
                         onCheckedChange={(inset) => change({ inset })}
                     />
-                    {locale.render(t.context("label")`Inside`)}
+                    {locale().render(t.context("label")`Inside`)}
                 </Label>
             </div>
 
@@ -85,7 +85,7 @@ export function ShadowInput(properties: InputProperties<Shadow>): JSX.Element {
                 <For each={SHADOW_LENGTHS}>
                     {([key, label]) => (
                         <DimensionInput
-                            aria-label={locale.render(label)}
+                            aria-label={locale().render(label)}
                             units={["px", "rem"]}
                             disabled={properties.disabled === true}
                             value={shadow()[key]}
@@ -149,7 +149,7 @@ function ShadowList(
                         variant="ghost"
                         size="sm"
                         isIconOnly
-                        aria-label={locale.render(t.context("action")`Add shadow`)}
+                        aria-label={locale().render(t.context("action")`Add shadow`)}
                         disabled={properties.disabled}
                         onClick={() => write([START_SHADOW, ...shadows()])}
                     >
@@ -161,12 +161,12 @@ function ShadowList(
             {/* Shadows, first on top */}
             <ValueStack
                 items={shadows()}
-                label={(index) => locale.render(t.context("label")`Shadow ${index + 1}`)}
+                label={(index) => locale().render(t.context("label")`Shadow ${index + 1}`)}
                 disabled={properties.disabled}
                 onValueChange={write}
             >
                 {(shadow, index) => {
-                    const label = () => locale.render(t.context("label")`Shadow ${index + 1}`);
+                    const label = () => locale().render(t.context("label")`Shadow ${index + 1}`);
                     const change = (next: Partial<Shadow>): void =>
                         write(shadows().with(index, { ...shadow(), ...next }));
 
@@ -190,7 +190,7 @@ function ShadowList(
                                 />
                                 <PopoverContent aria-label={label()} xstyle={styles.popover}>
                                     <ShadowInput
-                                        aria-label={locale.render(
+                                        aria-label={locale().render(
                                             t.context("label")`Shadow ${index + 1}`,
                                         )}
                                         disabled={properties.disabled}
@@ -204,10 +204,10 @@ function ShadowList(
 
                             {/* Outside the box, or inside it */}
                             <ChoiceInput
-                                aria-label={locale.render(t.context("label")`Kind`)}
+                                aria-label={locale().render(t.context("label")`Kind`)}
                                 required
                                 disabled={properties.disabled}
-                                choices={CHOICES.kind.map((each) => Choice.of(each, locale))}
+                                choices={CHOICES.kind.map((each) => Choice.of(each, locale()))}
                                 value={shadow().inset ? "inner" : "drop"}
                                 onValueChange={(next) =>
                                     change({ inset: ShadowKind.parse(next) === "inner" })

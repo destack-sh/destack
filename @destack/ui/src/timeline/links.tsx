@@ -70,7 +70,7 @@ export function TimelineLinkLayer(properties: {
     const indexOf = createMemo(
         () => new Map(control.tree.rows().map((row, index) => [row.item.key, index])),
     );
-    const sign = () => (locale.direction === "rtl" ? -1 : 1);
+    const sign = () => (locale().direction === "rtl" ? -1 : 1);
     const pathOf = (
         from: { readonly key: string; readonly edge: ScheduleEdge },
         to: { readonly key: string; readonly edge: ScheduleEdge },
@@ -210,7 +210,7 @@ export function TimelineLinkLayer(properties: {
                         role={isFocusable ? "button" : undefined}
                         aria-keyshortcuts={isFocusable ? shortcuts.join(" ") : undefined}
                         tabindex={isFocusable ? 0 : undefined}
-                        aria-label={locale.render(
+                        aria-label={locale().render(
                             t`${control.tree.item(entry().link.from).label} to ${control.tree.item(entry().link.to).label}`,
                         )}
                         aria-hidden={isFocusable ? undefined : "true"}

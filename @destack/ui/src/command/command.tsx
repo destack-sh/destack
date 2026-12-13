@@ -509,7 +509,7 @@ export function CommandInput(
     const isDialog = useContext(CommandDialogContext);
     const locale = useLocale();
     command.search.follow(properties);
-    const search = command.search.input(() => locale.direction);
+    const search = command.search.input(() => locale().direction);
     const back = {
         onKeyDown: (event: KeyboardEvent) => {
             properties.onKeyDown?.(event);
@@ -546,7 +546,7 @@ export function CommandInput(
                     {
                         "aria-label":
                             untrack(() => properties.placeholder) ??
-                            locale.render(t.context("label")`Search`),
+                            locale().render(t.context("label")`Search`),
                     },
                     mergeProperties(omit(search, "onKeyDown"), back),
                 ),
@@ -734,10 +734,10 @@ export const CommandDialog = defineComponent({
                     ]}
                 >
                     <DialogTitle xstyle={visuallyHiddenStyle()}>
-                        {properties.title ?? locale.render(t.context("title")`Command palette`)}
+                        {properties.title ?? locale().render(t.context("title")`Command palette`)}
                     </DialogTitle>
                     <DialogDescription xstyle={visuallyHiddenStyle()}>
-                        {properties.description ?? locale.render(t`Search for a command to run`)}
+                        {properties.description ?? locale().render(t`Search for a command to run`)}
                     </DialogDescription>
                     <CommandDialogContext value={true}>
                         <Command {...command} />

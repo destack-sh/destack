@@ -180,7 +180,7 @@ function ObjectPropertyInput(
                 type={properties.input.value}
                 value={properties.row[properties.name] ?? undefined}
                 onValueChange={set}
-                aria-label={properties.input.title(locale)}
+                aria-label={properties.input.title(locale())}
                 disabled={false}
             />
         </span>
@@ -241,7 +241,7 @@ export function ObjectCustomProperties(properties: ObjectCustomPropertiesPropert
 
                 return (
                     <PropertyRow
-                        label={locale.render(
+                        label={locale().render(
                             present(each().field.label, `property '${each().key}'`),
                         )}
                     >
@@ -318,5 +318,5 @@ export function ObjectFieldLabel(properties: {
             `the label of field '${properties.name}'`,
         );
 
-    return <>{locale.render(label())}</>;
+    return <>{locale().render(label())}</>;
 }

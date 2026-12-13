@@ -87,7 +87,7 @@ function Toggle(properties: {
                     data-decoration=""
                     contenteditable="false"
                     aria-expanded={isShown() ? "true" : "false"}
-                    aria-label={locale.render(
+                    aria-label={locale().render(
                         isShown() ? t.context("action")`Hide` : t.context("action")`Show`,
                     )}
                     onClick={() => open(properties.block, !isShown())}

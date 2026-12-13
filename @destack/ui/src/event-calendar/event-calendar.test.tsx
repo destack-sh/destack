@@ -73,7 +73,7 @@ function drawCalendar(
     const changes: CalendarEvent[] = [];
     const created: { readonly start: number; readonly end: number }[] = [];
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
+        <LocaleContext value={() => Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
             <EventCalendar
                 timeZone={ZONE}
                 {...options}
@@ -551,7 +551,9 @@ test("compose the header", () => {
     // a week with a title and a next button alone, events as plain buttons, and half-hour slots
     const changes: CalendarEvent[] = [];
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}>
+        <LocaleContext
+            value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
+        >
             <EventCalendar
                 events={[
                     {
@@ -634,7 +636,9 @@ test("compose week and month", () => {
         },
     ];
     const week = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}>
+        <LocaleContext
+            value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
+        >
             <EventCalendar
                 events={events}
                 defaultDate="2026-11-18"
@@ -658,7 +662,9 @@ test("compose week and month", () => {
         </LocaleContext>
     ));
     const month = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}>
+        <LocaleContext
+            value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
+        >
             <EventCalendar
                 events={events}
                 defaultDate="2026-11-18"
@@ -1208,7 +1214,9 @@ test("color and hide calendars", () => {
         },
     ];
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}>
+        <LocaleContext
+            value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
+        >
             <EventCalendar
                 events={events}
                 sources={[
@@ -1430,7 +1438,9 @@ test("preview an event on focus", async () => {
     stubPopovers();
     const opened: string[] = [];
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}>
+        <LocaleContext
+            value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
+        >
             <EventCalendar
                 events={[
                     {
@@ -1503,7 +1513,9 @@ test("take items from other views", () => {
         );
     };
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}>
+        <LocaleContext
+            value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
+        >
             <DragProvider>
                 <Card />
                 <EventCalendar
@@ -2180,7 +2192,9 @@ test("land drops in their calendar", () => {
     // two weeks side by side under one provider, a meeting in each, the first one's moved a day on
     const changes: string[] = [];
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}>
+        <LocaleContext
+            value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
+        >
             <DragProvider>
                 <For each={["first", "second"]}>
                     {(key) => (
@@ -2321,7 +2335,9 @@ test("remove repeats by handler", () => {
     // a daily standup in a calendar that hands removed repeats to a choice alone
     const removals: CalendarRepeatRemoval[] = [];
     const { container } = render(() => (
-        <LocaleContext value={Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}>
+        <LocaleContext
+            value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
+        >
             <EventCalendar
                 events={[
                     {

@@ -70,7 +70,7 @@ export function Breadcrumb(
 
     return renderElement("nav", "breadcrumb", properties, null, {
         get "aria-label"() {
-            return locale.render(t.context("title")`Breadcrumb`);
+            return locale().render(t.context("title")`Breadcrumb`);
         },
     });
 }
@@ -153,7 +153,7 @@ export function BreadcrumbSeparator(
         ref: [rest.ref, (created: HTMLElement) => (element = created)],
         get children() {
             return contentOr(properties, () => (
-                <Icon icon={locale.direction === "rtl" ? "chevron-left" : "chevron-right"} />
+                <Icon icon={locale().direction === "rtl" ? "chevron-left" : "chevron-right"} />
             ));
         },
     });
@@ -171,7 +171,7 @@ export function BreadcrumbEllipsis(
                 <>
                     <Icon icon="ellipsis" />
                     <span {...style.attrs(visuallyHiddenStyle())}>
-                        {locale.render(t.context("title")`More`)}
+                        {locale().render(t.context("title")`More`)}
                     </span>
                 </>
             );

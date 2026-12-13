@@ -271,7 +271,7 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
     const timed = (): TimedCalendarEvent | undefined =>
         CalendarEvent.isTimed(properties.event) ? properties.event : undefined;
     const time = (at: number): string =>
-        locale.date(at, { hour: "numeric", minute: "2-digit", timeZone: control.timeZone() });
+        locale().date(at, { hour: "numeric", minute: "2-digit", timeZone: control.timeZone() });
     const isDayLong = (): boolean =>
         timed() !== undefined && CalendarEvent.isAllDay(properties.event);
     const rest = omit(properties, "event", "layout", "isStart", "isEnd", "children");
@@ -358,15 +358,19 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
                                 <span {...style.attrs(styles.time, styles.below)}>
                                     <Show
                                         when={timed()}
-                                        fallback={locale.render(t.context("option")`All day`)}
+                                        fallback={locale().render(t.context("option")`All day`)}
                                     >
                                         {(current) => (
                                             <>
-                                                {locale.dateRange(current().start, current().end, {
-                                                    hour: "numeric",
-                                                    minute: "2-digit",
-                                                    timeZone: control.timeZone(),
-                                                })}
+                                                {locale().dateRange(
+                                                    current().start,
+                                                    current().end,
+                                                    {
+                                                        hour: "numeric",
+                                                        minute: "2-digit",
+                                                        timeZone: control.timeZone(),
+                                                    },
+                                                )}
                                             </>
                                         )}
                                     </Show>
@@ -405,7 +409,7 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
                                 )}
                             >
                                 {isBusy()
-                                    ? locale.render(t.context("option")`Busy`)
+                                    ? locale().render(t.context("option")`Busy`)
                                     : properties.event.title}
                             </span>
 
@@ -413,7 +417,7 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
                             <Show when={properties.layout === "block" ? timed() : undefined}>
                                 {(current) => (
                                     <span {...style.attrs(styles.time, styles.span)}>
-                                        {locale.dateRange(current().start, current().end, {
+                                        {locale().dateRange(current().start, current().end, {
                                             hour: "numeric",
                                             minute: "2-digit",
                                             timeZone: control.timeZone(),
@@ -478,7 +482,7 @@ export function EventCalendarPreview(properties: {
         const event = properties.event;
 
         return CalendarEvent.isTimed(event)
-            ? locale.dateRange(event.start, event.end, {
+            ? locale().dateRange(event.start, event.end, {
                   weekday: "short",
                   month: "short",
                   day: "numeric",
@@ -486,7 +490,7 @@ export function EventCalendarPreview(properties: {
                   minute: "2-digit",
                   timeZone: control.timeZone(),
               })
-            : locale.plainDateRange(event.start, event.end, {
+            : locale().plainDateRange(event.start, event.end, {
                   weekday: "short",
                   month: "short",
                   day: "numeric",

@@ -220,7 +220,7 @@ export const Accordion = defineComponent({
                             event.target instanceof HTMLElement &&
                             event.target.dataset["slot"] === "accordion-trigger"
                         ) {
-                            control.list.focus.move(event, locale.direction);
+                            control.list.focus.move(event, locale().direction);
                         }
                     },
                     onFocusOut: (event) => control.list.focus.focusOut(event),

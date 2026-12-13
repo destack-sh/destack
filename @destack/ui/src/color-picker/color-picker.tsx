@@ -398,7 +398,7 @@ export const ColorArea = defineComponent({
             if (box !== undefined && box.width > 0 && box.height > 0) {
                 const across = (clientX - box.left) / box.width;
                 moveTo(
-                    locale.direction === "rtl" ? 1 - across : across,
+                    locale().direction === "rtl" ? 1 - across : across,
                     1 - (clientY - box.top) / box.height,
                 );
             }
@@ -436,8 +436,8 @@ export const ColorArea = defineComponent({
         };
         const press = (event: KeyboardEvent): void => {
             // step along the width or the height
-            const isForward = locale.direction === "rtl" ? "ArrowLeft" : "ArrowRight";
-            const isBackward = locale.direction === "rtl" ? "ArrowRight" : "ArrowLeft";
+            const isForward = locale().direction === "rtl" ? "ArrowLeft" : "ArrowRight";
+            const isBackward = locale().direction === "rtl" ? "ArrowRight" : "ArrowLeft";
             const steps = {
                 [isForward]: [xChannel(), 1],
                 [isBackward]: [xChannel(), -1],
@@ -463,10 +463,10 @@ export const ColorArea = defineComponent({
             [xChannel(), yChannel()]
                 .map(
                     (channel) =>
-                        `${locale.render(CHANNEL_NAMES[channel])} ${written(channel, current().get(channel), locale)}`,
+                        `${locale().render(CHANNEL_NAMES[channel])} ${written(channel, current().get(channel), locale)}`,
                 )
                 .join(", ");
-        const valueText = (): string => `${words()}, ${nameOf(current(), locale)}`;
+        const valueText = (): string => `${words()}, ${nameOf(current(), locale())}`;
 
         // tell the thumb its place, its color and its keys
         const thumb: ColorAreaThumb = {
@@ -510,7 +510,7 @@ export const ColorArea = defineComponent({
                                             {...style.attrs(styles.paint)}
                                             style={{
                                                 transform:
-                                                    locale.direction === "rtl"
+                                                    locale().direction === "rtl"
                                                         ? "scaleX(-1)"
                                                         : undefined,
                                             }}
@@ -564,8 +564,8 @@ export function ColorThumb(properties: ColorElementProperties): JSX.Element {
                         <input
                             type="range"
                             ref={thumb.take}
-                            aria-label={locale.render(t.context("label")`Color`)}
-                            aria-roledescription={locale.render(t.context("title")`2D slider`)}
+                            aria-label={locale().render(t.context("label")`Color`)}
+                            aria-roledescription={locale().render(t.context("title")`2D slider`)}
                             {...thumb.attributes()}
                             onInput={(event) => thumb.set(Number(event.currentTarget.value))}
                             onKeyDown={thumb.press}
@@ -624,7 +624,7 @@ export const ColorSlider = defineComponent({
             const colors = Array.from({ length: STOPS + 1 }, (_, index) =>
                 start.with(properties.channel, min + (index / STOPS) * (max - min)).toString(),
             );
-            const isReversed = locale.direction === "rtl";
+            const isReversed = locale().direction === "rtl";
             const side = isVertical() ? "to top" : isReversed ? "to left" : "to right";
 
             return `linear-gradient(${side}, ${colors.join(", ")})`;
@@ -634,7 +634,7 @@ export const ColorSlider = defineComponent({
         return (
             <Slider
                 data-slot="color-slider"
-                aria-label={locale.render(CHANNEL_NAMES[properties.channel])}
+                aria-label={locale().render(CHANNEL_NAMES[properties.channel])}
                 {...rest}
                 min={current().range(properties.channel).min}
                 max={current().range(properties.channel).max}
@@ -768,7 +768,7 @@ function ColorTextField(
     const input = (): JSX.Element => (
         <InputGroupInput
             data-slot="color-field"
-            aria-label={locale.render(t.context("label")`Color`)}
+            aria-label={locale().render(t.context("label")`Color`)}
             spellcheck={false}
             dir="ltr"
             autocomplete="off"
@@ -847,7 +847,7 @@ function ColorNumberField(
         >
             <InputGroup xstyle={properties.xstyle}>
                 <NumberFieldInput
-                    aria-label={locale.render(CHANNEL_NAMES[properties.channel])}
+                    aria-label={locale().render(CHANNEL_NAMES[properties.channel])}
                     {...rest}
                 />
             </InputGroup>
@@ -877,8 +877,8 @@ export const ColorSwatch = defineComponent({
                 const read = Color.read(shown() ?? "");
 
                 return read === undefined
-                    ? locale.render(t.context("label")`Color`)
-                    : nameOf(read, locale);
+                    ? locale().render(t.context("label")`Color`)
+                    : nameOf(read, locale());
             },
             get children() {
                 return (
@@ -937,7 +937,7 @@ export function ColorEyeDropper(properties: ButtonProperties): JSX.Element {
             <Show when={Dropper()}>
                 <Button
                     data-slot="color-eye-dropper"
-                    aria-label={locale.render(t`Take a color from the screen`)}
+                    aria-label={locale().render(t`Take a color from the screen`)}
                     disabled={picker.isDisabled()}
                     {...mergeProperties({ onClick: () => void take() }, rest)}
                 >
@@ -996,5 +996,5 @@ function written(
     value: number,
     locale: ReturnType<typeof useLocale>,
 ): string {
-    return locale.number(value, formatOf(channel));
+    return locale().number(value, formatOf(channel));
 }

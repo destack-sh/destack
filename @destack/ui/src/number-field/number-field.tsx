@@ -277,7 +277,7 @@ export function NumberFieldInput(
                     },
                     autocomplete: "off",
                     spellcheck: "false" as const,
-                    "aria-roledescription": locale.render(t.context("title")`Number field`),
+                    "aria-roledescription": locale().render(t.context("title")`Number field`),
                     onKeyDown: keys,
                     onWheel: wheel,
                     onInput: (event: InputEvent & { readonly currentTarget: HTMLInputElement }) =>
@@ -308,7 +308,7 @@ export function NumberFieldIncrement(properties: ButtonProperties): JSX.Element 
         <NumberFieldStepButton
             {...properties}
             direction={1}
-            label={locale.render(t.context("action")`Increase`)}
+            label={locale().render(t.context("action")`Increase`)}
         />
     );
 }
@@ -321,7 +321,7 @@ export function NumberFieldDecrement(properties: ButtonProperties): JSX.Element 
         <NumberFieldStepButton
             {...properties}
             direction={-1}
-            label={locale.render(t.context("action")`Decrease`)}
+            label={locale().render(t.context("action")`Decrease`)}
         />
     );
 }

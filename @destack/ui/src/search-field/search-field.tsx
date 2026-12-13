@@ -113,10 +113,10 @@ export const SearchField = defineComponent({
                 </InputGroupAddon>
                 <InputGroupInput
                     enterkeyhint="search"
-                    placeholder={locale.render(t.context("label")`Search`)}
+                    placeholder={locale().render(t.context("label")`Search`)}
                     aria-label={
                         fieldControl === null
-                            ? locale.render(t.context("label")`Search`)
+                            ? locale().render(t.context("label")`Search`)
                             : undefined
                     }
                     {...mergeProperties(
@@ -139,7 +139,7 @@ export const SearchField = defineComponent({
                             isIconOnly
                             size="sm"
                             tabindex={-1}
-                            aria-label={locale.render(t.context("action")`Clear`)}
+                            aria-label={locale().render(t.context("action")`Clear`)}
                             onClick={clear}
                         >
                             <Icon icon="x" />

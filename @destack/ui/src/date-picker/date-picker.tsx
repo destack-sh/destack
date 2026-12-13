@@ -246,7 +246,7 @@ function DatePickerFields(properties: {
                     }
                 >
                     <DateField
-                        aria-label={locale.render(t.context("label")`Start date`)}
+                        aria-label={locale().render(t.context("label")`Start date`)}
                         value={range()?.from}
                         onValueChange={(from) =>
                             properties.onValueChange(rangeOf(from, range()?.to ?? end))
@@ -258,7 +258,7 @@ function DatePickerFields(properties: {
                         –
                     </span>
                     <DateField
-                        aria-label={locale.render(t.context("label")`End date`)}
+                        aria-label={locale().render(t.context("label")`End date`)}
                         value={range()?.to}
                         onValueChange={(to) => {
                             // store the typed end, reporting it once the range has a start
@@ -286,7 +286,7 @@ function DatePickerFields(properties: {
                         xstyle={styles.button}
                     />
                 )}
-                aria-label={locale.render(t`Pick a date`)}
+                aria-label={locale().render(t`Pick a date`)}
                 data-slot="date-picker-trigger"
             >
                 <Icon icon="calendar" />
@@ -335,10 +335,10 @@ function DatePickerTrigger(properties: {
             <span id={valueId}>
                 {labelOf(
                     isDays(properties.value) ? properties.value : [],
-                    locale,
-                    picker.placeholder ?? locale.render(t`Pick a date`),
+                    locale(),
+                    picker.placeholder ?? locale().render(t`Pick a date`),
                     (count) =>
-                        locale.render(t`${plural(count, { one: "# date", other: "# dates" })}`),
+                        locale().render(t`${plural(count, { one: "# date", other: "# dates" })}`),
                 )}
             </span>
         </PopoverTrigger>

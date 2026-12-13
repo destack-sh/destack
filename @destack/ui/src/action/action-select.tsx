@@ -82,11 +82,11 @@ export function ActionSelect<Inputs extends ActionInputs>(
     // show what it is set to, else what stands for nothing
     const isSet = () => chosen().some((choice) => choice.value !== null);
     const nothing = () =>
-        properties.placeholder ?? chosen()[0]?.title ?? locale.render(properties.action.title);
+        properties.placeholder ?? chosen()[0]?.title ?? locale().render(properties.action.title);
     const label = () =>
         [
-            locale.render(properties.action.title),
-            locale.list(chosen().map((choice) => choice.title)),
+            locale().render(properties.action.title),
+            locale().list(chosen().map((choice) => choice.title)),
         ]
             .filter((each) => each !== "")
             .join(": ");

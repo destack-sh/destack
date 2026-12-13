@@ -1029,7 +1029,7 @@ export const MenuContent = defineComponent({
                             control.setContent(element);
                         },
                         onToggle: (event) => control.follow(event),
-                        onKeyDown: (event) => navigate(event, control, locale.direction),
+                        onKeyDown: (event) => navigate(event, control, locale().direction),
                         onPointerMove: (event) => control.move(event),
                         onFocusOut: (event) => control.list.focus.focusOut(event),
                     },
@@ -1363,7 +1363,7 @@ export function MenuEmpty(properties: MenuElementProperties<HTMLDivElement>): JS
             {renderElement("div", "menu-empty", properties, styles.empty, {
                 role: "presentation",
                 get children() {
-                    return properties.children ?? locale.render(t.context("label")`No results.`);
+                    return properties.children ?? locale().render(t.context("label")`No results.`);
                 },
             })}
         </Show>
@@ -1457,7 +1457,7 @@ export function MenuSubTrigger(
     const opens = (key: string): boolean =>
         key === "Enter" ||
         key === " " ||
-        key === (locale.direction === "rtl" ? "ArrowLeft" : "ArrowRight");
+        key === (locale().direction === "rtl" ? "ArrowLeft" : "ArrowRight");
 
     // focus an enabled trigger under the pointer and open its submenu in place of any other
     const hover: Hover = new Hover({
@@ -1514,7 +1514,9 @@ export function MenuSubTrigger(
                         {properties.children}
                         <span {...style.attrs(styles.chevron)}>
                             <Icon
-                                icon={locale.direction === "rtl" ? "chevron-left" : "chevron-right"}
+                                icon={
+                                    locale().direction === "rtl" ? "chevron-left" : "chevron-right"
+                                }
                             />
                         </span>
                     </MenuItemContext>
@@ -1657,7 +1659,7 @@ export function MenuAction<Inputs extends ActionInputs>(
                 )}
             </Show>
             {contentOr(properties, () =>
-                actions.sentence(properties.action, element(), locale, properties.given),
+                actions.sentence(properties.action, element(), locale(), properties.given),
             )}
         </>
     );
@@ -1749,7 +1751,7 @@ export function MenuActionInput<Inputs extends ActionInputs>(
                                     {actions.sentence(
                                         properties.action,
                                         element(),
-                                        locale,
+                                        locale(),
                                         properties.given,
                                     )}
                                 </MenuItem>
@@ -1762,8 +1764,8 @@ export function MenuActionInput<Inputs extends ActionInputs>(
                     {/* Search where the menu has one, then the choices it finds */}
                     <Show when={search}>
                         <MenuSearch
-                            aria-label={asked().title(locale)}
-                            placeholder={asked().title(locale)}
+                            aria-label={asked().title(locale())}
+                            placeholder={asked().title(locale())}
                         />
                         <MenuSeparator />
                     </Show>
@@ -1826,7 +1828,7 @@ export function MenuValue(properties: {
             when={input.value.kind === "date"}
             fallback={
                 <Input
-                    aria-label={input.title(locale)}
+                    aria-label={input.title(locale())}
                     type={input.value.kind === "number" ? "number" : "text"}
                     value={draft() ?? written()}
                     onInput={(event) => setDraft(event.currentTarget.value)}

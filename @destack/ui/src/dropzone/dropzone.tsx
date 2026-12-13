@@ -337,8 +337,8 @@ export const Dropzone = defineComponent({
         createEffect(
             () => control.files,
             (files) => {
-                // compare with the files before
-                setAnnouncement(changeOf(files, known, locale));
+                // compare with the files before, in the current language
+                setAnnouncement(changeOf(files, known, untrack(locale)));
                 known = files;
             },
         );
@@ -391,7 +391,7 @@ export const Dropzone = defineComponent({
                                 tabindex={-1}
                                 aria-hidden={zone.required === true ? undefined : "true"}
                                 aria-label={
-                                    zone.required === true ? titleOf(control, locale) : undefined
+                                    zone.required === true ? titleOf(control, locale()) : undefined
                                 }
                                 accept={zone.limits.accept?.join(",") ?? ""}
                                 multiple={zone.multiple}
@@ -455,7 +455,7 @@ export function DropzoneOpen(
             return formField?.attributes()["aria-invalid"];
         },
         get "aria-label"() {
-            return [titleOf(zone, locale), describeLimits(zone.limits, locale)]
+            return [titleOf(zone, locale()), describeLimits(zone.limits, locale())]
                 .filter((each) => each !== "")
                 .join(". ");
         },
@@ -508,8 +508,8 @@ export function DropzoneTitle(properties: DropzoneElementProperties<HTMLSpanElem
         get children() {
             return contentOr(properties, () =>
                 zone.drag === "reject"
-                    ? locale.render(t`These files do not fit`)
-                    : titleOf(zone, locale),
+                    ? locale().render(t`These files do not fit`)
+                    : titleOf(zone, locale()),
             );
         },
     });
@@ -522,7 +522,7 @@ export function DropzoneHint(properties: DropzoneElementProperties<HTMLSpanEleme
 
     return renderElement("span", "dropzone-hint", properties, [text.xs, styles.hint], {
         get children() {
-            return contentOr(properties, () => describeLimits(zone.limits, locale));
+            return contentOr(properties, () => describeLimits(zone.limits, locale()));
         },
     });
 }
@@ -555,7 +555,7 @@ export function DropzoneRefusal(properties: DropzoneRefusalProperties): JSX.Elem
                         <For each={zone.refusals}>
                             {(refusal) => (
                                 <span {...style.attrs(styles.line)}>
-                                    {describeRefusal(refusal, locale)}
+                                    {describeRefusal(refusal, locale())}
                                 </span>
                             )}
                         </For>
@@ -596,7 +596,7 @@ export function DropzoneOverlay(properties: DropzoneOverlayProperties): JSX.Elem
                         return contentOr(properties, () => (
                             <>
                                 <Icon icon={isRejecting() ? "ban" : "upload"} />
-                                {locale.render(
+                                {locale().render(
                                     isRejecting() ? t`These files do not fit` : t`Drop to add`,
                                 )}
                             </>

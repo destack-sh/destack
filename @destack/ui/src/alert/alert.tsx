@@ -221,7 +221,7 @@ export function AlertClose(properties: Omit<ButtonProperties, "variant" | "size"
             isIconOnly
             variant="ghost"
             size="sm"
-            aria-label={locale.render(t.context("action")`Dismiss`)}
+            aria-label={locale().render(t.context("action")`Dismiss`)}
             data-slot="alert-close"
             {...rest}
             xstyle={[styles.close, properties.xstyle]}

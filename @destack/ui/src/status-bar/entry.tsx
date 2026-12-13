@@ -271,7 +271,7 @@ export function StatusBarPanel(properties: StatusBarPanelProperties): JSX.Elemen
                             variant="ghost"
                             size="sm"
                             isIconOnly
-                            aria-label={locale.render(
+                            aria-label={locale().render(
                                 t.context("action")`Open ${argument("status")}`,
                                 {
                                     status: properties.entry.title,
@@ -306,7 +306,7 @@ export function StatusBarPanelRow(properties: StatusBarPanelRowProperties): JSX.
 
         return (
             properties.row.meta ??
-            (done === undefined ? undefined : locale.number(done, { style: "percent" }))
+            (done === undefined ? undefined : locale().number(done, { style: "percent" }))
         );
     };
 

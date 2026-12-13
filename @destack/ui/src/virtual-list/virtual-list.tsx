@@ -500,7 +500,7 @@ export function VirtualList(properties: VirtualListProperties): JSX.Element {
         orientation,
         lanes: () => properties.lanes ?? 1,
         scrollMargin,
-        direction: () => locale.direction,
+        direction: () => locale().direction,
         itemKey: () => layout().key,
         overscan: fixed.overscan,
         anchorTo: fixed.anchorTo,
@@ -535,7 +535,8 @@ export function VirtualList(properties: VirtualListProperties): JSX.Element {
         if (orientation === "vertical") {
             element.scrollTop = element.scrollHeight;
         } else {
-            element.scrollLeft = element.scrollWidth * (locale.direction === "rtl" ? -1 : 1);
+            const direction = untrack(locale).direction;
+            element.scrollLeft = element.scrollWidth * (direction === "rtl" ? -1 : 1);
         }
 
         // then again once the items are measured

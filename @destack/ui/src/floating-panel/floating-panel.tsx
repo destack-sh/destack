@@ -135,7 +135,7 @@ export function FloatingPanelContent(properties: FloatingPanelContentProperties)
             room: () => ({ width: window.innerWidth, height: window.innerHeight }),
             least: () => properties.minSize ?? LEAST,
             onChange: setBounds,
-            direction: () => locale.direction,
+            direction: () => locale().direction,
             canMove: ({ target }) =>
                 !(target instanceof Element && target.closest(CONTROLS) !== null),
         },

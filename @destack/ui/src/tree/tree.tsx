@@ -318,7 +318,7 @@ export function Tree(properties: TreeProperties): JSX.Element {
                     targets: (element) => control.targets(element),
                     reference: (value) => properties.reference?.(value),
                 }),
-                onKeyDown: (event) => navigate(event, control, locale.direction, actions),
+                onKeyDown: (event) => navigate(event, control, locale().direction, actions),
                 onFocusOut: (event) => control.focus.focusOut(event),
             })}
         </TreeContext>
@@ -430,7 +430,7 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
                     value,
                     isExpanded(),
                     setExpanded,
-                    locale.direction,
+                    locale().direction,
                 );
             }
         },

@@ -15,7 +15,7 @@ function day(text: string): PlainDate {
 /** Render an element in a locale. */
 function drawIn(tag: string, element: () => JSX.Element): HTMLElement {
     return render(() => (
-        <LocaleContext value={Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
+        <LocaleContext value={() => Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
             {element()}
         </LocaleContext>
     )).container;

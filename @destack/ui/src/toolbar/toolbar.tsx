@@ -117,12 +117,12 @@ export const Toolbar = defineComponent({
                 return;
             }
             const forward = isAcross
-                ? locale.direction === "rtl"
+                ? locale().direction === "rtl"
                     ? "ArrowLeft"
                     : "ArrowRight"
                 : "ArrowDown";
             const backward = isAcross
-                ? locale.direction === "rtl"
+                ? locale().direction === "rtl"
                     ? "ArrowRight"
                     : "ArrowLeft"
                 : "ArrowUp";
@@ -142,7 +142,7 @@ export const Toolbar = defineComponent({
                           : undefined;
             const isOwn =
                 target.matches(OWN_ARROWS) || target.matches("select")
-                    ? !leaves(target, event, locale.direction)
+                    ? !leaves(target, event, locale().direction)
                     : false;
             if (next === undefined || place === -1 || isOwn) {
                 return;

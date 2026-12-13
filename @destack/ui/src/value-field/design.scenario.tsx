@@ -149,7 +149,7 @@ function DesignPanel(properties: {
         input: (properties: InputProperties<Value>) => JSX.Element,
     ): JSX.Element => (
         <ValueField
-            label={locale.render(label)}
+            label={locale().render(label)}
             layout={layout}
             value={read(name, definition)}
             onValueChange={(value) => give(name, value)}
@@ -162,7 +162,7 @@ function DesignPanel(properties: {
     // group values under a titled legend
     const group = (title: Message, children: JSX.Element): JSX.Element => (
         <FieldSet>
-            <FieldLegend>{locale.render(title)}</FieldLegend>
+            <FieldLegend>{locale().render(title)}</FieldLegend>
             {children}
         </FieldSet>
     );
@@ -171,7 +171,7 @@ function DesignPanel(properties: {
         <FieldSizeContext value="sm">
             <FieldGroup
                 role="group"
-                aria-label={locale.render(t.context("title")`Design`)}
+                aria-label={locale().render(t.context("title")`Design`)}
                 xstyle={styles.panel}
             >
                 {field("position", Position, t.context("label")`Position`, "fieldset", (input) => (

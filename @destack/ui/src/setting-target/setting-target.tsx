@@ -65,7 +65,7 @@ export function SettingTargetMenu(properties: SettingTargetMenuProperties): JSX.
                         <Button {...attributes} variant="ghost" size="sm" xstyle={styles.trigger} />
                     )}
                 >
-                    {locale.render(TARGET_LABELS[properties.target.current()])}
+                    {locale().render(TARGET_LABELS[properties.target.current()])}
                     <Icon icon="chevron-down" />
                 </DropdownMenuTrigger>
 
@@ -78,7 +78,7 @@ export function SettingTargetMenu(properties: SettingTargetMenuProperties): JSX.
                         <For each={properties.target.options}>
                             {(option) => (
                                 <DropdownMenuRadioItem value={option}>
-                                    {locale.render(TARGET_LABELS[option])}
+                                    {locale().render(TARGET_LABELS[option])}
                                 </DropdownMenuRadioItem>
                             )}
                         </For>

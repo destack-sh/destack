@@ -9,7 +9,7 @@ export function BoundaryFailure(properties: ErrorFallbackProperties): JSX.Elemen
     // read the failure's text
     const locale = useLocale();
     const described = () => ViewState.describe(ViewState.of(properties.failure));
-    const title = () => locale.render(described().title);
+    const title = () => locale().render(described().title);
 
     return (
         <Tooltip>
@@ -33,7 +33,7 @@ export function BoundaryFailure(properties: ErrorFallbackProperties): JSX.Elemen
 
             {/* Description */}
             <TooltipContent>
-                {title()}. {locale.render(described().description)}
+                {title()}. {locale().render(described().description)}
             </TooltipContent>
         </Tooltip>
     );

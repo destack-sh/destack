@@ -153,7 +153,7 @@ function AlignmentGrid(
     // move by one cell across or down, flipped across in right to left text, and choose it
     const keys = (event: KeyboardEvent): void => {
         // leave other keys to the page
-        const steps = moveOf(event.key, locale.direction === "rtl");
+        const steps = moveOf(event.key, locale().direction === "rtl");
         if (steps === undefined) {
             return;
         }
@@ -196,7 +196,7 @@ function AlignmentGrid(
                                 data-x={cell.x}
                                 data-y={cell.y}
                                 aria-checked={isChosen(cell) ? "true" : "false"}
-                                aria-label={locale.render(PLACES[cell.y][cell.x])}
+                                aria-label={locale().render(PLACES[cell.y][cell.x])}
                                 tabindex={current().x === cell.x && current().y === cell.y ? 0 : -1}
                                 disabled={properties.disabled}
                                 onClick={() => setValue(cell)}

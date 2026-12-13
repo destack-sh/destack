@@ -349,7 +349,7 @@ export class Draggable implements DragSource {
             get "aria-roledescription"(): string | undefined {
                 return isDisabled()
                     ? undefined
-                    : manager.locale.render(t.context("title")`draggable`);
+                    : manager.locale().render(t.context("title")`draggable`);
             },
             get "aria-describedby"(): string | undefined {
                 return isDisabled() ? undefined : manager.instructionsId;
@@ -468,7 +468,7 @@ export class DragManager {
     /** The droppables by id. */
     readonly #droppables = new Map<string, Droppable>();
     /** The reader's locale. */
-    readonly locale: Localization;
+    readonly locale: Accessor<Localization>;
     /** The clock a finger's lift waits on and the display autoscroll steps with. */
     readonly environment: Environment<"display">;
     /** Replace the drag. */
@@ -489,7 +489,7 @@ export class DragManager {
     #aiming: AbortController | undefined = undefined;
 
     /** Create the drags of a view. */
-    constructor(locale: Localization, environment: Environment<"display">) {
+    constructor(locale: Accessor<Localization>, environment: Environment<"display">) {
         // start with nothing dragged and nothing announced
         const [operation, setOperation] = createSignal<DragOperation | undefined>(undefined, {
             ownedWrite: true,
@@ -588,7 +588,7 @@ export class DragManager {
             item: this.#outside,
             type,
             kind: "move",
-            label: () => this.locale.render(t`the dragged item`),
+            label: () => this.locale().render(t`the dragged item`),
             element: () => undefined,
             home: () => home,
         };
@@ -677,7 +677,7 @@ export class DragManager {
     step(key: string): boolean {
         // read the arrow as a step along the text's flow
         const operation = this.#current;
-        const step = stepOf(key, this.locale.direction);
+        const step = stepOf(key, this.locale().direction);
         if (
             operation?.pointer !== "keyboard" ||
             step === undefined ||
@@ -1005,7 +1005,7 @@ export class DragManager {
         const target = step === "cancel" ? operation.from : operation.target;
         const droppable = target === undefined ? undefined : this.#droppables.get(target.droppable);
         const place = target === undefined ? undefined : droppable?.describe(target, operation);
-        this.#setAnnouncement(this.locale.render(announcementOf(step, item, place)));
+        this.#setAnnouncement(this.locale().render(announcementOf(step, item, place)));
     }
 }
 

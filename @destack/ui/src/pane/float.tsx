@@ -76,7 +76,7 @@ export function frameOf(group: PaneGroupControl, float: () => PaneFloat | undefi
                     group.change({ verb: "place", float: id, bounds: shareOf(bounds, room()) });
                 }
             },
-            direction: () => locale.direction,
+            direction: () => locale().direction,
             canMove: ({ target }) =>
                 untrack(float) !== undefined &&
                 !(

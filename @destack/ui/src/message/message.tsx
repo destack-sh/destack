@@ -450,11 +450,11 @@ export const Message = defineComponent({
         const control = new MessageControl(
             () => properties.align,
             () => properties.onSwipe,
-            () => locale.direction,
+            () => locale().direction,
             useEnvironment().clock,
         );
         const distance = (): string =>
-            `${String(locale.direction === "rtl" ? -control.pull() : control.pull())}px`;
+            `${String(locale().direction === "rtl" ? -control.pull() : control.pull())}px`;
 
         return (
             <MessageContext value={control}>

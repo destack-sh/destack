@@ -174,7 +174,7 @@ export class TextEditorHandleControl {
                     kind: "position",
                     position: target.kind === "list" ? target.index + 1 : 1,
                     count: this.#boxes.length,
-                    list: manager.locale.render(t.context("title")`the text`),
+                    list: manager.locale().render(t.context("title")`the text`),
                 }),
                 drop: ({ from, target }) => {
                     // move the selected lines before the target line, else to the end
@@ -440,19 +440,19 @@ export function TextEditorHandle(): JSX.Element {
             <TextEditorGrip
                 control={control}
                 target="line"
-                label={locale.render(t.context("action")`Open block menu`)}
+                label={locale().render(t.context("action")`Open block menu`)}
                 isDraggable
             />
             <TextEditorGrip
                 control={control}
                 target="row"
-                label={locale.render(t.context("action")`Open row menu`)}
+                label={locale().render(t.context("action")`Open row menu`)}
                 isDraggable={false}
             />
             <TextEditorGrip
                 control={control}
                 target="column"
-                label={locale.render(t.context("action")`Open column menu`)}
+                label={locale().render(t.context("action")`Open column menu`)}
                 isDraggable={false}
             />
 

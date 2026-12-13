@@ -221,7 +221,7 @@ export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
                 <DragContext value={drags.manager}>
                     {renderElement("div", "pane-group", rest, styles.group, {
                         role: "group",
-                        ref: [(element) => control.attach(element), ...control.handlers(locale)],
+                        ref: [(element) => control.attach(element), ...control.handlers(locale())],
                         onKeyDown: (event) => moveFocus(event, control),
                         get children() {
                             return (
@@ -279,7 +279,7 @@ export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
                             );
                         },
                         get "aria-label"() {
-                            return locale.render(t.context("title")`Panes`);
+                            return locale().render(t.context("title")`Panes`);
                         },
                     })}
                     <Show when={!drags.isShared}>
@@ -405,7 +405,7 @@ export function Pane(properties: PaneProperties): JSX.Element {
                             (pane) => pane.id === id,
                         );
 
-                        return locale.render(t`Pane ${place + 1}`);
+                        return locale().render(t`Pane ${place + 1}`);
                     },
                     get "aria-owns"() {
                         // have its contents read with it
@@ -439,7 +439,7 @@ export function Pane(properties: PaneProperties): JSX.Element {
                                     <Empty>
                                         <EmptyHeader>
                                             <EmptyTitle>
-                                                {locale.render(t.context("title")`No tabs open`)}
+                                                {locale().render(t.context("title")`No tabs open`)}
                                             </EmptyTitle>
                                         </EmptyHeader>
                                     </Empty>
@@ -556,7 +556,9 @@ export function PaneHeader(properties: PaneHeaderProperties): JSX.Element {
                 return float() === undefined ? undefined : ("group" as const);
             },
             get "aria-label"() {
-                return float() === undefined ? undefined : locale.render(t.context("action")`Move`);
+                return float() === undefined
+                    ? undefined
+                    : locale().render(t.context("action")`Move`);
             },
             get "data-floating"() {
                 return float() === undefined ? undefined : "";
@@ -624,7 +626,7 @@ function PaneHost(properties: {
             (created: HTMLElement) => (element = created),
             ...TabsControl.handlers(
                 tabs,
-                () => locale.direction,
+                () => locale().direction,
                 (item) => group.options.reference?.(item),
             ),
         ],
@@ -666,7 +668,7 @@ function PaneHandle(properties: {
     const locale = useLocale();
     let element: HTMLElement | undefined;
     let start: readonly PaneEdge[] = [];
-    const mirror = (): number => (locale.direction === "rtl" ? -1 : 1);
+    const mirror = (): number => (locale().direction === "rtl" ? -1 : 1);
     const shift = (edge: PaneEdge, offsetX: number, offsetY: number): void => {
         // read the room of both parts
         const bounds = group.element()?.getBoundingClientRect();
@@ -750,7 +752,7 @@ function PaneHandle(properties: {
                     : ("horizontal" as const);
             },
             get "aria-label"() {
-                return locale.render(t.context("action")`Resize`);
+                return locale().render(t.context("action")`Resize`);
             },
             "aria-valuemin": 0,
             "aria-valuemax": 100,
@@ -928,7 +930,7 @@ function crossing(
     if (bounds === undefined) {
         return [];
     }
-    const isBackward = group.manager.locale.direction === "rtl";
+    const isBackward = group.manager.locale().direction === "rtl";
     const along = isBackward ? bounds.right - x : x - bounds.left;
     const down = y - bounds.top;
 

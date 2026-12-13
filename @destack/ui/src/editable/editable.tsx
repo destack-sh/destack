@@ -442,7 +442,7 @@ export function EditablePreview(
                         return isActivated() ? 0 : undefined;
                     },
                     get "aria-description"() {
-                        return isActivated() ? locale.render(t`Press Enter to edit`) : undefined;
+                        return isActivated() ? locale().render(t`Press Enter to edit`) : undefined;
                     },
                     get "data-disabled"() {
                         return control.isEditable() ? undefined : "";
@@ -546,7 +546,7 @@ function EditableText(properties: EditableInputProperties): JSX.Element {
         ...control.field?.attributes(),
         "data-slot": "editable-input",
         get "aria-label"() {
-            return control.field === null ? locale.render(t.context("label")`Text`) : undefined;
+            return control.field === null ? locale().render(t.context("label")`Text`) : undefined;
         },
         get placeholder() {
             return control.properties.placeholder;
@@ -606,7 +606,7 @@ export function EditableTrigger(properties: ButtonProperties): JSX.Element {
                 data-slot="editable-trigger"
                 variant="ghost"
                 size="sm"
-                aria-label={locale.render(t.context("action")`Edit`)}
+                aria-label={locale().render(t.context("action")`Edit`)}
                 {...mergeProperties({ onClick: () => control.begin() }, properties)}
             >
                 {contentOr(properties, () => (
@@ -628,7 +628,7 @@ export function EditableSubmit(properties: ButtonProperties): JSX.Element {
                 isIconOnly
                 data-slot="editable-submit"
                 size="sm"
-                aria-label={locale.render(t.context("action")`Save`)}
+                aria-label={locale().render(t.context("action")`Save`)}
                 {...mergeProperties(
                     {
                         onClick: () => {
@@ -659,7 +659,7 @@ export function EditableCancel(properties: ButtonProperties): JSX.Element {
                 data-slot="editable-cancel"
                 variant="ghost"
                 size="sm"
-                aria-label={locale.render(t.context("action")`Cancel`)}
+                aria-label={locale().render(t.context("action")`Cancel`)}
                 {...mergeProperties(
                     {
                         onClick: () => {

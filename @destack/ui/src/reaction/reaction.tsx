@@ -64,7 +64,7 @@ export function ReactionGroup(properties: ToolbarProperties): JSX.Element {
     return (
         <Toolbar
             data-slot="reaction-group"
-            aria-label={locale.render(t.context("title")`Reactions`)}
+            aria-label={locale().render(t.context("title")`Reactions`)}
             {...properties}
             xstyle={[styles.reactions, properties.xstyle]}
         />
@@ -92,10 +92,10 @@ export function Reaction(properties: ReactionProperties): JSX.Element {
         const all = properties.people ?? [];
         const more = Math.max(properties.count, all.length) - LISTED;
 
-        return locale.list([
+        return locale().list([
             ...all.slice(0, LISTED),
             ...(more > 0 && all.length > 0
-                ? [locale.render(t`${plural(more, { one: "# other", other: "# others" })}`)]
+                ? [locale().render(t`${plural(more, { one: "# other", other: "# others" })}`)]
                 : []),
         ]);
     };
@@ -103,7 +103,7 @@ export function Reaction(properties: ReactionProperties): JSX.Element {
         <Toggle
             {...attributes}
             data-slot="reaction"
-            aria-label={locale.render(
+            aria-label={locale().render(
                 t`${properties.emoji}, ${plural(properties.count, { one: "# person", other: "# people" })}`,
             )}
             {...rest}
@@ -112,7 +112,7 @@ export function Reaction(properties: ReactionProperties): JSX.Element {
             {contentOr(properties, () => (
                 <>
                     <span>{properties.emoji}</span>
-                    <span {...style.attrs(styles.count)}>{locale.number(properties.count)}</span>
+                    <span {...style.attrs(styles.count)}>{locale().number(properties.count)}</span>
                 </>
             ))}
         </Toggle>

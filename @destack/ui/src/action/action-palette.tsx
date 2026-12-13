@@ -88,8 +88,8 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
         }),
     );
     createEffect(
-        () => ({ isShown: isOpen(), element: place() }),
-        ({ isShown, element }) => {
+        () => ({ isShown: isOpen(), element: place(), localization: locale() }),
+        ({ isShown, element, localization }) => {
             // read the rows of the objects there, whose methods it lists too, and what each runs on
             if (isShown) {
                 void untrack(() => actions.at(element))
@@ -97,7 +97,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
                         Promise.all(
                             found.map(async (action) => ({
                                 action,
-                                target: await actions.targetTitle(action, element, locale),
+                                target: await actions.targetTitle(action, element, localization),
                             })),
                         ),
                     )
@@ -110,9 +110,10 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
     const itemOf = ({ action, target }: Listed): PaletteItem => {
         // show its keys, and what it runs on, else its category
         const shortcut = actions.shortcut(action);
-        const title = locale.render(action.title);
+        const title = locale().render(action.title);
         const subtitle =
-            target ?? (action.category === undefined ? undefined : locale.render(action.category));
+            target ??
+            (action.category === undefined ? undefined : locale().render(action.category));
 
         return {
             id: `${action.package.id}/${action.name}`,
@@ -162,7 +163,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
             actions: [
                 {
                     id: "open",
-                    title: locale.render(t.context("title")`Open`),
+                    title: locale().render(t.context("title")`Open`),
                     run: () => properties.objects?.onOpen(ObjectReference.parse(choice.value)),
                 },
             ],
@@ -174,14 +175,14 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
         {
             id: "actions",
             get title() {
-                return locale.render(t.context("title")`Actions`);
+                return locale().render(t.context("title")`Actions`);
             },
             items,
         },
         {
             id: "objects",
             get title() {
-                return found.title() ?? locale.render(t.context("title")`Results`);
+                return found.title() ?? locale().render(t.context("title")`Results`);
             },
             items: objects,
             text: found.text,

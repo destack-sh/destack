@@ -200,7 +200,7 @@ function useSlide(
     const control = useTimeline();
     const locale = useLocale();
     let from: readonly number[] = [];
-    const mirror = (): 1 | -1 => (locale.direction === "rtl" ? -1 : 1);
+    const mirror = (): 1 | -1 => (locale().direction === "rtl" ? -1 : 1);
     const slideTo = (current: readonly number[], at: number): void => {
         // move the first place there, and the others along with it
         const [first = 0] = current;
@@ -486,7 +486,7 @@ function RangeEdge(properties: {
             tabindex={0}
             data-slot="timeline-range-edge"
             data-edge={properties.edge}
-            aria-label={locale.render(
+            aria-label={locale().render(
                 properties.edge === "start" ? t.context("option")`Start` : t.context("option")`End`,
             )}
             aria-valuemin={control.window.range().start}

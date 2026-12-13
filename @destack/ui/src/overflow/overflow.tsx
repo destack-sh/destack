@@ -221,7 +221,7 @@ export function OverflowMenuTrigger(properties: ButtonProperties): JSX.Element {
                     variant="ghost"
 
                     hidden={around === null}
-                    aria-label={locale.render(t.context("action")`More`)}
+                    aria-label={locale().render(t.context("action")`More`)}
                     {...mergeProperties(attributes, omit(properties, "xstyle", "children"))}
                     data-slot="overflow-menu-trigger"
                     xstyle={[styles.trigger, properties.xstyle]}

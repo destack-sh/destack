@@ -125,7 +125,7 @@ export class TimelineDrag {
                     const dragged = tree.item(operation.item);
                     const drawn = tree.drawn(dragged);
                     const travel =
-                        locale.direction === "rtl" ? -operation.offsetX : operation.offsetX;
+                        locale().direction === "rtl" ? -operation.offsetX : operation.offsetX;
                     const moved = window.instant(
                         window.share(isEnd ? drawn.end : drawn.start) + travel / window.measured(),
                     );
@@ -206,7 +206,7 @@ export class TimelineDrag {
 
                     // take the nearest edge of the lane's bars to the pointer, mirrored right to left
                     const along = (x - edgeTrack.left) / edgeTrack.width;
-                    const share = locale.direction === "rtl" ? 1 - along : along;
+                    const share = locale().direction === "rtl" ? 1 - along : along;
                     const edges = lane.flatMap((item) => {
                         const drawn = tree.drawn(item);
 
@@ -266,7 +266,7 @@ export class TimelineDrag {
                     const label = tree.item(target.key).label;
                     const message = target.edge === "start" ? t`${label}, start` : t`${label}, end`;
 
-                    return { kind: "label", label: locale.render(message) };
+                    return { kind: "label", label: locale().render(message) };
                 },
                 drop: (operation) => this.drop(operation),
             },
@@ -305,7 +305,7 @@ export class TimelineDrag {
 
                     // nest a level per indent the pointer travels along the text
                     const travel =
-                        locale.direction === "rtl" ? -operation.offsetX : operation.offsetX;
+                        locale().direction === "rtl" ? -operation.offsetX : operation.offsetX;
                     const levels = Math.round(travel / indent);
                     const from = rowGapOf(operation.from).depth;
                     const depth = this.#depthIn(operation.item, index, from + levels);
@@ -351,7 +351,7 @@ export class TimelineDrag {
                         move.parent === undefined ? undefined : tree.item(move.parent).label;
                     const next = move.next === undefined ? undefined : tree.item(move.next).label;
 
-                    return { kind: "label", label: locale.render(gapMessage(parent, next)) };
+                    return { kind: "label", label: locale().render(gapMessage(parent, next)) };
                 },
                 drop: (operation) => this.drop(operation),
             },

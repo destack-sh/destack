@@ -42,7 +42,7 @@ export const tableInvoices = defineScenario({
                         {(invoice) => (
                             <TableRow>
                                 <TableCell>{invoice.id}</TableCell>
-                                <TableCell>{locale.money(invoice.amount, "EUR")}</TableCell>
+                                <TableCell>{locale().money(invoice.amount, "EUR")}</TableCell>
                             </TableRow>
                         )}
                     </For>
@@ -75,7 +75,7 @@ export const tableInvoiceTotal = defineScenario({
                         {(invoice) => (
                             <TableRow>
                                 <TableCell>{invoice.id}</TableCell>
-                                <TableCell>{locale.money(invoice.amount, "EUR")}</TableCell>
+                                <TableCell>{locale().money(invoice.amount, "EUR")}</TableCell>
                             </TableRow>
                         )}
                     </For>
@@ -83,7 +83,7 @@ export const tableInvoiceTotal = defineScenario({
                 <TableFooter>
                     <TableRow>
                         <TableHead scope="row">Total</TableHead>
-                        <TableCell>{locale.money(total, "EUR")}</TableCell>
+                        <TableCell>{locale().money(total, "EUR")}</TableCell>
                     </TableRow>
                 </TableFooter>
             </Table>

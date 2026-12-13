@@ -129,11 +129,11 @@ export function useChoice(given: Accessor<ObjectReference>): Accessor<Choice | u
         }
         // the object titling it
         else if (titled !== undefined) {
-            return Choice.object(titled.type, reference(), titled.row, context(), locale);
+            return Choice.object(titled.type, reference(), titled.row, context(), locale());
         }
         // the object itself
         else if (object.type.titledBy === undefined) {
-            return Choice.object(object.type, reference(), object.row, context(), locale);
+            return Choice.object(object.type, reference(), object.row, context(), locale());
         }
         // none while the object titling it loads
         else {

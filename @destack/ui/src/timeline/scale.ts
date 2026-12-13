@@ -1,4 +1,5 @@
 import type { Localization } from "@destack/locale";
+import type { Accessor } from "@destack/view";
 import {
     Duration,
     nth,
@@ -149,12 +150,12 @@ function wideCountOf({ width }: TimelineView): number {
 /** The time since an origin, such as of a trace, marked on round numbers of milliseconds. */
 export class ElapsedScale implements TimelineScale {
     /** The locale it is written in. */
-    readonly #locale: Localization;
+    readonly #locale: Accessor<Localization>;
     /** Read where it counts from. */
     readonly #origin: () => number;
 
     /** Count from an origin, zero by default. */
-    constructor(locale: Localization, origin: () => number = () => 0) {
+    constructor(locale: Accessor<Localization>, origin: () => number = () => 0) {
         this.#locale = locale;
         this.#origin = origin;
     }
@@ -164,7 +165,7 @@ export class ElapsedScale implements TimelineScale {
         // mark from zero, and stand the marks at the origin
         const origin = this.#origin();
         const { range } = this.#fromOrigin(view);
-        const ticks = TimeScale.ticks(range, wideCountOf(view), "UTC", this.#locale.week);
+        const ticks = TimeScale.ticks(range, wideCountOf(view), "UTC", this.#locale().week);
 
         return ticks.map((tick) => ({
             unit: tick.unit,
@@ -176,17 +177,17 @@ export class ElapsedScale implements TimelineScale {
     /** Write a mark in its unit, such as 120 ms or 1.5 s. */
     #mark(tick: Tick, length: number): string {
         return tick.unit === "millisecond"
-            ? this.#locale.number(tick.at, {
+            ? this.#locale().number(tick.at, {
                   style: "unit",
                   unit: "millisecond",
                   unitDisplay: "narrow",
               })
-            : writeDuration(tick.at, this.#locale, tick.at === 0 ? length : tick.at);
+            : writeDuration(tick.at, this.#locale(), tick.at === 0 ? length : tick.at);
     }
 
     /** Write the time since the origin. */
     label(at: number): string {
-        return writeDuration(at - this.#origin(), this.#locale);
+        return writeDuration(at - this.#origin(), this.#locale());
     }
 
     /** Read a view from the origin. */
@@ -199,7 +200,7 @@ export class ElapsedScale implements TimelineScale {
     /** Move a time to the nearest mark. */
     snap(at: number, view: TimelineView): number {
         // count from the origin, as the marks do
-        const { week } = this.#locale;
+        const { week } = this.#locale();
         const origin = this.#origin();
         const { range } = this.#fromOrigin(view);
 
@@ -209,7 +210,7 @@ export class ElapsedScale implements TimelineScale {
     /** Read the mark beside a time. */
     step(at: number, direction: 1 | -1, view: TimelineView): number {
         // count from the origin, as the marks do
-        const { week } = this.#locale;
+        const { week } = this.#locale();
         const origin = this.#origin();
         const { range } = this.#fromOrigin(view);
         const count = wideCountOf(view);
@@ -219,7 +220,7 @@ export class ElapsedScale implements TimelineScale {
 
     /** Write how long a stretch takes. */
     duration(length: number): string {
-        return writeDuration(length, this.#locale);
+        return writeDuration(length, this.#locale());
     }
 }
 
@@ -238,12 +239,12 @@ export interface DateScaleOptions {
 /** The dates and times of a time zone, marked under their periods. */
 export class DateScale implements TimelineScale {
     /** The locale it is written in. */
-    readonly #locale: Localization;
+    readonly #locale: Accessor<Localization>;
     /** What it reads besides. */
     readonly #options: DateScaleOptions;
 
     /** Mark dates in a locale. */
-    constructor(locale: Localization, options: DateScaleOptions) {
+    constructor(locale: Accessor<Localization>, options: DateScaleOptions) {
         this.#locale = locale;
         this.#options = options;
     }
@@ -260,7 +261,7 @@ export class DateScale implements TimelineScale {
     #marks(view: TimelineView): readonly Tick[] {
         // mark times densely with short labels under periods, else sparsely with long ones
         const zone = this.#options.timeZone();
-        const { week } = this.#locale;
+        const { week } = this.#locale();
         const dense = TimeScale.ticks(view.range, markCountOf(this.#whole(view), week), zone, week);
         const [first] = dense;
         const ticks =
@@ -288,14 +289,14 @@ export class DateScale implements TimelineScale {
         return this.#marks(view).map((tick) => ({
             unit: tick.unit,
             at: tick.at,
-            label: this.#locale.date(tick.at, { ...MARK_LABELS[tick.unit], timeZone }),
+            label: this.#locale().date(tick.at, { ...MARK_LABELS[tick.unit], timeZone }),
             isCurrent: tick.unit === "day" && TimeZone.date(timeZone, tick.at) === today,
         }));
     }
 
     /** Write a time with its date. */
     label(at: number): string {
-        return this.#locale.date(at, {
+        return this.#locale().date(at, {
             dateStyle: "medium",
             timeStyle: "short",
             timeZone: this.#options.timeZone(),
@@ -305,7 +306,7 @@ export class DateScale implements TimelineScale {
     /** Move a time to the nearest mark or boundary of the unit things land on. */
     snap(at: number, view: TimelineView): number {
         // take the nearest mark, or the unit's boundary
-        const { week } = this.#locale;
+        const { week } = this.#locale();
         const zone = this.#options.timeZone();
         const unit = this.#options.unit();
 
@@ -317,7 +318,7 @@ export class DateScale implements TimelineScale {
     /** Read the mark or the boundary of the unit beside a time. */
     step(at: number, direction: 1 | -1, view: TimelineView): number {
         // take the next mark, or the unit's next boundary
-        const { week } = this.#locale;
+        const { week } = this.#locale();
         const zone = this.#options.timeZone();
         const unit = this.#options.unit();
 
@@ -354,17 +355,17 @@ export class DateScale implements TimelineScale {
     span({ start, end }: TimeScale, view: TimelineView): string {
         const last = this.#isWithinDay(view) ? end : end - 1;
 
-        return this.#locale.dateRange(start, last, this.#fields(view));
+        return this.#locale().dateRange(start, last, this.#fields(view));
     }
 
     /** Write a date at a view's precision, such as Nov 6. */
     brief(at: number, view: TimelineView): string {
-        return this.#locale.date(at, this.#fields(view));
+        return this.#locale().date(at, this.#fields(view));
     }
 
     /** Write how long a stretch takes. */
     duration(length: number): string {
-        return writeDuration(length, this.#locale);
+        return writeDuration(length, this.#locale());
     }
 
     /** List the periods above the marks, the first and last cut to the view. */
@@ -377,9 +378,9 @@ export class DateScale implements TimelineScale {
         }
         const timeZone = this.#options.timeZone();
 
-        return TimeScale.periods(view.range, unit, timeZone, this.#locale.week).map((period) => ({
+        return TimeScale.periods(view.range, unit, timeZone, this.#locale().week).map((period) => ({
             ...period,
-            label: this.#locale.date(period.start, { ...PERIOD_LABELS[unit], timeZone }),
+            label: this.#locale().date(period.start, { ...PERIOD_LABELS[unit], timeZone }),
         }));
     }
 }

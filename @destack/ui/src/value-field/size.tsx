@@ -115,7 +115,7 @@ export function SizeInput(properties: InputProperties<Size>): JSX.Element {
                 <Toggle
                     size="sm"
                     isIconOnly
-                    aria-label={locale.render(t.context("label")`Keep ratio`)}
+                    aria-label={locale().render(t.context("label")`Keep ratio`)}
                     disabled={properties.disabled}
                     pressed={isLocked()}
                     onPressedChange={setLocked}
@@ -183,10 +183,10 @@ export function SizingInput(properties: InputProperties<Sizing>): JSX.Element {
         <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
             <FieldGroup columns={2}>
                 <ChoiceInput
-                    aria-label={locale.render(t.context("label")`Sizing`)}
+                    aria-label={locale().render(t.context("label")`Sizing`)}
                     required
                     disabled={properties.disabled}
-                    choices={SIZING_CHOICES.map((each) => Choice.of(each, locale))}
+                    choices={SIZING_CHOICES.map((each) => Choice.of(each, locale()))}
                     value={sizing().kind}
                     onValueChange={(next) => {
                         // keep the length a fixed sizing had, else start one
@@ -201,7 +201,7 @@ export function SizingInput(properties: InputProperties<Sizing>): JSX.Element {
                 <Show when={length()}>
                     {(fixed) => (
                         <DimensionInput
-                            aria-label={name() ?? locale.render(t.context("label")`Length`)}
+                            aria-label={name() ?? locale().render(t.context("label")`Length`)}
                             disabled={properties.disabled}
                             value={fixed()}
                             onValueChange={(next) =>
@@ -237,7 +237,7 @@ function SideInput(properties: {
 
         return current.kind === "fixed" ? current.length : undefined;
     };
-    const label = (): string => locale.render(side().title);
+    const label = (): string => locale().render(side().title);
     const menu = (
         <SizingMenu
             side={properties.side}
@@ -257,7 +257,7 @@ function SideInput(properties: {
                         <span {...style.attrs(styles.mark)}>{side().mark}</span>
                     </InputGroupAddon>
                     <InputGroupText xstyle={styles.keyword}>
-                        {locale.render(SIZING_KINDS[sizing().kind].title)}
+                        {locale().render(SIZING_KINDS[sizing().kind].title)}
                     </InputGroupText>
                     <InputGroupAddon align="inline-end">{menu}</InputGroupAddon>
                 </InputGroup>
@@ -331,8 +331,8 @@ function SizingMenu(properties: {
                         variant="ghost"
                         size="sm"
                         isIconOnly
-                        aria-label={locale.render(
-                            t.context("label")`${locale.render(side().title)} sizing`,
+                        aria-label={locale().render(
+                            t.context("label")`${locale().render(side().title)} sizing`,
                         )}
                         disabled={properties.disabled}
                     >
@@ -345,7 +345,7 @@ function SizingMenu(properties: {
                     <For each={SizingKind.options}>
                         {(kind) => (
                             <DropdownMenuRadioItem value={kind}>
-                                {locale.render(SIZING_KINDS[kind].title)}
+                                {locale().render(SIZING_KINDS[kind].title)}
                             </DropdownMenuRadioItem>
                         )}
                     </For>
@@ -357,7 +357,7 @@ function SizingMenu(properties: {
                             checked={properties.size[limit.key].kind === "length"}
                             onCheckedChange={() => toggle(limit.key)}
                         >
-                            {locale.render(limit.title)}
+                            {locale().render(limit.title)}
                         </DropdownMenuCheckboxItem>
                     )}
                 </For>
@@ -388,7 +388,7 @@ function LimitInput(properties: {
         <Show when={length()} fallback={<span />}>
             {(set) => (
                 <DimensionInput
-                    aria-label={locale.render(properties.limit.title)}
+                    aria-label={locale().render(properties.limit.title)}
                     disabled={properties.disabled}
                     value={set()}
                     onValueChange={(next) =>

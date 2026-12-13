@@ -82,7 +82,7 @@ export function Pagination(
 
     return renderElement("nav", "pagination", properties, styles.pagination, {
         get "aria-label"() {
-            return locale.render(t.context("title")`Pagination`);
+            return locale().render(t.context("title")`Pagination`);
         },
     });
 }
@@ -146,15 +146,15 @@ export function PaginationPrevious(
 
     return (
         <PaginationLink
-            aria-label={locale.render(t`Go to the previous page`)}
+            aria-label={locale().render(t`Go to the previous page`)}
             data-slot="pagination-previous"
             size="default"
             {...rest}
             xstyle={[styles.step, properties.xstyle]}
         >
-            <Icon icon={locale.direction === "rtl" ? "chevron-right" : "chevron-left"} />
+            <Icon icon={locale().direction === "rtl" ? "chevron-right" : "chevron-left"} />
             <span {...style.attrs(styles.label)}>
-                {locale.render(t.context("action")`Previous`)}
+                {locale().render(t.context("action")`Previous`)}
             </span>
         </PaginationLink>
     );
@@ -169,14 +169,14 @@ export function PaginationNext(
 
     return (
         <PaginationLink
-            aria-label={locale.render(t`Go to the next page`)}
+            aria-label={locale().render(t`Go to the next page`)}
             data-slot="pagination-next"
             size="default"
             {...rest}
             xstyle={[styles.step, properties.xstyle]}
         >
-            <span {...style.attrs(styles.label)}>{locale.render(t.context("action")`Next`)}</span>
-            <Icon icon={locale.direction === "rtl" ? "chevron-left" : "chevron-right"} />
+            <span {...style.attrs(styles.label)}>{locale().render(t.context("action")`Next`)}</span>
+            <Icon icon={locale().direction === "rtl" ? "chevron-left" : "chevron-right"} />
         </PaginationLink>
     );
 }
@@ -193,7 +193,7 @@ export function PaginationEllipsis(
                 <>
                     <Icon icon="ellipsis" />
                     <span {...style.attrs(visuallyHiddenStyle())}>
-                        {locale.render(t.context("title")`More pages`)}
+                        {locale().render(t.context("title")`More pages`)}
                     </span>
                 </>
             );

@@ -138,7 +138,7 @@ export function ObjectChip(properties: ObjectChipProperties): JSX.Element {
     const locale = useLocale();
     const unread = (status: "waiting" | "failed"): ObjectChipState => ({
         reference: properties.reference,
-        choice: () => absent(properties.reference, status, locale),
+        choice: () => absent(properties.reference, status, locale()),
         isRead: false,
     });
 
@@ -271,7 +271,7 @@ export function ObjectPreview(properties: ObjectPreviewProperties): JSX.Element 
                         <div>
                             <div {...style.attrs(text.lg, styles.heading)}>{choice()?.title}</div>
                             <div {...style.attrs(text.xs, styles.type)}>
-                                {locale.render(object.type.declared.title, { count: 1 })}
+                                {locale().render(object.type.declared.title, { count: 1 })}
                             </div>
                         </div>
                     </div>
@@ -290,7 +290,7 @@ export function ObjectPreview(properties: ObjectPreviewProperties): JSX.Element 
                                 {(name) => (
                                     <>
                                         <dt {...style.attrs(styles.label)}>
-                                            {label(object.type, name, locale)}
+                                            {label(object.type, name, locale())}
                                         </dt>
                                         <dd {...style.attrs(styles.value)}>
                                             <ObjectFieldValue
@@ -323,7 +323,7 @@ function Found(properties: {
     const choice = useChoice(() => properties.reference);
     const state: ObjectChipState = {
         reference: properties.reference,
-        choice: () => choice() ?? absent(properties.reference, "missing", locale),
+        choice: () => choice() ?? absent(properties.reference, "missing", locale()),
         isRead: true,
     };
 

@@ -306,14 +306,19 @@ export const EmojiPicker = defineComponent({
         const emoji = createMemo(
             async () =>
                 await loadEmoji(
-                    untrack(() => locale.tag),
+                    untrack(() => locale().tag),
                     network,
                 ),
         );
         const fit = new ColumnFit(() => properties.columns);
         const grid = new GridListControl<EmojiEntry>({
             sections: () =>
-                layOutEmoji(emoji(), autocomplete.value().trim().toLowerCase(), skinTone(), locale),
+                layOutEmoji(
+                    emoji(),
+                    autocomplete.value().trim().toLowerCase(),
+                    skinTone(),
+                    locale(),
+                ),
             key: (entry) => entry.emoji,
             text: (entry) => entry.label,
             columns: fit.columns,
@@ -344,7 +349,7 @@ export const EmojiPicker = defineComponent({
                                         <Loading
                                             fallback={
                                                 <GridListLoading data-slot="emoji-picker-loading">
-                                                    {locale.render(
+                                                    {locale().render(
                                                         t.context("option")`Loading emoji…`,
                                                     )}
                                                 </GridListLoading>
@@ -380,8 +385,8 @@ export function EmojiPickerSearch(
         <AutocompleteInput
             aria-haspopup="grid"
             data-slot="emoji-picker-search"
-            placeholder={locale.render(t.context("label")`Search emoji`)}
-            aria-label={locale.render(t.context("label")`Search emoji`)}
+            placeholder={locale().render(t.context("label")`Search emoji`)}
+            aria-label={locale().render(t.context("label")`Search emoji`)}
             {...rest}
         />
     );
@@ -397,11 +402,11 @@ export function EmojiPickerContent(
     return (
         <GridListViewport data-slot="emoji-picker-content" {...properties}>
             <GridListEmpty data-slot="emoji-picker-empty">
-                {locale.render(t`No emoji found`)}
+                {locale().render(t`No emoji found`)}
             </GridListEmpty>
             <GridList
                 control={picker.grid}
-                aria-label={locale.render(t.context("title")`Emoji`)}
+                aria-label={locale().render(t.context("title")`Emoji`)}
                 data-slot="emoji-picker-list"
                 label={(entry) => entry.label}
             >
@@ -448,7 +453,7 @@ export function EmojiPickerCategories(
     return (
         <GridListSections
             data-slot="emoji-picker-categories"
-            aria-label={locale.render(t.context("label")`Categories`)}
+            aria-label={locale().render(t.context("label")`Categories`)}
             {...properties}
         >
             {(key) => <Icon icon={iconOf(key)} />}
@@ -469,7 +474,7 @@ export function EmojiPickerSkinTone(
 
     return (
         <RadioGroup
-            aria-label={locale.render(t.context("label")`Skin tone`)}
+            aria-label={locale().render(t.context("label")`Skin tone`)}
             data-slot="emoji-picker-skin-tone"
             orientation="horizontal"
             value={picker.skinTone()}
@@ -481,7 +486,7 @@ export function EmojiPickerSkinTone(
                 {(tone) => (
                     <RadioGroupItem
                         value={tone}
-                        aria-label={locale.render(TONE_NAMES[tone])}
+                        aria-label={locale().render(TONE_NAMES[tone])}
                         xstyle={styles.tone}
                     >
                         {TONE_HANDS[tone]}
@@ -511,7 +516,7 @@ export function EmojiPickerSkinToneSelector(
         {
             type: "button" as const,
             get "aria-label"() {
-                return locale.render(t`Change the skin tone`);
+                return locale().render(t`Change the skin tone`);
             },
             onClick: () => picker.setSkinTone(NEXT_TONES[picker.skinTone()]),
             get children() {
@@ -540,7 +545,7 @@ function ActiveEmoji(properties: {
             when={properties.entry}
             fallback={
                 <span {...style.attrs(styles.words, styles.placeholder)}>
-                    {locale.render(t`Pick an emoji…`)}
+                    {locale().render(t`Pick an emoji…`)}
                 </span>
             }
         >

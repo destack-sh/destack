@@ -302,7 +302,7 @@ export function TimelineBar(properties: TimelineBarProperties): JSX.Element {
     ];
     const fade = (): style.Styles =>
         open() !== undefined &&
-        places.fade((open() === "end") === (locale.direction === "ltr") ? "to right" : "to left");
+        places.fade((open() === "end") === (locale().direction === "ltr") ? "to right" : "to left");
 
     // open the item on a press
     const press = new Press({
@@ -559,7 +559,7 @@ function BarDates(): JSX.Element {
             <Show when={item().baseline}>
                 {(planned) => (
                     <span {...style.attrs(styles.cardDetail)}>
-                        {locale.render(
+                        {locale().render(
                             t`Planned ${control.window.rangeLabel({ ...item(), ...planned() })}`,
                         )}
                     </span>
@@ -568,7 +568,7 @@ function BarDates(): JSX.Element {
             <Show when={item().deadline}>
                 {(deadline) => (
                     <span {...style.attrs(styles.cardDetail)}>
-                        {locale.render(
+                        {locale().render(
                             t`Due ${control.window.rangeLabel({ ...item(), start: deadline(), end: deadline() })}`,
                         )}
                     </span>
@@ -664,7 +664,7 @@ function Outside(): JSX.Element {
                     tabindex={-1}
                     data-slot="timeline-bar-outside"
                     data-side={side()}
-                    aria-label={locale.render(t`Show ${item().label}`)}
+                    aria-label={locale().render(t`Show ${item().label}`)}
                     onClick={reveal}
                     {...style.attrs(
                         text.xs,
@@ -689,7 +689,7 @@ function OutsideLabel(properties: {
 }): JSX.Element {
     // point along the reading direction
     const locale = useLocale();
-    const isRightToLeft = (): boolean => locale.direction === "rtl";
+    const isRightToLeft = (): boolean => locale().direction === "rtl";
 
     return (
         <>

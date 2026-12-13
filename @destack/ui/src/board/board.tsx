@@ -967,7 +967,7 @@ export class BoardControl {
 
         return cell.lane === undefined
             ? column
-            : this.#locale.render(t`${column} for ${this.laneOf(cell.lane).label()}`);
+            : this.#locale().render(t`${column} for ${this.laneOf(cell.lane).label()}`);
     }
 
     /** Count the cards of a column across its lanes, or of a lane across its columns. */
@@ -1594,7 +1594,7 @@ export function Board(properties: BoardProperties): JSX.Element {
     // move one focus across the cards and run the board's keys, after the keys a drag takes
     const locale = useLocale();
     const control = new BoardControl(properties, locale, useActions());
-    const handlers = control.handleActions(() => locale.direction);
+    const handlers = control.handleActions(() => locale().direction);
 
     // refuse a second hidden list once one replacing another has settled
     createEffect(
@@ -1618,7 +1618,7 @@ export function Board(properties: BoardProperties): JSX.Element {
         },
     );
     const keys = {
-        onKeyDown: (event: KeyboardEvent) => control.keyDown(event, locale.direction),
+        onKeyDown: (event: KeyboardEvent) => control.keyDown(event, locale().direction),
         onFocusOut: (event: FocusEvent & { readonly currentTarget: Element }) =>
             control.focus.focusOut(event),
         onFocusIn: (event: FocusEvent) => {
@@ -1721,13 +1721,13 @@ export function BoardHiddenList(
             {renderElement("div", "board-hidden-list", rest, [text.sm, styles.hiddenList], {
                 role: "group" as const,
                 get "aria-label"() {
-                    return locale.render(t.context("title")`Hidden columns`);
+                    return locale().render(t.context("title")`Hidden columns`);
                 },
                 get children() {
                     return (
                         <>
                             <span {...style.attrs(styles.hiddenTitle)}>
-                                {locale.render(t.context("option")`Hidden`)}
+                                {locale().render(t.context("option")`Hidden`)}
                             </span>
                             <For each={hidden()}>
                                 {(column) => {
@@ -1755,14 +1755,14 @@ export function BoardHiddenList(
                                                 {column.label()}
                                             </span>
                                             <span {...style.attrs(styles.count)}>
-                                                {locale.number(
+                                                {locale().number(
                                                     control.count({ column: column.key }),
                                                 )}
                                             </span>
                                             <button
                                                 type="button"
                                                 data-slot="board-column-show"
-                                                aria-label={locale.render(
+                                                aria-label={locale().render(
                                                     t`Show ${column.label()}`,
                                                 )}
                                                 onClick={() => control.toggleHidden(column.key)}
@@ -1861,10 +1861,12 @@ export function BoardColumnCount(
     const locale = useLocale();
     const rest = omit(properties, "children");
     const count = () => {
-        const cards = locale.number(control.count({ column: column.key }));
+        const cards = locale().number(control.count({ column: column.key }));
         const limit = column.limit();
 
-        return limit === undefined ? cards : locale.render(t`${cards} of ${locale.number(limit)}`);
+        return limit === undefined
+            ? cards
+            : locale().render(t`${cards} of ${locale().number(limit)}`);
     };
 
     return renderElement(
@@ -1878,7 +1880,7 @@ export function BoardColumnCount(
             },
             get "aria-label"() {
                 return control.isOver(column.key)
-                    ? locale.render(t`${count()}, over the limit`)
+                    ? locale().render(t`${count()}, over the limit`)
                     : undefined;
             },
             get children() {
@@ -1912,7 +1914,7 @@ export function BoardColumnMenu(properties: BoardColumnMenuProperties): JSX.Elem
                         {...style.attrs(state.hover, styles.toggle, styles.action, styles.end)}
                     />
                 )}
-                aria-label={locale.render(t`${column.label()} options`)}
+                aria-label={locale().render(t`${column.label()} options`)}
                 data-slot="board-column-menu"
             >
                 <Icon icon="ellipsis" />
@@ -1949,7 +1951,7 @@ export function BoardColumnAdd(
                         {
                             type: "button" as const,
                             get "aria-label"() {
-                                return locale.render(t`New card in ${column.label()}`);
+                                return locale().render(t`New card in ${column.label()}`);
                             },
                             get children() {
                                 return contentOr(properties, () => <Icon icon="plus" />);
@@ -2042,7 +2044,7 @@ export function BoardLaneCount(
 
     return renderElement("span", "board-lane-count", rest, styles.count, {
         get children() {
-            return locale.number(control.count({ lane: lane.key }));
+            return locale().number(control.count({ lane: lane.key }));
         },
     });
 }
@@ -2071,7 +2073,7 @@ export function BoardLaneCollapse(
                     return isCollapsed() ? "false" : "true";
                 },
                 get "aria-label"() {
-                    return locale.render(label());
+                    return locale().render(label());
                 },
                 get children() {
                     return contentOr(properties, () => (
@@ -2320,7 +2322,7 @@ export function BoardComposer(properties: BoardComposerProperties): JSX.Element 
                                     return contentOr(properties, () => (
                                         <>
                                             <Icon icon="plus" />
-                                            {locale.render(t.context("action")`New`)}
+                                            {locale().render(t.context("action")`New`)}
                                         </>
                                     ));
                                 },
@@ -2344,8 +2346,8 @@ export function BoardComposer(properties: BoardComposerProperties): JSX.Element 
         >
             <textarea
                 data-slot="board-composer"
-                aria-label={locale.render(t`New card in ${control.labelOf(cell)}`)}
-                placeholder={locale.render(t`Type a title…`)}
+                aria-label={locale().render(t`New card in ${control.labelOf(cell)}`)}
+                placeholder={locale().render(t`Type a title…`)}
                 rows={1}
                 ref={(created: HTMLTextAreaElement) => queueMicrotask(() => created.focus())}
                 onKeyDown={onKeyDown}

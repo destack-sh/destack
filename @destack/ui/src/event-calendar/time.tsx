@@ -447,7 +447,7 @@ function TimeView(properties: EventCalendarPartProperties): JSX.Element {
     const control = useEventCalendar();
     const rest = omit(properties, "children");
     const locale = useLocale();
-    const paging = new Paging(control, () => locale.direction === "rtl");
+    const paging = new Paging(control, () => locale().direction === "rtl");
     const [grid, setGrid] = createSignal<HTMLElement>();
     const gridSize = createElementSize(grid);
     const unit = new Length(() => space[4]);
@@ -565,7 +565,7 @@ export function EventCalendarDayHeader(
                                     data-slot="event-calendar-week-number"
                                     {...style.attrs(styles.weekNumber)}
                                 >
-                                    {locale.render(control.weekNumber(nth(control.days(), 0)))}
+                                    {locale().render(control.weekNumber(nth(control.days(), 0)))}
                                 </span>
                             </Show>
                             <Show when={control.zones().length > 1}>
@@ -640,11 +640,11 @@ export function EventCalendarDayHeading(
                 get children() {
                     return contentOr(properties, () => (
                         <>
-                            {locale.plainDate(day, { weekday: "short" })}
+                            {locale().plainDate(day, { weekday: "short" })}
                             <span
                                 {...style.attrs(text.lg, styles.date, isToday() && state.checked)}
                             >
-                                {locale.number(PlainDate.day(day))}
+                                {locale().number(PlainDate.day(day))}
                             </span>
                         </>
                     ));
@@ -735,7 +735,7 @@ export function EventCalendarAllDay(properties: EventCalendarPartProperties): JS
 
                 return {
                     kind: "label",
-                    label: locale.plainDate(target.key, { dateStyle: "full" }),
+                    label: locale().plainDate(target.key, { dateStyle: "full" }),
                 };
             },
             drop: (operation) => control.drop(operation),
@@ -868,7 +868,7 @@ export function EventCalendarTimeAxis(properties: EventCalendarPartProperties): 
 
     // write a time in a zone, with its minutes where the zone runs off the hour
     const format = (at: number, zone: string, isExact: boolean) =>
-        locale.date(at, {
+        locale().date(at, {
             hour: "numeric",
             ...(isExact || !TimeZone.time(zone, at).endsWith(":00") ? { minute: "2-digit" } : {}),
             timeZone: zone,
@@ -1097,7 +1097,7 @@ export function EventCalendarColumn(properties: EventCalendarPartProperties): JS
                 if (target.kind !== "time") {
                     throw new TypeError(`calendar time described as a ${target.kind} target`);
                 }
-                const label = locale.date(target.at, {
+                const label = locale().date(target.at, {
                     weekday: "long",
                     hour: "numeric",
                     minute: "2-digit",
@@ -1292,7 +1292,7 @@ export function EventCalendarAvailability(properties: EventCalendarPartPropertie
                     end: Math.min(span().end, column.scale().end),
                 });
                 const times = () =>
-                    locale.dateRange(span().start, span().end, {
+                    locale().dateRange(span().start, span().end, {
                         hour: "numeric",
                         minute: "2-digit",
                         timeZone: control.timeZone(),
@@ -1316,7 +1316,7 @@ export function EventCalendarAvailability(properties: EventCalendarPartPropertie
                                     <button
                                         type="button"
                                         data-slot="event-calendar-availability-remove"
-                                        aria-label={locale.render(t`Take back ${times()}`)}
+                                        aria-label={locale().render(t`Take back ${times()}`)}
                                         onClick={() => control.availability.unmark(span())}
                                         {...style.attrs(state.hover, styles.remove)}
                                     >
@@ -1355,7 +1355,7 @@ export function EventCalendarSweep(properties: EventCalendarPartProperties): JSX
                     {
                         get children() {
                             return contentOr(properties, () =>
-                                locale.dateRange(swept().start, swept().end, {
+                                locale().dateRange(swept().start, swept().end, {
                                     hour: "numeric",
                                     minute: "2-digit",
                                     timeZone: control.timeZone(),
@@ -1538,7 +1538,9 @@ function TimedEvent(properties: {
                     <span
                         tabindex={0}
                         data-slot="event-calendar-resize-start"
-                        aria-label={locale.render(t`Change the start of ${properties.event.title}`)}
+                        aria-label={locale().render(
+                            t`Change the start of ${properties.event.title}`,
+                        )}
                         {...mergeProperties(
                             { ref: (created: HTMLSpanElement) => (startHandle = created) },
                             draggable().attributes([" "]),
@@ -1554,7 +1556,7 @@ function TimedEvent(properties: {
                     <span
                         tabindex={0}
                         data-slot="event-calendar-resize-end"
-                        aria-label={locale.render(t`Change the end of ${properties.event.title}`)}
+                        aria-label={locale().render(t`Change the end of ${properties.event.title}`)}
                         {...mergeProperties(
                             { ref: (created: HTMLSpanElement) => (handle = created) },
                             draggable().attributes([" "]),

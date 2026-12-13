@@ -40,7 +40,7 @@ export function SyncStatus(): JSX.Element {
     // read a refused change as a row: what it did and why its home refused it, dismissed on a click
     const rowOf = (refusal: FrameRefusal): StatusRow => ({
         text: refusal.title,
-        detail: locale.render(ViewState.describe(ViewState.of(refusal.error)).title),
+        detail: locale().render(ViewState.describe(ViewState.of(refusal.error)).title),
         icon: "triangle-alert",
         tone: "danger",
         action: dismissRefusal.reference,
@@ -58,7 +58,7 @@ export function SyncStatus(): JSX.Element {
         // failed, with a row for each refused change to dismiss
         if (refused.length > 0) {
             return {
-                text: locale.render(
+                text: locale().render(
                     t`${plural(refused.length, { one: "# failed", other: "# failed" })}`,
                 ),
                 icon: "triangle-alert",
@@ -69,7 +69,9 @@ export function SyncStatus(): JSX.Element {
         // offline, with changes waiting to sync
         else if (connection === "offline" && count > 0) {
             return {
-                text: locale.render(t`${plural(count, { one: "# waiting", other: "# waiting" })}`),
+                text: locale().render(
+                    t`${plural(count, { one: "# waiting", other: "# waiting" })}`,
+                ),
                 icon: "cloud-off",
                 tone: "warning",
             };
@@ -77,7 +79,7 @@ export function SyncStatus(): JSX.Element {
         // offline
         else if (connection === "offline") {
             return {
-                text: locale.render(t.context("label")`Offline`),
+                text: locale().render(t.context("label")`Offline`),
                 icon: "cloud-off",
                 tone: "warning",
             };
@@ -85,7 +87,7 @@ export function SyncStatus(): JSX.Element {
         // connecting
         else if (connection === "connecting") {
             return {
-                text: locale.render(t.context("label")`Connecting`),
+                text: locale().render(t.context("label")`Connecting`),
                 display: "icon",
                 progress: "indeterminate",
             };
@@ -93,7 +95,7 @@ export function SyncStatus(): JSX.Element {
         // syncing changes
         else if (count > 0) {
             return {
-                text: locale.render(t.context("label")`Syncing`),
+                text: locale().render(t.context("label")`Syncing`),
                 icon: "cloud-upload",
                 display: "icon",
             };
@@ -101,7 +103,7 @@ export function SyncStatus(): JSX.Element {
         // syncing queries
         else if (state.pull.pending > 0) {
             return {
-                text: locale.render(t.context("label")`Syncing`),
+                text: locale().render(t.context("label")`Syncing`),
                 icon: "cloud-download",
                 display: "icon",
             };
@@ -109,7 +111,7 @@ export function SyncStatus(): JSX.Element {
         // synced
         else {
             return {
-                text: locale.render(t.context("label")`Synced`),
+                text: locale().render(t.context("label")`Synced`),
                 icon: "cloud-check",
                 display: "icon",
             };

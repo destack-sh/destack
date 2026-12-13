@@ -437,7 +437,7 @@ export function PlayerSeekBar(properties: PlayerElementProperties): JSX.Element 
             return (
                 <>
                     <Slider
-                        aria-label={locale.render(t.context("label")`Position`)}
+                        aria-label={locale().render(t.context("label")`Position`)}
                         value={[Math.min(control.time(), length())]}
                         max={length() === 0 ? 1 : length()}
                         step={SEEK_GRAIN}
@@ -449,7 +449,7 @@ export function PlayerSeekBar(properties: PlayerElementProperties): JSX.Element 
                             <SliderIndicator />
                         </SliderTrack>
                         <SliderThumb
-                            aria-valuetext={spokenTime(control.time(), locale)}
+                            aria-valuetext={spokenTime(control.time(), locale())}
                             onKeyDown={(event: KeyboardEvent) => {
                                 // move by some seconds rather than the finest step
                                 const steps: Readonly<Record<string, number>> = {
@@ -475,7 +475,7 @@ export function PlayerSeekBar(properties: PlayerElementProperties): JSX.Element 
                                 aria-hidden="true"
                                 {...style.attrs(text.xs, styles.preview(share(time())))}
                             >
-                                {clockTime(time(), locale)}
+                                {clockTime(time(), locale())}
                             </span>
                         )}
                     </Show>
@@ -495,12 +495,12 @@ export function PlayerTime(properties: PlayerElementProperties): JSX.Element {
         get children() {
             return (
                 <>
-                    {clockTime(control.time(), locale)}
+                    {clockTime(control.time(), locale())}
                     <Show when={control.length()}>
                         {(length) => (
                             <span {...style.attrs(styles.muted)}>
                                 {" / "}
-                                {clockTime(length(), locale)}
+                                {clockTime(length(), locale())}
                             </span>
                         )}
                     </Show>
@@ -532,7 +532,7 @@ export function PlayerVolume(properties: PlayerElementProperties): JSX.Element {
                     />
                     <Slider
                         dir="ltr"
-                        aria-label={locale.render(t.context("label")`Volume`)}
+                        aria-label={locale().render(t.context("label")`Volume`)}
                         value={[Math.round(volume() * 100)]}
                         step={5}
                         onValueChange={([level = 0]) => control.setVolume(level / 100)}
@@ -549,7 +549,7 @@ export function PlayerSpeed(properties: ButtonProperties): JSX.Element {
     // write a speed as a factor
     const control = usePlayer();
     const locale = useLocale();
-    const factor = (rate: number): string => `${locale.number(rate)}×`;
+    const factor = (rate: number): string => `${locale().number(rate)}×`;
 
     return (
         <DropdownMenu>
@@ -559,7 +559,7 @@ export function PlayerSpeed(properties: ButtonProperties): JSX.Element {
                         {...attributes}
                         data-slot="player-speed"
                         variant="ghost"
-                        aria-label={`${locale.render(t.context("label")`Speed`)} ${factor(control.rate())}`}
+                        aria-label={`${locale().render(t.context("label")`Speed`)} ${factor(control.rate())}`}
                         {...omit(properties, "xstyle", "children")}
                         xstyle={[styles.icon, text.xs, styles.speed, properties.xstyle]}
                     />
@@ -569,7 +569,7 @@ export function PlayerSpeed(properties: ButtonProperties): JSX.Element {
             </DropdownMenuTrigger>
             <DropdownMenuContent>
                 <DropdownMenuRadioGroup
-                    aria-label={locale.render(t.context("label")`Speed`)}
+                    aria-label={locale().render(t.context("label")`Speed`)}
                     value={String(control.rate())}
                     onValueChange={(rate) => control.setRate(Number(rate))}
                 >
@@ -619,7 +619,7 @@ export function PlayerCaptionsButton(properties: PlayerButtonProperties): JSX.El
                                 data-slot="player-captions-button"
                                 variant="ghost"
 
-                                aria-label={locale.render(t.context("label")`Captions`)}
+                                aria-label={locale().render(t.context("label")`Captions`)}
                                 xstyle={[styles.icon, properties.xstyle]}
                             />
                         )}
@@ -628,14 +628,14 @@ export function PlayerCaptionsButton(properties: PlayerButtonProperties): JSX.El
                     </DropdownMenuTrigger>
                     <DropdownMenuContent>
                         <DropdownMenuRadioGroup
-                            aria-label={locale.render(t.context("label")`Captions`)}
+                            aria-label={locale().render(t.context("label")`Captions`)}
                             value={String(shown())}
                             onValueChange={(place) =>
                                 control.showCaptions(place === "-1" ? undefined : Number(place))
                             }
                         >
                             <DropdownMenuRadioItem value="-1">
-                                {locale.render(t.context("option")`Off`)}
+                                {locale().render(t.context("option")`Off`)}
                             </DropdownMenuRadioItem>
                             <For each={control.captions()}>
                                 {(caption, place) => (
@@ -801,7 +801,7 @@ export function Player(properties: PlayerProperties): JSX.Element {
                             tabindex: -1,
                             get "aria-label"() {
                                 return (
-                                    properties.title ?? locale.render(t.context("title")`Player`)
+                                    properties.title ?? locale().render(t.context("title")`Player`)
                                 );
                             },
                         },
@@ -1119,9 +1119,9 @@ export function PlayerError(properties: PlayerElementProperties): JSX.Element {
                 get children() {
                     return contentOr(properties, () => (
                         <>
-                            {locale.render(t`This could not be played.`)}
+                            {locale().render(t`This could not be played.`)}
                             <Button variant="secondary" size="sm" onClick={() => control.retry()}>
-                                {locale.render(t.context("action")`Try again`)}
+                                {locale().render(t.context("action")`Try again`)}
                             </Button>
                         </>
                     ));

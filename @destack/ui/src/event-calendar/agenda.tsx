@@ -108,7 +108,7 @@ function AgendaView(): JSX.Element {
             when={days().length > 0}
             fallback={
                 <p data-slot="event-calendar-empty" {...style.attrs(text.sm, styles.empty)}>
-                    {locale.render(t`No events this week`)}
+                    {locale().render(t`No events this week`)}
                 </p>
             }
         >
@@ -123,7 +123,7 @@ function AgendaView(): JSX.Element {
                                     PlainDate.equals(entry().day, control.today()) && styles.today,
                                 )}
                             >
-                                {locale.plainDate(entry().day, {
+                                {locale().plainDate(entry().day, {
                                     weekday: "short",
                                     day: "numeric",
                                     month: "short",

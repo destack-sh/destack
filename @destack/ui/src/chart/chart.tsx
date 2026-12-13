@@ -205,7 +205,7 @@ export function Chart<
             : styles.grown(
                   `${String(100 / factor)}%`,
                   `scale(${String(factor)})`,
-                  locale.direction === "rtl" ? "100% 0" : "0 0",
+                  locale().direction === "rtl" ? "100% 0" : "0 0",
               );
     };
 

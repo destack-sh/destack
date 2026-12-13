@@ -176,7 +176,7 @@ test("localize requests and refusals", () => {
         timeZone: "UTC",
     });
     const { container } = render(() => (
-        <LocaleContext value={german}>
+        <LocaleContext value={() => german}>
             <Dropzone
                 limits={{ accept: ["application/pdf", "image/*"], size: 5_000_000 }}
                 onFiles={() => {}}

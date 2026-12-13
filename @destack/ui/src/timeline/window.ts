@@ -119,7 +119,7 @@ export class TimelineWindow {
             () =>
                 new WorkCalendar(
                     this.timeZone(),
-                    options.workWeek ?? WorkWeek.of(locale.week.weekend),
+                    options.workWeek ?? WorkWeek.of(locale().week.weekend),
                 ),
         );
         this.calendar = createMemo(() =>
@@ -189,7 +189,7 @@ export class TimelineWindow {
 
     /** Read the time zone the axis marks local times in. */
     timeZone(): string {
-        return this.#options.timeZone ?? this.#locale.timeZone;
+        return this.#options.timeZone ?? this.#locale().timeZone;
     }
 
     /** Read the current time, unknown until the view is mounted. */
@@ -391,13 +391,13 @@ export class TimelineWindow {
         }
         // write the one place of an open item
         else if (start !== undefined) {
-            return this.#locale.render(t`From ${write(start)}`);
+            return this.#locale().render(t`From ${write(start)}`);
         } else if (end !== undefined) {
-            return this.#locale.render(t`Until ${write(end)}`);
+            return this.#locale().render(t`Until ${write(end)}`);
         }
         // write an item without dates
         else {
-            return this.#locale.render(t.context("option")`No dates`);
+            return this.#locale().render(t.context("option")`No dates`);
         }
     }
 

@@ -69,7 +69,7 @@ export function PaintInput(properties: InputProperties<Paint>): JSX.Element {
                         <>
                             <PaintSwatch paint={properties.value} />
                             <Show when={properties.value}>
-                                {(shown) => <>{locale.render(PAINT_KINDS[shown().kind].title)}</>}
+                                {(shown) => <>{locale().render(PAINT_KINDS[shown().kind].title)}</>}
                             </Show>
                         </>
                     </Button>
@@ -159,7 +159,7 @@ export function FillStackInput(properties: InputProperties<Fill[]>): JSX.Element
                     variant="ghost"
                     size="sm"
                     isIconOnly
-                    aria-label={locale.render(t.context("action")`Add layer`)}
+                    aria-label={locale().render(t.context("action")`Add layer`)}
                     disabled={isDisabled()}
                     onClick={() => write([NEW_LAYER, ...stack()])}
                 >
@@ -169,14 +169,14 @@ export function FillStackInput(properties: InputProperties<Fill[]>): JSX.Element
             {/* Layers, top first */}
             <ValueStack
                 items={stack()}
-                label={(index) => locale.render(t.context("label")`Layer ${index + 1}`)}
+                label={(index) => locale().render(t.context("label")`Layer ${index + 1}`)}
                 isVisible={(fill) => fill.isVisible}
                 onVisibleChange={(index, isVisible) => update(index, { isVisible })}
                 disabled={isDisabled()}
                 onValueChange={write}
             >
                 {(fill, index) => {
-                    const label = () => locale.render(t.context("label")`Layer ${index + 1}`);
+                    const label = () => locale().render(t.context("label")`Layer ${index + 1}`);
 
                     return (
                         /* A color as a color row, else the paint in a popover */
@@ -195,7 +195,7 @@ export function FillStackInput(properties: InputProperties<Fill[]>): JSX.Element
                                             >
                                                 <>
                                                     <PaintSwatch paint={fill().paint} />
-                                                    {locale.render(
+                                                    {locale().render(
                                                         PAINT_KINDS[fill().paint.kind].title,
                                                     )}
                                                 </>
@@ -265,14 +265,14 @@ function FillPicker(properties: {
 
             {/* Blend mode */}
             <Select
-                aria-label={locale.render(t.context("label")`Blend mode`)}
+                aria-label={locale().render(t.context("label")`Blend mode`)}
                 disabled={properties.disabled}
                 value={properties.fill.blend}
                 onValueChange={(key) => properties.onFillChange({ blend: BlendMode.parse(key) })}
             >
                 <For each={Object.entries(BLEND_MODES)}>
                     {([key, mode]) => (
-                        <SelectItem value={key}>{locale.render(mode.title)}</SelectItem>
+                        <SelectItem value={key}>{locale().render(mode.title)}</SelectItem>
                     )}
                 </For>
             </Select>

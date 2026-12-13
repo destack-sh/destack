@@ -559,7 +559,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
             `the refused cell '${refusal.row}' '${refusal.column}'`,
         );
 
-        return locale.render(t`Can't paste “${refusal.text}” into ${labelOf(cell.column)}`);
+        return locale().render(t`Can't paste “${refusal.text}” into ${labelOf(cell.column)}`);
     };
 
     // follow the state, and the slices of it the rows read apart from the cells' selection
@@ -626,7 +626,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
                 giveRows(element);
                 setScroller(isVirtual ? element : undefined);
             },
-            onKeyDown: (event) => keyDown(event, control, locale.direction),
+            onKeyDown: (event) => keyDown(event, control, locale().direction),
             onClick: (event) => {
                 // open what the page's menu offers on a row as its grip is clicked
                 const grip =
@@ -713,7 +713,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
                                                         xstyle={styles.empty}
                                                     >
                                                         {properties.fallback ??
-                                                            locale.render(
+                                                            locale().render(
                                                                 t.context("title")`No results.`,
                                                             )}
                                                     </TableCell>
@@ -1346,7 +1346,7 @@ export function DataTableColumnHeader<Features extends TableFeatures, Row extend
                                 xstyle={styles.quiet}
                             />
                         )}
-                        aria-label={locale.render(t`${labelOf(column)} options`)}
+                        aria-label={locale().render(t`${labelOf(column)} options`)}
                         data-slot="data-table-column-menu"
                         isOpenedByArrows={false}
                     >
@@ -1521,7 +1521,7 @@ export function DataTablePagination<Features extends TableFeatures, Row extends 
 
         return rows === undefined
             ? undefined
-            : locale.render(
+            : locale().render(
                   t`${rows} of ${plural(total(), { one: "# row", other: "# rows" })} selected`,
               );
     };
@@ -1533,7 +1533,7 @@ export function DataTablePagination<Features extends TableFeatures, Row extends 
         <div data-slot="data-table-pagination" {...style.attrs(text.xs, styles.pagination)}>
             <span {...style.attrs(styles.count)}>{selectedLabel()}</span>
             <label {...style.attrs(styles.size)}>
-                {locale.render(t`Rows per page`)}
+                {locale().render(t`Rows per page`)}
                 <Select
                     value={pageSize()}
                     onValueChange={(chosen) => table.setPageSize(Number(chosen))}
@@ -1543,28 +1543,30 @@ export function DataTablePagination<Features extends TableFeatures, Row extends 
                     </For>
                 </Select>
             </label>
-            <span>{locale.render(t`Page ${page().pageIndex + 1} of ${Math.max(count(), 1)}`)}</span>
+            <span>
+                {locale().render(t`Page ${page().pageIndex + 1} of ${Math.max(count(), 1)}`)}
+            </span>
             <div {...style.attrs(styles.steps)}>
                 <PageStep
-                    label={locale.render(t`Go to the first page`)}
+                    label={locale().render(t`Go to the first page`)}
                     icon="chevrons-left"
                     disabled={!canPrevious()}
                     go={() => table.firstPage()}
                 />
                 <PageStep
-                    label={locale.render(t`Go to the previous page`)}
+                    label={locale().render(t`Go to the previous page`)}
                     icon="chevron-left"
                     disabled={!canPrevious()}
                     go={() => table.previousPage()}
                 />
                 <PageStep
-                    label={locale.render(t`Go to the next page`)}
+                    label={locale().render(t`Go to the next page`)}
                     icon="chevron-right"
                     disabled={!canNext()}
                     go={() => table.nextPage()}
                 />
                 <PageStep
-                    label={locale.render(t`Go to the last page`)}
+                    label={locale().render(t`Go to the last page`)}
                     icon="chevrons-right"
                     disabled={!canNext()}
                     go={() => table.lastPage()}
@@ -1629,11 +1631,11 @@ export function DataTableActionBar<Features extends TableFeatures, Row extends R
             reference={(row) => properties.reference?.(row)}
             onClear={() => properties.table.resetRowSelection()}
             placement="inline"
-            aria-label={locale.render(t.context("title")`Selected rows`)}
+            aria-label={locale().render(t.context("title")`Selected rows`)}
             data-slot="data-table-action-bar"
         >
             <ActionBarCount xstyle={styles.count}>
-                {locale.render(
+                {locale().render(
                     t`${plural(rows().length, { one: "# row", other: "# rows" })} selected`,
                 )}
             </ActionBarCount>
@@ -1671,11 +1673,11 @@ export function DataTableViewOptions<Features extends TableFeatures, Row extends
                 data-slot="data-table-view-options"
             >
                 <Icon icon="sliders-horizontal" />
-                {locale.render(t.context("action")`View`)}
+                {locale().render(t.context("action")`View`)}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
                 <DropdownMenuLabel>
-                    {locale.render(t.context("title")`Toggle columns`)}
+                    {locale().render(t.context("title")`Toggle columns`)}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <For each={columns().filter((column) => column.getCanHide())}>
@@ -1754,7 +1756,7 @@ export function expansionColumn<Features extends TableFeatures, Row extends RowD
 function ExpandHeader(): JSX.Element {
     const locale = useLocale();
 
-    return <VisuallyHidden>{locale.render(t.context("action")`Expand`)}</VisuallyHidden>;
+    return <VisuallyHidden>{locale().render(t.context("action")`Expand`)}</VisuallyHidden>;
 }
 
 /** Render the button that shows and hides a row's sub rows, with what follows it in the cell. */
@@ -1789,7 +1791,7 @@ function RowToggle(properties: {
                     size="sm"
                     aria-expanded={isExpanded() ? "true" : "false"}
                     xstyle={styles.expand}
-                    aria-label={locale.render(
+                    aria-label={locale().render(
                         isExpanded()
                             ? t.context("action")`Collapse row`
                             : t.context("action")`Expand row`,
@@ -1831,7 +1833,7 @@ function PageSelection(properties: {
 
     return (
         <Checkbox
-            aria-label={locale.render(t.context("action")`Select all`)}
+            aria-label={locale().render(t.context("action")`Select all`)}
             checked={isAll()}
             indeterminate={isSome() && !isAll()}
             onCheckedChange={(isSelected) => table.toggleAllPageRowsSelected(isSelected)}
@@ -1860,7 +1862,7 @@ function RowSelection(properties: {
 
     return (
         <Checkbox
-            aria-label={locale.render(t.context("action")`Select row`)}
+            aria-label={locale().render(t.context("action")`Select row`)}
             checked={isSelected()}
             disabled={!row.getCanSelect()}
             onCheckedChange={(isChecked) => row.toggleSelected(isChecked)}
@@ -2133,7 +2135,7 @@ function HeaderRow(properties: {
         <SortableContainer
             id={COLUMNS}
             orientation="horizontal"
-            label={locale.render(t.context("label")`Columns`)}
+            label={locale().render(t.context("label")`Columns`)}
             accepts={[COLUMN_TYPE]}
             render={(attributes) => (
                 <TableRow
@@ -2164,7 +2166,7 @@ function BodyRows(properties: {
     return untrack(() => properties.isOrdered) ? (
         <SortableContainer
             id={ROWS}
-            label={locale.render(t.context("label")`Rows`)}
+            label={locale().render(t.context("label")`Rows`)}
             accepts={[ROW_TYPE]}
             xstyle={styles.unmarked}
             render={(attributes) => <TableBody {...attributes} />}
@@ -2268,33 +2270,35 @@ function summaryText(
 
     // count the filled cells
     if (summary === "count") {
-        return locale.render(t`Count ${locale.number(filled.length)}`);
+        return locale().render(t`Count ${locale().number(filled.length)}`);
     }
     // take the earliest or latest of dates
     else if (numbers.length === 0 && dates.length > 0 && (summary === "min" || summary === "max")) {
         const date = summary === "min" ? dates[0] : dates.at(-1);
 
-        return locale.render(
+        return locale().render(
             summary === "min" ? t`Earliest ${String(date)}` : t`Latest ${String(date)}`,
         );
     }
     // say a column has no numbers to sum
     else if (numbers.length === 0) {
-        return locale.render(t.context("option")`No numbers`);
+        return locale().render(t.context("option")`No numbers`);
     }
     // sum, average, or take the smallest or largest number
     else if (summary === "sum") {
-        return locale.render(
-            t`Sum ${locale.number(numbers.reduce((total, each) => total + each, 0))}`,
+        return locale().render(
+            t`Sum ${locale().number(numbers.reduce((total, each) => total + each, 0))}`,
         );
     } else if (summary === "average") {
         const average = numbers.reduce((total, each) => total + each, 0) / numbers.length;
 
-        return locale.render(t`Average ${locale.number(average, { maximumFractionDigits: 2 })}`);
+        return locale().render(
+            t`Average ${locale().number(average, { maximumFractionDigits: 2 })}`,
+        );
     } else if (summary === "min") {
-        return locale.render(t`Min ${locale.number(Math.min(...numbers))}`);
+        return locale().render(t`Min ${locale().number(Math.min(...numbers))}`);
     } else {
-        return locale.render(t`Max ${locale.number(Math.max(...numbers))}`);
+        return locale().render(t`Max ${locale().number(Math.max(...numbers))}`);
     }
 }
 
@@ -2487,7 +2491,7 @@ function DataTableCellEditor<Features extends TableFeatures, Data extends RowDat
                             initial ??
                             editor.format(
                                 untrack(() => properties.value),
-                                locale,
+                                locale(),
                             );
                     }}
                     type={editor.kind === "date" ? "date" : "text"}
@@ -2509,7 +2513,7 @@ function DataTableCellEditor<Features extends TableFeatures, Data extends RowDat
                 onKeyDown={onKeyDown}
                 onBlur={onBlur}
             >
-                <SelectItem value="">{locale.render(t.context("option")`None`)}</SelectItem>
+                <SelectItem value="">{locale().render(t.context("option")`None`)}</SelectItem>
                 <For each={editor.options}>
                     {(option) => <SelectItem value={option.value}>{option.label}</SelectItem>}
                 </For>

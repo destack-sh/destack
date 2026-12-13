@@ -6,6 +6,7 @@ import { media } from "@destack/style/media.stylex";
 import { color, motion, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
+    type Accessor,
     createControllableSignal,
     createEffect,
     createSignal,
@@ -245,7 +246,7 @@ export class DateSegmentControl {
     /** The field the group belongs to, null outside one. */
     readonly field: FieldControl | null;
     /** The reader's locale, which sets the arrow keys' direction and the day periods' letters. */
-    readonly #locale: Localization;
+    readonly #locale: Accessor<Localization>;
     /** The segments in document order, which the arrow keys and finished segments move between. */
     readonly list: ListState;
     /** The digits typed into the focused segment so far, empty once it takes no more. */
@@ -257,7 +258,7 @@ export class DateSegmentControl {
     constructor(
         properties: DateSegmentGroupProperties,
         fieldControl: FieldControl | null,
-        locale: Localization,
+        locale: Accessor<Localization>,
     ) {
         // set the properties and field, and the segments the arrow keys move between
         this.properties = properties;
@@ -279,9 +280,9 @@ export class DateSegmentControl {
     /** Take a key a segment handles, reporting whether it did so the platform skips it. */
     press(key: string, kind: DateSegmentKind): boolean {
         // read the arrows of the writing direction
-        const forward = this.#locale.direction === "rtl" ? "ArrowLeft" : "ArrowRight";
-        const backward = this.#locale.direction === "rtl" ? "ArrowRight" : "ArrowLeft";
-        const digit = key.length === 1 ? this.#locale.parseNumber(key) : undefined;
+        const forward = this.#locale().direction === "rtl" ? "ArrowLeft" : "ArrowRight";
+        const backward = this.#locale().direction === "rtl" ? "ArrowRight" : "ArrowLeft";
+        const digit = key.length === 1 ? this.#locale().parseNumber(key) : undefined;
 
         // move between segments along the writing direction
         if (key === forward || key === backward) {
@@ -351,7 +352,7 @@ export class DateSegmentControl {
             value === undefined
                 ? this.properties.format.now(kind, {
                       clock: this.#clock,
-                      timeZone: this.#locale.timeZone,
+                      timeZone: this.#locale().timeZone,
                   })
                 : value + step;
         this.#typed = "";
@@ -376,13 +377,13 @@ export class DateSegmentControl {
     #choosePeriod(key: string): void {
         // find the morning or the afternoon by its first letter
         const format = this.properties.format;
-        const letter = key.toLocaleLowerCase(this.#locale.tag);
+        const letter = key.toLocaleLowerCase(this.#locale().tag);
         const period = format
             .limits("dayPeriod", this.properties.values)
             .find((entry) =>
                 format
                     .text("dayPeriod", entry)
-                    .toLocaleLowerCase(this.#locale.tag)
+                    .toLocaleLowerCase(this.#locale().tag)
                     .startsWith(letter),
             );
         if (period !== undefined) {
@@ -464,9 +465,9 @@ export function DateSegmentField<Value>(
         const current = value();
         const { min, max } = properties;
         if (current !== undefined && min !== undefined && format.compare(current, min) < 0) {
-            return locale.render(t`Choose ${format.label(min)} or later.`);
+            return locale().render(t`Choose ${format.label(min)} or later.`);
         } else if (current !== undefined && max !== undefined && format.compare(current, max) > 0) {
-            return locale.render(t`Choose ${format.label(max)} or earlier.`);
+            return locale().render(t`Choose ${format.label(max)} or earlier.`);
         }
 
         return "";
@@ -577,7 +578,7 @@ export function DateSegmentGroup(properties: DateSegmentGroupProperties): JSX.El
                                 values={properties.values}
                                 isDisabled={control.isDisabled()}
                                 isReadOnly={properties.readOnly === true}
-                                emptyText={locale.render(t.context("option")`Empty`)}
+                                emptyText={locale().render(t.context("option")`Empty`)}
                                 onKey={(key) => !control.isDisabled() && control.press(key, kind())}
                                 onBlur={() => control.finish()}
                             />
@@ -644,7 +645,7 @@ function DateSegment(properties: {
         const current = value();
 
         return current === undefined
-            ? placeholderOf(properties.kind, locale)
+            ? placeholderOf(properties.kind, locale())
             : properties.format.text(properties.kind, current);
     };
     const spoken = (): string => {

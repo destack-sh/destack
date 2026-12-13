@@ -208,8 +208,8 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
 
             return new KeybindingView(
                 row,
-                row.title(locale),
-                locale.render(row.action.category ?? t.context("title")`Other`),
+                row.title(locale()),
+                locale().render(row.action.category ?? t.context("title")`Other`),
                 own === undefined ? (defaults[0] ?? null) : own,
             );
         }),
@@ -243,7 +243,7 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
         );
 
         // group them by category, uncategorized last
-        const other = locale.render(t.context("title")`Other`);
+        const other = locale().render(t.context("title")`Other`);
         const grouped = [...Map.groupBy(found, ({ category }) => category)];
 
         return grouped.toSorted(([one], [two]) => Number(one === other) - Number(two === other));
@@ -260,8 +260,8 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
             {/* Filters, and the restore of every default */}
             <div {...style.attrs(styles.toolbar)}>
                 <SearchField
-                    aria-label={locale.render(t.context("label")`Search shortcuts`)}
-                    placeholder={locale.render(t.context("label")`Search shortcuts`)}
+                    aria-label={locale().render(t.context("label")`Search shortcuts`)}
+                    placeholder={locale().render(t.context("label")`Search shortcuts`)}
                     value={words()}
                     onValueChange={(next) => void setWords(next)}
                     xstyle={styles.search}
@@ -270,10 +270,10 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
                     value={sought()}
                     onValueChange={(keys) => void setSought(keys)}
                     isRemovable
-                    placeholder={locale.render(t.context("label")`Find by keys`)}
+                    placeholder={locale().render(t.context("label")`Find by keys`)}
                     variant="outline"
                     size="default"
-                    aria-label={locale.render(t.context("label")`Find by keys`)}
+                    aria-label={locale().render(t.context("label")`Find by keys`)}
                     disabled={false}
                 />
                 <Button
@@ -281,7 +281,7 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
                     disabled={properties.disabled === true || Object.keys(overrides()).length === 0}
                     onClick={() => properties.onValueChange({})}
                 >
-                    {locale.render(t.context("action")`Restore defaults`)}
+                    {locale().render(t.context("action")`Restore defaults`)}
                 </Button>
             </div>
 
@@ -290,7 +290,7 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
                 when={groups().length > 0}
                 fallback={
                     <span {...style.attrs(styles.note)}>
-                        {locale.render(t.context("title")`No results.`)}
+                        {locale().render(t.context("title")`No results.`)}
                     </span>
                 }
             >
@@ -298,12 +298,12 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
                     <TableHeader>
                         <TableRow>
                             <TableHead xstyle={styles.action}>
-                                {locale.render(t.context("label")`Action`)}
+                                {locale().render(t.context("label")`Action`)}
                             </TableHead>
-                            <TableHead>{locale.render(t.context("label")`Keys`)}</TableHead>
+                            <TableHead>{locale().render(t.context("label")`Keys`)}</TableHead>
                             <TableHead xstyle={styles.reset}>
                                 <span {...style.attrs(visuallyHiddenStyle())}>
-                                    {locale.render(t.context("action")`Reset`)}
+                                    {locale().render(t.context("action")`Reset`)}
                                 </span>
                             </TableHead>
                         </TableRow>
@@ -381,7 +381,7 @@ function KeybindingRowView(properties: {
                         value={properties.view.keys}
                         onValueChange={properties.onChange}
                         isRemovable
-                        placeholder={locale.render(t.context("label")`Add shortcut`)}
+                        placeholder={locale().render(t.context("label")`Add shortcut`)}
                         variant="ghost"
                         size="sm"
                         aria-label={properties.view.title}
@@ -390,7 +390,7 @@ function KeybindingRowView(properties: {
                     <Show when={properties.others[0]}>
                         {(other) => {
                             const said = () =>
-                                locale.render(
+                                locale().render(
                                     t.context("label")`Same keys as ${argument("action")}`,
                                     { action: other().title },
                                 );
@@ -431,7 +431,7 @@ function KeybindingRowView(properties: {
                         variant="ghost"
                         size="sm"
                         isIconOnly
-                        aria-label={locale.render(t.context("action")`Reset`)}
+                        aria-label={locale().render(t.context("action")`Reset`)}
                         onClick={() => properties.onChange(undefined)}
                     >
                         <Icon icon="rotate-ccw" />

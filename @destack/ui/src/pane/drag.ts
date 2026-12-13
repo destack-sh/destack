@@ -45,7 +45,7 @@ export class PaneDrag {
                 enter: () => ({ kind: "side", droppable: this.group.prefix, side: "end" }),
                 describe: (target) => ({
                     kind: "label",
-                    label: locale.render(sideOf(target)),
+                    label: locale().render(sideOf(target)),
                 }),
                 drop: (operation) => {
                     const place = placeOf(operation.target, undefined);
@@ -72,7 +72,7 @@ export class PaneDrag {
                 targetAt: () => ({ kind: "outside", droppable: outside }),
                 step: () => undefined,
                 enter: () => ({ kind: "outside", droppable: outside }),
-                describe: () => ({ kind: "label", label: locale.render(t`A new window`) }),
+                describe: () => ({ kind: "label", label: locale().render(t`A new window`) }),
                 drop: (operation) => this.#drop(operation, this.#window()),
                 transition: (change) => this.group.animate(change),
             },
@@ -118,7 +118,7 @@ export class PaneDrag {
                 enter: () => ({ kind: "side", droppable, side: "middle" }),
                 describe: (target) => ({
                     kind: "label",
-                    label: locale.render(sideOf(target)),
+                    label: locale().render(sideOf(target)),
                 }),
                 drop: (operation) => {
                     const place = placeOf(operation.target, entry.id);
@@ -141,7 +141,7 @@ export class PaneDrag {
                 item: pane,
                 type: PANE_TYPE,
                 kind: "move",
-                label: () => locale.render(t.context("title")`the pane`),
+                label: () => locale().render(t.context("title")`the pane`),
                 element,
                 home: () => ({
                     kind: "side",
@@ -203,7 +203,7 @@ export class PaneDrag {
         operation: DragOperation,
     ): DragTarget | undefined {
         // take what comes near the group's own sides beside every pane
-        const isBackward = this.group.manager.locale.direction === "rtl";
+        const isBackward = this.group.manager.locale().direction === "rtl";
         const side = (physical: PaneSide): PaneSide =>
             !isBackward || physical === "top" || physical === "bottom"
                 ? physical

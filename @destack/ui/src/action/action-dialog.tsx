@@ -239,14 +239,14 @@ export function ActionDialog(): JSX.Element {
                         async (input) =>
                             [
                                 input.name,
-                                await actions.choices(action, input, element, "", locale),
+                                await actions.choices(action, input, element, "", locale()),
                             ] as const,
                     ),
             ),
         );
 
         // read what it runs on, and cancel a question on screen
-        const target = await actions.targetTitle(action, element, locale);
+        const target = await actions.targetTitle(action, element, locale());
         cancel();
 
         // answer once the person gives the values or cancels
@@ -308,7 +308,7 @@ function ActionPick(properties: {
     const locale = useLocale();
     const { question, answer } = properties.asking;
     const { action, element } = question;
-    const title = () => locale.render(action.title);
+    const title = () => locale().render(action.title);
     const own = useAction(() => ({ action, element, given: question.values }));
     const chosen = createMemo(() => own.values().map((value) => JSON.stringify(value)));
     const [first] = untrack(chosen);
@@ -457,13 +457,13 @@ function ActionValues(properties: ActionChoicesProperties): JSX.Element {
             <CommandInput
                 placeholder={
                     action.call?.isCreation === true
-                        ? input.title(locale)
-                        : locale.render(action.title)
+                        ? input.title(locale())
+                        : locale().render(action.title)
                 }
                 onKeyDown={digits.pick}
             />
             <CommandList>
-                <CommandEmpty>{locale.render(t.context("title")`No results.`)}</CommandEmpty>
+                <CommandEmpty>{locale().render(t.context("title")`No results.`)}</CommandEmpty>
                 <CommandGroup>
                     <For each={listed}>
                         {(choice, index) => (
@@ -506,7 +506,7 @@ function ActionChoiceMarks(properties: {
     return (
         <>
             <Show when={properties.chosen.includes(JSON.stringify(properties.choice.value))}>
-                <Icon icon="check" label={locale.render(t.context("option")`Chosen`)} />
+                <Icon icon="check" label={locale().render(t.context("option")`Chosen`)} />
             </Show>
             <Show when={properties.digit}>
                 {(digit) => <CommandShortcut keys={String(digit())} xstyle={styles.digit} />}
@@ -528,7 +528,7 @@ function ActionConfirm(properties: {
     const target = action.call?.target;
     const given = target === undefined ? undefined : values[target];
     const count = Array.isArray(given) ? given.length : 1;
-    const sentence = () => actions.sentence(action, element, locale, values);
+    const sentence = () => actions.sentence(action, element, locale(), values);
 
     return (
         <AlertDialog
@@ -541,22 +541,22 @@ function ActionConfirm(properties: {
         >
             <AlertDialogContent>
                 <AlertDialogHeader>
-                    <AlertDialogTitle>{locale.render(t`${sentence()}?`)}</AlertDialogTitle>
+                    <AlertDialogTitle>{locale().render(t`${sentence()}?`)}</AlertDialogTitle>
                     <AlertDialogDescription>
-                        {locale.render(
+                        {locale().render(
                             t`${plural(count, { one: "This cannot be undone.", other: "This affects # items and cannot be undone." })}`,
                         )}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                     <AlertDialogCancel>
-                        {locale.render(t.context("action")`Cancel`)}
+                        {locale().render(t.context("action")`Cancel`)}
                     </AlertDialogCancel>
                     <AlertDialogAction
                         variant="destructive"
                         onClick={() => answer({ values: {}, again: null })}
                     >
-                        {locale.render(action.title)}
+                        {locale().render(action.title)}
                     </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
@@ -633,7 +633,7 @@ function ActionForm(properties: {
         >
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{locale.render(action.title)}</DialogTitle>
+                    <DialogTitle>{locale().render(action.title)}</DialogTitle>
                 </DialogHeader>
                 <Form
                     form={form}
@@ -673,16 +673,16 @@ function ActionForm(properties: {
                         <Show when={isCreation}>
                             <Label xstyle={styles.more}>
                                 <Switch size="sm" checked={isMore()} onCheckedChange={setMore} />
-                                {locale.render(t.context("label")`Create more`)}
+                                {locale().render(t.context("label")`Create more`)}
                             </Label>
                         </Show>
                         <DialogClose
                             render={(attributes) => <Button {...attributes} variant="outline" />}
                         >
-                            {locale.render(t.context("action")`Cancel`)}
+                            {locale().render(t.context("action")`Cancel`)}
                         </DialogClose>
                         <FormSubmit disabled={!isComplete()}>
-                            {locale.render(action.title)}
+                            {locale().render(action.title)}
                         </FormSubmit>
                     </DialogFooter>
                 </Form>
@@ -751,7 +751,7 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                     {(input) => (
                         <GlyphInput
                             type={input().value}
-                            aria-label={input().title(locale)}
+                            aria-label={input().title(locale())}
                             required={false}
                             disabled={false}
                             value={values()[input().name]}
@@ -771,8 +771,8 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                             {...style.attrs(text.lg, styles.heading)}
                             type="text"
                             autofocus
-                            aria-label={input().title(locale)}
-                            placeholder={input().title(locale)}
+                            aria-label={input().title(locale())}
+                            placeholder={input().title(locale())}
                             value={typed(input().name)}
                             onInput={(event) => type(input().name, event.currentTarget.value)}
                         />
@@ -786,8 +786,8 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                     <textarea
                         {...style.attrs(text.sm, styles.note)}
                         rows={2}
-                        aria-label={input.title(locale)}
-                        placeholder={input.title(locale)}
+                        aria-label={input.title(locale())}
+                        placeholder={input.title(locale())}
                         value={typed(input.name)}
                         onInput={(event) => type(input.name, event.currentTarget.value)}
                     />
@@ -931,14 +931,16 @@ function ActionChip(properties: {
     const chosen = (): Choice | undefined => {
         const value = shown();
 
-        return value === undefined || isObject ? found() : (found() ?? input.choice(value, locale));
+        return value === undefined || isObject
+            ? found()
+            : (found() ?? input.choice(value, locale()));
     };
 
     // name the chip by its input
     const name = () => (
         <span {...style.attrs(styles.empty)}>
             <Show when={input.icon}>{(icon) => <Icon icon={icon()} />}</Show>
-            {input.title(locale)}
+            {input.title(locale())}
         </span>
     );
     const isListed = () => PICKED_KINDS.has(input.value.kind) || listed().length > 0;
@@ -973,14 +975,14 @@ function ActionChip(properties: {
                     fallback={
                         <ValueInput
                             type={input.value}
-                            aria-label={input.title(locale)}
+                            aria-label={input.title(locale())}
                             disabled={false}
                             value={properties.value}
                             onValueChange={properties.onValueChange}
                         />
                     }
                 >
-                    <Command aria-label={input.title(locale)}>
+                    <Command aria-label={input.title(locale())}>
                         <ActionChoices
                             asking={properties.asking}
                             input={input}
@@ -1020,7 +1022,7 @@ function ActionChipObjects(properties: {
                     <ChoiceIcon choice={shown()} />
                     {shown().title}
                     <Show when={more() > 0}>
-                        <span {...style.attrs(styles.count)}>+{locale.number(more())}</span>
+                        <span {...style.attrs(styles.count)}>+{locale().number(more())}</span>
                     </Show>
                 </>
             )}

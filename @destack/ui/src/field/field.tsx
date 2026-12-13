@@ -546,7 +546,7 @@ export function FieldConflict(properties: FieldConflictProperties): JSX.Element 
     const write = (theirs: unknown): JSX.Element =>
         properties.children?.(theirs) ??
         (typeof theirs === "number"
-            ? locale.number(theirs)
+            ? locale().number(theirs)
             : typeof theirs === "string"
               ? theirs
               : "");
@@ -565,14 +565,14 @@ export function FieldConflict(properties: FieldConflictProperties): JSX.Element 
                         return (
                             <>
                                 <span>
-                                    {locale.render(t.context("title")`Changed meanwhile:`)}{" "}
+                                    {locale().render(t.context("title")`Changed meanwhile:`)}{" "}
                                     <b>{write(conflict().value)}</b>
                                 </span>
                                 <Button size="sm" variant="outline" onClick={() => value?.take()}>
-                                    {locale.render(t.context("action")`Use this`)}
+                                    {locale().render(t.context("action")`Use this`)}
                                 </Button>
                                 <Button size="sm" variant="ghost" onClick={() => value?.keep()}>
-                                    {locale.render(t.context("action")`Keep mine`)}
+                                    {locale().render(t.context("action")`Keep mine`)}
                                 </Button>
                             </>
                         );

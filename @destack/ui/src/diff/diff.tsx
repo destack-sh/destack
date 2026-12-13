@@ -536,7 +536,7 @@ export const Diff = defineComponent({
                         return (
                             properties["aria-label"] ??
                             path() ??
-                            locale.render(t.context("title")`Changes`)
+                            locale().render(t.context("title")`Changes`)
                         );
                     },
                     get "data-layout"() {
@@ -620,7 +620,7 @@ function DiffHeader(properties: {
                 variant="ghost"
                 size="sm"
                 aria-expanded={control.isCollapsed() ? "false" : "true"}
-                aria-label={locale.render(
+                aria-label={locale().render(
                     control.isCollapsed() ? t`Show the changes` : t`Hide the changes`,
                 )}
                 onClick={() => control.setCollapsed((is) => !is)}
@@ -640,24 +640,24 @@ function DiffHeader(properties: {
             </span>
             <CopyButton
                 value={properties.path}
-                label={locale.render(t`Copy the path`)}
+                label={locale().render(t`Copy the path`)}
                 isIconOnly
                 size="sm"
             />
             <Show when={status()}>
                 {(said) => (
                     <Badge variant="outline" color="gray">
-                        {locale.render(said())}
+                        {locale().render(said())}
                     </Badge>
                 )}
             </Show>
             <span {...style.attrs(styles.grow)} />
             <span dir="ltr" {...style.attrs(text.xs, styles.counts)}>
                 <Show when={added() > 0}>
-                    <span {...style.attrs(styles.addedCount)}>+{locale.number(added())}</span>
+                    <span {...style.attrs(styles.addedCount)}>+{locale().number(added())}</span>
                 </Show>
                 <Show when={removed() > 0}>
-                    <span {...style.attrs(styles.removedCount)}>−{locale.number(removed())}</span>
+                    <span {...style.attrs(styles.removedCount)}>−{locale().number(removed())}</span>
                 </Show>
                 <span aria-hidden="true" {...style.attrs(styles.squares)}>
                     <For each={squares()}>
@@ -717,7 +717,7 @@ function DiffContent(): JSX.Element {
     return (
         <Show
             when={!isEmpty()}
-            fallback={<p {...style.attrs(styles.empty)}>{locale.render(reason())}</p>}
+            fallback={<p {...style.attrs(styles.empty)}>{locale().render(reason())}</p>}
         >
             <div
                 dir="ltr"
@@ -763,7 +763,7 @@ function DiffContent(): JSX.Element {
                 <div
                     role="group"
                     tabindex={0}
-                    aria-label={locale.render(t.context("title")`Lines`)}
+                    aria-label={locale().render(t.context("title")`Lines`)}
                     data-slot="diff-content"
                     onScroll={() => {
                         control.setActive(undefined);
@@ -1027,7 +1027,7 @@ function DiffKind(properties: {
 
     return kind === "same" ? null : (
         <span {...style.attrs(visuallyHiddenStyle())}>
-            {locale.render(
+            {locale().render(
                 kind === "added" ? t.context("option")`added` : t.context("option")`removed`,
             )}
         </span>
@@ -1058,7 +1058,7 @@ function DiffTools(): JSX.Element {
                     <button
                         type="button"
                         tabindex={-1}
-                        aria-label={locale.render(t`Comment on line ${String(place().line + 1)}`)}
+                        aria-label={locale().render(t`Comment on line ${String(place().line + 1)}`)}
                         onClick={() => diff.onComment?.(place().side, place().line)}
                         {...style.attributes([state.focus, styles.comment], {
                             top: topOf(place().row),
@@ -1168,7 +1168,9 @@ function DiffFoldRow(properties: {
                                 isIconOnly
                                 variant="ghost"
                                 size="sm"
-                                aria-label={locale.render(t`Show 20 lines below the change above`)}
+                                aria-label={locale().render(
+                                    t`Show 20 lines below the change above`,
+                                )}
                                 onClick={() => control.reveal(fold, "above")}
                             >
                                 <Icon icon="arrow-down-to-line" />
@@ -1179,7 +1181,7 @@ function DiffFoldRow(properties: {
                                 isIconOnly
                                 variant="ghost"
                                 size="sm"
-                                aria-label={locale.render(t`Show 20 lines above the next change`)}
+                                aria-label={locale().render(t`Show 20 lines above the next change`)}
                                 onClick={() => control.reveal(fold, "below")}
                             >
                                 <Icon icon="arrow-up-to-line" />
@@ -1189,14 +1191,14 @@ function DiffFoldRow(properties: {
                             isIconOnly
                             variant="ghost"
                             size="sm"
-                            aria-label={locale.render(t`Show every line`)}
+                            aria-label={locale().render(t`Show every line`)}
                             onClick={() => control.reveal(fold, "all")}
                         >
                             <Icon icon="unfold-vertical" />
                         </Button>
                     </Show>
                     <span {...style.attrs(styles.count)}>
-                        {locale.render(
+                        {locale().render(
                             t`${plural(argument("count"), { one: "# unchanged line", other: "# unchanged lines" })}`,
                             { count },
                         )}

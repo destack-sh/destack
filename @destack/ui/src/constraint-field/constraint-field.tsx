@@ -195,7 +195,7 @@ export const ConstraintField = defineComponent({
                 type="button"
                 data-slot="constraint-field-edge"
                 aria-pressed={isPinned(side) ? "true" : "false"}
-                aria-label={locale.render(EDGES[side].title[locale.direction])}
+                aria-label={locale().render(EDGES[side].title[locale().direction])}
                 disabled={properties.disabled}
                 onClick={() => toggle(side)}
                 {...style.attrs(styles.edge, styles[side], isPinned(side) && styles.pinned)}
@@ -232,7 +232,7 @@ export const ConstraintField = defineComponent({
                                     type="button"
                                     data-slot="constraint-field-center"
                                     aria-pressed={isCentered() ? "true" : "false"}
-                                    aria-label={locale.render(t.context("action")`Center`)}
+                                    aria-label={locale().render(t.context("action")`Center`)}
                                     disabled={properties.disabled}
                                     onClick={() => setValue({ x: "center", y: "center" })}
                                     {...style.attrs(styles.center, isCentered() && styles.pinned)}

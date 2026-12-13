@@ -257,17 +257,17 @@ export function TextEditorSuggestions(properties: {
                         {...style.attrs(surface.overlay, styles.bar(row()))}
                         onMouseDown={(event) => event.preventDefault()}
                     >
-                        <Toolbar aria-label={locale.render(t.context("title")`Suggestion`)}>
+                        <Toolbar aria-label={locale().render(t.context("title")`Suggestion`)}>
                             <ToolbarButton
                                 size="sm"
-                                aria-label={locale.render(t.context("action")`Accept suggestion`)}
+                                aria-label={locale().render(t.context("action")`Accept suggestion`)}
                                 onClick={run((at) => properties.onAccept(at))}
                             >
                                 <Icon icon="check" />
                             </ToolbarButton>
                             <ToolbarButton
                                 size="sm"
-                                aria-label={locale.render(t.context("action")`Reject suggestion`)}
+                                aria-label={locale().render(t.context("action")`Reject suggestion`)}
                                 onClick={run((at) => properties.onReject(at))}
                             >
                                 <Icon icon="x" />

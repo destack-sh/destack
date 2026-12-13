@@ -69,7 +69,7 @@ export function KbdShortcut(properties: KbdShortcutProperties): JSX.Element {
                     <>
                         <Show when={index() > 0}>
                             <span {...style.attrs(styles.then)}>
-                                {locale.render(t.context("label")`then`)}
+                                {locale().render(t.context("label")`then`)}
                             </span>
                         </Show>
                         <For each={actions.keyboard().labels(stroke)}>

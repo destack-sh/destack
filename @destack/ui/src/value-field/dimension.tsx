@@ -111,17 +111,17 @@ export function KeywordInput<Value extends Keyword>(
     return (
         <ValueSet aria-label={properties["aria-label"]} xstyle={valueStyles.row}>
             <ChoiceInput
-                aria-label={locale.render(t.context("label")`Kind`)}
+                aria-label={locale().render(t.context("label")`Kind`)}
                 required
                 disabled={properties.disabled}
-                choices={properties.kinds.map((each) => Choice.of(each, locale))}
+                choices={properties.kinds.map((each) => Choice.of(each, locale()))}
                 value={properties.value?.kind}
                 onValueChange={(next) => give(kind(schema.string().parse(next)))}
             />
             <Show when={properties.value?.length}>
                 {(length) => (
                     <DimensionInput
-                        aria-label={locale.render(t.context("label")`Length`)}
+                        aria-label={locale().render(t.context("label")`Length`)}
                         disabled={properties.disabled}
                         value={length()}
                         onValueChange={(next) =>

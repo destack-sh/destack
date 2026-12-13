@@ -365,7 +365,7 @@ export class EventCalendarControl {
         this.#id = createUniqueId();
         this.options = options;
         this.#locale = locale;
-        this.timeZone = () => options.timeZone ?? locale.timeZone;
+        this.timeZone = () => options.timeZone ?? locale().timeZone;
         this.now = () => options.now ?? ticking();
         this.today = createMemo(() => {
             const at = this.now();
@@ -373,7 +373,7 @@ export class EventCalendarControl {
             return at === undefined ? undefined : TimeZone.date(this.timeZone(), at);
         });
         this.#clock = environment.clock;
-        this.#workWeek = createMemo(() => options.workWeek ?? WorkWeek.of(locale.week.weekend));
+        this.#workWeek = createMemo(() => options.workWeek ?? WorkWeek.of(locale().week.weekend));
         this.calendar = createMemo(() => new WorkCalendar(this.timeZone(), this.#workWeek()));
         const opening = untrack(() =>
             TimeZone.date(this.timeZone(), options.now ?? environment.clock.now()),
@@ -533,7 +533,7 @@ export class EventCalendarControl {
 
     /** Read the weeks of the reader's locale. */
     get week(): Week {
-        return this.#locale.week;
+        return this.#locale().week;
     }
 
     /** List the days of the date's week from the locale's first, past its hidden days. */

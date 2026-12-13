@@ -498,8 +498,8 @@ export const TagField = defineComponent({
             }
 
             return last.kind === "added"
-                ? locale.render(t`Added ${last.tag}`)
-                : locale.render(t`Removed ${last.tag}`);
+                ? locale().render(t`Added ${last.tag}`)
+                : locale().render(t`Removed ${last.tag}`);
         };
 
         return (
@@ -577,7 +577,7 @@ export function TagFieldList(
             return control.values().length === 0 ? undefined : ("list" as const);
         },
         get "aria-label"() {
-            return locale.render(t.context("title")`Tags`);
+            return locale().render(t.context("title")`Tags`);
         },
         get children() {
             return (
@@ -613,8 +613,8 @@ export function TagFieldItem(properties: TagFieldItemProperties): JSX.Element {
         if (event.target !== event.currentTarget) {
             return;
         }
-        const forward = locale.direction === "rtl" ? "ArrowLeft" : "ArrowRight";
-        const backward = locale.direction === "rtl" ? "ArrowRight" : "ArrowLeft";
+        const forward = locale().direction === "rtl" ? "ArrowLeft" : "ArrowRight";
+        const backward = locale().direction === "rtl" ? "ArrowRight" : "ArrowLeft";
         const { place } = properties;
         const isTaken = [forward, backward, "Home", "End", "Enter", "F2", "Delete", "Backspace"];
         if (!isTaken.includes(event.key)) {
@@ -698,7 +698,7 @@ function TagEdit(properties: { readonly value: string; readonly place: number })
     return (
         <input
             data-slot="tag-field-edit"
-            aria-label={locale.render(t`Edit ${properties.value}`)}
+            aria-label={locale().render(t`Edit ${properties.value}`)}
             ref={(element) =>
                 queueMicrotask(() => {
                     element.focus();
@@ -744,7 +744,7 @@ export function TagFieldRemove(
                     return control.isDisabled();
                 },
                 get "aria-label"() {
-                    return locale.render(t`Remove ${control.values()[place()] ?? ""}`);
+                    return locale().render(t`Remove ${control.values()[place()] ?? ""}`);
                 },
                 onClick: () => {
                     control.remove(place());
@@ -770,7 +770,7 @@ export function TagFieldInput(
         // leave keys while a word is composed
         const { currentTarget } = event;
         const isStart = currentTarget.selectionStart === 0 && currentTarget.selectionEnd === 0;
-        const backward = locale.direction === "rtl" ? "ArrowRight" : "ArrowLeft";
+        const backward = locale().direction === "rtl" ? "ArrowRight" : "ArrowLeft";
         if (event.isComposing) {
             return;
         }
@@ -805,7 +805,7 @@ export function TagFieldInput(
                     autocomplete: "off" as const,
                     get "aria-label"() {
                         return control.field === null
-                            ? locale.render(t.context("label")`Add tag`)
+                            ? locale().render(t.context("label")`Add tag`)
                             : undefined;
                     },
                     enterkeyhint: "done" as const,
@@ -856,7 +856,7 @@ export function TagFieldClear(properties: ButtonProperties): JSX.Element {
                 data-slot="tag-field-clear"
                 variant="ghost"
                 size="sm"
-                aria-label={locale.render(t.context("action")`Remove all`)}
+                aria-label={locale().render(t.context("action")`Remove all`)}
                 xstyle={styles.clear}
                 {...mergeProperties(
                     {

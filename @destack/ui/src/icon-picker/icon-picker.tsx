@@ -193,7 +193,8 @@ export const IconPicker = defineComponent({
         const icons = createMemo(async () => await loadIcons());
         const fit = new ColumnFit(() => properties.columns);
         const grid = new GridListControl<CoreIconName>({
-            sections: () => layOutIcons(icons(), autocomplete.value().trim().toLowerCase(), locale),
+            sections: () =>
+                layOutIcons(icons(), autocomplete.value().trim().toLowerCase(), locale()),
             key: (icon) => icon,
             text: (icon) => icon,
             columns: fit.columns,
@@ -222,7 +223,7 @@ export const IconPicker = defineComponent({
                                         <Loading
                                             fallback={
                                                 <GridListLoading data-slot="icon-picker-loading">
-                                                    {locale.render(
+                                                    {locale().render(
                                                         t.context("option")`Loading icons…`,
                                                     )}
                                                 </GridListLoading>
@@ -258,8 +259,8 @@ export function IconPickerSearch(
         <AutocompleteInput
             aria-haspopup="grid"
             data-slot="icon-picker-search"
-            placeholder={locale.render(t.context("label")`Search icons`)}
-            aria-label={locale.render(t.context("label")`Search icons`)}
+            placeholder={locale().render(t.context("label")`Search icons`)}
+            aria-label={locale().render(t.context("label")`Search icons`)}
             {...rest}
         />
     );
@@ -275,11 +276,11 @@ export function IconPickerContent(
     return (
         <GridListViewport data-slot="icon-picker-content" {...properties}>
             <GridListEmpty data-slot="icon-picker-empty">
-                {locale.render(t`No icon found`)}
+                {locale().render(t`No icon found`)}
             </GridListEmpty>
             <GridList
                 control={picker.grid}
-                aria-label={locale.render(t.context("title")`Icons`)}
+                aria-label={locale().render(t.context("title")`Icons`)}
                 data-slot="icon-picker-list"
                 label={(icon) => icon}
             >
@@ -328,7 +329,7 @@ export function IconPickerCategories(
     return (
         <GridListSections
             data-slot="icon-picker-categories"
-            aria-label={locale.render(t.context("label")`Categories`)}
+            aria-label={locale().render(t.context("label")`Categories`)}
             {...properties}
         >
             {(key) => <Icon icon={iconOf(key)} />}
@@ -355,7 +356,7 @@ function ActiveIcon(properties: {
             when={properties.icon}
             fallback={
                 <span {...style.attrs(styles.words, styles.placeholder)}>
-                    {locale.render(t`Pick an icon…`)}
+                    {locale().render(t`Pick an icon…`)}
                 </span>
             }
         >

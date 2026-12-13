@@ -20,7 +20,7 @@ export function ObjectGroupIcon(properties: ObjectGroupIconProperties): JSX.Elem
     const locale = useLocale();
     const context = useActionContext();
     const choice = () =>
-        Choice.group(properties.object, properties.view, properties.group, context(), locale);
+        Choice.group(properties.object, properties.view, properties.group, context(), locale());
     const referenced = () => {
         const { object: row, by } = properties.group;
         const target =

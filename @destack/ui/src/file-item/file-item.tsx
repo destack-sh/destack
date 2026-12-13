@@ -409,7 +409,7 @@ export function FileItemOpen(properties: {
             return item.file.name;
         },
         get "aria-label"() {
-            return properties["aria-label"] ?? locale.render(t`Open ${item.file.name}`);
+            return properties["aria-label"] ?? locale().render(t`Open ${item.file.name}`);
         },
         get tabindex() {
             return group === null ? undefined : -1;
@@ -529,7 +529,9 @@ export function FileItemProgress(properties: {
         <Show when={item.isWaiting}>
             <Progress
                 data-slot="file-item-progress"
-                aria-label={properties["aria-label"] ?? locale.render(t`Sending ${item.file.name}`)}
+                aria-label={
+                    properties["aria-label"] ?? locale().render(t`Sending ${item.file.name}`)
+                }
                 value={isStarting() ? undefined : Math.round(item.share * 100)}
                 xstyle={[styles.ring, item.layout === "card" && styles.ringCard, properties.xstyle]}
             >
@@ -581,7 +583,7 @@ export function FileItemDescription(
                 return item.isFailed ? "alert" : undefined;
             },
             get children() {
-                return contentOr(properties, () => describe(item, locale));
+                return contentOr(properties, () => describe(item, locale()));
             },
         },
     );
@@ -636,7 +638,7 @@ export function FileItemRetry(properties: ButtonProperties): JSX.Element {
         <Show when={item.isRetryable}>
             <FileItemAction
                 data-slot="file-item-retry"
-                aria-label={locale.render(t`Send ${item.file.name} again`)}
+                aria-label={locale().render(t`Send ${item.file.name} again`)}
                 {...mergeProperties({ onClick: () => item.retry() }, omit(properties, "children"))}
             >
                 {contentOr(properties, () => (
@@ -675,7 +677,7 @@ export function FileItemRemove(properties: ButtonProperties): JSX.Element {
         <Show when={item.isRemovable}>
             <FileItemAction
                 data-slot="file-item-remove"
-                aria-label={locale.render(t`Remove ${item.file.name}`)}
+                aria-label={locale().render(t`Remove ${item.file.name}`)}
                 {...mergeProperties({ onClick: remove }, omit(properties, "children"))}
             >
                 {contentOr(properties, () => (
@@ -724,9 +726,9 @@ export const FileItemGroup = defineComponent({
                                 if (isItem && !event.defaultPrevented) {
                                     // move by rows among cards, and in order along a list
                                     if (properties.layout === "card") {
-                                        list.moveAcross(event, locale.direction);
+                                        list.moveAcross(event, locale().direction);
                                     } else {
-                                        list.focus.move(event, locale.direction);
+                                        list.focus.move(event, locale().direction);
                                     }
                                 }
                             },

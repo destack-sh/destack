@@ -183,7 +183,7 @@ export function TokenBinding<Value>(properties: TokenBindingProperties<Value>): 
                             variant="ghost"
                             size="sm"
                             isIconOnly
-                            aria-label={locale.render(t.context("action")`Detach from token`)}
+                            aria-label={locale().render(t.context("action")`Detach from token`)}
                             disabled={properties.disabled}
                             onClick={() => detach(bound())}
                         >
@@ -249,7 +249,7 @@ function TokenMenu(properties: {
                                 variant="ghost"
                                 size="sm"
                                 isIconOnly
-                                aria-label={locale.render(t.context("action")`Bind to token`)}
+                                aria-label={locale().render(t.context("action")`Bind to token`)}
                                 disabled={properties.disabled}
                                 xstyle={styles.bind}
                             >
@@ -344,7 +344,7 @@ export function TokenList(properties: {
             ? []
             : [
                   {
-                      name: locale.render(t.context("title")`Matching`),
+                      name: locale().render(t.context("title")`Matching`),
                       description: "",
                       entries: matching(),
                   },
@@ -353,10 +353,10 @@ export function TokenList(properties: {
     ];
 
     return (
-        <Command aria-label={locale.render(t.context("title")`Tokens`)}>
-            <CommandInput placeholder={locale.render(t.context("label")`Search tokens…`)} />
+        <Command aria-label={locale().render(t.context("title")`Tokens`)}>
+            <CommandInput placeholder={locale().render(t.context("label")`Search tokens…`)} />
             <CommandList>
-                <CommandEmpty>{locale.render(t.context("title")`No tokens.`)}</CommandEmpty>
+                <CommandEmpty>{locale().render(t.context("title")`No tokens.`)}</CommandEmpty>
                 <For each={groups()}>
                     {(family) => (
                         <CommandGroup>

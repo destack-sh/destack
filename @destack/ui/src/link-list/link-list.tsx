@@ -89,7 +89,7 @@ export function LinkItem(properties: LinkItemProperties): JSX.Element {
 
     return (
         <LinkListItem choice={properties.choice} onClick={() => properties.onClick()}>
-            <span {...style.attrs(styles.kind)}>{locale.render(properties.title)}</span>{" "}
+            <span {...style.attrs(styles.kind)}>{locale().render(properties.title)}</span>{" "}
             {properties.choice.title}
         </LinkListItem>
     );

@@ -139,7 +139,7 @@ function YearView(properties: EventCalendarPartProperties): JSX.Element {
                             {(grid) => (
                                 <section
                                     data-slot="event-calendar-year-month"
-                                    aria-label={locale.plainDate(grid.month, {
+                                    aria-label={locale().plainDate(grid.month, {
                                         month: "long",
                                         year: "numeric",
                                     })}
@@ -155,7 +155,7 @@ function YearView(properties: EventCalendarPartProperties): JSX.Element {
                                         }}
                                         {...style.attrs(text.sm, state.hover, styles.title)}
                                     >
-                                        {locale.plainDate(grid.month, { month: "long" })}
+                                        {locale().plainDate(grid.month, { month: "long" })}
                                     </button>
 
                                     {/* The weekdays */}
@@ -165,7 +165,7 @@ function YearView(properties: EventCalendarPartProperties): JSX.Element {
                                                 aria-hidden="true"
                                                 {...style.attrs(text.xs, styles.weekday)}
                                             >
-                                                {locale.plainDate(day, { weekday: "narrow" })}
+                                                {locale().plainDate(day, { weekday: "narrow" })}
                                             </span>
                                         )}
                                     </For>
@@ -194,7 +194,7 @@ function YearView(properties: EventCalendarPartProperties): JSX.Element {
                 onKeyDown: (event: KeyboardEvent) =>
                     event.defaultPrevented
                         ? undefined
-                        : control.focus.move(event, locale.direction),
+                        : control.focus.move(event, locale().direction),
                 onFocusOut: (event: FocusEvent & { readonly currentTarget: Element }) =>
                     control.focus.focusOut(event),
             },
@@ -221,8 +221,8 @@ function YearDay(properties: {
         () => element,
     );
     const label = () =>
-        locale.render(
-            t`${locale.plainDate(properties.day, { dateStyle: "full" })}, ${plural(properties.count, { one: "# event", other: "# events" })}`,
+        locale().render(
+            t`${locale().plainDate(properties.day, { dateStyle: "full" })}, ${plural(properties.count, { one: "# event", other: "# events" })}`,
         );
 
     return (
@@ -245,7 +245,7 @@ function YearDay(properties: {
                 isToday() && [state.checked, styles.today],
             )}
         >
-            {locale.number(PlainDate.day(properties.day))}
+            {locale().number(PlainDate.day(properties.day))}
             {properties.count > 0 ? (
                 <span
                     aria-hidden="true"

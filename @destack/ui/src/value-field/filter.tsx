@@ -42,10 +42,10 @@ export function FilterInput(properties: InputProperties<Filter>): JSX.Element {
         <ValueSet aria-label={properties["aria-label"]} xstyle={valueStyles.grid}>
             {/* Kind */}
             <ChoiceInput
-                aria-label={locale.render(t.context("label")`Kind`)}
+                aria-label={locale().render(t.context("label")`Kind`)}
                 required
                 disabled={properties.disabled}
-                choices={CHOICES.kind.map((each) => Choice.of(each, locale))}
+                choices={CHOICES.kind.map((each) => Choice.of(each, locale()))}
                 value={filter().kind}
                 onValueChange={(next) => give(Filter.of(FilterKind.parse(next)))}
             />
@@ -54,7 +54,7 @@ export function FilterInput(properties: InputProperties<Filter>): JSX.Element {
             <Show when={radius()}>
                 {(blur) => (
                     <DimensionInput
-                        aria-label={locale.render(t.context("label")`Radius`)}
+                        aria-label={locale().render(t.context("label")`Radius`)}
                         units={["px", "rem"]}
                         disabled={properties.disabled === true}
                         value={blur()}
@@ -65,7 +65,7 @@ export function FilterInput(properties: InputProperties<Filter>): JSX.Element {
             <Show when={angle()}>
                 {(turn) => (
                     <NumberInput
-                        aria-label={locale.render(t.context("label")`Angle`)}
+                        aria-label={locale().render(t.context("label")`Angle`)}
                         format={{ style: "unit", unit: "degree", unitDisplay: "narrow" }}
                         disabled={properties.disabled}
                         value={turn()}
@@ -81,7 +81,7 @@ export function FilterInput(properties: InputProperties<Filter>): JSX.Element {
             <Show when={amount()}>
                 {(scaled) => (
                     <NumberInput
-                        aria-label={locale.render(t.context("label")`Amount`)}
+                        aria-label={locale().render(t.context("label")`Amount`)}
                         min={0}
                         step={0.05}
                         format={{ style: "percent" }}
@@ -114,7 +114,7 @@ export function FilterStackInput(properties: InputProperties<Filter[]>): JSX.Ele
                     variant="ghost"
                     size="sm"
                     isIconOnly
-                    aria-label={locale.render(t.context("action")`Add filter`)}
+                    aria-label={locale().render(t.context("action")`Add filter`)}
                     disabled={properties.disabled}
                     onClick={() => write([...filters(), Filter.of("blur")])}
                 >
@@ -124,13 +124,13 @@ export function FilterStackInput(properties: InputProperties<Filter[]>): JSX.Ele
             {/* Filters in order */}
             <ValueStack
                 items={filters()}
-                label={(index) => locale.render(t.context("label")`Filter ${index + 1}`)}
+                label={(index) => locale().render(t.context("label")`Filter ${index + 1}`)}
                 disabled={properties.disabled}
                 onValueChange={write}
             >
                 {(filter, index) => (
                     <FilterInput
-                        aria-label={locale.render(t.context("label")`Filter ${index + 1}`)}
+                        aria-label={locale().render(t.context("label")`Filter ${index + 1}`)}
                         disabled={properties.disabled}
                         value={filter()}
                         onValueChange={(changed) => write(filters().with(index, changed))}

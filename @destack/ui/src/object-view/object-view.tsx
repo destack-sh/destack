@@ -24,12 +24,12 @@ export function ObjectViewTabs(properties: ObjectViewChoiceProperties): JSX.Elem
             value={properties.value}
             onValueChange={(name: string) => properties.onValueChange(name)}
         >
-            <TabsList variant="subtle" aria-label={locale.render(t.context("label")`Views`)}>
+            <TabsList variant="subtle" aria-label={locale().render(t.context("label")`Views`)}>
                 <For each={properties.views} keyed={(each) => each.name}>
                     {(each) => (
                         <TabsTrigger value={each().name}>
                             <Show when={each().icon}>{(icon) => <Icon icon={icon()} />}</Show>
-                            {locale.render(each().title)}
+                            {locale().render(each().title)}
                         </TabsTrigger>
                     )}
                 </For>
@@ -46,7 +46,7 @@ export function ObjectViewPicker(properties: ObjectViewChoiceProperties): JSX.El
         <Select
             size="sm"
             variant="ghost"
-            aria-label={locale.render(t.context("label")`Views`)}
+            aria-label={locale().render(t.context("label")`Views`)}
             value={properties.value}
             onValueChange={(name: string) => properties.onValueChange(name)}
         >
@@ -56,7 +56,7 @@ export function ObjectViewPicker(properties: ObjectViewChoiceProperties): JSX.El
             <SelectContent>
                 <For each={properties.views} keyed={(each) => each.name}>
                     {(each) => (
-                        <SelectItem value={each().name}>{locale.render(each().title)}</SelectItem>
+                        <SelectItem value={each().name}>{locale().render(each().title)}</SelectItem>
                     )}
                 </For>
             </SelectContent>

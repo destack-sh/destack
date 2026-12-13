@@ -264,7 +264,7 @@ export interface DataTableSpan {
 /** What a data table's grid reads of its table and its element. */
 export interface DataTableControlOptions<Features extends TableFeatures, Data extends RowData> {
     /** The language numbers are read and written in. */
-    readonly locale: Localization;
+    readonly locale: Accessor<Localization>;
     /** The table. */
     readonly table: DataTableInstance<Features, Data>;
     /** The body rows shown, the current page's in order. */
@@ -604,7 +604,7 @@ export class DataTableControl<
     /** Clear the selected block's editable cells, else the focused cell, after spreadsheets. */
     clear(): void {
         const changes = this.#cellsIn(this.#block()).flatMap((cell) => {
-            const value = this.editorOf(cell)?.parse("", this.#options.locale);
+            const value = this.editorOf(cell)?.parse("", this.#options.locale());
 
             return value?.kind === "valid"
                 ? [{ row: cell.row.id, column: cell.column.id, value: value.value }]
@@ -631,7 +631,7 @@ export class DataTableControl<
             const cells = each === undefined ? [] : this.cellsOf(each);
             const values = cells
                 .slice(block.minColumnIndex, block.maxColumnIndex + 1)
-                .map((cell) => textOfCell(cell, this.#options.locale));
+                .map((cell) => textOfCell(cell, this.#options.locale()));
             lines.push(values.map(quote).join("\t"));
         }
         event.clipboardData.setData("text/plain", lines.join("\n"));
@@ -677,7 +677,7 @@ export class DataTableControl<
                 const value = isFill ? values[0]?.[0] : values[line]?.[offset];
                 const editor = cell === undefined ? undefined : this.editorOf(cell);
                 const parsed =
-                    value === undefined ? undefined : editor?.parse(value, this.#options.locale);
+                    value === undefined ? undefined : editor?.parse(value, this.#options.locale());
                 // change a cell whose editor reads the value
                 if (cell !== undefined && parsed?.kind === "valid") {
                     changes.push({ row: cell.row.id, column: cell.column.id, value: parsed.value });
@@ -799,7 +799,7 @@ export class DataTableControl<
         const value: DataTableValue =
             editor === undefined || text === undefined
                 ? { kind: "invalid" }
-                : editor.parse(text, this.#options.locale);
+                : editor.parse(text, this.#options.locale());
 
         return { edit, cell, value };
     }

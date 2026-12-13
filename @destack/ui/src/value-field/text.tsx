@@ -76,7 +76,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                                 variant="ghost"
                                 size="sm"
                                 isIconOnly
-                                aria-label={locale.render(t.context("label")`Text settings`)}
+                                aria-label={locale().render(t.context("label")`Text settings`)}
                                 disabled={properties.disabled}
                             >
                                 <Icon icon="sliders-horizontal" />
@@ -85,13 +85,13 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                     />
                     <PopoverContent
                         align="end"
-                        aria-label={locale.render(t.context("label")`Text settings`)}
+                        aria-label={locale().render(t.context("label")`Text settings`)}
                         xstyle={styles.popover}
                     >
                         <FieldSizeContext value="sm">
                             <FieldGroup>
                                 <ValueField
-                                    label={locale.render(t.context("label")`Wrap`)}
+                                    label={locale().render(t.context("label")`Wrap`)}
                                     required
                                     disabled={properties.disabled}
                                     value={format().wrap}
@@ -101,7 +101,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                                         <ChoiceInput
                                             {...input}
                                             choices={CHOICES.wrap.map((each) =>
-                                                Choice.of(each, locale),
+                                                Choice.of(each, locale()),
                                             )}
                                             onValueChange={(next) =>
                                                 input.onValueChange(TextWrap.parse(next))
@@ -110,7 +110,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                                     )}
                                 </ValueField>
                                 <ValueField
-                                    label={locale.render(t.context("label")`Truncation`)}
+                                    label={locale().render(t.context("label")`Truncation`)}
                                     required
                                     disabled={properties.disabled}
                                     value={format().truncation.kind}
@@ -125,7 +125,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                                         <ChoiceInput
                                             {...input}
                                             choices={CHOICES.truncation.map((each) =>
-                                                Choice.of(each, locale),
+                                                Choice.of(each, locale()),
                                             )}
                                             onValueChange={(next) =>
                                                 input.onValueChange(TruncationKind.parse(next))
@@ -137,7 +137,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                                     {(count) => (
                                         <FieldGroup columns={2}>
                                             <NumberInput
-                                                aria-label={locale.render(
+                                                aria-label={locale().render(
                                                     t.context("label")`Lines`,
                                                 )}
 
@@ -167,10 +167,10 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
             {/* Alignment */}
             <FieldGroup columns={1}>
                 <ChoiceInput
-                    aria-label={locale.render(t.context("label")`Align`)}
+                    aria-label={locale().render(t.context("label")`Align`)}
                     required
                     disabled={properties.disabled}
-                    choices={CHOICES.align.map((each) => Choice.of(each, locale))}
+                    choices={CHOICES.align.map((each) => Choice.of(each, locale()))}
                     value={format().align}
                     onValueChange={(next) => change({ align: TextAlign.parse(next) })}
                 />
@@ -179,18 +179,18 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
             {/* Case and decoration */}
             <FieldGroup columns={2}>
                 <ChoiceInput
-                    aria-label={locale.render(t.context("label")`Case`)}
+                    aria-label={locale().render(t.context("label")`Case`)}
                     required
                     disabled={properties.disabled}
-                    choices={CHOICES.case.map((each) => Choice.of(each, locale))}
+                    choices={CHOICES.case.map((each) => Choice.of(each, locale()))}
                     value={format().case}
                     onValueChange={(next) => change({ case: TextCase.parse(next) })}
                 />
                 <ChoiceInput
-                    aria-label={locale.render(t.context("label")`Decoration`)}
+                    aria-label={locale().render(t.context("label")`Decoration`)}
                     required
                     disabled={properties.disabled}
-                    choices={CHOICES.decoration.map((each) => Choice.of(each, locale))}
+                    choices={CHOICES.decoration.map((each) => Choice.of(each, locale()))}
                     value={format().decoration}
                     onValueChange={(next) => change({ decoration: TextDecoration.parse(next) })}
                 />
@@ -224,13 +224,13 @@ export function TextStrokeInput(properties: InputProperties<TextStroke>): JSX.El
             {(current) => (
                 <ValueSet aria-label={properties["aria-label"]} xstyle={valueStyles.row}>
                     <ColorInput
-                        aria-label={locale.render(t.context("label")`Color`)}
+                        aria-label={locale().render(t.context("label")`Color`)}
                         disabled={properties.disabled}
                         value={current().color}
                         onValueChange={(color) => change({ color })}
                     />
                     <DimensionInput
-                        aria-label={locale.render(t.context("label")`Width`)}
+                        aria-label={locale().render(t.context("label")`Width`)}
                         units={["px", "em"]}
                         disabled={properties.disabled === true}
                         value={current().width}

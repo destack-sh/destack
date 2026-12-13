@@ -363,7 +363,7 @@ export const Carousel = defineComponent({
                     mergeProperties(hover.attributes(), {
                         role: "region" as const,
                         get "aria-roledescription"() {
-                            return locale.render(t.context("title")`carousel`);
+                            return locale().render(t.context("title")`carousel`);
                         },
                         get "data-orientation"() {
                             return properties.orientation;
@@ -377,7 +377,7 @@ export const Carousel = defineComponent({
                             const step = stepOf(
                                 event.key,
                                 properties.orientation,
-                                locale.direction,
+                                locale().direction,
                             );
                             if (step !== 0) {
                                 event.preventDefault();
@@ -432,10 +432,10 @@ export function CarouselItem(
         role: "group",
         ref: (created: HTMLElement) => (element = created),
         get "aria-roledescription"() {
-            return locale.render(t.context("title")`slide`);
+            return locale().render(t.context("title")`slide`);
         },
         get "aria-label"() {
-            return locale.render(t`${index() + 1} of ${control.count()}`);
+            return locale().render(t`${index() + 1} of ${control.count()}`);
         },
     });
 }
@@ -449,14 +449,14 @@ export function CarouselPrevious(
     const locale = useLocale();
     const rest = omit(properties, "xstyle", "style");
     const isVertical = (): boolean => control.orientation() === "vertical";
-    const isRightToLeft = (): boolean => locale.direction === "rtl";
+    const isRightToLeft = (): boolean => locale().direction === "rtl";
 
     return (
         <Button
             isIconOnly
             variant="outline"
 
-            aria-label={locale.render(t.context("action")`Previous slide`)}
+            aria-label={locale().render(t.context("action")`Previous slide`)}
             disabled={!control.isLooping() && control.index() === 0}
             data-slot="carousel-previous"
             {...rest}
@@ -479,14 +479,14 @@ export function CarouselNext(
     const locale = useLocale();
     const rest = omit(properties, "xstyle", "style");
     const isVertical = (): boolean => control.orientation() === "vertical";
-    const isRightToLeft = (): boolean => locale.direction === "rtl";
+    const isRightToLeft = (): boolean => locale().direction === "rtl";
 
     return (
         <Button
             isIconOnly
             variant="outline"
 
-            aria-label={locale.render(t.context("action")`Next slide`)}
+            aria-label={locale().render(t.context("action")`Next slide`)}
             disabled={!control.isLooping() && control.index() >= control.count() - 1}
             data-slot="carousel-next"
             {...rest}
@@ -512,7 +512,7 @@ export function CarouselPlay(
             isIconOnly
             variant="outline"
 
-            aria-label={locale.render(
+            aria-label={locale().render(
                 control.isPlaying() ? t`Stop slide rotation` : t`Start slide rotation`,
             )}
             data-slot="carousel-play"
@@ -537,7 +537,7 @@ export function CarouselDots(
     return renderElement("div", "carousel-dots", properties, styles.dots, {
         role: "group",
         get "aria-label"() {
-            return locale.render(t.context("title")`Slides`);
+            return locale().render(t.context("title")`Slides`);
         },
         get children() {
             return (
@@ -546,7 +546,7 @@ export function CarouselDots(
                         {(index) => (
                             <button
                                 type="button"
-                                aria-label={locale.render(t`Go to slide ${index + 1}`)}
+                                aria-label={locale().render(t`Go to slide ${index + 1}`)}
                                 aria-current={control.index() === index ? "true" : undefined}
                                 data-slot="carousel-dot"
                                 onClick={() => control.go(index)}

@@ -91,7 +91,7 @@ export const objectPropertiesNote = defineScenario({
         return (
             <ObjectProperties>
                 <ObjectPropertiesTitle>
-                    {locale.render(t.context("title")`Properties`)}
+                    {locale().render(t.context("title")`Properties`)}
                 </ObjectPropertiesTitle>
                 <ObjectPropertiesValues>
                     <ObjectProperty object={note} row={row} name="stage" />
@@ -114,7 +114,7 @@ export const objectPropertiesLabeled = defineScenario({
         return (
             <ObjectProperties>
                 <ObjectPropertiesTitle>
-                    {locale.render(t.context("title")`Properties`)}
+                    {locale().render(t.context("title")`Properties`)}
                 </ObjectPropertiesTitle>
                 <DataList orientation="horizontal">
                     <For each={["stage", "dueOn"]}>

@@ -136,7 +136,7 @@ export const MotionField = defineComponent({
 
         // call each animation by its place
         const animationLabel = (index: number): string =>
-            locale.render(t.context("label")`Animation ${index + 1}`);
+            locale().render(t.context("label")`Animation ${index + 1}`);
 
         return (
             <Show
@@ -157,7 +157,7 @@ export const MotionField = defineComponent({
 
                         {/* How it moves between states, enters and exits */}
                         <TransitionInput
-                            label={locale.render(t.context("label")`Transition`)}
+                            label={locale().render(t.context("label")`Transition`)}
                             aria-label={undefined}
                             disabled={properties.disabled}
                             value={motion().transition}
@@ -165,7 +165,7 @@ export const MotionField = defineComponent({
                         />
 
                         {/* The values of each state, the next free state added */}
-                        <ValueSet label={locale.render(t.context("label")`States`)}>
+                        <ValueSet label={locale().render(t.context("label")`States`)}>
                             <ValueSetActions>
                                 <Show
                                     when={MotionState.options.find(
@@ -178,7 +178,7 @@ export const MotionField = defineComponent({
                                             variant="ghost"
                                             size="sm"
                                             isIconOnly
-                                            aria-label={locale.render(
+                                            aria-label={locale().render(
                                                 t.context("action")`Add state`,
                                             )}
                                             disabled={properties.disabled}
@@ -203,7 +203,7 @@ export const MotionField = defineComponent({
                             <ValueStack
                                 items={motion().states}
                                 label={(index) =>
-                                    locale.render(
+                                    locale().render(
                                         MOTION_STATES[
                                             present(motion().states[index], "a state").state
                                         ].title,
@@ -214,18 +214,18 @@ export const MotionField = defineComponent({
                             >
                                 {(each, index) => {
                                     const title = () =>
-                                        locale.render(MOTION_STATES[each().state].title);
+                                        locale().render(MOTION_STATES[each().state].title);
 
                                     return (
                                         <>
                                             <ChoiceInput
-                                                aria-label={locale.render(
+                                                aria-label={locale().render(
                                                     t.context("label")`State`,
                                                 )}
                                                 required
                                                 disabled={properties.disabled}
                                                 choices={CHOICES.state.map((state) =>
-                                                    Choice.of(state, locale),
+                                                    Choice.of(state, locale()),
                                                 )}
                                                 value={each().state}
                                                 onValueChange={(next) =>
@@ -258,18 +258,18 @@ export const MotionField = defineComponent({
                         </ValueSet>
 
                         {/* The frames it enters from and exits to */}
-                        <ValueSet label={locale.render(t.context("label")`Enter`)}>
+                        <ValueSet label={locale().render(t.context("label")`Enter`)}>
                             <FramePopover
-                                label={locale.render(t.context("label")`Enter`)}
+                                label={locale().render(t.context("label")`Enter`)}
                                 value={motion().enter}
                                 variant="outline"
                                 disabled={properties.disabled}
                                 onValueChange={(enter) => change({ enter })}
                             />
                         </ValueSet>
-                        <ValueSet label={locale.render(t.context("label")`Exit`)}>
+                        <ValueSet label={locale().render(t.context("label")`Exit`)}>
                             <FramePopover
-                                label={locale.render(t.context("label")`Exit`)}
+                                label={locale().render(t.context("label")`Exit`)}
                                 value={motion().exit}
                                 variant="outline"
                                 disabled={properties.disabled}
@@ -278,13 +278,13 @@ export const MotionField = defineComponent({
                         </ValueSet>
 
                         {/* Its animations, each picked apart */}
-                        <ValueSet label={locale.render(t.context("label")`Animations`)}>
+                        <ValueSet label={locale().render(t.context("label")`Animations`)}>
                             <ValueSetActions>
                                 <Button
                                     variant="ghost"
                                     size="sm"
                                     isIconOnly
-                                    aria-label={locale.render(t.context("action")`Add animation`)}
+                                    aria-label={locale().render(t.context("action")`Add animation`)}
                                     disabled={properties.disabled}
                                     onClick={() =>
                                         change({
@@ -347,10 +347,10 @@ export const MotionField = defineComponent({
                         </ValueSet>
 
                         {/* How it delays its children, one after another */}
-                        <ValueSet label={locale.render(t.context("label")`Stagger`)}>
+                        <ValueSet label={locale().render(t.context("label")`Stagger`)}>
                             <FieldGroup columns={2}>
                                 <TimeInput
-                                    aria-label={locale.render(t.context("label")`Delay`)}
+                                    aria-label={locale().render(t.context("label")`Delay`)}
                                     icon="hourglass"
                                     disabled={properties.disabled}
                                     value={motion().stagger.delay}
@@ -359,10 +359,10 @@ export const MotionField = defineComponent({
                                     }
                                 />
                                 <ChoiceInput
-                                    aria-label={locale.render(t.context("label")`Starts from`)}
+                                    aria-label={locale().render(t.context("label")`Starts from`)}
                                     required
                                     disabled={properties.disabled}
-                                    choices={CHOICES.from.map((each) => Choice.of(each, locale))}
+                                    choices={CHOICES.from.map((each) => Choice.of(each, locale()))}
                                     value={motion().stagger.from}
                                     onValueChange={(next) =>
                                         change({
@@ -409,7 +409,7 @@ function ViewTransitionInput(properties: {
     const problem = (): string | undefined =>
         typed() === "" || ViewTransitionName.safeParse(typed()).success
             ? undefined
-            : locale.render(t`Start with a letter, then use letters, digits, - and _`);
+            : locale().render(t`Start with a letter, then use letters, digits, - and _`);
     const type = (text: string): void => {
         setTyped(text);
         const name = ViewTransitionName.safeParse(text).data;
@@ -422,10 +422,10 @@ function ViewTransitionInput(properties: {
 
     return (
         <Field invalid={problem() !== undefined}>
-            <FieldLabel>{locale.render(t.context("label")`View transition`)}</FieldLabel>
+            <FieldLabel>{locale().render(t.context("label")`View transition`)}</FieldLabel>
             <Input
                 value={typed()}
-                placeholder={locale.render(t.context("label")`None`)}
+                placeholder={locale().render(t.context("label")`None`)}
                 disabled={properties.disabled}
                 onInput={(event) => type(event.currentTarget.value)}
             />

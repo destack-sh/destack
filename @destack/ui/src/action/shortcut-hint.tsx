@@ -71,7 +71,7 @@ export function ShortcutHint(): JSX.Element {
 
             return action === undefined || key === undefined
                 ? []
-                : [{ keys, title: actions.sentence(action, null, locale, binding.input) }];
+                : [{ keys, title: actions.sentence(action, null, locale(), binding.input) }];
         });
     };
 

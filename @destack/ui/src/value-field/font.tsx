@@ -169,20 +169,20 @@ export function FontPicker(properties: {
                     )}
                 />
                 <PopoverContent align="start" xstyle={styles.menu}>
-                    <Command aria-label={locale.render(t.context("title")`Fonts`)}>
+                    <Command aria-label={locale().render(t.context("title")`Fonts`)}>
                         <CommandInput
-                            placeholder={locale.render(t.context("label")`Search fonts…`)}
+                            placeholder={locale().render(t.context("label")`Search fonts…`)}
                             onValueChange={setTyped}
                         />
                         <CommandList>
                             <CommandEmpty>
-                                {locale.render(t.context("title")`No fonts.`)}
+                                {locale().render(t.context("title")`No fonts.`)}
                             </CommandEmpty>
                             <For each={groups()}>
                                 {(group) => (
                                     <CommandGroup>
                                         <CommandGroupLabel>
-                                            {locale.render(group.title)}
+                                            {locale().render(group.title)}
                                         </CommandGroupLabel>
                                         <For each={group.typefaces}>
                                             {(typeface) => (
@@ -209,10 +209,12 @@ export function FontPicker(properties: {
                             </For>
                             <Show when={catalog.isLocalListed && catalog.local().length === 0}>
                                 <CommandItem
-                                    value={locale.render(t.context("action")`Show installed fonts`)}
+                                    value={locale().render(
+                                        t.context("action")`Show installed fonts`,
+                                    )}
                                     onSelect={() => void catalog.listLocal()}
                                 >
-                                    {locale.render(t.context("action")`Show installed fonts`)}
+                                    {locale().render(t.context("action")`Show installed fonts`)}
                                 </CommandItem>
                             </Show>
                             <Show when={isNew()}>
@@ -220,7 +222,7 @@ export function FontPicker(properties: {
                                     value={typed()}
                                     onSelect={() => pick(FontFamily.read(typed()))}
                                 >
-                                    {locale.render(t.context("action")`Use ${typed().trim()}`)}
+                                    {locale().render(t.context("action")`Use ${typed().trim()}`)}
                                 </CommandItem>
                             </Show>
                         </CommandList>
@@ -242,12 +244,12 @@ export function FontWeightInput(properties: InputProperties<Bindable<FontWeight>
         const drawn = typeface()?.weights("normal");
         const named = Object.values(FONT_WEIGHTS)
             .filter((each) => drawn === undefined || drawn.includes(each.weight))
-            .map((each) => Choice.of({ value: each.weight, title: each.title }, locale));
+            .map((each) => Choice.of({ value: each.weight, title: each.title }, locale()));
 
         // add the weight given where no name fits it
         const isNamed = named.some((each) => each.value === weight);
 
-        return isNamed ? named : [...named, Choice.of({ value: weight }, locale)];
+        return isNamed ? named : [...named, Choice.of({ value: weight }, locale())];
     };
 
     return (
@@ -285,7 +287,7 @@ export function FontStyleInput(properties: InputProperties<FontStyle>): JSX.Elem
             aria-label={properties["aria-label"]}
             required
             disabled={properties.disabled}
-            choices={STYLE_CHOICES.map((each) => Choice.of(each, locale))}
+            choices={STYLE_CHOICES.map((each) => Choice.of(each, locale()))}
             value={properties.value ?? START_STYLE}
             onValueChange={(next) => properties.onValueChange(FontStyle.parse(next))}
         />

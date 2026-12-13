@@ -19,13 +19,13 @@ export function PaletteSourcesInput(properties: ValueInputProperties): JSX.Eleme
         );
     });
     const sources = (): Choice[] => [
-        { value: "windows", title: locale.render(t.context("option")`Windows`) },
-        { value: "spaces", title: locale.render(t.context("option")`Spaces`) },
-        { value: "recent", title: locale.render(t.context("option")`Recent`) },
+        { value: "windows", title: locale().render(t.context("option")`Windows`) },
+        { value: "spaces", title: locale().render(t.context("option")`Spaces`) },
+        { value: "recent", title: locale().render(t.context("option")`Recent`) },
         ...packages().flatMap(({ each, declared }) =>
             declared === undefined || declared.views.length === 0
                 ? []
-                : [{ value: each.packageId, title: locale.render(declared.title) }],
+                : [{ value: each.packageId, title: locale().render(declared.title) }],
         ),
     ];
     const off = (): ReadonlySet<string> =>

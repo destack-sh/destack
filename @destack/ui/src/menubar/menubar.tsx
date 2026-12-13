@@ -165,7 +165,7 @@ export function Menubar(properties: MenuElementProperties<HTMLDivElement>): JSX.
                 onKeyDown: (event) => {
                     // move between the triggers, leaving keys from inside a menu to the menu
                     if (event.target instanceof Element && event.target.matches(TRIGGER)) {
-                        control.list.focus.move(event, locale.direction);
+                        control.list.focus.move(event, locale().direction);
                     }
                 },
                 onFocusOut: (event) => control.list.focus.focusOut(event),

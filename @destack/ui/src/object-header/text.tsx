@@ -64,14 +64,14 @@ export function ObjectText(properties: ObjectTextProperties): JSX.Element {
 
                     {/* Text */}
                     <TextEditorContent
-                        aria-label={typeof label === "string" ? label : locale.render(label)}
+                        aria-label={typeof label === "string" ? label : locale().render(label)}
                         placeholder={properties.placeholder}
                     />
 
                     {/* Menus, bubble and handle */}
                     <TextEditorMenu
                         trigger="/"
-                        aria-label={locale.render(t.context("title")`Blocks`)}
+                        aria-label={locale().render(t.context("title")`Blocks`)}
                     >
                         <TextEditorMenuBlocks />
                     </TextEditorMenu>
@@ -103,7 +103,7 @@ function ObjectTextMentions(properties: {
     return (
         <TextEditorMenu
             trigger="@"
-            aria-label={locale.render(t.context("title")`Mentions`)}
+            aria-label={locale().render(t.context("title")`Mentions`)}
             onSearch={setSearch}
         >
             <For each={found.choices() ?? []}>

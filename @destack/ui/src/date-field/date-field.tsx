@@ -27,7 +27,7 @@ export const DateField = defineComponent({
     ): JSX.Element {
         // lay out the segments in the language
         const locale = useLocale();
-        const format = createMemo(() => new DateFormat(locale));
+        const format = createMemo(() => new DateFormat(locale()));
 
         return (
             <Show when={format()} keyed>

@@ -28,7 +28,7 @@ export const TimeField = defineComponent({
         // lay out the clock in the language
         const hourCycle = untrack(() => properties.hourCycle);
         const locale = useLocale();
-        const format = createMemo(() => new TimeFormat(locale, hourCycle));
+        const format = createMemo(() => new TimeFormat(locale(), hourCycle));
         const rest = omit(properties, "hourCycle");
 
         return (

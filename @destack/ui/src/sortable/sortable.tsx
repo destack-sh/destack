@@ -590,7 +590,7 @@ export class SortableControl {
             list.window() === undefined
                 ? (this.#measured.get(list.id) ?? [])
                 : this.#boundsOf(list);
-        const isBackward = this.manager.locale.direction === "rtl";
+        const isBackward = this.manager.locale().direction === "rtl";
         const found = items.findIndex(({ bounds }) => {
             // compare with its middle in the direction of the text
             const middle = bounds.left + bounds.width / 2;
@@ -981,7 +981,7 @@ export const SortableContainer = defineComponent({
                         ? properties.target(element)
                         : element,
                 orientation: () => properties.orientation,
-                label: () => properties.label ?? locale.render(t.context("title")`the list`),
+                label: () => properties.label ?? locale().render(t.context("title")`the list`),
                 accepts: () => properties.accepts ?? [DEFAULT_TYPE],
                 height: () => properties.height ?? 0,
                 allows: (item) => properties.allows?.(item) !== false,
@@ -1108,7 +1108,7 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
             label: () =>
                 properties.label ??
                 element?.textContent?.trim() ??
-                locale.render(t.context("title")`the item`),
+                locale().render(t.context("title")`the item`),
             accepts: () => [type],
             height: () => 0,
             allows: () => true,
@@ -1204,7 +1204,7 @@ export function SortableHandle(properties: SortableHandleProperties): JSX.Elemen
         {
             type: "button" as const,
             get "aria-label"() {
-                return locale.render(t.context("action")`Move`);
+                return locale().render(t.context("action")`Move`);
             },
             "data-slot": "sortable-handle",
             get "aria-pressed"(): "true" | "false" {

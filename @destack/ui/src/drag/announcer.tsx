@@ -12,7 +12,7 @@ export function DragAnnouncer(properties: { readonly manager: DragManager }): JS
         <>
             {/* Instructions every draggable points to */}
             <div id={properties.manager.instructionsId} hidden>
-                {locale.render(
+                {locale().render(
                     t`Press Space to pick up an item. Use the arrow keys to move it, Space to drop it and Escape to cancel.`,
                 )}
             </div>

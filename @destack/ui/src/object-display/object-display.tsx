@@ -201,7 +201,7 @@ export function ObjectDisplayTrigger(): JSX.Element {
         <PopoverTrigger
             render={(attributes) => <Button {...attributes} variant="ghost" size="sm" />}
         >
-            <Icon icon="sliders-horizontal" /> {locale.render(t.context("action")`Display`)}
+            <Icon icon="sliders-horizontal" /> {locale().render(t.context("action")`Display`)}
         </PopoverTrigger>
     );
 }
@@ -238,7 +238,7 @@ export function ObjectDisplayLayout(properties: {
     return (
         <ToggleGroup
             size="sm"
-            aria-label={locale.render(t.context("label")`Layout`)}
+            aria-label={locale().render(t.context("label")`Layout`)}
             value={display.view.layout.kind}
             disallowEmptySelection
             onValueChange={(kind) =>
@@ -255,7 +255,7 @@ export function ObjectDisplayLayout(properties: {
                 {(layout) => (
                     <ToggleGroupItem value={layout.kind} xstyle={styles.pill}>
                         <Icon icon={ICONS[layout.kind]} />
-                        {locale.render(ObjectLayout.titles[layout.kind])}
+                        {locale().render(ObjectLayout.titles[layout.kind])}
                     </ToggleGroupItem>
                 )}
             </For>
@@ -271,7 +271,7 @@ export function ObjectDisplayGrouping(): JSX.Element {
     return (
         <Field orientation="horizontal" xstyle={styles.row}>
             <FieldLabel xstyle={styles.label}>
-                {locale.render(t.context("label")`Grouping`)}
+                {locale().render(t.context("label")`Grouping`)}
             </FieldLabel>
             <Select
                 size="sm"
@@ -291,7 +291,9 @@ export function ObjectDisplayGrouping(): JSX.Element {
                 <SelectContent>
                     <For each={display.object.groupings()}>
                         {(grouping) => (
-                            <SelectItem value={grouping.name}>{grouping.title(locale)}</SelectItem>
+                            <SelectItem value={grouping.name}>
+                                {grouping.title(locale())}
+                            </SelectItem>
                         )}
                     </For>
                 </SelectContent>
@@ -314,7 +316,7 @@ export function ObjectDisplaySubgrouping(): JSX.Element {
             {(by) => (
                 <Field orientation="horizontal" xstyle={styles.row}>
                     <FieldLabel xstyle={styles.label}>
-                        {locale.render(t.context("label")`Sub-grouping`)}
+                        {locale().render(t.context("label")`Sub-grouping`)}
                     </FieldLabel>
                     <Select
                         size="sm"
@@ -332,12 +334,12 @@ export function ObjectDisplaySubgrouping(): JSX.Element {
                         </SelectTrigger>
                         <SelectContent>
                             <SelectItem value={NONE}>
-                                {locale.render(t.context("option")`No grouping`)}
+                                {locale().render(t.context("option")`No grouping`)}
                             </SelectItem>
                             <For each={groupings()}>
                                 {(grouping) => (
                                     <SelectItem value={grouping.name}>
-                                        {grouping.title(locale)}
+                                        {grouping.title(locale())}
                                     </SelectItem>
                                 )}
                             </For>
@@ -357,7 +359,7 @@ export function ObjectDisplayFacet(): JSX.Element {
     return (
         <Field orientation="horizontal" xstyle={styles.row}>
             <FieldLabel xstyle={styles.label}>
-                {locale.render(t.context("label")`Facet`)}
+                {locale().render(t.context("label")`Facet`)}
             </FieldLabel>
             <Select
                 size="sm"
@@ -372,11 +374,13 @@ export function ObjectDisplayFacet(): JSX.Element {
                 </SelectTrigger>
                 <SelectContent>
                     <SelectItem value={NONE}>
-                        {locale.render(t.context("option")`No facet`)}
+                        {locale().render(t.context("option")`No facet`)}
                     </SelectItem>
                     <For each={display.object.groupings()}>
                         {(grouping) => (
-                            <SelectItem value={grouping.name}>{grouping.title(locale)}</SelectItem>
+                            <SelectItem value={grouping.name}>
+                                {grouping.title(locale())}
+                            </SelectItem>
                         )}
                     </For>
                 </SelectContent>
@@ -399,13 +403,13 @@ export function ObjectDisplayOrdering(): JSX.Element {
         <Field orientation="horizontal" xstyle={styles.row}>
             <div {...style.attrs(styles.labelled)}>
                 <FieldLabel xstyle={styles.label}>
-                    {locale.render(t.context("label")`Ordering`)}
+                    {locale().render(t.context("label")`Ordering`)}
                 </FieldLabel>
                 <Button
                     variant="ghost"
                     size="sm"
                     disabled={ordering() === undefined}
-                    aria-label={locale.render(
+                    aria-label={locale().render(
                         direction() === "asc"
                             ? t.context("option")`Ascending`
                             : t.context("option")`Descending`,
@@ -435,7 +439,9 @@ export function ObjectDisplayOrdering(): JSX.Element {
                 </SelectTrigger>
                 <SelectContent>
                     <For each={display.object.sorts()}>
-                        {(sort) => <SelectItem value={sort.name}>{sort.title(locale)}</SelectItem>}
+                        {(sort) => (
+                            <SelectItem value={sort.name}>{sort.title(locale())}</SelectItem>
+                        )}
                     </For>
                 </SelectContent>
             </Select>
@@ -451,7 +457,7 @@ export function ObjectDisplayEmptyGroups(): JSX.Element {
     return (
         <Field orientation="horizontal" xstyle={styles.row}>
             <FieldLabel xstyle={styles.label}>
-                {locale.render(t.context("label")`Empty groups`)}
+                {locale().render(t.context("label")`Empty groups`)}
             </FieldLabel>
             <Switch
                 size="sm"
@@ -471,7 +477,7 @@ export function ObjectDisplayCompleted(): JSX.Element {
         <Show when={display.object.isFinishable}>
             <Field orientation="horizontal" xstyle={styles.row}>
                 <FieldLabel xstyle={styles.label}>
-                    {locale.render(t.context("label")`Completed`)}
+                    {locale().render(t.context("label")`Completed`)}
                 </FieldLabel>
                 <Select
                     size="sm"
@@ -488,7 +494,7 @@ export function ObjectDisplayCompleted(): JSX.Element {
                         <For each={ObjectCompleted.options}>
                             {(completed) => (
                                 <SelectItem value={completed}>
-                                    {locale.render(COMPLETED_TITLES[completed])}
+                                    {locale().render(COMPLETED_TITLES[completed])}
                                 </SelectItem>
                             )}
                         </For>
@@ -508,7 +514,7 @@ export function ObjectDisplayNested(): JSX.Element {
         <Show when={display.object.tree !== undefined}>
             <Field orientation="horizontal" xstyle={styles.row}>
                 <FieldLabel xstyle={styles.label}>
-                    {locale.render(t.context("label")`Nested`)}
+                    {locale().render(t.context("label")`Nested`)}
                 </FieldLabel>
                 <Switch
                     size="sm"
@@ -537,12 +543,12 @@ export function ObjectDisplayFields(properties: {
     return (
         <>
             <span {...style.attrs(styles.heading)}>
-                {locale.render(t.context("label")`Properties`)}
+                {locale().render(t.context("label")`Properties`)}
             </span>
             <ToggleGroup
                 multiple
                 size="sm"
-                aria-label={locale.render(t.context("label")`Properties`)}
+                aria-label={locale().render(t.context("label")`Properties`)}
                 value={[...(display.view.fields ?? [])]}
                 onValueChange={(values) =>
                     display.arrange({
@@ -554,7 +560,7 @@ export function ObjectDisplayFields(properties: {
                 <For each={offered()}>
                     {(name) => (
                         <ToggleGroupItem value={name} xstyle={styles.chip}>
-                            {locale.render(present(label(name), `the label of '${name}'`))}
+                            {locale().render(present(label(name), `the label of '${name}'`))}
                         </ToggleGroupItem>
                     )}
                 </For>
@@ -595,12 +601,12 @@ export function ObjectDisplayChanges(properties: ObjectDisplayChangesProperties)
         <Show when={properties.isChanged}>
             <Separator />
             <ObjectDisplayFooter>
-                <ObjectDisplayNote>{locale.render(t`Changed by you`)}</ObjectDisplayNote>
+                <ObjectDisplayNote>{locale().render(t`Changed by you`)}</ObjectDisplayNote>
                 <Button variant="ghost" size="sm" onClick={() => properties.onReset()}>
-                    {locale.render(t.context("action")`Reset`)}
+                    {locale().render(t.context("action")`Reset`)}
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => properties.onShare()}>
-                    {locale.render(t.context("action")`Use for everyone`)}
+                    {locale().render(t.context("action")`Use for everyone`)}
                 </Button>
             </ObjectDisplayFooter>
         </Show>

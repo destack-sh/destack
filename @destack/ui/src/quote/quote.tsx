@@ -89,7 +89,7 @@ export function QuoteDismiss(properties: ButtonProperties): JSX.Element {
             variant="ghost"
             size="sm"
             shape="round"
-            aria-label={locale.render(t.context("action")`Remove quote`)}
+            aria-label={locale().render(t.context("action")`Remove quote`)}
             {...properties}
             xstyle={[styles.dismiss, properties.xstyle]}
         >

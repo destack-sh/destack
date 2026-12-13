@@ -21,5 +21,5 @@ export const indicator = style.create({
 export function DisclosureCaret(): JSX.Element {
     const locale = useLocale();
 
-    return <Icon icon={locale.direction === "rtl" ? "chevron-left" : "chevron-right"} />;
+    return <Icon icon={locale().direction === "rtl" ? "chevron-left" : "chevron-right"} />;
 }

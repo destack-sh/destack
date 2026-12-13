@@ -23,11 +23,11 @@ export function ActionInputField(properties: ActionInputFieldProperties): JSX.El
     // label it as people call it
     const locale = useLocale();
     const input = (): ActionInput => properties.input;
-    const label = (): string => input().title(locale);
+    const label = (): string => input().title(locale());
     const description = (): string | undefined => {
         const said = input().description;
 
-        return said === undefined ? undefined : locale.render(said);
+        return said === undefined ? undefined : locale().render(said);
     };
 
     return (

@@ -1073,7 +1073,7 @@ export function GridList<Item>(properties: GridListProperties<Item>): JSX.Elemen
             return control.selection?.isMultiple() === true ? ("true" as const) : undefined;
         },
         ref: [(element: HTMLElement) => control.attach(element), ...control.handlers()],
-        onKeyDown: (event: KeyboardEvent) => control.keyDown(event, locale.direction, actions),
+        onKeyDown: (event: KeyboardEvent) => control.keyDown(event, locale().direction, actions),
         onFocusOut: (event: FocusEvent & { readonly currentTarget: Element }) =>
             control.focus.focusOut(event),
     };

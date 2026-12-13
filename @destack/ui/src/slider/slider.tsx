@@ -243,7 +243,7 @@ export class SliderControl {
     /** Set the thumb a pointer drags. */
     readonly #setDragged: (index: number | undefined) => void;
     /** The reader's locale. */
-    readonly #locale: Localization;
+    readonly #locale: Accessor<Localization>;
     /** Replace the values and tell the change handler. */
     readonly #setValues: (values: readonly number[]) => void;
 
@@ -251,7 +251,7 @@ export class SliderControl {
     constructor(
         properties: RenderProperties<SliderAttributes, typeof SLIDER_PROPERTIES>,
         fieldControl: FieldControl | null,
-        locale: Localization,
+        locale: Accessor<Localization>,
     ) {
         // follow the controlled values or the slider's own, the middle of the range by default
         const middle = untrack(
@@ -336,7 +336,7 @@ export class SliderControl {
 
     /** Write a value as its format says. */
     write(value: number): string {
-        return this.#locale.number(value, this.properties.format);
+        return this.#locale().number(value, this.properties.format);
     }
 
     /** Set a thumb's value on its step, between its neighbours. */
@@ -367,8 +367,8 @@ export class SliderControl {
     press(index: number, event: KeyboardEvent): void {
         // step towards the end by Page Up and Shift with up or right
         const large = this.properties.largeStep ?? LARGE_STEP;
-        const isForward = this.#locale.direction === "rtl" ? "ArrowLeft" : "ArrowRight";
-        const isBackward = this.#locale.direction === "rtl" ? "ArrowRight" : "ArrowLeft";
+        const isForward = this.#locale().direction === "rtl" ? "ArrowLeft" : "ArrowRight";
+        const isBackward = this.#locale().direction === "rtl" ? "ArrowRight" : "ArrowLeft";
         const isUp = event.key === "PageUp" || (event.shiftKey && event.key === "ArrowUp");
         const isDown = event.key === "PageDown" || (event.shiftKey && event.key === "ArrowDown");
         const steps =
@@ -445,7 +445,7 @@ export class SliderControl {
         // measure between the thumbs' places at both ends
         const box = slider.getBoundingClientRect();
         const thumb = Math.min(box.width, box.height);
-        const isReversed = this.#locale.direction === "rtl";
+        const isReversed = this.#locale().direction === "rtl";
         const across = isReversed ? box.right - clientX : clientX - box.left;
         const along = this.isVertical() ? box.bottom - clientY : across;
         const length = (this.isVertical() ? box.height : box.width) - thumb;
@@ -774,7 +774,7 @@ export function SliderThumb(properties: SliderThumbProperties): JSX.Element {
             disabled={control.isDisabled()}
             aria-label={
                 isRange()
-                    ? locale.render(
+                    ? locale().render(
                           index() === 0 ? t.context("label")`Minimum` : t.context("label")`Maximum`,
                       )
                     : control.properties["aria-label"]

@@ -57,7 +57,7 @@ export const PasswordField = defineComponent({
                     <InputGroupButton
                         isIconOnly
                         size="sm"
-                        aria-label={locale.render(t.context("action")`Show password`)}
+                        aria-label={locale().render(t.context("action")`Show password`)}
                         aria-pressed={isVisible() ? "true" : "false"}
                         disabled={
                             properties.disabled === true || fieldControl?.isDisabled() === true

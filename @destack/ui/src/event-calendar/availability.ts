@@ -92,14 +92,14 @@ export class CalendarAvailability {
         const locale = this.#locale;
         const zone = this.#timeZone();
         const lineOf = (day: PlainDate, spans: readonly AvailabilitySpan[]) => {
-            const date = locale.plainDate(day, {
+            const date = locale().plainDate(day, {
                 weekday: "short",
                 month: "short",
                 day: "numeric",
             });
             const times = spans
                 .map((span) =>
-                    locale.dateRange(span.start, span.end, {
+                    locale().dateRange(span.start, span.end, {
                         hour: "numeric",
                         minute: "2-digit",
                         timeZone: zone,
@@ -127,7 +127,7 @@ export class CalendarAvailability {
             return [found.label, ...lines];
         });
 
-        return [...blocks.flat(), locale.render(t`Times in ${zone}`)].join("\n");
+        return [...blocks.flat(), locale().render(t`Times in ${zone}`)].join("\n");
     }
 }
 

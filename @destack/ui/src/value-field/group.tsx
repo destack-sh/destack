@@ -174,7 +174,7 @@ export function ValueNone(properties: {
                     variant="ghost"
                     size="sm"
                     isIconOnly
-                    aria-label={locale.render(t.context("action")`Add ${name()}`)}
+                    aria-label={locale().render(t.context("action")`Add ${name()}`)}
                     disabled={properties.disabled}
                     onClick={() => properties.onAdd()}
                 >
@@ -251,7 +251,7 @@ export function ValueStack<Item>(properties: ValueStackProperties<Item>): JSX.El
                                                 variant="ghost"
                                                 size="sm"
                                                 isIconOnly
-                                                aria-label={locale.render(
+                                                aria-label={locale().render(
                                                     t.context(
                                                         "action",
                                                     )`Show ${properties.label(index)}`,
@@ -277,7 +277,7 @@ export function ValueStack<Item>(properties: ValueStackProperties<Item>): JSX.El
                                         variant="ghost"
                                         size="sm"
                                         isIconOnly
-                                        aria-label={locale.render(
+                                        aria-label={locale().render(
                                             t.context("action")`Remove ${properties.label(index)}`,
                                         )}
                                         disabled={properties.disabled}

@@ -137,7 +137,7 @@ function ColorRow(properties: {
                                     size="sm"
                                     isIconOnly
                                     disabled={properties.disabled}
-                                    aria-label={locale.render(t.context("action")`Pick a color`)}
+                                    aria-label={locale().render(t.context("action")`Pick a color`)}
                                 >
                                     <ColorSwatch color={properties.value} />
                                 </Button>
@@ -146,15 +146,17 @@ function ColorRow(properties: {
                         <PopoverContent aria-label={properties.label} xstyle={styles.picker}>
                             <Show when={properties.onBind} fallback={own()}>
                                 <Tabs defaultValue="custom">
-                                    <TabsList aria-label={locale.render(t.context("title")`Color`)}>
+                                    <TabsList
+                                        aria-label={locale().render(t.context("title")`Color`)}
+                                    >
                                         <TabsTrigger value="custom">
                                             <TabsTitle>
-                                                {locale.render(t.context("title")`Custom`)}
+                                                {locale().render(t.context("title")`Custom`)}
                                             </TabsTitle>
                                         </TabsTrigger>
                                         <TabsTrigger value="tokens">
                                             <TabsTitle>
-                                                {locale.render(t.context("title")`Tokens`)}
+                                                {locale().render(t.context("title")`Tokens`)}
                                             </TabsTitle>
                                         </TabsTrigger>
                                     </TabsList>
@@ -250,7 +252,7 @@ export function PaletteInput(
                                                     variant="outline"
                                                     isIconOnly
                                                     disabled={properties.disabled}
-                                                    aria-label={locale.render(
+                                                    aria-label={locale().render(
                                                         t.context("label")`Color ${index() + 1}`,
                                                     )}
                                                 >
@@ -259,7 +261,7 @@ export function PaletteInput(
                                             )}
                                         />
                                         <PopoverContent
-                                            aria-label={locale.render(
+                                            aria-label={locale().render(
                                                 t.context("label")`Color ${index() + 1}`,
                                             )}
                                             xstyle={styles.picker}
@@ -275,7 +277,7 @@ export function PaletteInput(
                                                     variant="ghost"
                                                     isIconOnly
                                                     disabled={index() === 0}
-                                                    aria-label={locale.render(
+                                                    aria-label={locale().render(
                                                         t.context("action")`Move earlier`,
                                                     )}
                                                     onClick={() =>
@@ -284,7 +286,7 @@ export function PaletteInput(
                                                 >
                                                     <Icon
                                                         icon={
-                                                            locale.direction === "rtl"
+                                                            locale().direction === "rtl"
                                                                 ? "chevron-right"
                                                                 : "chevron-left"
                                                         }
@@ -294,14 +296,14 @@ export function PaletteInput(
                                                     variant="ghost"
                                                     isIconOnly
                                                     disabled={index() === colors().length - 1}
-                                                    aria-label={locale.render(
+                                                    aria-label={locale().render(
                                                         t.context("action")`Move later`,
                                                     )}
                                                     onClick={() => write(swap(colors(), index()))}
                                                 >
                                                     <Icon
                                                         icon={
-                                                            locale.direction === "rtl"
+                                                            locale().direction === "rtl"
                                                                 ? "chevron-left"
                                                                 : "chevron-right"
                                                         }
@@ -315,7 +317,7 @@ export function PaletteInput(
                                                     }
                                                 >
                                                     <Icon icon="minus" />
-                                                    {locale.render(
+                                                    {locale().render(
                                                         t.context("action")`Remove color`,
                                                     )}
                                                 </Button>
@@ -331,7 +333,7 @@ export function PaletteInput(
                     variant="ghost"
                     isIconOnly
                     disabled={properties.disabled === true || isMost()}
-                    aria-label={locale.render(t.context("action")`Add color`)}
+                    aria-label={locale().render(t.context("action")`Add color`)}
                     onClick={() => write([...colors(), colors().at(-1) ?? FIRST_COLOR])}
                 >
                     <Icon icon="plus" />

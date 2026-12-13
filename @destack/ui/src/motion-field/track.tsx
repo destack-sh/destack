@@ -152,10 +152,10 @@ export function KeyframeTrack(properties: KeyframeTrackProperties): JSX.Element 
                     <button
                         type="button"
                         data-slot="keyframe-track-keyframe"
-                        aria-label={locale.render(
+                        aria-label={locale().render(
                             t.context(
                                 "label",
-                            )`Keyframe at ${locale.number(offset(), { style: "percent" })}`,
+                            )`Keyframe at ${locale().number(offset(), { style: "percent" })}`,
                         )}
                         aria-pressed={properties.selected === index ? "true" : "false"}
                         disabled={properties.disabled}
@@ -196,7 +196,7 @@ export function TrackField(properties: {
     // select a keyframe, the first at first, following it as changes reorder the keyframes
     const locale = useLocale();
     const [selected, setSelected] = createSignal(0);
-    const title = (): string => locale.render(MOTION_PROPERTIES[properties.value.property].title);
+    const title = (): string => locale().render(MOTION_PROPERTIES[properties.value.property].title);
     const keyframe = () => properties.value.keyframes[selected()];
     const isLast = (): boolean => selected() === properties.value.keyframes.length - 1;
     const place = (next: TrackPlace): void => {
@@ -216,7 +216,7 @@ export function TrackField(properties: {
                         variant="ghost"
                         size="sm"
                         isIconOnly
-                        aria-label={locale.render(t.context("action")`Add keyframe`)}
+                        aria-label={locale().render(t.context("action")`Add keyframe`)}
                         disabled={properties.disabled}
                         onClick={() => place(MotionTrack.split(properties.value, selected()))}
                     >
@@ -226,7 +226,7 @@ export function TrackField(properties: {
                         variant="ghost"
                         size="sm"
                         isIconOnly
-                        aria-label={locale.render(t.context("action")`Remove track`)}
+                        aria-label={locale().render(t.context("action")`Remove track`)}
                         disabled={properties.disabled}
                         onClick={() => properties.onRemove()}
                     >
@@ -252,10 +252,10 @@ export function TrackField(properties: {
                 {(current) => (
                     <div {...style.attrs(fieldStyles.keyframe)}>
                         <Field orientation="horizontal">
-                            <FieldLabel>{locale.render(t.context("label")`Offset`)}</FieldLabel>
+                            <FieldLabel>{locale().render(t.context("label")`Offset`)}</FieldLabel>
                             <div {...style.attrs(fieldStyles.row)}>
                                 <NumberInput
-                                    aria-label={locale.render(t.context("label")`Offset`)}
+                                    aria-label={locale().render(t.context("label")`Offset`)}
                                     min={0}
                                     max={1}
                                     step={0.01}
@@ -279,7 +279,9 @@ export function TrackField(properties: {
                                     variant="ghost"
                                     size="sm"
                                     isIconOnly
-                                    aria-label={locale.render(t.context("action")`Remove keyframe`)}
+                                    aria-label={locale().render(
+                                        t.context("action")`Remove keyframe`,
+                                    )}
                                     disabled={
                                         properties.disabled === true ||
                                         properties.value.keyframes.length === 1
@@ -291,7 +293,7 @@ export function TrackField(properties: {
                             </div>
                         </Field>
                         <ValueField
-                            label={locale.render(t.context("label")`Value`)}
+                            label={locale().render(t.context("label")`Value`)}
                             layout="fieldset"
                             value={MotionValue.parse({
                                 property: properties.value.property,
@@ -311,7 +313,7 @@ export function TrackField(properties: {
                         </ValueField>
                         <Show when={!isLast()}>
                             <TimingField
-                                label={locale.render(t.context("label")`Easing`)}
+                                label={locale().render(t.context("label")`Easing`)}
                                 aria-label={undefined}
                                 disabled={properties.disabled}
                                 value={current().easing}

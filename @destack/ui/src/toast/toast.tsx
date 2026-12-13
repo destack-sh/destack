@@ -389,8 +389,8 @@ export const Toaster = defineComponent({
         // report a change that failed to the person, with the reason its error declares
         const reporting = useActions().report(({ key, title, reason }) => {
             // replace the toast of its last failure
-            const rendered = locale.render(title);
-            manager.error(locale.render(t`“${rendered}” did not work`), {
+            const rendered = locale().render(title);
+            manager.error(locale().render(t`“${rendered}” did not work`), {
                 id: key,
                 ...(reason === undefined
                     ? {}
@@ -498,7 +498,7 @@ export const Toaster = defineComponent({
                 {properties.children}
                 <section
                     ref={(element) => (region = element)}
-                    aria-label={locale.render(t.context("title")`Notifications`)}
+                    aria-label={locale().render(t.context("title")`Notifications`)}
                     aria-live="polite"
                     aria-relevant="additions text"
                     aria-atomic="false"
@@ -831,7 +831,7 @@ function ToastButtons(properties: {
                     isIconOnly
                     variant="ghost"
                     size="sm"
-                    aria-label={locale.render(t.context("action")`Close`)}
+                    aria-label={locale().render(t.context("action")`Close`)}
                     data-slot="toast-close"
                     onClick={() => properties.onDismiss()}
                 >

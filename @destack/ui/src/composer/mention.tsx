@@ -81,7 +81,7 @@ export function ComposerMention(properties: ComposerMentionProperties): JSX.Elem
     const composer = useComposer();
     const locale = useLocale();
     const control = new ComposerMentionControl(properties, composer);
-    composer.mention(control, () => locale.direction);
+    composer.mention(control, () => locale().direction);
 
     return (
         <Typeahead
@@ -90,7 +90,7 @@ export function ComposerMention(properties: ComposerMentionProperties): JSX.Elem
             side="top"
             align="start"
             data-slot="composer-mention"
-            aria-label={locale.render(t.context("label")`Mention`)}
+            aria-label={locale().render(t.context("label")`Mention`)}
         >
             <For each={properties.choices}>
                 {(choice, index) => (

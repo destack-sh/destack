@@ -112,10 +112,14 @@ export class NumberFieldControl {
     /** Set whether it is. */
     readonly #setUnreadable: Setter<boolean>;
     /** The language the number is written in. */
-    readonly #locale: Localization;
+    readonly #locale: Accessor<Localization>;
 
     /** Create the state of a number field. */
-    constructor(options: NumberFieldOptions, field: FieldControl | null, locale: Localization) {
+    constructor(
+        options: NumberFieldOptions,
+        field: FieldControl | null,
+        locale: Accessor<Localization>,
+    ) {
         // follow the controlled number or the field's own
         this.options = options;
         this.field = field;
@@ -169,7 +173,7 @@ export class NumberFieldControl {
             return unit === units[0] ? written : `${written}${unit ?? ""}`;
         }
 
-        return this.#locale.number(value, {
+        return this.#locale().number(value, {
             ...this.options.format,
             maximumFractionDigits: this.digits(),
         });
@@ -239,7 +243,7 @@ export class NumberFieldControl {
     /** Read a number from text in the field's format, undefined for text that is none. */
     read(text: string): number | undefined {
         return this.options.units === undefined
-            ? this.#locale.parseNumber(text, this.options.format)
+            ? this.#locale().parseNumber(text, this.options.format)
             : this.#quantity(text)?.value;
     }
 
@@ -281,16 +285,16 @@ export class NumberFieldControl {
     refusal(): string {
         // ask for a number in place of other text, once a person is done typing
         if (this.#isUnreadable()) {
-            return this.#locale.render(t`Enter a number`);
+            return this.#locale().render(t`Enter a number`);
         }
 
         // compare it with the limits
         const value = this.#text() === undefined ? this.value() : undefined;
         const { min, max } = this.options;
         if (value !== undefined && min !== undefined && value < min) {
-            return this.#locale.render(t`Choose ${this.#write(min)} or more.`);
+            return this.#locale().render(t`Choose ${this.#write(min)} or more.`);
         } else if (value !== undefined && max !== undefined && value > max) {
-            return this.#locale.render(t`Choose ${this.#write(max)} or less.`);
+            return this.#locale().render(t`Choose ${this.#write(max)} or less.`);
         }
 
         return "";

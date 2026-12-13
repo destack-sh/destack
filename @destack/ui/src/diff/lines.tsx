@@ -74,7 +74,7 @@ export function DiffCode(properties: {
             )}
             <Show when={isOpen()}>
                 <span
-                    title={locale.render(t`No line break at the end`)}
+                    title={locale().render(t`No line break at the end`)}
                     {...style.attrs(styles.open)}
                 >
                     <Icon icon="ban" size="0.9em" />
