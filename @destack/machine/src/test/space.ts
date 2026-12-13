@@ -87,11 +87,11 @@ import {
     schema,
 } from "@destack/schema";
 import { Simulation, type SimulationImage } from "@destack/environment/simulation";
-import { Handoff } from "../transfer/handoff.ts";
+import { TransferHandoff } from "../transfer/handoff.ts";
 import * as object from "@destack/installation/object";
 import { SocketRegistry, type InstallationBuild } from "../index.ts";
 import { Machine } from "../machine/machine.ts";
-import { Space } from "../space/space.ts";
+import { SpacePartition } from "../space/partition.ts";
 import { Universe } from "@destack/universe";
 import {
     MachineWorld,
@@ -116,7 +116,7 @@ import { TestGateway } from "./gateway.ts";
 import { TestRuntime } from "./runtime.ts";
 import type { Runtime } from "../runtime/index.ts";
 import { insertBuildScope, insertRelease } from "./install.ts";
-import { BunGraphStorage } from "../computer/graph.ts";
+import { BunGraphStorage } from "../bun/graph.ts";
 import { Linker } from "@destack/build";
 import { BuildObject, RemoteBuildStore, BuildStore } from "@destack/build/store";
 import { fixtureGraph, TestBuildStore, testStore } from "@destack/build/test";
@@ -496,7 +496,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     }
 
     /** The space as its machine serves it now. */
-    get space(): Promise<Space> {
+    get space(): Promise<SpacePartition> {
         return this.machine.space(this.id);
     }
 
@@ -1794,7 +1794,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
         // push it below the account's handle, then publish the account's packages in it
         const session = TestSpace.#session(home);
-        await machine.push(
+        await machine.cache.push(
             store,
             image,
             FIXTURE_ACCOUNT.id,
@@ -1977,7 +1977,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         // open the forge's home, then find the release there
         await this.#openedHome();
         const source = { kind: "release", version } as const;
-        const { version: row } = await this.machine.select(packageId, source);
+        const { version: row } = await this.machine.cache.select(packageId, source);
 
         return present(row, `the release ${version} of ${packageId}`);
     }
@@ -2341,7 +2341,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         readonly recorded: Pick<object.InstallationRevision, "release" | "declarations">;
     }> {
         // replicate the forge's release into the build store, and record it as the space's build
-        const image = await this.machine.resolve(packageId, version);
+        const image = await this.machine.cache.resolve(packageId, version);
         const space = await this.space;
         const reader = await space.root(packageId, image);
         const release = { package: packageId, version, image };
@@ -2611,11 +2611,15 @@ export class TestSpace implements AsyncDisposable, TestScope {
     }
 
     /** Connect to a served space's handoff as a caller on this space's machine. */
-    handoff(caller: TestCaller): Handoff {
+    handoff(caller: TestCaller): TransferHandoff {
         // send each request signed as the caller to the served stack package
         const { fetch } = caller.endpoint(installationPackage);
 
-        return Handoff.connect(SPACE_URL, (request) => fetch(request), this.machine.environment);
+        return TransferHandoff.connect(
+            SPACE_URL,
+            (request) => fetch(request),
+            this.machine.environment,
+        );
     }
 
     /** Fail on reports the test never took as refusals. */

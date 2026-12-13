@@ -32,7 +32,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { ObjectStore } from "@destack/object/server";
 import { canonicalize, Identifier, present, schema } from "@destack/schema";
-import { ProviderIndex, SpaceReplica, SpaceTransfer } from "../index.ts";
+import { ProviderIndex, TransferReplica, SpaceTransfer } from "../index.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** The identifiers the scenarios place, assign and publish. */
@@ -189,9 +189,9 @@ test("hand a database over", async () => {
     // follow the source's rows on the target while the source serves them
     const keyTables = [...decisionTables, accessInvitation, key.table];
     const replicaOf = (database: DatabaseConnection) =>
-        new SpaceReplica({ database, spaceId, scopes: [spaceId], tables: keyTables });
+        new TransferReplica({ database, spaceId, scopes: [spaceId], tables: keyTables });
     const [leaving, arriving] = [replicaOf(source.database), replicaOf(target.database)];
-    const transfer = (moving: SpaceReplica) =>
+    const transfer = (moving: TransferReplica) =>
         new SpaceTransfer({ placement, target: ids.machineB, space: moving });
     const replicating = new AbortController();
     const replicated = arriving.replica
@@ -244,7 +244,7 @@ test("hand a database over", async () => {
     await new ReplicaSet(target.database).wait(spaceId, fenced.position, AbortSignal.timeout(4000));
     replicating.abort();
     await replicated;
-    const digest = await SpaceReplica.digest(
+    const digest = await TransferReplica.digest(
         target.database,
         arriving.digestTables(),
         arriving.scopes,

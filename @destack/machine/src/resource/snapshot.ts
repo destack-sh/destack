@@ -11,7 +11,7 @@ import { Digest, type Identifier, nth, present } from "@destack/schema";
 import { Scope, RequestId } from "@destack/sync";
 import { Restore, restore, snapshot } from "@destack/installation/object";
 import { SpaceTransfer, type TransferOptions } from "../transfer/transfer.ts";
-import type { Handoff } from "../transfer/handoff.ts";
+import type { TransferHandoff } from "../transfer/handoff.ts";
 
 /** How long a snapshot no move retires stays in the store: a day. */
 const SNAPSHOT_RETENTION_MILLISECONDS = 24 * 60 * 60 * 1000;
@@ -345,7 +345,7 @@ function recording(space: BlobStore): {
 /** Read through a space's blobs from another machine's, leasing what it fetches for a day. */
 function relayed(
     space: BlobStore,
-    source: Handoff,
+    source: TransferHandoff,
     spaceId: Identifier<"space">,
 ): Pick<ContentStore, "read" | "batch" | "write" | "fetch"> {
     // read blobs from the source machine's store through its relay, in batches

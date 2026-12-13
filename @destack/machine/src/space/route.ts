@@ -16,7 +16,7 @@ import {
 } from "@destack/object";
 import { type Clock, copyRequest, Forwarded } from "@destack/environment";
 import { MachineError } from "../error/index.ts";
-import { SPACE_RETRY_MILLISECONDS } from "./space.ts";
+import { SPACE_RETRY_MILLISECONDS } from "./partition.ts";
 import { CALLER_HEADER } from "@destack/access";
 import {
     CLIENT_HEAD_HEADER,

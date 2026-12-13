@@ -5,7 +5,7 @@ import { copyRequest } from "@destack/environment";
 import { CLIENT_HEAD_HEADER, ROUTE_HEADER } from "@destack/object/workload";
 import { Route, type RouteRule } from "@destack/installation/object";
 import type { ViewMount } from "./origin.ts";
-import type { Mount } from "../space/space.ts";
+import type { Mount } from "../space/partition.ts";
 import { MachineError } from "../error/index.ts";
 
 /** A rule's filter of one kind. */

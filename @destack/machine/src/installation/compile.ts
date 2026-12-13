@@ -6,13 +6,13 @@ import { Scope, Subject } from "@destack/sync";
 import { recorded } from "@destack/workflow";
 import { implementWorkflow } from "@destack/workflow/server";
 import { Failure } from "@destack/error";
-import type { Space } from "../space/index.ts";
+import type { SpacePartition } from "../space/index.ts";
 
 /** The function a runner compiles a build with, which the compile workflow places. */
 export const BUILD_COMPILE = { name: "build.compile", workflow: compile } as const;
 
 /** Serve compiles: each run places its build's compile on a runner and records the outcome. */
-export function implementCompile(space: Space) {
+export function implementCompile(space: SpacePartition) {
     return implementWorkflow(compile, {
         run: async (step, input) => {
             // compile it on a checkout's own machine, else on the space's runner, refusing a release

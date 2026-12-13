@@ -60,7 +60,7 @@ const HandoffPath = {
 };
 
 /** A source machine's handoff of the spaces it moves away, as a target calls it. */
-export interface Handoff {
+export interface TransferHandoff {
     /** Follow the space's rows from a position, or from a complete run without one. */
     readonly watch: (
         input: { readonly spaceId: Identifier<"space">; readonly after?: LogPosition },
@@ -95,13 +95,13 @@ export interface Handoff {
 }
 
 /** How a target connects to a source's handoff. */
-export const Handoff = {
+export const TransferHandoff = {
     /** Connect to a source's handoff through a fetch reaching its stack package at a URL. */
     connect(
         url: string,
         fetch: (request: Request) => Promise<Response>,
         environment: Environment,
-    ): Handoff {
+    ): TransferHandoff {
         // call the source's stack package and its handoff mount below it
         const stack = ObjectCollection.http(installationPackage, { url, fetch }, environment);
         const mount = `${url}${HANDOFF_PATH}`;

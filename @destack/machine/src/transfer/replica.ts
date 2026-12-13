@@ -9,7 +9,7 @@ import { Recipient } from "@destack/identity";
 import { Scope, replica, replicaPosition } from "@destack/sync";
 import { Replica, Feed } from "@destack/sync/dataflow";
 import { type Fence, restore, snapshot, transfer } from "@destack/installation/object";
-import type { Handoff } from "./handoff.ts";
+import type { TransferHandoff } from "./handoff.ts";
 import { InstallationError } from "@destack/installation/error";
 
 /** The rows one digest page reads: 5000 rows of about 500 B give a page near 2.5 MB. */
@@ -36,7 +36,7 @@ const MACHINE_TABLES: ReadonlySet<Table> = new Set([
 ]);
 
 /** A space's move of its database. */
-export class SpaceReplica {
+export class TransferReplica {
     /** The space's database on this side of the move. */
     readonly database: DatabaseConnection;
     /** The space moving. */
@@ -53,7 +53,7 @@ export class SpaceReplica {
         database: DatabaseConnection,
         spaceId: Identifier<"space">,
         beside: readonly Table[],
-    ): Promise<SpaceReplica> {
+    ): Promise<TransferReplica> {
         // take the tables of the database and the given ones that store the space's rows
         const tables = [...database.tables, ...beside].filter((table) => {
             const scope = table[TABLE].columns["scope"];
@@ -76,7 +76,7 @@ export class SpaceReplica {
         // replicate the rows of the space and of every scope below it
         const scopes = await Scope.subtree(database.snapshot(), spaceId);
 
-        return new SpaceReplica({ database, spaceId, scopes, tables: ordered });
+        return new TransferReplica({ database, spaceId, scopes, tables: ordered });
     }
 
     /** Plan the replica of a space's rows in some tables of a database. */
@@ -100,8 +100,8 @@ export class SpaceReplica {
     }
 
     /** Plan the same replica over a known subtree, such as the one a source fenced. */
-    within(scopes: readonly string[]): SpaceReplica {
-        return new SpaceReplica({
+    within(scopes: readonly string[]): TransferReplica {
+        return new TransferReplica({
             database: this.database,
             spaceId: this.spaceId,
             scopes,
@@ -116,7 +116,7 @@ export class SpaceReplica {
 
     /** Apply the source's capture of every column of the space's rows. */
     async capture(
-        source: Pick<Handoff, "capture">,
+        source: Pick<TransferHandoff, "capture">,
         fenced: Fence,
         recipient: Recipient,
         open: (table: Table, row: Row) => Promise<Row>,
@@ -137,7 +137,11 @@ export class SpaceReplica {
         }
 
         // verify the rows
-        const digest = await SpaceReplica.digest(this.database, this.digestTables(), this.scopes);
+        const digest = await TransferReplica.digest(
+            this.database,
+            this.digestTables(),
+            this.scopes,
+        );
         if (digest !== fenced.digest) {
             throw InstallationError.of(
                 "REPLICA_BLOCKED",

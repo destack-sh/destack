@@ -40,9 +40,14 @@ import {
 import { RequestId, type Call, Scope, Subject } from "@destack/sync";
 import { Replica } from "@destack/sync/dataflow";
 import { placement, Placement, type space } from "@destack/account/object";
-import { SpaceReplica } from "./replica.ts";
+import { TransferReplica } from "./replica.ts";
 import { stopInstances } from "../deployment/deployment.ts";
-import { machineBound, type HandoffOptions, type Handoff, SourceHandoff } from "./handoff.ts";
+import {
+    machineBound,
+    type HandoffOptions,
+    type TransferHandoff,
+    SourceHandoff,
+} from "./handoff.ts";
 import type { Runtime } from "../runtime/index.ts";
 import {
     type Digest,
@@ -77,7 +82,7 @@ export interface TransferOptions {
     readonly source: (
         machine: Identifier<"machine">,
         spaceId: Identifier<"space">,
-    ) => Promise<Handoff>;
+    ) => Promise<TransferHandoff>;
     /** The providers of the space's resources, from the stack and the other modules. */
     readonly providers: ProviderIndex;
     /** The space's blobs, which snapshots and restores write into. */
@@ -329,7 +334,7 @@ export class SpaceTransfer {
     /** The machine receiving the space. */
     readonly target: Identifier<"machine">;
     /** The replica of the space's rows. */
-    readonly space: SpaceReplica;
+    readonly space: TransferReplica;
     /** The transfer's telemetry, on its space's database. */
     readonly #scope: TelemetryScope;
 
@@ -352,7 +357,7 @@ export class SpaceTransfer {
         return new SpaceTransfer({
             placement: placed,
             target,
-            space: await SpaceReplica.of(space.database, placed.space, moved),
+            space: await TransferReplica.of(space.database, placed.space, moved),
         });
     }
 
@@ -486,7 +491,7 @@ export class SpaceTransfer {
     constructor(options: {
         readonly placement: Placement;
         readonly target: Identifier<"machine">;
-        readonly space: SpaceReplica;
+        readonly space: TransferReplica;
     }) {
         // refuse handing a space to its own machine
         if (options.target === options.placement.machine) {
@@ -533,7 +538,7 @@ export class SpaceTransfer {
 
                     return {
                         position: await database.log.latest(this.space.tables, scopes),
-                        digest: await SpaceReplica.digest(
+                        digest: await TransferReplica.digest(
                             database,
                             this.space.digestTables(),
                             scopes,
@@ -569,7 +574,7 @@ export class SpaceTransfer {
 
     /** Cut over to this machine. */
     cutover(
-        source: Handoff,
+        source: TransferHandoff,
         signal: AbortSignal,
         options: TransferOptions,
         store: TransferStore,
@@ -599,7 +604,7 @@ export class SpaceTransfer {
 
     /** Follow the source's rows up to its fence, restoring resources and builds meanwhile. */
     async #followToFence(
-        source: Handoff,
+        source: TransferHandoff,
         signal: AbortSignal,
         options: TransferOptions,
         store: TransferStore,
@@ -662,7 +667,7 @@ export class SpaceTransfer {
 
     /** Copy the referenced blobs that neither this machine's store nor its layer holds. */
     async #copyBlobs(
-        source: Handoff,
+        source: TransferHandoff,
         options: TransferOptions,
         signal: AbortSignal,
     ): Promise<void> {
@@ -720,7 +725,11 @@ export class SpaceTransfer {
     }
 
     /** Capture the space's rows with their machine-bound rows opened here. */
-    async #captureRows(source: Handoff, fenced: Fence, options: TransferOptions): Promise<void> {
+    async #captureRows(
+        source: TransferHandoff,
+        fenced: Fence,
+        options: TransferOptions,
+    ): Promise<void> {
         // decrypt the machine-bound rows encrypted to a fresh recipient
         const recipient = await Recipient.generate(options.keystore.environment);
         const { open } = machineBound(options, recipient);

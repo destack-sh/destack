@@ -1,4 +1,5 @@
 import { installation, compile } from "@destack/installation/object";
+import { SpacePlacement } from "../space/placement.ts";
 import {
     SERVER_EXPORT,
     InstallationKind,
@@ -2367,7 +2368,13 @@ test("assign a compile's machine", async () => {
     // assign only the laptop through the machine's uplink, reading the assignments from the universe's rows
     const connections = new DisposableStack();
     onTestFinished(() => connections.dispose());
-    const projection = (await fixture.space).assignment((await fixture.space).remote(connections));
+    const spacePartition = await fixture.space;
+    const projection = new SpacePlacement({
+        spaceId: spacePartition.id,
+        machineId: spacePartition.machine.id,
+        database: spacePartition.database,
+        environment: spacePartition.machine.environment,
+    }).assignment(spacePartition.remote(connections));
     const reconciliation = {
         key: "key",
         signal: new AbortController().signal,

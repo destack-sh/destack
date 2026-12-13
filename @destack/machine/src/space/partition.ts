@@ -4,11 +4,8 @@ import {
     bucket,
     build,
     Build,
-    database,
     Database,
     dependency,
-    deployment,
-    Deployment,
     instance,
     installationRevision,
     InstallationRevision,
@@ -25,18 +22,10 @@ import { TelemetryScope } from "@destack/telemetry";
 import { repository } from "@destack/registry/object";
 import { findOwnerHome } from "../machine/registry.ts";
 import type * as packageRuntime from "@destack/package/runtime";
-import {
-    type defineDatabase,
-    and,
-    Condition,
-    eq,
-    isNotNull,
-    isNull,
-    type Relation,
-    TABLE,
-} from "@destack/db";
+import { and, eq, isNotNull, TABLE } from "@destack/db";
 import { Failure } from "@destack/error";
-import { openStore, ownServers, spaceProviders } from "./store.ts";
+import { SpaceStore } from "./store.ts";
+import { SpaceNetwork } from "./network.ts";
 import {
     type UniverseDirectory,
     type ExternalStorage,
@@ -70,14 +59,12 @@ import {
     SpaceMount,
 } from "@destack/object";
 import {
-    AccessContext,
     accessGrant,
     type Authentication,
     Caller,
     CONTAINED,
     Grant,
     principal,
-    Authorization,
 } from "@destack/access";
 import { Exchange, type ExchangeSubject } from "@destack/access/token";
 import { type Identity, IdentityKeystore, type IdentityRegistry } from "@destack/account/identity";
@@ -88,24 +75,15 @@ import {
     type ControllerSet,
     type Cursor,
     type DatabaseConnection,
-    type Projection,
     type Reconciliation,
     type Snapshot,
-    type Transaction,
 } from "@destack/db/database";
-import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/installation/declare";
+import { BOOTSTRAP_PACKAGES } from "@destack/installation/declare";
 import { DeclarationReference } from "@destack/package/declare";
 import { Setting } from "@destack/setting";
 import { SettingValue } from "@destack/setting/object";
 import installationPackage from "@destack/installation/package";
-import {
-    Deadline,
-    HostAddress,
-    type Network,
-    type SocketAddress,
-    WebSocketUpgrade,
-    Telemetry,
-} from "@destack/environment";
+import { Deadline, WebSocketUpgrade, Telemetry } from "@destack/environment";
 import type { Deriver } from "@destack/identity";
 import {
     defineWorkload,
@@ -141,7 +119,7 @@ import {
     ObjectConnection,
 } from "@destack/object/client";
 import { type Credential, Session } from "@destack/account/client";
-import { graph, PackageId, PackageRelease, Sandbox } from "@destack/package";
+import { graph, PackageId, PackageRelease } from "@destack/package";
 import {
     canonicalize,
     Digest,
@@ -155,7 +133,6 @@ import {
     type ObjectReference,
     type ObjectTypeReference,
     REQUEST_LIFETIME_MILLISECONDS,
-    RequestId,
     Scope,
     Subject,
     type Subscription,
@@ -174,11 +151,10 @@ import registryPackage from "@destack/registry/package";
 import { S3Credentials, type S3Server } from "@destack/bucket/s3";
 import connectionPackage from "@destack/connection/client";
 import type { ConnectionLease } from "@destack/connection/object";
-import { BUILD_COMPILE } from "../installation/compile.ts";
 import { PartitionRemote } from "./remote.ts";
 import { BuildBundle } from "@destack/build/bundle";
 import { BuildStore } from "@destack/build/store";
-import type { Volume } from "./storage.ts";
+import type { SpaceVolume } from "./storage.ts";
 import { PackageError } from "@destack/package/error";
 import { serveS3 } from "../resource/s3.ts";
 import { ProviderIndex } from "../resource/resource.ts";
@@ -199,39 +175,14 @@ import {
     type PermissionPrompt,
 } from "@destack/account/authentication";
 import * as accountObject from "@destack/account/object";
-import { Account, AccountReference, HOME_INSTALLATION } from "@destack/account/object";
+import { Account, AccountReference } from "@destack/account/object";
 import * as stackObject from "@destack/installation/object";
-
-/** An assignment's placement, whose space its change touches. */
-const ASSIGNMENT_PLACEMENT: Relation = {
-    table: accountObject.placement.table,
-    cardinality: "one",
-    on: { kind: "key", column: "id", parent: "placementId" },
-};
 
 /** The origin in-process installations call their space's stack service at, in process. */
 const STACK_ORIGIN = "http://stack.localhost";
 
 /** The milliseconds a caller waits before asking again for a space not instantiated yet. */
 export const SPACE_RETRY_MILLISECONDS = 1000;
-
-/** The redirects a fetch follows at most, as the Fetch standard limits them. */
-const MAX_REDIRECTS = 20;
-
-/** The HTTP statuses a fetch follows as redirects. */
-const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
-
-/** The headers a redirect drops toward another origin, as the Fetch standard's credentials. */
-const CREDENTIAL_HEADERS = ["authorization", "cookie", "proxy-authorization"];
-
-/** The headers describing a request's body, which a redirect drops with the body (Fetch 4.4). */
-const BODY_HEADERS = [
-    "content-encoding",
-    "content-language",
-    "content-length",
-    "content-location",
-    "content-type",
-];
 
 /** The origin below which in-process installations address other installations. */
 const EGRESS_ORIGIN = `http://egress.localhost${Egress.path}`;
@@ -296,7 +247,7 @@ interface InstallationRun {
 }
 
 /** One start of a space's workload: its role, the store and gateway it serves, and its buckets. */
-export interface SpaceStart {
+export interface SpacePartitionStart {
     /** The space's role on the machine this start serves. */
     readonly role: SpaceRole;
     /** The workload's context of this start. */
@@ -347,27 +298,23 @@ interface ServerRead {
 }
 
 /** A space a machine hosts: its identity, storage, placement, installations and workload. */
-export class Space {
+export class SpacePartition {
     /** The space. */
     readonly id: Identifier<"space">;
     /** The machine hosting the space. */
     readonly machine: Machine;
     /** The space's volume on its machine: its database, events, blobs, buckets and sockets. */
-    readonly volume: Volume;
+    readonly volume: SpaceVolume;
     /** The keystore of the space's keys under the machine's keyring. */
     readonly keystore: IdentityKeystore;
     /** The universe the space's machine enrolled at. */
     readonly universe: UniverseOrigin;
     /** The space's own builds, over the machine's bundled layer and builds. */
     readonly builds: BuildStore;
-    /** The import maps of the space's images, by image, runtime and base, each mapped once. */
-    readonly #maps = new Map<string, Promise<ImportMap>>();
     /** The images pulled into the machine's builds or pulling, by image. */
     readonly #pulled = new Map<Digest, Promise<BuildImage>>();
-    /** The root build of each image opened, by image, read once with the lists it parsed. */
-    readonly #roots = new Map<Digest, Promise<BuildReader>>();
-    /** The opened dependency builds of each image, by image. */
-    readonly #dependencies = new Map<Digest, Promise<BuildReader[]>>();
+    /** Number of active in-flight requests/calls on this partition. */
+    #inFlight = 0;
     /** Whether the space serves every installation at its revision, and why not. */
     readonly health: Health;
     /** The identities of the space and its installations, reusing their tokens, by subject. */
@@ -376,16 +323,19 @@ export class Space {
     readonly #failed = new Map<Identifier<"installation">, string>();
     /** The current start's installation runs, by installation, revision, image and capabilities. */
     #runs:
-        | { readonly start: SpaceStart; readonly runs: ReadonlyMap<string, InstallationRun> }
+        | {
+              readonly start: SpacePartitionStart;
+              readonly runs: ReadonlyMap<string, InstallationRun>;
+          }
         | undefined;
     /** The last reconciled installation state key for the current start. */
-    #servedState: { readonly start: SpaceStart; readonly key: string } | undefined;
+    #servedState: { readonly start: SpacePartitionStart; readonly key: string } | undefined;
     /** The space's running workload, once started. */
     #instance: WorkloadInstance | undefined;
     /** The space store's side of its machine's sockets, absent where the runtime keeps them. */
     #hibernation: Hibernation | undefined;
     /** The workload's current start. */
-    #start: SpaceStart | undefined;
+    #start: SpacePartitionStart | undefined;
     /** Each installed server the current start read, by the server. */
     #reads = new Map<PackageServer, ServerRead>();
     /** The current start's own servers, with the installed servers they read. */
@@ -399,7 +349,7 @@ export class Space {
 
     /** Host a space over its volume on a machine, its keys under the machine's keyring. */
     constructor(
-        fields: Pick<Space, "id" | "machine" | "volume" | "universe"> & {
+        fields: Pick<SpacePartition, "id" | "machine" | "volume" | "universe"> & {
             /** The universe's registry of identities, which the space's keystore publishes to. */
             readonly identities: IdentityRegistry;
         },
@@ -415,7 +365,7 @@ export class Space {
             layer: fields.machine.builds.layer,
             sources: [fields.machine.builds],
             pull: (packageId, digest) =>
-                fields.machine.pull(packageId, { kind: "manifest", digest }, "all"),
+                fields.machine.cache.pull(packageId, { kind: "manifest", digest }, "all"),
         });
         this.keystore = new IdentityKeystore(
             fields.machine.keyring,
@@ -431,7 +381,7 @@ export class Space {
     }
 
     /** Open a space on its machine and start its workload. */
-    static start(machine: Machine, id: Identifier<"space">): Promise<Space> {
+    static start(machine: Machine, id: Identifier<"space">): Promise<SpacePartition> {
         // start the space in a span of its own, linked to the pass that asked for it
         const { telemetry } = machine.environment;
 
@@ -444,7 +394,7 @@ export class Space {
                     const volume = await machine.storage.open(id);
                     try {
                         const { environment } = machine;
-                        const space = new Space({
+                        const space = new SpacePartition({
                             id,
                             machine,
                             volume,
@@ -491,7 +441,7 @@ export class Space {
     }
 
     /** Prepare a start of the space's workload: its role, buckets, forge, remote and jobs. */
-    prepare(context: WorkloadContext): Promise<SpaceStart> {
+    prepare(context: WorkloadContext): Promise<SpacePartitionStart> {
         return this.machine.scope.span(
             "destack.space.prepare",
             { "destack.space.id": this.id },
@@ -529,7 +479,7 @@ export class Space {
                 const rates =
                     role === "primary" ? await machine.rates() : new Map<string, string>();
                 const isMetered = rates.size > 0;
-                const start: SpaceStart = {
+                const start: SpacePartitionStart = {
                     role,
                     context,
                     partitions: this.partitions(placed?.scope),
@@ -568,8 +518,8 @@ export class Space {
                           ]
                         : [],
                     installed,
-                    bootstrap: await Space.#bootstrap(machine),
-                    mounts: Space.#mounts(installed),
+                    bootstrap: await SpacePartition.#bootstrap(machine),
+                    mounts: SpacePartition.#mounts(installed),
                     store: Promise.withResolvers(),
                     gateway: Promise.withResolvers(),
                     connections,
@@ -594,7 +544,10 @@ export class Space {
                 const start = await this.prepare(context);
                 try {
                     const { servers, isolates } = await this.#servers(start.installed, start);
-                    const store = openStore(this, start, this.#storeServers(servers), isolates);
+                    const store = new SpaceStore(this, start).open(
+                        this.#storeServers(servers),
+                        isolates,
+                    );
                     start.store.resolve(store);
                     start.gateway.resolve(new Gateway(this, start, store));
 
@@ -645,7 +598,7 @@ export class Space {
         }
         // pull a named version
         else if (version !== undefined) {
-            return this.root(packageId, await this.machine.resolve(packageId, version));
+            return this.root(packageId, await this.machine.cache.resolve(packageId, version));
         }
         // pull the distribution's release of a package the space does not install
         else if (distributed !== undefined) {
@@ -660,7 +613,9 @@ export class Space {
     /** Open the builds of the distribution's releases of the bootstrap packages, by package. */
     static async #bootstrap(machine: Machine): Promise<ReadonlyMap<PackageId, BuildReader>> {
         const packageIds = Object.values(BOOTSTRAP_PACKAGES).map((handle) => handle.id);
-        const builds = await Promise.all(packageIds.map((packageId) => machine.build(packageId)));
+        const builds = await Promise.all(
+            packageIds.map((packageId) => machine.cache.build(packageId)),
+        );
 
         return new Map(packageIds.map((packageId, index) => [packageId, nth(builds, index)]));
     }
@@ -684,9 +639,7 @@ export class Space {
                 ? earlier
                 : {
                       over,
-                      ...ownServers(
-                          this,
-                          start,
+                      ...new SpaceStore(this, start).servers(
                           installed.map((each) => each.implementation),
                           reads.map(([, read]) => read.package),
                       ),
@@ -940,7 +893,7 @@ export class Space {
         }
         // read the release the machine carries for one following the distribution
         else if (target?.isDistribution === true) {
-            return this.root(packageId, this.machine.require(packageId).image);
+            return this.root(packageId, this.machine.cache.require(packageId).image);
         }
         // read the revision's build
         else if (found !== undefined && found.desired !== null) {
@@ -1037,7 +990,7 @@ export class Space {
 
         // pull a published image from its forge
         if (keeper === undefined) {
-            await this.machine.pull(packageId, root);
+            await this.machine.cache.pull(packageId, root);
         }
         // pull the space's own image from the space's builds
         else if (keeper === this.builds) {
@@ -1047,45 +1000,33 @@ export class Space {
         return await builds.image(image);
     }
 
-    /** Pull an image and open its dependency builds. */
-    dependencies(packageId: PackageId, image: Digest): Promise<BuildReader[]> {
-        // reuse builds already opened or opening
-        const known = this.#dependencies.get(image);
-        if (known !== undefined) {
-            return known;
-        }
+    /** Pull an image and open its dependency builds, shared across spaces via BuildCache. */
+    dependencies(packageId: PackageId, image: Digest): Promise<readonly BuildReader[]> {
+        return this.machine.cache.image(image).readers(() =>
+            this.pull(packageId, image).then(async (pulled) => {
+                const digests = Object.keys(pulled.builds).filter(
+                    (digest) => digest !== pulled.root,
+                );
+                const builds = await Promise.all(
+                    digests.map(
+                        async (digest) => await this.machine.builds.contents(Digest.parse(digest)),
+                    ),
+                );
 
-        // open the image's dependency builds once, and forget a failed open
-        const opening = this.pull(packageId, image).then(async (pulled) => {
-            const digests = Object.keys(pulled.builds).filter((digest) => digest !== pulled.root);
-            const builds = await Promise.all(
-                digests.map(async (digest) => await this.builds.contents(Digest.parse(digest))),
-            );
-
-            return builds.filter((each) => BuildManifest.isPackage(each.manifest));
-        });
-        this.#dependencies.set(image, opening);
-        opening.catch(() => this.#dependencies.delete(image));
-
-        return opening;
+                return builds.filter((each) => BuildManifest.isPackage(each.manifest));
+            }),
+        );
     }
 
-    /** Open an image's root build, pulling a published one with the builds it loads first. */
+    /** Open an image's root build, shared across spaces via BuildCache. */
     root(packageId: PackageId, image: Digest): Promise<BuildReader> {
-        // take a root opened or opening already
-        const known = this.#roots.get(image);
-        if (known !== undefined) {
-            return known;
-        }
-
-        // open it once, forgetting a failed open
-        const opening = this.pull(packageId, image).then((pulled) =>
-            this.builds.contents(pulled.root),
-        );
-        this.#roots.set(image, opening);
-        opening.catch(() => this.#roots.delete(image));
-
-        return opening;
+        return this.machine.cache
+            .image(image)
+            .root(() =>
+                this.pull(packageId, image).then((pulled) =>
+                    this.machine.builds.contents(pulled.root),
+                ),
+            );
     }
 
     /** Read a package's build: the space's own, else a published one listed from its forge. */
@@ -1097,32 +1038,29 @@ export class Space {
 
         // list a published build's manifest once
         if ((await this.machine.builds.find(manifest)) === undefined) {
-            await this.machine.pull(packageId, { kind: "manifest", digest: manifest }, []);
+            await this.machine.cache.pull(packageId, { kind: "manifest", digest: manifest }, []);
         }
 
         return await this.builds.contents(manifest);
     }
 
-    /** Map an image's imports for a runtime once. */
+    /** Map an image's imports for a runtime once, shared across spaces via BuildCache. */
     imports(image: Digest, runtime: packageRuntime.Runtime, base: string): Promise<ImportMap> {
-        // map each image once per runtime and base, forgetting a failed map
-        const key = `${image} ${runtime} ${base}`;
-        const known = this.#maps.get(key);
-        if (known !== undefined) {
-            return known;
-        }
-        const mapping = (async () => {
+        const key = `${runtime} ${base}`;
+
+        return this.machine.cache.image(image).importMap(key, async () => {
             // link the image's builtins, as its tree does
             const hosted = await this.builds.host(await this.builds.image(image));
 
             return await BuildImage.imports(hosted, runtime, base, (digest) =>
                 this.builds.contents(digest),
             );
-        })();
-        this.#maps.set(key, mapping);
-        mapping.catch(() => this.#maps.delete(key));
+        });
+    }
 
-        return mapping;
+    /** Report whether this partition has no active calls or open sockets and can be evicted. */
+    isIdle(): boolean {
+        return this.#inFlight === 0 && !this.volume.sockets.hasOpen(this.id);
     }
 
     /** Report an installation serving nothing, once per failure. */
@@ -1214,7 +1152,7 @@ export class Space {
                 // destroy each resource this machine provisioned apart from the main database
                 const providers = new ProviderIndex(
                     this.machine.id,
-                    spaceProviders(this, start),
+                    new SpaceStore(this, start).providers(),
                     [],
                 );
                 for (const object of providers.objects()) {
@@ -1411,7 +1349,7 @@ export class Space {
     }
 
     /** Open a scope's remote: the start's for the universe and the space's chain, else a home's. */
-    remoteOf(start: SpaceStart, scope: string): ObjectRemote {
+    remoteOf(start: SpacePartitionStart, scope: string): ObjectRemote {
         // follow the universe, its people and organizations, and the chains of the space and its machine through the start's remote
         const isDirectory =
             accountObject.organization.identifies(scope) || accountObject.user.identifies(scope);
@@ -1537,7 +1475,7 @@ export class Space {
     /** Serve each installation main applied: a trusted one in the store, another in its isolate. */
     async #servers(
         installed: readonly InstallationBuild[],
-        start: SpaceStart,
+        start: SpacePartitionStart,
     ): Promise<{
         readonly servers: readonly PackageServer[];
         readonly isolates: readonly Isolate[];
@@ -1548,7 +1486,7 @@ export class Space {
         const earlier: ReadonlyMap<string, InstallationRun> =
             this.#runs?.start === start ? this.#runs.runs : new Map();
         const keys = installed.map(({ installation: row, revisionId, image }) =>
-            Space.#key(row.id, revisionId, image),
+            SpacePartition.#key(row.id, revisionId, image),
         );
 
         // load the server of each other installation the store runs from its build
@@ -1566,7 +1504,7 @@ export class Space {
                     const server = await this.machine.scope.span(
                         "destack.space.serve.import",
                         new InstallationTarget(row, this).attributes,
-                        () => this.machine.server(image),
+                        () => this.machine.cache.server(image),
                     );
 
                     return { kind: "host", server } as const;
@@ -1755,7 +1693,7 @@ export class Space {
         transientError ??= deployed.error;
 
         // apply the converged installations to the object store once when the served set may have moved
-        const serveKey = Space.#serveKeyOf(deployed.rows, deployed.main);
+        const serveKey = SpacePartition.#serveKeyOf(deployed.rows, deployed.main);
         if (this.#servedState?.start !== start || this.#servedState.key !== serveKey) {
             await this.#reconcile(reconciliation.signal);
             this.#servedState = { start, key: await this.#serveStateKey() };
@@ -1776,7 +1714,7 @@ export class Space {
             .findMany({ where: { scope: this.id } });
         const main = await Database.mainMaybe(snapshot, this.id);
 
-        return Space.#serveKeyOf(rows, main);
+        return SpacePartition.#serveKeyOf(rows, main);
     }
 
     /** Format a compact key from already-loaded installations and main database rows. */
@@ -1877,7 +1815,7 @@ export class Space {
         }
 
         // read the mounts the set declares
-        start.mounts = Space.#mounts(installed);
+        start.mounts = SpacePartition.#mounts(installed);
 
         return recorded;
     }
@@ -1959,7 +1897,7 @@ export class Space {
                             revision.id,
                             {
                                 image,
-                                declarations: await this.machine
+                                declarations: await this.machine.cache
                                     .image(image)
                                     .declarations(async () => reader),
                             },
@@ -2074,7 +2012,7 @@ export class Space {
         else {
             await Promise.all(
                 BuildBundle.runtimes(this.machine.targets).map((runtime) =>
-                    this.machine.bundle(image, runtime),
+                    this.machine.cache.bundle(image, runtime),
                 ),
             );
             const caller = this.#callerOnce(row, { resources: {} }, bindings);
@@ -2107,7 +2045,7 @@ export class Space {
             if (started === undefined) {
                 started = this.machine.scope.span("destack.space.serve.views", {}, async () => {
                     // read the image's view workload
-                    const workload = await this.machine.views(image);
+                    const workload = await this.machine.cache.views(image);
 
                     // render as visitors confined to reads, at every scope through its primary
                     const signer = principal.installation.reference(
@@ -2537,7 +2475,10 @@ export class Space {
 
         // serve below the installation's mount at this machine's origin, on the network its sandbox lists
         const named = row;
-        const network = this.#network(named.name, Installation.sandbox(description));
+        const network = new SpaceNetwork(this.machine.environment.network).for(
+            named.name,
+            Installation.sandbox(description),
+        );
         const { clock, scheduler, random, crypto, compression, telemetry, locale, timeZone } =
             machine.environment;
 
@@ -2570,7 +2511,7 @@ export class Space {
                 this.settings(this.database, reader, id),
             ),
             remote: stack,
-            // TODO #Cleanup: reach the space's own scope through its primary too, as Space.#connectAs does for homes
+            // TODO #Cleanup: reach the space's own scope through its primary too, as SpacePartition.#connectAs does for homes
             connectAs: (subject) =>
                 ObjectConnection.open({
                     scope,
@@ -2611,127 +2552,6 @@ export class Space {
             },
             at,
         };
-    }
-
-    /** Build the network an in-process installation reaches: the hosts its sandbox lists. */
-    #network(name: string, sandbox: Sandbox): Network {
-        const { network } = this.machine.environment;
-        const allow = (address: SocketAddress) => {
-            // refuse a Unix socket and a host the sandbox does not list, else read whether a wildcard matched it
-            const matched = "unix" in address ? undefined : Sandbox.match(sandbox, address);
-            if (matched === undefined) {
-                const target =
-                    "unix" in address ? address.unix : `${address.hostname}:${address.port}`;
-                throw InstallationError.of(
-                    "NETWORK_DENIED",
-                    `network access to '${target}' is forbidden: undeclared by installation '${name}'`,
-                );
-            }
-
-            return matched === "wildcard";
-        };
-
-        return {
-            origin: network.origin,
-            fetch: async (request, options) => {
-                // send each hop unfollowed, a wildcard's host on public addresses alone
-                let sent = request;
-                for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-                    const isPublicOnly = allow(HostAddress.of(new URL(sent.url)));
-                    const response = await network.fetch(
-                        new Request(sent, { redirect: "manual" }),
-                        {
-                            ...options,
-                            isPublicOnly,
-                        },
-                    );
-
-                    // answer a response that is no redirect, or that the request takes as it is
-                    const location = response.headers.get("location");
-                    if (
-                        !REDIRECT_STATUSES.has(response.status) ||
-                        location === null ||
-                        sent.redirect === "manual"
-                    ) {
-                        return response;
-                    }
-
-                    // follow the redirect as the Fetch standard does
-                    await response.body?.cancel();
-                    sent = Space.#redirected(sent, response.status, location);
-                }
-
-                throw InstallationError.of(
-                    "REDIRECT_EXHAUSTED",
-                    `redirect chain of '${request.url}' exceeds ${MAX_REDIRECTS} redirects`,
-                );
-            },
-            connect: (address, options) => {
-                const isPublicOnly = allow(address);
-
-                return network.connect(address, { ...options, isPublicOnly });
-            },
-            websocket: (url, protocols) => {
-                // open a WebSocket to a listed name alone, which a wildcard's public check cannot cover
-                const address = HostAddress.of(new URL(url));
-                if (allow(address)) {
-                    throw InstallationError.of(
-                        "NETWORK_DENIED",
-                        `WebSocket to '${address.hostname}' is forbidden: not listed by installation '${name}'`,
-                    );
-                }
-
-                return network.websocket(url, protocols);
-            },
-            forward: (_upgrade, url) => {
-                throw InstallationError.of(
-                    "NETWORK_DENIED",
-                    `forwarded WebSocket to '${new URL(url).hostname}' is forbidden: opens with a client's headers, for installation '${name}'`,
-                );
-            },
-            resolve: async (hostname) => {
-                throw InstallationError.of(
-                    "NETWORK_DENIED",
-                    `name resolution of '${hostname}' is forbidden: fetches and connections only for installation '${name}'`,
-                );
-            },
-            online: (signal) => network.online(signal),
-        };
-    }
-
-    /** Read the request a redirect sends next, as the Fetch standard follows one. */
-    static #redirected(sent: Request, status: number, location: string): Request {
-        // refuse a redirect the request refuses, and one replaying a body already sent
-        const isGet =
-            status === 303 || ((status === 301 || status === 302) && sent.method === "POST");
-        if (sent.redirect === "error") {
-            throw InstallationError.of(
-                "REDIRECT_BLOCKED",
-                `cannot follow the redirect of '${sent.url}': the request refuses redirects`,
-            );
-        } else if (!isGet && sent.body !== null) {
-            throw InstallationError.of(
-                "REDIRECT_BLOCKED",
-                `cannot follow the ${status} redirect of '${sent.url}': it would send the body again`,
-            );
-        }
-
-        // drop the body's headers with a GET, and the credentials toward another origin
-        const url = new URL(location, sent.url);
-        const headers = new Headers(sent.headers);
-        if (isGet) {
-            BODY_HEADERS.forEach((header) => headers.delete(header));
-        }
-        if (url.origin !== new URL(sent.url).origin) {
-            CREDENTIAL_HEADERS.forEach((header) => headers.delete(header));
-        }
-
-        return new Request(url.href, {
-            method: isGet && sent.method !== "HEAD" ? "GET" : sent.method,
-            headers,
-            signal: sent.signal,
-            redirect: sent.redirect,
-        });
     }
 
     /** List the partitions the space serves in an account: itself, and the account at its home. */
@@ -2777,325 +2597,6 @@ export class Space {
         return { ...verified, caller: { ...caller, groups: [...caller.groups, ...inside] } };
     }
 
-    /** Declare the projection instantiating the space once placed here. */
-    placement(store: ObjectStore, main: ReturnType<typeof defineDatabase>): Projection {
-        const here = { id: this.id };
-
-        return {
-            name: "destack.space.place",
-            key: "id",
-            result: "process",
-            all: [{ table: accountObject.space.table, column: "id", where: here }],
-            reads: [
-                // take the space's row and its placement
-                {
-                    table: accountObject.space.table,
-                    where: here,
-                    fields: ["scope", "deletedAt"],
-                },
-                {
-                    table: accountObject.placement.table,
-                    fields: ["machineId"],
-                    on: { id: "spaceId" },
-                },
-                // take the space again once its account's scope and hostnames arrive, which its routes require
-                { table: Scope.table, where: { type: "account" }, fields: [], isListing: true },
-                { table: accountObject.hostname.table, fields: ["name"], isListing: true },
-            ],
-            project: async (key) => this.#place(key, store, main),
-        };
-    }
-
-    /** Declare the projection assigning the space's work to the other machines doing it. */
-    assignment(remote: ObjectRemote): Projection {
-        return {
-            name: "destack.space.assign",
-            key: "id",
-            result: "process",
-            all: [{ table: accountObject.space.table, column: "id" }],
-            reads: [
-                // take a placement's space, and the space of an assignment's placement
-                {
-                    table: accountObject.placement.table,
-                    fields: ["machineId", "epoch"],
-                    on: { id: "spaceId" },
-                },
-                {
-                    table: accountObject.assignment.table,
-                    fields: ["machineId"],
-                    path: [ASSIGNMENT_PLACEMENT],
-                    on: { id: "spaceId" },
-                },
-                // take the space of a placed compile or a deployment
-                {
-                    table: BUILD_COMPILE.workflow.step.table,
-                    fields: ["runnerId", "completedAt"],
-                    on: { id: "scope" },
-                },
-                { table: deployment.table, fields: ["status", "machineId"], on: { id: "scope" } },
-                // take the space of an installation selecting a machine's checkout
-                {
-                    table: installation.table,
-                    fields: ["machineId", "deletedAt"],
-                    on: { id: "scope" },
-                },
-            ],
-            project: async (key) => this.#assign(key, remote),
-        };
-    }
-
-    /** Place the space here: instantiate it once its parent's scope arrived. */
-    async #place(
-        key: string,
-        store: ObjectStore,
-        main: ReturnType<typeof defineDatabase>,
-    ): Promise<void> {
-        // leave a space not placed here, a deleting one, and one whose row or parent scope has not arrived
-        const spaceId = accountObject.space.identifier(key);
-        const [placed] = await this.database
-            .select({ instantiated: Scope.table.scope, parent: accountObject.space.table.scope })
-            .from(accountObject.placement.table)
-            .innerJoin(
-                accountObject.space.table,
-                eq(accountObject.space.table.id, accountObject.placement.table.spaceId),
-            )
-            .leftJoin(Scope.table, eq(Scope.table.scope, accountObject.space.table.id))
-            .where(
-                and(
-                    eq(accountObject.placement.table.spaceId, spaceId),
-                    eq(accountObject.placement.table.machineId, this.machine.id),
-                    isNull(accountObject.space.table.deletedAt),
-                ),
-            );
-        if (placed === undefined) {
-            return;
-        }
-
-        // leave an instantiated space, and one whose parent's scope has not arrived
-        if (placed.instantiated !== null) {
-            return;
-        }
-
-        // read the parent's ancestors, leaving a space whose parent's scope has not arrived
-        const [parent] = await this.database
-            .select({ ancestors: Scope.table.ancestors })
-            .from(Scope.table)
-            .where(eq(Scope.table.scope, placed.parent));
-        if (parent === undefined) {
-            return;
-        }
-
-        // instantiate it below its parent's ancestors
-        await this.#instantiate(store, main, spaceId, [placed.parent, ...parent.ancestors]);
-    }
-
-    /** Instantiate a placed space in one transaction: its scope, main database and Home. */
-    async #instantiate(
-        store: ObjectStore,
-        main: ReturnType<typeof defineDatabase>,
-        spaceId: Identifier<"space">,
-        ancestors: readonly string[],
-    ): Promise<void> {
-        await this.database.commit(async (transaction) => {
-            // receive its scope, create its main database and install its Home
-            await this.#receive(store, spaceId, ancestors, transaction);
-            await this.#createMain(store, main, spaceId, transaction);
-            await this.#installHome(store, spaceId, transaction);
-        });
-    }
-
-    /** Receive a placed space at its primary below its ancestors. */
-    async #receive(
-        store: ObjectStore,
-        spaceId: Identifier<"space">,
-        ancestors: readonly string[],
-        transaction: Transaction,
-    ): Promise<void> {
-        // read the account the space lives in
-        const [row] = await transaction
-            .view()
-            .read(accountObject.space.table)
-            .findMany({ where: { id: spaceId } });
-        const replicated = present(row, `the row of ${spaceId}`);
-        const now = store.clock.now();
-        // record its scope here, its primary
-        const scope = accountObject.space.reference(replicated.scope, spaceId);
-        const authorization = new Authorization(
-            store.authorizer,
-            transaction,
-            () => AccessContext.of(Caller.of(store.principal), now),
-            store.environment,
-            { within: async () => [] },
-        );
-        await authorization.receive(scope, ancestors);
-    }
-
-    /** Create a space's main database in its own storage. */
-    async #createMain(
-        store: ObjectStore,
-        main: ReturnType<typeof defineDatabase>,
-        spaceId: Identifier<"space">,
-        transaction: Transaction,
-    ): Promise<void> {
-        // create the main database every space has in its own storage, as the space
-        await store.mutate(
-            store.as(database),
-            {
-                id: RequestId.create(store.environment),
-                calls: [
-                    database.call("create", {
-                        ...database.in(spaceId),
-                        owner: Subject.object(
-                            principal.space.reference(Scope.universe.id, spaceId),
-                        ),
-                        name: MAIN_DATABASE,
-                        ...main.provision({
-                            placement: { provider: SPACE_PROVIDER },
-                            retention: "forever",
-                        }),
-                    }),
-                ],
-            },
-            { transaction, scope: spaceId },
-        );
-    }
-
-    /** Install the package the space's row selects as its Home, which installs its dependencies. */
-    async #installHome(
-        store: ObjectStore,
-        spaceId: Identifier<"space">,
-        transaction: Transaction,
-    ): Promise<void> {
-        // read the Home the space's row selects
-        const [row] = await transaction
-            .view()
-            .read(accountObject.space.table)
-            .findMany({ where: { id: spaceId } });
-        const { home } = present(row, `the row of ${spaceId}`);
-
-        // install it under its name, as the space
-        await store.mutate(
-            store.as(installation),
-            {
-                id: RequestId.create(store.environment),
-                calls: [
-                    installation.call("create", {
-                        ...installation.in(spaceId),
-                        packageId: home.packageId,
-                        source: home.source,
-                        name: HOME_INSTALLATION,
-                    }),
-                ],
-            },
-            { transaction, scope: spaceId },
-        );
-    }
-
-    /** Assign the machines with work in a space this machine serves and withdraw the others. */
-    async #assign(key: string, remote: ObjectRemote): Promise<void> {
-        // act only for a space the replicated placement places on this machine
-        const spaceId = accountObject.space.identifier(key);
-        const [placed] = await this.database
-            .select()
-            .from(accountObject.placement.table)
-            .where(
-                and(
-                    eq(accountObject.placement.table.spaceId, spaceId),
-                    eq(accountObject.placement.table.machineId, this.machine.id),
-                ),
-            );
-        if (placed === undefined) {
-            return;
-        }
-
-        // assign the other machines with active builds of their checkouts or live deployments
-        const working = new Set(await this.#working(spaceId));
-        working.delete(placed.machineId);
-        const assigned = new Set(await this.#assigned(spaceId));
-        const work = (name: "assign" | "unassign", machine: Identifier<"machine">) =>
-            accountObject.placement.call(name, {
-                accountId: placed.scope,
-                id: placed.id,
-                epoch: placed.epoch,
-                machine,
-            });
-
-        // assign the new work and withdraw the ended work in one mutation
-        const calls = [
-            ...[...working.difference(assigned)].map((machine) => work("assign", machine)),
-            ...[...assigned.difference(working)].map((machine) => work("unassign", machine)),
-        ];
-        if (calls.length > 0) {
-            await ObjectRemote.mutate(remote, placed.scope, {
-                id: RequestId.create(this.machine.environment),
-                calls,
-            });
-        }
-    }
-
-    /** List the machines a space gave work, from the replicated assignments. */
-    async #assigned(spaceId: Identifier<"space">): Promise<Identifier<"machine">[]> {
-        // read the space's placement, then the machines its assignments give work
-        const reader = this.database.snapshot();
-        const placed = await reader
-            .read(accountObject.placement.table)
-            .findFirst({ where: { space: { id: spaceId } } });
-        const rows =
-            placed === undefined
-                ? []
-                : await reader
-                      .read(accountObject.assignment.table)
-                      .findMany({ where: { placement: { id: placed.id } } });
-
-        return rows.map((row) => row.machine.id);
-    }
-
-    /** List the machines working in a space: its compiles' runners and deployments' machines. */
-    async #working(scope: Identifier<"space">): Promise<Identifier<"machine">[]> {
-        // read the open compiles' runners, the live deployments' machines and the checkouts' machines
-        const steps = BUILD_COMPILE.workflow.step.table;
-        const [runners, deployments, developers] = await Promise.all([
-            this.database
-                .select({ runnerId: steps.runnerId })
-                .from(steps)
-                .where(
-                    and(
-                        eq(steps.scope, scope),
-                        isNotNull(steps.function),
-                        isNull(steps.completedAt),
-                    ),
-                ),
-            this.database
-                .select({ machineId: deployment.table.machineId })
-                .from(deployment.table)
-                .where(
-                    and(
-                        eq(deployment.table.scope, scope),
-                        Condition.render(Deployment.live(), deployment.table),
-                        isNotNull(deployment.table.machineId),
-                    ),
-                ),
-            this.database
-                .select({ machineId: installation.table.machineId })
-                .from(installation.table)
-                .where(
-                    and(
-                        eq(installation.table.scope, scope),
-                        isNotNull(installation.table.machineId),
-                    ),
-                ),
-        ]);
-
-        return [
-            ...runners.map((row) =>
-                schema.identifier("machine").parse(present(row.runnerId, "a placed step's runner")),
-            ),
-            ...[...deployments, ...developers].flatMap((row) =>
-                row.machineId === null ? [] : [row.machineId],
-            ),
-        ];
-    }
-
     /** The space's running workload. */
     get instance(): WorkloadInstance {
         return present(this.#instance, "the space's workload");
@@ -3108,12 +2609,18 @@ export class Space {
 
     /** Hand a request to one of the space's packages as a verified caller. */
     async call(packageId: PackageId, request: Request, voucher?: Voucher): Promise<Response> {
-        const served = this.instance.packages.find((handle) => handle.id === packageId);
-        if (served === undefined) {
-            throw MachineError.of("PACKAGE_NOT_FOUND", `package '${packageId}' not found`);
-        }
+        // track in-flight work so idle eviction never drops an active call
+        this.#inFlight += 1;
+        try {
+            const served = this.instance.packages.find((handle) => handle.id === packageId);
+            if (served === undefined) {
+                throw MachineError.of("PACKAGE_NOT_FOUND", `package '${packageId}' not found`);
+            }
 
-        return this.instance.fetch(served, request, voucher);
+            return await this.instance.fetch(served, request, voucher);
+        } finally {
+            this.#inFlight -= 1;
+        }
     }
 
     /** Hand the space store a socket's message or close its machine's host delivered. */
@@ -3143,14 +2650,19 @@ export class Space {
             return probed;
         }
 
-        // serve anything else through the gateway once it serves, a primary once instantiated
-        const start = this.#current();
-        const gateway = await start.gateway.promise;
-        if (start.role === "primary") {
-            await this.#waitInstantiated(request.signal);
-        }
+        // serve anything else through the gateway once it serves, tracking in-flight work
+        this.#inFlight += 1;
+        try {
+            const start = this.#current();
+            const gateway = await start.gateway.promise;
+            if (start.role === "primary") {
+                await this.#waitInstantiated(request.signal);
+            }
 
-        return gateway.serve(request, voucher);
+            return await gateway.serve(request, voucher);
+        } finally {
+            this.#inFlight -= 1;
+        }
     }
 
     /** Wait until the space is instantiated, refusing it as starting past the wait. */
@@ -3236,7 +2748,7 @@ export class Space {
         unavailable: readonly Digest[],
     ): Promise<void> {
         const images = installed.map((each) => each.image);
-        await this.machine.retain(this.id, [...images, ...unavailable]);
+        await this.machine.cache.retain(this.id, [...images, ...unavailable]);
     }
 
     /** Apply a primary's installed set, report the space up, and report serving once none waits. */
@@ -3395,7 +2907,7 @@ export class Space {
     ): Promise<Installation> {
         // answer at once, holding only an installation not served yet, from the generation it read
         const generation = this.database.state.commits.generation;
-        const first = await Space.#attempt(resolve);
+        const first = await SpacePartition.#attempt(resolve);
         if ("served" in first) {
             return first.served;
         }
@@ -3413,7 +2925,7 @@ export class Space {
         const waiting = this.database.log.waitUntil(
             async (changed) => {
                 const attempt = [...changed].some((name) => tables.has(name))
-                    ? await Space.#attempt(resolve)
+                    ? await SpacePartition.#attempt(resolve)
                     : undefined;
                 served = attempt !== undefined && "served" in attempt ? attempt.served : undefined;
 
@@ -3505,7 +3017,7 @@ export class Space {
     }
 
     /** Reload a start, marking the space down with the cause once the new start fails. */
-    async #restart(start: SpaceStart, cause: string): Promise<void> {
+    async #restart(start: SpacePartitionStart, cause: string): Promise<void> {
         try {
             await start.context.reload();
         }
@@ -3590,7 +3102,7 @@ export class Space {
         // push the image and publish the account's packages in it, for the caller under the grant the space asks
         const home = Account.home(account.id);
         const session = this.session(this.onBehalfOf(caller, requested));
-        await this.machine.push(store, image, account.id, session.fetch(registryPackage.id));
+        await this.machine.cache.push(store, image, account.id, session.fetch(registryPackage.id));
         const registry = session.client(registryPackage, {
             partition: home,
             url: this.machine.directory,
@@ -3754,13 +3266,16 @@ export class Space {
     }
 
     /** Read what the current start of the workload serves with, refusing before it serves. */
-    #current(): SpaceStart {
+    #current(): SpacePartitionStart {
         return present(this.#start, `the workload of ${this.id}`);
     }
 }
 
 /** A machine's space, which the process running the machine binds for its workload. */
-export const machineSpace = new ResourceHandle<Space>(import.meta.destack.package, "space");
+export const machineSpace = new ResourceHandle<SpacePartition>(
+    import.meta.destack.package,
+    "space",
+);
 
 /** The workload of one space a machine serves. */
 export const spaceWorkload = defineWorkload({

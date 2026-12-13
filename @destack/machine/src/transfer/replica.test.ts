@@ -5,7 +5,7 @@ import { testSimulation } from "@destack/object/test";
 import { Recipient } from "@destack/identity";
 import { schema } from "@destack/schema";
 import { Scope, replicaTables } from "@destack/sync";
-import { SpaceReplica } from "./replica.ts";
+import { TransferReplica } from "./replica.ts";
 
 /** The space that moves, with a room inside it. */
 const SPACE = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000c1");
@@ -78,14 +78,14 @@ test("capture and delete subtree rows", async () => {
     );
 
     // capture the source's rows over the subtree it fenced and verify them against its digest
-    const leaving = await SpaceReplica.of(source.database, SPACE, []);
+    const leaving = await TransferReplica.of(source.database, SPACE, []);
     const scopes = await Scope.subtree(source.database.snapshot(), SPACE);
     const fenced = {
         position: await source.database.log.position(),
-        digest: await SpaceReplica.digest(source.database, leaving.digestTables(), scopes),
+        digest: await TransferReplica.digest(source.database, leaving.digestTables(), scopes),
         scopes,
     };
-    const arriving = (await SpaceReplica.of(target.database, SPACE, [])).within(fenced.scopes);
+    const arriving = (await TransferReplica.of(target.database, SPACE, [])).within(fenced.scopes);
     await arriving.capture(
         {
             capture: () =>

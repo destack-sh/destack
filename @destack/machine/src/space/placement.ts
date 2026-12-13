@@ -1,5 +1,16 @@
-import { installation, installationRevision, Installation } from "@destack/installation/object";
+import * as installationObject from "@destack/installation/object";
 import {
+    deployment,
+    Deployment,
+    installation,
+    installationRevision,
+    Installation,
+    SPACE_PROVIDER,
+} from "@destack/installation/object";
+import { MAIN_DATABASE } from "@destack/installation/declare";
+import * as accountObject from "@destack/account/object";
+import {
+    HOME_INSTALLATION,
     LIMIT_CONDITION,
     Space,
     space,
@@ -8,7 +19,17 @@ import {
 } from "@destack/account/object";
 import { Entitlement } from "@destack/finance/object";
 import { enforceSpace } from "./entitlement.ts";
-import { eq } from "@destack/db";
+import {
+    and,
+    Condition,
+    type defineDatabase,
+    eq,
+    isNotNull,
+    isNull,
+    type Relation,
+} from "@destack/db";
+import type { DatabaseConnection, Projection, Transaction } from "@destack/db/database";
+import type { Environment } from "@destack/environment";
 import {
     type Decision,
     type ObjectController,
@@ -16,14 +37,22 @@ import {
     Report,
     SYNCED,
 } from "@destack/object";
-import { present } from "@destack/schema";
-import { RequestId, Scope } from "@destack/sync";
+import { type Identifier, present, schema } from "@destack/schema";
+import { RequestId, Scope, Subject } from "@destack/sync";
 import { ObjectRemote } from "@destack/object/client";
 import type { ObjectStore } from "@destack/object/server";
 import { AccessContext, Caller, principal, Authorization } from "@destack/access";
 import { Failure } from "@destack/error";
+import { BUILD_COMPILE } from "../installation/compile.ts";
 import { Scheduler } from "../machine/scheduler.ts";
 import type { TelemetryScope } from "@destack/telemetry";
+
+/** An assignment's placement, whose space its change touches. */
+const ASSIGNMENT_PLACEMENT: Relation = {
+    table: accountObject.placement.table,
+    cardinality: "one",
+    on: { kind: "key", column: "id", parent: "placementId" },
+};
 
 /** A space's role on a machine: placed here, moving here, or leaving. */
 export type SpaceRole = "primary" | "standby" | "leaving";
@@ -231,4 +260,328 @@ async function send(
 
     // wait for the replica to have the report
     await store.waitWatermarks([watermark], signal);
+}
+
+/** Projects a space's placement instantiation and work assignments on its primary machine. */
+export class SpacePlacement {
+    /** The hosted space identifier. */
+    readonly #spaceId: Identifier<"space">;
+    /** The hosting machine identifier. */
+    readonly #machineId: Identifier<"machine">;
+    /** The space's database connection. */
+    readonly #database: DatabaseConnection;
+    /** The machine's environment. */
+    readonly #environment: Environment;
+
+    /** Create a placement projector for one hosted space partition. */
+    constructor(options: {
+        readonly spaceId: Identifier<"space">;
+        readonly machineId: Identifier<"machine">;
+        readonly database: DatabaseConnection;
+        readonly environment: Environment;
+    }) {
+        // store the partition's identity, database and environment
+        this.#spaceId = options.spaceId;
+        this.#machineId = options.machineId;
+        this.#database = options.database;
+        this.#environment = options.environment;
+    }
+
+    /** Declare the projection instantiating the space once placed here. */
+    placement(store: ObjectStore, main: ReturnType<typeof defineDatabase>): Projection {
+        const here = { id: this.#spaceId };
+
+        return {
+            name: "destack.space.place",
+            key: "id",
+            result: "process",
+            all: [{ table: accountObject.space.table, column: "id", where: here }],
+            reads: [
+                // take the space's row and its placement
+                {
+                    table: accountObject.space.table,
+                    where: here,
+                    fields: ["scope", "deletedAt"],
+                },
+                {
+                    table: accountObject.placement.table,
+                    fields: ["machineId"],
+                    on: { id: "spaceId" },
+                },
+                // take the space again once its account's scope and hostnames arrive
+                { table: Scope.table, where: { type: "account" }, fields: [], isListing: true },
+                { table: accountObject.hostname.table, fields: ["name"], isListing: true },
+            ],
+            project: async (key) => this.#place(key, store, main),
+        };
+    }
+
+    /** Declare the projection assigning the space's work to other machines doing it. */
+    assignment(remote: ObjectRemote): Projection {
+        return {
+            name: "destack.space.assign",
+            key: "id",
+            result: "process",
+            all: [{ table: accountObject.space.table, column: "id" }],
+            reads: [
+                // take a placement's space and the space of an assignment's placement
+                {
+                    table: accountObject.placement.table,
+                    fields: ["machineId", "epoch"],
+                    on: { id: "spaceId" },
+                },
+                {
+                    table: accountObject.assignment.table,
+                    fields: ["machineId"],
+                    path: [ASSIGNMENT_PLACEMENT],
+                    on: { id: "spaceId" },
+                },
+                // take the space of a placed compile or deployment
+                {
+                    table: BUILD_COMPILE.workflow.step.table,
+                    fields: ["runnerId", "completedAt"],
+                    on: { id: "scope" },
+                },
+                { table: deployment.table, fields: ["status", "machineId"], on: { id: "scope" } },
+                // take the space of an installation selecting a machine's checkout
+                {
+                    table: installation.table,
+                    fields: ["machineId", "deletedAt"],
+                    on: { id: "scope" },
+                },
+            ],
+            project: async (key) => this.#assign(key, remote),
+        };
+    }
+
+    /** Instantiate the space once its placement and parent scope have arrived. */
+    async #place(
+        key: string,
+        store: ObjectStore,
+        main: ReturnType<typeof defineDatabase>,
+    ): Promise<void> {
+        // leave a space not placed here, deleting, or not yet replicated
+        const spaceId = accountObject.space.identifier(key);
+        const [placed] = await this.#database
+            .select({ instantiated: Scope.table.scope, parent: accountObject.space.table.scope })
+            .from(accountObject.placement.table)
+            .innerJoin(
+                accountObject.space.table,
+                eq(accountObject.space.table.id, accountObject.placement.table.spaceId),
+            )
+            .leftJoin(Scope.table, eq(Scope.table.scope, accountObject.space.table.id))
+            .where(
+                and(
+                    eq(accountObject.placement.table.spaceId, spaceId),
+                    eq(accountObject.placement.table.machineId, this.#machineId),
+                    isNull(accountObject.space.table.deletedAt),
+                ),
+            );
+        if (placed === undefined || placed.instantiated !== null) {
+            return;
+        }
+
+        // wait until the parent's scope has arrived
+        const [parent] = await this.#database
+            .select({ ancestors: Scope.table.ancestors })
+            .from(Scope.table)
+            .where(eq(Scope.table.scope, placed.parent));
+        if (parent === undefined) {
+            return;
+        }
+
+        // instantiate below the parent's ancestors in one transaction
+        await this.#database.commit(async (transaction) => {
+            await this.#receive(store, spaceId, [placed.parent, ...parent.ancestors], transaction);
+            await this.#createMain(store, main, spaceId, transaction);
+            await this.#installHome(store, spaceId, transaction);
+        });
+    }
+
+    /** Receive a placed space at its primary below its ancestors. */
+    async #receive(
+        store: ObjectStore,
+        spaceId: Identifier<"space">,
+        ancestors: readonly string[],
+        transaction: Transaction,
+    ): Promise<void> {
+        // read the account the space lives in and record its scope
+        const [row] = await transaction
+            .view()
+            .read(accountObject.space.table)
+            .findMany({ where: { id: spaceId } });
+        const replicated = present(row, `the row of ${spaceId}`);
+        const now = store.clock.now();
+        const scope = accountObject.space.reference(replicated.scope, spaceId);
+        const authorization = new Authorization(
+            store.authorizer,
+            transaction,
+            () => AccessContext.of(Caller.of(store.principal), now),
+            store.environment,
+            { within: async () => [] },
+        );
+        await authorization.receive(scope, ancestors);
+    }
+
+    /** Create a space's main database in its own storage. */
+    async #createMain(
+        store: ObjectStore,
+        main: ReturnType<typeof defineDatabase>,
+        spaceId: Identifier<"space">,
+        transaction: Transaction,
+    ): Promise<void> {
+        await store.mutate(
+            store.as(installationObject.database),
+            {
+                id: RequestId.create(store.environment),
+                calls: [
+                    installationObject.database.call("create", {
+                        ...installationObject.database.in(spaceId),
+                        owner: Subject.object(
+                            principal.space.reference(Scope.universe.id, spaceId),
+                        ),
+                        name: MAIN_DATABASE,
+                        ...main.provision({
+                            placement: { provider: SPACE_PROVIDER },
+                            retention: "forever",
+                        }),
+                    }),
+                ],
+            },
+            { transaction, scope: spaceId },
+        );
+    }
+
+    /** Install the package the space's row selects as its Home. */
+    async #installHome(
+        store: ObjectStore,
+        spaceId: Identifier<"space">,
+        transaction: Transaction,
+    ): Promise<void> {
+        // read the Home selection from the space row and install it
+        const [row] = await transaction
+            .view()
+            .read(accountObject.space.table)
+            .findMany({ where: { id: spaceId } });
+        const { home } = present(row, `the row of ${spaceId}`);
+        await store.mutate(
+            store.as(installation),
+            {
+                id: RequestId.create(store.environment),
+                calls: [
+                    installation.call("create", {
+                        ...installation.in(spaceId),
+                        packageId: home.packageId,
+                        source: home.source,
+                        name: HOME_INSTALLATION,
+                    }),
+                ],
+            },
+            { transaction, scope: spaceId },
+        );
+    }
+
+    /** Assign machines with work in a space this machine serves and withdraw others. */
+    async #assign(key: string, remote: ObjectRemote): Promise<void> {
+        // act only for spaces placed on this machine
+        const spaceId = accountObject.space.identifier(key);
+        const [placed] = await this.#database
+            .select()
+            .from(accountObject.placement.table)
+            .where(
+                and(
+                    eq(accountObject.placement.table.spaceId, spaceId),
+                    eq(accountObject.placement.table.machineId, this.#machineId),
+                ),
+            );
+        if (placed === undefined) {
+            return;
+        }
+
+        // diff working machines against currently assigned machines
+        const working = new Set(await this.#working(spaceId));
+        working.delete(placed.machineId);
+        const assigned = new Set(await this.#assigned(spaceId));
+        const work = (name: "assign" | "unassign", machine: Identifier<"machine">) =>
+            accountObject.placement.call(name, {
+                accountId: placed.scope,
+                id: placed.id,
+                epoch: placed.epoch,
+                machine,
+            });
+
+        // submit assign and unassign calls in one mutation
+        const calls = [
+            ...[...working.difference(assigned)].map((machine) => work("assign", machine)),
+            ...[...assigned.difference(working)].map((machine) => work("unassign", machine)),
+        ];
+        if (calls.length > 0) {
+            await ObjectRemote.mutate(remote, placed.scope, {
+                id: RequestId.create(this.#environment),
+                calls,
+            });
+        }
+    }
+
+    /** List machines currently assigned work for a space. */
+    async #assigned(spaceId: Identifier<"space">): Promise<Identifier<"machine">[]> {
+        // read the space's placement and its assigned machines
+        const reader = this.#database.snapshot();
+        const placed = await reader
+            .read(accountObject.placement.table)
+            .findFirst({ where: { space: { id: spaceId } } });
+        const rows =
+            placed === undefined
+                ? []
+                : await reader
+                      .read(accountObject.assignment.table)
+                      .findMany({ where: { placement: { id: placed.id } } });
+
+        return rows.map((row) => row.machine.id);
+    }
+
+    /** List machines actively running compiles, deployments or checkouts in a space. */
+    async #working(scope: Identifier<"space">): Promise<Identifier<"machine">[]> {
+        const steps = BUILD_COMPILE.workflow.step.table;
+        const [runners, deployments, developers] = await Promise.all([
+            this.#database
+                .select({ runnerId: steps.runnerId })
+                .from(steps)
+                .where(
+                    and(
+                        eq(steps.scope, scope),
+                        isNotNull(steps.function),
+                        isNull(steps.completedAt),
+                    ),
+                ),
+            this.#database
+                .select({ machineId: deployment.table.machineId })
+                .from(deployment.table)
+                .where(
+                    and(
+                        eq(deployment.table.scope, scope),
+                        Condition.render(Deployment.live(), deployment.table),
+                        isNotNull(deployment.table.machineId),
+                    ),
+                ),
+            this.#database
+                .select({ machineId: installation.table.machineId })
+                .from(installation.table)
+                .where(
+                    and(
+                        eq(installation.table.scope, scope),
+                        isNotNull(installation.table.machineId),
+                    ),
+                ),
+        ]);
+
+        return [
+            ...runners.map((row) =>
+                schema.identifier("machine").parse(present(row.runnerId, "a placed step's runner")),
+            ),
+            ...[...deployments, ...developers].flatMap((row) =>
+                row.machineId === null ? [] : [row.machineId],
+            ),
+        ];
+    }
 }

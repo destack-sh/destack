@@ -7,7 +7,7 @@ Run a machine: serve the spaces placed on it with their modules (buckets, vaults
 `@destack/machine` is the host of Destack's spaces, after a kubelet: machines on computers, servers and Cloudflare, serving the spaces placed on them.
 
 1. **Machines**: serve the spaces placed on a host with a `Machine`.
-2. **Spaces**: run a placed `Space`'s installations, with every call through its `Gateway`.
+2. **Spaces**: run a placed `SpacePartition`'s installations, with every call through its `Gateway`.
 3. **Computers**: run a person's machine with `MachineProcess`, and their views with `ComputerDevice`.
 4. **Checkouts**: register a working tree, and push it as it is.
 5. **Testing**: run a universe, its computers and its people in one simulated `TestWorld`.
@@ -56,19 +56,19 @@ On Cloudflare, a `PartitionObject` runs each partition of a machine.
 
 ### Spaces
 
-`Space.fetch(request)` answers the `/livez` and `/readyz` probes, else hands a request to the `Gateway`.
+`SpacePartition.fetch(request)` answers the `/livez` and `/readyz` probes, else hands a request to the `Gateway`.
 The gateway routes each call to the deployment whose `Destack-Version` header matches.
 
 ```ts
-import type { Space } from "@destack/machine";
+import type { SpacePartition } from "@destack/machine";
 import { SpaceMount } from "@destack/object";
 import type { Identifier } from "@destack/schema";
 
-/** Ask whether a space is ready, once every installation serves its revision. */
-export async function isReady(space: Space, spaceId: Identifier<"space">) {
+/** Ask whether a space partition is ready, once every installation serves its revision. */
+export async function isReady(partition: SpacePartition, spaceId: Identifier<"space">) {
     const url = `${SpaceMount.url("http://127.0.0.1", spaceId)}/readyz`;
 
-    return (await space.fetch(new Request(url))).ok;
+    return (await partition.fetch(new Request(url))).ok;
 }
 ```
 
