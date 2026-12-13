@@ -103,6 +103,7 @@ import {
     abortable,
     copyRequest,
     waitAborted,
+    SpanPath,
     type Clock,
     type Environment,
 } from "@destack/environment";
@@ -4199,6 +4200,10 @@ export class ObjectStore {
                 (await this.history(entry)).kind === "unknown" ? [] : [entry],
             ),
         );
+        const { telemetry } = this.database.state.environment;
+        SpanPath.add(telemetry.context.active(), {
+            "destack.bookmark.watermarks.unknown": watermarks.length - known.flat().length,
+        });
         await this.waitWatermarks(known.flat(), context.signal);
     }
 
