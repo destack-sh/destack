@@ -209,6 +209,6 @@ export class TestRelay implements AsyncDisposable {
 
         // stop the instances, then close the connection they followed through
         await this.#relay[Symbol.asyncDispose]();
-        this.#accounts.close();
+        this.#accounts.close("the relay stopped");
     }
 }
