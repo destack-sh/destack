@@ -28,6 +28,16 @@ import type { LocalBuildStore } from "../store/local.ts";
 /** The key of the tree layout: a raise makes every realized tree stale. */
 export const TREE_CACHE_KEY = 8;
 
+/** Per-store caches of immutable build tree metadata and workspace installations. */
+export interface BuildTreeCache {
+    /** Authored package.json per immutable build manifest digest. */
+    readonly authored: Map<Digest, Promise<schema.Infer<typeof AuthoredPackage>>>;
+    /** Workspace lockfile and Bun store index per workspace, lockfile stamp and engine map. */
+    readonly installations: Map<string, Promise<WorkspaceInstall>>;
+    /** Materialized Destack package metadata per immutable directory path. */
+    readonly packages: Map<string, Promise<BuildTreePackage>>;
+}
+
 /** How a workspace installed npm packages: for its members, and where it put each one. */
 interface WorkspaceInstall {
     /** The workspace's members, whose builds link the npm packages it installed. */
@@ -219,10 +229,16 @@ export class BuildTree {
         // take the builds the tree places
         const { files, crypto } = store.environment;
         const { workspace } = options;
+        const { treeCache } = store;
         const installation =
             workspace === undefined
                 ? undefined
-                : await BuildTree.#installation(workspace, options.engine ?? {}, files);
+                : await BuildTree.#cachedInstallation(
+                      workspace,
+                      options.engine ?? {},
+                      files,
+                      treeCache.installations,
+                  );
         const placed = new Map(
             builds
                 .filter((entry) => scope.kind === "compile" || scope.closure.has(entry.manifest))
@@ -250,12 +266,16 @@ export class BuildTree {
         >();
         const counted = { "destack.dependency.builds": placed.size };
         await store.scope.span("destack.dependency.read", counted, async () => {
+            // open every placed build's reader in one batched store query
+            const readers = await store.readers([...placed.keys()]);
             const entries = await Promise.all(
                 [...placed].map(async ([manifest, entry]) => {
                     // read the build's manifest, authored package.json and dependency links
-                    const reader = await store.contents(manifest);
+                    const reader = present(readers.get(manifest), `build '${manifest}'`);
                     const authored =
-                        entry.kind === "destack" ? await BuildTree.#authored(reader) : undefined;
+                        entry.kind === "destack"
+                            ? await BuildTree.#cachedAuthored(manifest, reader, treeCache.authored)
+                            : undefined;
                     const required = BuildTree.#required(reader, entry, authored);
                     const resolved = required.flatMap((each) => {
                         const target = resolve(manifest, each);
@@ -369,7 +389,7 @@ export class BuildTree {
                     )
                     .toReversed(),
             );
-        const tree = await BuildTree.read(placedIn("destack"), files);
+        const tree = await BuildTree.read(placedIn("destack"), files, [], treeCache.packages);
 
         // take the npm packages first, as packages without builds
         const npm: Record<string, BuildTreePackage> = {};
@@ -416,6 +436,25 @@ export class BuildTree {
 
             return [...new Set([...declared, ...required])];
         }
+    }
+
+    /** Read the package.json a Destack build was authored with, cached by manifest digest. */
+    static #cachedAuthored(
+        manifest: Digest,
+        reader: BuildReader,
+        cache: Map<Digest, Promise<schema.Infer<typeof AuthoredPackage>>>,
+    ): Promise<schema.Infer<typeof AuthoredPackage>> {
+        // reuse the authored manifest already read for this immutable build
+        let loading = cache.get(manifest);
+        if (loading === undefined) {
+            loading = BuildTree.#authored(reader).catch((error: unknown) => {
+                cache.delete(manifest);
+                throw error;
+            });
+            cache.set(manifest, loading);
+        }
+
+        return loading;
     }
 
     /** Read the package.json a Destack build was authored with. */
@@ -584,29 +623,56 @@ export class BuildTree {
         authored: schema.Infer<typeof AuthoredPackage>,
         links: Readonly<Record<string, Digest>>,
     ): Promise<Map<string, string>> {
-        // find each runtime dependency the tree does not place
-        const linked = new Map<string, string>();
-        for (const name of PackageJson.runtimeDependencies(authored)) {
-            const version =
-                authored.dependencies?.[name] ??
-                authored.optionalDependencies?.[name] ??
-                authored.peerDependencies?.[name];
-            const isPlaced = links[name] !== undefined;
-            const placed =
-                isPlaced || version === undefined || version.startsWith("workspace:")
-                    ? undefined
-                    : await installation.find(
-                          owner,
-                          name,
-                          { name, version },
-                          !PackageJson.isOptional(authored, name),
-                      );
-            if (placed !== undefined) {
-                linked.set(name, placed);
-            }
+        // find each runtime dependency the tree does not place, in parallel
+        const found = await Promise.all(
+            PackageJson.runtimeDependencies(authored).map(async (name) => {
+                // skip placed builds and workspace dependencies
+                const version =
+                    authored.dependencies?.[name] ??
+                    authored.optionalDependencies?.[name] ??
+                    authored.peerDependencies?.[name];
+                const isPlaced = links[name] !== undefined;
+                if (isPlaced || version === undefined || version.startsWith("workspace:")) {
+                    return undefined;
+                }
+                const placed = await installation.find(
+                    owner,
+                    name,
+                    { name, version },
+                    !PackageJson.isOptional(authored, name),
+                );
+
+                return placed === undefined ? undefined : ([name, placed] as const);
+            }),
+        );
+
+        return new Map(found.filter((entry) => entry !== undefined));
+    }
+
+    /** Read a workspace's npm installation once per lockfile stamp and engine mapping. */
+    static async #cachedInstallation(
+        workspace: string,
+        engine: Readonly<Record<string, string>>,
+        files: FileSystem,
+        cache: Map<string, Promise<WorkspaceInstall>>,
+    ): Promise<WorkspaceInstall> {
+        // key by the lockfile's stamp so a workspace install in a long-lived host invalidates the cache
+        const stat = await files.stat(join(workspace, "bun.lock")).catch(FileSystemError.absent);
+        const stamp = stat === undefined ? "" : `${stat.modifiedAt}:${stat.size}`;
+        const entries = Object.entries(engine).toSorted(([left], [right]) =>
+            left.localeCompare(right),
+        );
+        const key = `${workspace}\0${stamp}\0${JSON.stringify(entries)}`;
+        let loading = cache.get(key);
+        if (loading === undefined) {
+            loading = BuildTree.#installation(workspace, engine, files).catch((error: unknown) => {
+                cache.delete(key);
+                throw error;
+            });
+            cache.set(key, loading);
         }
 
-        return linked;
+        return await loading;
     }
 
     /** Read how a workspace installs npm packages: by its members' links, else in its Bun store. */
@@ -632,11 +698,23 @@ export class BuildTree {
         }
 
         // find a package as its owner's source installs it, else as the store has the release
+        const resolved = new Map<string, Promise<string | undefined>>();
+
         return {
             members: new Set(sources.keys()),
-            find: async (owner, name, release, isRequired) =>
-                (await BuildTree.#linked(sources.get(owner), name, files)) ??
-                BuildTree.#installedIf(installed, entries, release, isRequired),
+            find: (owner, name, release, isRequired) => {
+                // cache each owner-package lookup for this workspace installation
+                const key = `${owner}\0${name}\0${release.version}\0${isRequired}`;
+                let lookup = resolved.get(key);
+                if (lookup === undefined) {
+                    lookup = (async () =>
+                        (await BuildTree.#linked(sources.get(owner), name, files)) ??
+                        BuildTree.#installedIf(installed, entries, release, isRequired))();
+                    resolved.set(key, lookup);
+                }
+
+                return lookup;
+            },
         };
     }
 

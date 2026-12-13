@@ -12,6 +12,7 @@ import { buildLocation, LOCAL_BUILD_STORE_TABLES } from "./table.ts";
 import { BuildObject } from "./object.ts";
 import { TarballEntry } from "@destack/package/archive";
 import { CACHE_MILLISECONDS, USE_MILLISECONDS } from "../cache/cache.ts";
+import type { BuildTreeCache } from "../dependency/tree.ts";
 import { COMPILER_CACHE_KEY } from "../cache/fingerprint.ts";
 import { BuildError } from "../error/index.ts";
 import {
@@ -144,6 +145,8 @@ export class LocalBuildStore
     readonly realized: string;
     /** The roots being placed now, by path, which a view shares. */
     readonly #placing: Map<string, Promise<void>>;
+    /** Cached immutable tree metadata for this store, which a view shares. */
+    readonly treeCache: BuildTreeCache;
     /** What disposal releases: the database the store opened, and a temporary store's directory. */
     readonly #disposables: AsyncDisposableStack;
     /** The store that renews the builds' retention, absent when this one does. */
@@ -171,6 +174,14 @@ export class LocalBuildStore
                 : maintainer.#temporary;
         this.#placing =
             maintainer === undefined ? new Map<string, Promise<void>>() : maintainer.#placing;
+        this.treeCache =
+            maintainer === undefined
+                ? {
+                      authored: new Map(),
+                      installations: new Map(),
+                      packages: new Map(),
+                  }
+                : maintainer.treeCache;
         this.#disposables = disposables;
         this.#maintainer = maintainer;
     }
