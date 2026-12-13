@@ -187,6 +187,8 @@ export class Workspace {
     readonly #images = new Map<WorkspaceMember, Map<string, Promise<Digest>>>();
     /** Each member's attached graph, by options. */
     readonly #graphs = new Map<WorkspaceMember, Map<string, Promise<void>>>();
+    /** Each member's released build, by source build and versions. */
+    readonly #releases = new Map<string, Promise<Digest>>();
     /** Each manifest read, by digest. */
     readonly #manifests = new Map<Digest, Promise<BuildManifest>>();
 
@@ -735,6 +737,21 @@ export class Workspace {
         return Workspace.#once(this.#images, member, shared, mode, closure, start);
     }
 
+    /** Take a build's released manifest once per target versions. */
+    release(key: string, start: () => Promise<Digest>): Promise<Digest> {
+        // start it once, forgetting a failed attempt
+        let value = this.#releases.get(key);
+        if (value === undefined) {
+            value = start().catch((error: unknown) => {
+                this.#releases.delete(key);
+                throw error;
+            });
+            this.#releases.set(key, value);
+        }
+
+        return value;
+    }
+
     /** Take a member's value once per options. */
     static #once<Value>(
         started: Map<WorkspaceMember, Map<string, Promise<Value>>>,
@@ -1144,7 +1161,7 @@ export class WorkspacePackage {
                 : undefined;
 
         // start every member's build and store the npm packages
-        const started = this.#startEach(shared, this.members);
+        const started = this.#startEach(shared, this.members, graph);
         const installed = this.#storeInstalled();
 
         // make each member's image once its closure is built
@@ -1423,22 +1440,32 @@ export class WorkspacePackage {
         request: Omit<SourceOptions, "directory">,
         declared: IndexedDeclarations,
     ): Promise<graph.Module[]> {
+        return await this.workspace.compilers.use(this.root.directory, (compiler) =>
+            this.#indexWith(this.root, request, declared, compiler),
+        );
+    }
+
+    /** Index a member's modules and tests on an already-leased compiler. */
+    async #indexWith(
+        member: WorkspaceMember,
+        request: Omit<SourceOptions, "directory">,
+        declared: IndexedDeclarations,
+        compiler: Compiler,
+    ): Promise<graph.Module[]> {
         // resolve members through the workspace and releases through their builds
-        const dependencies = await this.#released(this.root);
+        const dependencies = await this.#released(member);
         const links = await this.#releaseLinks();
 
-        return await this.workspace.compilers.use(this.root.directory, (compiler) =>
-            compiler.index(
-                {
-                    ...request,
-                    directory: this.root.directory,
-                    members: this.#closureOf(this.root).map((member) => member.name),
-                    dependencies,
-                    links,
-                    engine: BuildEngine.of(this.workspace.resolver),
-                },
-                declared,
-            ),
+        return await compiler.index(
+            {
+                ...request,
+                directory: member.directory,
+                members: this.#closureOf(member).map((each) => each.name),
+                dependencies,
+                links,
+                engine: BuildEngine.of(this.workspace.resolver),
+            },
+            declared,
         );
     }
 
@@ -1446,6 +1473,16 @@ export class WorkspacePackage {
     async attachGraph(
         manifest: Digest,
         members: ReadonlyMap<string, DependencyBuild>,
+    ): Promise<void> {
+        await this.#attachGraph(this.root, manifest, members);
+    }
+
+    /** Index a member and attach its graph, reusing a leased compiler when provided. */
+    async #attachGraph(
+        member: WorkspaceMember,
+        manifest: Digest,
+        members: ReadonlyMap<string, DependencyBuild>,
+        compiler?: Compiler,
     ): Promise<void> {
         // leave a build with a graph
         const { store } = this.workspace.compilers;
@@ -1460,16 +1497,21 @@ export class WorkspacePackage {
             relationships: await reader.relationships(),
         };
 
-        // index the root at its build versions, for its first primary runtime
+        // index the member at its build versions, for its first primary runtime
         const built = reader.manifest;
         const outputs = Object.values(built.outputs);
         const runtime = present(
             PRIMARY_RUNTIMES.find((each) => outputs.some((output) => output.runtime === each)),
-            `a primary runtime ${this.root.name} ships`,
+            `a primary runtime ${member.name} ships`,
         );
         const version = Version.parse(BuildManifest.package(built).version);
-        const versions = { ...WorkspacePackage.#builtVersions(members), [this.root.name]: version };
-        const modules = await this.index({ runtime, versions }, declared);
+        const versions = { ...WorkspacePackage.#builtVersions(members), [member.name]: version };
+        const modules =
+            compiler === undefined
+                ? await this.workspace.compilers.use(member.directory, (leased) =>
+                      this.#indexWith(member, { runtime, versions }, declared, leased),
+                  )
+                : await this.#indexWith(member, { runtime, versions }, declared, compiler);
         await store.attachGraph(manifest, modules);
     }
 
@@ -1505,13 +1547,15 @@ export class WorkspacePackage {
     #startEach(
         shared: WorkspaceMemberOptions,
         members: readonly WorkspaceMember[],
+        graph: WorkspaceGraphMode = "none",
     ): ReadonlyMap<string, Promise<DependencyBuild>> {
         // build every member once with all its outputs as the pool leases compilers
         const started = new Map<string, Promise<DependencyBuild>>();
         for (const member of members) {
             const closure = this.#closureOf(member).map((each) => each.name);
+            const isIndexed = graph === "all" || (graph === "root" && member === this.root);
             const build = this.workspace.build(member, shared, this.mode, closure, async () => {
-                const stored = await this.#storeMember(member, started, shared);
+                const stored = await this.#storeMember(member, started, shared, isIndexed);
                 await this.#store.rootDirectory(member.directory, new Set([stored.manifest]));
 
                 return stored;
@@ -1527,6 +1571,7 @@ export class WorkspacePackage {
         member: WorkspaceMember,
         builds: ReadonlyMap<string, Promise<DependencyBuild>>,
         shared: WorkspaceMemberOptions,
+        isIndexed: boolean,
     ): Promise<DependencyBuild> {
         // wait for the builds of the members it requires
         const required = new Map<string, DependencyBuild>();
@@ -1535,10 +1580,14 @@ export class WorkspacePackage {
         }
         const dependencies = await this.#inputs(member, required);
 
-        // take its stored build across every output
+        // take its stored build across every output, indexing on the same compiler lease when requested
         const every = outputsOf(member.packageJson);
         const options = await this.#options(member, { ...shared, outputs: every }, dependencies);
-        const manifest = await this.#build(member, options);
+        const afterCompile = isIndexed
+            ? (manifest: Digest, compiler: Compiler) =>
+                  this.#attachGraph(member, manifest, required, compiler)
+            : undefined;
+        const manifest = await this.#build(member, options, afterCompile);
 
         return {
             kind: "destack",
@@ -1548,7 +1597,11 @@ export class WorkspacePackage {
     }
 
     /** Build a member's outputs, or take its build from the cache, in the member's span. */
-    #build(member: WorkspaceMember, options: PackageBuildOptions): Promise<Digest> {
+    #build(
+        member: WorkspaceMember,
+        options: PackageBuildOptions,
+        afterCompile?: (manifest: Digest, compiler: Compiler) => Promise<void>,
+    ): Promise<Digest> {
         // record the cache outcome on the span once known
         let cache: BuildCacheOutcome["cache"] | undefined;
         const answered = () =>
@@ -1571,19 +1624,72 @@ export class WorkspacePackage {
                 );
                 const stamped = { ...options, versions: Object.fromEntries(given) };
 
-                // read the declarations evaluated before over every output, else evaluate them
+                // read the declarations evaluated before over every output, else evaluate and compile on one compiler lease
                 const evaluation = await this.#evaluationKey(member, options, sources);
                 const known = await this.#store.cache.read(evaluation);
-                const { declarations, isRendering } =
-                    known === undefined
-                        ? await this.#evaluate(member, stamped, snapshot, evaluation)
-                        : MemberEvaluation.parse(JSON.parse(new TextDecoder().decode(known)));
+                let built: BuildCacheOutcome;
+                if (known === undefined) {
+                    built = await this.#use(member, async (compiler) => {
+                        const { declarations, isRendering } = await this.#evaluate(
+                            member,
+                            stamped,
+                            snapshot,
+                            evaluation,
+                            compiler,
+                        );
+                        const key = await this.#key(
+                            member,
+                            options,
+                            sources,
+                            declarations,
+                            isRendering,
+                        );
 
-                // take the build of those declarations, outputs and dependencies, compiling it when missing
-                const key = await this.#key(member, options, sources, declarations, isRendering);
-                const built = await this.#store.cache.build(key, () =>
-                    this.#compile(member, stamped, snapshot, declarations),
-                );
+                        return await this.#store.cache.build(key, async () => {
+                            const manifest = await this.#compile(
+                                member,
+                                stamped,
+                                snapshot,
+                                declarations,
+                                compiler,
+                            );
+                            if (afterCompile !== undefined) {
+                                await afterCompile(manifest, compiler);
+                            }
+
+                            return manifest;
+                        });
+                    });
+                }
+                // reuse the cached declarations, leasing a compiler only if the build itself misses
+                else {
+                    const { declarations, isRendering } = MemberEvaluation.parse(
+                        JSON.parse(new TextDecoder().decode(known)),
+                    );
+                    const key = await this.#key(
+                        member,
+                        options,
+                        sources,
+                        declarations,
+                        isRendering,
+                    );
+                    built = await this.#store.cache.build(key, () =>
+                        this.#use(member, async (compiler) => {
+                            const manifest = await this.#compile(
+                                member,
+                                stamped,
+                                snapshot,
+                                declarations,
+                                compiler,
+                            );
+                            if (afterCompile !== undefined) {
+                                await afterCompile(manifest, compiler);
+                            }
+
+                            return manifest;
+                        }),
+                    );
+                }
 
                 // record the cache outcome
                 cache = built.cache;
@@ -1609,12 +1715,6 @@ export class WorkspacePackage {
             shared.versions?.[name] ??
             (this.mode === "development" ? toolchain.version : workspace);
         const asked = versionOf(member.name);
-        const versions = asked === undefined ? {} : { [member.name]: asked };
-        const { files } = this.#store.environment;
-        const { packages, source } = this.workspace.resolver;
-        const resolver = new Resolver(files, { packages, source, versions });
-        const { version } = (await readPackageJson(member.directory, resolver)).package;
-
         // record the toolchain's version when the closure builds it, else the running one's
         const owners = [member, ...this.#closureOf(member)];
         const released = owners
@@ -1624,7 +1724,19 @@ export class WorkspacePackage {
         const destack =
             (isMember ? versionOf(toolchain.name) : released?.version) ?? toolchain.version;
 
-        return await this.#store.release(build, { version, destack });
+        // stamp each build at its target versions once across the workspace
+        const key = `${build}\0${asked ?? ""}\0${destack}`;
+
+        return await this.workspace.release(key, async () => {
+            // resolve the stamped package version and write the released manifest once
+            const versions = asked === undefined ? {} : { [member.name]: asked };
+            const { files } = this.#store.environment;
+            const { packages, source } = this.workspace.resolver;
+            const resolver = new Resolver(files, { packages, source, versions });
+            const { version } = (await readPackageJson(member.directory, resolver)).package;
+
+            return await this.#store.release(build, { version, destack });
+        });
     }
 
     /** Read a member's source snapshot, capturing and caching it lazily on first build. */
@@ -1655,11 +1767,10 @@ export class WorkspacePackage {
         options: PackageBuildOptions,
         snapshot: CheckoutSnapshot,
         evaluation: Digest,
+        compiler: Compiler,
     ): Promise<MemberEvaluation> {
         // evaluate them with the member's compiler
-        const { declarations, isRendering } = await this.#use(member, (compiler) =>
-            compiler.evaluate(options),
-        );
+        const { declarations, isRendering } = await compiler.evaluate(options);
         await this.#requireSources(member, snapshot);
 
         // keep them for the next build of the same sources and dependency builds
@@ -1678,11 +1789,10 @@ export class WorkspacePackage {
         options: PackageBuildOptions,
         snapshot: CheckoutSnapshot,
         declarations: readonly DeclarationExport[],
+        compiler: Compiler,
     ): Promise<Digest> {
         // compile it with the member's compiler
-        const compiled = await this.#use(member, (compiler) =>
-            compiler.build(options, declarations),
-        );
+        const compiled = await compiler.build(options, declarations);
         const manifest = await compiled.build.digest();
         await this.#requireSources(member, snapshot);
 
