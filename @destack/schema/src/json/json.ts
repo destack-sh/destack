@@ -21,6 +21,61 @@ export const JsonValue = {
         return Array.isArray(value);
     },
 
+    /** Report whether two JSON values are structurally equal, ignoring undefined object fields. */
+    equals(left: unknown, right: unknown): boolean {
+        // match identical scalars and shared references
+        if (left === right) {
+            return true;
+        }
+        if (
+            left === null ||
+            right === null ||
+            typeof left !== "object" ||
+            typeof right !== "object"
+        ) {
+            return false;
+        }
+
+        // compare arrays element by element
+        if (Array.isArray(left)) {
+            if (!Array.isArray(right) || left.length !== right.length) {
+                return false;
+            }
+            for (let index = 0; index < left.length; index += 1) {
+                if (!JsonValue.equals(left[index], right[index])) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        if (Array.isArray(right)) {
+            return false;
+        }
+
+        // compare defined plain-object fields without allocating
+        if (!isPlain(left) || !isPlain(right)) {
+            return false;
+        }
+        let leftCount = 0;
+        for (const key in left) {
+            if (Object.hasOwn(left, key) && left[key] !== undefined) {
+                leftCount += 1;
+                if (!Object.hasOwn(right, key) || !JsonValue.equals(left[key], right[key])) {
+                    return false;
+                }
+            }
+        }
+        let rightCount = 0;
+        for (const key in right) {
+            if (Object.hasOwn(right, key) && right[key] !== undefined) {
+                rightCount += 1;
+            }
+        }
+
+        return leftCount === rightCount;
+    },
+
     /** List a JSON object's present fields with their values. */
     entries(object: JsonObject): [string, JsonValue][] {
         return Object.entries(object).flatMap(([key, value]) =>
