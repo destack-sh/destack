@@ -335,7 +335,11 @@ export class LocalUniverse {
     }
 
     /** Run a cli command in process on the universe's device, answering its output. */
-    async cli(command: readonly string[], shared?: ComputerDevice): Promise<string> {
+    async cli(
+        command: readonly string[],
+        shared?: ComputerDevice,
+        stdin?: ReadableStream<Uint8Array>,
+    ): Promise<string> {
         // capture stdout and stderr with the universe's environment variables
         const stdout: string[] = [];
         const stderr: string[] = [];
@@ -356,6 +360,15 @@ export class LocalUniverse {
             process: {
                 ...this.environment.process,
                 variables: { ...this.environment.process.variables, ...this.variables },
+                ...(stdin === undefined
+                    ? {}
+                    : {
+                          stdin: {
+                              readable: stdin,
+                              isTerminal: false,
+                              setRawMode: () => {},
+                          },
+                      }),
                 stdout: capture(stdout),
                 stderr: capture(stderr),
             },
@@ -545,8 +558,8 @@ export class LocalUniverse {
 
     /** Sign the operator in on the universe's device, signing them up the first time. */
     async #login(): Promise<void> {
-        // run the cli's login as the operator
-        const { process, clock, files } = this.environment;
+        // run the cli's login in process, feeding the mailed code on stdin once it arrives
+        const { clock, files } = this.environment;
         const { email, handle, name, region } = OPERATOR;
         const mail = LocalTransport.file(this.mail, files);
         const before = (await mail.codes()).filter((code) => code.email === email).length;
@@ -561,23 +574,14 @@ export class LocalUniverse {
             "--region",
             region,
         ];
-        const child = process.spawn([process.executable, "run", "src/main.ts", ...login], {
-            workingDirectory: join(CHECKOUT, "@destack/cli"),
-            variables: { ...process.variables, ...this.variables },
-            stdin: "pipe",
-            stdout: "inherit",
-            stderr: "inherit",
+        const stdin = new ReadableStream<Uint8Array>({
+            async pull(controller) {
+                const code = await mail.code(email, before, clock);
+                controller.enqueue(new TextEncoder().encode(`${code}\n`));
+                controller.close();
+            },
         });
-
-        // answer the code the universe mails, refusing a failed login
-        const code = await mail.code(email, before, clock);
-        const writer = child.stdin.getWriter();
-        await writer.write(new TextEncoder().encode(`${code}\n`));
-        await writer.close();
-        const exited = await child.exited;
-        if (exited !== 0) {
-            throw new Error(`login of '${email}' failed with code '${exited}'`);
-        }
+        await this.cli(login, undefined, stdin);
     }
 
     /** Accept the universe's invitation to own the platform's organization. */
@@ -714,16 +718,20 @@ export class LocalUniverse {
             { universe: deployment.universe.origin, send, bookmark: new Bookmark(), environment },
         );
 
-        // reuse the initial build at the next version, else build one for release
-        const released = await PlatformBuild.releases(CHECKOUT, environment);
-        const version = await PlatformBuild.next(session, environment, released);
+        // reuse the initial build on a fresh universe, else build one for the next release version
         await using owned = new AsyncDisposableStack();
-        const build =
-            initial !== undefined && initial.version === version
-                ? initial.build
-                : owned.use(
-                      await PlatformBuild.build(CHECKOUT, environment, this.#buildOptions(version)),
-                  );
+        let build: PlatformBuild;
+        if (initial !== undefined) {
+            build = initial.build;
+        }
+        // find the next version and build the checkout
+        else {
+            const released = await PlatformBuild.releases(CHECKOUT, environment);
+            const version = await PlatformBuild.next(session, environment, released);
+            build = owned.use(
+                await PlatformBuild.build(CHECKOUT, environment, this.#buildOptions(version)),
+            );
+        }
 
         // publish the changed ones at the checkout's commit, then ship them to the serving universe
         const isReleased = await build.publish(session, {
