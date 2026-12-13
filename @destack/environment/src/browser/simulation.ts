@@ -236,9 +236,19 @@ export class SimulatedBroadcast {
                 const others = [...ports].filter((each) => each !== port);
                 this.#scheduler
                     .task(() =>
-                        Promise.resolve().then(() => this.errors.push(...deliver(others, copy))),
+                        Promise.resolve().then(() => {
+                            // fail the world with each listener's error, as a browser reports it
+                            for (const error of deliver(others, copy)) {
+                                this.#scheduler.fail(error);
+                            }
+                        }),
                     )
-                    .catch(reportError);
+                    .catch((error: unknown) => {
+                        // report a failure other than the world's, which the world reports itself
+                        if (error !== this.#scheduler.failure?.error) {
+                            reportError(error);
+                        }
+                    });
             },
             on: (listener) => {
                 port.listeners.add(listener);
