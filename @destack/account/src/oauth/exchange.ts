@@ -255,11 +255,7 @@ async function describe(
         );
         if (granted.length > 0) {
             return {
-                authentication: await verification.delegation(
-                    verified,
-                    granted,
-                    options.authorizer,
-                ),
+                authentication: await verification.delegation(verified, granted),
                 ...lapsing,
             };
         } else if (subject !== undefined) {
@@ -274,7 +270,7 @@ async function describe(
         }
 
         return {
-            authentication: await verification.authentication(verified, options.authorizer),
+            authentication: await verification.authentication(verified),
             ...lapsing,
         };
     });
@@ -345,7 +341,6 @@ class PartitionVerification {
     /** Describe a user, a space of the account or an installation in one, in the space. */
     async authentication(
         verified: Authentication,
-        authorizer: Authorizer,
         subject: Subject = verified.caller.subject,
     ): Promise<Authentication> {
         // select the account the space belongs to, of which a delegate acting as itself is part
@@ -355,9 +350,6 @@ class PartitionVerification {
         if (subject === acting) {
             await this.#requireInAccount(acting, accountId);
         }
-
-        // resolve the subject's memberships and groups in the account and the scopes enclosing it
-        const sets = await this.#sets(authorizer, subject, accountId);
 
         // stamp the verification, which lapses with its credential
         const verifiedAt = this.now;
@@ -369,7 +361,7 @@ class PartitionVerification {
             caller: {
                 subject,
                 actors: isSelf ? [...caller.actors] : [],
-                groups: sets,
+                groups: [],
                 contacts: isSelf ? [...caller.contacts] : [],
                 grants: isSelf ? [...caller.grants] : [],
                 permissions: isSelf ? [...caller.permissions] : [],
@@ -386,37 +378,6 @@ class PartitionVerification {
                 ...(isSelf && credential.runs !== undefined ? { runs: [...credential.runs] } : {}),
             },
         };
-    }
-
-    /** Read a subject's memberships and groups in the account and its enclosing scopes. */
-    async #sets(authorizer: Authorizer, subject: Subject, accountId: Account["id"]) {
-        // expand the subject across the account's scope chain
-        const snapshot = this.transaction.snapshot();
-        const chain = await Scope.chain(snapshot, accountId);
-        const { subjects: expanded } = await Access.expand(
-            snapshot,
-            [subject],
-            { now: this.now, linkSecrets: [] },
-            authorizer.schema,
-            chain.map((link) => link.object),
-        );
-
-        // vouch the subject's account sets and the scopes containing it
-        const memberships = expanded.filter(
-            (entry) =>
-                entry.relation !== undefined &&
-                entry.packageId === account.typeReference.packageId &&
-                (entry.scope === accountId ||
-                    (entry.type === account.name && entry.id === accountId)),
-        );
-        const contained = await Access.contained(snapshot, subject, authorizer);
-
-        // list each set once
-        const sets = new Map([...memberships, ...contained].map((set) => [Subject.key(set), set]));
-
-        return [...sets.values()].toSorted((left, right) =>
-            Subject.key(left) < Subject.key(right) ? -1 : 1,
-        );
     }
 
     /** Describe a user acting as another user in the space. */
@@ -439,15 +400,9 @@ class PartitionVerification {
         }
 
         // describe the represented user within the space's account
-        const represented = await this.authentication(verified, authorizer, subject);
+        const represented = await this.authentication(verified, subject);
         const accountId = await this.#account();
-        const isMember = represented.caller.groups.some(
-            (entry) =>
-                entry.packageId === account.typeReference.packageId &&
-                entry.type === account.name &&
-                entry.id === accountId &&
-                entry.relation === "member",
-        );
+        const isMember = await this.#isMember(subject, accountId, authorizer);
 
         // require the lent authority or administration of the member's account
         const { now } = this;
@@ -483,18 +438,36 @@ class PartitionVerification {
         return { ...represented, caller: { ...represented.caller, actors: [acting] } };
     }
 
-    /** Describe a person acting through a chain of delegates under their grants in the space. */
-    async delegation(
-        verified: Authentication,
-        chain: readonly Grant[],
+    /** Report whether a subject is a member of the account, across its scope chain. */
+    async #isMember(
+        subject: Subject,
+        accountId: Account["id"],
         authorizer: Authorizer,
-    ): Promise<Authentication> {
-        // describe the first delegator within the space's account, without what it proved elsewhere
-        const represented = await this.authentication(
-            verified,
-            authorizer,
-            nth(chain, 0).delegator,
+    ): Promise<boolean> {
+        // expand the subject across the account's scope chain
+        const snapshot = this.transaction.snapshot();
+        const chain = await Scope.chain(snapshot, accountId);
+        const { subjects } = await Access.expand(
+            snapshot,
+            [subject],
+            { now: this.now, linkSecrets: [] },
+            authorizer.schema,
+            chain.map((link) => link.object),
         );
+
+        return subjects.some(
+            (entry) =>
+                entry.packageId === account.typeReference.packageId &&
+                entry.type === account.name &&
+                entry.id === accountId &&
+                entry.relation === "member",
+        );
+    }
+
+    /** Describe a person acting through a chain of delegates under their grants in the space. */
+    async delegation(verified: Authentication, chain: readonly Grant[]): Promise<Authentication> {
+        // describe the first delegator within the space's account, without what it proved elsewhere
+        const represented = await this.authentication(verified, nth(chain, 0).delegator);
 
         // act through the delegates under the grants, until the first grant lapses
         const { credential } = represented;

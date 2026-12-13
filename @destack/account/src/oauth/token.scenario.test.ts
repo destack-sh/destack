@@ -290,7 +290,6 @@ test("issue and revoke a token client", async () => {
     const issuedAt = Math.floor(fixture.clock.now() / 1000);
     const acting = (
         audience: string,
-        groups: readonly object[],
         position: { readonly log: string; readonly epoch: string },
     ) => ({
         iss: ISSUER,
@@ -314,7 +313,7 @@ test("issue and revoke a token client", async () => {
         ],
         caller: {
             subject: owner.subject,
-            groups,
+            groups: [],
             contacts: [],
             credential: {
                 kind: "personal-access-token",
@@ -331,29 +330,16 @@ test("issue and revoke a token client", async () => {
         },
     });
 
-    // stamp each token with the universe's watermark at its exchange, and the account's groups in its space
+    // stamp each token with the universe's watermark at its exchange
     const { log } = fixture.database;
     const universalAt = await fixture.store.watermark(Scope.universe.id);
     const universal = TestJwt.claims((await exchange()).accessToken);
     const spacedAt = await fixture.store.watermark(Scope.universe.id);
     const spaced = TestJwt.claims((await exchange(spaceId)).accessToken);
     const exchangedAt = await log.position();
-    const onAccount = account.reference(owner.id, accountId);
     expect([universal, spaced]).toEqual([
-        acting(PackageId.resource(accountPackage.id), [], universalAt),
-        {
-            ...acting(
-                PackageId.resource(VAULT),
-                [
-                    // manage the account, whose managers a change asks through its spaces
-                    { ...onAccount, relation: "manage" },
-                    { ...onAccount, relation: "member" },
-                    { ...onAccount, relation: "owner" },
-                ],
-                spacedAt,
-            ),
-            partition: spaceId,
-        },
+        acting(PackageId.resource(accountPackage.id), universalAt),
+        { ...acting(PackageId.resource(VAULT), spacedAt), partition: spaceId },
     ]);
     const [universalStamp, spacedStamp] = [stampOf(universal), stampOf(spaced)];
     expect(universalStamp).toBeGreaterThanOrEqual(universalAt.sequence);
@@ -542,21 +528,8 @@ test("exchange installation tokens", async () => {
             ...(subject === undefined ? {} : { subject }),
         });
     const { credential, ...identity } = TestJwt.claims(await exchange(sibling)).caller;
-    const onAccount = account.reference(owner.id, accountId);
-    const onSpace = principal.space.reference(accountId, spaceId);
     expect([identity, credential.kind]).toEqual([
-        {
-            subject: automation,
-            groups: [
-                { ...onAccount, relation: "contained" },
-                { ...onAccount, relation: "editor" },
-                { ...onAccount, relation: "member" },
-                { ...onSpace, relation: "contained" },
-                { ...onSpace, scope: Scope.universe.id, relation: "contained" },
-                { ...owner.subject, relation: "contained" },
-            ],
-            contacts: [],
-        },
+        { subject: automation, groups: [], contacts: [] },
         "installation-key",
     ]);
 
