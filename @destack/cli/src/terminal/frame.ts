@@ -3,7 +3,6 @@ import {
     Casing,
     Choice,
     Location,
-    Numbered,
     ObjectAppearance,
     type ObjectGroup,
     type ObjectType,
@@ -262,17 +261,14 @@ export class Frame {
 
     /** Read a row's title as text in the terminal's locale, else its identifier. */
     titleText(type: ObjectType, row: JsonObject): string {
-        return ObjectAppearance.title(type, row, this.terminal.localization, this.key(type, row));
+        return ObjectAppearance.title(type, row, this.terminal.localization);
     }
 
     /** Read the label of an object a row refers to: its key, else its title. */
     label(referenced: Referenced): string {
         const { type, row, address } = referenced;
 
-        return (
-            address ??
-            ObjectAppearance.label(type, row, this.terminal.localization, this.key(type, row))
-        );
+        return address ?? ObjectAppearance.label(type, row, this.terminal.localization);
     }
 
     /** Write a key the cursor and folds follow: text as it is, any other value as JSON. */
@@ -298,18 +294,14 @@ export class Frame {
     cells(type: ObjectType, row: JsonObject, columns: readonly string[]): Cell[] {
         // read the row's color where the frame draws
         const { terminal } = this;
-        const { color } = ObjectAppearance.of(
-            type,
-            row,
-            this.context,
-            terminal.localization,
-            this.key(type, row),
-        );
+        const { color } = ObjectAppearance.of(type, row, this.context, terminal.localization);
 
         return columns.map((column) => {
             // write the identifier people use, dim, and a program's id whole
             if (column === "id") {
-                const id = terminal.isTerminal ? this.identifier(type, row) : Frame.key(row["id"]);
+                const id = terminal.isTerminal
+                    ? ObjectAppearance.identifier(type, row)
+                    : Frame.key(row["id"]);
 
                 return { ...Cell.plain(id), paint: (text: string) => terminal.style("dim", text) };
             }
@@ -350,26 +342,6 @@ export class Frame {
             : this.terminal.localization.render(field.label);
     }
 
-    /** Read the identifier people use for a row, such as TRK-214. */
-    identifier(type: ObjectType, row: JsonObject): string {
-        return ObjectAppearance.identifier(type, row, this.key(type, row));
-    }
-
-    /** Read the key a row's identifier starts with, none without one or without references. */
-    key(type: ObjectType, row: JsonObject): string | undefined {
-        // read none without numbering, or for a program, which reads no references
-        const column = type.numbering?.key;
-        const referenced = column === undefined ? undefined : this.references.get(column);
-        if (type.numbering === undefined || (column !== undefined && referenced === undefined)) {
-            return undefined;
-        }
-
-        // walk up from the row's key object to the nearest key, else take the default
-        const rows = new Map([...(referenced ?? [])].map(([id, each]) => [id, each.row]));
-
-        return Numbered.keyOf(type, row, rows);
-    }
-
     /** Draw rows as a table: a header, one row a line and their count, else tab-separated rows. */
     table(rows: readonly JsonObject[], columns: readonly string[], type: ObjectType): string {
         // tell a person there are none, and a program nothing
@@ -405,7 +377,7 @@ export class Frame {
         const width = Math.max(...fields.map((field) => Cell.width(this.heading(type, field))));
         const head = headed
             ? [
-                  `${MARGIN}${terminal.heading(schema.string().parse(row[title]), this.identifier(type, row))}`,
+                  `${MARGIN}${terminal.heading(schema.string().parse(row[title]), ObjectAppearance.identifier(type, row))}`,
                   "",
               ]
             : [];
