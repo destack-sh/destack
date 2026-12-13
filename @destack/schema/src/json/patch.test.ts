@@ -105,6 +105,22 @@ test("take patches of a union of objects, one turning into another", () => {
     ).toEqual([true, true, false]);
 });
 
+test("replace a discriminated union's value whole", () => {
+    // patch a state that is waiting for a code or failed
+    const state = z.discriminatedUnion("kind", [
+        z.strictObject({ kind: z.literal("waiting"), email: z.string() }),
+        z.strictObject({ kind: z.literal("failed"), reason: z.string() }),
+    ]);
+    const patch = MergePatch.schema(z.strictObject({ state }));
+
+    // take a whole other state, and refuse a part of one
+    expect(
+        [{ state: { kind: "failed", reason: "gone" } }, { state: { email: "a@b.test" } }].map(
+            (each) => patch?.safeParse(each).success,
+        ),
+    ).toEqual([true, false]);
+});
+
 test("diff a value into the patch that rebuilds it", () => {
     // turn a leaf into a split: drop its keys, take the shared kind's change, and leave the rest
     const before: JsonValue = { root: { kind: "leaf", id: "a", items: [1] }, active: "a" };
