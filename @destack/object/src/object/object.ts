@@ -865,6 +865,10 @@ type ObjectDerived<Configuration extends ObjectConfiguration> = {
     readonly addressSchema: () => schema.Schema<string>;
     /** The tables a database with the objects needs. */
     readonly tables: () => readonly Table[];
+    /** The action setting each input people set one value of, by the input. */
+    readonly setters: () => ReadonlyMap<string, Action>;
+    /** The update clients call to set the properties people define, absent without one. */
+    readonly propertyUpdate: () => string | undefined;
 };
 
 /** A definition as declared: expanded by traits and lists present, before its derived members. */
@@ -2645,26 +2649,21 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return { inputs: [picked], template };
     }
 
-    /** Build the action setting an input people set, refusing an input no update takes. */
+    /** Read the action setting an input people set, refusing an input no update takes. */
     setter(this: ObjectType, input: string): Action {
-        // find the update taking the input
-        const method = this.#settable().get(input);
-        if (method === undefined) {
+        // refuse an input no update takes
+        const action = this.derived.setters().get(input);
+        if (action === undefined) {
             throw new TypeError(`object '${this.name}' has no setter for '${input}'`);
         }
 
-        return this.#setter(input, method);
+        return action;
     }
 
     /** Build the action setting a property people define for the type, by its key and field. */
     propertySetter(this: ObjectType, key: string, field: Field): Action {
-        // find the first update clients call taking the properties
-        const method = Object.keys(this.methods).find(
-            (name) =>
-                this.method(name).kind === "update" &&
-                this.#isClientMethod(name) &&
-                this.inputs(name).some((input) => input.name === PROPERTIES_FIELD),
-        );
+        // take the update clients call to set the properties
+        const method = this.derived.propertyUpdate();
         if (method === undefined) {
             throw new TypeError(`object '${this.name}' has no update taking properties`);
         }
@@ -2721,12 +2720,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Check whether people set an input one value at a time, through an update clients call. */
     isSettable(this: ObjectType, input: string): boolean {
-        return this.#settable().has(input);
+        return this.derived.setters().has(input);
     }
 
     /** List the action setting each input people set one value of. */
     setters(this: ObjectType): Action[] {
-        return [...this.#settable()].map(([input, method]) => this.#setter(input, method));
+        return [...this.derived.setters().values()];
     }
 
     /** Read the types this host takes at an attachment's field, undefined for any type. */
@@ -4439,6 +4438,23 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             access: once(() => ObjectPolicy.policy(type, withMethods(), type.package)),
             declaration: given.declaration ?? once(() => ObjectType.#declarationOf(withMethods())),
             scopes: once(() => ObjectType.#scopeTypes(type.declared.scope)),
+            setters: once(
+                () =>
+                    new Map(
+                        [...type.#settable()].map(([input, method]) => [
+                            input,
+                            type.#setter(input, method),
+                        ]),
+                    ),
+            ),
+            propertyUpdate: once(() =>
+                Object.keys(type.methods).find(
+                    (name) =>
+                        type.method(name).kind === "update" &&
+                        type.#isClientMethod(name) &&
+                        type.inputs(name).some((input) => input.name === PROPERTIES_FIELD),
+                ),
+            ),
             parent: once(() => ObjectType.#nestedParent(type, withMethods())),
             roles: once(() => Roles.of(type.declared)),
             presentation: once(() => Presentable.of(type.declared)),
