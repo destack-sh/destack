@@ -256,14 +256,13 @@ export class PlatformBuild implements AsyncDisposable {
         files: Environment<"files">["files"],
     ): Promise<WorkspacePackage[]> {
         // take every Destack member that is open and exports modules, a private one opting out
-        const packages: WorkspacePackage[] = [];
-        for (const directory of Object.values(await workspace.members())) {
-            if (await PlatformBuild.isOpen(directory, files)) {
-                packages.push(await workspace.package(directory, mode));
-            }
-        }
+        const directories = Object.values(await workspace.members());
+        const flags = await Promise.all(
+            directories.map((directory) => PlatformBuild.isOpen(directory, files)),
+        );
+        const open = directories.filter((_, index) => flags[index] === true);
 
-        return packages;
+        return await Promise.all(open.map((directory) => workspace.package(directory, mode)));
     }
 
     /** Report whether a member is an open Destack package under the platform's handles. */
