@@ -868,15 +868,16 @@ export class Follower implements Audience {
             return [];
         }
 
-        // watch the chain's access rows and parented mapped types whose moves alter inherited access
+        // watch the chain's access rows, and the rows of every mapped type anywhere, which policies read
         const { authorizer } = this.#store;
         const access = authorizer.chain.watch(
             [...this.chain, ...this.#below],
             this.#authorization.access.authority.subjects,
         );
-        const mapped = authorizer.schema.mappedTables
-            .filter((table) => this.#objects.get(table)?.parent !== undefined)
-            .map((table): Watch => ({ table, scopes: "every" }));
+        const mapped = authorizer.schema.mappedTables.map((table): Watch => ({
+            table,
+            scopes: "every",
+        }));
 
         return [...access, ...mapped];
     }
