@@ -1,5 +1,6 @@
 import type { Command } from "./command.ts";
 import type { CommandContext } from "./context.ts";
+import { completionCommand } from "../device/completion.ts";
 
 /** The journeys the root's help lists its commands under, in the order a person meets them. */
 const JOURNEYS = [
@@ -190,8 +191,7 @@ const COMMANDS = {
     },
     completion: {
         description: "Print the completion script of a shell: bash, zsh or fish",
-        load: async (context) =>
-            (await context.module(() => import("../device/completion.ts"))).completionCommand,
+        ...completionCommand,
     },
 } as const satisfies Readonly<Record<string, Command>>;
 
