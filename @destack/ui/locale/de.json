@@ -3590,6 +3590,11 @@
             "locations": ["src/diff/actions.ts"],
             "translation": "Annehmen"
         },
+        "281gfrabk08lr": {
+            "source": "Every theme Destack ships, one swatch per theme.",
+            "locations": ["src/theme-swatch/theme-swatch.scenario.tsx"],
+            "translation": "Jedes Theme, das Destack mitliefert, ein Farbfeld pro Theme."
+        },
         "281o1vmbyp5tn": {
             "source": "Notes by stage",
             "context": "title",

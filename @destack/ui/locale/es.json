@@ -3590,6 +3590,11 @@
             "locations": ["src/diff/actions.ts"],
             "translation": "Aceptar"
         },
+        "281gfrabk08lr": {
+            "source": "Every theme Destack ships, one swatch per theme.",
+            "locations": ["src/theme-swatch/theme-swatch.scenario.tsx"],
+            "translation": "Cada tema que incluye Destack, una muestra por tema."
+        },
         "281o1vmbyp5tn": {
             "source": "Notes by stage",
             "context": "title",
