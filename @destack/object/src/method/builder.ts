@@ -622,7 +622,7 @@ export class MethodBuilder<
 
                 // append an events type's object to the event log
                 if (context.object.storage === "events") {
-                    const row = Table.complete(context.object.table, await context.createdValues());
+                    const row = Table.complete(context.object.table, await context.authorizeRow());
                     await EventLog.append(context, [row]);
 
                     return row;
