@@ -24,6 +24,9 @@ const LAPTOP_ORIGIN = "https://laptop.test";
 /** A printed object's identifier. */
 const Printed = schema.looseObject({ id: schema.string() });
 
+/** The cards past a list's first page: one more than the 50 a page holds by default. */
+const PAST_A_PAGE = 51;
+
 /** Open the owner's home, with fixtures its template installed. */
 async function open(from: Scenario = scenarios.home): Promise<TestCli> {
     const world = await TestWorld.open(from, { localObjects: DESKTOP_OBJECTS });
@@ -44,6 +47,11 @@ async function create(terminal: TestCli, title: string): Promise<string> {
     const created = await line(terminal, ["card", "create", "--title", title, "--json"]);
 
     return Printed.parse(JSON.parse(created.output)).id;
+}
+
+/** Count the printed objects in a JSON array. */
+function counted(rows: unknown): number {
+    return schema.array(Printed).parse(rows).length;
 }
 
 /** Write the JSON line a failure prints on standard error. */
@@ -567,5 +575,36 @@ test("watch objects", async () => {
         code: 130,
         lines: [[], [stored]],
         error: "",
+    });
+});
+
+test("list every card, and watch the first page with a note", async () => {
+    // create one card more than a list page holds by default
+    const terminal = await open(boardHome);
+    const count = PAST_A_PAGE;
+    const titles = Array.from(
+        { length: count },
+        (_, index) => `Card ${String(index + 1).padStart(2, "0")}`,
+    );
+    for (const title of titles) {
+        await create(terminal, title);
+    }
+
+    // list them once, then watch them until the first answer, as Ctrl-C stops it
+    const listed = await line(terminal, ["cards", "--json"]);
+    const watching = terminal.start(["--space", "home", "cards", "--watch", "--json"]);
+    await watching.waitLines(1);
+    watching.interrupt();
+    const watched = await watching.printed;
+
+    // list every card, and watch the first page with a note on standard error
+    expect({
+        listed: counted(JSON.parse(listed.output)),
+        watched: jsonLines(watched.output).map(counted),
+        error: watched.error,
+    }).toEqual({
+        listed: count,
+        watched: [count - 1],
+        error: `partial  showing the first ${count - 1} cards: pass --limit for more\n`,
     });
 });
