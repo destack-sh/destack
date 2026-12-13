@@ -100,8 +100,10 @@ export class Feed implements Cache {
     #followed: Pick<LogPosition, "log" | "epoch"> | undefined;
     /** The subscribers waiting for the feed to pass a sequence. */
     readonly #waiting: Set<() => void>;
-    /** The last sequence that changed each table in each scope, and in any scope, by route. */
-    readonly #touched: Map<string, number>;
+    /** The last sequence that changed each scope, and any scope. */
+    readonly #touchedScopes: Map<string, number>;
+    /** The last sequence that changed each table in each scope, and in any scope. */
+    readonly #touchedTables: Map<string, Map<string, number>>;
     /** The subscribers waiting for a change of a table in a scope, or in any scope, by route. */
     readonly #routes: Map<string, Set<() => void>>;
     /** The subscriber count. */
@@ -149,7 +151,8 @@ export class Feed implements Cache {
         this.#sequence = -1;
         this.#followed = undefined;
         this.#waiting = new Set<() => void>();
-        this.#touched = new Map<string, number>();
+        this.#touchedScopes = new Map<string, number>();
+        this.#touchedTables = new Map<string, Map<string, number>>();
         this.#routes = new Map<string, Set<() => void>>();
         this.#subscribers = 0;
         this.#evaluations = new Map<string, Evaluation>();
@@ -946,18 +949,23 @@ export class Feed implements Cache {
             return true;
         }
 
-        // check each watched table-scope route directly against the touched map
+        // check each watched table-scope entry directly against the nested table map
         for (const watch of watches) {
-            // check the wildcard route when watching every scope
+            const scopes = this.#touchedTables.get(watch.table[TABLE].sqlName);
+            if (scopes === undefined) {
+                continue;
+            }
+
+            // check the wildcard scope when watching every scope
             if (watch.scopes === "every") {
-                if ((this.#touched.get(Watch.route(watch.table, EVERY_SCOPE)) ?? -1) > sequence) {
+                if ((scopes.get(EVERY_SCOPE) ?? -1) > sequence) {
                     return true;
                 }
             }
-            // check each watched scope route
+            // check each watched scope
             else {
                 for (const scope of watch.scopes) {
-                    if ((this.#touched.get(Watch.route(watch.table, scope)) ?? -1) > sequence) {
+                    if ((scopes.get(scope) ?? -1) > sequence) {
                         return true;
                     }
                 }
@@ -967,12 +975,28 @@ export class Feed implements Cache {
         return false;
     }
 
-    /** Decide whether some scopes changed past a sequence. */
-    #isTouched(scopes: readonly string[], sequence: number): boolean {
-        return (
-            (sequence < this.#start && this.#sequence > sequence) ||
-            scopes.some((scope) => (this.#touched.get(scope) ?? -1) > sequence)
-        );
+    /** Decide whether some routes changed past a sequence. */
+    #isTouched(routes: readonly string[], sequence: number): boolean {
+        // treat sequences before the buffered window as touched when newer changes exist
+        if (sequence < this.#start && this.#sequence > sequence) {
+            return true;
+        }
+
+        // look up plain scope routes and table-scope routes in their respective maps
+        for (const route of routes) {
+            const separator = route.indexOf("\0");
+            const touched =
+                separator === -1
+                    ? this.#touchedScopes.get(route)
+                    : this.#touchedTables
+                          .get(route.slice(0, separator))
+                          ?.get(route.slice(separator + 1));
+            if ((touched ?? -1) > sequence) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Find the index of the first stored change after a sequence. */
@@ -1066,7 +1090,8 @@ export class Feed implements Cache {
             this.#lateStarts.clear();
             this.#sequence = -1;
             this.#followed = undefined;
-            this.#touched.clear();
+            this.#touchedScopes.clear();
+            this.#touchedTables.clear();
             this.rows.clear();
             this.windows.clear();
             this.row.clear();
@@ -1138,10 +1163,20 @@ export class Feed implements Cache {
                     }
                 }
 
-                // forget the routes and late table starts before the new start
-                for (const [route, touched] of this.#touched) {
+                // forget the scopes, tables and late table starts before the new start
+                for (const [scope, touched] of this.#touchedScopes) {
                     if (touched <= this.#start) {
-                        this.#touched.delete(route);
+                        this.#touchedScopes.delete(scope);
+                    }
+                }
+                for (const [table, scopes] of this.#touchedTables) {
+                    for (const [scope, touched] of scopes) {
+                        if (touched <= this.#start) {
+                            scopes.delete(scope);
+                        }
+                    }
+                    if (scopes.size === 0) {
+                        this.#touchedTables.delete(table);
                     }
                 }
                 for (const [table, tableStart] of this.#lateStarts) {
@@ -1158,16 +1193,30 @@ export class Feed implements Cache {
     #touch(changes: readonly Change[]): Set<() => void> {
         const routed = new Set<() => void>();
         for (const change of changes) {
-            const routes = [
-                change.scope,
-                EVERY_SCOPE,
-                Watch.route(change.table, change.scope),
-                Watch.route(change.table, EVERY_SCOPE),
-            ];
-            for (const route of routes) {
-                this.#touched.set(route, change.sequence);
-                for (const wake of this.#routes.get(route) ?? []) {
-                    routed.add(wake);
+            // record the touched scopes and table-scope entries without allocating route keys
+            this.#touchedScopes.set(change.scope, change.sequence);
+            this.#touchedScopes.set(EVERY_SCOPE, change.sequence);
+            const tableName = change.table[TABLE].sqlName;
+            let scopes = this.#touchedTables.get(tableName);
+            if (scopes === undefined) {
+                scopes = new Map<string, number>();
+                this.#touchedTables.set(tableName, scopes);
+            }
+            scopes.set(change.scope, change.sequence);
+            scopes.set(EVERY_SCOPE, change.sequence);
+
+            // collect waiters only when routed subscribers exist
+            if (this.#routes.size > 0) {
+                const routes = [
+                    change.scope,
+                    EVERY_SCOPE,
+                    Watch.route(change.table, change.scope),
+                    Watch.route(change.table, EVERY_SCOPE),
+                ];
+                for (const route of routes) {
+                    for (const wake of this.#routes.get(route) ?? []) {
+                        routed.add(wake);
+                    }
                 }
             }
         }
