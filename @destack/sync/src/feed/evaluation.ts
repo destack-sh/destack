@@ -207,10 +207,10 @@ export class Evaluation {
     /** Wait until the feed passes a change in some scopes, the decisions expire, or aborts. */
     async wait(sequence: number, signal: AbortSignal, scopes: readonly string[]): Promise<void> {
         // wait only for the feed, without expiry
-        const routes = Watch.routes(this.watches(), scopes);
+        const watched = { watches: this.watches(), scopes };
         const until = await this.#audience.until();
         if (until === undefined) {
-            return this.#feed.next(sequence, signal, routes);
+            return this.#feed.next(sequence, signal, watched);
         }
 
         // wake the waiters of an earlier deadline, and arm one timer for this one
@@ -234,7 +234,7 @@ export class Evaluation {
             await this.#feed.next(
                 sequence,
                 AbortSignal.any([signal, expiry.expired.signal]),
-                routes,
+                watched,
             );
         } finally {
             expiry.waiters -= 1;
@@ -344,12 +344,13 @@ export class Evaluation {
         signal: AbortSignal,
     ): Promise<AsyncGenerator<Page, number>> {
         // skip the span for commits the queries do not watch
-        if (!this.#feed.isChanged(this.watches(), after.sequence)) {
-            return Promise.resolve(this.#advance(after, isComplete, signal));
+        const watches = this.watches();
+        if (!this.#feed.isChanged(watches, after.sequence)) {
+            return Promise.resolve(this.#advance(after, isComplete, signal, watches));
         }
 
         return this.#turn("destack.evaluation.advance", {}, () =>
-            this.#advance(after, isComplete, signal),
+            this.#advance(after, isComplete, signal, watches),
         );
     }
 
@@ -358,10 +359,11 @@ export class Evaluation {
         after: LogPosition,
         isComplete: boolean,
         signal: AbortSignal,
+        watches: readonly Watch[],
     ): AsyncGenerator<Page, number> {
         // read from the feed or the log
         const { sequence } = after;
-        const read = await this.#feed.changes(this.watches(), sequence);
+        const read = await this.#feed.changes(watches, sequence);
         if (read === undefined) {
             throw DatabaseError.of(
                 "CHANGES_NOT_FOUND",

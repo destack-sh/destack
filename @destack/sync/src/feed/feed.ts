@@ -569,10 +569,7 @@ export class Feed implements Cache {
                     async (shared) => ({
                         changed: shared.changed,
                         position: present(shared.dataflow.position, "the dataflow's position"),
-                        routes: Watch.routes(
-                            [...shared.dataflow.watches(), ...shared.audience.watches],
-                            [],
-                        ),
+                        watches: [...shared.dataflow.watches(), ...shared.audience.watches],
                         result:
                             since === undefined || shared.changed > since
                                 ? { value: await resultOf(shared.dataflow) }
@@ -594,7 +591,7 @@ export class Feed implements Cache {
 
                 // wait for a change of the rows it reads or the rows deciding them, or a beat
                 const woken = AbortSignal.any([signal, beats]);
-                await this.next(read.position.sequence, woken, read.routes);
+                await this.next(read.position.sequence, woken, { watches: read.watches });
             }
             signal.throwIfAborted();
         } finally {
@@ -870,26 +867,40 @@ export class Feed implements Cache {
         }
     }
 
-    /** Wait until the feed passes a sequence or a routed change past it, fails, or aborts. */
-    async next(sequence: number, signal: AbortSignal, routes?: readonly string[]): Promise<void> {
-        // register under the routes, or for every page without routes
-        await new Promise<void>((resolve) => {
-            // wake once past or past a watched change, failed or aborted
-            const isPassed = () =>
-                routes === undefined
-                    ? this.#sequence > sequence
-                    : this.#isTouched(routes, sequence);
-            const wake = () => {
-                if (isPassed() || this.#failure !== undefined || signal.aborted) {
-                    this.#unregister(wake, routes);
-                    signal.removeEventListener("abort", wake);
-                    resolve();
-                }
-            };
-            this.#register(wake, routes);
-            signal.addEventListener("abort", wake, { once: true });
-            wake();
-        });
+    /** Wait until the feed passes a sequence or a watched change past it, fails, or aborts. */
+    async next(
+        sequence: number,
+        signal: AbortSignal,
+        watched?: { readonly watches: readonly Watch[]; readonly scopes?: readonly string[] },
+    ): Promise<void> {
+        // return immediately when already failed, aborted or passed, without allocating routes
+        const isPassed = () =>
+            watched === undefined
+                ? this.#sequence > sequence
+                : this.#hasTouchedWatch(watched.watches, sequence) ||
+                  (watched.scopes !== undefined &&
+                      watched.scopes.length > 0 &&
+                      this.#isTouched(watched.scopes, sequence));
+        if (this.#failure === undefined && !signal.aborted && !isPassed()) {
+            // register under the routes, or for every page without watches
+            const routes =
+                watched === undefined
+                    ? undefined
+                    : Watch.routes(watched.watches, watched.scopes ?? []);
+            await new Promise<void>((resolve) => {
+                // wake once past or past a watched change, failed or aborted
+                const wake = () => {
+                    if (isPassed() || this.#failure !== undefined || signal.aborted) {
+                        this.#unregister(wake, routes);
+                        signal.removeEventListener("abort", wake);
+                        resolve();
+                    }
+                };
+                this.#register(wake, routes);
+                signal.addEventListener("abort", wake, { once: true });
+                wake();
+            });
+        }
 
         // report the reading failure
         if (this.#failure !== undefined) {
@@ -975,28 +986,12 @@ export class Feed implements Cache {
         return false;
     }
 
-    /** Decide whether some routes changed past a sequence. */
-    #isTouched(routes: readonly string[], sequence: number): boolean {
-        // treat sequences before the buffered window as touched when newer changes exist
-        if (sequence < this.#start && this.#sequence > sequence) {
-            return true;
-        }
-
-        // look up plain scope routes and table-scope routes in their respective maps
-        for (const route of routes) {
-            const separator = route.indexOf("\0");
-            const touched =
-                separator === -1
-                    ? this.#touchedScopes.get(route)
-                    : this.#touchedTables
-                          .get(route.slice(0, separator))
-                          ?.get(route.slice(separator + 1));
-            if ((touched ?? -1) > sequence) {
-                return true;
-            }
-        }
-
-        return false;
+    /** Decide whether some scopes changed past a sequence. */
+    #isTouched(scopes: readonly string[], sequence: number): boolean {
+        return (
+            (sequence < this.#start && this.#sequence > sequence) ||
+            scopes.some((scope) => (this.#touchedScopes.get(scope) ?? -1) > sequence)
+        );
     }
 
     /** Find the index of the first stored change after a sequence. */
