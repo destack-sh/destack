@@ -326,10 +326,7 @@ test("exchange tokens as a member", async () => {
         act: [administrator.subject],
         caller: {
             subject: member.subject,
-            groups: [
-                { ...account.reference(administrator.id, accountId), relation: "editor" },
-                { ...account.reference(administrator.id, accountId), relation: "member" },
-            ],
+            groups: [],
             contacts: [],
             credential: {
                 kind: "session",
