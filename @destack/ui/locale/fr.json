@@ -3765,6 +3765,12 @@
             "locations": ["src/otp-field/otp-field.scenario.tsx"],
             "translation": "Le code à six chiffres d'une connexion, confirmé une fois tous les chiffres saisis."
         },
+        "29x1cchno2hhl": {
+            "source": "Motion",
+            "context": "title",
+            "locations": ["src/setting/setting.scenario.tsx"],
+            "translation": "Mouvement"
+        },
         "2a0in1sasthsx": {
             "source": "Up",
             "context": "option",
@@ -4129,6 +4135,11 @@
             "source": "A question for an assistant, which a press stops answering.",
             "locations": ["src/composer/composer.scenario.tsx"],
             "translation": "Une question à un assistant, dont une pression arrête la réponse."
+        },
+        "2dlta1s2k175d": {
+            "source": "Move parts of the page as they change.",
+            "locations": ["src/setting/setting.scenario.tsx"],
+            "translation": "Déplacer les parties de la page quand elles changent."
         },
         "2dlx65l7i45uv": {
             "source": "Picked up {$p0}, position {$p1} of {$p2} in {$p3}.",
@@ -5817,6 +5828,11 @@
             "locations": ["src/toggle/toggle.tsx"],
             "translation": "La hauteur du bouton bascule et l'espace dont dispose son libellé."
         },
+        "2zf3qrsgec0h4": {
+            "source": "A person's motion setting, on everywhere.",
+            "locations": ["src/setting/setting.scenario.tsx"],
+            "translation": "Le réglage de mouvement d'une personne, activé partout."
+        },
         "2zjf6evpntvly": {
             "source": "An app's menus, the ones that do not fit opening from one more.",
             "locations": ["src/overflow/overflow.scenario.tsx"],
@@ -6816,6 +6832,12 @@
             "source": "A width in pixels, rem or percent, typed as a sum or scrubbed by its mark.",
             "locations": ["src/number-field/number-field.scenario.tsx"],
             "translation": "Une largeur en pixels, rem ou pourcentage, saisie comme une somme ou glissée depuis sa marque."
+        },
+        "3c0kmiujgagov": {
+            "source": "Animate changes",
+            "context": "title",
+            "locations": ["src/setting/setting.scenario.tsx"],
+            "translation": "Animer les changements"
         },
         "3c3r1kwtt7ywu": {
             "source": "A project's rocket in orange, its picker open on the icons.",
@@ -9661,6 +9683,11 @@
             "source": "{$p0} for {$p1}",
             "locations": ["src/board/board.tsx"],
             "translation": "{$p0} pour {$p1}"
+        },
+        "kkpkkah3417l": {
+            "source": "Turn a person's motion setting off.",
+            "locations": ["src/setting/setting.scenario.tsx"],
+            "translation": "Désactiver le réglage de mouvement d'une personne."
         },
         "kmp29bjgoi60": {
             "source": "An unread count whose unit only assistive technology reads.",
