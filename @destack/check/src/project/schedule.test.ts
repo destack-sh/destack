@@ -132,3 +132,30 @@ test("separate browser scenarios from non-browser scenarios", async () => {
         hasBrowser: true,
     });
 });
+
+test("shard a heavy scenario package across multiple runners", async () => {
+    // record every scenario file of @destack/finance as heavy so the package exceeds one runner's target
+    const store = emptyStore();
+    const project = await Project.open(
+        fileURLToPath(new URL("../../../../@destack/finance", import.meta.url)),
+        testHost(),
+    );
+    const { TestPlan } = await import("@destack/test/plan");
+    const planned = await TestPlan.of(project.directory, testHost().files, "dom");
+    const scenarioFiles = project.files(planned, { tiers: ["scenario"] });
+    const durations = new Map(scenarioFiles.map((file) => [file, 30_000]));
+    await store.record("@destack/finance", durations);
+
+    // expect the package split across multiple scenario runners covering every file once
+    const schedule = await Schedule.of(ROOT, ["@destack/finance"], store, testHost());
+    const scheduledFiles = schedule.scenario
+        .flatMap((runner) => runner.work.flatMap((work) => work.files))
+        .toSorted();
+    expect({
+        isSharded: schedule.scenario.length > 1,
+        files: scheduledFiles,
+    }).toEqual({
+        isSharded: true,
+        files: scenarioFiles.toSorted(),
+    });
+});

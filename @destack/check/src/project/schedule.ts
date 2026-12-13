@@ -14,7 +14,7 @@ const TARGET_SCENARIO_MILLISECONDS = 45_000;
 const MOST_FAST_RUNNERS = 10;
 
 /** The most scenario runners a schedule uses. */
-const MOST_SCENARIO_RUNNERS = 14;
+const MOST_SCENARIO_RUNNERS = 20;
 
 /** The most browser runners a schedule uses. */
 const MOST_BROWSER_RUNNERS = 6;
@@ -68,12 +68,14 @@ export interface TestRunner {
 interface TierItem {
     /** The package's directory relative to the workspace root. */
     readonly package: string;
-    /** Explicit files when separating browser from non-browser scenarios; empty runs the tier. */
+    /** Explicit files when sharding or splitting browser scenarios; empty runs the tier. */
     readonly files: readonly string[];
     /** The expected duration in milliseconds. */
     readonly weight: number;
     /** The databases its files run against. */
     readonly databases: readonly TestDatabase[];
+    /** The shard label when one package splits across runners, such as `1/4`. */
+    readonly shard?: string;
 }
 
 /** The CI runners for packages, grouped by tier and packed at package granularity. */
@@ -135,8 +137,7 @@ export class Schedule {
                 scenarioFiles,
                 browserFiles,
                 unitDatabases: databasesOf(unitFiles),
-                scenarioDatabases: databasesOf(scenarioFiles),
-                browserDatabases: databasesOf(browserFiles),
+                databasesOf,
                 durations,
                 check,
                 setup: setup ?? 0,
@@ -177,20 +178,26 @@ export class Schedule {
             }));
         const scenarioItems: TierItem[] = read
             .filter((entry) => entry.scenarioFiles.length > 0)
-            .map((entry) => ({
-                package: entry.name,
-                files: entry.browserFiles.length > 0 ? entry.scenarioFiles : [],
-                weight: entry.setup + weighFiles(entry.scenarioFiles, entry.durations),
-                databases: entry.scenarioDatabases,
-            }));
+            .flatMap((entry) =>
+                splitItems(
+                    entry,
+                    entry.scenarioFiles,
+                    fileMedian,
+                    TARGET_SCENARIO_MILLISECONDS,
+                    entry.browserFiles.length > 0,
+                ),
+            );
         const browserItems: TierItem[] = read
             .filter((entry) => entry.browserFiles.length > 0)
-            .map((entry) => ({
-                package: entry.name,
-                files: entry.browserFiles,
-                weight: entry.setup + weighFiles(entry.browserFiles, entry.durations),
-                databases: entry.browserDatabases,
-            }));
+            .flatMap((entry) =>
+                splitItems(
+                    entry,
+                    entry.browserFiles,
+                    fileMedian,
+                    TARGET_SCENARIO_MILLISECONDS,
+                    true,
+                ),
+            );
 
         return new Schedule({
             check,
@@ -263,13 +270,60 @@ function packTests(
             return {
                 label: labelOf(
                     prefix,
-                    sorted.map((item) => item.package),
+                    sorted.map((item) =>
+                        item.shard === undefined ? item.package : `${item.package} ${item.shard}`,
+                    ),
                 ),
                 milliseconds: Math.round(bin.weight),
                 databases,
                 work: sorted.map((item) => ({ package: item.package, files: item.files })),
             };
         });
+}
+
+/** Split a heavy package's files across multiple tier items when they exceed the target. */
+function splitItems(
+    entry: {
+        readonly name: string;
+        readonly durations: ReadonlyMap<string, number>;
+        readonly setup: number;
+        readonly databasesOf: (files: readonly string[]) => TestDatabase[];
+    },
+    files: readonly string[],
+    fileMedian: number,
+    target: number,
+    forceFiles: boolean,
+): TierItem[] {
+    // keep small or single-file packages as one item
+    const own = median([...entry.durations.values()]);
+    const weightOf = (file: string) => entry.durations.get(file) ?? own ?? fileMedian;
+    const total = sum(files.map(weightOf));
+    const budget = Math.max(1, target - entry.setup);
+    const shards =
+        files.length > 1 && entry.setup + total > target
+            ? Math.min(files.length, Math.ceil(total / budget))
+            : 1;
+    if (shards === 1) {
+        return [
+            {
+                package: entry.name,
+                files: forceFiles ? files : [],
+                weight: entry.setup + total,
+                databases: entry.databasesOf(files),
+            },
+        ];
+    }
+
+    // pack the package's files across balanced shards, heaviest first
+    const packed = pack(files, shards, weightOf).filter((bin) => bin.items.length > 0);
+
+    return packed.map((bin, index) => ({
+        package: entry.name,
+        files: bin.items.toSorted(),
+        weight: entry.setup + bin.weight,
+        databases: entry.databasesOf(bin.items),
+        shard: `${index + 1}/${packed.length}`,
+    }));
 }
 
 /** Format a concise runner label from its tier prefix and package list. */
