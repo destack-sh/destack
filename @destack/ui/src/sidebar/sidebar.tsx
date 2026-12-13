@@ -244,7 +244,17 @@ const styles = style.create({
         borderTopWidth: stroke.border,
         borderTopColor: color.border,
     },
-    group: { position: "relative", display: "flex", flexDirection: "column", padding: space[2] },
+    // center a first row in the band under a bar, as a rail's first place
+    group: {
+        position: "relative",
+        display: "flex",
+        flexDirection: "column",
+        padding: space[2],
+        paddingBlockStart: {
+            default: space[2],
+            ":first-child": `calc((${size[3]} - ${size[2]}) / 2)`,
+        },
+    },
     groupLabel: {
         display: "flex",
         alignItems: "center",
