@@ -617,7 +617,7 @@ export class LocalUniverse {
     }
 
     /** Describe how this universe builds the platform: browser on Bun, all runtimes on workerd. */
-    #buildOptions(version: string): PlatformBuildOptions {
+    #buildOptions(version: string): Extract<PlatformBuildOptions, { readonly mode: "release" }> {
         return this.runtime === "bun"
             ? { version, mode: "release", runtimes: ["browser"] }
             : { version, mode: "release" };
@@ -724,12 +724,18 @@ export class LocalUniverse {
         if (initial !== undefined) {
             build = initial.build;
         }
-        // find the next version and build the checkout
+        // find the next version and already-released packages, then build the checkout
         else {
-            const released = await PlatformBuild.releases(CHECKOUT, environment);
-            const version = await PlatformBuild.next(session, environment, released);
+            const names = await PlatformBuild.releases(CHECKOUT, environment);
+            const [version, released] = await Promise.all([
+                PlatformBuild.next(session, environment, names),
+                PlatformBuild.released(session, environment, names),
+            ]);
             build = owned.use(
-                await PlatformBuild.build(CHECKOUT, environment, this.#buildOptions(version)),
+                await PlatformBuild.build(CHECKOUT, environment, {
+                    ...this.#buildOptions(version),
+                    released,
+                }),
             );
         }
 
@@ -773,6 +779,10 @@ export class LocalUniverse {
         const { flags } = this;
         this.print("ready", `${this.deployment.universe.origin}/ opens Destack in a browser`);
         this.print("ready", `just local cli${flags} <command> runs the cli`);
+        this.print(
+            "ready",
+            `just local publish${flags} publishes checkout changes without resetting`,
+        );
         this.print("ready", "Ctrl-C stops everything");
     }
 
@@ -841,7 +851,11 @@ export class LocalUniverse {
         });
 
         // start each managed machine of the platform's account in parallel on the distribution
-        const distribution = { manifest, layer };
+        const distribution = {
+            manifest,
+            layer,
+            templates: new Map<string, Promise<Uint8Array>>(),
+        };
         const owner = await new Directory(universe.database.snapshot()).account(PLATFORM.handle);
         const accountId = present(owner, "the platform's account");
         await Promise.all(
@@ -872,7 +886,7 @@ export class LocalUniverse {
     async #startCloud(
         region: PlatformRegion,
         accountId: Identifier<"account">,
-        distribution: Pick<ComputerOptions, "manifest" | "layer">,
+        distribution: Pick<ComputerOptions, "manifest" | "layer" | "templates">,
         custody: Custody,
         universe: HostListening | undefined,
         stack: AsyncDisposableStack,
