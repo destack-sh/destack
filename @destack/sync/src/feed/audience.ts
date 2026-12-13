@@ -111,16 +111,22 @@ export const Watch = {
 
     /** List the routes some watches and other scopes wait on. */
     routes(watches: readonly Watch[], scopes: readonly string[]): string[] {
-        return [
-            ...new Set([
-                ...watches.flatMap((watch) =>
-                    watch.scopes === "every"
-                        ? [Watch.route(watch.table, EVERY_SCOPE)]
-                        : watch.scopes.map((scope) => Watch.route(watch.table, scope)),
-                ),
-                ...scopes,
-            ]),
-        ];
+        // collect each unique table-scope route and scope directly into one set
+        const routes = new Set<string>(scopes);
+        for (const watch of watches) {
+            // add the wildcard route when watching every scope
+            if (watch.scopes === "every") {
+                routes.add(Watch.route(watch.table, EVERY_SCOPE));
+            }
+            // add one route per watched scope
+            else {
+                for (const scope of watch.scopes) {
+                    routes.add(Watch.route(watch.table, scope));
+                }
+            }
+        }
+
+        return [...routes];
     },
 
     /** Watch a table's changes in some scopes, of the rows a condition matches, compiled once. */
