@@ -601,7 +601,7 @@ export class Feed implements Cache {
 
     /** Report whether watched tables and scopes may have changed after a sequence. */
     isChanged(watches: readonly Watch[], sequence: number): boolean {
-        return !this.#covers(watches, sequence) || this.#hasTouchedWatch(watches, sequence);
+        return !this.#covers(watches, sequence) || this.#matchesTable(watches, sequence);
     }
 
     /** Read the watched changes after a sequence, absent once compacted. */
@@ -877,7 +877,7 @@ export class Feed implements Cache {
         const isPassed = () =>
             watched === undefined
                 ? this.#sequence > sequence
-                : this.#hasTouchedWatch(watched.watches, sequence) ||
+                : this.#matchesTable(watched.watches, sequence) ||
                   (watched.scopes !== undefined &&
                       watched.scopes.length > 0 &&
                       this.#isTouched(watched.scopes, sequence));
@@ -954,8 +954,8 @@ export class Feed implements Cache {
     }
 
     /** Decide whether any watched table and scope changed past a sequence, without allocating. */
-    #hasTouchedWatch(watches: readonly Watch[], sequence: number): boolean {
-        // treat sequences before the buffered window as touched when newer changes exist
+    #matchesTable(watches: readonly Watch[], sequence: number): boolean {
+        // treat sequences before the buffered window as changed when newer changes exist
         if (sequence < this.#start && this.#sequence > sequence) {
             return true;
         }
