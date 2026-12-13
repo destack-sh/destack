@@ -744,15 +744,16 @@ export class AccessSchema {
 
     /** Read a permission's expression, given to the installations of its type's packages too. */
     #effective(reference: PermissionReference): AccessExpression {
-        // read the permission's declaration
-        const definition = this.policy(reference).definition;
+        // read the permission's declaration, with its policy's package for a refusal
+        const policy = this.policy(reference);
+        const { definition } = policy;
         const expression = Object.hasOwn(definition.permissions, reference.name)
             ? definition.permissions[reference.name]
             : undefined;
         if (expression === undefined) {
             throw AccessError.of(
                 "DECLARATION_BROKEN",
-                `unknown permission: '${reference.type}.${reference.name}'`,
+                `unknown permission: '${reference.type}.${reference.name}' of package '${policy.package.id}' at '${policy.package.version}'`,
             );
         }
 
@@ -761,10 +762,7 @@ export class AccessSchema {
             return expression;
         }
         const server = this.#servers.get(ObjectTypeReference.key(reference));
-        const packages = new Set([
-            this.policy(reference).package.id,
-            ...(server === undefined ? [] : [server]),
-        ]);
+        const packages = new Set([policy.package.id, ...(server === undefined ? [] : [server])]);
 
         return union(
             expression,
