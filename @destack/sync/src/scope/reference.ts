@@ -68,7 +68,7 @@ export const ObjectTypeReference = Object.assign(
     {
         /** Key an object type without collisions. */
         key(reference: Pick<ObjectReference, "packageId" | "type">): string {
-            return JSON.stringify([reference.packageId, reference.type]);
+            return `${reference.packageId}:${reference.type}`;
         },
     },
 );
