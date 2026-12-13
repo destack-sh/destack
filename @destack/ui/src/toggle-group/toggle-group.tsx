@@ -2,7 +2,13 @@ import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
 import { space, stroke } from "@destack/theme/tokens.stylex";
 import { createContext, type JSX, omit, untrack, useContext, useLocale } from "@destack/view";
-import { type Render, renderElement } from "../render/index.ts";
+import {
+    mergeProperties,
+    type Render,
+    type RenderAttributes,
+    renderElement,
+} from "../render/index.ts";
+import { Hint } from "../tooltip/index.ts";
 import { SELECTION_OPTIONS, Selection, type SelectionProperties } from "../selection/index.ts";
 import { ListState } from "../focus/index.ts";
 import { Toggle } from "../toggle/index.ts";
@@ -78,6 +84,8 @@ export interface ToggleGroupItemProperties extends Omit<
     readonly xstyle?: style.Styles;
     /** Render another element with the item's attributes, the native button by default. */
     readonly render?: Render;
+    /** Whether the item shows only an icon, square and with its label in a hint. */
+    readonly isIconOnly?: boolean;
 }
 
 /** Read the nearest toggle group, refusing a part outside one. */
@@ -184,50 +192,59 @@ export function ToggleGroupItem(properties: ToggleGroupItemProperties): JSX.Elem
     });
 
     // report the state as a radio in a single group and as a pressed button otherwise
-    const rest = omit(properties, "value", "disabled");
+    const rest = omit(properties, "value", "disabled", "isIconOnly");
     const isPressed = (): boolean => control.selection.isSelected(properties.value);
     const isSingle = (): boolean => control.properties.multiple !== true;
     const state = (): "true" | "false" => (isPressed() ? "true" : "false");
 
-    return renderElement(
-        "button",
-        "toggle-group-item",
-        rest,
-        () =>
-            Toggle.styles({
-                variant: control.properties.variant,
-                size: control.properties.size,
-                pressed: isPressed(),
-            }),
-        {
-            type: "button" as const,
-            get role() {
-                return isSingle() ? ("radio" as const) : undefined;
+    // render the item, an icon with its label in a hint
+    const item = (attributes: RenderAttributes): JSX.Element =>
+        renderElement(
+            "button",
+            "toggle-group-item",
+            mergeProperties(attributes, rest),
+            () =>
+                Toggle.styles({
+                    variant: control.properties.variant,
+                    size: control.properties.size,
+                    isIconOnly: properties.isIconOnly === true,
+                    pressed: isPressed(),
+                }),
+            {
+                type: "button" as const,
+                get role() {
+                    return isSingle() ? ("radio" as const) : undefined;
+                },
+                get "aria-checked"() {
+                    return isSingle() ? state() : undefined;
+                },
+                get "aria-pressed"() {
+                    return isSingle() ? undefined : state();
+                },
+                get "data-pressed"() {
+                    return isPressed() ? "" : undefined;
+                },
+                get "data-value"() {
+                    return properties.value;
+                },
+                get tabindex() {
+                    return control.list.focus.isActive(properties.value) ? 0 : -1;
+                },
+                get disabled() {
+                    return isDisabled() ? true : undefined;
+                },
+                ref: (target: HTMLElement) => {
+                    element = target;
+                },
+                onClick: () => control.selection.toggle(properties.value),
+                onFocus: () => control.list.focus.focusIn(properties.value),
             },
-            get "aria-checked"() {
-                return isSingle() ? state() : undefined;
-            },
-            get "aria-pressed"() {
-                return isSingle() ? undefined : state();
-            },
-            get "data-pressed"() {
-                return isPressed() ? "" : undefined;
-            },
-            get "data-value"() {
-                return properties.value;
-            },
-            get tabindex() {
-                return control.list.focus.isActive(properties.value) ? 0 : -1;
-            },
-            get disabled() {
-                return isDisabled() ? true : undefined;
-            },
-            ref: (target: HTMLElement) => {
-                element = target;
-            },
-            onClick: () => control.selection.toggle(properties.value),
-            onFocus: () => control.list.focus.focusIn(properties.value),
-        },
+        );
+
+    return (
+        <Hint text={properties.isIconOnly === true ? properties["aria-label"] : undefined}>
+            {item}
+        </Hint>
     );
 }
 

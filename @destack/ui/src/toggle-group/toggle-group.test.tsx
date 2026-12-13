@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { flush } from "@destack/view";
 import { ToggleGroup, ToggleGroupItem } from "./index.ts";
-import { markup, render } from "@destack/view/test";
+import { markup, render, stubPopovers } from "@destack/view/test";
 
 test("keep one item on", () => {
     const changes: (string | undefined)[] = [];
@@ -96,4 +96,29 @@ test("disable a group", () => {
         true,
         true,
     ]);
+});
+
+test("hint icon-only items", () => {
+    stubPopovers();
+    const { container } = render(() => (
+        <ToggleGroup aria-label="Alignment">
+            <ToggleGroupItem value="left" isIconOnly aria-label="Left">
+                L
+            </ToggleGroupItem>
+            <ToggleGroupItem value="center">Center</ToggleGroupItem>
+        </ToggleGroup>
+    ));
+
+    // focus each item, reading the tooltip it shows
+    const hints = [...container.querySelectorAll<HTMLElement>("button")].map((item) => {
+        item.focus();
+        flush();
+        const hint = document.querySelector("[role=tooltip][data-popover-open]")?.textContent;
+        item.blur();
+        flush();
+
+        return hint;
+    });
+
+    expect(hints).toEqual(["Left", undefined]);
 });
