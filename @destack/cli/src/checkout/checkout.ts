@@ -138,11 +138,8 @@ export class LocalCheckout {
         });
     }
 
-    /** Push the working tree as it is, or HEAD, to the reference. */
-    async push(
-        context: CommandContext,
-        of: "tree" | "head",
-    ): Promise<{ readonly commit: Commit; readonly isClean: boolean }> {
+    /** Push the working tree as it is, or HEAD with no uncommitted changes, to the reference. */
+    async push(context: CommandContext, of: "tree" | "head"): Promise<Commit> {
         // lease the repository to write as the person, and push with the lease
         const client = await context.device();
         const { client: registry, home } = await context.forge(this.name);
@@ -155,7 +152,7 @@ export class LocalCheckout {
             author: this.author,
         });
 
-        return { commit: pushed.commit, isClean: pushed.isClean };
+        return pushed.commit;
     }
 
     /** Build a pushed commit in the space, again when its last build failed. */
@@ -174,7 +171,7 @@ export class LocalCheckout {
     /** Push the working tree, and describe the installation of its build. */
     async target(context: CommandContext): Promise<InstallationTarget> {
         // push the working tree and build its commit in the space
-        const { commit } = await this.push(context, "tree");
+        const commit = await this.push(context, "tree");
         const built = await this.build(commit, context);
 
         // install that build
