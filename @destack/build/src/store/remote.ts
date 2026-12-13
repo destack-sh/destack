@@ -242,10 +242,9 @@ export class RemoteBuildStore {
             );
         }
 
-        // write file-only uploads concurrently first, then uploads carrying manifests or images in order
+        // keep a small push in one request, else upload files, manifests and images concurrently per phase
         const whole = lacking.filter((object) => !RemoteBuildStore.#isParted(object));
-        const uploads = RemoteBuildStore.uploads(whole, attachments);
-        const send = (upload: (typeof uploads)[number]) => {
+        const send = (upload: ReturnType<typeof RemoteBuildStore.uploads>[number]) => {
             signal?.throwIfAborted();
             const entries = concatenated(
                 store.read(upload.objects),
@@ -254,15 +253,25 @@ export class RemoteBuildStore {
 
             return this.write(entries, signal);
         };
-        const isFileOnly = (upload: (typeof uploads)[number]) =>
-            upload.attachments.length === 0 &&
-            upload.objects.every((object) => object.kind === "file");
-        const fileUploads = uploads.filter(isFileOnly);
-        for (let start = 0; start < fileUploads.length; start += UPLOAD_CONCURRENCY) {
-            await Promise.all(fileUploads.slice(start, start + UPLOAD_CONCURRENCY).map(send));
+        const combined = RemoteBuildStore.uploads(whole, attachments);
+        if (combined.length <= 1) {
+            for (const upload of combined) {
+                await send(upload);
+            }
         }
-        for (const upload of uploads.filter((each) => !isFileOnly(each))) {
-            await send(upload);
+        // split multi-upload pushes by kind so each phase uploads concurrently after its targets arrive
+        else {
+            const phases = [
+                whole.filter((object) => object.kind === "file"),
+                whole.filter((object) => object.kind === "manifest"),
+                whole.filter((object) => object.kind !== "file" && object.kind !== "manifest"),
+            ];
+            for (const phase of phases) {
+                const uploads = RemoteBuildStore.uploads(phase, attachments);
+                for (let start = 0; start < uploads.length; start += UPLOAD_CONCURRENCY) {
+                    await Promise.all(uploads.slice(start, start + UPLOAD_CONCURRENCY).map(send));
+                }
+            }
         }
     }
 
