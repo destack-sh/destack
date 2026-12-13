@@ -239,8 +239,8 @@ export class BuildCache {
     readonly #pulling = new Map<string, Promise<void>>();
     /** Resolved release versions by package and version. */
     readonly #releases = new Map<string, Promise<Digest>>();
-    /** Names of packages provided by builtins, loaded once. */
-    #provides: Promise<ReadonlySet<string>> | undefined;
+    /** Names of packages shipped by the distribution's builtins, loaded once. */
+    #builtins: Promise<ReadonlySet<string>> | undefined;
     /** Protocol-to-release index of the distribution, loaded once. */
     #implementations: Promise<ReadonlyMap<PackageId, PackageBuild>> | undefined;
     /** The host callbacks and directory access. */
@@ -505,18 +505,21 @@ export class BuildCache {
         }
     }
 
-    /** Read the package names provided by builtins, once. */
-    provides(): Promise<ReadonlySet<string>> {
-        this.#provides ??= this.#options.scope.span("destack.machine.provides", {}, async () => {
-            // pull each builtin image and collect its package names
-            const images = await Promise.all(
-                [...this.distribution.builtins.values()].map(async (each) => {
-                    await this.pull(each.package.id, { kind: "image", digest: each.image });
-
-                    return await this.store.image(each.image);
-                }),
+    /** Read the package names shipped by the distribution's builtins, once. */
+    #builtinNames(): Promise<ReadonlySet<string>> {
+        this.#builtins ??= (async () => {
+            // pull only builtin images missing from the store, then read each unique build once
+            const builtins = [...this.distribution.builtins.values()];
+            const present = await this.store.heads(builtins.map((each) => each.image));
+            await Promise.all(
+                builtins.flatMap((each) =>
+                    present.has(each.image)
+                        ? []
+                        : [this.pull(each.package.id, { kind: "image", digest: each.image })],
+                ),
             );
-            const builds = images.flatMap((image) => BuildImage.builds(image));
+            const images = await Promise.all(builtins.map((each) => this.store.image(each.image)));
+            const builds = [...new Set(images.flatMap((image) => BuildImage.builds(image)))];
             const manifests = await Promise.all(builds.map((build) => this.store.get(build)));
 
             return new Set(
@@ -524,12 +527,12 @@ export class BuildCache {
                     BuildManifest.isPackage(manifest) ? [manifest.package.name] : [],
                 ),
             );
-        });
-        this.#provides.catch(() => {
-            this.#provides = undefined;
+        })();
+        this.#builtins.catch(() => {
+            this.#builtins = undefined;
         });
 
-        return this.#provides;
+        return this.#builtins;
     }
 
     /** Resolve the build a space installs for a required build: itself, its server, or none. */
@@ -624,14 +627,14 @@ export class BuildCache {
     #readImageObjects(image: Digest): Promise<ImageObjects> {
         return this.image(image).objects(async () => {
             // take the image's non-builtin Destack builds
-            const provided = await this.provides();
+            const builtins = await this.#builtinNames();
             const read = await this.store.image(image);
             const builds = BuildImage.builds(read);
             const manifests = await Promise.all(
                 builds.map(async (build) => [build, await this.store.get(build)] as const),
             );
             const own = manifests.flatMap(([build, manifest]) =>
-                BuildManifest.isPackage(manifest) && !provided.has(manifest.package.name)
+                BuildManifest.isPackage(manifest) && !builtins.has(manifest.package.name)
                     ? [build]
                     : [],
             );
