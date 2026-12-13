@@ -1,16 +1,7 @@
 import * as style from "@destack/style";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import {
-    color,
-    icon,
-    radius,
-    size,
-    space,
-    stroke,
-    swatch,
-    weight,
-} from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import { icons } from "../icon/icons.stylex.ts";
 import { railMarker } from "./rail.stylex.ts";
 import { media } from "@destack/style/media.stylex";
@@ -91,10 +82,10 @@ const styles = style.create({
         boxSizing: "border-box",
         blockSize: size[3],
     },
-    // size a place's mark a step over the rows' icons, so app icons read at a glance
+    // size a place's mark as the header's and footer's avatars, so the rail reads as one column
     item: {
         position: "relative",
-        [icons.size]: icon.lg,
+        [icons.size]: size[1],
     },
     // sit on the mark's corner, small enough to leave the mark readable
     count: {
