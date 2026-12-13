@@ -22,6 +22,7 @@ import {
 import type { ContextManager, TextMapPropagator } from "@opentelemetry/api";
 import { SpanStatusCode } from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
+import { isTracingSuppressed, suppressTracing } from "@opentelemetry/core";
 import { type Resource, resourceFromAttributes } from "@opentelemetry/resources";
 import { Clock } from "../clock/clock.ts";
 import type { Random } from "../random/random.ts";
@@ -204,6 +205,8 @@ export class SimulatedTelemetry implements Telemetry {
             clock: this.clock,
             monotonic: this.monotonic,
             ingest: (spans) => this.#ingest(spans, providers.meters),
+            untraced: (work) => this.untraced(work),
+            isTraced: () => this.isTraced(),
         };
         this.#hosts.set(name, telemetry);
 
@@ -213,6 +216,16 @@ export class SimulatedTelemetry implements Telemetry {
     /** Take another process's ended spans into the readback, recording their durations. */
     ingest(spans: readonly ReadableSpan[]): void {
         this.#ingest(spans, this.meters);
+    }
+
+    /** Run work in the active context without tracing it. */
+    untraced<Result>(work: () => Result): Result {
+        return this.context.with(suppressTracing(this.context.active()), work);
+    }
+
+    /** Report whether the active context traces, false inside an untraced run. */
+    isTraced(): boolean {
+        return !isTracingSuppressed(this.context.active());
     }
 
     /** Make providers on a resource, recording into the world's spans, records and metrics. */
