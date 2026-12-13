@@ -10,6 +10,7 @@ import {
     TextTransaction,
     type TextWriter,
 } from "../sequence/index.ts";
+import { ObjectConnectionState } from "../replica/remote.ts";
 import { textChunk } from "../text/object.ts";
 import type { textChunkTable } from "../text/table.ts";
 import { Submission } from "./submission.ts";
@@ -37,7 +38,7 @@ const CHUNK_PAGE = schema.object({
 
 /** One text field of an object as an editor edits it. */
 export class TextDocument {
-    /** Settles once the replica has the text. */
+    /** Settles once the replica has the text, or once offline with the text it holds. */
     readonly ready: Promise<void>;
     /** The client editing the text. */
     readonly #client: ObjectReplica;
@@ -87,7 +88,17 @@ export class TextDocument {
             })
             .subscribe();
         this.#query = query;
-        this.ready = query.ready.then(async () => this.#refresh());
+
+        // read the text once the replica has it, or what it holds once offline
+        const offline = client.$connection
+            .until((state) => ObjectConnectionState.isOffline(state), this.#stop.signal)
+            .catch((error: unknown) => {
+                // settle once closed
+                if (error !== this.#stop.signal.reason) {
+                    throw error;
+                }
+            });
+        this.ready = Promise.race([query.ready, offline]).then(async () => this.#refresh());
 
         // take every change the replica sees until closed
         this.#following = (async () => {

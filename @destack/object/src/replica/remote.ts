@@ -47,6 +47,11 @@ export const ObjectConnectionState = {
     /** Every state. */
     all: CONNECTION_STATES,
 
+    /** Report whether a state is offline. */
+    isOffline(state: ObjectConnectionState): boolean {
+        return state === "offline";
+    },
+
     /** Combine remotes' states: offline once any is, else online once any is, else connecting. */
     combine(states: readonly ObjectConnectionState[]): ObjectConnectionState {
         // offline while any remote is
