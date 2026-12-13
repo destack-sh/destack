@@ -322,12 +322,12 @@ test("drop silent relays", async () => {
     expect([relay.connections, telemetry.records(), statuses]).toEqual([
         [
             {
-                protocols: `${SESSION_FORMAT.token}, ${REFUSAL_PROTOCOL}, destack.bearer.dG9rZW4`,
+                protocols: `${SESSION_FORMAT.token}, ${REFUSAL_PROTOCOL}, destack.bearer.token`,
                 messages: [ping, PING_MESSAGE],
                 closed: WebSocketClosure.normal,
             },
             {
-                protocols: `${SESSION_FORMAT.token}, ${REFUSAL_PROTOCOL}, destack.bearer.dG9rZW4`,
+                protocols: `${SESSION_FORMAT.token}, ${REFUSAL_PROTOCOL}, destack.bearer.token`,
                 messages: [ping],
                 closed: WebSocketClosure.normal,
             },
