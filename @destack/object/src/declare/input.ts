@@ -158,7 +158,7 @@ export class ActionInput {
               : this.name;
     }
 
-    /** Read a value the input takes as a choice, titled in a locale: a listed choice as listed. */
+    /** Read a non-object value the input takes as a choice, titled in a locale. */
     choice(value: JsonValue, localization: Localization): Choice {
         // title a listed choice as listed, then a date, a time and a number in the reader's format
         const { value: taken } = this;
@@ -185,10 +185,12 @@ export class ActionInput {
 
             return { value, title: localization.number(number, taken.format) };
         }
-        // title an object by its reference, and text as it is
+        // refuse an object, which its row titles
         else if (taken.kind === "object" || taken.kind === "person") {
-            return { value, title: ObjectReference.parse(value).id };
-        } else if (typeof value === "string") {
+            throw new TypeError(`input '${this.name}' titles its objects by their rows`);
+        }
+        // title text as it is
+        else if (typeof value === "string") {
             return { value, title: value };
         }
         // title anything else as its JSON
