@@ -1,7 +1,14 @@
-import type { COLOR_ICON_NAMES } from "../app/catalog/name.ts";
+import { COLOR_ICON_NAMES } from "../app/catalog/name.ts";
+import type { IconName } from "../name/index.ts";
 
 /** The share of its tile's side a colour icon draws at, centred, so the sky shows around it. */
 export const TILE_SCALE = 0.8;
+
+/** The prefix of an app's glyph's name, such as `app/notes`. */
+const APP_PREFIX = "app/";
+
+/** The prefix of an app's colour icon's name, such as `color/notes`. */
+const COLOR_PREFIX = "color/";
 
 /** The share of a sky one tile shows, so each tile reads as one part of it. */
 const SLICE = 0.3;
@@ -116,3 +123,29 @@ export const COLOR_ICON_SKIES: Readonly<Record<(typeof COLOR_ICON_NAMES)[number]
     "color/whiteboard": ICON_SKIES.teal.slice(0.39),
     "color/wiki": ICON_SKIES.dusk.slice(0.4),
 };
+
+/** An app's colour icon and the slice of a sky a tile draws behind it. */
+export class ColorIcon {
+    /** The colour icon's name, such as `color/notes`. */
+    readonly name: (typeof COLOR_ICON_NAMES)[number];
+    /** Its slice of a sky. */
+    readonly sky: IconSky;
+
+    /** Create a colour icon from its name and its sky. */
+    constructor(name: (typeof COLOR_ICON_NAMES)[number], sky: IconSky) {
+        this.name = name;
+        this.sky = sky;
+    }
+
+    /** Read the colour icon of an app's glyph, such as `app/notes`, none for another icon. */
+    static of(glyph: IconName): ColorIcon | undefined {
+        // read the colour icon of the glyph's app, as both catalogs use the app's name
+        const name =
+            typeof glyph === "string" && glyph.startsWith(APP_PREFIX)
+                ? `${COLOR_PREFIX}${glyph.slice(APP_PREFIX.length)}`
+                : "";
+        const found = COLOR_ICON_NAMES.find((each) => each === name);
+
+        return found === undefined ? undefined : new ColorIcon(found, COLOR_ICON_SKIES[found]);
+    }
+}

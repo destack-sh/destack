@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { IconTier } from "../icon/tier.ts";
-import { COLOR_ICON_SKIES, ICON_SKIES, type IconSky, TILE_SCALE } from "./tile.ts";
+import { COLOR_ICON_SKIES, ColorIcon, ICON_SKIES, type IconSky, TILE_SCALE } from "./tile.ts";
 
 /** The pixel side each tile is measured at, fine enough to find an object's edge. */
 const SIZE = 192;
@@ -157,5 +157,14 @@ test("slice a part of a sky, kept inside it", () => {
         ["#307c80", "#4d928e", "#6aa79c"],
         ["#315675", "#406a86", "#4f7f97"],
         ["#274b78", "#375885", "#476592"],
+    ]);
+});
+
+test("find an app's colour icon by its glyph, none for another icon", () => {
+    const found = (["app/notes", "list-checks"] as const).map((glyph) => ColorIcon.of(glyph));
+
+    expect(found).toEqual([
+        new ColorIcon("color/notes", COLOR_ICON_SKIES["color/notes"]),
+        undefined,
     ]);
 });
