@@ -418,7 +418,9 @@ export class ViewSource implements ObjectSource {
 
         // order and limit the rows met, by their keys last
         const complete = Order.complete(order, query.table);
-        const ordered = meeting.toSorted((left, right) => Order.rows(complete, left, right));
+        const ordered = meeting.toSorted((left, right) =>
+            Order.compare(complete, query.table, left, right),
+        );
 
         return query.limit === undefined ? ordered : ordered.slice(0, query.limit);
     }
