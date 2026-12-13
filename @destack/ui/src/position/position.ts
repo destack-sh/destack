@@ -153,7 +153,7 @@ const areas = style.create({
         marginBlockEnd: space[1],
         marginInline: space[1],
         positionArea: "self-inline-end span-self-block-end",
-        positionTryFallbacks: "flip-inline",
+        positionTryFallbacks: "flip-inline, flip-block, flip-block flip-inline",
         transformOrigin: { default: "left top", ":dir(rtl)": "right top" },
     },
     "right-center": {
@@ -170,7 +170,7 @@ const areas = style.create({
         insetBlockEnd: KEEP_END,
         marginInline: space[1],
         positionArea: "self-inline-end span-self-block-start",
-        positionTryFallbacks: "flip-inline",
+        positionTryFallbacks: "flip-inline, flip-block, flip-block flip-inline",
         transformOrigin: { default: "left bottom", ":dir(rtl)": "right bottom" },
     },
     "bottom-start": {
@@ -205,7 +205,7 @@ const areas = style.create({
         marginBlockEnd: space[1],
         marginInline: space[1],
         positionArea: "self-inline-start span-self-block-end",
-        positionTryFallbacks: "flip-inline",
+        positionTryFallbacks: "flip-inline, flip-block, flip-block flip-inline",
         transformOrigin: { default: "right top", ":dir(rtl)": "left top" },
     },
     "left-center": {
@@ -222,7 +222,7 @@ const areas = style.create({
         insetBlockEnd: KEEP_END,
         marginInline: space[1],
         positionArea: "self-inline-start span-self-block-start",
-        positionTryFallbacks: "flip-inline",
+        positionTryFallbacks: "flip-inline, flip-block, flip-block flip-inline",
         transformOrigin: { default: "right bottom", ":dir(rtl)": "left bottom" },
     },
 });
