@@ -775,7 +775,7 @@ export class TestComputer implements AsyncDisposable {
         const { results } = await ObjectRemote.mutate(connection, spaceId, {
             id: RequestId.create(this.device.environment),
             calls,
-        }).finally(() => connection.close());
+        }).finally(() => connection.close("the mutation finished"));
 
         // wait until the space applies it
         const created = CREATED.parse(nth(results, 0));

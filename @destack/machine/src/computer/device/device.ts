@@ -928,7 +928,9 @@ export class ComputerDevice<
         const connection = session.connection(objectPackage, place.placement.space, async () =>
             PlacementEndpoint.host(place),
         );
-        const views = await ComputerDevice.#views(connection).finally(() => connection.close());
+        const views = await ComputerDevice.#views(connection).finally(() =>
+            connection.close("the views arrived"),
+        );
 
         // take the first of the category
         const [found] = views
@@ -966,7 +968,7 @@ export class ComputerDevice<
         );
         const page = await connection.store
             .page({ scope: spaceId, location })
-            .finally(() => connection.close());
+            .finally(() => connection.close("the page arrived"));
 
         // address the page
         const query = new URLSearchParams(location.state).toString();

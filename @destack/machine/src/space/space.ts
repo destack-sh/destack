@@ -1404,7 +1404,7 @@ export class Space {
             authorize,
             environment: this.machine.environment,
         });
-        connections.defer(() => connection.close());
+        connections.defer(() => connection.close("the space stopped"));
 
         return connection;
     }
@@ -2470,7 +2470,7 @@ export class Space {
                 ),
             environment: machine.environment,
         });
-        connections.defer(() => stack.close());
+        connections.defer(() => stack.close("the space stopped"));
         const at = (address: string) => ({
             url: Egress.url(EGRESS_ORIGIN, address),
             fetch: async (request: Request) => this.#egress(await caller(), request),
@@ -2561,7 +2561,7 @@ export class Space {
                     environment: machine.environment,
                 });
                 peers.set(key, connection);
-                connections.defer(() => connection.close());
+                connections.defer(() => connection.close("the space stopped"));
 
                 return connection;
             },
