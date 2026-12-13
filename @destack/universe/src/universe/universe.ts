@@ -754,9 +754,7 @@ export class Universe implements AsyncDisposable {
         // stop the loop and drain the packages
         this.#stopping.abort();
         await this.#running;
-        for (const server of this.servers.values()) {
-            await server.close();
-        }
+        await Promise.all([...this.servers.values()].map((server) => server.close()));
 
         // close the publishers the store followed through
         this.#publishers.dispose();
