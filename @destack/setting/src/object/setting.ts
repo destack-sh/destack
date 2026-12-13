@@ -256,17 +256,17 @@ export const SettingValue = {
         }));
         const placing = { scopes: "every", where: { OR: named } } as const;
 
-        return ObjectQuery.of(setting, placing, node.$connection, (options) => {
+        return ObjectQuery.of(setting, placing, node.$source.connection, () => {
             // follow the settings' values, and the device's own
             const { scope, device } = at;
-            const values = node.$collection(setting).findMany(placing).subscribe(options);
+            const values = node.$collection(setting).findMany(placing).subscribe();
             const devices =
                 device === undefined
                     ? undefined
                     : node
                           .$collection(deviceSetting)
                           .findMany({ where: { scope: device, OR: named } })
-                          .subscribe(options);
+                          .subscribe();
             const followed = devices === undefined ? [values] : [values, devices];
 
             // read the chain as it stands with the values it places and the device's own
