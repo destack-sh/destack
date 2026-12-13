@@ -137,7 +137,6 @@ export function ChoiceInput(
                 {/* Segments, for a few choices side by side */}
                 <ToggleGroup
                     variant="segmented"
-                    xstyle={styles.control}
                     aria-label={properties["aria-label"]}
                     aria-describedby={properties["aria-describedby"]}
                     disabled={properties.disabled === true}
