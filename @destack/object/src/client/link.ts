@@ -286,6 +286,7 @@ export class ObjectLink implements ObjectSource {
         return {
             ready: Promise.resolve(),
             read,
+            latest: () => undefined,
             async *watch(signal) {
                 // stream the list's pages in arrival order
                 let sequence = 0;

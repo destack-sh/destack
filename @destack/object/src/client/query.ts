@@ -192,6 +192,8 @@ export interface Subscription<Value> {
     readonly ready: Promise<void>;
     /** Read the query's value: its items with their includes, or its groups when aggregating. */
     readonly read: () => Promise<Value>;
+    /** Read the value the client has now, with its position, absent before its first value. */
+    readonly latest: () => { readonly value: Value; readonly position: db.LogPosition } | undefined;
     /** Yield the query's value at each decision, with the position it reflects, until aborted. */
     readonly watch: (signal: AbortSignal) => AsyncGenerator<{
         readonly value: Value;
@@ -211,6 +213,7 @@ export const Subscription = {
         return {
             ready: live.ready,
             read: live.read,
+            latest: live.latest,
             async *watch(signal) {
                 // stop counting at the first value, or once it ends without one
                 try {
@@ -335,6 +338,12 @@ export const Subscription = {
 
                 return other === undefined ? value : await other.read();
             },
+            latest: () => {
+                // take the first's value unless it is nothing, as the other's opens later
+                const latest = live.latest();
+
+                return latest === undefined || isNothing(latest.value) ? undefined : latest;
+            },
             watch: (signal) => watchEither(live, isNothing, openOther, signal),
             close: async () => {
                 closing.abort();
@@ -345,11 +354,34 @@ export const Subscription = {
 
     /** Shape each read of a subscription into a value. */
     map<Read, Value>(live: Subscription<Read>, shape: (read: Read) => Value): Subscription<Value> {
+        // shape each read once, as the latest value and the watch read the same reads
+        const shaped = Subscription.memoize(shape);
+
         return {
             ready: live.ready,
-            read: async () => shape(await live.read()),
-            watch: (signal) => Subscription.watched(live, shape, signal),
+            read: async () => shaped(await live.read()),
+            latest: () => {
+                const latest = live.latest();
+
+                return latest === undefined
+                    ? undefined
+                    : { value: shaped(latest.value), position: latest.position };
+            },
+            watch: (signal) => Subscription.watched(live, shaped, signal),
             close: () => live.close(),
+        };
+    },
+
+    /** Shape a read again only once it changed, returning the last value for the same read. */
+    memoize<Read, Value>(shape: (read: Read) => Value): (read: Read) => Value {
+        let last: { readonly read: Read; readonly value: Value } | undefined;
+
+        return (read) => {
+            if (last === undefined || last.read !== read) {
+                last = { read, value: shape(read) };
+            }
+
+            return last.value;
         };
     },
 
@@ -359,10 +391,32 @@ export const Subscription = {
         right: Subscription<Right>,
         shape: (left: Left, right: Right) => Value,
     ): Subscription<Value> {
+        // shape each pair of reads once, as the latest value and the watch read the same reads
+        let last: { readonly left: Left; readonly right: Right; readonly value: Value } | undefined;
+        const shaped = (read: Left, other: Right) => {
+            if (last === undefined || last.left !== read || last.right !== other) {
+                last = { left: read, right: other, value: shape(read, other) };
+            }
+
+            return last.value;
+        };
+
         return {
             ready: Promise.all([left.ready, right.ready]).then(() => undefined),
-            read: async () => shape(await left.read(), await right.read()),
-            watch: (signal) => Subscription.joinWatch(left, right, shape, signal),
+            read: async () => shaped(await left.read(), await right.read()),
+            latest: () => {
+                // take both latest values, at the earlier position
+                const read = left.latest();
+                const other = right.latest();
+
+                return read === undefined || other === undefined
+                    ? undefined
+                    : {
+                          value: shaped(read.value, other.value),
+                          position: db.LogPosition.earliest(read.position, other.position),
+                      };
+            },
+            watch: (signal) => Subscription.joinWatch(left, right, shaped, signal),
             close: async () => {
                 await Promise.all([left.close(), right.close()]);
             },

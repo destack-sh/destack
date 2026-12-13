@@ -121,7 +121,7 @@ import { traceCalls } from "../procedure/telemetry.ts";
 import { Bookmark } from "../procedure/bookmark.ts";
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
-import { QUERY_TTL, Shape, type RowBinding, type RowShape } from "../replica/shape.ts";
+import { Shape, type RowBinding, type RowShape } from "../replica/shape.ts";
 import { shapeFollower, STORE_FOLLOWER } from "../replica/follower.ts";
 import {
     ACCESS_PUBLICATION,
@@ -1973,10 +1973,10 @@ export class ObjectStore {
         await this.#writeFollowers(rows, null);
     }
 
-    /** Unfollow a follower's shapes, which stay followed for the query time to live. */
-    async unfollow(follower: string, shapes: readonly Shape[]): Promise<void> {
+    /** Unfollow a follower's shapes, which stay followed for a time to live. */
+    async unfollow(follower: string, shapes: readonly Shape[], ttl: Duration): Promise<void> {
         const rows = shapes.map((shape) => this.#followerRow(follower, shape));
-        const expiresAt = this.clock.now() + Duration.milliseconds(QUERY_TTL);
+        const expiresAt = this.clock.now() + Duration.milliseconds(ttl);
         await this.#writeFollowers(rows, expiresAt);
     }
 

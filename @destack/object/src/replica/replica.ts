@@ -1,8 +1,8 @@
-import { Digest, schema } from "@destack/schema";
+import { canonicalize, Digest, schema } from "@destack/schema";
 import { DeclarationName, graph, PackageVersion, PackageId } from "@destack/package";
 import { InstallationName } from "../installation/name.ts";
 import { Location, ViewPage } from "../address/address.ts";
-import { Expression, Condition, OrderBy, Scalar, type FindOptions, LogPosition } from "@destack/db";
+import { Expression, Condition, OrderBy, Scalar, FindOptions, LogPosition } from "@destack/db";
 import { eventIterator, Procedure } from "../procedure/index.ts";
 import {
     Watermark,
@@ -193,11 +193,39 @@ export interface ObjectQueryInput extends FindOptions {
 }
 
 /** A query of one object type's rows in the scope a replica follows, or in every scope. */
-export const ObjectQueryInput: schema.Schema<ObjectQueryInput> = schema.object({
+const objectQueryInput: schema.Schema<ObjectQueryInput> = schema.object({
     object: schema.string().min(1),
     package: PackageId,
     scopes: schema.literal("every").exactOptional(),
     ...QueryFields,
+});
+
+/** A query of one object type's rows in the scope a replica follows, or in every scope. */
+export const ObjectQueryInput = Object.assign(objectQueryInput, {
+    /** Report whether a followed query's rows include every row another query reads. */
+    contains(followed: ObjectQueryInput, query: ObjectQueryInput): boolean {
+        // compare what decides the rows besides the condition, relations, order, limit and aggregate
+        const {
+            where: _where,
+            orderBy: _orderBy,
+            limit: _limit,
+            with: _with,
+            aggregate: _aggregate,
+            ...kind
+        } = query;
+        const {
+            where: _followedWhere,
+            orderBy: _followedOrder,
+            limit: _followedLimit,
+            with: _followedWith,
+            aggregate: followedAggregate,
+            ...followedKind
+        } = followed;
+        const isAlike = canonicalize(kind) === canonicalize(followedKind);
+
+        // require a followed query of rows, whose rows contain the query's
+        return isAlike && followedAggregate === undefined && FindOptions.contains(followed, query);
+    },
 });
 
 /** The publication of a scope's durable objects, events and local objects. */

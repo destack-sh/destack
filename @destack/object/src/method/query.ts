@@ -89,6 +89,7 @@ export class ViewSource implements ObjectSource {
         const items: Subscription<readonly Item[]> = {
             ready: Promise.resolve(),
             read,
+            latest: () => undefined,
             watch: () => ViewSource.#refuse(),
             close: async () => {},
         };

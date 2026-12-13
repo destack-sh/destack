@@ -87,6 +87,7 @@ import { TextPresenter } from "../client/presenter.ts";
 import { ObjectQuery, Subscription } from "../client/query.ts";
 
 import { TextDocument } from "../client/text.ts";
+import { QueryCache } from "../client/cache.ts";
 import { MemoryBlobStorage } from "@destack/resource";
 import { ObjectStore } from "../server/store.ts";
 import { STORE_TABLES } from "../stack/db.ts";
@@ -235,6 +236,8 @@ export class DeviceReplica<
     readonly #connections: ObjectConnectionSet;
     /** The store's sync, shared by its clients. */
     readonly $sync: Observable<ObjectSync>;
+    /** The client's live queries, shared by their readers and kept live a while after the last. */
+    readonly #queries: QueryCache;
     /** The followed queries the store does not yet have whole, shared by its clients. */
     readonly #pending: Set<Promise<void>>;
     /** The refusal the queries open now fail with once the source refuses a follow for good. */
@@ -309,14 +312,19 @@ export class DeviceReplica<
         }
 
         // read over the local replica and call the client's methods, for collections and tabs
+        this.#queries = new QueryCache(options.environment.clock, QUERY_TTL);
         this.$source = {
             connection: this.#connections.connection,
-            rows: (object, query) => {
-                const live = this.#live(object, query);
+            rows: (object, query, scope) =>
+                this.#queries.subscribe(QueryCache.key("rows", object, query, scope), () => {
+                    const live = this.#followRows(object, query);
 
-                return ObjectQuery.nest(live, live.query, query);
-            },
-            results: (object, query) => this.#measured(object, query),
+                    return ObjectQuery.nest(live, live.query, query);
+                }),
+            results: (object, query, scope) =>
+                this.#queries.subscribe(QueryCache.key("results", object, query, scope), () =>
+                    this.#followGroups(object, query),
+                ),
             find: (object, query, scope) =>
                 this.#find(object, ObjectCollection.scoped(query, scope)),
             get: (object, query, references) => this.#get(object, query, references),
@@ -481,8 +489,14 @@ export class DeviceReplica<
             isMeasured: (node) => {
                 // measure here every node of local objects, and at the source only nodes within the root's origin
                 const { origins } = this.#routes;
-                const origin = origins.get(DeviceReplica.#rootOf(node).table);
+                const root = DeviceReplica.#rootOf(node);
+                const origin = origins.get(root.table);
                 if (origin === LOCAL_ORIGIN) {
+                    return false;
+                }
+
+                // measure here a read the source does not name, but its relations at the source
+                if (node.kind !== "relation" && DeviceReplica.#isLocalRead(root.name)) {
                     return false;
                 }
                 for (let at: sync.Node | undefined = node; at !== undefined; at = at.parent) {
@@ -578,11 +592,11 @@ export class DeviceReplica<
     /** Replicate the given types the client lacks. */
     async #declare(types: readonly sync.ObjectTypeReference[]): Promise<void> {
         // take the types the client lacks
-        const held = new Set(
+        const known = new Set(
             this.$objects.value.map((object) => sync.ObjectTypeReference.key(object.typeReference)),
         );
         const lacking = types.filter(
-            (reference) => !held.has(sync.ObjectTypeReference.key(reference)),
+            (reference) => !known.has(sync.ObjectTypeReference.key(reference)),
         );
         if (lacking.length === 0) {
             return;
@@ -657,7 +671,7 @@ export class DeviceReplica<
             (each) => each.follower.startsWith(CLIENT_FOLLOWER) && each.expiresAt === null,
         );
         for (const { follower, ...shape } of left) {
-            await this.$store.unfollow(follower, [shape]);
+            await this.$store.unfollow(follower, [shape], QUERY_TTL);
         }
     }
 
@@ -973,8 +987,8 @@ export class DeviceReplica<
             branch === undefined || types === undefined
                 ? []
                 : [
-                      this.#live(types.object, { where: { id: branch } }),
-                      this.#live(types.change, { where: { parentId: branch } }),
+                      this.#followRows(types.object, { where: { id: branch } }),
+                      this.#followRows(types.change, { where: { parentId: branch } }),
                   ];
 
         // show it over the main line
@@ -1015,11 +1029,12 @@ export class DeviceReplica<
         branch: string,
         read: () => Promise<Value>,
     ): Subscription<Value> {
-        const rows = this.#live(object, { where: { parentId: branch } });
+        const rows = this.#followRows(object, { where: { parentId: branch } });
 
         return {
             ready: rows.ready,
             read,
+            latest: () => undefined,
             async *watch(signal) {
                 // read again only once the rows changed, at the rows' position
                 let last: { readonly rows: readonly Item[]; readonly value: Value } | undefined;
@@ -1052,6 +1067,7 @@ export class DeviceReplica<
         this.#closing.abort(new DOMException("the client closed", "AbortError"));
         this.#stopRefusals();
         await Promise.all([
+            this.#queries.close(),
             ...(this.#base === undefined ? [this.#outbox.close(), this.#connections.close()] : []),
             ...[...this.#subscriptions].map((subscribed) => subscribed.done),
             ...this.#unfollows,
@@ -1132,7 +1148,7 @@ export class DeviceReplica<
         return decision.isAllowed;
     }
 
-    /** Push the queued mutations and follow the held queries until aborted. */
+    /** Push the queued mutations and follow the open queries until aborted. */
     async $run(signal: AbortSignal): Promise<void> {
         // refuse running a scope client, whose base runs the shared store
         if (this.#base !== undefined) {
@@ -1152,7 +1168,7 @@ export class DeviceReplica<
         return this.#outbox.push(signal);
     }
 
-    /** Follow the held queries and the caller's access rows through the store until aborted. */
+    /** Follow the open queries and the caller's access rows through the store until aborted. */
     async $follow(signal: AbortSignal): Promise<void> {
         await this.$store.run(signal);
     }
@@ -1256,14 +1272,14 @@ export class DeviceReplica<
     }
 
     /** Follow a query's items live over the local replica with predictions until closed. */
-    #live(
+    #followRows(
         object: ObjectType,
-        query: Omit<ObjectQueryInput, "object" | "package"> = {},
+        query: Omit<ObjectQueryInput, "object" | "package">,
     ): Subscription<readonly Item[]> & { readonly query: sync.Query } {
         // follow the query, tracing how long the replica takes to have it
-        const followed = this.#followed(object, query);
+        const followed = this.#follow(object, query);
         const { compiled, named } = followed;
-        this.#traceReady(object, followed.ready);
+        this.#traceReady(object, followed);
 
         // trace each read with the query's filter and the rows it found
         const attributes = {
@@ -1283,6 +1299,7 @@ export class DeviceReplica<
             query: compiled,
             ready: followed.ready,
             read,
+            latest: () => undefined,
             watch: (signal) =>
                 this.#refusal.watch(
                     (stop) => this.#watch(named, compiled, stop),
@@ -1293,16 +1310,17 @@ export class DeviceReplica<
         };
     }
 
-    /** Trace how long a followed query takes until the replica has it, by type and scope. */
-    #traceReady(object: ObjectType, ready: Promise<void>): void {
+    /** Trace how long a query takes until the replica has it, by type, scope and containment. */
+    #traceReady(object: ObjectType, followed: QueryFollow): void {
         const attributes = {
             "destack.object.type": object.name,
             "destack.scope.id": this.#readScope(object),
+            "destack.query.containment": followed.containment,
         };
         const traced = this.#instruments.span(
             "destack.client.query.ready",
             attributes,
-            () => ready,
+            () => followed.ready,
         );
 
         // observe a refusal, which the query's own reader takes
@@ -1310,18 +1328,19 @@ export class DeviceReplica<
     }
 
     /** Follow an aggregate query's groups live over the local replica until closed. */
-    #measured(
+    #followGroups(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
     ): Subscription<readonly sync.AggregateGroup[]> {
         // read local groups here, and other groups through their replica
-        const followed = this.#followed(object, query);
+        const followed = this.#follow(object, query);
         const { compiled, named } = followed;
-        this.#traceReady(object, followed.ready);
+        this.#traceReady(object, followed);
 
         return {
             ready: followed.ready,
             read: async () => await this.#groups(object, await named, compiled),
+            latest: () => undefined,
             watch: (signal) =>
                 this.#refusal.watch(
                     (stop) => this.#watchResults(named, compiled, stop),
@@ -1333,10 +1352,7 @@ export class DeviceReplica<
     }
 
     /** Follow a query in its open form over the local replica until closed. */
-    #followed(
-        object: ObjectType,
-        query: Omit<ObjectQueryInput, "object" | "package">,
-    ): QueryFollow {
+    #follow(object: ObjectType, query: Omit<ObjectQueryInput, "object" | "package">): QueryFollow {
         // follow the storage query and its lookups
         const { split, compiled } = this.#prepare(object, query);
         const closed = new AbortController();
@@ -1359,6 +1375,7 @@ export class DeviceReplica<
 
         return {
             compiled,
+            containment: subscribed.containment,
             named: subscribed.named,
             ready,
             close: async () => {
@@ -1367,9 +1384,10 @@ export class DeviceReplica<
                 await subscribed.done;
                 this.#subscriptions.delete(subscribed);
 
-                // unfollow its shapes, but leave a closed client's to its next open
+                // unfollow its shapes at once, as its cache kept it for its time to live,
+                //  and leave a closed client's shapes to its next open
                 if (!this.#closing.signal.aborted) {
-                    const unfollow = subscribed.unfollow();
+                    const unfollow = subscribed.unfollow({});
                     this.#unfollows.add(unfollow);
                     await unfollow.finally(() => this.#unfollows.delete(unfollow));
                 }
@@ -1407,7 +1425,7 @@ export class DeviceReplica<
         return await this.#find(object, query);
     }
 
-    /** Measure an aggregate query's groups once, following it for a while unless held. */
+    /** Measure an aggregate query's groups once, following it for a while. */
     async #measure(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
@@ -1425,24 +1443,26 @@ export class DeviceReplica<
         // hold the storage query and its lookups, with the caller's access for objects it follows
         const { split, compiled } = this.#prepare(object, query);
         const accessed = object.storage === "local" ? true : this.#access();
-        const held = Promise.all([this.#hold(split), accessed]);
-        const [name] = await Promise.race([held, this.#refusal.failed]);
+        const leased = Promise.all([this.#lease(split), accessed]);
+        const [name] = await Promise.race([leased, this.#refusal.failed]);
 
         return { name, compiled };
     }
 
-    /** Hold a storage query and the rows its lookups key for a query's time to live. */
-    async #hold(split: StorageQuery): Promise<string> {
-        // take a local query's digest, or follow a followed one until the replica has it
-        const shape = { scope: this.#readScope(split.object), queries: [split.query] };
-        const name = this.#isFollowed(split.object)
-            ? await this.$store.acquire(shape, QUERY_TTL).then(() => Shape.named(split.query))
-            : await DeviceReplica.#queryName(split.query, this.$environment.crypto);
+    /** Lease a storage query and the rows its lookups key for a query's time to live. */
+    async #lease(split: StorageQuery): Promise<string> {
+        // take a local query's digest, or follow a followed one through its shape or one that contains it
+        const isFollowed = this.#isFollowed(split.object);
+        const { shape, containment } = this.#shapeOf(split);
+        if (isFollowed) {
+            await this.$store.acquire(shape, QUERY_TTL);
+        }
+        const name = await this.#name(split, isFollowed, containment);
         if (split.lookups.length === 0) {
             return name;
         }
 
-        // hold the rows each lookup keys among the query's rows
+        // lease the rows each lookup keys among the query's rows
         const rows = await this.#items(name, this.#compile(split.query));
         const keyed = split.lookups.map((lookup) => ({
             lookup,
@@ -1451,7 +1471,7 @@ export class DeviceReplica<
         await Promise.all(
             keyed
                 .filter(({ keys }) => keys.length > 0)
-                .map(({ lookup, keys }) => this.#hold(DeviceReplica.#keyedTarget(lookup, keys))),
+                .map(({ lookup, keys }) => this.#lease(DeviceReplica.#keyedTarget(lookup, keys))),
         );
 
         return name;
@@ -1499,8 +1519,8 @@ export class DeviceReplica<
         name: string,
         query: sync.Query,
     ): Promise<readonly sync.AggregateGroup[]> {
-        // read local groups here
-        if (object.storage === "local") {
+        // read the groups of reads the source does not name here: local and contained ones
+        if (DeviceReplica.#isLocalRead(name)) {
             return await this.#results(name, query);
         }
 
@@ -1730,7 +1750,11 @@ export class DeviceReplica<
             name,
             table: member.object.table,
             select: ObjectQuery.selecting(member.options),
-            live: this.#live(member.object, { ...member.options, orderBy, limit: options.limit }),
+            live: this.#followRows(member.object, {
+                ...member.options,
+                orderBy,
+                limit: options.limit,
+            }),
         }));
         const byName = new Map(followed.map((member) => [member.name, member]));
         const merge = (lists: readonly (readonly Item[])[]) => {
@@ -1762,6 +1786,7 @@ export class DeviceReplica<
                 return Promise.all(followed.map(({ live }) => live.ready)).then(() => {});
             },
             read: async () => merge(await Promise.all(followed.map(({ live }) => live.read()))),
+            latest: () => undefined,
             watch: (signal) => {
                 // yield an empty union once, at the latest commit's position
                 if (followed.length === 0) {
@@ -2026,15 +2051,79 @@ export class DeviceReplica<
         }
     }
 
+    /** Read a storage query's name: its source's for a query it follows, else its digest. */
+    async #name(
+        split: StorageQuery,
+        isFollowed: boolean,
+        containment: Containment,
+    ): Promise<string> {
+        // take the source's name of a query it follows under its own shape
+        if (isFollowed && containment !== "contained") {
+            return Shape.named(split.query);
+        }
+
+        // else take the digest of a local or contained query, which the device measures
+        return await DeviceReplica.#queryName(split.query, this.$environment.crypto);
+    }
+
+    /** Read the shape a storage query follows: a followed shape that contains it, else its own. */
+    #shapeOf(split: StorageQuery): { readonly shape: Shape; readonly containment: Containment } {
+        // follow a local query's own shape, which the device reads alone
+        const scope = this.#readScope(split.object);
+        const own = { scope, queries: [split.query] };
+        if (!this.#isFollowed(split.object)) {
+            return { shape: own, containment: "own" };
+        }
+
+        // take a followed shape of the scope that contains the query
+        const followed = [...this.#subscriptions]
+            .map(({ shape }) => shape)
+            .filter((shape) => shape.scope === scope);
+        const container = followed.find(
+            ({ queries: [query] }) =>
+                query !== undefined && ObjectQueryInput.contains(query, split.query),
+        );
+
+        // contain it only where the source measures each of its relations for the container
+        const measured =
+            container === undefined ? undefined : new Set(this.#relationNames(container));
+        const containment: Containment =
+            measured === undefined
+                ? "own"
+                : this.#relationNames(own).every((name) => measured.has(name))
+                  ? "contained"
+                  : "relation";
+
+        // log the decision beside the query and the followed queries of its scope
+        this.#instruments.log.debug("destack.query.containment", {
+            "destack.query.containment": containment,
+            "destack.query": canonicalize(split.query),
+            "destack.query.followed": canonicalize(followed.flatMap((shape) => shape.queries)),
+        });
+
+        return { shape: containment === "contained" ? (container ?? own) : own, containment };
+    }
+
+    /** List the names of the relations a shape's query reads through, which its source measures. */
+    #relationNames(shape: Shape): string[] {
+        return shape.queries.flatMap((query) => {
+            const compiled = this.#compile(query);
+
+            return new sync.Node("", compiled, compiled.scopes)
+                .nodes()
+                .filter((node) => node.kind === "relation")
+                .map((node) => node.name);
+        });
+    }
+
     /** Follow a storage query and the lookups its rows key. */
     #subscribe(split: StorageQuery, signal: AbortSignal): StorageFollow {
-        // name a local query, or follow a followed one
+        // name a local query, or follow a followed one through a shape that contains it
         const isFollowed = this.#isFollowed(split.object);
-        const shape = { scope: this.#readScope(split.object), queries: [split.query] };
+        const { shape, containment } = this.#shapeOf(split);
         const follower = `${CLIENT_FOLLOWER}${RequestId.create(this.$environment)}`;
-        const named = isFollowed
-            ? this.$store.follow(follower, [shape]).then(() => Shape.named(split.query))
-            : DeviceReplica.#queryName(split.query, this.$environment.crypto);
+        const followed = isFollowed ? this.$store.follow(follower, [shape]) : Promise.resolve();
+        const named = followed.then(() => this.#name(split, isFollowed, containment));
 
         // read a local query at once, or wait until the store's replica follows it
         const replicated = named.then(async () => {
@@ -2047,13 +2136,20 @@ export class DeviceReplica<
         });
         const lookups = new Map<Lookup, LookupSubscription>();
         if (split.lookups.length === 0) {
-            const unfollow = async () => {
+            const unfollow = async (ttl: Duration) => {
                 if (isFollowed) {
-                    await this.$store.unfollow(follower, [shape]);
+                    await this.$store.unfollow(follower, [shape], ttl);
                 }
             };
 
-            return { named, ready: replicated, done: named.then(() => {}), unfollow };
+            return {
+                shape,
+                containment,
+                named,
+                ready: replicated,
+                done: named.then(() => {}),
+                unfollow,
+            };
         }
 
         // key lookups from the query's rows, ready once the replica and the first lookups are
@@ -2071,16 +2167,18 @@ export class DeviceReplica<
         });
 
         return {
+            shape,
+            containment,
             named,
             ready: replicated.then(async () => await Promise.race([ready, done])),
             done,
-            unfollow: async () => {
+            unfollow: async (ttl: Duration) => {
                 // unfollow the query's shape and its lookups'
                 if (isFollowed) {
-                    await this.$store.unfollow(follower, [shape]);
+                    await this.$store.unfollow(follower, [shape], ttl);
                 }
                 for (const { subscribed } of lookups.values()) {
-                    await subscribed.unfollow();
+                    await subscribed.unfollow(ttl);
                 }
             },
         };
@@ -2153,7 +2251,7 @@ export class DeviceReplica<
         if (current !== undefined) {
             current.stop.abort();
             await current.subscribed.done;
-            await current.subscribed.unfollow();
+            await current.subscribed.unfollow(QUERY_TTL);
             lookups.delete(lookup);
         }
 
@@ -2504,6 +2602,12 @@ export class DeviceReplica<
     static async #queryName(query: ObjectQueryInput, crypto: DigestCrypto): Promise<string> {
         return (await Digest.json(query, crypto)).slice(0, QUERY_NAME_LENGTH);
     }
+
+    /** Report whether the device measures a read itself: its name is a digest from `#queryName`. */
+    static #isLocalRead(name: string): boolean {
+        // tell the device's digests from the source's names, which end in their type after a colon
+        return !name.includes(":");
+    }
 }
 
 /** A refusal of a client's follow, which fails the queries open until the source refuses. */
@@ -2607,6 +2711,8 @@ interface Lookup {
 interface QueryFollow {
     /** The compiled query. */
     readonly compiled: sync.Query;
+    /** How the query's storage shape relates to the followed shapes. */
+    readonly containment: Containment;
     /** The name of the query its storage follows, once subscribed. */
     readonly named: Promise<string>;
     /** Settles once the replica has the query. */
@@ -2615,16 +2721,23 @@ interface QueryFollow {
     readonly close: () => Promise<void>;
 }
 
+/** How a followed shape contains a query: whole, refused by a relation, or not at all. */
+type Containment = "contained" | "relation" | "own";
+
 /** A storage query followed until closed, with the lookups its rows keyed so far. */
 interface StorageFollow {
+    /** The shape it follows: its own, or a followed one that contains it. */
+    readonly shape: Shape;
+    /** How the shape relates to the followed shapes. */
+    readonly containment: Containment;
     /** The name of the storage query, once subscribed. */
     readonly named: Promise<string>;
     /** Settles once the storage's replica has it and its first lookups are ready. */
     readonly ready: Promise<void>;
     /** Settles once the query stops, rejecting with a failed lookup. */
     readonly done: Promise<void>;
-    /** Unfollow the query's and its lookups' shapes. */
-    readonly unfollow: () => Promise<void>;
+    /** Unfollow the query's and its lookups' shapes, kept followed for a time to live. */
+    readonly unfollow: (ttl: Duration) => Promise<void>;
 }
 
 /** A lookup's subscription to the keys its rows had last. */

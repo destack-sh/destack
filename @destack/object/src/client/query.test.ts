@@ -304,6 +304,7 @@ test("stop a reader between values", async () => {
     const live: Subscription<number> = {
         ready: Promise.resolve(),
         read: () => Promise.resolve(1),
+        latest: () => undefined,
         async *watch(signal) {
             yield { value: 1, position };
             signal.throwIfAborted();

@@ -818,7 +818,7 @@ export class ObjectSource {
                     await this.store.follow(stream, [access]);
                 }
             },
-            end: () => this.store.unfollow(stream, [access]),
+            end: () => this.store.unfollow(stream, [access], QUERY_TTL),
         };
     }
 
@@ -831,6 +831,7 @@ export class ObjectSource {
             this.store.unfollow(
                 stream,
                 [...queries].map((query) => ({ scope, queries: [query] })),
+                QUERY_TTL,
             );
 
         return {

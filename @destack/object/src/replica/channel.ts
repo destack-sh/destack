@@ -350,11 +350,6 @@ export class ObjectChannel implements ObjectRemote {
     readonly #positions = new Map<AbortController, LogPosition>();
     /** The predictions waiting for the party's follows to publish their positions. */
     readonly #waiting = new Set<{ readonly position: LogPosition; readonly run: () => void }>();
-    /** The rows the party follows, by send, each followed once however many readers it has. */
-    readonly #follows = new Map<
-        string,
-        { readonly live: Subscription<readonly FindResult[]>; readers: number }
-    >();
     /** Trace this party's calls: a span and a duration each. */
     readonly #trace: ReturnType<typeof traceCalls>;
     /** The environment the party runs in, whose randomness names its mutations. */
@@ -623,11 +618,11 @@ export class ObjectChannel implements ObjectRemote {
                         query: ObjectChannel.#whole(object, query),
                     }),
                 ),
-            rows: (object, query) => {
-                const send = ObjectChannel.#read("rows", scope, object, query);
-
-                return this.#share(send, () => this.#live(send, ObjectChannel.#applied()));
-            },
+            rows: (object, query) =>
+                this.#live(
+                    ObjectChannel.#read("rows", scope, object, query),
+                    ObjectChannel.#applied(),
+                ),
             results: (object, query) =>
                 this.#live(ObjectChannel.#read("results", scope, object, query), (value) =>
                     groups.parse(value),
@@ -650,34 +645,6 @@ export class ObjectChannel implements ObjectRemote {
         await this.#send(send, { value: resolve });
 
         return await promise;
-    }
-
-    /** Follow some rows once for every reader of the same send, closing them after the last. */
-    #share(
-        send: Send,
-        open: () => Subscription<readonly FindResult[]>,
-    ): Subscription<readonly FindResult[]> {
-        // take the rows already followed for the send, else follow them
-        const key = JSON.stringify(send);
-        const followed = this.#follows.get(key) ?? { live: open(), readers: 0 };
-        followed.readers += 1;
-        this.#follows.set(key, followed);
-
-        // close them once their last reader lets go, once per reader
-        let isClosed = false;
-        const close = async () => {
-            if (isClosed) {
-                return;
-            }
-            isClosed = true;
-            followed.readers -= 1;
-            if (followed.readers === 0) {
-                this.#follows.delete(key);
-                await followed.live.close();
-            }
-        };
-
-        return { ...followed.live, close };
     }
 
     /** Call an object type's mutating method at the node, predicted there first. */
@@ -1047,6 +1014,7 @@ export class ObjectChannel implements ObjectRemote {
         return {
             ready: first.promise,
             read: async () => (await current()).value,
+            latest: () => latest,
             watch: async function* (signal) {
                 // yield the current value, then each new position until aborted
                 yield await current();

@@ -1392,7 +1392,7 @@ test("queue and rebase offline writes", async () => {
 });
 
 test("count the queries the replica pulls", async () => {
-    const { openDevice } = await serveNotes();
+    const { openDevice, simulation } = await serveNotes();
     const device = await openDevice(users.alice, []);
     const pending = () => device.client.$sync.value.pull.pending;
 
@@ -1403,14 +1403,74 @@ test("count the queries the replica pulls", async () => {
     await notebooks.ready;
     await expect.poll(pending).toBe(0);
 
-    // pend a query closed before the replica has it only until closed
+    // pend a query closed before the replica has it, until its time to live passes
     await device.offline();
     const notes = device.client.note.findMany({}).subscribe();
     const open = pending();
     await notes.close();
+    const kept = pending();
+    await simulation.sleep(Duration.milliseconds(QUERY_TTL));
     await expect.poll(pending).toBe(0);
     await notebooks.close();
-    expect([offline, open]).toEqual([1, 1]);
+    expect([offline, open, kept]).toEqual([1, 1, 1]);
+});
+
+test("read a narrower query offline through the followed query that contains it", async () => {
+    const { connect, openDevice, simulation } = await serveNotes();
+    const alice = connect(users.alice);
+    const containments = () =>
+        simulation.telemetry.logs
+            .filter((record) => record.eventName === "destack.query.containment")
+            .map((record) => record.attributes);
+
+    // file notes into two notebooks
+    const travel = await alice.notebook.create({ spaceId, name: "Travel" });
+    const work = await alice.notebook.create({ spaceId, name: "Work" });
+    await alice.note.create({ spaceId, parent: parentOf(travel.id), title: "Packing" });
+    await alice.note.create({ spaceId, parent: parentOf(work.id), title: "Plan" });
+
+    // replicate every note with its notebook, then go offline
+    const device = await openDevice(users.alice, []);
+    const every = device.client.note.findMany({ with: { parent: true } }).subscribe();
+    device.online();
+    await every.ready;
+    await device.offline();
+
+    // read the travel notes with their notebooks through every note's follow
+    const travelNotes = device.client.note
+        .findMany({ where: { parent: { id: travel.id } }, with: { parent: true } })
+        .subscribe();
+    await travelNotes.ready;
+    const read = (await travelNotes.read()).map((each) => [each.title, each.parent?.name]);
+
+    // count the notes per notebook through every note's follow, measured from the device's rows
+    const counted = device.client.note
+        .aggregate({ groupBy: ["parent"], values: { notes: { function: "count" } } })
+        .subscribe();
+    await counted.ready;
+    const counts = (await counted.read())
+        .map((group) => [group.group, group.values.notes])
+        .toSorted(byText);
+
+    // read the work notes, decided through a relation the source does not measure for every note
+    const named = device.client.note
+        .findMany({ where: { parent: { name: "Work" } }, with: { parent: true } })
+        .subscribe();
+    await expect.poll(() => containments().length).toBe(4);
+
+    // expect the contained reads whole offline, and the read through a relation on its own shape
+    await Promise.all([travelNotes.close(), counted.close(), named.close(), every.close()]);
+    expect([
+        read,
+        counts,
+        containments().map((attributes) => attributes?.["destack.query.containment"]),
+    ]).toEqual([
+        [["Packing", "Travel"]],
+        [travel.id, work.id]
+            .map((id) => [{ parent: notebook.reference(spaceId, id) }, 1])
+            .toSorted(byText),
+        ["own", "contained", "contained", "relation"],
+    ]);
 });
 
 test("replicate subscribed queries only", async () => {
@@ -1457,7 +1517,7 @@ test("replicate subscribed queries only", async () => {
     });
     await device.waitFor(() => device.titles(), ["Packing"]);
 
-    // add the work notebook with its notes, and let travel go once its time to live passed
+    // add the work notebook with its notes, and let travel go after its time to live
     const workBook = device.client.notebook
         .findMany({ where: { name: "Work" }, with: { notes: true } })
         .subscribe();
@@ -1628,7 +1688,24 @@ test("share a device between tabs", async () => {
         [true, notebook.reference(spaceId, id), "Travel"],
     ]);
 
-    // follow a tab's query at the device while the tab reads it, and let it lapse once the tab closes
+    // read one query twice through the second tab, over one send to the device
+    const received = (frame: string) =>
+        simulation.telemetry.spans.filter(
+            (span) =>
+                span.name === "destack.channel.receive" &&
+                span.attributes["destack.channel.frame"] === frame,
+        ).length;
+    const sends = () => received("send");
+    const unread = sends();
+    const travels = [0, 1].map(() =>
+        second.notebook.findMany({ where: { name: "Travel" } }).subscribe(),
+    );
+    await Promise.all(travels.map((each) => each.ready));
+    const sent = sends() - unread;
+    await Promise.all(travels.map((each) => each.close()));
+    expect(sent).toEqual(1);
+
+    // follow a tab's query at the device while the tab reads it, and unfollow it after its time to live
     const followed = async () =>
         (await present(served, "the served device").client.$inspect()).followed
             .filter((query) => query.expiresAt === null)
@@ -1637,20 +1714,22 @@ test("share a device between tabs", async () => {
     const before = await followed();
     const third = open();
     await third.$ready;
-    const notes = third.note.findMany({ where: { title: "Packing" } }).subscribe();
+    const notes = third.note.findMany({ where: { parent: { name: "Travel" } } }).subscribe();
     await notes.ready;
-    const during = await followed();
+    const added = (await followed()).filter((name) => !before.includes(name));
+    const aborts = received("abort");
     await notes.close();
     await third.$close();
+    await expect.poll(() => received("abort")).toBeGreaterThan(aborts);
+    await simulation.sleep(Duration.milliseconds(QUERY_TTL));
+    const isUnfollowed = async () => (await followed()).every((name) => !added.includes(name));
     await present(served, "the served device").client.$database.log.waitUntil(
-        async () => (await followed()).length === before.length,
+        isUnfollowed,
         environment.clock.timeout(5000),
     );
 
-    // expect one more query followed while the tab read it, and none once it closed
-    expect([during.length - before.length, (await followed()).length - before.length]).toEqual([
-        1, 0,
-    ]);
+    // expect one more query followed while the tab read it, and it unfollowed once kept
+    expect([added.length, await isUnfollowed()]).toEqual([1, true]);
 
     // hand the device over once the leading tab closes, and go on writing through the second
     await first.$close();
@@ -2757,3 +2836,13 @@ test("read once from the replica, offline too", async () => {
         `replica of '${spaceId}' is unavailable: still syncing`,
     ]);
 });
+
+/** Refer to a notebook by its identifier, as a note's parent. */
+function parentOf(id: string) {
+    return { id: schema.identifier("notebook").parse(id) };
+}
+
+/** Order values by their JSON text. */
+function byText(left: unknown, right: unknown): number {
+    return JSON.stringify(left).localeCompare(JSON.stringify(right));
+}

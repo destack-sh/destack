@@ -418,28 +418,6 @@ test("deliver a tab's telemetry through the device", async () => {
     expect({ sent, spans }).toEqual({ sent: ["logs traced", "logs untraced"], spans: [] });
 });
 
-test("share follows between readers", async () => {
-    // follow the space's notebooks twice through one party, then close the first reader
-    const { simulation, party, query } = await openParty();
-    const first = query.notebook.findMany().subscribe();
-    const second = query.notebook.findMany().subscribe();
-    onTestFinished(() => second.close());
-    await Promise.all([first.ready, second.ready]);
-    const sends = simulation.telemetry.spans.filter(
-        (span) =>
-            span.name === "destack.channel.receive" &&
-            span.attributes["destack.channel.frame"] === "send",
-    ).length;
-    await first.close();
-
-    // create a notebook, then read it through the second reader
-    await party.mutate(spaceId, notebook, "create", { name: "Travel" });
-    await expect.poll(async () => (await second.read()).map((row) => row.name)).toEqual(["Travel"]);
-
-    // expect the node to have taken one send for both readers' follow
-    expect(sends).toEqual(1);
-});
-
 test("cancel a closed follow's call", async () => {
     // follow the space's notebooks through a party, then close the follow
     const { simulation, query } = await openParty();

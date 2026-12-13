@@ -490,8 +490,9 @@ test("evict past the storage budget", async () => {
     await simulation.waitUntil(() => telemetry.exceptions().length > 0);
     const refused = telemetry.take();
 
-    // close every notebook's query
+    // close every notebook's query, kept live for its time to live
     await every.close();
+    await simulation.sleep(Duration.milliseconds(QUERY_TTL));
 
     // evict notebooks beyond the budget, and home once its time to live after the close passed
     const waiting = new AbortController();

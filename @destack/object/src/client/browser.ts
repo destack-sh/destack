@@ -11,6 +11,7 @@ import { ObjectCollection, type ObjectClient, ObjectSource } from "./collection.
 import { ObjectReplica } from "./replica.ts";
 import type { Subscription } from "./query.ts";
 import { TextDocument } from "./text.ts";
+import { QueryCache } from "./cache.ts";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
 import type { ActionContext } from "../declare/template.ts";
@@ -56,6 +57,8 @@ export class ChannelReplica<
     readonly $ready: Promise<void>;
     /** The device the tab reads and writes through, as a party sharing the page's one channel. */
     readonly #remote: ObjectChannel;
+    /** The tab's live queries, shared by their readers and kept live a while after the last. */
+    readonly #queries: QueryCache;
     /** The page's election of the device. */
     readonly #election: DeviceElection;
     /** The tab that joined the channel, which leaves it, absent for that tab itself. */
@@ -98,8 +101,19 @@ export class ChannelReplica<
         this.#pool =
             base === undefined ? ObjectTypePool.of(Object.values(options.objects)) : base.#pool;
         this.$environment = options.environment;
+        this.#queries = new QueryCache(options.environment.clock, {});
+        const reads = remote.reads(options.scope);
         this.$source = {
-            ...remote.reads(options.scope),
+            ...reads,
+            // share each query among the tab's readers, let go at once, as the device keeps it for its time to live
+            rows: (object, query, scope) =>
+                this.#queries.subscribe(QueryCache.key("rows", object, query, scope), () =>
+                    reads.rows(object, query, scope),
+                ),
+            results: (object, query, scope) =>
+                this.#queries.subscribe(QueryCache.key("results", object, query, scope), () =>
+                    reads.results(object, query, scope),
+                ),
             call: (object, name, input) => this.$call(object, name, input),
             ask: (object, name, input) => this.$ask(object, name, input),
             upload: ObjectSource.refuseUpload("a tab's replica"),
@@ -310,6 +324,7 @@ export class ChannelReplica<
 
     /** Abandon the tab's sends, and leave the device's channel as the tab that joined it. */
     async $close(): Promise<void> {
+        await this.#queries.close();
         await this.#remote.close();
     }
 
