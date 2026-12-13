@@ -1,5 +1,5 @@
 import { TelemetryScope } from "@destack/telemetry";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Directory, IssuerCredential, MachineKey, Session } from "@destack/account/client";
 import { LocalBucket } from "@destack/bucket/bun";
@@ -31,6 +31,7 @@ import {
     type MachineEnrollment,
 } from "@destack/machine/device";
 import { UniverseHome } from "@destack/machine/home";
+import { Command } from "@destack/machine/process";
 import { PrintTransport } from "@destack/mail/print";
 import { Bookmark } from "@destack/object/client";
 import { Health } from "@destack/object/server";
@@ -127,7 +128,7 @@ const LOCAL_RUNTIMES = ["bun", "workerd"] as const;
 /** Where a local universe's managed machines run. */
 export type LocalRuntime = (typeof LOCAL_RUNTIMES)[number];
 
-/** The packages a fresh universe publishes from their checkouts in the main universe. */
+/** The packages a fresh universe publishes from their checkouts' HEADs in the main universe. */
 const PACKAGES = ["@destack/home", "@destack/tasks", "@destack/pages"] as const;
 
 /** The invitations the cli's `invited --json` lists, as the operator's login reads them. */
@@ -148,8 +149,11 @@ const Invited = schema.array(
 /** The directory of a local universe's run under workerd: its files and storage. */
 const WORKERD_DIRECTORY = "workerd";
 
+/** The directory of the clones of the checkouts' HEADs a fresh universe publishes. */
+const RELEASES_DIRECTORY = "releases";
+
 /** The directories of a local universe's state, which a reset removes. */
-const STATE_DIRECTORIES = ["universe", "machines", WORKERD_DIRECTORY] as const;
+const STATE_DIRECTORIES = ["universe", "machines", WORKERD_DIRECTORY, RELEASES_DIRECTORY] as const;
 
 /** The directory holding a quiescent seeded snapshot for fast local resets. */
 const SNAPSHOT_DIRECTORY = "snapshot";
@@ -560,7 +564,8 @@ export class LocalUniverse {
         const main = new UniverseHome(release, release.universe, this.environment.host.home);
         await Promise.all(
             PACKAGES.map(async (name) => {
-                await this.cli(["publish", main.checkout(`/${name}.git`), "--yes"], device);
+                const head = await this.#clone(main.checkout(`/${name}.git`));
+                await this.cli(["publish", head, "--yes"], device);
                 this.print("setup", `published ${name}`);
             }),
         );
@@ -570,6 +575,20 @@ export class LocalUniverse {
         this.print("setup", `installed ${OBSERVABILITY}`);
 
         return true;
+    }
+
+    /** Clone a checkout's committed HEAD into the universe's releases, answering the clone's path. */
+    async #clone(checkout: string): Promise<string> {
+        // replace the clone of a setup that stopped early
+        const { files } = this.environment;
+        const path = join(this.directory, RELEASES_DIRECTORY, basename(checkout));
+        if (await files.exists(path)) {
+            await files.remove(path, { recursive: true });
+        }
+        const clone = ["git", "clone", "--quiet", checkout, path];
+        await Command.run(this.environment, clone, {});
+
+        return path;
     }
 
     /** Report whether someone is signed in on the universe's device. */
