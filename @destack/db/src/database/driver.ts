@@ -27,10 +27,10 @@ const IDLE = "destack.transaction.idle_time";
 /**
  * The seconds past which a statement gets a span of its own, as a slow query log's threshold.
  *
- * A SQLite point read takes about 15 microseconds through the driver, a span about 20 more.
- * One millisecond keeps the statements that cost 50 point reads or more.
+ * A SQLite point read takes about 15 microseconds and a local PostgreSQL round trip 1 to 3 ms.
+ * Ten milliseconds keeps genuinely slow statements without flooding debug logs on PostgreSQL.
  */
-const SLOW_STATEMENT_SECONDS = 0.001;
+const SLOW_STATEMENT_SECONDS = 0.01;
 
 /** The context key of a transaction's statement time, apart from concurrent work on its span. */
 const STATEMENT_TIME = createContextKey("destack.transaction.statement_time");
