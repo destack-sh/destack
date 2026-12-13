@@ -56,14 +56,15 @@ const styles = style.create({
     label: {
         color: color.mutedForeground,
     },
-    // a small control drawn as a pill, as dense property lists draw a value
+    // a small control drawn as a pill across the value column, as dense property lists draw a value
     value: {
-        maxWidth: "100%",
+        minWidth: 0,
         paddingInlineStart: space[2],
         paddingInlineEnd: space[3],
         borderRadius: radius.full,
         fontWeight: weight.regular,
-        justifySelf: "start",
+        justifySelf: "stretch",
+        justifyContent: "flex-start",
     },
     // give an inline input the value column, with room above and below
     input: {
