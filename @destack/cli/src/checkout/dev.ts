@@ -311,17 +311,16 @@ async function follow(
     id: Identifier<"build">,
     json: boolean,
 ): Promise<stackObject.Build> {
-    // copy the space's builds until an interrupt, which leaves the build running for whoever shares it
-    const client = await context.device();
-    const session = await context.session();
-    await using opened = new AsyncDisposableStack();
-    const builds = await client.open(session, { space }, { build: stackObject.build }, opened);
+    // stream the space's build until an interrupt, which leaves the build running for whoever shares it
+    const stack = await context.package(installationPackage, await context.place(space));
     using interrupt = new Interrupt(context.environment.process);
 
     // show each phase until the build finishes
     const live = context.terminal.live(json);
     try {
-        for await (const row of builds.build.findFirst({ where: { id } }).watch(interrupt.signal)) {
+        for await (const row of stack.build
+            .findFirst({ scope: space, where: { id } })
+            .watch(interrupt.signal)) {
             // show each state, and end once the build finished
             if (row !== undefined) {
                 const current = stackObject.Build.of(row);

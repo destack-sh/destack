@@ -1,7 +1,5 @@
 import { Condition, TABLE } from "@destack/db";
-import { connectBunSqlite } from "@destack/db/bun";
 import { type ObjectConnection } from "@destack/object/client";
-import { DeviceReplica } from "@destack/object/device";
 import {
     ObjectCalendarLayout,
     ObjectType,
@@ -1072,13 +1070,13 @@ async function renderResult(
     return context.terminal.event(word, "done", subject, id);
 }
 
-/** Follow a query's rows for the person through an in-memory replica until the signal aborts. */
+/** Stream a query's rows directly from the store until the signal aborts. */
 async function* watch(
     noun: DiscoveryType,
     remote: ObjectConnection,
     query: Pick<ObjectQueryInput, "where" | "orderBy" | "limit">,
     signal: AbortSignal,
-    context: CommandContext,
+    _context: CommandContext,
 ): AsyncGenerator<readonly JsonObject[]> {
     // refuse a type with rows only in the log
     const definition = noun.type.table[TABLE];
@@ -1089,58 +1087,8 @@ async function* watch(
         );
     }
 
-    // replicate the type's rows in memory as the person signed in
-    const { environment } = await context.device();
-    const objects = ObjectType.keyed([noun.type]);
-    const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
-        environment,
-    });
-    const { userId } = (await context.session()).credential;
-    const scope = present(remote.scope, `the scope of ${noun.plural}`);
-    await DeviceReplica.migrate(database, scope, objects);
-    const client = await DeviceReplica.open({
-        database,
-        objects,
-        scope,
-        caller: principal.user.reference(Scope.universe.id, userId),
-        remote,
-        environment,
-    });
-
-    // follow the replica, ending the watch at its first refused follow
-    const stopping = new AbortController();
-    const stopped = AbortSignal.any([signal, stopping.signal]);
-    let failure: Error | undefined;
-    const stopRefusals = client.$store.listenRefusals((error) => {
-        failure ??= error instanceof Error ? error : new Error(String(error));
-        stopping.abort();
-    });
-    const following = client.$follow(stopped);
-    try {
-        // yield the records as JSON once the replica has them, and after every change
-        try {
-            for await (const records of client
-                .$collection(noun.type)
-                .findMany(query)
-                .watch(stopped)) {
-                yield records.map((record) =>
-                    definition.record(definition.encode(definition.row(record))),
-                );
-            }
-        } catch (error) {
-            // end at the first refused follow
-            if (error !== stopping.signal.reason) {
-                throw error;
-            }
-        }
-        if (failure !== undefined) {
-            throw failure;
-        }
-    } finally {
-        stopRefusals();
-        stopping.abort();
-        await following;
-        await client.$close();
-        await database.close();
+    // stream rows over the store's watch procedure
+    for await (const records of remote.watch(noun.type, query, signal)) {
+        yield records;
     }
 }
