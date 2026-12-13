@@ -5,23 +5,27 @@ import { nth, zip } from "@destack/schema";
 import { accessRelationship } from "../relationship/table.ts";
 import type { Access } from "./access.ts";
 import type { Authority } from "./authority.ts";
+import type { Decision } from "./decision.ts";
 import { Lookup } from "./lookup.ts";
 
 /** The accesses cached per database: a few per active caller and scope, about 1 KB each. */
 const CACHED_ACCESSES = 4096;
 
+/** The decisions cached per database: a few per active caller and object, about 512 B each. */
+const CACHED_DECISIONS = 8192;
+
 /** The SQL name of the relationship table, whose version the cached bindings follow. */
 const RELATIONSHIPS = accessRelationship[TABLE].sqlName;
 
-/** A resolved access with what its resolution read, current while no change touches those reads. */
-interface AccessEntry {
-    /** The access, bound again to each later call. */
-    readonly access: Access;
-    /** The SQL names of the tables its resolution read. */
+/** A cached value with what its read touched, current while no change touches those reads. */
+interface CacheEntry<Value extends { readonly until?: number | undefined }> {
+    /** The cached value. */
+    readonly value: Value;
+    /** The SQL names of the tables its read touched. */
     readonly tables: readonly string[];
     /** The commit version of each table at the latest position it is current at. */
     readonly versions: readonly number[];
-    /** The rows and scans its resolution read, added to each later call's reads. */
+    /** The rows and scans its read touched, added to each later call's reads. */
     readonly reads: ReadSet;
     /** The earliest and latest positions it is current at, absent while the watch knew none. */
     readonly positions: readonly [from: LogPosition, through: LogPosition] | undefined;
@@ -40,6 +44,9 @@ export type CacheSkip =
 /** A cache's answer: a current access, else why it has none. */
 export type CacheAnswer = { readonly access: Access } | { readonly miss: CacheMiss };
 
+/** A decision cache's answer: a current decision, else why it has none. */
+export type DecisionCacheAnswer = { readonly decision: Decision } | { readonly miss: CacheMiss };
+
 /** The objects an authority's role bindings sit on, current while the relationship table stays. */
 interface BindingsEntry {
     /** The objects, all past the bound, which calls reuse while the read runs. */
@@ -52,17 +59,60 @@ interface BindingsEntry {
     readonly reads: ReadSet;
 }
 
-/** The accesses and bindings an authorizer resolved in one database, reused while current. */
+/** The accesses, decisions and bindings resolved in one database, reused while current. */
 export class AuthorizerCache {
     /** The resolved accesses by caller, scope and links, oldest first. */
-    readonly #accesses = new Map<string, AccessEntry>();
+    readonly #accesses = new Map<string, CacheEntry<Access>>();
+    /** The checked decisions by caller, scope chain, permission and target, oldest first. */
+    readonly #decisions = new Map<string, CacheEntry<Decision>>();
     /** The objects each authority's role bindings sit on, by authority. */
     readonly #bindings = new WeakMap<Authority, BindingsEntry>();
 
     /** Read a cached access current at the snapshot, before its expiry, adding its reads. */
     async get(key: string, snapshot: Snapshot, now: number): Promise<CacheAnswer> {
-        // find the access, else miss it
-        const known = this.#accesses.get(key);
+        const answer = await this.#get(this.#accesses, key, snapshot, now);
+
+        return "value" in answer ? { access: answer.value } : answer;
+    }
+
+    /** Cache a resolved access current up to the head, dropping the oldest, else refuse it. */
+    put(
+        key: string,
+        access: Access,
+        tables: readonly string[],
+        reads: ReadSet,
+        snapshot: Snapshot,
+    ): Promise<boolean> {
+        return this.#put(this.#accesses, CACHED_ACCESSES, key, access, tables, reads, snapshot);
+    }
+
+    /** Read a cached decision current at the snapshot, before its expiry, adding its reads. */
+    async getDecision(key: string, snapshot: Snapshot, now: number): Promise<DecisionCacheAnswer> {
+        const answer = await this.#get(this.#decisions, key, snapshot, now);
+
+        return "value" in answer ? { decision: answer.value } : answer;
+    }
+
+    /** Cache a checked decision current up to the head, dropping the oldest, else refuse it. */
+    putDecision(
+        key: string,
+        decision: Decision,
+        tables: readonly string[],
+        reads: ReadSet,
+        snapshot: Snapshot,
+    ): Promise<boolean> {
+        return this.#put(this.#decisions, CACHED_DECISIONS, key, decision, tables, reads, snapshot);
+    }
+
+    /** Read a cached entry current at the snapshot, before its expiry, adding its reads. */
+    async #get<Value extends { readonly until?: number | undefined }>(
+        entries: Map<string, CacheEntry<Value>>,
+        key: string,
+        snapshot: Snapshot,
+        now: number,
+    ): Promise<{ readonly value: Value } | { readonly miss: CacheMiss }> {
+        // find the entry, else miss it
+        const known = entries.get(key);
         if (known === undefined) {
             return { miss: { kind: "absent" } };
         }
@@ -70,7 +120,7 @@ export class AuthorizerCache {
         // miss one past its expiry, before reading the log for it
         if (
             !Number.isFinite(now) ||
-            (known.access.until !== undefined && now >= known.access.until)
+            (known.value.until !== undefined && now >= known.value.until)
         ) {
             return { miss: { kind: "expired" } };
         }
@@ -84,16 +134,18 @@ export class AuthorizerCache {
         }
 
         // keep the positions it is current at, and add the reads it stands for
-        this.#accesses.set(key, current);
+        entries.set(key, current);
         snapshot.reads?.add(known.reads);
 
-        return { access: known.access };
+        return { value: known.value };
     }
 
-    /** Cache a resolved access current up to the head, dropping the oldest, else refuse it. */
-    async put(
+    /** Cache an entry up to the head, dropping the oldest past the limit, else refuse it. */
+    async #put<Value extends { readonly until?: number | undefined }>(
+        entries: Map<string, CacheEntry<Value>>,
+        limit: number,
         key: string,
-        access: Access,
+        value: Value,
         tables: readonly string[],
         reads: ReadSet,
         snapshot: Snapshot,
@@ -113,9 +165,9 @@ export class AuthorizerCache {
         if (!isCurrent) {
             return false;
         }
-        this.#accesses.delete(key);
-        this.#accesses.set(key, {
-            access,
+        entries.delete(key);
+        entries.set(key, {
+            value,
             tables,
             versions,
             reads,
@@ -123,21 +175,21 @@ export class AuthorizerCache {
         });
 
         // drop the oldest past the limit
-        for (const oldest of this.#accesses.keys()) {
-            if (this.#accesses.size <= CACHED_ACCESSES) {
+        for (const oldest of entries.keys()) {
+            if (entries.size <= limit) {
                 break;
             }
-            this.#accesses.delete(oldest);
+            entries.delete(oldest);
         }
 
         return true;
     }
 
-    /** Widen an access's positions to a snapshot's, missing it once a change touches its reads. */
-    async #current(
-        known: AccessEntry,
+    /** Widen an entry's positions to a snapshot's, missing it once a change touches its reads. */
+    async #current<Value extends { readonly until?: number | undefined }>(
+        known: CacheEntry<Value>,
         snapshot: Snapshot,
-    ): Promise<AccessEntry | { readonly miss: CacheMiss }> {
+    ): Promise<CacheEntry<Value> | { readonly miss: CacheMiss }> {
         // take the head and the tables a commit changed since the latest position, before reading the log
         const { database } = snapshot;
         const { commits, unlogged } = database.state;

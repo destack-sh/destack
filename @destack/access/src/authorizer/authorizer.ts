@@ -601,6 +601,25 @@ export class Authorizer {
         });
     }
 
+    /** Build the cache key of a permission check on one object under a resolved access. */
+    #decisionKeyOf(
+        permission: PermissionReference,
+        target: ObjectReference,
+        access: Access,
+    ): string {
+        // key by caller, resolved scope chain, grant mode, permission and target
+        const caller = this.#keyOf(
+            access.scope,
+            access.context,
+            undefined,
+            access.permissions === undefined,
+            false,
+        );
+        const scopes = this.#written(access.scopes);
+
+        return `${caller}\0${scopes}\0${PermissionReference.key(permission)}\0${ObjectReference.key(target)}`;
+    }
+
     /** Write a list canonically once per list. */
     #written(list: readonly unknown[]): string {
         // reuse the list's canonical form, else write it once
@@ -674,18 +693,7 @@ export class Authorizer {
     }
 
     /** Decide whether a caller has a permission on one object, and until when. */
-    check(
-        snapshot: Snapshot,
-        permission: PermissionReference,
-        target: ObjectReference,
-        access: Access,
-        reader?: Reader,
-    ): Promise<Decision> {
-        return this.#check(snapshot, permission, target, access, reader);
-    }
-
-    /** Decide a permission on one object from its row and tuple tree. */
-    async #check(
+    async check(
         snapshot: Snapshot,
         permission: PermissionReference,
         target: ObjectReference,
@@ -700,6 +708,51 @@ export class Authorizer {
             };
         }
 
+        // check directly when sharing a caller's reader or while the commit watch is incomplete
+        const { database } = snapshot;
+        const { commits } = database.state;
+        if (reader !== undefined || !commits.isComplete) {
+            return this.#check(snapshot, permission, target, access, reader);
+        }
+
+        // reuse a cached decision when current, else check recording its tables and reads
+        const cache = this.cache(database);
+        const key = this.#decisionKeyOf(permission, target, access);
+        const answer = await cache.getDecision(key, snapshot, access.context.now);
+        if ("decision" in answer) {
+            return answer.decision;
+        }
+        const tables = new Set<string>();
+        const reads = new ReadSet();
+        const generation = commits.generation;
+        const recorded = snapshot.tracking(tables).recording(reads);
+        const decision = await this.#check(recorded, permission, target, access);
+        snapshot.reads?.add(reads);
+
+        // keep the decision unless read past a commit, unversioned or written in the snapshot
+        const read = [
+            ...new Set([...tables, ...reads.tables.map((table) => table[TABLE].sqlName)]),
+        ];
+        const isPositioned = snapshot.position !== undefined;
+        const isCacheable =
+            (isPositioned || generation === commits.generation) &&
+            read.every((table) => commits.isVersioned(table)) &&
+            (isPositioned || (await snapshot.touched(reads)) === undefined);
+        if (isCacheable) {
+            await cache.putDecision(key, decision, read, reads, snapshot);
+        }
+
+        return decision;
+    }
+
+    /** Decide a permission on one object from its row and tuple tree. */
+    async #check(
+        snapshot: Snapshot,
+        permission: PermissionReference,
+        target: ObjectReference,
+        access: Access,
+        reader?: Reader,
+    ): Promise<Decision> {
         // read the object, a scope whose object row lives elsewhere by its ancestry row
         const declared = this.schema.requireMapping(target);
         const reading = reader ?? this.reader(snapshot, access.scopes);
@@ -750,8 +803,9 @@ export class Authorizer {
             return;
         }
 
-        // decide each permission by its tuple tree, through one reader of the object's grants
-        const read = reader ?? this.reader(snapshot, access.scopes);
+        // decide each permission, sharing one reader only when checking several permissions at once
+        const read =
+            reader ?? (undecided.length > 1 ? this.reader(snapshot, access.scopes) : undefined);
         for (const permission of undecided) {
             const decision = await this.check(snapshot, permission, target, access, read);
             if (!decision.isAllowed) {
