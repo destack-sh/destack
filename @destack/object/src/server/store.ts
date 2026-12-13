@@ -653,7 +653,7 @@ export class ObjectStore {
         });
     }
 
-    /** Open a store homing a scope with its row written. */
+    /** Open a store homing a scope, writing its row unless its chain delivers it. */
     static async memory(scope: ObjectReference, options: MemoryStoreOptions): Promise<ObjectStore> {
         // serve the packages as the scope's own, homing a partition scope's partition
         const types = options.servers.flatMap((server) =>
@@ -672,9 +672,23 @@ export class ObjectStore {
             ...options,
         });
 
-        // write the scope's row below its parent once, which the universe has without storing it
+        // refuse a home's reference below another scope than its chain's parent
         const { environment } = store;
-        const ancestors = scope.scope === Scope.universe.id ? [] : [scope.scope];
+        const chain = await store.chain(store.database.snapshot());
+        if (chain?.kind === "home" && scope.scope !== chain.parent) {
+            throw new TypeError(
+                `scope '${scope.id}' is invalid: its reference is below '${scope.scope}', its chain's parent is '${chain.parent}'`,
+            );
+        }
+
+        // leave a follower's or a pending chain's row to the chain, which delivers it
+        if (chain?.kind === "follower" || chain?.kind === "pending") {
+            return store;
+        }
+
+        // write the row once below the parent, which the universe has without storing it
+        const parent = chain?.parent ?? scope.scope;
+        const ancestors = parent === Scope.universe.id ? [] : [parent];
         await store.database.commit(async (transaction) => {
             // leave a scope received already, and the universe
             const [received] = await Scope.read(transaction.view(), [scope.id]);
