@@ -440,7 +440,7 @@ export class InstallationTarget {
             const opened = await options.space.builds.image(image);
             const reader = await options.space.builds.contents(opened.root);
             const requires = await scope.span("destack.installation.describe.requires", {}, () =>
-                InstallationTarget.#requires(reader, opened, options.space.machine),
+                InstallationTarget.#requires(reader, opened, options.space),
             );
             const root = BuildManifest.package(reader.manifest).id;
             const dependencies = await scope.span(
@@ -512,7 +512,7 @@ export class InstallationTarget {
             // read the image's root and resolve its installable Destack dependencies from direct links
             const opened = await reading.builds.image(image);
             const reader = await reading.builds.contents(opened.root);
-            const requires = await InstallationTarget.#requires(reader, opened, reading.machine);
+            const requires = await InstallationTarget.#requires(reader, opened, reading);
             const root = BuildManifest.package(reader.manifest).id;
 
             return await InstallationTarget.#dependencies(requires, root, reading);
@@ -550,10 +550,10 @@ export class InstallationTarget {
     static async #requires(
         reader: BuildReader,
         opened: BuildImage,
-        machine: Pick<Machine, "builds" | "distribution">,
+        reading: Pick<SpacePartition, "builds" | "machine">,
     ): Promise<Record<string, DependencyRelease>> {
         // index the machine's releases by package name and read the root build's direct links
-        const { distribution } = machine;
+        const { distribution } = reading.machine;
         const links = BuildImage.links(opened, opened.root);
         const releases = new Map(
             [...distribution.releases.values()].map((each) => [each.package.name, each] as const),
@@ -565,7 +565,7 @@ export class InstallationTarget {
                 const linked = links[name];
                 const distributed = releases.get(name);
                 if (linked !== undefined) {
-                    const { package: built } = await machine.builds.get(linked);
+                    const { package: built } = await reading.builds.get(linked);
                     const entry: DependencyRelease =
                         "id" in built
                             ? { kind: "destack", package: built, manifest: linked }
@@ -575,7 +575,7 @@ export class InstallationTarget {
                 }
                 // read the root build of the machine's release
                 else if (distributed !== undefined) {
-                    const { root } = await machine.builds.image(distributed.image);
+                    const { root } = await reading.builds.image(distributed.image);
 
                     return [
                         name,
