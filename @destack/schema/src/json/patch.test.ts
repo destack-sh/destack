@@ -2,6 +2,13 @@ import { expect, test } from "@destack/test";
 import { z } from "zod";
 import { JsonValue } from "./json.ts";
 import { MergePatch } from "./patch.ts";
+import { toJsonSchema } from "./schema.ts";
+
+/** A branch of a tree. */
+interface Branch {
+    /** The branches below it. */
+    readonly children: readonly Branch[];
+}
 
 /** RFC 7396's Appendix A examples, keys written out: the original, the patch and the result. */
 const EXAMPLES: readonly (readonly [JsonValue, JsonValue, JsonValue])[] = [
@@ -50,6 +57,33 @@ test("take patches of an object schema, null removing a member", () => {
         record: [true, false],
         object: [true, true, false, false],
         scalar: undefined,
+    });
+});
+
+test("take patches of an object's other members, null removing one", () => {
+    // patch an object whose other members are numbers
+    const patch = MergePatch.schema(z.strictObject({ title: z.string() }).catchall(z.number()));
+
+    expect(
+        [{ size: 2, old: null }, { size: "x" }].map((each) => patch?.safeParse(each).success),
+    ).toEqual([true, false]);
+});
+
+test("describe two fields patching one recursive schema together", () => {
+    // patch a tree of recursive branches in two fields of one object
+    const branch: z.ZodType<Branch> = z.strictObject({ children: z.array(z.lazy(() => branch)) });
+    const tree = z.strictObject({ root: branch });
+    const patches = z.strictObject({
+        first: MergePatch.schema(tree) ?? z.never(),
+        second: MergePatch.schema(tree) ?? z.never(),
+    });
+
+    // describe both alike, and take a patch of each
+    const { properties } = toJsonSchema(patches);
+    const patch = { first: { root: { children: [{ children: [] }] } }, second: { root: null } };
+    expect({ second: properties?.["second"], parsed: patches.parse(patch) }).toEqual({
+        second: properties?.["first"],
+        parsed: patch,
     });
 });
 

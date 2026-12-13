@@ -1,13 +1,10 @@
-import type { z } from "zod";
+import * as z from "zod";
 import { mapValues } from "../collection/record.ts";
+import { present } from "../presence/presence.ts";
 import { JsonValue } from "./json.ts";
-import { fromJsonSchema, type JsonSchema, toJsonSchema } from "./schema.ts";
 
-/** The suffix of the name of a shared part's patch, beside the part. */
-const PATCH = "Patch";
-
-/** The prefix of a reference to a shared part. */
-const DEFINITION_PREFIX = "#/$defs/";
+/** The patch of each schema a build reached, which recursive schemas return to. */
+type Patches = Map<z.core.$ZodType, z.ZodType>;
 
 /** JSON Merge Patch (RFC 7396): a change to a JSON value where objects merge and null removes. */
 export type MergePatch<Value> = Value extends readonly unknown[]
@@ -49,114 +46,117 @@ export const MergePatch = {
 
     /** Build the schema of an object's or a record's patches, none for a schema of other values. */
     schema(of: z.ZodType): z.ZodType<JsonValue> | undefined {
-        // describe a patch of each shared part that patches merge into, beside the part
-        const description = toJsonSchema(of);
-        const definitions = description.$defs ?? {};
-        const patches = Object.entries(definitions)
-            .filter(([, part]) => isObjectSchema(part))
-            .map(([name, part]): [string, JsonSchema] => [
-                `${name}${PATCH}`,
-                MergePatch.describe(part, definitions),
-            ]);
-        const $defs = { ...definitions, ...Object.fromEntries(patches) };
-
-        return description.type === "object"
-            ? fromJsonSchema({ ...MergePatch.describe(description, definitions), $defs })
-            : undefined;
-    },
-
-    /**
-     * Describe the patches of a value: each member of an object optional, null removing it.
-     *
-     * A union of objects patches as one object with the members of all, since patches merge.
-     * A reference to a shared part that patches merge into refers to that part's patch.
-     */
-    describe(
-        description: JsonSchema,
-        definitions: Readonly<Record<string, JsonSchema>> = {},
-    ): JsonSchema {
-        // refer to the patch of a shared part that patches merge into
-        const shared = definitionOf(description, definitions);
-        if (shared !== undefined) {
-            return isObjectSchema(shared) ? { $ref: `${description.$ref}${PATCH}` } : description;
-        }
-        // patch a union of objects as one object with the members of all
-        else if (isObjectSchema(description) && description.anyOf !== undefined) {
-            return MergePatch.describe(flattenUnion(description.anyOf), definitions);
-        }
-        // leave anything but an object, which a patch replaces whole
-        else if (description.type !== "object") {
-            return description;
-        }
-
-        // make each member optional, null removing it and an object patching it
-        const { required: _required, properties, additionalProperties, ...rest } = description;
-        const removable = (member: JsonSchema | boolean) =>
-            MergePatch.removable(member, definitions);
-
-        return {
-            ...rest,
-            ...(properties === undefined ? {} : { properties: mapValues(properties, removable) }),
-            ...(additionalProperties === undefined
-                ? {}
-                : { additionalProperties: removable(additionalProperties) }),
-        };
-    },
-
-    /** Describe a member's patch: null removing it, an object patching it. */
-    removable(
-        member: JsonSchema | boolean,
-        definitions: Readonly<Record<string, JsonSchema>> = {},
-    ): JsonSchema | boolean {
-        return typeof member === "boolean"
-            ? member
-            : { anyOf: [MergePatch.describe(member, definitions), { type: "null" }] };
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the patch of a JSON field's schema takes JSON
+        return patchOf(of, new Map()) as z.ZodType<JsonValue> | undefined;
     },
 };
 
-/** Read the shared part a description refers to, none for a description of its own. */
-function definitionOf(
-    description: JsonSchema,
-    definitions: Readonly<Record<string, JsonSchema>>,
-): JsonSchema | undefined {
-    const reference = description.$ref;
+/** Build the schema of a value's patches, none for a value a patch replaces whole. */
+function patchOf(definition: z.core.$ZodType, patches: Patches): z.ZodType | undefined {
+    // reuse the patch of a schema reached before, and leave a value a patch replaces whole
+    const target = resolved(definition);
+    const reused = patches.get(target);
+    if (reused !== undefined) {
+        return reused;
+    } else if (!isMerged(target)) {
+        return undefined;
+    }
 
-    return reference?.startsWith(DEFINITION_PREFIX) === true
-        ? definitions[reference.slice(DEFINITION_PREFIX.length)]
-        : undefined;
-}
-
-/** Report whether a description is of objects, which patches merge into, or a union of them. */
-function isObjectSchema(description: JsonSchema): boolean {
-    return (
-        description.type === "object" ||
-        (description.anyOf !== undefined &&
-            description.anyOf.every((variant) => variant.type === "object"))
+    // refer to the patch lazily before building it, as recursive schemas return to it
+    let patch: z.ZodType | undefined;
+    patches.set(
+        target,
+        z.lazy(() => present(patch, "a recursive schema's patch")),
     );
+
+    // patch a record's values, a union's objects as one object, or an object's members
+    if (target instanceof z.core.$ZodRecord) {
+        const { keyType, valueType } = target._zod.def;
+        patch = z.partialRecord(keyType, member(valueType, patches).unwrap());
+    } else if (target instanceof z.core.$ZodUnion) {
+        patch = objectPatch(target._zod.def.options.map(resolved), patches);
+    } else {
+        patch = objectPatch([target], patches);
+    }
+
+    return patch;
 }
 
-/** Describe one object with the members of each object of a union. */
-function flattenUnion(variants: readonly JsonSchema[]): JsonSchema {
-    // gather each member's descriptions across the variants, true as any value and false as none
-    const members = new Map<string, JsonSchema[]>();
-    for (const variant of variants) {
-        for (const [name, member] of Object.entries(variant.properties ?? {})) {
-            const described = typeof member !== "boolean" ? member : member ? {} : { not: {} };
-            members.set(name, [...(members.get(name) ?? []), described]);
+/** Build the patch of one object with the members of each object, closed if each is. */
+function objectPatch(objects: readonly z.core.$ZodType[], patches: Patches): z.ZodType {
+    // gather each member's schemas across the objects
+    const members = new Map<string, z.core.$ZodType[]>();
+    for (const object of objects) {
+        const { shape } = objectOf(object)._zod.def;
+        for (const [name, each] of Object.entries<z.core.$ZodType>(shape)) {
+            members.set(name, [...(members.get(name) ?? []), each]);
         }
     }
 
-    // take one description of a member of one variant, else any of them
-    const properties = Object.fromEntries(
-        [...members].map(([name, each]): [string, JsonSchema] => {
-            const [only] = each;
+    // take a member of one object, else any of its schemas
+    const shape = mapValues(Object.fromEntries(members), (each: z.core.$ZodType[]) => {
+        const [only] = each;
+        const schema =
+            each.length === 1 && only !== undefined ? only : z.union(each.map(unwrapped));
 
-            return [name, each.length === 1 && only !== undefined ? only : { anyOf: each }];
-        }),
+        return member(schema, patches);
+    });
+    // close it where each object is, and take other members where an object does
+    const catchalls = objects.map((object) => objectOf(object)._zod.def.catchall);
+    const isClosed = catchalls.every((catchall) => catchall instanceof z.core.$ZodNever);
+    const open = catchalls.find(
+        (catchall) => catchall !== undefined && !(catchall instanceof z.core.$ZodNever),
     );
-    const isClosed = variants.every((variant) => variant.additionalProperties === false);
 
-    return { type: "object", properties, ...(isClosed ? { additionalProperties: false } : {}) };
+    return isClosed
+        ? z.strictObject(shape)
+        : open === undefined
+          ? z.object(shape)
+          : z.object(shape).catchall(member(open, patches).unwrap());
+}
+
+/** Build a member's patch: absent to leave it, null to remove it, its patch or a whole value. */
+function member(definition: z.core.$ZodType, patches: Patches): z.ZodExactOptional<z.ZodType> {
+    // patch an object member, and replace any other whole
+    const inner = unwrapped(definition);
+    const value = patchOf(inner, patches) ?? inner;
+
+    return z.union([value, z.null()]).exactOptional();
+}
+
+/** Read the schema a lazy schema builds. */
+function resolved(definition: z.core.$ZodType): z.core.$ZodType {
+    return definition instanceof z.core.$ZodLazy ? resolved(definition._zod.innerType) : definition;
+}
+
+/** Read a member's schema without the optional or default that a patch leaves out. */
+function unwrapped(definition: z.core.$ZodType): z.core.$ZodType {
+    return definition instanceof z.core.$ZodOptional ||
+        definition instanceof z.core.$ZodDefault ||
+        definition instanceof z.core.$ZodPrefault
+        ? unwrapped(definition._zod.def.innerType)
+        : definition;
+}
+
+/** Report whether patches merge into a schema's values: objects, records, unions of objects. */
+function isMerged(definition: z.core.$ZodType): boolean {
+    return (
+        definition instanceof z.core.$ZodObject ||
+        definition instanceof z.core.$ZodRecord ||
+        (definition instanceof z.core.$ZodUnion &&
+            definition._zod.def.options.every(
+                (option) => resolved(option) instanceof z.core.$ZodObject,
+            ))
+    );
+}
+
+/** Read a schema as an object, which a merged union's options all are. */
+function objectOf(definition: z.core.$ZodType): z.core.$ZodObject {
+    if (!(definition instanceof z.core.$ZodObject)) {
+        throw new TypeError("a merged union's option is not an object");
+    }
+
+    return definition;
 }
 
 /** Build the patch that turns one JSON value into another. */
