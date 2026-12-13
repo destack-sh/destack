@@ -643,7 +643,7 @@ A `where` takes a `Condition` of `@destack/db`, and so do `check` constraints, p
 ```ts
 import { t } from "@destack/locale";
 import { defineObject, field } from "@destack/object";
-import type { DeviceReplica } from "@destack/object/device";
+import type { DeviceClient } from "@destack/object/device";
 
 const task = defineObject({
     name: "task",
@@ -651,7 +651,7 @@ const task = defineObject({
     title: t`Tasks`,
     fields: { isDone: field.boolean(), due: field.date() },
 });
-declare const client: DeviceReplica<{ readonly task: typeof task }>;
+declare const client: DeviceClient<{ readonly task: typeof task }>;
 declare const scope: string;
 
 await client.task.findMany({ scope, where: { isDone: false, due: { lt: "2027-01-01" } } });
@@ -826,7 +826,7 @@ The document shows each change at once, and sends it through the `edit` method o
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, RICH_TEXT, TextType } from "@destack/object";
-import type { DeviceReplica } from "@destack/object/device";
+import type { DeviceClient } from "@destack/object/device";
 
 // declare pages with a rich body
 const page = defineObject(
@@ -842,7 +842,7 @@ const page = defineObject(
 );
 
 /** Type a line into a page's body and bold its first word. */
-export async function write(client: DeviceReplica<{ readonly page: typeof page }>, id: string) {
+export async function write(client: DeviceClient<{ readonly page: typeof page }>, id: string) {
     // type the line and bold "Ship" in one transaction, then wait for the store
     const body = client.$text(page, id, "body");
     await body.ready;
@@ -899,9 +899,9 @@ A change joins the open group when it follows the previous one within 500 ms and
 
 ```ts
 import type { ObjectType } from "@destack/object";
-import type { DeviceReplica } from "@destack/object/device";
+import type { DeviceClient } from "@destack/object/device";
 
-declare const client: DeviceReplica<{ readonly task: ObjectType }>;
+declare const client: DeviceClient<{ readonly task: ObjectType }>;
 
 await client.$undoStack.undo();
 ```
@@ -1170,7 +1170,7 @@ The value is unique among the live objects of its scope, and deleting the object
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, trashable, shareable } from "@destack/object";
-import type { DeviceReplica } from "@destack/object/device";
+import type { DeviceClient } from "@destack/object/device";
 
 // declare projects, each a scope
 const project = defineObject({
@@ -1200,7 +1200,7 @@ const board = defineObject(
 
 /** Get the roadmap board by its name, delete it, and create a new one under the same name. */
 export async function replaceRoadmap(
-    client: DeviceReplica<{ readonly board: typeof board }>,
+    client: DeviceClient<{ readonly board: typeof board }>,
     projectId: string,
 ) {
     const roadmap = await client.board.get({ scope: projectId, id: "roadmap" });
@@ -1239,7 +1239,7 @@ export const card = defineObject({
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, numbered, Numbered } from "@destack/object";
-import type { DeviceReplica } from "@destack/object/device";
+import type { DeviceClient } from "@destack/object/device";
 import type { Snapshot } from "@destack/db/database";
 import type { Identifier } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
@@ -1288,7 +1288,7 @@ const invoice = defineObject({
 
 /** File an issue, and read its identifier. */
 export async function file(
-    client: DeviceReplica<{ readonly issue: typeof issue }>,
+    client: DeviceClient<{ readonly issue: typeof issue }>,
     scope: string,
     team: ObjectReference & { readonly id: Identifier<"team"> },
     reader: Pick<Snapshot, "read">,
@@ -1313,7 +1313,7 @@ A grant relates a person to the object by a relation, such as `editor`.
 import { argument, plural, t } from "@destack/locale";
 import { principal } from "@destack/access";
 import { defineObject, field, shareable } from "@destack/object";
-import type { DeviceReplica } from "@destack/object/device";
+import type { DeviceClient } from "@destack/object/device";
 
 // declare shareable notebooks
 const notebook = defineObject({
@@ -1327,7 +1327,7 @@ const notebook = defineObject({
 
 /** Let Bob edit a notebook. */
 export async function shareWithBob(
-    client: DeviceReplica<{ readonly notebook: typeof notebook }>,
+    client: DeviceClient<{ readonly notebook: typeof notebook }>,
     scope: string,
     notebookId: string,
     bob: string,
@@ -1414,7 +1414,7 @@ export const note = defineObject({
 import { principal, through, union } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, nested } from "@destack/object";
-import type { DeviceReplica } from "@destack/object/device";
+import type { DeviceClient } from "@destack/object/device";
 
 /** A task, on its own or extending another object. */
 export const task = defineObject(
@@ -1451,7 +1451,7 @@ export const email = defineObject(
 
 /** Make an email a task, and list the emails whose task is open. */
 export async function payInvoice(
-    client: DeviceReplica<{ readonly email: typeof email; readonly task: typeof task }>,
+    client: DeviceClient<{ readonly email: typeof email; readonly task: typeof task }>,
     scope: string,
 ) {
     const invoice = await client.email.create({ scope, subject: "Invoice" });
@@ -1469,7 +1469,7 @@ export async function payInvoice(
 import { principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, link } from "@destack/object";
-import type { DeviceReplica } from "@destack/object/device";
+import type { DeviceClient } from "@destack/object/device";
 import type { Identifier } from "@destack/schema";
 
 /** A task in a space. */
@@ -1487,7 +1487,7 @@ export const task = defineObject(
 
 /** Make one task block another, then read the blocked one with its backlinks. */
 export async function block(
-    client: DeviceReplica<{ readonly link: typeof link; readonly task: typeof task }>,
+    client: DeviceClient<{ readonly link: typeof link; readonly task: typeof task }>,
     scope: string,
     release: Identifier<"task">,
     launch: Identifier<"task">,
@@ -1682,7 +1682,7 @@ export function labels(printer: Printer) {
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, searchable } from "@destack/object";
-import type { DeviceReplica } from "@destack/object/device";
+import type { DeviceClient } from "@destack/object/device";
 
 // declare articles searched by title
 const article = defineObject({
@@ -1696,7 +1696,7 @@ const article = defineObject({
 
 /** Find the published articles about Ada, by title. */
 export async function findAboutAda(
-    client: DeviceReplica<{ readonly article: typeof article }>,
+    client: DeviceClient<{ readonly article: typeof article }>,
     scope: string,
 ) {
     return await client.article.findMany({
@@ -1714,7 +1714,7 @@ A `DeviceReplica` keeps a scope in a local database, so you follow queries live 
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field } from "@destack/object";
-import type { DeviceReplica } from "@destack/object/device";
+import type { DeviceClient } from "@destack/object/device";
 
 // declare notes that can be starred
 const note = defineObject(
@@ -1731,7 +1731,7 @@ const note = defineObject(
 
 /** Print the note titles as they change, star a note, and undo it. */
 export async function starAndUndo(
-    client: DeviceReplica<{ readonly note: typeof note }>,
+    client: DeviceClient<{ readonly note: typeof note }>,
     id: string,
     signal: AbortSignal,
 ) {

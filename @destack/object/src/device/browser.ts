@@ -6,7 +6,7 @@ import type {} from "@destack/environment/browser";
 import type { Duration } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import { Caller } from "@destack/access";
-import { DeviceReplica } from "./replica.ts";
+import { DeviceReplica, type DeviceClient } from "./replica.ts";
 import type { ObjectType } from "../object/object.ts";
 import { ObjectChannel } from "../replica/channel.ts";
 import { TelemetryScope } from "@destack/telemetry";
@@ -17,9 +17,9 @@ export class BrowserDevice<
     Objects extends Readonly<Record<string, ObjectType>> = Readonly<Record<string, ObjectType>>,
 > {
     /** The device's client of the person's scope, predicting and pushing the tabs' writes. */
-    readonly client: DeviceReplica<Objects>;
+    readonly client: DeviceClient<Objects>;
     /** The device's client of each other scope its tabs opened, by scope. */
-    readonly #scopes: Map<string, Promise<DeviceReplica<Objects>>>;
+    readonly #scopes: Map<string, Promise<DeviceClient<Objects>>>;
     /** Stop serving the tabs. */
     readonly #stop: () => Promise<void>;
     /** Send a stored telemetry export to the device's origin. */
@@ -27,8 +27,8 @@ export class BrowserDevice<
 
     /** Serve the clients of the tabs' scopes on a channel. */
     private constructor(
-        client: DeviceReplica<Objects>,
-        scopes: Map<string, Promise<DeviceReplica<Objects>>>,
+        client: DeviceClient<Objects>,
+        scopes: Map<string, Promise<DeviceClient<Objects>>>,
         stop: () => Promise<void>,
         deliver: OtlpSend,
     ) {
@@ -70,8 +70,8 @@ export class BrowserDevice<
         const client = await DeviceReplica.open(options);
 
         // open another scope's client over the device's store once a tab asks for it
-        const scopes = new Map<string, Promise<DeviceReplica<Objects>>>();
-        const scoped = (scope: string): Promise<DeviceReplica<Objects>> => {
+        const scopes = new Map<string, Promise<DeviceClient<Objects>>>();
+        const scoped = (scope: string): Promise<DeviceClient<Objects>> => {
             // take the person's or an opened scope's client
             const known = scope === options.scope ? Promise.resolve(client) : scopes.get(scope);
             if (known !== undefined) {

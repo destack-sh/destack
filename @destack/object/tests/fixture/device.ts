@@ -4,7 +4,7 @@ import { onTestFinished } from "@destack/test";
 import { isNull } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { type ObjectConnection } from "../../src/client/index.ts";
-import { DeviceReplica } from "../../src/device/index.ts";
+import { DeviceReplica, type DeviceClient } from "../../src/device/index.ts";
 import { schema, type Identifier } from "@destack/schema";
 import { edit, note, notebook, notesPackage } from "../../src/test/note.ts";
 import { principal } from "@destack/access";
@@ -90,7 +90,7 @@ export class Device {
     /** The local database file. */
     readonly storage: TestDatabase;
     /** The objects the device replicates. */
-    readonly client: DeviceReplica<typeof DEVICE_OBJECTS>;
+    readonly client: DeviceClient<typeof DEVICE_OBJECTS>;
     /** The failures the world captured, such as pushing and following. */
     get errors(): CapturedException[] {
         return worldTelemetry(this.client.$environment).exceptions();
@@ -99,7 +99,7 @@ export class Device {
     #tasks = new TaskGroup();
 
     /** Store a device's storage and objects. */
-    private constructor(storage: TestDatabase, client: DeviceReplica<typeof DEVICE_OBJECTS>) {
+    private constructor(storage: TestDatabase, client: DeviceClient<typeof DEVICE_OBJECTS>) {
         this.storage = storage;
         this.client = client;
     }

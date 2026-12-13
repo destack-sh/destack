@@ -6,7 +6,7 @@ import { Identifier, present, schema } from "@destack/schema";
 import { Scope, type Call, RequestId } from "@destack/sync";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { ObjectRemote } from "../client/index.ts";
-import { DeviceReplica } from "../device/index.ts";
+import { DeviceReplica, type DeviceClient } from "../device/index.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/index.ts";
 import type { ObjectView } from "../presentation/view.ts";
@@ -203,7 +203,7 @@ test("undo along transitions", () => {
 /** Store a device's tasks in memory, as the device. */
 async function openTasks(
     simulation: Simulation = testSimulation(),
-): Promise<DeviceReplica<{ task: typeof task }>> {
+): Promise<DeviceClient<{ task: typeof task }>> {
     const environment = simulation.environment("device");
     const database = await connectBunSqlite(":memory:", [], { environment });
     onTestFinished(() => database.close());

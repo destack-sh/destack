@@ -158,8 +158,15 @@ export interface ObjectClientOptions<Objects extends Readonly<Record<string, Obj
     readonly closed?: (origin: string, signal: AbortSignal) => Promise<void>;
 }
 
+/** A device replica with each object type's collection by its known key. */
+export type DeviceClient<
+    Objects extends Readonly<Record<string, ObjectType>> = Readonly<Record<string, ObjectType>>,
+> = string extends keyof Objects
+    ? DeviceReplica<Objects>
+    : DeviceReplica<Objects> & ObjectClient<Objects>;
+
 /** One scope's objects on this device, over its database. */
-class Replica<
+export class DeviceReplica<
     Objects extends Readonly<Record<string, ObjectType>> = Readonly<Record<string, ObjectType>>,
 > implements ObjectReplica<Objects> {
     /** The local database with the replica and the queued mutations. */
@@ -211,7 +218,7 @@ class Replica<
     /** The options the client opened with, which its scope clients derive theirs from. */
     readonly #options: ObjectClientOptions<Objects>;
     /** The client whose store this client shares, absent for the client owning its store. */
-    readonly #base: Replica | undefined;
+    readonly #base: DeviceReplica | undefined;
     /** The types of every client over this client's store. */
     #types: readonly ObjectType[];
     /** The types the clients over this client's store declared. */
@@ -244,14 +251,14 @@ class Replica<
     readonly #reads;
 
     /** Replicate one scope's objects in a local database, over a base client's store when given. */
-    private constructor(options: ObjectClientOptions<Objects>, base?: Replica) {
+    private constructor(options: ObjectClientOptions<Objects>, base?: DeviceReplica) {
         // declare the client's tables
         this.$database = options.database;
         this.#options = options;
         this.#base = base;
         this.#types = Object.values(options.objects);
         this.#pool = base === undefined ? ObjectTypePool.of(this.#types) : base.#pool;
-        this.$database.state.declare(Replica.tables(options.objects));
+        this.$database.state.declare(DeviceReplica.tables(options.objects));
 
         // store the options, refusing a push larger than the server takes
         this.#presenter = new TextPresenter();
@@ -270,7 +277,7 @@ class Replica<
         // replicate the scope's objects for the caller, and the principals storing local objects
         this.#relations =
             base === undefined || base.#options.objects !== options.objects
-                ? Replica.#related(Object.values(options.objects))
+                ? DeviceReplica.#related(Object.values(options.objects))
                 : base.#relations;
         this.$objects = new Observable(this.#relations.objects);
         this.$scope = options.scope;
@@ -350,7 +357,7 @@ class Replica<
         const { branch, storage, refresh, publisher } = options;
 
         return new ObjectStore({
-            servers: Replica.#servers(this.$objects.value, this.#follows, {
+            servers: DeviceReplica.#servers(this.$objects.value, this.#follows, {
                 isLocalServed: !this.#isLocalFollowed,
             }),
             principal: options.caller,
@@ -449,12 +456,12 @@ class Replica<
         const readSource = (node: sync.Node) => {
             // take the root's origin and its publication's replica
             const { origins, upstreams } = this.#routes;
-            const origin = origins.get(Replica.#rootOf(node).table);
+            const origin = origins.get(DeviceReplica.#rootOf(node).table);
             const upstream =
                 origin === undefined || origin === LOCAL_ORIGIN ? undefined : upstreams.get(origin);
             if (upstream === undefined) {
                 throw new TypeError(
-                    `no '${origin}' replica for table '${Replica.#rootOf(node).table[TABLE].sqlName}'`,
+                    `no '${origin}' replica for table '${DeviceReplica.#rootOf(node).table[TABLE].sqlName}'`,
                 );
             }
 
@@ -474,7 +481,7 @@ class Replica<
             isMeasured: (node) => {
                 // measure here every node of local objects, and at the source only nodes within the root's origin
                 const { origins } = this.#routes;
-                const origin = origins.get(Replica.#rootOf(node).table);
+                const origin = origins.get(DeviceReplica.#rootOf(node).table);
                 if (origin === LOCAL_ORIGIN) {
                     return false;
                 }
@@ -534,29 +541,29 @@ class Replica<
     /** Replicate one scope's objects in a database whose opener migrated its local tables. */
     static async open<const Objects extends Readonly<Record<string, ObjectType>>>(
         options: ObjectClientOptions<Objects>,
-    ): Promise<DeviceReplica<Objects>> {
+    ): Promise<DeviceClient<Objects>> {
         // read which tables the database's opener created as replicas
-        await options.database.declareApplied(Replica.tables(options.objects));
+        await options.database.declareApplied(DeviceReplica.tables(options.objects));
 
         // unfollow the shapes a closed client's live queries left, and follow its scope's access rows when it replicates any
         const client = new DeviceReplica(options);
         await client.#unfollowLeft();
         await client.#followAccess();
 
-        return Replica.#collected(client);
+        return DeviceReplica.#collected(client);
     }
 
     /** Open the client of another scope over this client's database, store and outbox. */
-    async $at(scope: string): Promise<DeviceReplica<Objects>> {
+    async $at(scope: string): Promise<DeviceClient<Objects>> {
         // derive the scope's options, its remote toward the scope's home
         const options = this.#options;
         const remote = options.publisher?.(scope) ?? options.remote;
-        const client = new Replica({ ...options, scope, remote }, this.#base ?? this);
+        const client = new DeviceReplica({ ...options, scope, remote }, this.#base ?? this);
 
         // follow the scope's access rows when the client replicates any
         await client.#followAccess();
 
-        return Replica.#collected(client);
+        return DeviceReplica.#collected(client);
     }
 
     /** Replicate more object types in the client's scope, as the scope's home describes them. */
@@ -603,19 +610,19 @@ class Replica<
                 ),
             );
             const scope = await this.$database.log.scope();
-            await Replica.migrate(this.$database, scope, served);
+            await DeviceReplica.migrate(this.$database, scope, served);
 
             // serve them with the text types beside types with text, as the store opened
             const objects = RelationGraph.withText(base.#types);
             const follows = objects.filter((object) => base.#isFollowed(object));
             base.$store.apply(
-                Replica.#servers(objects, follows, { isLocalServed: !base.#isLocalFollowed }),
+                DeviceReplica.#servers(objects, follows, { isLocalServed: !base.#isLocalFollowed }),
                 [],
             );
         }
 
         // relate, replicate and feed the declared types beside the client's own
-        this.#relations = Replica.#related([...this.$objects.value, ...declared]);
+        this.#relations = DeviceReplica.#related([...this.$objects.value, ...declared]);
         this.$replica = this.#replicate();
         this.#ephemeral = this.#replicateSeparately(EPHEMERAL_PUBLICATION);
         this.#external = this.#replicateSeparately(EXTERNAL_PUBLICATION);
@@ -629,10 +636,10 @@ class Replica<
 
     /** Read a client as holding a collection per object type, which its constructor defined. */
     static #collected<Objects extends Readonly<Record<string, ObjectType>>>(
-        client: Replica<Objects>,
-    ): DeviceReplica<Objects> {
+        client: DeviceReplica<Objects>,
+    ): DeviceClient<Objects> {
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the constructor defines each key's collection
-        return client as DeviceReplica<Objects>;
+        return client as DeviceClient<Objects>;
     }
 
     /** Follow the scope's access rows, a shape of no queries, when the client replicates any. */
@@ -658,10 +665,10 @@ class Replica<
     static async start<const Objects extends Readonly<Record<string, ObjectType>>>(
         options: ObjectClientOptions<Objects> & { readonly remote: ObjectConnection },
         stack: AsyncDisposableStack,
-    ): Promise<DeviceReplica<Objects>> {
+    ): Promise<DeviceClient<Objects>> {
         // open the client, closed with the stack before its connection
         stack.defer(() => options.remote.close("the device replica closed"));
-        const client = await Replica.open(options);
+        const client = await DeviceReplica.open(options);
         stack.defer(() => client.$close());
 
         // push and follow until then, capturing a failure that ends the loops
@@ -716,7 +723,7 @@ class Replica<
         objects: Readonly<Record<string, ObjectType>>,
         extra: readonly Table[] = [],
     ): Promise<void> {
-        const { replicated, local } = Replica.#divide(objects);
+        const { replicated, local } = DeviceReplica.#divide(objects);
         await database.migrate(replicated, {
             scope,
             isReplica: true,
@@ -730,7 +737,7 @@ class Replica<
         database: DatabaseConnection,
         objects: Readonly<Record<string, ObjectType>>,
     ): Promise<string[]> {
-        const { replicated, local } = Replica.#divide(objects);
+        const { replicated, local } = DeviceReplica.#divide(objects);
 
         return [
             ...(await database.unapplied(replicated, {
@@ -765,7 +772,7 @@ class Replica<
             .map((object) => object.table);
 
         return {
-            replicated: Replica.tables(objects).filter((table) => !local.includes(table)),
+            replicated: DeviceReplica.tables(objects).filter((table) => !local.includes(table)),
             local,
         };
     }
@@ -1074,7 +1081,7 @@ class Replica<
         // collect arriving events
         const topic = ObjectReference.key(object.reference(this.$scope, id));
         const arrived: JsonValue[] = [];
-        let wake = () => Replica.#idle();
+        let wake = () => DeviceReplica.#idle();
         const listener = (event: JsonValue) => {
             arrived.push(event);
             wake();
@@ -1389,7 +1396,7 @@ class Replica<
     ): Promise<readonly FindResult[]> {
         // read the addressed objects the replica has, without following them
         const { split, compiled } = this.#prepare(object, query);
-        const name = await Replica.#queryName(split.query, this.$environment.crypto);
+        const name = await DeviceReplica.#queryName(split.query, this.$environment.crypto);
         const items = await this.#present(name, compiled);
 
         // answer once every reference is here, else wait for the home
@@ -1430,7 +1437,7 @@ class Replica<
         const shape = { scope: this.#readScope(split.object), queries: [split.query] };
         const name = this.#isFollowed(split.object)
             ? await this.$store.acquire(shape, QUERY_TTL).then(() => Shape.named(split.query))
-            : await Replica.#queryName(split.query, this.$environment.crypto);
+            : await DeviceReplica.#queryName(split.query, this.$environment.crypto);
         if (split.lookups.length === 0) {
             return name;
         }
@@ -1439,12 +1446,12 @@ class Replica<
         const rows = await this.#items(name, this.#compile(split.query));
         const keyed = split.lookups.map((lookup) => ({
             lookup,
-            keys: Replica.#keysOf(rows, lookup),
+            keys: DeviceReplica.#keysOf(rows, lookup),
         }));
         await Promise.all(
             keyed
                 .filter(({ keys }) => keys.length > 0)
-                .map(({ lookup, keys }) => this.#hold(Replica.#keyedTarget(lookup, keys))),
+                .map(({ lookup, keys }) => this.#hold(DeviceReplica.#keyedTarget(lookup, keys))),
         );
 
         return name;
@@ -1758,7 +1765,7 @@ class Replica<
             watch: (signal) => {
                 // yield an empty union once, at the latest commit's position
                 if (followed.length === 0) {
-                    return Replica.#nothing(this.$database);
+                    return DeviceReplica.#nothing(this.$database);
                 }
 
                 // merge again only once a member's rows changed, at the earliest member's position
@@ -2104,7 +2111,7 @@ class Replica<
                     for (const lookup of split.lookups) {
                         await this.#replaceLookup(
                             lookup,
-                            Replica.#keysOf(rows, lookup),
+                            DeviceReplica.#keysOf(rows, lookup),
                             lookups,
                             signal,
                         );
@@ -2154,7 +2161,7 @@ class Replica<
         if (keys.length > 0) {
             const stop = new AbortController();
             const subscribed = this.#subscribe(
-                Replica.#keyedTarget(lookup, keys),
+                DeviceReplica.#keyedTarget(lookup, keys),
                 AbortSignal.any([signal, stop.signal]),
             );
             lookups.set(lookup, { keys: key, subscribed, stop });
@@ -2452,9 +2459,9 @@ class Replica<
             if (value === null || value === undefined) {
                 continue;
             } else if (typeof value === "bigint") {
-                keys.add(Replica.#scalarOf(column.toJson(value)));
+                keys.add(DeviceReplica.#scalarOf(column.toJson(value)));
             } else {
-                keys.add(Replica.#scalarOf(column.toJson(Replica.#scalarOf(value))));
+                keys.add(DeviceReplica.#scalarOf(column.toJson(DeviceReplica.#scalarOf(value))));
             }
         }
 
@@ -2463,7 +2470,7 @@ class Replica<
 
     /** Follow a query node up to its root. */
     static #rootOf(node: sync.Node): sync.Node {
-        return node.parent === undefined ? node : Replica.#rootOf(node.parent);
+        return node.parent === undefined ? node : DeviceReplica.#rootOf(node.parent);
     }
 
     /** Wait for nothing, until a reader waiting for events replaces it. */
@@ -2660,11 +2667,3 @@ function excerptOf(type: ObjectType, search: Search, row: JsonObject): string | 
         )
         .find((excerpt) => excerpt !== undefined);
 }
-
-/** One scope's objects on this device, with each object type's collection by its known key. */
-export type DeviceReplica<
-    Objects extends Readonly<Record<string, ObjectType>> = Readonly<Record<string, ObjectType>>,
-> = string extends keyof Objects ? Replica<Objects> : Replica<Objects> & ObjectClient<Objects>;
-
-/** One scope's objects on this device: opened over a database, its tables listed and migrated. */
-export const DeviceReplica = Replica;
