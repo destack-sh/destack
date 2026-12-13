@@ -254,16 +254,7 @@ async function build(
 }> {
     // push the checkout's working tree, or its HEAD for a release
     const checkout = await LocalCheckout.open(directory, false, context);
-    const { commit, isClean } = await checkout.push(
-        context,
-        version === "release" ? "head" : "tree",
-    );
-
-    // note the uncommitted changes a release leaves out
-    if (version === "release" && !isClean) {
-        const note = `uncommitted changes in '${directory}' are not in this release`;
-        await context.terminal.printDiagnostic(context.terminal.hint("note", note));
-    }
+    const commit = await checkout.push(context, version === "release" ? "head" : "tree");
 
     // read the space and the outputs
     const stack = await context.package(installationPackage, await context.place(space));
