@@ -291,21 +291,30 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
     static async #start(simulation: Simulation, options: TestWorldOptions): Promise<TestWorld> {
         const stack = new AsyncDisposableStack();
         try {
-            // open the universe's database, a copy of the image's when restored
+            // open the universe's database and the distribution in parallel
             const defer = (cleanup: () => Promise<void> | void) => {
                 stack.defer(cleanup);
             };
-            const storage = await TestDatabase.open(Universe.database, {
-                scope: Scope.universe.id,
-                simulation,
-                mount: UNIVERSE_DATABASE_MOUNT,
-                environment: simulation.environment(FILES_NODE),
-            });
-            defer(() => storage.close());
+            const files = simulation.environment(FILES_NODE);
+            const [storage, distribution] = await Promise.all([
+                TestDatabase.open(Universe.database, {
+                    scope: Scope.universe.id,
+                    simulation,
+                    mount: UNIVERSE_DATABASE_MOUNT,
+                    environment: files,
+                }).then((opened) => {
+                    defer(() => opened.close());
+
+                    return opened;
+                }),
+                TestDistribution.open(files).then((opened) => {
+                    defer(() => opened[Symbol.asyncDispose]());
+
+                    return opened;
+                }),
+            ]);
 
             // refuse untaken exceptions
-            const distribution = await TestDistribution.open(simulation.environment(FILES_NODE));
-            defer(() => distribution[Symbol.asyncDispose]());
             const telemetry = TestTelemetry.of(simulation.telemetry);
             defer(() => telemetry[Symbol.dispose]());
 
@@ -363,11 +372,19 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         }
         this.#served = restored.served ?? undefined;
         this.#publisher = restored.publisher ?? undefined;
-        for (const fixture of restored.installed) {
-            const files = this.simulation.environment(FILES_NODE);
-            const build = await TestDistribution.fixture(fixture, files, (cleanup) => {
-                this.#stack.defer(cleanup);
-            });
+        const files = this.simulation.environment(FILES_NODE);
+        const builds = await Promise.all(
+            restored.installed.map(
+                async (fixture) =>
+                    [
+                        fixture,
+                        await TestDistribution.fixture(fixture, files, (cleanup) => {
+                            this.#stack.defer(cleanup);
+                        }),
+                    ] as const,
+            ),
+        );
+        for (const [fixture, build] of builds) {
             await this.#record(fixture, build);
         }
         for (const [name, outputs] of Object.entries(restored.bound)) {
@@ -386,15 +403,26 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         }
         await this.simulation.run(this.simulation.clock.now());
 
-        // reopen each member's devices, which sync again from the home as after a restart
-        for (const { login, user, devices } of restored.members) {
+        // reopen each member's devices in parallel, preserving member and device order
+        const reopened = restored.members.map(({ login, user, devices }) => {
+            // register each member in order before opening their devices
             const member: Member = { login, user, devices: [] };
             const name = `member${this.members.length}`;
             this.members.push(member);
-            for (let device = 0; device < devices; device += 1) {
-                member.devices.push(await this.#open(member, `${name}.device${device}`));
-            }
-        }
+
+            return { member, name, devices };
+        });
+        await Promise.all(
+            reopened.map(async ({ member, name, devices }) => {
+                // open each of the member's devices in parallel
+                const opened = await Promise.all(
+                    Array.from({ length: devices }, (_, device) =>
+                        this.#open(member, `${name}.device${device}`),
+                    ),
+                );
+                member.devices.push(...opened);
+            }),
+        );
     }
 
     /** Read a computer of the world by name, starting it from its image on the first touch. */
