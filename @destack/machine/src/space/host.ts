@@ -1,0 +1,268 @@
+import { Failure } from "@destack/error";
+import { ObjectError } from "@destack/object/error";
+import type { Health } from "@destack/object/server";
+import type { Identifier } from "@destack/schema";
+import type { SpaceStorage } from "./storage.ts";
+
+/** Minimal placement fields a partition host reads during sync. */
+export interface HostedPlacement {
+    /** The placed space. */
+    readonly space: { readonly id: Identifier<"space"> };
+    /** The target machine while the space moves, null or absent when steady. */
+    readonly target?: { readonly id: Identifier<"machine"> } | null;
+}
+
+/** How a SpacePartitionHost activates and retains partitions. */
+export type ActivationPolicy =
+    | { readonly kind: "eager" }
+    | { readonly kind: "on-demand"; readonly idleMilliseconds: number };
+
+/** Default idle window before an on-demand Bun partition is evicted. */
+export const DEFAULT_IDLE_MILLISECONDS = 300_000;
+
+/** Minimal lifecycle contract of an active hosted space partition. */
+export interface HostedPartition {
+    /** The space identifier. */
+    readonly id: Identifier<"space">;
+    /** Restart if the space's role in the directory changed, returning the current role. */
+    readonly restartIfRoleChanged: () => Promise<"primary" | "standby" | "leaving">;
+    /** Report whether this partition can be evicted without dropping active work. */
+    readonly isIdle?: () => boolean;
+    /** Close the partition and release its resources. */
+    readonly close: () => Promise<void>;
+    /** Close and delete the partition's stored volume. */
+    readonly destroy: () => Promise<void>;
+}
+
+/** Options for constructing a SpacePartitionHost. */
+export interface SpacePartitionHostOptions<Partition extends HostedPartition> {
+    /** The hosting machine identifier. */
+    readonly machineId: Identifier<"machine">;
+    /** The machine's health gate. */
+    readonly health: Health;
+    /** The machine's space storage. */
+    readonly storage: Pick<SpaceStorage, "list" | "delete">;
+    /** Activation policy: eager (always-on) or on-demand (scale-to-zero). */
+    readonly policy: ActivationPolicy;
+    /** Start a partition on demand. */
+    readonly start: (space: Identifier<"space">) => Promise<Partition>;
+    /** Prune retained builds for spaces no longer stored on this machine. */
+    readonly prune: (stored: readonly Identifier<"space">[]) => Promise<void>;
+    /** Report background lifecycle errors. */
+    readonly capture: (error: unknown) => void;
+    /** Read current epoch milliseconds. */
+    readonly now: () => number;
+}
+
+/** Manages active space partitions on a Bun machine with composable activation. */
+export class SpacePartitionHost<Partition extends HostedPartition> {
+    /** The activation policy. */
+    readonly policy: ActivationPolicy;
+    /** Active or starting partitions by space identifier. */
+    readonly #active = new Map<Identifier<"space">, Promise<Partition>>();
+    /** Last touch timestamp per active space for idle eviction. */
+    readonly #touched = new Map<Identifier<"space">, number>();
+    /** Host options. */
+    readonly #options: SpacePartitionHostOptions<Partition>;
+
+    /** Create a partition host with the given activation policy. */
+    constructor(options: SpacePartitionHostOptions<Partition>) {
+        this.#options = options;
+        this.policy = options.policy;
+    }
+
+    /** List active partitions, awaiting any still starting. */
+    async list(): Promise<Partition[]> {
+        return await Promise.all(this.#active.values());
+    }
+
+    /** Return entries of active or starting partitions. */
+    entries(): readonly (readonly [Identifier<"space">, Promise<Partition>])[] {
+        return [...this.#active];
+    }
+
+    /** Return an active partition promise if already started. */
+    get(space: Identifier<"space">): Promise<Partition> | undefined {
+        return this.#active.get(space);
+    }
+
+    /** Activate a space partition on demand, deduplicating concurrent starts. */
+    activate(space: Identifier<"space">): Promise<Partition> {
+        // touch and reuse an active or starting partition
+        this.#touched.set(space, this.#options.now());
+        const existing = this.#active.get(space);
+        if (existing !== undefined) {
+            return existing;
+        }
+
+        // refuse activation while the machine is not serving
+        const refused = this.#options.health.refusal();
+        if (refused !== undefined) {
+            return Promise.reject(refused);
+        }
+
+        // start once and map unexpected failures to SERVER_UNAVAILABLE
+        const starting = this.#options.start(space).catch((error: unknown) => {
+            if (ObjectError.is(error, "SERVER_UNAVAILABLE")) {
+                throw error;
+            }
+            const failure = Failure.of(error);
+            throw ObjectError.of(
+                "SERVER_UNAVAILABLE",
+                `space '${space}' is unavailable: cannot start: ${failure.message}`,
+                {
+                    cause: error,
+                    ...(failure.retryAfter === undefined ? {} : { retryAfter: failure.retryAfter }),
+                },
+            );
+        });
+        starting.catch(() => {
+            this.#active.delete(space);
+            this.#touched.delete(space);
+        });
+        this.#active.set(space, starting);
+
+        return starting;
+    }
+
+    /** Sync hosted partitions against the machine's current placements. */
+    async sync(rows: readonly HostedPlacement[], isFirstUp: boolean): Promise<void> {
+        // prune retained builds for removed volumes on first transition to up
+        const stored: Identifier<"space">[] = [];
+        if (isFirstUp) {
+            stored.push(...(await this.#options.storage.list()));
+            await this.#options.prune(stored);
+        }
+
+        // eager policy activates every stored and placed space up front
+        const placedIds = new Set(rows.map((row) => row.space.id));
+        if (this.policy.kind === "eager") {
+            const all = new Set([...stored, ...placedIds]);
+            await Promise.all(
+                [...all].map((space) =>
+                    this.activate(space).catch((error: unknown) => this.#options.capture(error)),
+                ),
+            );
+        }
+        // on-demand policy only activates spaces moving here and removes stale volumes
+        else {
+            const incoming = rows.filter((row) => row.target?.id === this.#options.machineId);
+            await Promise.all(
+                incoming.map((row) =>
+                    this.activate(row.space.id).catch((error: unknown) =>
+                        this.#options.capture(error),
+                    ),
+                ),
+            );
+
+            // delete stored volumes no longer placed on or moving to this machine
+            for (const id of stored) {
+                if (!placedIds.has(id) && !this.#active.has(id)) {
+                    await this.#options.storage
+                        .delete(id)
+                        .catch((error: unknown) => this.#options.capture(error));
+                }
+            }
+        }
+
+        // reconcile role changes on already-active partitions
+        const active = [...this.#active];
+        await Promise.all(
+            active.map(([id, starting]) =>
+                starting
+                    .then(async (partition) => {
+                        const role = await partition.restartIfRoleChanged();
+                        if (role === "leaving") {
+                            try {
+                                await partition.destroy();
+                            } finally {
+                                this.#active.delete(id);
+                                this.#touched.delete(id);
+                            }
+
+                            // restart immediately if it is already moving back here
+                            if (placedIds.has(id)) {
+                                await this.activate(id);
+                            }
+                        }
+                    })
+                    .catch((error: unknown) => this.#options.capture(error)),
+            ),
+        );
+
+        // evict idle partitions under on-demand policy without background polling
+        if (this.policy.kind === "on-demand") {
+            await this.sweepIdle();
+        }
+    }
+
+    /** Evict an idle partition, returning true if it was closed. */
+    async evict(space: Identifier<"space">): Promise<boolean> {
+        // skip spaces that are not active or still busy
+        const starting = this.#active.get(space);
+        if (starting === undefined) {
+            return false;
+        }
+        const partition = await starting.catch(() => undefined);
+        if (partition === undefined || partition.isIdle?.() === false) {
+            return false;
+        }
+
+        // forget and close the idle partition
+        this.#active.delete(space);
+        this.#touched.delete(space);
+        await partition.close();
+
+        return true;
+    }
+
+    /** Evict all idle partitions past the policy's idle window. */
+    async sweepIdle(now: number = this.#options.now()): Promise<number> {
+        // skip eviction under eager policy
+        if (this.policy.kind !== "on-demand") {
+            return 0;
+        }
+
+        // evict every partition past the idle window
+        let evicted = 0;
+        for (const [space, lastUsed] of this.#touched) {
+            if (now - lastUsed >= this.policy.idleMilliseconds) {
+                if (await this.evict(space)) {
+                    evicted += 1;
+                }
+            }
+        }
+
+        return evicted;
+    }
+
+    /** Close every active partition, refusing with any that failed to close. */
+    async closeAll(): Promise<void> {
+        // await every starting partition even if one failed
+        const started = await Promise.allSettled(
+            [...this.#active].map(async ([id, partition]) => ({ id, partition: await partition })),
+        );
+
+        // close each started partition and remove it from the active table
+        const closed = await Promise.allSettled(
+            started.flatMap((result) =>
+                result.status === "fulfilled"
+                    ? [
+                          result.value.partition.close().finally(() => {
+                              this.#active.delete(result.value.id);
+                              this.#touched.delete(result.value.id);
+                          }),
+                      ]
+                    : [],
+            ),
+        );
+
+        // surface every close failure
+        const failures = closed.flatMap((result): unknown[] =>
+            result.status === "rejected" ? [result.reason] : [],
+        );
+        if (failures.length > 0) {
+            throw new AggregateError(failures, "some spaces did not close");
+        }
+    }
+}

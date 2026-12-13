@@ -1,8 +1,4 @@
-import { Failure } from "@destack/error";
-import { ObjectError } from "@destack/object/error";
-import { BuildImage, BuildManifest, type BuildReader } from "@destack/package/manifest";
-import { BuildObject, type BuildStore, RemoteBuildStore } from "@destack/build/store";
-import type { BuildBundle, BuildBundleRuntime } from "@destack/build/bundle";
+import type { BuildStore } from "@destack/build/store";
 import type * as packageRuntime from "@destack/package/runtime";
 import { Traffic } from "../gateway/traffic.ts";
 import { Authentication, Caller, principal } from "@destack/access";
@@ -27,17 +23,10 @@ import {
 } from "@destack/object/client";
 import { IdentityRegistry } from "@destack/account/identity";
 import * as accountObject from "@destack/account/object";
-import { Account, Identity, Key, placement } from "@destack/account/object";
+import { Identity, Key, placement } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import { Cache, eq, Table, type SelectRecord } from "@destack/db";
-import type {
-    BlobUpload,
-    DatabaseConnection,
-    Snapshot,
-    Controller,
-    Following,
-    Alarm,
-} from "@destack/db/database";
+import type { DatabaseConnection, Snapshot, Following, Alarm } from "@destack/db/database";
 import {
     type Environment,
     type FetchOptions,
@@ -47,21 +36,13 @@ import {
     abortable,
     WebSocketUpgrade,
 } from "@destack/environment";
-import { Release, packageObject, release } from "@destack/registry/object";
-import registryPackage from "@destack/registry/package";
-import { RegistryError } from "@destack/registry/error";
 import type { Keyring } from "@destack/identity";
 import {
     CallError,
     ClaimLookup,
     claimTable,
     type Fetch,
-    ReleaseSource,
-    type KnownDeclaration,
-    ObjectDescription,
     type ObjectType,
-    ObjectTypePool,
-    PackageDescription,
     Shape,
     type MethodInput,
     type Package,
@@ -72,7 +53,6 @@ import {
 } from "@destack/object";
 import { VIEW_EXPORT } from "@destack/view/declare";
 import {
-    PackageImplementation,
     type ProcedureContext,
     type RequestContext,
     type Server,
@@ -81,16 +61,7 @@ import {
     type ObjectStore,
     type Voucher,
 } from "@destack/object/server";
-import {
-    Distribution,
-    type graph,
-    type PackageBuild,
-    PackageId,
-    PackageName,
-    PackageRelease,
-} from "@destack/package";
-import type { Setting } from "@destack/setting";
-import { InstallationError } from "@destack/installation/error";
+import { Distribution, PackageId } from "@destack/package";
 import {
     TUNNEL_PATH,
     TUNNEL_TOKEN_LIFETIME_MILLISECONDS,
@@ -98,20 +69,8 @@ import {
     type TunnelStatus,
 } from "@destack/tunnel";
 import { Bearer, type PartitionId, SPACE_KEY, TokenVerifier } from "@destack/access/token";
-import {
-    ObjectReference,
-    ObjectTypeReference,
-    ReplicaSet,
-    Scope,
-    type Publisher,
-    type Subject,
-} from "@destack/sync";
-import {
-    type EphemeralHost,
-    HibernationHost,
-    type SocketDelivery,
-    Workload,
-} from "@destack/object/workload";
+import { ReplicaSet, Scope, type Publisher, type Subject } from "@destack/sync";
+import { type EphemeralHost, HibernationHost, type SocketDelivery } from "@destack/object/workload";
 import { ProcessRelay, Tunnel } from "@destack/relay/server";
 import { SocketBridge } from "../gateway/bridge.ts";
 import {
@@ -124,13 +83,17 @@ import {
 } from "@destack/schema";
 import * as stackObject from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
-import { KNOWN_TYPES } from "@destack/installation/stack";
 import type { BuildKey } from "@destack/installation/object";
 import type { Runtime } from "../runtime/runtime.ts";
-import { Handoff } from "../transfer/handoff.ts";
-import { computer, MachineEnrollment } from "../computer/device/object/index.ts";
-import { Space, type SpaceStorage, SpaceRequest } from "../space/index.ts";
-import { findOwnerHome } from "./registry.ts";
+import { TransferHandoff } from "../transfer/handoff.ts";
+import type { MachineEnrollment } from "./enrollment.ts";
+import { BuildCache } from "./builds.ts";
+import {
+    type ActivationPolicy,
+    DEFAULT_IDLE_MILLISECONDS,
+    SpacePartitionHost,
+} from "../space/host.ts";
+import { SpacePartition, type SpaceStorage, SpaceRequest } from "../space/index.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { MachineError } from "../error/index.ts";
 
@@ -140,110 +103,11 @@ export const DRAIN_TIMEOUT_MILLISECONDS = 10000;
 /** The exports a machine imports into its process. */
 export const MACHINE_IMPORTS = [SERVER_EXPORT, VIEW_EXPORT] as const;
 
-/**
- * The declarations of images a machine keeps, the least recently used dropped first.
- *
- * A space runs a few images, and a process's spaces mostly share releases, so 64 covers many.
- */
-const DECLARED_IMAGES = 64;
-
-/** The dependency build resolutions kept per machine, least recently used dropped first. */
-const RESOLVED_DEPENDENCIES = 256;
-
 /** The origin this machine calls its own spaces at, through itself, not the network. */
 const OWN_MACHINE = "http://machine.invalid";
 
 /** How long this machine's own calls as itself to its spaces last: a minute, one call's latency. */
 const MACHINE_CALL_MILLISECONDS = 60_000;
-
-/** The prefix of the root retaining a space's builds in its machine's builds. */
-const SPACE_ROOT_PREFIX = "space:";
-
-/** The immutable revision description of an image, before storing its blobs per space. */
-export interface ImageRevision {
-    /** The installable builds the image requires. */
-    readonly dependencies: PackageBuild[];
-    /** The state blobs its declarations require, by declaration name. */
-    readonly states: readonly (readonly [string, BlobUpload])[];
-    /** The root package's version. */
-    readonly release: string;
-    /** The serialized declarations blob for upgrade planning. */
-    readonly declarations: BlobUpload;
-}
-
-/** The object descriptions an image's own builds declare, with its root package identifier. */
-interface ImageObjects {
-    /** The image's root package identifier. */
-    readonly root: PackageId;
-    /** The object descriptions of the image's non-builtin builds. */
-    readonly descriptions: readonly ObjectDescription[];
-}
-
-/** Cached immutable metadata of one image digest on a machine. */
-export class MachineImage {
-    /** The image's non-builtin object descriptions and root package, loaded once. */
-    #objects: Promise<ImageObjects> | undefined;
-    /** The image's root build declarations, loaded once. */
-    #declarations: Promise<graph.Declaration[]> | undefined;
-    /** The image's required space settings, loaded once. */
-    #requiredSettings: Promise<readonly Setting[]> | undefined;
-    /** The image's revision description, computed once. */
-    #revision: Promise<ImageRevision> | undefined;
-    /** The image's installable dependencies, resolved once. */
-    #dependencies: Promise<PackageBuild[]> | undefined;
-
-    /** Load the image's non-builtin object descriptions and root package once. */
-    objects(read: () => Promise<ImageObjects>): Promise<ImageObjects> {
-        this.#objects ??= read().catch((error: unknown) => {
-            this.#objects = undefined;
-            throw error;
-        });
-
-        return this.#objects;
-    }
-
-    /** Load the image's root build declarations once. */
-    declarations(read: () => Promise<BuildReader>): Promise<graph.Declaration[]> {
-        this.#declarations ??= read()
-            .then((reader) => reader.declarations())
-            .catch((error: unknown) => {
-                this.#declarations = undefined;
-                throw error;
-            });
-
-        return this.#declarations;
-    }
-
-    /** Load the image's required space settings once. */
-    requiredSettings(read: () => Promise<readonly Setting[]>): Promise<readonly Setting[]> {
-        this.#requiredSettings ??= read().catch((error: unknown) => {
-            this.#requiredSettings = undefined;
-            throw error;
-        });
-
-        return this.#requiredSettings;
-    }
-
-    /** Describe the image's revision once. */
-    revision(describe: () => Promise<ImageRevision>): Promise<ImageRevision> {
-        this.#revision ??= describe().catch((error: unknown) => {
-            this.#revision = undefined;
-            throw error;
-        });
-
-        return this.#revision;
-    }
-
-    /** Resolve the image's installable dependencies once. */
-    dependencies(read: () => Promise<PackageBuild[]>): Promise<PackageBuild[]> {
-        this.#dependencies ??= read().catch((error: unknown) => {
-            this.#dependencies = undefined;
-            throw error;
-        });
-
-        return this.#dependencies;
-    }
-}
 
 /** What a machine serves its spaces with: its public and its private fields. */
 export type MachineOptions = Pick<
@@ -285,6 +149,8 @@ export type MachineOptions = Pick<
     readonly distribution: Distribution;
     /** The Destack version the machine runs. */
     readonly destack: Version;
+    /** How this machine activates spaces: on-demand (scale-to-zero) or eager (always-on). */
+    readonly activation?: ActivationPolicy;
     /** The relay a personal machine tunnels through while enrolled, absent for none. */
     readonly tunnel?: {
         /** The relay's tunnel URL, its account region's relay's when absent. */
@@ -333,12 +199,12 @@ export class Machine {
     readonly storage: SpaceStorage;
     /** The builds the machine runs: pulled releases and copies of its spaces' builds. */
     readonly builds: BuildStore;
+    /** The machine's build, release, image, type and bundle cache. */
+    readonly cache: BuildCache;
+    /** The host managing active space partitions on this machine. */
+    readonly partitions: SpacePartitionHost<SpacePartition>;
     /** The runtimes the machine pulls builds' closures for. */
     readonly targets: readonly packageRuntime.Runtime[];
-    /** The pulls in flight, by root and runtimes, which a pull of the same joins. */
-    readonly #pulling = new Map<string, Promise<void>>();
-    /** Each release version's image resolved so far, as the forge never moves a version's image. */
-    readonly #releases = new Map<string, Promise<Digest>>();
     /** Whether the machine builds the commits its spaces' installations select. */
     readonly isRunner: boolean;
     /** Whether the machine checks its spaces' use against their accounts' entitlements. */
@@ -361,16 +227,6 @@ export class Machine {
     readonly memory: MachineOptions["memory"];
     /** The region's relay this machine hosts, started on first use, absent where it hosts none. */
     readonly #relay = new Once<ProcessRelay | undefined>();
-    /** The names of the packages its builtins build, read once. */
-    #provides: Promise<ReadonlySet<string>> | undefined;
-    /** The build a space installs for each required build, keyed by immutable manifest digest. */
-    readonly #dependencies: Cache<Promise<PackageBuild | undefined>>;
-    /** The release implementing each protocol package, indexed once from the distribution. */
-    #implementations: Promise<ReadonlyMap<PackageId, PackageBuild>> | undefined;
-    /** The object types each image declares, by image and its outside references' releases. */
-    readonly #types: Cache<Promise<readonly ObjectType[]>>;
-    /** Cached immutable metadata per image digest. */
-    readonly #images: Cache<MachineImage>;
     /** Its universe's identifier, read from the issuer's metadata once. */
     readonly #universeId = new Once<Identifier<"universe">>();
     /** The URL the machine answers at: a managed machine's declared origin, else its local one. */
@@ -397,8 +253,6 @@ export class Machine {
     readonly #partition: MachineOptions["partition"];
     /** Read what the machine reports beside its version and runtimes. */
     readonly #describe: MachineOptions["describe"];
-    /** The spaces started while serving, by space. */
-    readonly #started = new Map<Identifier<"space">, Promise<Space>>();
     /** The connections to packages of the machines serving spaces, by package and space. */
     readonly #connections = new Map<string, ObjectConnection>();
     /** The connection to the account package of this machine's enrollment, once enrolled. */
@@ -414,7 +268,7 @@ export class Machine {
 
     /** Create the cache of the object types images declare, which machines of one process share. */
     static typeCache(scope: TelemetryScope): Cache<Promise<readonly ObjectType[]>> {
-        return new Cache({ name: "machine_types", capacity: DECLARED_IMAGES, scope });
+        return BuildCache.typeCache(scope);
     }
 
     /** Serve spaces with a machine's identity, its storage and its runtimes. */
@@ -425,17 +279,6 @@ export class Machine {
         this.health.set("starting", "it has not read its enrollment yet");
         this.environment = options.environment;
         this.scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
-        this.#dependencies = new Cache({
-            name: "machine_dependencies",
-            capacity: RESOLVED_DEPENDENCIES,
-            scope: this.scope,
-        });
-        this.#types = options.types;
-        this.#images = new Cache({
-            name: "machine_images",
-            capacity: DECLARED_IMAGES,
-            scope: this.scope,
-        });
         this.identity = options.identity;
         this.keyring = options.keyring;
         this.database = options.database;
@@ -478,6 +321,7 @@ export class Machine {
         this.import = options.import;
         this.memory = options.memory;
         this.distribution = options.distribution;
+
         // set where peers call the machine and how it verifies and reports
         this.endpoint = options.endpoint;
         this.#origin = options.endpoint;
@@ -489,492 +333,39 @@ export class Machine {
         this.#readEnrollment = options.enrollment;
         this.#partition = options.partition;
         this.#describe = options.describe;
+
+        // create the shared build cache and space partition host
+        this.cache = new BuildCache({
+            store: this.builds,
+            distribution: this.distribution,
+            targets: this.targets,
+            destack: this.destack,
+            types: options.types,
+            scope: this.scope,
+            directory: this.directory,
+            now: () => this.clock.now(),
+            importModule: (image, subpath) => this.import(image, subpath),
+            session: () => this.session(),
+            fetch: (packageId, binding) => this.fetch(packageId, binding),
+        });
+        this.partitions = new SpacePartitionHost({
+            machineId: this.id,
+            health: this.health,
+            storage: this.storage,
+            policy: options.activation ?? {
+                kind: "on-demand",
+                idleMilliseconds: DEFAULT_IDLE_MILLISECONDS,
+            },
+            start: (space) => SpacePartition.start(this, space),
+            prune: (stored) => this.cache.prune(stored),
+            capture: (error) => this.#capture(error),
+            now: () => this.clock.now(),
+        });
     }
 
     /** Capture a failure no request answers, as escaping the machine's background work. */
     #capture(error: unknown): void {
         this.scope.captureException(error, { isEscaped: true });
-    }
-
-    /** Pull a published image or build into the machine's builds from its package's forge. */
-    pull(
-        packageId: PackageId,
-        root: { readonly kind: "image" | "manifest"; readonly digest: Digest },
-        runtimes: readonly packageRuntime.Runtime[] | "all" = this.targets,
-    ): Promise<void> {
-        // join a pull of the same root for the same runtimes in flight
-        const key = `${root.kind} ${root.digest} ${runtimes === "all" ? "all" : runtimes.join(",")}`;
-        const known = this.#pulling.get(key);
-        if (known !== undefined) {
-            return known;
-        }
-
-        // pull it, forgetting the pull once it settles, as the builds tell what is stored
-        const pulling = this.#pull(packageId, root, runtimes);
-        this.#pulling.set(key, pulling);
-        void pulling.finally(() => this.#pulling.delete(key)).catch(() => undefined);
-
-        return pulling;
-    }
-
-    /** Pull an image or a build. */
-    #pull(
-        packageId: PackageId,
-        root: { readonly kind: "image" | "manifest"; readonly digest: Digest },
-        runtimes: readonly packageRuntime.Runtime[] | "all",
-    ): Promise<void> {
-        return this.scope.span(
-            "destack.machine.pull",
-            { "destack.package.id": packageId },
-            async () => {
-                // pull the root, calling its package's forge only for what the builds lack
-                let opened: Promise<RemoteBuildStore> | undefined;
-                const open = () => (opened ??= this.#remote(packageId, root));
-                const source = {
-                    read: async function* (
-                        this: void,
-                        objects: readonly Pick<BuildObject, "kind" | "digest">[],
-                    ) {
-                        if (objects.length > 0) {
-                            yield* (await open()).read(objects);
-                        }
-                    },
-                    attachments: async () => await (await open()).attachments(),
-                };
-                await this.builds.pull(source, root, runtimes);
-
-                // require the root build to be the package's
-                const build =
-                    root.kind === "image"
-                        ? (await this.builds.image(root.digest)).root
-                        : root.digest;
-                const built = BuildManifest.package(await this.builds.get(build));
-                if (built.id !== packageId) {
-                    const kind = root.kind === "image" ? "image" : "build";
-                    throw RegistryError.of(
-                        "MANIFEST_INVALID",
-                        `${kind} '${root.digest}' is invalid: its root is a build of '${built.name}' instead of the requested package`,
-                    );
-                }
-            },
-        );
-    }
-
-    /** Read the distribution's release of a package, refusing a package it ships none of. */
-    require(packageId: PackageId): PackageRelease {
-        const found = this.distribution.release(packageId);
-        if (found === undefined) {
-            throw InstallationError.of(
-                "TARGET_BLOCKED",
-                `cannot follow the distribution's release of '${packageId}': not provided by this machine`,
-            );
-        }
-
-        return found;
-    }
-
-    /** Load the server an image's root exports into the machine's process, absent for none. */
-    async server(image: Digest): Promise<PackageImplementation | undefined> {
-        // take none of a root without a server
-        const module = await this.import(image, SERVER_EXPORT);
-        if (module === undefined) {
-            return undefined;
-        }
-
-        // refuse a module without a package implementation
-        const exported = Machine.#default(module);
-        if (!PackageImplementation.is(exported)) {
-            throw MachineError.of(
-                "SERVER_BROKEN",
-                `image '${image}' must export a package implementation as its server`,
-            );
-        }
-
-        return exported;
-    }
-
-    /** Load an image's root view workload into the machine's process, absent for none. */
-    async views(image: Digest): Promise<Workload | undefined> {
-        // take none of a root without a view workload
-        const module = await this.import(image, VIEW_EXPORT);
-        if (module === undefined) {
-            return undefined;
-        }
-
-        // refuse a module without a workload
-        const exported = Machine.#default(module);
-        if (!Workload.is(exported)) {
-            throw MachineError.of(
-                "SERVER_BROKEN",
-                `image '${image}' must export a workload from its view workload module`,
-            );
-        }
-
-        return exported;
-    }
-
-    /** Read a module's default export. */
-    static #default(module: unknown): unknown {
-        return typeof module === "object" && module !== null && "default" in module
-            ? module.default
-            : undefined;
-    }
-
-    /** Open the build of the distribution's release of a package. */
-    async build(packageId: PackageId): Promise<BuildReader> {
-        return await this.builds.root(this.require(packageId).image);
-    }
-
-    /** Resolve a release's image: the distribution's first, else at its publisher's forge. */
-    async resolve(packageId: PackageId, named: string): Promise<Digest> {
-        // take the distribution's release at the version
-        const shipped = PackageRelease.select(
-            [...this.distribution.releases.values()],
-            packageId,
-            named,
-        );
-        if (shipped !== undefined) {
-            return shipped.image;
-        }
-
-        // resolve a release version once, and a tag each time, as a tag moves
-        const isVersion = Version.safeParse(named).success && Version.isRelease(named);
-        const key = `${packageId}@${named}`;
-        const known = isVersion ? this.#releases.get(key) : undefined;
-        if (known !== undefined) {
-            return known;
-        }
-        const resolving = this.#resolveAtForge(packageId, named);
-        if (isVersion) {
-            this.#releases.set(key, resolving);
-            resolving.catch(() => this.#releases.delete(key));
-        }
-
-        return resolving;
-    }
-
-    /** Resolve a release's image at its publisher's forge, as the machine. */
-    async #resolveAtForge(packageId: PackageId, named: string): Promise<Digest> {
-        // find the release at the forge in the home of the package's publisher
-        const home = await findOwnerHome(this, packageObject, packageId);
-        const session = await this.session();
-        const registry = session.client(registryPackage, {
-            partition: home,
-            url: this.directory,
-        });
-        const found = await Release.find(registry, home, packageId, ReleaseSource.of(named));
-
-        return found.image;
-    }
-
-    /** Push a stored image and its builds to its account's forge, as the machine or a caller. */
-    async push(
-        store: BuildStore,
-        image: Digest,
-        account: Identifier<"account">,
-        fetch?: Fetch,
-    ): Promise<void> {
-        return this.scope.span(
-            "destack.machine.push",
-            { "destack.account.id": account },
-            async () => {
-                // push the image's objects below its root's handle at the forge in the account's home
-                const read = await store.image(image);
-                const { handle } = PackageName.split(
-                    BuildManifest.package(await store.get(read.root)).name,
-                );
-                const home = Account.home(account);
-                const url = `${await this.#registryUrl(home)}${registryPackage.mounts.builds.path}/${handle}/`;
-                const uploads = new RemoteBuildStore(
-                    url,
-                    fetch ?? this.fetch(registryPackage.id, { partition: home }),
-                );
-                await uploads.push(store, [image]);
-            },
-        );
-    }
-
-    /** Locate the forge in a home: the URL its package's mounts lie below. */
-    #registryUrl(home: Identifier<"space">): Promise<string> {
-        return this.directory.package(home, registryPackage.id, this.clock.now());
-    }
-
-    /** Open a published image's or build's objects at its package's forge, as the machine. */
-    async #remote(
-        packageId: PackageId,
-        root: Pick<BuildObject, "kind" | "digest">,
-    ): Promise<RemoteBuildStore> {
-        // locate the forge's builds below the root's path, bound to the forge's home
-        const home = await findOwnerHome(this, packageObject, packageId);
-        const url = `${await this.#registryUrl(home)}${registryPackage.mounts.builds.path}/${BuildObject.path(root)}/`;
-
-        return new RemoteBuildStore(url, this.fetch(registryPackage.id, { partition: home }));
-    }
-
-    /** Retain the builds a space runs in the machine's builds. */
-    async retain(space: Identifier<"space">, images: Iterable<Digest>): Promise<void> {
-        await this.builds.retain(`${SPACE_ROOT_PREFIX}${space}`, new Set(images));
-    }
-
-    /** Forget the retained builds of each space the machine no longer stores. */
-    async #prune(spaces: readonly Identifier<"space">[]): Promise<void> {
-        const kept = new Set(spaces.map((space) => `${SPACE_ROOT_PREFIX}${space}`));
-        for (const name of (await this.builds.roots()).keys()) {
-            if (name.startsWith(SPACE_ROOT_PREFIX) && !kept.has(name)) {
-                await this.builds.forget(name);
-            }
-        }
-    }
-
-    /** Read the names of the Destack packages its builtins build, once. */
-    provides(): Promise<ReadonlySet<string>> {
-        this.#provides ??= this.scope.span("destack.machine.provides", {}, async () => {
-            // pull each builtin's image for the machine's runtimes, then read its builds' packages
-            const images = await Promise.all(
-                [...this.distribution.builtins.values()].map(async (each) => {
-                    await this.pull(each.package.id, { kind: "image", digest: each.image });
-
-                    return await this.builds.image(each.image);
-                }),
-            );
-            const builds = images.flatMap((image) => BuildImage.builds(image));
-            const manifests = await Promise.all(builds.map((build) => this.builds.get(build)));
-
-            return new Set(
-                manifests.flatMap((manifest) =>
-                    BuildManifest.isPackage(manifest) ? [manifest.package.name] : [],
-                ),
-            );
-        });
-        this.#provides.catch(() => {
-            this.#provides = undefined;
-        });
-
-        return this.#provides;
-    }
-
-    /** Resolve the build a space installs for a required build: itself, its server, or none. */
-    dependency(
-        built: PackageBuild,
-        read: () => Promise<BuildReader>,
-    ): Promise<PackageBuild | undefined> {
-        // resolve each immutable manifest once, forgetting a failed read
-        return this.#dependencies.take(built.manifest, () => {
-            const resolving = (async (): Promise<PackageBuild | undefined> => {
-                // read the build's description, declared types and server export
-                const reader = await read();
-                const declared = await PackageDescription.of(reader);
-                const types = await ObjectDescription.read(reader);
-                const isStoring =
-                    declared !== undefined &&
-                    types.some((type) => ObjectDescription.isInSpace(type));
-                if (!isStoring) {
-                    return undefined;
-                }
-                const outputs = await Promise.all(
-                    Object.keys(reader.manifest.outputs).map((name) => reader.output(name)),
-                );
-                const isServing = outputs.some((output) =>
-                    Object.hasOwn(output.exports, SERVER_EXPORT),
-                );
-                if (isServing) {
-                    return built;
-                }
-
-                // resolve a protocol's implementing release from the machine's distribution
-                const indexed = await this.#implement();
-                const found = indexed.get(built.package.id);
-                if (found !== undefined) {
-                    return found;
-                }
-
-                // refuse a protocol no release on this machine implements
-                throw InstallationError.of(
-                    "DEPENDENCY_BLOCKED",
-                    `cannot install protocol '${built.package.id}': this machine's releases do not implement it`,
-                );
-            })();
-            resolving.catch(() => this.#dependencies.delete(built.manifest));
-
-            return resolving;
-        });
-    }
-
-    /** Index the machine's releases by the protocol packages they implement, once. */
-    #implement(): Promise<ReadonlyMap<PackageId, PackageBuild>> {
-        // read every release's protocols once in parallel, keeping the first release per protocol
-        this.#implementations ??= (async () => {
-            // read each release's root build description from the machine's builds
-            const entries = await Promise.all(
-                [...this.distribution.releases.values()].map(async (each) => {
-                    // pull the release root's manifest when absent, then read its declared protocols
-                    const { root } = await this.builds.image(each.image);
-                    if ((await this.builds.find(root)) === undefined) {
-                        await this.pull(each.package.id, { kind: "manifest", digest: root }, []);
-                    }
-                    const described = await PackageDescription.of(await this.builds.contents(root));
-
-                    return {
-                        build: { package: each.package, manifest: root },
-                        protocols: described?.protocols ?? [],
-                    };
-                }),
-            );
-            const indexed = new Map<PackageId, PackageBuild>();
-            for (const { build, protocols } of entries) {
-                for (const protocol of protocols) {
-                    if (!indexed.has(protocol)) {
-                        indexed.set(protocol, build);
-                    }
-                }
-            }
-
-            return indexed;
-        })();
-        this.#implementations.catch(() => {
-            this.#implementations = undefined;
-        });
-
-        return this.#implementations;
-    }
-
-    /** Return the cached metadata entry for an immutable image digest. */
-    image(digest: Digest): MachineImage {
-        return this.#images.take(digest, () => new MachineImage());
-    }
-
-    /** Read an image's own object descriptions and root package once per immutable image digest. */
-    #readImageObjects(image: Digest): Promise<ImageObjects> {
-        return this.image(image).objects(async () => {
-            // take the image's Destack builds of packages other than the builtins' builds
-            const provided = await this.provides();
-            const read = await this.builds.image(image);
-            const builds = BuildImage.builds(read);
-            const manifests = await Promise.all(
-                builds.map(async (build) => [build, await this.builds.get(build)] as const),
-            );
-            const own = manifests.flatMap(([build, manifest]) =>
-                BuildManifest.isPackage(manifest) && !provided.has(manifest.package.name)
-                    ? [build]
-                    : [],
-            );
-
-            // read their descriptions and the root package identifier
-            const descriptions = (
-                await Promise.all(
-                    own.map(async (build) =>
-                        ObjectDescription.read(await this.builds.contents(build)),
-                    ),
-                )
-            ).flat();
-            const root = BuildManifest.package(await this.builds.get(read.root)).id;
-
-            return { root, descriptions };
-        });
-    }
-
-    /** Declare an image's root types once per outside resolution, absent while one is unknown. */
-    async types(
-        image: Digest,
-        resolve: (reference: ObjectTypeReference) => KnownDeclaration | undefined,
-    ): Promise<readonly ObjectType[] | undefined> {
-        // read the image's cached object descriptions
-        const { root, descriptions: described } = await this.#readImageObjects(image);
-
-        // resolve what they refer to outside the image and the platform, waiting while any is unknown
-        const missing = ObjectTypePool.of(KNOWN_TYPES).missing(described);
-        const outside = missing.map((reference) => resolve(reference));
-        if (outside.some((each) => each === undefined)) {
-            return undefined;
-        }
-        const resolved = outside.filter((each) => each !== undefined);
-
-        // key the declaration by the image and each outside type's identity and release
-        const key = [
-            image,
-            ...resolved
-                .map(
-                    (each) =>
-                        `${ObjectTypeReference.key(each.typeReference)} ${each.package.version}`,
-                )
-                .toSorted(),
-        ].join("\n");
-
-        // declare them once per key, forgetting a failed declaration
-        const declared = await this.#types.take(key, () => {
-            const declaring = this.scope.span("destack.machine.types", {}, async () =>
-                ObjectTypePool.of([...KNOWN_TYPES, ...resolved]).declare(described),
-            );
-            declaring.catch(() => this.#types.delete(key));
-
-            return declaring;
-        });
-
-        // answer the root build's own types, its dependencies' left to their own installations
-        return declared.filter((type) => type.package.id === root);
-    }
-
-    /** Read an image's bundle for a runtime, pulling missing dependency images. */
-    async bundle(image: Digest, runtime: BuildBundleRuntime): Promise<BuildBundle> {
-        // read the bundle, then pull each missing image below it from its package's forge
-        const bundle = await this.builds.bundle(image, runtime);
-        for (const missing of await bundle.missing(this.builds)) {
-            await this.pull(missing.packageId, { kind: "image", digest: missing.image });
-        }
-
-        return bundle;
-    }
-
-    /** Resolve the release a source names: its registry's row or the distribution's image. */
-    async select(
-        packageId: PackageId,
-        source: ReleaseSource,
-    ): Promise<{
-        readonly version: ObjectReference | undefined;
-        /** The host's image it runs, absent unless this machine carries the selected release. */
-        readonly hostImage: Digest | null;
-    }> {
-        // run the distribution's release without a registry row
-        if (source.kind === "distribution") {
-            return {
-                version: undefined,
-                hostImage: this.distribution.release(packageId)?.image ?? null,
-            };
-        }
-
-        // find a release at its registry's home
-        return { version: await this.#published(packageId, source), hostImage: null };
-    }
-
-    /** Find the release a version or channel selects at its registry, none if unpublished. */
-    async #published(
-        packageId: PackageId,
-        source: Exclude<ReleaseSource, { readonly kind: "distribution" }>,
-    ): Promise<ObjectReference | undefined> {
-        // find the publisher's home, none while nobody has published the package yet
-        const publisher = await this.directory.owner(packageObject, packageId);
-        if (publisher === undefined) {
-            return undefined;
-        }
-        const home = Account.home(publisher);
-
-        // find the selected release at the home, none before it is published
-        const session = await this.session();
-        const registry = session.client(registryPackage, {
-            partition: home,
-            url: this.directory,
-        });
-        const found = await Release.find(registry, home, packageId, source).catch(
-            (error: unknown) => {
-                // answer none for a release not published yet, and fail otherwise
-                if (Failure.of(error).reason === "RELEASE_NOT_FOUND") {
-                    return undefined;
-                }
-                throw error;
-            },
-        );
-
-        return found === undefined ? undefined : release.reference(found.scope, found.id);
     }
 
     /** Follow the directory, the identities and a machine's own placements from the universe. */
@@ -1357,7 +748,7 @@ export class Machine {
                 const answering = await this.directory.answering(machine, this.clock.now());
                 const url = `${SpaceMount.url(answering, spaceId)}${PackageMount.path(installationPackage.id)}`;
 
-                return Handoff.connect(url, fetch, this.environment);
+                return TransferHandoff.connect(url, fetch, this.environment);
             },
         );
     }
@@ -1520,8 +911,8 @@ export class Machine {
     // spaces
 
     /** List the spaces it started, the closing ones too. */
-    spaces(): Promise<Space[]> {
-        return Promise.all(this.#started.values());
+    spaces(): Promise<SpacePartition[]> {
+        return this.partitions.list();
     }
 
     /** Report whether a request targets the machine's own host. */
@@ -1549,14 +940,18 @@ export class Machine {
 
         // read each started space, none while it starts or after it failed
         const settled = await Promise.all(
-            [...this.#started].map(
-                async ([id, starting]): Promise<[Identifier<"space">, Space | undefined]> => [
-                    id,
-                    await Promise.race([starting, Promise.resolve(undefined)]).catch(
-                        () => undefined,
-                    ),
-                ],
-            ),
+            this.partitions
+                .entries()
+                .map(
+                    async ([id, starting]): Promise<
+                        [Identifier<"space">, SpacePartition | undefined]
+                    > => [
+                        id,
+                        await Promise.race([starting, Promise.resolve(undefined)]).catch(
+                            () => undefined,
+                        ),
+                    ],
+                ),
         );
 
         // report the first space that does not serve
@@ -1574,39 +969,8 @@ export class Machine {
     }
 
     /** Start a space once while serving, trying again after a failed start. */
-    space(space: Identifier<"space">): Promise<Space> {
-        // take a started space, a closing one too while the machine drains
-        const started = this.#started.get(space);
-        if (started !== undefined) {
-            return started;
-        }
-
-        // refuse a start unless serving, as no stop would close the space
-        const refused = this.health.refusal();
-        if (refused !== undefined) {
-            return Promise.reject(refused);
-        }
-
-        // start it once, refusing its calls as unavailable while a start fails
-        const starting = Space.start(this, space).catch((error: unknown) => {
-            // pass an unavailable start on, and name any other failure with its wait
-            if (ObjectError.is(error, "SERVER_UNAVAILABLE")) {
-                throw error;
-            }
-            const failure = Failure.of(error);
-            throw ObjectError.of(
-                "SERVER_UNAVAILABLE",
-                `space '${space}' is unavailable: cannot start: ${failure.message}`,
-                {
-                    cause: error,
-                    ...(failure.retryAfter === undefined ? {} : { retryAfter: failure.retryAfter }),
-                },
-            );
-        });
-        starting.catch(() => this.#started.delete(space));
-        this.#started.set(space, starting);
-
-        return starting;
+    space(space: Identifier<"space">): Promise<SpacePartition> {
+        return this.partitions.activate(space);
     }
 
     /** Locate a space by its identifier or address where its machine answers. */
@@ -1818,33 +1182,22 @@ export class Machine {
         });
     }
 
-    /** Report whether a request is for a space started here with the package below its mount. */
+    /** Report whether a request is for a space served here with the package below its mount. */
     async isSpaceRequest(request: Request): Promise<boolean> {
-        // find a started space the request names, none before the machine serves
+        // find a space the request names, none before the machine serves
         const routed = this.health.status === "up" ? await this.#route(request) : undefined;
-        const started = routed === undefined ? undefined : this.#started.get(routed.space);
         const mounted =
-            routed === undefined
+            routed === undefined || routed.moved !== undefined
                 ? undefined
                 : PackageMount.parse(new URL(routed.request.url).pathname);
-        if (started === undefined || mounted === undefined) {
+        if (routed === undefined || mounted === undefined) {
             return false;
         }
 
-        // require the space to serve the mounted package
-        const { instance } = await started;
+        // activate the space on demand and require it to serve the mounted package
+        const { instance } = await this.space(routed.space);
 
         return instance.packages.some((handle) => handle.id === mounted.packageId);
-    }
-
-    /** Build the controller serving the spaces while this machine's record states an enrollment. */
-    controller(): Controller<typeof computer.table> {
-        return {
-            name: "destack.computer.serve",
-            table: computer.table,
-            when: { machineId: this.id },
-            follow: (_rows, following) => this.follow(following),
-        };
     }
 
     /** Read a machine's health from its enrollment and the status the universe declares. */
@@ -2056,50 +1409,13 @@ export class Machine {
 
     /** Sync the machine's spaces to the directory. */
     async #sync(rows: readonly SelectRecord<typeof placement.table>[]): Promise<void> {
-        // start serving the spaces this machine stores
-        const stored: Identifier<"space">[] = [];
-        if (this.health.status !== "up") {
+        // transition to up on first sync, then reconcile hosted partitions
+        const isFirstUp = this.health.status !== "up";
+        if (isFirstUp) {
             this.health.set("up", "its account enables it");
-            stored.push(...(await this.storage.list()));
-
-            // let the cache collect the builds of spaces this machine no longer stores
-            await this.#prune(stored);
         }
-
-        // start each stored space and each one placed or moving here, at once, reporting each failed start
-        const spaces = new Set([...stored, ...rows.map((row) => row.space.id)]);
-        await Promise.all(
-            [...spaces].map((space) =>
-                this.space(space).catch((error: unknown) => this.#capture(error)),
-            ),
-        );
+        await this.partitions.sync(rows, isFirstUp);
         this.#isSynced = true;
-
-        // restart each space in its current role
-        const started = [...this.#started];
-        await Promise.all(
-            started.map(([id, starting]) =>
-                starting
-                    .then(async (space) => {
-                        const role = await space.restartIfRoleChanged();
-
-                        // destroy a leaving space, starting none of it until its volume is deleted
-                        if (role === "leaving") {
-                            try {
-                                await space.destroy();
-                            } finally {
-                                this.#started.delete(id);
-                            }
-
-                            // start it afresh while it moves here
-                            if (rows.some((row) => row.space.id === id)) {
-                                await this.space(id);
-                            }
-                        }
-                    })
-                    .catch((error: unknown) => this.#capture(error)),
-            ),
-        );
     }
 
     /** Pause serving: refuse requests and close every space. */
@@ -2142,32 +1458,8 @@ export class Machine {
     }
 
     /** Close every space at once, refusing with each that failed to close. */
-    async #closeSpaces(): Promise<void> {
-        // close every space, even when one fails, each answering its instances until it closes
-        const started = await Promise.allSettled(
-            [...this.#started].map(async ([id, space]) => ({ id, space: await space })),
-        );
-
-        // close each started space, then forget it, a failed start having opened nothing
-        const closed = await Promise.allSettled(
-            started.flatMap((result) =>
-                result.status === "fulfilled"
-                    ? [
-                          result.value.space
-                              .close()
-                              .finally(() => this.#started.delete(result.value.id)),
-                      ]
-                    : [],
-            ),
-        );
-
-        // refuse with every space that failed to close
-        const failures = closed.flatMap((result): unknown[] =>
-            result.status === "rejected" ? [result.reason] : [],
-        );
-        if (failures.length > 0) {
-            throw new AggregateError(failures, "some spaces did not close");
-        }
+    #closeSpaces(): Promise<void> {
+        return this.partitions.closeAll();
     }
 
     /** Announce what this machine runs once it serves, reporting a failed announcement. */

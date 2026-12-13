@@ -1,0 +1,132 @@
+import { Health } from "@destack/object/server";
+import { Identifier, schema } from "@destack/schema";
+import { expect, test } from "@destack/test";
+import { testHost } from "@destack/test/host";
+import { type HostedPartition, type HostedPlacement, SpacePartitionHost } from "./host.ts";
+
+/** Build a placement entry for host activation tests. */
+function placementRow(
+    space: Identifier<"space">,
+    target: Identifier<"machine"> | null = null,
+): HostedPlacement {
+    return {
+        space: { id: space },
+        target: target === null ? null : { id: target },
+    };
+}
+
+/** Build a fake space storage recording list and delete calls. */
+function fakeStorage(stored: Identifier<"space">[]) {
+    const deleted: Identifier<"space">[] = [];
+    const storage = {
+        list: async () => [...stored],
+        delete: async (id: Identifier<"space">) => {
+            deleted.push(id);
+        },
+    };
+
+    return { storage, deleted };
+}
+
+test("on-demand policy activates only incoming transfers and explicit requests, and evicts idle partitions", async () => {
+    // set up a host with on-demand policy and controllable clock
+    const environment = testHost();
+    const machineId = Identifier.create("machine", environment);
+    const placedSpace = Identifier.create("space", environment);
+    const incomingSpace = Identifier.create("space", environment);
+    const staleSpace = Identifier.create("space", environment);
+    const health = new Health(machineId, environment.telemetry);
+    health.set("up", "enabled");
+
+    const started: Identifier<"space">[] = [];
+    const closed: Identifier<"space">[] = [];
+    let now = 1_000;
+    let isBusy = false;
+    const { storage, deleted } = fakeStorage([placedSpace, staleSpace]);
+
+    const host = new SpacePartitionHost<HostedPartition>({
+        machineId,
+        health,
+        storage,
+        policy: { kind: "on-demand", idleMilliseconds: 500 },
+        start: async (id) => {
+            started.push(id);
+
+            return {
+                id,
+                restartIfRoleChanged: async () => "primary",
+                isIdle: () => !isBusy,
+                close: async () => {
+                    closed.push(id);
+                },
+                destroy: async () => {},
+            };
+        },
+        prune: async () => {},
+        capture: (error) => {
+            throw error;
+        },
+        now: () => now,
+    });
+
+    // sync should not boot steady-state placedSpace, should boot incomingSpace, and should delete staleSpace
+    await host.sync([placementRow(placedSpace), placementRow(incomingSpace, machineId)], true);
+    expect(started).toEqual([incomingSpace]);
+    expect(deleted).toEqual([staleSpace]);
+
+    // explicit activate boots placedSpace on demand
+    await host.activate(placedSpace);
+    expect(started).toEqual([incomingSpace, placedSpace]);
+
+    // busy partitions are not evicted even past the idle window
+    isBusy = true;
+    now = 2_000;
+    expect(await host.sweepIdle()).toBe(0);
+    expect(closed).toEqual([]);
+
+    // once idle, sweepIdle closes both partitions
+    isBusy = false;
+    expect(await host.sweepIdle()).toBe(2);
+    expect(closed).toEqual([incomingSpace, placedSpace]);
+    expect(await host.list()).toEqual([]);
+});
+
+test("eager policy activates all stored and placed spaces on sync and never idle-evicts", async () => {
+    // set up a host with eager policy
+    const environment = testHost();
+    const machineId = Identifier.create("machine", environment);
+    const spaceA = schema.identifier("space").parse(Identifier.create("space", environment));
+    const spaceB = schema.identifier("space").parse(Identifier.create("space", environment));
+    const health = new Health(machineId, environment.telemetry);
+    health.set("up", "enabled");
+
+    const started: Identifier<"space">[] = [];
+    const { storage } = fakeStorage([spaceA]);
+    const host = new SpacePartitionHost<HostedPartition>({
+        machineId,
+        health,
+        storage,
+        policy: { kind: "eager" },
+        start: async (id) => {
+            started.push(id);
+
+            return {
+                id,
+                restartIfRoleChanged: async () => "primary",
+                isIdle: () => true,
+                close: async () => {},
+                destroy: async () => {},
+            };
+        },
+        prune: async () => {},
+        capture: (error) => {
+            throw error;
+        },
+        now: () => 10_000,
+    });
+
+    // sync activates both stored and placed spaces up front
+    await host.sync([placementRow(spaceB)], true);
+    expect(started).toEqual([spaceA, spaceB]);
+    expect(await host.sweepIdle(999_999)).toBe(0);
+});

@@ -39,6 +39,8 @@ export class SocketRegistry implements AsyncDisposable {
     readonly storage: EphemeralStorage;
     /** The environment the sockets run in. */
     readonly #environment: Environment;
+    /** Number of open socket leases per space. */
+    readonly #open = new Map<Identifier<"space">, number>();
 
     /** Write sockets into a memory store. */
     private constructor(storage: EphemeralStorage, environment: Environment) {
@@ -109,7 +111,8 @@ export class SocketRegistry implements AsyncDisposable {
             throw error;
         }
 
-        // refresh the row on each heartbeat and remove it on close
+        // track open lease count for idle checks and remove on close
+        this.#open.set(spaceId, (this.#open.get(spaceId) ?? 0) + 1);
         let isClosed = false;
 
         return {
@@ -134,6 +137,12 @@ export class SocketRegistry implements AsyncDisposable {
                         await transaction.delete(socket.table).where(eq(socket.table.id, id));
                     });
                 } finally {
+                    const remaining = (this.#open.get(spaceId) ?? 1) - 1;
+                    if (remaining <= 0) {
+                        this.#open.delete(spaceId);
+                    } else {
+                        this.#open.set(spaceId, remaining);
+                    }
                     release();
                 }
             },
@@ -178,6 +187,11 @@ export class SocketRegistry implements AsyncDisposable {
             .limit(1);
 
         return open !== undefined;
+    }
+
+    /** Report whether a space has any open socket leases on this host. */
+    hasOpen(spaceId: Identifier<"space">): boolean {
+        return (this.#open.get(spaceId) ?? 0) > 0;
     }
 
     /** Stop replicating and close the memory database. */
