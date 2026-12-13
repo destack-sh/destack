@@ -2,7 +2,8 @@ import { TokenResponse } from "../authentication/index.ts";
 import { expect, test, refusal } from "@destack/test";
 import { Identifier, present } from "@destack/schema";
 import { TestBrowser } from "../test/index.ts";
-import { DOMAINS, ISSUER, UNIVERSE, UNIVERSE_ID, ORIGIN, TestAccount } from "../test/server.ts";
+import { DOMAINS } from "../test/index.ts";
+import { ISSUER, UNIVERSE, UNIVERSE_ID, ORIGIN, TestAccount } from "../test/server.ts";
 import {
     ACCESS_SECONDS,
     ACCOUNT_RESOURCE,

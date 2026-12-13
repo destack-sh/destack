@@ -75,7 +75,7 @@ import { testSimulation, testSimulationOptions } from "@destack/test/world";
 import { testImageStore } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 import { join } from "node:path";
-import { ANY_NUMBER, HOME } from "./fixture.ts";
+import { ANY_NUMBER, DOMAINS, HOME } from "./fixture.ts";
 
 /** The universe's origin. */
 export const ORIGIN = "http://localhost:3210";
@@ -97,13 +97,6 @@ const DATABASE_MOUNT = "database/universe";
 
 /** The mount of what a fixture's copies share in its world's images. */
 const VALUE_MOUNT = "world";
-
-/** The parent domains of the universe's names. */
-export const DOMAINS: UniverseOrigin["domains"] = {
-    space: "destack.space",
-    machine: "destack.computer",
-    site: "destack.sh",
-};
 
 /** The universe's address. */
 export const UNIVERSE = new UniverseOrigin(ORIGIN, DOMAINS);

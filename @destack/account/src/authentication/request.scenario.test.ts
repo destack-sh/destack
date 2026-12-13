@@ -31,15 +31,8 @@ import {
     PasskeyAuthenticator,
     TestJwt,
 } from "../test/index.ts";
-import {
-    DOMAINS,
-    ISSUER,
-    ORIGIN,
-    TestAccount,
-    TestDirectory,
-    UNIVERSE,
-    SIGN_UP,
-} from "../test/server.ts";
+import { DOMAINS } from "../test/index.ts";
+import { ISSUER, ORIGIN, TestAccount, TestDirectory, UNIVERSE, SIGN_UP } from "../test/server.ts";
 import { DeviceGrant, Redirect } from "../test/fixture.ts";
 import { Failure } from "@destack/error";
 import { AuditCaller } from "@destack/object";

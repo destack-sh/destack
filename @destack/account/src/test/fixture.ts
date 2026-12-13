@@ -11,6 +11,7 @@ import { claim } from "../object/claim.ts";
 import type { TestCaller } from "@destack/object/test";
 import accountPackage from "../package.ts";
 import type { Home } from "../object/home.ts";
+import type { UniverseOrigin } from "../address/address.ts";
 import { PackageId } from "@destack/package";
 import { argument, plural, t } from "@destack/locale";
 
@@ -90,4 +91,11 @@ export async function claimNames(
 export const HOME: Home = {
     packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000b2"),
     source: { kind: "distribution" },
+};
+
+/** The parent domains of the universe's names. */
+export const DOMAINS: UniverseOrigin["domains"] = {
+    space: "destack.space",
+    machine: "destack.computer",
+    site: "destack.sh",
 };
