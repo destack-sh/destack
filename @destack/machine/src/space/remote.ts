@@ -2,15 +2,15 @@ import { principal } from "@destack/access";
 import { PartitionId } from "@destack/access/token";
 import type { Credential } from "@destack/account/client";
 import * as accountObject from "@destack/account/object";
-import type {
-    ApplyResult,
+import {
+    type ApplyResult,
     ObjectConnectionState,
-    ObjectDescription,
-    ObjectRemote,
-    Push,
-    PushResult,
-    Signer,
-    StoreDescription,
+    type ObjectDescription,
+    type ObjectRemote,
+    type Push,
+    type PushResult,
+    type Signer,
+    type StoreDescription,
 } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
 import { Observable } from "@destack/object/client";
@@ -34,7 +34,7 @@ export class PartitionRemote implements ObjectRemote, Disposable {
     /** The connections to the home, by package and signer. */
     readonly #connected = new Map<string, ObjectRemote & Disposable>();
     /** Whether the connection following the scope answers, as the latest follower's state. */
-    readonly connection = new Observable<ObjectConnectionState>("connecting");
+    readonly connection = new Observable<ObjectConnectionState>(ObjectConnectionState.connecting);
     /** The follows of the latest follower's state. */
     readonly #tasks = new TaskGroup();
     /** The follower whose state the remote takes, and how to stop following it. */
