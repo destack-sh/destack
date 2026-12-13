@@ -496,7 +496,7 @@ export class Session<Principal extends Credential = Credential> {
         try {
             return await send(connection.store);
         } finally {
-            connection.close();
+            connection.close("the call finished");
         }
     }
 
