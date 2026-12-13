@@ -406,10 +406,16 @@ test("deliver a tab's telemetry through the device", async () => {
     });
     onTestFinished(() => tab.$close());
 
-    // export a log from the tab, and expect the device to send it
-    await tab.$export("logs", ENCODER.encode('{"resourceLogs":[]}'));
+    // export a log from the tab, then one untraced, as an exporter does
+    await tab.$export("logs", ENCODER.encode("traced"));
     await simulation.waitUntil(() => sent.length === 1);
-    expect(sent).toEqual(['logs {"resourceLogs":[]}']);
+    const before = simulation.telemetry.spans.length;
+    await environment.telemetry.untraced(() => tab.$export("logs", ENCODER.encode("untraced")));
+    await simulation.waitUntil(() => sent.length === 2);
+
+    // send both, the untraced one without a span on the tab or the device
+    const spans = simulation.telemetry.spans.slice(before).map((span) => span.name);
+    expect({ sent, spans }).toEqual({ sent: ["logs traced", "logs untraced"], spans: [] });
 });
 
 test("share follows between readers", async () => {
