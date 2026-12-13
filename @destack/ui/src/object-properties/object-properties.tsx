@@ -5,6 +5,7 @@ import { text } from "@destack/theme/text";
 import { color, radius, size, space, weight } from "@destack/theme/tokens.stylex";
 import {
     createContext,
+    createMemo,
     createUniqueId,
     For,
     handle,
@@ -231,18 +232,27 @@ export function ObjectCustomProperties(properties: ObjectCustomPropertiesPropert
 
     return (
         <For each={keyed()} keyed={(each) => each.key}>
-            {(each) => (
-                <PropertyRow
-                    label={locale.render(present(each().field.label, `property '${each().key}'`))}
-                >
-                    <ActionSelect
-                        size="sm"
-                        action={properties.object.propertySetter(each().key, each().field)}
-                        placeholder={ABSENT}
-                        xstyle={styles.value}
-                    />
-                </PropertyRow>
-            )}
+            {(each) => {
+                // build the property's setter once per row, as each read of a property runs its expression again
+                const setter = createMemo(() =>
+                    properties.object.propertySetter(each().key, each().field),
+                );
+
+                return (
+                    <PropertyRow
+                        label={locale.render(
+                            present(each().field.label, `property '${each().key}'`),
+                        )}
+                    >
+                        <ActionSelect
+                            size="sm"
+                            action={setter()}
+                            placeholder={ABSENT}
+                            xstyle={styles.value}
+                        />
+                    </PropertyRow>
+                );
+            }}
         </For>
     );
 }
