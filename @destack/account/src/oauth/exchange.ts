@@ -372,6 +372,7 @@ class PartitionVerification {
                 groups: sets,
                 contacts: isSelf ? [...caller.contacts] : [],
                 grants: isSelf ? [...caller.grants] : [],
+                permissions: isSelf ? [...caller.permissions] : [],
             },
             credential: {
                 kind: credential.kind,
@@ -498,14 +499,10 @@ class PartitionVerification {
         // act through the delegates under the grants, until the first grant lapses
         const { credential } = represented;
         const lapse = Math.min(...chain.map((each) => each.expiresAt ?? credential.expiresAt));
+        const actors = chain.map((each) => each.delegate);
 
         return {
-            caller: {
-                ...represented.caller,
-                actors: chain.map((each) => each.delegate),
-                contacts: [],
-                grants: chain.map((each) => Grant.claim(each)),
-            },
+            caller: Grant.caller({ subject: represented.caller.subject, actors }, chain, this.now),
             credential: { ...credential, expiresAt: Math.min(credential.expiresAt, lapse) },
         };
     }
@@ -626,13 +623,10 @@ function describeDelegation(
 
     // act as the first grant's delegator through each delegate
     const delegator = nth(chain, 0).delegator;
+    const actors = chain.map((each) => each.delegate);
 
     return {
-        caller: {
-            ...Caller.of(delegator),
-            actors: chain.map((each) => each.delegate),
-            grants: chain.map((each) => Grant.claim(each)),
-        },
+        caller: Grant.caller({ subject: delegator, actors }, chain, now),
         credential: {
             kind: credential.kind,
             id: credential.id,

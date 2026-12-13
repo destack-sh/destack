@@ -303,7 +303,15 @@ test("issue and revoke a token client", async () => {
         iat: issuedAt,
         exp: issuedAt + TOKEN_LIFETIME_MILLISECONDS / 1000,
         act: [token],
-        grants: [{ id: grantId, scope: owner.id, permissions }],
+        grants: [grantId],
+        authorization_details: [
+            {
+                type: account.typeReference.packageId,
+                actions: [["account", "read"]],
+                locations: [accountId],
+            },
+            { type: VAULT, actions: [["version", "read"]], locations: [spaceId] },
+        ],
         caller: {
             subject: owner.subject,
             groups,

@@ -15,7 +15,7 @@ import {
     ObjectCollection,
     ObjectConnection,
 } from "@destack/object/client";
-import { AssuranceDenial, type GrantClaim, GrantPermission, type StepUp } from "@destack/access";
+import { AssuranceDenial, type Grant, GrantPermission, type StepUp } from "@destack/access";
 import { Failure } from "@destack/error";
 import type { PackageId } from "@destack/package";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -278,7 +278,10 @@ export class Session<Principal extends Credential = Credential> {
     }
 
     /** Read the person's unexpiring grant to a delegate, absent without one. */
-    async granted(this: Session<UserIdentity>, delegate: Subject): Promise<GrantClaim | undefined> {
+    async granted(
+        this: Session<UserIdentity>,
+        delegate: Subject,
+    ): Promise<Pick<Grant, "id" | "scope" | "permissions"> | undefined> {
         // read the person's one grant to the delegate, an expiring one asking again
         const scope = this.credential.subject.id;
         const items = await this.client(objectPackage).grant.findMany({
@@ -297,7 +300,7 @@ export class Session<Principal extends Credential = Credential> {
         this: Session<UserIdentity>,
         delegate: Subject,
         permissions: readonly GrantPermission[],
-    ): Promise<GrantClaim> {
+    ): Promise<Pick<Grant, "id" | "scope" | "permissions">> {
         // merge them into the person's grant to the delegate
         const scope = this.credential.subject.id;
         const merged = await this.client(objectPackage).grant.merge({

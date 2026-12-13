@@ -182,7 +182,7 @@ export const AccountAuthentication = {
         );
 
         return {
-            caller: { ...caller, actors: [delegate], grants: [Grant.claim(grant)] },
+            caller: Grant.caller({ subject: caller.subject, actors: [delegate] }, [grant], now),
             credential,
         };
     },
