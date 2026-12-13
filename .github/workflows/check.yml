@@ -56,8 +56,6 @@ jobs:
 
     build-store:
         name: build-store
-        needs: [prepare]
-        if: needs.prepare.outputs.scenario != '[]' || needs.prepare.outputs.browser != '[]'
         runs-on: ubuntu-24.04
         timeout-minutes: 15
         env:
@@ -70,7 +68,7 @@ jobs:
                   fetch-depth: 0
                   filter: tree:0
             - name: Set up the toolchain
-              uses: ./.github/actions/setup-toolchain
+              uses: ./.github/actions/build-toolchain
             - name: Restore the previous build store
               id: build-cache
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
