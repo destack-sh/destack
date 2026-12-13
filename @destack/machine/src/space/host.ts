@@ -165,29 +165,33 @@ export class SpacePartitionHost<Partition extends HostedPartition> {
             }
         }
 
-        // reconcile role changes on already-active partitions
+        // reconcile role changes on already-active partitions, ignoring failed starts handled by their callers
         const active = [...this.#active];
         await Promise.all(
-            active.map(([id, starting]) =>
-                starting
-                    .then(async (partition) => {
-                        const role = await partition.restartIfRoleChanged();
-                        if (role === "leaving") {
-                            try {
-                                await partition.destroy();
-                            } finally {
-                                this.#active.delete(id);
-                                this.#touched.delete(id);
-                            }
-
-                            // restart immediately if it is already moving back here
-                            if (placedIds.has(id)) {
-                                await this.activate(id);
-                            }
+            active.map(async ([id, starting]) => {
+                const partition = await starting.catch(() => undefined);
+                if (partition === undefined) {
+                    return;
+                }
+                try {
+                    const role = await partition.restartIfRoleChanged();
+                    if (role === "leaving") {
+                        try {
+                            await partition.destroy();
+                        } finally {
+                            this.#active.delete(id);
+                            this.#touched.delete(id);
                         }
-                    })
-                    .catch((error: unknown) => this.#options.capture(error)),
-            ),
+
+                        // restart immediately if it is already moving back here
+                        if (placedIds.has(id)) {
+                            await this.activate(id);
+                        }
+                    }
+                } catch (error) {
+                    this.#options.capture(error);
+                }
+            }),
         );
     }
 
