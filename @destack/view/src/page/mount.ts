@@ -16,12 +16,7 @@ import { FrameContext, FrameRegistry } from "../frame/frame.ts";
 import { ShellRoot } from "../frame/shell.tsx";
 import { ObjectLookup } from "../scope/lookup.ts";
 import { StatusContext, StatusRegistry } from "../status/status.ts";
-import {
-    ObjectLookupContext,
-    TelemetryContext,
-    type ViewMount,
-    ViewMountContext,
-} from "./context.ts";
+import { ObjectLookupContext, type ViewMount, ViewMountContext } from "./context.ts";
 
 /** What a view's components render under, mounted in a page or prerendered as a static page. */
 export interface ViewRootProperties {
@@ -63,22 +58,18 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
 
     return createComponent(PageRoot, {
         environment: properties.environment,
+        telemetry,
         actions: properties.actions,
         sprite: properties.sprite,
         get children() {
-            return createComponent(TelemetryContext, {
-                value: telemetry,
-                get children() {
-                    return mount === undefined
-                        ? localized()
-                        : createComponent(MountRoot, {
-                              mount,
-                              get children() {
-                                  return localized();
-                              },
-                          });
-                },
-            });
+            return mount === undefined
+                ? localized()
+                : createComponent(MountRoot, {
+                      mount,
+                      get children() {
+                          return localized();
+                      },
+                  });
         },
     });
 }

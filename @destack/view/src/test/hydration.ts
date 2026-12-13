@@ -1,3 +1,4 @@
+import { TelemetryScope } from "@destack/telemetry";
 import { ActionRegistry } from "../page/action.ts";
 import { IconSpriteStream } from "../page/sprite.ts";
 import { IconLibrary, IconSprite } from "@destack/icon";
@@ -49,6 +50,10 @@ export async function renderOnServer(
             rendered[name] = await render(() =>
                 create(pageRoot, {
                     environment,
+                    telemetry: TelemetryScope.of(
+                        import.meta.destack.package,
+                        environment.telemetry,
+                    ),
                     actions: new ActionRegistry(),
                     sprite: new IconSprite(new IconLibrary([]), new IconSpriteStream()),
                     get children() {

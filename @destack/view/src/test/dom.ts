@@ -5,7 +5,8 @@ import type { BrowserEnvironment } from "@destack/environment/browser";
 import { setContext } from "@solidjs/signals";
 import { createComponent, createRoot, flush } from "solid-js";
 import { ActionRegistry } from "../page/action.ts";
-import { ActionRegistryContext, EnvironmentContext } from "../page/context.ts";
+import { ActionRegistryContext, EnvironmentContext, TelemetryContext } from "../page/context.ts";
+import { TelemetryScope } from "@destack/telemetry";
 import { PageRoot } from "../page/root.ts";
 import { onTestFinished } from "@destack/test";
 import type { JSX } from "@solidjs/web";
@@ -108,6 +109,10 @@ export function render<Of, Step, Observation, Scope>(
             : () =>
                   createComponent(PageRoot, {
                       environment,
+                      telemetry: TelemetryScope.of(
+                          import.meta.destack.package,
+                          environment.telemetry,
+                      ),
                       actions,
                       sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                       get children() {
@@ -194,8 +199,12 @@ export function createPageRoot<Result>(
     environment: BrowserEnvironment = testBrowser(),
 ): Result {
     return createRoot((dispose) => {
-        // provide the environment, the actions and the icons' sprite a page root provides
+        // provide the environment, the telemetry, the actions and the icons' sprite a page root provides
         setContext(EnvironmentContext, environment);
+        setContext(
+            TelemetryContext,
+            TelemetryScope.of(import.meta.destack.package, environment.telemetry),
+        );
         setContext(ActionRegistryContext, new ActionRegistry());
         setContext(
             IconSpriteContext,
