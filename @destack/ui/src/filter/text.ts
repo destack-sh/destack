@@ -267,9 +267,9 @@ export class FilterText {
             return undefined;
         }
 
-        // read its values, refusing one the field does not take
+        // read its values, refusing one the field does not take, and none without any yet
         const rest = written.slice(operator?.operator.length ?? 0);
-        const words = isRange ? rest.split(RANGE) : splitValues(rest);
+        const words = rest === "" ? [] : isRange ? rest.split(RANGE) : splitValues(rest);
         const values = words.map((word) => this.#readValue(key, unquote(word)));
 
         return values.includes(undefined)
@@ -308,12 +308,16 @@ export class FilterText {
         return word === "" ? undefined : word;
     }
 
-    /** Build a rule whose comparison writes its values, none for one that does not. */
+    /** Build a rule whose comparison writes its values, or one without values yet. */
     #rule(field: string, name: string, values: readonly JsonValue[]): FilterRule | undefined {
+        // find the comparison by its name
         const comparison: Comparison | undefined = this.control
             .comparisons(field)
             .find((each) => each.name === name);
-        if (comparison?.write(values) === undefined) {
+
+        // refuse values it does not write, keeping a rule without values yet, as the bar does
+        const isWritten = values.length === 0 || comparison?.write(values) !== undefined;
+        if (comparison === undefined || !isWritten) {
             return undefined;
         }
 

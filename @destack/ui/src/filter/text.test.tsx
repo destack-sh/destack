@@ -77,9 +77,10 @@ test("mark keys, operators, values and words that read as no condition", () => {
     // read an unknown key and a value the field does not offer
     const control = new FilterControl({ filters: FILTERS });
     const reading = new FilterText(control, ENGLISH).read(
-        "colour:red state:lost estimate:3 estimate:>2",
+        "colour:red state:lost estimate:3 estimate:>2 state:",
     );
 
+    // expect a key without values yet to read as a condition still being chosen
     expect(reading.tokens.map((token) => token.kind)).toEqual([
         "invalid",
         "invalid",
@@ -89,6 +90,8 @@ test("mark keys, operators, values and words that read as no condition", () => {
         "value",
         "key",
         "operator",
+        "value",
+        "key",
         "value",
     ]);
 });
