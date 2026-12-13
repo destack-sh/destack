@@ -220,6 +220,20 @@ export function declareState(
     dialect: Dialect,
     options: DeclareOptions = {},
 ): TableState[] {
+    // describe each table once per dialect, as both validation and reference indexing read them
+    const descriptions = new Map<Table, TableDescription>();
+    const describe = (table: Table): TableDescription => {
+        // describe a table the first time it is asked for
+        const found = descriptions.get(table);
+        if (found !== undefined) {
+            return found;
+        }
+        const described = describeTable(table, dialect);
+        descriptions.set(table, described);
+
+        return described;
+    };
+
     // refuse a stored table referencing a log-only one
     const logged = new Set(
         tables
@@ -228,7 +242,7 @@ export function declareState(
     );
     const stored = tables.filter((table) => table[TABLE].storage === "table");
     const [reference] = (logged.size === 0 ? [] : stored).flatMap((table) =>
-        describeTable(table, dialect).constraints.flatMap((constraint) =>
+        describe(table).constraints.flatMap((constraint) =>
             constraint.kind === "foreignKey" && logged.has(constraint.table)
                 ? [{ table: table[TABLE].sqlName, references: constraint.table }]
                 : [],
@@ -251,20 +265,29 @@ export function declareState(
         packages === undefined
             ? declared
             : declared.filter((table) => packages.includes(table[TABLE].package.id));
+    const tableSet = new Set(tables);
 
-    // describe each table once, as each table reads the foreign keys of every other
-    const descriptions = new Map<Table, TableDescription>();
-    const describe = (table: Table): TableDescription => {
-        // describe a table the first time it is asked for
-        const found = descriptions.get(table);
-        if (found !== undefined) {
-            return found;
+    // index replicated tables' foreign keys by target table once instead of scanning per target
+    const referencesByTarget = new Map<string, DependentDescription[]>();
+    if (!isReplica && replicated.size > 0) {
+        for (const source of declared) {
+            if (!replicated.has(source[TABLE].sqlName)) {
+                continue;
+            }
+            for (const constraint of describe(source).constraints) {
+                if (
+                    constraint.kind !== "foreignKey" ||
+                    !local.has(constraint.table) ||
+                    replicated.has(constraint.table)
+                ) {
+                    continue;
+                }
+                const list = referencesByTarget.get(constraint.table) ?? [];
+                list.push(describeReference(source, constraint));
+                referencesByTarget.set(constraint.table, list);
+            }
         }
-        const described = describeTable(table, dialect);
-        descriptions.set(table, described);
-
-        return described;
-    };
+    }
 
     return included.map((table) => {
         // describe the table with its log
@@ -275,12 +298,11 @@ export function declareState(
         const conversions = describeConversions(table);
         const predefined = describePredefined(table, dialect);
         const isReplicated = replicated.has(definition.sqlName);
-        const database = { local, replicated, describe };
         const dependents = isReplica
             ? []
             : [
-                  ...describeDependents(table, tables, isReplicated),
-                  ...declared.flatMap((source) => describeReferences(source, table, database)),
+                  ...describeDependents(table, tableSet, isReplicated),
+                  ...(referencesByTarget.get(definition.sqlName) ?? []),
               ];
 
         // keep a replicated table's keys unique among its home rows, leaving references logical
@@ -816,19 +838,19 @@ function describeConversions(table: Table): TableState["conversions"] {
 /** Describe the rows referencing a table's rows that this database cascades. */
 function describeDependents(
     table: Table,
-    tables: readonly Table[],
+    tables: ReadonlySet<Table>,
     isReplicated: boolean,
 ): DependentDescription[] {
     // take a replicated table's dependents this database has, its declarer cascading the others
     const definition = table[TABLE];
     const kept = definition.dependents.filter(
-        (dependent) => !isReplicated || tables.includes(dependent.from()),
+        (dependent) => !isReplicated || tables.has(dependent.from()),
     );
 
     return kept.map((dependent) => {
         // require the dependent table and a single-column key
         const source = dependent.from();
-        if (!tables.includes(source)) {
+        if (!tables.has(source)) {
             throw new TypeError(
                 `dependents of '${definition.name}' reference undeclared table '${source[TABLE].name}'`,
             );
@@ -955,33 +977,10 @@ function asReplicated(described: TableDescription, dialect: Dialect): TableDescr
     };
 }
 
-/** Describe a replicated table's home rows referencing a local table as its dependents. */
-function describeReferences(
-    source: Table,
-    target: Table,
-    database: {
-        /** The SQL names of the database's tables. */
-        readonly local: ReadonlySet<string>;
-        /** The SQL names of the replicated tables. */
-        readonly replicated: ReadonlySet<string>;
-        /** Describe a table in the database's dialect. */
-        readonly describe: (table: Table) => TableDescription;
-    },
-): DependentDescription[] {
-    // take a replicated table's foreign keys to the target, a local table whose rows all live here
-    const { local, replicated, describe } = database;
-    const name = target[TABLE].sqlName;
-    if (!replicated.has(source[TABLE].sqlName) || !local.has(name) || replicated.has(name)) {
-        return [];
-    }
-    const keys = describe(source).constraints.filter(
-        (constraint): constraint is ForeignKeyDescription =>
-            constraint.kind === "foreignKey" && constraint.table === name,
-    );
-
-    // cascade or refuse the target's deletes into the home's rows, which replicas leave alone
-    return keys.map((constraint) => ({
-        table: name,
+/** Describe a replicated table's home rows referencing a local table as its dependent. */
+function describeReference(source: Table, constraint: ForeignKeyDescription): DependentDescription {
+    return {
+        table: constraint.table,
         source: source[TABLE].sqlName,
         keys: constraint.columns.map((column, index) => ({
             column,
@@ -992,7 +991,7 @@ function describeReferences(
         })),
         where: [{ column: REPLICA_COLUMN, value: 0 }],
         onDelete: deletion(constraint),
-    }));
+    };
 }
 
 /** Read how deleting a referenced row treats a foreign key's rows: cascade or refuse. */
