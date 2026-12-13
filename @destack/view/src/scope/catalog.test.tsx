@@ -15,7 +15,7 @@ import {
     property,
 } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
-import { DeviceReplica } from "@destack/object/device";
+import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import type { ObjectReplica } from "@destack/object/client";
 import { Digest, schema } from "@destack/schema";
 import { followScope, openSettings } from "@destack/setting/test";
@@ -230,7 +230,7 @@ async function openClient<
     environment: ReturnType<ReturnType<typeof testWorld>["simulation"]["environment"]>,
     objects: Objects,
     scope: string,
-): Promise<DeviceReplica<Objects>> {
+): Promise<DeviceClient<Objects>> {
     const storage = await TestDatabase.create(DeviceReplica.tables(objects), { environment });
     await DeviceReplica.migrate(storage.database, scope, objects);
     const client = await DeviceReplica.open({
