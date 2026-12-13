@@ -7,7 +7,7 @@ import { TestDatabase } from "@destack/db/test";
 import { defineObject, field, ObjectError } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import { Digest, present, schema } from "@destack/schema";
+import { Digest, type Identifier, present, schema } from "@destack/schema";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { renderView } from "../page/mount.ts";
@@ -15,6 +15,7 @@ import { Errored, For } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
 import { createSignal, onSettled } from "../solid/reactive.ts";
 import {
+    type SettingState,
     type SettingTarget,
     useClient,
     useObject,
@@ -674,6 +675,9 @@ const editor = defineSetting({
     overrides: ["device"],
 });
 
+/** The editor mode's schema. */
+type EditorMode = typeof editor.definition.schema;
+
 /** The device the settings page runs on. */
 const DEVICE_ID = schema.identifier("device").parse("device-01996ab0-0000-7000-8000-000000000004");
 
@@ -735,6 +739,81 @@ test("show a setting's value and move it", async () => {
     await changed(element, () => element.textContent === "vim everywhere", RENDER_MILLISECONDS);
     await moving.move("device");
     await changed(element, () => element.textContent === "vim device", RENDER_MILLISECONDS);
+});
+
+/** The second device the person opens settings on. */
+const PHONE_ID = schema.identifier("device").parse("device-01996ab0-0000-7000-8000-000000000007");
+
+/** Show the person's editor mode and where it applies, passing out the setting's state. */
+function EditorState(properties: { readonly onState: (state: SettingState<EditorMode>) => void }) {
+    const state = useSetting(editor);
+    const [mode, , target] = state;
+    properties.onState(state);
+
+    return <p>{`${mode()} ${target.current()}`}</p>;
+}
+
+test("set a value on one device alone", async () => {
+    // open the person's settings on a laptop and a phone
+    const { simulation, tab } = testWorld();
+    await using served = await openSettings({
+        settings: [editor],
+        scope: CONTEXT.user,
+        simulation,
+    });
+    const show = async (device: Identifier<"device">) => {
+        const client = await followScope(served, CONTEXT.user.id, CONTEXT.user, device);
+        const element = document.createElement("main");
+        let state: SettingState<EditorMode> | undefined;
+        onTestFinished(
+            renderView(() => <EditorState onState={(each) => (state = each)} />, element, {
+                package: import.meta.destack.package,
+                actions: new ActionRegistry(),
+                components: () => [],
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+                mount: ViewMount.detached({
+                    context: {
+                        ...CONTEXT,
+                        space: "space-01996ab0-0000-7000-8000-000000000005",
+                        installation: "installation-01996ab0-0000-7000-8000-000000000006",
+                        device,
+                    },
+                    clients: () => new Map([[CONTEXT.user.id, client]]),
+                    signal: new AbortController().signal,
+                    open: noSpace,
+                }),
+                localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                environment: tab,
+            }),
+        );
+
+        return { element, state: () => present(state, "the editor mode's state") };
+    };
+    const laptop = await show(DEVICE_ID);
+    const phone = await show(PHONE_ID);
+    const shown = async (laptopText: string, phoneText: string) => {
+        await changed(
+            laptop.element,
+            () => laptop.element.textContent === laptopText,
+            RENDER_MILLISECONDS,
+        );
+        await changed(
+            phone.element,
+            () => phone.element.textContent === phoneText,
+            RENDER_MILLISECONDS,
+        );
+    };
+
+    // set vim everywhere from the laptop, which both devices show
+    const [, set, target] = laptop.state();
+    await set("vim").predicted;
+    await shown("vim everywhere", "vim everywhere");
+
+    // move it to the laptop alone, then set standard there, which the phone never shows
+    await target.move("device");
+    await shown("vim device", "vim everywhere");
+    await set("standard").predicted;
+    await shown("standard device", "vim everywhere");
 });
 
 test("show a setting on a page without a device", async () => {

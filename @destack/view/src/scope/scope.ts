@@ -146,12 +146,29 @@ export function useSetting<Value extends schema.Schema>(
         );
     };
 
-    // place a value in the setting's scope, or on the page's device
+    // place a value where it applies now, or where the caller places it
     const client = useClient({ setting }, { scope });
-    const set: SettingState<Value>[1] = (next, place = kind === "device" ? "device" : placed) =>
+    const set: SettingState<Value>[1] = (next, place = applied()) =>
         place === "device"
             ? onDevice((settings) => settings.set(declared.deviceWrite(next)))
             : client.setting.set(declared.write(next, place));
+
+    // read the place of the value that applies: the device, the space, or the setting's place
+    const applied = (): Omit<SettingPlacement, "scope"> | "device" => {
+        const current = SettingSource.target(source(), scope());
+        // the device, for its own setting or a value moved there
+        if (kind === "device" || current === "device") {
+            return "device";
+        }
+        // the page's space
+        else if (current === "space") {
+            return { space: schema.identifier("space").parse(view().space) };
+        }
+        // the setting's place, everywhere by default
+        else {
+            return placed;
+        }
+    };
 
     // offer everywhere, then the space, and the device where the page has one, as the setting permits
     const { overrides } = declared.definition;
