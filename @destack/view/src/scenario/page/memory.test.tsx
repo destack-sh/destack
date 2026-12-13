@@ -1,6 +1,6 @@
 import { testBrowser } from "../../test/browser.ts";
 import { principal, relation, through } from "@destack/access";
-import { space } from "@destack/account/object";
+import { space, user } from "@destack/account/object";
 import {
     archivable,
     defineObject,
@@ -173,6 +173,48 @@ test("read the universe at its home", async () => {
 
     // count its cards once its replica is ready
     await changed(element, () => element.textContent === "0 cards", RENDER_MILLISECONDS);
+});
+
+/** Show whether the person's row is homed at the page's home. */
+function OwnHome() {
+    const view = useView();
+    const people = useClient({ user }, { scope: () => Scope.universe.id });
+    const found = useQuery(() =>
+        people.user.findFirst({ where: { id: user.identifier(view().user.id) } }),
+    );
+
+    return <p>{found()?.home.id === view().home ? "at home" : "elsewhere"}</p>;
+}
+
+/** The person's home. */
+const ownHome = defineView({
+    name: "ownHome",
+    title: t`Own home`,
+    objects: [user],
+    component: async () => ({ default: OwnHome }),
+});
+
+/** The person's home in a fresh space. */
+export const ownHomeFresh = defineScenario({
+    of: ownHome,
+    interaction: viewInteraction,
+    name: "fresh",
+    description: t`The person's home in a fresh space.`,
+    when: [],
+});
+
+test("home the person at their personal account's home", async () => {
+    // render a view reading the person's row, which their sign-up wrote
+    const element = document.createElement("main");
+    const rendered = renderScenario(
+        element,
+        { scenario: ownHomeFresh, objects: [user] },
+        testBrowser(),
+    );
+    onTestFinished(() => rendered[Symbol.dispose]());
+
+    // home them at the page's home, their personal account's
+    await changed(element, () => element.textContent === "at home", RENDER_MILLISECONDS);
 });
 
 /** A numbered time box in a space, titled by its number. */
