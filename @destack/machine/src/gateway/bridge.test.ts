@@ -1,4 +1,5 @@
 import { BearerProtocol } from "@destack/environment";
+import { Failure } from "@destack/error";
 import { SOCKET_HEADER, SocketAcceptance } from "@destack/object/workload";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
@@ -52,5 +53,34 @@ test("forward a socket with its upgrade's headers, its token as a subprotocol", 
         ],
         200,
         "orpc",
+    ]);
+});
+
+test("name the target and close event of a refused socket", async () => {
+    // refuse every upgrade at the other origin
+    await using simulation = testSimulation();
+    simulation.network.server("machine").http({
+        hostname: "machine.test",
+        port: 443,
+        fetch: () => new Response("upgrade refused", { status: 403 }),
+        websocket: { open: () => undefined, message: () => undefined, close: () => undefined },
+    });
+
+    // forward an upgrade there
+    const bridge = new SocketBridge(
+        { answer: async () => new Response(null, { status: 204 }) },
+        simulation.environment("relay"),
+    );
+    const upgrade = new Request("https://machine.test/connect?scope=space-1", {
+        headers: { upgrade: "websocket", connection: "Upgrade" },
+    });
+    const answer = await bridge.forward(upgrade);
+
+    // expect the refusal to name the full target and how its socket closed
+    const failure = await Failure.read(answer);
+    expect([answer.status, failure.reason, failure.message]).toEqual([
+        502,
+        "TARGET_UNREACHABLE",
+        "could not open a socket to 'wss://machine.test/connect?scope=space-1': closed with 1006 ''",
     ]);
 });

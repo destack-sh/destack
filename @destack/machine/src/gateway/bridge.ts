@@ -66,16 +66,16 @@ export class SocketBridge {
             target,
         );
 
-        // answer once it opens, refusing one that closes first
-        const isOpen = await new Promise<boolean>((resolve) => {
-            opened.addEventListener("open", () => resolve(true), { once: true });
-            opened.addEventListener("close", () => resolve(false), { once: true });
+        // answer once it opens, refusing one that closes first with the code and reason it closed with
+        const ended = await new Promise<"open" | CloseEvent>((resolve) => {
+            opened.addEventListener("open", () => resolve("open"), { once: true });
+            opened.addEventListener("close", (event) => resolve(event), { once: true });
         });
-        if (!isOpen) {
+        if (ended !== "open") {
             return CallError.response(
                 MachineError.of(
                     "TARGET_UNREACHABLE",
-                    `could not open a socket to '${new URL(target).host}'`,
+                    `could not open a socket to '${target}': closed with ${ended.code} '${ended.reason}'`,
                 ),
                 this.#environment.telemetry,
             );
