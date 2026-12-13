@@ -6,14 +6,7 @@ import {
     type AuditTarget,
 } from "./execution.ts";
 import { CallOrigin } from "./origin.ts";
-import {
-    canonicalize,
-    Identifier,
-    type JsonObject,
-    JsonValue,
-    present,
-    schema,
-} from "@destack/schema";
+import { Identifier, type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { Outcome } from "@destack/sync";
 import { Failure } from "@destack/error";
 import { CallError } from "../error/index.ts";
@@ -250,7 +243,7 @@ export class AuditRecorder {
         const execution = running.execution;
         if (
             execution.outcome !== undefined ||
-            canonicalize(execution.context) !== canonicalize(this.#context)
+            !JsonValue.equals(execution.context, this.#context)
         ) {
             throw ObjectError.of(
                 "CALL_INVALID",
@@ -275,7 +268,7 @@ export class AuditRecorder {
     /** Record a prepared call of this context, running or ended. */
     async append(call: JournalEntry): Promise<void> {
         // require this recorder's context
-        if (canonicalize(call.execution.context) !== canonicalize(this.#context)) {
+        if (!JsonValue.equals(call.execution.context, this.#context)) {
             throw ObjectError.of("CALL_INVALID", "call is invalid: belongs to another context");
         }
 

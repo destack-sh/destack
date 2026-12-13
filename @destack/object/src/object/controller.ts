@@ -18,7 +18,7 @@ import type {
 } from "@destack/db/database";
 import { AccessContext } from "@destack/access";
 import { Failure, FailureReason } from "@destack/error";
-import { canonicalize, schema } from "@destack/schema";
+import { JsonValue, schema } from "@destack/schema";
 import { waitAborted } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import { PackageName } from "@destack/package";
@@ -622,7 +622,7 @@ export const ObjectController = {
         const later = after.conditions[condition];
         const isLeft =
             later?.status === "false" &&
-            canonicalize(earlier ?? null) === canonicalize(later) &&
+            JsonValue.equals(earlier ?? null, later) &&
             FailureReason.safeParse(later.reason).success;
 
         // keep a wait or a failure the controller decided at this generation

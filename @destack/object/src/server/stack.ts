@@ -1148,7 +1148,7 @@ export class StackPlan {
 
             // compare only the labels the declaration sets now or set last, as it owns those keys alone (server-side apply)
             const before = field === LABELS_FIELD ? StackPlan.#keysOf(existing, owned) : existing;
-            if (canonicalize(before) !== canonicalize(after)) {
+            if (!JsonValue.equals(before, after)) {
                 fields[field] = { before, after };
             }
         }

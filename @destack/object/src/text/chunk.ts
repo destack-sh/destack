@@ -2,7 +2,7 @@ import { type ObjectReference, Subject } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import { type RecordImage, Table } from "@destack/db";
 import type { RowChange, Snapshot } from "@destack/db/database";
-import { schema, canonicalize, Identifier, type JsonValue, present, Uuid } from "@destack/schema";
+import { schema, canonicalize, Identifier, JsonValue, present, Uuid } from "@destack/schema";
 
 import { FractionalIndex } from "../field/fractional-index.ts";
 import type { MethodCall } from "../method/call.ts";
@@ -387,7 +387,7 @@ function startingEdits(spans: readonly TextSpan[], allowed: TextSchema, run: str
     for (const span of spans) {
         const values = "text" in span ? (span.marks ?? {}) : {};
         for (const [type, opened] of open) {
-            if (canonicalize(values[type] ?? null) !== canonicalize(opened.value)) {
+            if (!JsonValue.equals(values[type] ?? null, opened.value)) {
                 close(type, at);
             }
         }
@@ -897,8 +897,8 @@ async function recut(
             ({ before, after }) =>
                 before === null ||
                 after === null ||
-                canonicalize(before.runs) !== canonicalize(after.runs) ||
-                canonicalize(before.marks) !== canonicalize(after.marks),
+                !JsonValue.equals(before.runs, after.runs) ||
+                !JsonValue.equals(before.marks, after.marks),
         ),
         ...removed,
     ];

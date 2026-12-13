@@ -1,4 +1,4 @@
-import { canonicalize, type JsonObject, type JsonValue } from "@destack/schema";
+import { type JsonObject, JsonValue } from "@destack/schema";
 import type * as sync from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
 import { StateMachine } from "../field/field.ts";
@@ -81,7 +81,7 @@ export const Step = {
 
     /** Decide whether two field values have the same JSON form. */
     same(left: JsonValue | undefined, right: JsonValue | undefined): boolean {
-        return canonicalize(left ?? null) === canonicalize(right ?? null);
+        return JsonValue.equals(left ?? null, right ?? null);
     },
 
     /** Decide whether restoring a step moves each state it changed back along a transition. */

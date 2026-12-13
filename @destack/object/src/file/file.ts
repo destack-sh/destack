@@ -1,5 +1,5 @@
 import { ObjectStorePath } from "../declare/store.ts";
-import { canonicalize, Digest, type JsonValue, schema } from "@destack/schema";
+import { canonicalize, Digest, JsonValue, schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { TABLE } from "@destack/db";
 import type { Transaction } from "@destack/db/database";
@@ -99,8 +99,7 @@ export const ObjectFile = Object.assign(objectFile, {
                     const had = field.file(before?.[name]);
                     const found = field.file(after?.[name]);
                     const isSame =
-                        had !== undefined &&
-                        canonicalize(had.file) === canonicalize(found?.file ?? null);
+                        had !== undefined && JsonValue.equals(had.file, found?.file ?? null);
 
                     return found === undefined || isSame ? [] : [{ ...found, name }];
                 },

@@ -40,7 +40,6 @@ import {
 } from "@destack/db";
 import { Message, NumberFormat, type Localization } from "@destack/locale";
 import {
-    canonicalize,
     schema,
     toJsonSchema,
     type Identifier,
@@ -1201,8 +1200,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         const isDefaulted =
             initial !== undefined &&
             this.fill === undefined &&
-            (plain.initial === undefined ||
-                canonicalize(initial.value) !== canonicalize(plain.initial.value));
+            (plain.initial === undefined || !JsonValue.equals(initial.value, plain.initial.value));
         const modifiers: BuilderCall[] = [
             ...(plain.required && !this.required ? [{ builder: "optional", arguments: [] }] : []),
             ...(isDefaulted ? [{ builder: "default", arguments: [initial.value] }] : []),
