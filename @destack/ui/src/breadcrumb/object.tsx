@@ -1,9 +1,15 @@
 import type { ObjectType } from "@destack/object";
 import type { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { type JSX, Show, useLink, useLocale, useObject } from "@destack/view";
+import { type JSX, Show, useContext, useLink, useLocale, useObject } from "@destack/view";
 import type { View } from "@destack/view/declare";
 import { ObjectTitle } from "../avatar/index.ts";
+import {
+    OverflowContext,
+    OverflowMenu,
+    OverflowMenuContent,
+    OverflowMenuTrigger,
+} from "../overflow/index.ts";
 import { BreadcrumbItem, BreadcrumbLink, BreadcrumbSeparator } from "./breadcrumb.tsx";
 
 /** The properties of the steps before an object. */
@@ -32,7 +38,12 @@ export function ObjectTrail<State extends schema.Object>(
             {(object) => (
                 <Show
                     when={parent()}
-                    fallback={<ObjectTrailListing view={properties.view} type={object().type} />}
+                    fallback={
+                        <>
+                            <ObjectTrailListing view={properties.view} type={object().type} />
+                            <ObjectTrailMenu />
+                        </>
+                    }
                 >
                     {(shown) => (
                         <>
@@ -42,6 +53,24 @@ export function ObjectTrail<State extends schema.Object>(
                     )}
                 </Show>
             )}
+        </Show>
+    );
+}
+
+/** Render the menu of the steps a trail hides, inside an overflow line only. */
+function ObjectTrailMenu(): JSX.Element {
+    // show the menu only inside an overflow line
+    const isLine = useContext(OverflowContext) !== null;
+
+    return (
+        <Show when={isLine}>
+            <BreadcrumbItem>
+                <OverflowMenu>
+                    <OverflowMenuTrigger isIconOnly size="sm" />
+                    <OverflowMenuContent />
+                </OverflowMenu>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
         </Show>
     );
 }
