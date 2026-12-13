@@ -987,10 +987,19 @@ export class Machine {
 
         // answer this machine's own space at its origin, named by a relay or not, another where it answers
         const placed = await this.directory.placement(spaceId);
+        if (placed === undefined) {
+            throw AccountError.of(
+                "SPACE_UNAVAILABLE",
+                "space is unavailable: no machine runs it yet",
+            );
+        }
 
-        return placed?.placement.machine === this.id
+        return placed.placement.machine === this.id
             ? { ...placed, url: this.origin }
-            : this.directory.locate(spaceId, this.clock.now());
+            : {
+                  ...placed,
+                  url: await this.directory.answering(placed.placement.machine, this.clock.now()),
+              };
     }
 
     /** Connect to a package of the machine serving a space, calling it as this machine. */
