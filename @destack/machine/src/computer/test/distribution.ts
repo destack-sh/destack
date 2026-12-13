@@ -32,7 +32,6 @@ import {
     PackageRole,
 } from "@destack/package";
 import { BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
-import { NpmTarball } from "@destack/registry/npm";
 import registryPackage from "@destack/registry/package";
 import {
     canonicalize,
@@ -762,13 +761,6 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 (bundle) => bundle.digest,
             ),
         );
-
-        // pack each release's npm tarball in parallel
-        await step("pack", async () => {
-            await Promise.all(
-                releases.map((image) => NpmTarball.attach(store, image, store.environment)),
-            );
-        });
 
         return await step("layer", () => store.cacheLayer(releases, bundles));
     }
