@@ -638,7 +638,7 @@ test("skip follows at home", async () => {
                     ),
             ),
     );
-    const store = await ObjectStore.memory(accountSpace.reference(Scope.universe.id, spaceId), {
+    const store = await ObjectStore.memory(accountSpace.reference(accountId, spaceId), {
         chain: async () => ({ kind: "home", parent: accountId }),
         environment: world,
         principal: spacePrincipal(spaceId),

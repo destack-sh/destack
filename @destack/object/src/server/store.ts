@@ -678,6 +678,12 @@ export class ObjectStore {
         if (chain?.kind === "follower" || chain?.kind === "pending") {
             return store;
         }
+        // refuse a home whose reference and chain disagree on its parent
+        else if (chain?.kind === "home" && scope.scope !== chain.parent) {
+            throw new TypeError(
+                `scope '${scope.id}' is invalid: its reference is below '${scope.scope}', its chain's parent is '${chain.parent}'`,
+            );
+        }
 
         // write the row once below the parent, which the universe has without storing it
         const ancestors = scope.scope === Scope.universe.id ? [] : [scope.scope];

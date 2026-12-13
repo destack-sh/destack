@@ -954,6 +954,49 @@ test("refuse two installations of a package", async () => {
     ]);
 });
 
+test("check a home's parent against its chain", async () => {
+    // run in a world of its own, with a space's tables
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { space }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+
+    // open the space's home below a parent, its chain at the account
+    const accountId = "account-01996ab0-0000-7000-8000-000000000001";
+    const blobs = testBlobs(storage.database, world);
+    const open = async (parent: string) =>
+        await ObjectStore.memory(space.reference(parent, spaceId), {
+            servers: [],
+            chain: async () => ({ kind: "home", parent: accountId }),
+            environment: world,
+            principal: spacePrincipal(spaceId),
+            blobs,
+            origin: { package: PackageVersion.of(objectPackage) },
+            policies: [space],
+        });
+
+    // refuse a reference below the universe, then write the row below the account
+    const misplaced = await open(Scope.universe.id).catch((error: unknown) => error);
+    const store = await open(accountId);
+    const [row] = await Scope.read(store.database.snapshot(), [spaceId]);
+
+    expect([misplaced, row?.parent]).toEqual([
+        new TypeError(
+            `scope '${spaceId}' is invalid: its reference is below 'universe', its chain's parent is '${accountId}'`,
+        ),
+        accountId,
+    ]);
+});
+
 test("serve platform and package cards", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
