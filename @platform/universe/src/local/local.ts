@@ -42,7 +42,7 @@ import {
     DistributionPlatform,
 } from "@destack/package";
 import { BunDistribution } from "@destack/package/bun";
-import { BuildLayer } from "@destack/package/manifest";
+import { BuildLayer, LAYER_INDEX } from "@destack/package/manifest";
 import { type Identifier, present, schema, Version } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
 import { BunUniverse } from "@destack/universe/bun";
@@ -426,10 +426,10 @@ export class LocalUniverse {
         };
         const mail = LocalTransport.file(this.mail, environment.files);
 
-        // write this checkout's distribution unless a publish wrote one, built as the first publish releases it
-        const manifest = join(this.distribution, DISTRIBUTION_MANIFEST);
+        // write this checkout's distribution unless a readable one exists, built as the first publish releases it
+        const index = join(this.distribution, DISTRIBUTION_LAYER, LAYER_INDEX);
         let initial: { readonly version: string; readonly build: PlatformBuild } | undefined;
-        if (!(await environment.files.exists(manifest))) {
+        if (!(await environment.files.exists(index))) {
             const version = Version.first(environment.clock.now());
             const build = stack.use(
                 await PlatformBuild.build(CHECKOUT, environment, this.#buildOptions(version)),
