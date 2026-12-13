@@ -13,7 +13,6 @@ import {
     createEffect,
     createSignal,
     createUniqueId,
-    flush,
     For,
     type JSX,
     omit,
@@ -174,7 +173,6 @@ export class ComboboxControl {
         // forget the text typed, which chose nothing
         const before = this.autocomplete.value();
         this.#setTyped(undefined);
-        flush();
         const after = this.#label();
         if (before !== after) {
             this.properties.onInputValueChange?.(after);
