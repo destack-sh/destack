@@ -25,9 +25,13 @@ const AAL2 = 2;
 
 /** Test callers identifying themselves in a bearer, authenticated without a signature. */
 export const TestBearer = {
-    /** Write the authorization header a subject's test requests send: its key as the bearer. */
+    /** Write the authorization header a subject's test requests send: its key in base64url. */
     header(subject: Subject): string {
-        return `${BEARER_PREFIX}${Subject.key(subject)}`;
+        const token = new TextEncoder()
+            .encode(Subject.key(subject))
+            .toBase64({ alphabet: "base64url", omitPadding: true });
+
+        return `${BEARER_PREFIX}${token}`;
     },
 
     /** Write a subject's test request headers, through its actors, for an audience. */
@@ -70,7 +74,9 @@ export const TestBearer = {
 
     /** Read the subject a test request's bearer is the key of, refusing a request without one. */
     subject(request: Request): Subject {
-        return Subject.read(TestBearer.read(request));
+        const bytes = Uint8Array.fromBase64(TestBearer.read(request), { alphabet: "base64url" });
+
+        return Subject.read(new TextDecoder().decode(bytes));
     },
 
     /** Read the bearer of a test request, refusing a request without one. */
