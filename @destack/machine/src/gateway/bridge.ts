@@ -16,6 +16,7 @@ import {
     SocketMessage,
 } from "@destack/object/workload";
 import { Identifier, present, schema } from "@destack/schema";
+import { TelemetryScope } from "@destack/telemetry";
 import { MachineError } from "../error/index.ts";
 
 /** The WebSockets a machine forwards to other origins, each paired with one it opened there. */
@@ -66,16 +67,51 @@ export class SocketBridge {
             target,
         );
 
-        // answer once it opens, refusing one that closes first with the code and reason it closed with
+        // keep the failure the runtime reports before a close, such as a refused handshake
+        let failure: string | undefined;
+        opened.addEventListener(
+            "error",
+            (event) => {
+                failure = event instanceof ErrorEvent ? event.message : undefined;
+            },
+            { once: true },
+        );
+
+        // answer once it opens, refusing one that closes first with the code, reason and failure
         const ended = await new Promise<"open" | CloseEvent>((resolve) => {
             opened.addEventListener("open", () => resolve("open"), { once: true });
             opened.addEventListener("close", (event) => resolve(event), { once: true });
         });
         if (ended !== "open") {
+            // record the header bytes sent and the largest header, which a refused handshake may cite
+            const sizes = [...headers].map(
+                ([name, value]) => [name, name.length + value.length] as const,
+            );
+            const headersSize = sizes.reduce((sum, [, size]) => sum + size, 0);
+            const largest = sizes.toSorted((left, right) => right[1] - left[1]).at(0);
+            TelemetryScope.of(import.meta.destack.package, this.#environment.telemetry).log.warn(
+                "destack.bridge.refused",
+                {
+                    "url.full": target,
+                    "websocket.close.code": ended.code,
+                    "destack.bridge.headers.size": headersSize,
+                    ...(largest === undefined
+                        ? {}
+                        : {
+                              "destack.bridge.header.largest": largest[0],
+                              "destack.bridge.header.largest.size": largest[1],
+                          }),
+                },
+            );
+
+            // refuse with the code, reason and the runtime's failure
+            const closed = `closed with ${ended.code} '${ended.reason}'`;
+            const closeDetail = failure === undefined ? closed : `${closed}: '${failure}'`;
+
             return CallError.response(
                 MachineError.of(
                     "TARGET_UNREACHABLE",
-                    `could not open a socket to '${target}': closed with ${ended.code} '${ended.reason}'`,
+                    `could not open a socket to '${target}': ${closeDetail}`,
                 ),
                 this.#environment.telemetry,
             );

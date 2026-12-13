@@ -83,4 +83,18 @@ test("name the target and close event of a refused socket", async () => {
         "TARGET_UNREACHABLE",
         "could not open a socket to 'wss://machine.test/connect?scope=space-1': closed with 1006 ''",
     ]);
+
+    // expect a record of the headers the refused upgrade sent
+    const refused = simulation.telemetry.logs
+        .filter((record) => record.eventName === "destack.bridge.refused")
+        .map((record) => record.attributes);
+    expect(refused).toEqual([
+        {
+            "url.full": "wss://machine.test/connect?scope=space-1",
+            "websocket.close.code": 1006,
+            "destack.bridge.headers.size": 33,
+            "destack.bridge.header.largest": "connection",
+            "destack.bridge.header.largest.size": 17,
+        },
+    ]);
 });
