@@ -159,10 +159,13 @@ export function useAction<Inputs extends ActionInputs>(
 
     // title each value, an object by its row once the replica has it, none at once without any
     const chosen = createMemo((): readonly Choice[] | Promise<readonly Choice[]> => {
-        // keep an unset value only where the input lists it, such as no priority
+        // keep an unset value only where the input lists one, such as no priority
         const own = place();
         const asked = input();
-        const set = values().filter((value) => value !== null || asked?.value.kind === "choice");
+        const isNoneListed =
+            asked?.value.kind === "choice" &&
+            asked.value.choices.some((choice) => choice.value === null);
+        const set = values().filter((value) => value !== null || isNoneListed);
         if (own === undefined || asked === undefined || set.length === 0) {
             return [];
         }

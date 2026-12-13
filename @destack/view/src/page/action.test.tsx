@@ -1,6 +1,6 @@
 import { Localization, t, argument, plural } from "@destack/locale";
 import { expect, expectTypeOf, onTestFinished, test, vi } from "@destack/test";
-import { createMemo, createRoot, createSignal, flush, onCleanup } from "solid-js";
+import { createMemo, createRoot, createSignal, flush, Loading, onCleanup } from "solid-js";
 import {
     type Action,
     Keybinding,
@@ -425,6 +425,44 @@ test("read inputs from the handler", async () => {
         [["to", "task"], "Pack"],
         [undefined, undefined],
     ]);
+});
+
+test("title a set value, leaving out an unset one the input does not list", async () => {
+    // size a task by a listed size
+    const size = defineAction({
+        name: "size",
+        title: t`Size`,
+        input: { size: field.enum(["small", "large"]).labeled(t`Size`) },
+    });
+    const [set, setSet] = createSignal<JsonValue>("large");
+    const actions = new ActionRegistry();
+    actions.handle(size, { run: () => undefined, chosen: () => [set()] });
+    const { container } = render(
+        () => {
+            const own = useAction(() => ({ action: size, element: null }));
+
+            return (
+                <Loading fallback="">
+                    <output>{titlesOf(own.chosen())}</output>
+                </Loading>
+            );
+        },
+        { actions },
+    );
+    const shows = async (text: string) => {
+        await expect
+            .poll(() => {
+                flush();
+
+                return container.textContent;
+            })
+            .toBe(text);
+    };
+
+    // expect the listed title, then none once unset
+    await shows("large");
+    setSet(null);
+    await shows("");
 });
 
 test("run stroke sequences", async () => {
