@@ -410,7 +410,15 @@ export class HibernationHost {
             },
             message: (socket, message) =>
                 this.#enqueue(socket, () => this.#message(socket, message)),
-            close: (socket) => this.#enqueue(socket, () => this.#close(socket)),
+            close: (socket, code, reason) => {
+                // record the close the runtime saw, such as a drop for a message over the limit
+                this.#instruments.log.info("destack.socket.closed", {
+                    "destack.socket.instance": socket.attachment.instance,
+                    "websocket.close.code": code,
+                    "websocket.close.reason": reason,
+                });
+                this.#enqueue(socket, () => this.#close(socket));
+            },
         };
     }
 
