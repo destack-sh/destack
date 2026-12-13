@@ -681,7 +681,7 @@ function resolve(
     readonly then: readonly Check[];
 } {
     // set the repetition parameters to one outside the bench, as Go's -benchtime=1x does
-    const parameters = tier === "bench" ? scenario.parameters : once(scenario);
+    const parameters = tier === "bench" ? scenario.parameters : Scenario.once(scenario);
 
     // resolve the steps, then the end's checks
     const when = scenario.when.map((step) => Reference.resolve(step, parameters));
@@ -690,26 +690,6 @@ function resolve(
         .parse(scenario.then.map((check) => Reference.resolve(check, parameters)));
 
     return { when, then };
-}
-
-/** Set the parameters a scenario's operations repeat by to one, keeping their warm-ups. */
-function once(scenario: Scenario): Readonly<Record<string, number>> {
-    // find the parameters that named operations repeat by, except their warm-ups
-    const measured = scenario.when
-        .filter((step) => Operation.is(step))
-        .filter((step) => step.operation !== undefined);
-    const warmed = new Set(measured.flatMap((step) => Reference.names(step.warmup)));
-    const repeated = new Set(
-        measured.flatMap((step) => Reference.names(step.times)).filter((name) => !warmed.has(name)),
-    );
-
-    // set them to one
-    return Object.fromEntries(
-        Object.entries(scenario.parameters).map(([name, value]) => [
-            name,
-            repeated.has(name) ? 1 : value,
-        ]),
-    );
 }
 
 /** Name the first step two plays differ after, none when they agree. */
