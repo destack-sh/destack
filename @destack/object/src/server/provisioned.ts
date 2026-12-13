@@ -3,7 +3,7 @@ import type { Crypto } from "@destack/environment";
 import { accessRelationship, principal } from "@destack/access";
 import { Scope } from "@destack/sync";
 import { and, eq, now, Table } from "@destack/db";
-import type { BlobStore, DatabaseConnection, Watch } from "@destack/db/database";
+import type { BlobStore, DatabaseConnection, Reconciliation, Watch } from "@destack/db/database";
 import {
     Address,
     Plan,
@@ -13,7 +13,17 @@ import {
     type Step,
 } from "@destack/resource";
 import { ResourceError } from "@destack/resource/error";
-import { nth, Digest, Duration, type Identifier, present, schema, zip } from "@destack/schema";
+import {
+    nth,
+    Digest,
+    Duration,
+    type Identifier,
+    JsonValue,
+    present,
+    schema,
+    zip,
+} from "@destack/schema";
+import type { ObjectStore } from "./store.ts";
 import { ObjectController, type ObjectReconciliation } from "../object/controller.ts";
 import { AWAITING_APPROVAL, type Decision, Report, SYNCED } from "../object/status.ts";
 import type { ObjectType } from "../object/object.ts";
@@ -68,6 +78,11 @@ export class ResourceController {
     readonly #kind: Kind<schema.Schema, Provisioning>;
     /** The desired states read so far by digest, parsed by the kind, the latest read last. */
     readonly #states = new Map<Digest, unknown>();
+    /** Active reconciliations by resource identifier, serializing direct and watched passes. */
+    readonly #inFlight = new Map<
+        string,
+        { readonly generation: number; readonly run: Promise<void | "waiting"> }
+    >();
 
     /** Reconcile a kind's provisioned objects via its providers, refusing self-controlled ones. */
     constructor(object: ResourceType<"space">, options: ResourceControllerOptions) {
@@ -102,7 +117,7 @@ export class ResourceController {
     /** Declare the kind's controllers: one converging resources, one ending retention windows. */
     controllers(): ObjectController<ResourceType<"space">>[] {
         const reconcile = (reconciliation: ObjectReconciliation<ResourceType<"space">>) =>
-            this.#reconcile(reconciliation);
+            this.#reconcile(nth(reconciliation.rows, 0), reconciliation);
 
         return [
             {
@@ -130,20 +145,94 @@ export class ResourceController {
         );
     }
 
-    /** Reconcile one resource. */
-    #reconcile(
-        reconciliation: ObjectReconciliation<ResourceType<"space">>,
-    ): Promise<void | "waiting"> {
-        return ResourceController.#reconcileRow(
-            this.#object,
-            this.#kind,
-            nth(reconciliation.rows, 0),
-            reconciliation,
-            {
-                ...this.#options,
-                states: (_row, digests) => this.#read(reconciliation.store.blobs, digests),
-            },
+    /** Converge every unapplied live resource of this kind in a space directly. */
+    async provision(
+        store: ObjectStore,
+        scope: Identifier<"space">,
+        reconciliation: Reconciliation,
+    ): Promise<void> {
+        // read the space's live resources of this kind
+        const rows = await store.database
+            .snapshot()
+            .read(this.#object.table)
+            .findMany({ where: { scope } });
+        const pending = rows.filter((row) => {
+            if (row.deletedAt !== null || row.approval === null) {
+                return false;
+            }
+            const desired = [...row.states, ...row.drainingStates];
+
+            return (
+                !Provisioned.isObserved(row) ||
+                row.reference === null ||
+                !Provisioned.isSynced(row) ||
+                !JsonValue.equals(desired, row.appliedStates)
+            );
+        });
+        if (pending.length === 0) {
+            return;
+        }
+
+        // reconcile each pending resource, recording refusals without aborting the space pass
+        await Promise.all(
+            pending.map(async (row) => {
+                const context = ObjectController.context(
+                    store,
+                    this.#object,
+                    PROVISION_CONDITION,
+                    [row],
+                    reconciliation,
+                );
+                try {
+                    await this.#reconcile(row, context);
+                } catch (error) {
+                    const failure = Failure.of(error);
+                    if (failure.reason === "SCOPE_DENIED") {
+                        return;
+                    }
+                    if (Failure.isRefusal(error)) {
+                        const report = ObjectController.failed(failure);
+                        await context.mutate([
+                            Report.call(this.#object, row, report, PROVISION_CONDITION),
+                        ]);
+                    }
+                }
+            }),
         );
+    }
+
+    /** Reconcile one resource, serializing concurrent passes for the same identifier. */
+    #reconcile(row: Resource, reconciliation: ResourcePass): Promise<void | "waiting"> {
+        // join an active pass for the same generation, or queue behind an older generation
+        const existing = this.#inFlight.get(row.id);
+        if (existing !== undefined && existing.generation === row.generation) {
+            return existing.run;
+        }
+
+        // run the reconciliation after any older pass settles, then release the slot
+        const run = (async (): Promise<void | "waiting"> => {
+            if (existing !== undefined) {
+                await existing.run.catch(() => undefined);
+            }
+
+            return await ResourceController.#reconcileRow(
+                this.#object,
+                this.#kind,
+                row,
+                reconciliation,
+                {
+                    ...this.#options,
+                    states: (_row, digests) => this.#read(reconciliation.store.blobs, digests),
+                },
+            );
+        })().finally(() => {
+            if (this.#inFlight.get(row.id)?.run === run) {
+                this.#inFlight.delete(row.id);
+            }
+        });
+        this.#inFlight.set(row.id, { generation: row.generation, run });
+
+        return run;
     }
 
     /** Read the desired states of some digests a resource lists, each parsed once by the kind. */
@@ -199,15 +288,33 @@ export class ResourceController {
         } else if (approval === null) {
             return "waiting";
         }
-        // provision a resource whose specification changed and apply its desired states
+        // provision a resource whose specification changed and apply its desired states in one observe
         else if (!Provisioned.isObserved(row) || row.reference === null) {
-            const provisioned = await ResourceController.#provision(
-                object,
-                row,
-                reconciliation,
-                options,
-            );
-            await ResourceController.#apply(object, provisioned, approval, reconciliation, options);
+            const fields = await ResourceController.#provision(object, row, options);
+            const provisioned: Resource = {
+                ...row,
+                provider: fields.provider,
+                reference: fields.reference,
+                location: fields.location,
+            };
+            try {
+                await ResourceController.#apply(
+                    object,
+                    provisioned,
+                    approval,
+                    reconciliation,
+                    options,
+                    fields,
+                );
+            } catch (error) {
+                // record the provisioned reference before reporting an apply failure
+                await ResourceController.#observe(object, row, reconciliation, fields, {
+                    status: "unknown",
+                    reason: "Provisioned",
+                    message: fields.reference,
+                });
+                throw error;
+            }
         }
         // apply the desired states of a provisioned resource
         else {
@@ -215,13 +322,17 @@ export class ResourceController {
         }
     }
 
-    /** Provision a resource through its provider, recording the outcome and returning the row. */
+    /** Provision a resource through its provider, returning the fields to record. */
     static async #provision(
         object: ResourceType<"space">,
         row: Resource,
-        reconciliation: ResourcePass,
         options: ResourceControllerOptions,
-    ): Promise<Resource> {
+    ): Promise<{
+        readonly provider: string;
+        readonly reference: string;
+        readonly location: string | null;
+        readonly machine: ReturnType<typeof principal.machine.reference>;
+    }> {
         // select the requested provider or the first one providing the kind
         const provider = ResourceController.select(options.providers, row);
         if (provider === undefined) {
@@ -238,22 +349,17 @@ export class ResourceController {
             );
         }
 
-        // record the provider reference for this generation, a failure recorded as Synced
+        // provision through the provider and return the fields to observe
         const provisioned = await provider.provision
             .provision(ResourceRecord.of(provider.kind, row))
             .catch((error: unknown) => ResourceController.#unavailable(provider.code, error));
-        const fields = {
+
+        return {
             provider: provider.code,
             reference: provisioned.reference,
             location: provisioned.location ?? null,
             machine: principal.machine.reference(Scope.universe.id, options.machine),
         };
-
-        return await ResourceController.#observe(object, row, reconciliation, fields, {
-            status: "unknown",
-            reason: "Provisioned",
-            message: provisioned.reference,
-        });
     }
 
     /** Plan a resource toward its desired states, applying what its approvals allow. */
@@ -263,6 +369,7 @@ export class ResourceController {
         approval: Risk,
         reconciliation: ResourcePass,
         options: ReconcileOptions,
+        provisioned: NonNullable<Report["fields"]> = {},
     ): Promise<void> {
         // require the resource's provider
         const provider = ResourceController.select(options.providers, row);
@@ -273,7 +380,7 @@ export class ResourceController {
             );
         }
 
-        // skip resources whose desired states applied already,
+        // skip resources whose desired states applied already, flushing any fresh provision fields
         const desired = [...row.states, ...row.drainingStates];
         const stateDigest = await Digest.json(desired, reconciliation.store.environment.crypto);
         const appliedDigest = await Digest.json(
@@ -281,6 +388,14 @@ export class ResourceController {
             reconciliation.store.environment.crypto,
         );
         if (appliedDigest === stateDigest && Provisioned.isSynced(row)) {
+            if (Object.keys(provisioned).length > 0) {
+                await ResourceController.#observe(object, row, reconciliation, provisioned, {
+                    status: "true",
+                    reason: SYNCED,
+                    message: "0 steps applied",
+                });
+            }
+
             return;
         }
 
@@ -302,7 +417,7 @@ export class ResourceController {
                 object,
                 row,
                 reconciliation,
-                { plan: waiting },
+                { ...provisioned, plan: waiting },
                 { status: "unknown", reason: AWAITING_APPROVAL, message },
             );
         }
@@ -313,7 +428,7 @@ export class ResourceController {
                 object,
                 row,
                 reconciliation,
-                { plan: waiting },
+                { ...provisioned, plan: waiting },
                 { status: "unknown", reason: RECREATING, message },
             );
         }
@@ -327,6 +442,7 @@ export class ResourceController {
                 desired,
                 reconciliation,
                 options,
+                provisioned,
             );
         }
     }
@@ -410,6 +526,7 @@ export class ResourceController {
         states: readonly Digest[],
         reconciliation: ResourcePass,
         options: ReconcileOptions,
+        provisioned: NonNullable<Report["fields"]> = {},
     ): Promise<void> {
         // apply the plan, a failure leaving the next pass to plan again
         const record = ResourceRecord.of(provider.kind, row);
@@ -423,7 +540,7 @@ export class ResourceController {
             object,
             row,
             reconciliation,
-            { appliedStates: [...states], plan: null, approvedPlan: null },
+            { ...provisioned, appliedStates: [...states], plan: null, approvedPlan: null },
             { status: "true", reason: SYNCED, message },
         );
     }

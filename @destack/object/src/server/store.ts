@@ -65,6 +65,7 @@ import {
     type Controller,
     type DatabaseConnection,
     ReadSet,
+    type Reconciliation,
     type RowChange,
     type Snapshot,
     type BatchWriter,
@@ -1110,6 +1111,15 @@ export class ObjectStore {
     /** The providers reconciling the served kinds' resources, none for a store reconciling none. */
     get providers(): ResourceControllerOptions["providers"] {
         return this.#catalog.providers;
+    }
+
+    /** Converge every unapplied live resource in a space directly. */
+    async provision(scope: Identifier<"space">, reconciliation: Reconciliation): Promise<void> {
+        await Promise.all(
+            this.#catalog.resources.map((resource) =>
+                resource.provision(this, scope, reconciliation),
+            ),
+        );
     }
 
     /** The declarations installed object types resolve against: the types, policies and kinds. */

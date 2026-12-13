@@ -142,6 +142,8 @@ export class Catalog {
     readonly tables: readonly Table[];
     /** The served kinds' resources, each controlled by the loop its trait builds. */
     readonly provisioned: readonly ObjectType[];
+    /** The resource controllers reconciling the served kinds' resources. */
+    readonly resources: readonly ResourceController[];
     /** The providers reconciling the served kinds' resources. */
     readonly providers: ResourceControllerOptions["providers"];
     /** The machine running the provisioned resources, absent for a store reconciling none. */
@@ -182,6 +184,7 @@ export class Catalog {
         this.relations = fields.relations;
         this.tables = fields.tables;
         this.provisioned = fields.provisioned;
+        this.resources = fields.resources;
         this.providers = fields.providers;
         this.machine = fields.machine;
         this.known = fields.known;
@@ -375,6 +378,12 @@ export class Catalog {
             ]),
         ];
 
+        // build the resource controllers for served internal provisioned kinds
+        const controlled = Catalog.#control(
+            objects,
+            machine === undefined ? undefined : { providers, machine },
+        );
+
         return new Catalog({
             servers,
             isolates,
@@ -399,10 +408,8 @@ export class Catalog {
             replicated,
             followed: new RelationGraph([...follows, ...decided, ...local, ...events]),
             tables,
-            provisioned: Catalog.#control(
-                objects,
-                machine === undefined ? undefined : { providers, machine },
-            ),
+            provisioned: controlled.provisioned,
+            resources: controlled.resources,
             providers,
             machine,
             known: RelationGraph.known(objects, policies),
@@ -453,21 +460,33 @@ export class Catalog {
     static #control(
         objects: readonly ObjectType[],
         provisioned: ResourceControllerOptions | undefined,
-    ): ObjectType[] {
-        return provisioned === undefined
-            ? []
-            : objects
-                  .filter((object) => Provisioned.is(object))
-                  .filter(
-                      (object) =>
-                          object.provisioned?.kind.provisioned.management !== "external" &&
-                          provisioned.providers.some((provider) => provider.object.same(object)),
-                  )
-                  .map((object) =>
-                      object.implement({
-                          controllers: new ResourceController(object, provisioned).controllers(),
-                      }),
-                  );
+    ): {
+        readonly provisioned: readonly ObjectType[];
+        readonly resources: readonly ResourceController[];
+    } {
+        if (provisioned === undefined) {
+            return { provisioned: [], resources: [] };
+        }
+        const controlled = objects
+            .filter((object) => Provisioned.is(object))
+            .filter(
+                (object) =>
+                    object.provisioned?.kind.provisioned.management !== "external" &&
+                    provisioned.providers.some((provider) => provider.object.same(object)),
+            )
+            .map((object) => {
+                const controller = new ResourceController(object, provisioned);
+
+                return {
+                    object: object.implement({ controllers: controller.controllers() }),
+                    controller,
+                };
+            });
+
+        return {
+            provisioned: controlled.map((each) => each.object),
+            resources: controlled.map((each) => each.controller),
+        };
     }
 
     /** Build the authorizer over the objects, their scope types and other policies. */
