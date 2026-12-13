@@ -653,7 +653,7 @@ export class ObjectStore {
         });
     }
 
-    /** Open a store homing a scope with its row written. */
+    /** Open a store homing a scope, writing its row unless its chain delivers it. */
     static async memory(scope: ObjectReference, options: MemoryStoreOptions): Promise<ObjectStore> {
         // serve the packages as the scope's own, homing a partition scope's partition
         const types = options.servers.flatMap((server) =>
@@ -672,8 +672,14 @@ export class ObjectStore {
             ...options,
         });
 
-        // write the scope's row below its parent once, which the universe has without storing it
+        // leave the row of a follower or a pending chain to the chain, which delivers it
         const { environment } = store;
+        const chain = await store.chain(store.database.snapshot());
+        if (chain?.kind === "follower" || chain?.kind === "pending") {
+            return store;
+        }
+
+        // write the row once below the parent, which the universe has without storing it
         const ancestors = scope.scope === Scope.universe.id ? [] : [scope.scope];
         await store.database.commit(async (transaction) => {
             // leave a scope received already, and the universe
