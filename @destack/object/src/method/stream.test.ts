@@ -5,7 +5,7 @@ import { argument, plural, t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { users } from "../../tests/fixture/user.ts";
 import { ObjectCollection } from "../client/index.ts";
 import { field } from "../field/field.ts";
@@ -67,8 +67,9 @@ const tickerDatabase = defineDatabase({
     }),
 });
 
-test("stream a custom method over HTTP until aborted", async () => {
-    // serve a ticker whose watch method wakes on each commit to its table
+/** Serve tickers, counting the exits of their watch handlers. */
+async function serveTickers() {
+    // serve the space's tickers
     const simulation = testSimulation();
     const world = simulation.environment("server");
     const storage = await TestDatabase.create(tickerDatabase, {
@@ -77,7 +78,7 @@ test("stream a custom method over HTTP until aborted", async () => {
     });
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    let isExited = false;
+    const exits = { count: 0 };
     const watched = ticker.implement({
         methods: {
             watch: async function* (call) {
@@ -94,7 +95,7 @@ test("stream a custom method over HTTP until aborted", async () => {
                         await call.wait([ticker.table]);
                     }
                 } finally {
-                    isExited = true;
+                    exits.count += 1;
                 }
             },
         },
@@ -112,80 +113,81 @@ test("stream a custom method over HTTP until aborted", async () => {
     );
     onTestFinished(() => served[Symbol.asyncDispose]());
 
-    // create a ticker and open a watch stream over HTTP
-    const client = ObjectCollection.http(
-        tickerPackage,
-        served.as(principal.user.reference(Scope.universe.id, users.alice)).endpoint(tickerPackage),
-        world,
-    );
-    const created = await client.ticker.create({ spaceId, value: 1 });
+    // open alice's ticker client over HTTP or over a store connection
+    const alice = served.as(principal.user.reference(Scope.universe.id, users.alice));
+    const client = (transport: "http" | "connection") =>
+        transport === "http"
+            ? ObjectCollection.http(tickerPackage, alice.endpoint(tickerPackage), world)
+            : ObjectCollection.connection(
+                  tickerPackage,
+                  alice.connect(tickerPackage, { scope: spaceId }),
+              );
+
+    return { simulation, exits, client };
+}
+
+test.each(["http", "connection"] as const)(
+    "stream a custom method over %s until aborted",
+    async (transport) => {
+        // create a ticker and open its watch stream
+        const { simulation, exits, client } = await serveTickers();
+        const tickers = client(transport).ticker;
+        const created = await tickers.create({ spaceId, value: 1 });
+        const controller = new AbortController();
+        const stream = await tickers.watch(
+            { spaceId, id: created.id },
+            { signal: controller.signal },
+        );
+        const iterator = stream[Symbol.asyncIterator]();
+
+        // read the initial value, then wake on an update commit
+        const first = await iterator.next();
+        await tickers.update({ spaceId, id: created.id, value: 2 });
+        const second = await iterator.next();
+
+        // abort, then wait for the handler to exit
+        controller.abort();
+        await iterator.next().catch(() => undefined);
+        await simulation.waitUntil(() => exits.count === 1, 1000);
+
+        expect([
+            first.done === true ? undefined : first.value.row.value,
+            second.done === true ? undefined : second.value.row.value,
+            exits.count,
+        ]).toEqual([1, 2, 1]);
+    },
+);
+
+test("watch a list over a store connection", async () => {
+    // watch the space's tickers, then create and update one
+    const { client } = await serveTickers();
+    const tickers = client("connection").ticker;
     const controller = new AbortController();
-    const stream = await client.ticker.watch(
-        { spaceId, id: created.id },
-        { signal: controller.signal },
-    );
-    const iterator = stream[Symbol.asyncIterator]();
-
-    // read the initial value, then wake on an update commit
-    const first = await iterator.next();
-    await client.ticker.update({ spaceId, id: created.id, value: 2 });
-    const second = await iterator.next();
-
-    // abort the caller signal and confirm the server handler exits cleanly
-    controller.abort();
-    await iterator.next().catch(() => undefined);
-    await simulation.waitUntil(() => isExited, 1000);
-
-    expect([
-        first.done === true ? undefined : first.value.row.value,
-        second.done === true ? undefined : second.value.row.value,
-        isExited,
-    ]).toEqual([1, 2, true]);
-});
-
-test("stream a stateless list query over HTTP until aborted", async () => {
-    // serve tickers without opening any client replica
-    const simulation = testSimulation();
-    const world = simulation.environment("server");
-    const storage = await TestDatabase.create(tickerDatabase, {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    await openSpace(storage.database, world, spaceId);
-    const served = TestObjectStore.serve(
-        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(tickerPackage, {}))],
-            chain: async () => undefined,
-            environment: world,
-            origin: { package: PackageVersion.of(tickerPackage) },
-            principal: spacePrincipal(spaceId),
-            callKey: testCallKey,
-            events: await testEvents(storage.database, world),
-        }),
-    );
-    onTestFinished(() => served[Symbol.asyncDispose]());
-
-    // watch findMany over HTTP, then create and update a ticker
-    const client = ObjectCollection.http(
-        tickerPackage,
-        served.as(principal.user.reference(Scope.universe.id, users.alice)).endpoint(tickerPackage),
-        world,
-    );
-    const controller = new AbortController();
-    const watched = client.ticker.findMany({ scope: spaceId }).watch(controller.signal);
+    const watched = tickers.findMany({ scope: spaceId }).watch(controller.signal);
     const iterator = watched[Symbol.asyncIterator]();
     const empty = await iterator.next();
-    const created = await client.ticker.create({ spaceId, value: 10 });
+    const created = await tickers.create({ spaceId, value: 10 });
     const inserted = await iterator.next();
-    await client.ticker.update({ spaceId, id: created.id, value: 20 });
+    await tickers.update({ spaceId, id: created.id, value: 20 });
     const updated = await iterator.next();
     controller.abort();
-    await iterator.next().catch(() => undefined);
 
-    expect([
-        empty.done === true ? undefined : empty.value.map((row) => row.value),
-        inserted.done === true ? undefined : inserted.value.map((row) => row.value),
-        updated.done === true ? undefined : updated.value.map((row) => row.value),
-    ]).toEqual([[], [10], [20]]);
+    // expect the list on each commit
+    const values = (read: typeof empty) =>
+        read.done === true ? undefined : read.value.map((row) => row.value);
+    expect([values(empty), values(inserted), values(updated)]).toEqual([[], [10], [20]]);
+});
+
+test("refuse a live read over HTTP", async () => {
+    // watch tickers over HTTP
+    const world = testSimulation().environment("client");
+    const client = ObjectCollection.http(tickerPackage, { url: "https://store.test" }, world);
+    const watched = client.ticker.findMany({ scope: spaceId }).watch(new AbortController().signal);
+
+    // refuse it
+    expect(await refusal(watched[Symbol.asyncIterator]().next())).toEqual([
+        "BAD_REQUEST",
+        "READ_INVALID",
+        "live read of 'ticker' over HTTP is invalid: must use a replica or a store connection",
+    ]);
 });

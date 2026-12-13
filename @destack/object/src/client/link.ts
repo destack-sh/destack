@@ -5,54 +5,111 @@ import { RequestId } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import { Method } from "../method/method.ts";
 import { ListPage, MAX_PAGE_LIMIT } from "../method/page.ts";
-import type { ObjectType } from "../object/object.ts";
+import { LIST_METHOD, type ObjectType } from "../object/object.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import type { FindResult } from "../query/item.ts";
 import { ListFields, type ObjectQueryInput } from "../replica/replica.ts";
 import { Submission } from "./submission.ts";
 import type { ObjectSource } from "./collection.ts";
-import {
-    type ClientOptions,
-    type ClientTarget,
-    procedureCall,
-    type ProcedureCall,
-} from "./package.ts";
-import { Subscription, type SubscribeOptions } from "./query.ts";
+import { type ClientOptions, type ClientTarget, procedureCall } from "./package.ts";
 import { Observable } from "./observable.ts";
+import { Subscription, type SubscribeOptions } from "./query.ts";
+import type { ObjectConnection } from "../replica/connection.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
 
 /** The field naming a change's request, which its home deduplicates retries by. */
 const REQUEST_FIELD = "requestId";
 
-/** A page of a list method as it arrives over HTTP: its rows, its cursor and what it includes. */
+/** A page of a list method as it arrives: its rows, its cursor and what it includes. */
 const ARRIVED_PAGE = ListPage.schema(schema.jsonObject()).extend(ListFields);
 
-/** A list page as it arrives over HTTP. */
+/** A list page as it arrives. */
 type ArrivedPage = schema.Infer<typeof ARRIVED_PAGE>;
 
-/** A package's procedures over HTTP, read once through each type's list and get, and called. */
-export class ObjectLink implements ObjectSource {
-    /** Online: each read is whole once the endpoint answers it. */
-    readonly connection = new Observable<ObjectConnectionState>("online");
-    /** Call a procedure at the endpoint. */
-    readonly #procedure: ProcedureCall;
-    /** Name each change's request. */
-    readonly #environment: Environment;
-    /** The writer this link's ephemeral objects are keyed by. */
-    readonly #writerId: string;
+/** How a link reaches a package's methods: over HTTP, or over a store connection. */
+export interface ObjectTransport {
+    /** The transport's connection state. */
+    readonly connection: Observable<ObjectConnectionState>;
+    /** Call a method that changes objects. */
+    readonly change: (object: ObjectType, name: string, input: JsonObject) => Promise<unknown>;
+    /** Call a method that reads, or start a streaming method's values. */
+    readonly ask: (
+        object: ObjectType,
+        name: string,
+        input: JsonObject,
+        options?: { readonly signal?: AbortSignal },
+    ) => Promise<unknown>;
+    /** Stream a list call's page on each commit until the signal aborts. */
+    readonly watch: (
+        object: ObjectType,
+        name: string,
+        input: JsonObject,
+        signal: AbortSignal,
+    ) => AsyncIterable<unknown>;
+}
 
-    /** Link a package's procedures at an endpoint. */
-    constructor(
+/** The transports of links. */
+export const ObjectTransport = {
+    /** Reach a package's procedures over HTTP, refusing live reads. */
+    http(
         target: ClientTarget<ProcedureRouter>,
         options: ClientOptions,
         environment: Environment,
-    ) {
-        this.#procedure = procedureCall(target, options, environment);
-        this.#environment = environment;
-        this.#writerId = RequestId.create(environment);
+    ): ObjectTransport {
+        const procedure = procedureCall(target, options, environment);
+        const writerId = RequestId.create(environment);
+
+        return {
+            connection: new Observable<ObjectConnectionState>("online"),
+            change: (object, name, input) => {
+                // name the request for the home to deduplicate, or the writer of an ephemeral object
+                const named =
+                    object.storage === "ephemeral"
+                        ? { writerId }
+                        : { [REQUEST_FIELD]: RequestId.create(environment) };
+
+                return procedure([object.key, name], { ...named, ...input });
+            },
+            ask: (object, name, input, asked) => procedure([object.key, name], input, asked),
+            watch: (object) => {
+                throw ObjectError.of(
+                    "READ_INVALID",
+                    `live read of '${object.name}' over HTTP is invalid: must use a replica or a store connection`,
+                );
+            },
+        };
+    },
+
+    /** Reach a package's store over a connection. */
+    connection(connection: ObjectConnection): ObjectTransport {
+        return {
+            connection: connection.connection,
+            change: (object, name, input) => connection.run(object, name, input),
+            ask: async (object, name, input, asked) =>
+                object.method(name).isStreaming === true
+                    ? connection.watch(object, name, input, asked?.signal)
+                    : await connection.run(object, name, input),
+            watch: (object, name, input, signal) => connection.watch(object, name, input, signal),
+        };
+    },
+};
+
+/** A package's methods over a transport. */
+export class ObjectLink implements ObjectSource {
+    /** Reach the package's methods. */
+    readonly #transport: ObjectTransport;
+
+    /** Link a package's methods over a transport. */
+    constructor(transport: ObjectTransport) {
+        this.#transport = transport;
     }
 
-    /** Follow a query's objects live over the type's watch stream. */
+    /** The transport's connection state. */
+    get connection(): Observable<ObjectConnectionState> {
+        return this.#transport.connection;
+    }
+
+    /** Follow a query's objects live over the type's list. */
     rows(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
@@ -68,7 +125,7 @@ export class ObjectLink implements ObjectSource {
         );
     }
 
-    /** Follow an aggregate query's groups live over the type's watch stream. */
+    /** Follow an aggregate query's groups live over the type's list. */
     results(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
@@ -88,7 +145,7 @@ export class ObjectLink implements ObjectSource {
     upload(object: ObjectType): never {
         throw ObjectError.of(
             "FILE_INVALID",
-            `upload of '${object.name}' over HTTP is invalid: must use a page's client`,
+            `upload of '${object.name}' over a link is invalid: must use a page's client`,
         );
     }
 
@@ -132,7 +189,7 @@ export class ObjectLink implements ObjectSource {
                 ? {}
                 : { [field]: reference.scope };
         const input = ObjectLink.#scoped(object, name, { ...scoped, id: reference.id });
-        const record = await this.#procedure([object.key, name], input);
+        const record = await this.#transport.ask(object, name, input);
 
         return [
             mapValues<JsonObject, FindResult>(schema.jsonObject().parse(record), (value) => value),
@@ -150,15 +207,13 @@ export class ObjectLink implements ObjectSource {
         return schema.array(sync.AggregateGroup).parse(page?.groups ?? []);
     }
 
-    /** Call a method as one request, naming the request, or for an ephemeral object the writer. */
+    /** Call a method that changes objects. */
     call(object: ObjectType, name: string, input: JsonObject): Submission<unknown> {
-        // name the request for the home to deduplicate, or the writer of an ephemeral object
-        const named =
-            object.storage === "ephemeral"
-                ? { writerId: this.#writerId }
-                : { [REQUEST_FIELD]: RequestId.create(this.#environment) };
-        const scoped = ObjectLink.#scoped(object, name, input);
-        const answered = this.#procedure([object.key, name], { ...named, ...scoped });
+        const answered = this.#transport.change(
+            object,
+            name,
+            ObjectLink.#scoped(object, name, input),
+        );
 
         return new Submission(answered, answered);
     }
@@ -170,11 +225,7 @@ export class ObjectLink implements ObjectSource {
         input: JsonObject,
         options?: { readonly signal?: AbortSignal },
     ): Promise<unknown> {
-        return this.#procedure(
-            [object.key, name],
-            ObjectLink.#scoped(object, name, input),
-            options,
-        );
+        return this.#transport.ask(object, name, ObjectLink.#scoped(object, name, input), options);
     }
 
     /** Read a type's list pages in a scope, up to the query's limit. */
@@ -184,12 +235,12 @@ export class ObjectLink implements ObjectSource {
         scope: string | undefined,
     ): AsyncGenerator<ArrivedPage> {
         // find the type's list method and the field it takes the scope in, refusing a read naming none
-        const name = ObjectLink.#list(object);
+        const name = LIST_METHOD;
         const field = object.route.field;
         if (field !== undefined && scope === undefined) {
             throw ObjectError.of(
                 "READ_INVALID",
-                `read of '${object.name}' over HTTP is invalid: missing scope`,
+                `read of '${object.name}' is invalid: missing scope`,
             );
         }
         const scoped = field === undefined ? {} : { [field]: scope };
@@ -205,14 +256,14 @@ export class ObjectLink implements ObjectSource {
             const input = schema
                 .jsonObject()
                 .parse({ ...scoped, ...listed, limit: size, ...paged });
-            const page = ARRIVED_PAGE.parse(await this.#procedure([object.key, name], input));
+            const page = ARRIVED_PAGE.parse(await this.#transport.ask(object, name, input));
             yield page;
             read += page.items.length;
             cursor = page.cursor;
         } while (cursor !== null && read < limit);
     }
 
-    /** Stream a query's pages over the type's $watch procedure until aborted. */
+    /** Follow a query's pages live over the transport. */
     #watch<Value>(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
@@ -220,45 +271,32 @@ export class ObjectLink implements ObjectSource {
         shape: (page: ArrivedPage) => Value,
         read: () => Promise<Value>,
     ): Subscription<Value> {
-        // build the scoped watch input once, requiring a routed list method
-        ObjectLink.#list(object);
+        // refuse a read without a scope, then build the list input
+        const name = LIST_METHOD;
         const field = object.route.field;
         if (field !== undefined && scope === undefined) {
             throw ObjectError.of(
                 "READ_INVALID",
-                `read of '${object.name}' over HTTP is invalid: missing scope`,
+                `read of '${object.name}' is invalid: missing scope`,
             );
         }
         const scoped = field === undefined ? {} : { [field]: scope };
         const { columns: _columns, scopes: _scopes, ...listed } = query;
         const input = schema.jsonObject().parse({ ...scoped, ...listed });
-        const procedure = this.#procedure;
+        const transport = this.#transport;
 
         return {
             ready: Promise.resolve(),
             read,
             async *watch(signal) {
-                // open the SSE stream and abort it on early exit
-                const watching = new AbortController();
-                const stop = AbortSignal.any([signal, watching.signal]);
-                const stream = await procedure([object.key, "$watch"], input, { signal: stop });
-                if (!isAsyncIterable(stream)) {
-                    throw new TypeError(`'${object.name}.$watch' did not return an async iterable`);
-                }
+                // stream the list's pages in arrival order
                 let sequence = 0;
-                try {
-                    for await (const raw of stream) {
-                        if (signal.aborted) {
-                            return;
-                        }
-                        const page = ARRIVED_PAGE.parse(raw);
-                        yield {
-                            value: shape(page),
-                            position: { log: "", epoch: "", sequence: ++sequence },
-                        };
-                    }
-                } finally {
-                    watching.abort();
+                for await (const raw of transport.watch(object, name, input, signal)) {
+                    sequence += 1;
+                    yield {
+                        value: shape(ARRIVED_PAGE.parse(raw)),
+                        position: { log: "", epoch: "", sequence },
+                    };
                 }
             },
             close: async () => {},
@@ -318,36 +356,16 @@ export class ObjectLink implements ObjectSource {
         return page.items.map((item) => place(item));
     }
 
-    /** Find the name of a type's list method, refusing a type without one. */
-    static #list(object: ObjectType): string {
-        const found = Object.entries(object.methods).find(
-            ([, method]) => method.kind === "list" && Method.isRouted(method),
-        );
-        if (found === undefined) {
-            throw ObjectError.of(
-                "LIST_METHOD_NOT_FOUND",
-                `list method of '${object.name}' not found`,
-            );
-        }
-
-        return found[0];
-    }
-
-    /** Read a call's input, refusing one naming no scope, which nothing fills in over HTTP. */
+    /** Read a call's input, refusing one without a scope. */
     static #scoped(object: ObjectType, name: string, input: JsonObject): JsonObject {
         const field = object.route.field;
         if (field !== undefined && input[field] === undefined) {
             throw ObjectError.of(
                 "METHOD_INVALID",
-                `call of '${object.name}.${name}' over HTTP is invalid: missing '${field}'`,
+                `call of '${object.name}.${name}' is invalid: missing '${field}'`,
             );
         }
 
         return input;
     }
-}
-
-/** Decide whether a value is an async iterable. */
-function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
-    return typeof value === "object" && value !== null && Symbol.asyncIterator in value;
 }

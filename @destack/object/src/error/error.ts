@@ -20,7 +20,6 @@ export const ObjectError = defineErrorFamily({
         HOST_NOT_FOUND: {},
         INSTALLATION_NOT_FOUND: {},
         INSTANCE_NOT_FOUND: {},
-        LIST_METHOD_NOT_FOUND: {},
         OBJECT_NOT_FOUND: {},
         PACKAGE_NOT_FOUND: {},
         PUBLICATION_NOT_FOUND: {},

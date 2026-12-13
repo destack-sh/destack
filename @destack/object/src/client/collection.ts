@@ -29,10 +29,11 @@ import type {
 import type { ObjectQueryInput } from "../replica/replica.ts";
 import type { Submission } from "./submission.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
-import { ObjectLink } from "./link.ts";
+import { ObjectLink, ObjectTransport } from "./link.ts";
 import type { ClientOptions, ClientTarget, ObjectsOf } from "./package.ts";
 import { Subscription, ObjectQuery, type SubscribeOptions } from "./query.ts";
 import type { Observable } from "./observable.ts";
+import type { ObjectConnection } from "../replica/connection.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
 import type { Upload, UploadInput, UploadSource } from "../file/client.ts";
 
@@ -570,22 +571,35 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         }
     }
 
+    /** Read and call a package's object types over a store connection. */
+    static connection<const Handle extends { readonly objects: object }>(
+        handle: Handle,
+        connection: ObjectConnection,
+    ): ObjectClient<ObjectsOf<Handle>> {
+        return Collection.#link(handle, ObjectTransport.connection(connection));
+    }
+
     /** Read and call a package's object types once over HTTP at an endpoint, by key. */
     static http<const Handle extends ClientTarget<ProcedureRouter> & { readonly objects: object }>(
         target: Handle,
         options: ClientOptions,
         environment: Environment,
     ): ObjectClient<ObjectsOf<Handle>> {
-        // read and call through the package's procedures, refusing views, as nobody here is signed in to any space
-        const link = new ObjectLink(target, options, environment);
+        return Collection.#link(target, ObjectTransport.http(target, options, environment));
+    }
+
+    /** Read and call a package's object types over a transport. */
+    static #link<const Handle extends { readonly objects: object }>(
+        handle: Handle,
+        transport: ObjectTransport,
+    ): ObjectClient<ObjectsOf<Handle>> {
+        // refuse views
+        const link = new ObjectLink(transport);
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a package's objects are its object types by route key
-        const objects = target.objects as ObjectsOf<Handle>;
+        const objects = handle.objects as ObjectsOf<Handle>;
 
         return Collection.each(link, objects, () => {
-            throw ObjectError.of(
-                "VIEW_INVALID",
-                "view is invalid: a link reads no views, as it runs for nobody in no space",
-            );
+            throw ObjectError.of("VIEW_INVALID", "view is invalid: a link reads no views");
         });
     }
 }
