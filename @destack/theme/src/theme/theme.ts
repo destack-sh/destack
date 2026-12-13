@@ -267,6 +267,18 @@ export class Theme {
     readonly definition: ThemeDefinition;
     /** The color roles with the theme's replacements, under its accent. */
     readonly roles: Roles;
+    /** The seed of surfaces, text and lines. */
+    readonly base: string;
+    /** The corner treatment. */
+    readonly radius: Radius;
+    /** The interface scale. */
+    readonly scaling: Scaling;
+    /** The density a person's density setting overrides. */
+    readonly density: Density;
+    /** The text styles the theme changes. */
+    readonly text: Readonly<Partial<Record<TextStyleName, TextOverride>>>;
+    /** The defaults it gives components. */
+    readonly components: readonly ComponentDefaults[];
     /** The seed of the theme's accent. */
     readonly #accent: string;
     /** The palettes of each hue, by seed. */
@@ -278,8 +290,16 @@ export class Theme {
 
     /** Create a theme, applying its role replacements under its accent. */
     constructor(definition: ThemeDefinition) {
-        // set the definition, then apply its replacements under its accent
+        // set the definition and fill its defaults
         this.definition = definition;
+        this.base = definition.base ?? DEFAULT_BASE;
+        this.radius = definition.radius ?? DEFAULT_RADIUS;
+        this.scaling = definition.scaling ?? DEFAULT_SCALING;
+        this.density = definition.density ?? DEFAULT_DENSITY;
+        this.text = definition.text ?? {};
+        this.components = definition.components ?? [];
+
+        // apply the replacements under the accent
         this.#accent = this.color(definition.accent ?? DEFAULT_ACCENT);
         this.roles = this.#rolesOf();
     }
@@ -287,11 +307,6 @@ export class Theme {
     /** The name. */
     get name(): string {
         return this.definition.name;
-    }
-
-    /** The defaults it gives components. */
-    get components(): readonly ComponentDefaults[] {
-        return this.definition.components ?? [];
     }
 
     /** Derive the theme over another background, such as a selected row's. */
@@ -427,7 +442,7 @@ export class Theme {
     seed(hue: Hue): string {
         const own = this.definition.hues?.[hue];
 
-        return own ?? (hue === "gray" ? (this.definition.base ?? DEFAULT_BASE) : DEFAULT_HUES[hue]);
+        return own ?? (hue === "gray" ? this.base : DEFAULT_HUES[hue]);
     }
 
     /** List the swatches' seeds by token name: the accent, the statuses, the series, the hues. */
@@ -511,7 +526,7 @@ export class Theme {
 
         // grow the base and the hue
         const palettes: Palettes = {
-            base: Palette.of(this.definition.base ?? DEFAULT_BASE),
+            base: Palette.of(this.base),
             hue: Palette.of(hue),
         };
         this.#palettes.set(hue, palettes);
@@ -542,9 +557,8 @@ export class Theme {
 
     /** Select the length factor of a token family. */
     #factor(family: string, display: Display): number | undefined {
-        const scaling = Number.parseInt(this.definition.scaling ?? DEFAULT_SCALING, 10) / 100;
-        const density =
-            DENSITY_SCALES[display.density ?? this.definition.density ?? DEFAULT_DENSITY];
+        const scaling = Number.parseInt(this.scaling, 10) / 100;
+        const density = DENSITY_SCALES[display.density ?? this.density];
         switch (family) {
             case "color":
             case "swatch":
@@ -557,7 +571,7 @@ export class Theme {
             case "width":
                 return scaling * density;
             case "radius":
-                return scaling * RADIUS_SCALES[this.definition.radius ?? DEFAULT_RADIUS];
+                return scaling * RADIUS_SCALES[this.radius];
             case "text":
                 return scaling * TEXT_SCALES[display.textSize];
             case "font":
@@ -604,7 +618,7 @@ export class Theme {
 
         // change the text styles the theme overrides, sizes scaled by the person's text size
         const scale = present(this.#factor("text", display), "the text factor");
-        for (const [name, override] of Object.entries(this.definition.text ?? {})) {
+        for (const [name, override] of Object.entries(this.text)) {
             const entry = TOKENS.entry(["text", name]);
             if (override.size !== undefined) {
                 style[entry.member("fontSize")] = sizeOf(override.size, scale);
@@ -625,7 +639,7 @@ export class Theme {
         }
 
         // square the full radius of a theme with square corners
-        if (this.definition.radius === "none") {
+        if (this.radius === "none") {
             style[TOKENS.entry(["radius", "full"]).variable] = "0px";
         }
 
