@@ -11,6 +11,7 @@ import { field } from "@destack/object";
 import { t } from "@destack/locale";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { ScrollerContext } from "../scroll-area/scroller.ts";
+import { bleed } from "./bleed.stylex.ts";
 
 /** The widths of a page's column. */
 const PAGE_WIDTHS = {
@@ -49,6 +50,7 @@ const styles = style.create({
         overflow: "auto",
         paddingBlock: space[8],
         paddingInline: space[8],
+        containerType: "inline-size",
     },
     // centre the column beside the aside at a readable width, with gaps between its children
     column: {
@@ -58,6 +60,15 @@ const styles = style.create({
         width: "100%",
         maxWidth: width.page,
         marginInline: "auto",
+        [bleed.gutter]: `calc(max(0px, (100cqw - ${width.page}) / 2) + ${space[8]})`,
+    },
+    // widen past the column to the main content's edges, keeping the column's edges as the inset
+    bleed: {
+        display: "flex",
+        flexDirection: "column",
+        minWidth: 0,
+        marginInline: `calc(-1 * ${bleed.gutter})`,
+        [bleed.inset]: bleed.gutter,
     },
     // start the aside's first heading level with the main column's title
     aside: {
@@ -78,6 +89,7 @@ const styles = style.create({
     // narrow the column to a form's rows
     form: {
         maxWidth: width.form,
+        [bleed.gutter]: `calc(max(0px, (100cqw - ${width.form}) / 2) + ${space[8]})`,
     },
     // stack the cover, icon, title and description, with the controls at the start
     header: {
@@ -168,6 +180,11 @@ export const PageMain = defineComponent({
 
 /** The properties of a page's document, the native element's attributes included. */
 export type PageMainProperties = ComponentProperties<typeof PageMain>;
+
+/** Render full-bleed content, such as a board, across the page's width, in line with its column. */
+export function PageBleed(properties: PageElementProperties<HTMLDivElement>): JSX.Element {
+    return renderElement("div", "page-bleed", properties, styles.bleed);
+}
 
 /** Render the column beside a page's main content, such as the properties of its object. */
 export function PageAside(properties: PageElementProperties): JSX.Element {

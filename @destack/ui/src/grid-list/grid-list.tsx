@@ -30,7 +30,7 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
-import { ScrollerContext } from "../scroll-area/scroller.ts";
+import { followOffset, type Scroll, ScrollerContext } from "../scroll-area/scroller.ts";
 import { cellMarker } from "./marker.stylex.ts";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { Hover, type InteractionEvent, Press } from "../interaction/index.ts";
@@ -773,25 +773,14 @@ export class GridListControl<Item> {
                 return () => this.#setViewport(undefined);
             }
 
-            // scroll the rows with the page around them, from where they start in it
-            const follow = () => {
-                const top = viewport.getBoundingClientRect().top;
-                const start = page.getBoundingClientRect().top;
-                this.#setMargin(top - start + page.scrollTop);
-            };
-            follow();
+            // scroll the rows with the page around them, following where they start in it
+            const stop = followOffset(viewport, page, this.#setMargin);
             this.#setViewport(page);
             this.#setFlow(viewport);
 
-            // follow where the rows start as the page scrolls or resizes
-            page.addEventListener("scroll", follow, { passive: true });
-            const resizes = new ResizeObserver(follow);
-            resizes.observe(page);
-
             return () => {
                 // let the page go as the rows unmount
-                page.removeEventListener("scroll", follow);
-                resizes.disconnect();
+                stop();
                 this.#setFlow(undefined);
                 this.#setViewport(undefined);
             };
@@ -1127,15 +1116,12 @@ export function GridList<Item>(properties: GridListProperties<Item>): JSX.Elemen
     return renderElement("div", "grid-list", rest, styles.list, merge(attributes, rows));
 }
 
-/** What scrolls a grid list's rows: its viewport, or the page around it. */
-export type GridListScroll = "self" | "page";
-
 /** The properties of a grid list's viewport. */
 export type GridListViewportProperties = GridListElementProperties<
     JSX.HTMLAttributes<HTMLDivElement>
 > & {
     /** What scrolls the rows: the viewport itself, by default, or the page around it. */
-    readonly scroll?: GridListScroll;
+    readonly scroll?: Scroll;
 };
 
 /** Render the element that scrolls the nearest grid list, or that a page around it scrolls. */

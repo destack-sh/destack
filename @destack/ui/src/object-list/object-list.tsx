@@ -48,10 +48,10 @@ import {
     GridListProvider,
     GridListGroupHeader,
     type GridListGroupHeaderProperties,
-    type GridListScroll,
     GridListViewport,
 } from "../grid-list/index.ts";
 import { Icon } from "../icon/index.ts";
+import type { Scroll } from "../scroll-area/scroller.ts";
 import { ObjectFieldValue, type ObjectFieldValueProperties, Value } from "../value-field/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { objectList } from "./object-list.stylex.ts";
@@ -442,7 +442,7 @@ export function ObjectList<Row extends ObjectRow>(
 /** The properties of a list's viewport. */
 export type ObjectListViewportProperties = ObjectListElementProperties<HTMLDivElement> & {
     /** What scrolls the rows: the viewport itself, by default, or the page around it. */
-    readonly scroll?: GridListScroll;
+    readonly scroll?: Scroll;
 };
 
 /** Render the area of a list that scrolls its rows, or that a page around it scrolls. */

@@ -18,6 +18,7 @@ import {
 } from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { CollectionBuilder } from "../collection/index.ts";
+import { followOffset, type Scroll, ScrollerContext } from "../scroll-area/scroller.ts";
 import { mergeProperties, renderElement, type Render } from "../render/index.ts";
 import type { Axis } from "../position/index.ts";
 import {
@@ -328,6 +329,8 @@ export interface VirtualListProperties extends Omit<
 > {
     /** The axis the items run along, vertical by default. */
     readonly orientation?: Axis;
+    /** What scrolls the items: the list itself, by default, or the page around it. */
+    readonly scroll?: Scroll;
     /** The number of lanes across the scroll, such as the columns of a grid, one by default. */
     readonly lanes?: number;
     /** The room between items, in pixels or as a CSS length such as a space token. */
@@ -350,12 +353,34 @@ export interface VirtualListProperties extends Omit<
 
 /** Render a long list that scrolls, with only the items in view in the document. */
 export function VirtualList(properties: VirtualListProperties): JSX.Element {
-    // follow the scrolling element
+    // follow the scrolling element: the list itself, or the page around it
     const locale = useLocale();
     const environment = useEnvironment();
-    const [scroller, setScroller] = createSignal<HTMLElement>();
+    const [list, setList] = createSignal<HTMLElement>();
     const orientation = untrack(() => properties.orientation ?? "vertical");
     const isAnchoredToEnd = untrack(() => properties.anchorTo === "end");
+    const scroll = untrack(() => properties.scroll ?? "self");
+    const page = useContext(ScrollerContext);
+
+    // refuse a page scroll outside a page, or one across or from the end
+    if (scroll === "page" && page === null) {
+        throw new TypeError("virtual list with page scroll needs a scroller around it");
+    } else if (scroll === "page" && (orientation === "horizontal" || isAnchoredToEnd)) {
+        throw new TypeError("virtual list with page scroll needs to run down from its start");
+    }
+    const scroller = scroll === "page" && page !== null ? page : list;
+
+    // follow where the items start in the page that scrolls them, unknown until the list mounts
+    const [offset, setOffset] = createSignal<number | undefined>(undefined, { ownedWrite: true });
+    if (scroll === "page") {
+        createEffect(
+            () => ({ list: list(), page: scroller() }),
+            (next) =>
+                next.list === undefined || next.page === undefined
+                    ? undefined
+                    : followOffset(next.list, next.page, setOffset),
+        );
+    }
 
     // take the loader's size as the room before the items in a list anchored to its end
     const loaders = new CollectionBuilder<Accessor<HTMLElement | undefined>>();
@@ -370,6 +395,11 @@ export function VirtualList(properties: VirtualListProperties): JSX.Element {
     };
     const loaderSize = createElementSize(() => loaders.items()[0]?.());
     const scrollMargin = () => {
+        // start the items where the list starts in the page around it
+        if (scroll === "page") {
+            return offset() ?? 0;
+        }
+
         // take no room for a loader after the items, nor before it is measured
         const size = orientation === "vertical" ? loaderSize.height : loaderSize.width;
 
@@ -457,7 +487,8 @@ export function VirtualList(properties: VirtualListProperties): JSX.Element {
         estimateSize: () => layout().estimateSize,
         paddingStart: reach,
         paddingEnd: reach,
-        isEnabled: () => gapPixels() !== undefined,
+        // lay items out once the gap is measured, and in a page once the items' start in it is known
+        isEnabled: () => gapPixels() !== undefined && (scroll === "self" || offset() !== undefined),
         scrollElement: scroller,
         orientation,
         lanes: () => properties.lanes ?? 1,
@@ -516,6 +547,7 @@ export function VirtualList(properties: VirtualListProperties): JSX.Element {
     const rest = omit(
         properties,
         "orientation",
+        "scroll",
         "lanes",
         "gap",
         "overscan",
@@ -541,7 +573,7 @@ export function VirtualList(properties: VirtualListProperties): JSX.Element {
                 "div",
                 "virtual-list",
                 rest,
-                () => [styles.list, styles[orientation]],
+                () => [styles.list, scroll === "self" && styles[orientation]],
                 mergeProperties(
                     {
                         "data-orientation": orientation,
@@ -563,7 +595,7 @@ export function VirtualList(properties: VirtualListProperties): JSX.Element {
                             );
                         },
                     },
-                    { ref: setScroller },
+                    { ref: setList },
                 ),
             )}
         </VirtualListContext>

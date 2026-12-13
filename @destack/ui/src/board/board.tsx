@@ -67,6 +67,8 @@ import {
     type VirtualWindow,
 } from "../virtual-list/index.ts";
 import type { DragItem } from "../drag/index.ts";
+import { bleed } from "../page/bleed.stylex.ts";
+import type { Scroll } from "../scroll-area/scroller.ts";
 import {
     Sortable,
     SortableContainer,
@@ -109,6 +111,9 @@ const styles = style.create({
         overscrollBehaviorX: "contain",
         scrollSnapType: "x proximity",
         paddingBlockEnd: space[2],
+        // keep room for the cards' edges, and the columns in line with a page's column at full bleed
+        paddingInline: `max(${space[3]}, ${bleed.inset})`,
+        scrollPaddingInline: `max(${space[3]}, ${bleed.inset})`,
     },
     columns: {
         display: "flex",
@@ -457,6 +462,8 @@ export interface BoardComposition {
 export interface BoardProperties extends SortableElementProperties<
     JSX.HTMLAttributes<HTMLDivElement>
 > {
+    /** What scrolls the columns' cards: each column, by default, or the page around the board. */
+    readonly scroll?: Scroll;
     /** Handle a person moving a card into a cell between two cards, once per card moved. */
     readonly onItemMove?: (move: BoardMove) => void;
     /** Handle a person moving a column between two columns, absent to fix the columns in place. */
@@ -1624,6 +1631,7 @@ export function Board(properties: BoardProperties): JSX.Element {
     };
     const rest = omit(
         properties,
+        "scroll",
         "onItemMove",
         "onColumnMove",
         "onAction",
@@ -2188,7 +2196,11 @@ export function BoardColumnContent<Item>(
                     {...style.attrs(isHidden() ? styles.hidden : styles.cards)}
                 >
                     {hasItems(properties) ? (
-                        <BoardCards items={properties} isVirtual={cell.lane === undefined} />
+                        <BoardCards
+                            items={properties}
+                            isVirtual={cell.lane === undefined}
+                            scroll={control.properties.scroll ?? "self"}
+                        />
                     ) : (
                         properties.children
                     )}
@@ -2204,12 +2216,14 @@ function BoardCards<Item>(properties: {
     readonly items: BoardItems<Item>;
     /** Whether only the cards in view are drawn. */
     readonly isVirtual: boolean;
+    /** What scrolls the cards in view: their column, or the page around the board. */
+    readonly scroll: Scroll;
 }): JSX.Element {
-    const { isVirtual, items } = untrack(() => ({ ...properties }));
+    const { isVirtual, items, scroll } = untrack(() => ({ ...properties }));
     const render = (item: Item): JSX.Element => items.children(item);
 
     return isVirtual ? (
-        <VirtualList gap={space[2]} xstyle={styles.virtual}>
+        <VirtualList gap={space[2]} scroll={scroll} xstyle={styles.virtual}>
             <VirtualListItems
                 each={items.each}
                 estimateSize={(index) => items.estimateSize?.(index) ?? CARD_HEIGHT}
