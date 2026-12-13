@@ -495,6 +495,9 @@ export const SCOPE_READ = "read";
 /** The permission finding a scope without reading it, such as a guest's of a space. */
 export const SCOPE_LIST = "list";
 
+/** The name of every object type's list method. */
+export const LIST_METHOD = "list";
+
 /** The permission to replicate the access rows of the scopes above a scope. */
 export const REPLICATE = "replicate";
 
@@ -4947,6 +4950,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             throw ObjectError.of(
                 "METHOD_INVALID",
                 `method '${taken}' of object '${written.name}' is invalid: reserved for collections`,
+            );
+        }
+
+        // refuse a list method under another name
+        const misnamed = Object.entries(built ?? {}).find(
+            ([name, method]) => method.kind === "list" && name !== LIST_METHOD,
+        );
+        if (misnamed !== undefined) {
+            throw ObjectError.of(
+                "METHOD_INVALID",
+                `method '${misnamed[0]}' of object '${written.name}' is invalid: must be named '${LIST_METHOD}'`,
             );
         }
         const expanded = Customizable.expand(

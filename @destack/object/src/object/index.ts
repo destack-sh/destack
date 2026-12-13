@@ -18,6 +18,7 @@ export {
     type ObjectOf,
     type ObjectConfiguration,
     SCOPE_READ,
+    LIST_METHOD,
     type Attachment,
     type InstanceOf,
     type ObjectDefinition,

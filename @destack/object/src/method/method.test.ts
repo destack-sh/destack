@@ -185,6 +185,28 @@ test("refuse scoped methods reading past their scope", () => {
     ]);
 });
 
+test("refuse a list method under another name", () => {
+    // refuse a list method named find
+    expect(() =>
+        defineObject(
+            {
+                name: "note",
+                plural: "notes",
+                title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+                scope: space,
+                fields: {},
+                access: { permissions: { list: through("scope", "read") } },
+            },
+            (declared) => ({ find: declared.list() }),
+        ),
+    ).toThrow(
+        ObjectError.of(
+            "METHOD_INVALID",
+            "method 'find' of object 'note' is invalid: must be named 'list'",
+        ),
+    );
+});
+
 test("route named creations", () => {
     // declare a type created by create and by import
     const note = defineObject(
