@@ -1,7 +1,7 @@
 import { TaskGroup } from "@destack/environment";
 import { principal } from "@destack/access";
 import { connectBunSqlite } from "@destack/db/bun";
-import { DeviceReplica } from "@destack/object/device";
+import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import { TestObjectStore } from "@destack/object/test";
 import type { Simulation } from "@destack/environment/simulation";
 import type { PackageId } from "@destack/package";
@@ -51,7 +51,7 @@ export async function followScope(
     caller: ObjectReference,
     device: Identifier<"device"> = Identifier.create("device", served.environment),
 ): Promise<
-    DeviceReplica<{
+    DeviceClient<{
         readonly setting: typeof setting;
         readonly deviceSetting: typeof deviceSetting;
     }>
