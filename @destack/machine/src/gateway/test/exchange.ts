@@ -40,18 +40,9 @@ export class RecordingTokenExchange implements TokenExchange {
                 actors: [installation],
                 grants:
                     asked.grants.length > 0
-                        ? asked.grants.map((id) => ({
-                              id,
-                              scope: asked.subject.id,
-                              permissions: [],
-                          }))
-                        : [
-                              {
-                                  id: Identifier.create("grant", this.#environment),
-                                  scope: asked.subject.id,
-                                  permissions: [],
-                              },
-                          ],
+                        ? asked.grants
+                        : [Identifier.create("grant", this.#environment)],
+                permissions: [],
             },
             credential: {
                 kind: "session",

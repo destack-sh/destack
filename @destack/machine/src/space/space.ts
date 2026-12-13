@@ -1455,7 +1455,7 @@ export class Space {
         const key = JSON.stringify([
             Subject.key(subject),
             actors.map((actor) => Subject.key(actor)),
-            grants.map((grant) => grant.id),
+            grants,
             requested,
         ]);
 

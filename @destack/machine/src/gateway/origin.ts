@@ -444,7 +444,7 @@ export class InstallationOriginServer {
         return await this.#sign(OriginSession, {
             sub: schema.identifier("user").parse(person.subject.id),
             credential: person.credential,
-            grant: present(grant, "the person's grant to the installation").id,
+            grant: present(grant, "the person's grant to the installation"),
             installation: found.id,
             revision: found.current === null ? null : found.current.id,
             exp: Math.floor(now / 1000) + LAUNCH_SECONDS,
@@ -786,7 +786,7 @@ export class InstallationOriginServer {
         return {
             sub: schema.identifier("user").parse(caller.subject.id),
             credential: within.data,
-            grant: grant.id,
+            grant,
             installation: found.id,
             revision: found.current === null ? null : found.current.id,
         };

@@ -374,7 +374,8 @@ test("call the universe for a person under an installation's grant", async () =>
     const signer = {
         subject: owner.subject,
         actors: [notes],
-        grants: [{ id: granted.id, scope: owner.id, permissions: granted.permissions }],
+        grants: [granted.id],
+        permissions: granted.permissions,
     };
     const called = await remote.call(
         Scope.universe.id,

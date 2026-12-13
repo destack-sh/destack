@@ -180,6 +180,7 @@ export class PartitionRemote implements ObjectRemote, Disposable {
         const subject = signer?.subject ?? space.principal;
         const actors = signer?.actors ?? [];
         const grants = signer?.grants ?? [];
+        const permissions = signer?.permissions ?? [];
         const isSpace = Subject.same(subject, space.principal);
         const packageId = PartitionRemote.#packageOf(calls);
         if (grants.length === 0 && (isSpace || principal.installation.is(subject))) {
@@ -191,7 +192,10 @@ export class PartitionRemote implements ObjectRemote, Disposable {
         }
 
         // act on behalf of a person or a delegate under the grant the calls need
-        const { key, credential } = await space.represent({ subject, actors, grants }, calls);
+        const { key, credential } = await space.represent(
+            { subject, actors, grants, permissions },
+            calls,
+        );
 
         return this.#connect(key, credential, packageId);
     }
