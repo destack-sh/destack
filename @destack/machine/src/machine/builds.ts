@@ -55,8 +55,8 @@ const RESOLVED_DEPENDENCIES = 256;
 /** The prefix of the root retaining a space's builds in its machine's builds. */
 const SPACE_ROOT_PREFIX = "space:";
 
-/** The immutable revision description of an image, before storing its blobs per space. */
-export interface ImageRevision {
+/** The immutable revision spec of a build image, before storing its blobs per space. */
+export interface BuildImageRevision {
     /** The installable builds the image requires. */
     readonly dependencies: PackageBuild[];
     /** The state blobs its declarations require, by declaration name. */
@@ -67,24 +67,24 @@ export interface ImageRevision {
     readonly declarations: BlobUpload;
 }
 
-/** The object descriptions an image's own builds declare, with its root package identifier. */
-interface ImageObjects {
+/** The object descriptions a build image's own builds declare, with its root package identifier. */
+interface BuildImageObjects {
     /** The image's root package identifier. */
     readonly root: PackageId;
     /** The object descriptions of the image's non-builtin builds. */
     readonly descriptions: readonly ObjectDescription[];
 }
 
-/** Cached immutable metadata of one image digest on a machine. */
-export class MachineImage {
+/** Cached immutable metadata of one build image digest. */
+class BuildImageEntry {
     /** The image's non-builtin object descriptions and root package, loaded once. */
-    #objects: Promise<ImageObjects> | undefined;
+    #objects: Promise<BuildImageObjects> | undefined;
     /** The image's root build declarations, loaded once. */
     #declarations: Promise<graph.Declaration[]> | undefined;
     /** The image's required space settings, loaded once. */
     #requiredSettings: Promise<readonly Setting[]> | undefined;
-    /** The image's revision description, computed once. */
-    #revision: Promise<ImageRevision> | undefined;
+    /** The image's revision spec, computed once. */
+    #revision: Promise<BuildImageRevision> | undefined;
     /** The image's installable dependencies, resolved once. */
     #dependencies: Promise<PackageBuild[]> | undefined;
     /** The image's opened root build reader, loaded once. */
@@ -95,7 +95,7 @@ export class MachineImage {
     readonly #maps = new Map<string, Promise<ImportMap>>();
 
     /** Load the image's non-builtin object descriptions and root package once. */
-    objects(read: () => Promise<ImageObjects>): Promise<ImageObjects> {
+    objects(read: () => Promise<BuildImageObjects>): Promise<BuildImageObjects> {
         this.#objects ??= read().catch((error: unknown) => {
             this.#objects = undefined;
             throw error;
@@ -127,7 +127,7 @@ export class MachineImage {
     }
 
     /** Describe the image's revision once. */
-    revision(describe: () => Promise<ImageRevision>): Promise<ImageRevision> {
+    revision(describe: () => Promise<BuildImageRevision>): Promise<BuildImageRevision> {
         this.#revision ??= describe().catch((error: unknown) => {
             this.#revision = undefined;
             throw error;
@@ -231,8 +231,8 @@ export class BuildCache {
     readonly destack: string;
     /** The shared declared-type cache. */
     readonly #types: Cache<Promise<readonly ObjectType[]>>;
-    /** Cached per-digest image metadata. */
-    readonly #images: Cache<MachineImage>;
+    /** Cached per-digest build image metadata. */
+    readonly #images: Cache<BuildImageEntry>;
     /** Cached dependency resolutions by manifest digest. */
     readonly #dependencies: Cache<Promise<PackageBuild | undefined>>;
     /** In-flight pulls by package, root kind, digest and runtime set. */
@@ -587,12 +587,12 @@ export class BuildCache {
     }
 
     /** Return the cached metadata entry for an immutable image digest. */
-    image(digest: Digest): MachineImage {
-        return this.#images.take(digest, () => new MachineImage());
+    image(digest: Digest): BuildImageEntry {
+        return this.#images.take(digest, () => new BuildImageEntry());
     }
 
     /** Read an image's own object descriptions and root package once per digest. */
-    #readImageObjects(image: Digest): Promise<ImageObjects> {
+    #readImageObjects(image: Digest): Promise<BuildImageObjects> {
         return this.image(image).objects(async () => {
             // take the image's non-builtin Destack builds
             const read = await this.store.image(image);
