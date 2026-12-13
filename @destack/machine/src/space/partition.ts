@@ -1614,7 +1614,7 @@ export class SpacePartition {
                 if (!this.isPrimary || isSuspended) {
                     return;
                 }
-                await this.#converge(store, binder, reconciliation);
+                await this.#reconcile(store, binder, reconciliation);
             },
         };
     }
@@ -1624,8 +1624,8 @@ export class SpacePartition {
         return this.#current().role === "primary";
     }
 
-    /** Converge the space in one ordered pass, or restart one serving moved partitions. */
-    async #converge(
+    /** Reconcile the space in one ordered pass, or restart one serving moved partitions. */
+    async #reconcile(
         store: ObjectStore,
         binder: Binder,
         reconciliation: Reconciliation,
@@ -1648,7 +1648,7 @@ export class SpacePartition {
             return;
         }
 
-        // converge plan, specify, provision, deploy and serve until the served set stops moving
+        // reconcile plan, specify, provision, deploy and serve until the served set stops moving
         let transientError: Error | undefined;
         for (let round = 0; round < 4; round += 1) {
             // plan and resolve all installations to fixed point before specifying resources
@@ -1702,11 +1702,15 @@ export class SpacePartition {
             if (!isServedMoved) {
                 break;
             }
+            const own = this.#own;
             await this.#applyServed(reconciliation.signal);
             this.#servedState = { start, key: await this.#serveStateKey() };
 
-            // provision any resources declared during deploy, then continue if anything still waits
+            // provision any resources declared during deploy, then continue only if the binder stayed
             await store.provision(this.id, reconciliation);
+            if (this.#own !== own) {
+                break;
+            }
             const hasUnconverged = deployed.rows.some(
                 (each) =>
                     each.deletedAt === null &&
