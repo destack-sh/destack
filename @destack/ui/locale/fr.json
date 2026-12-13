@@ -5455,11 +5455,6 @@
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Arrière-plan"
         },
-        "2unilo3vrj6cd": {
-            "source": "Open a dropdown menu from its trigger onto its first item and move through it.",
-            "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
-            "translation": "Ouvrir un menu déroulant depuis son déclencheur sur son premier élément et le parcourir."
-        },
         "2ut16mj154dy3": {
             "source": "Write a heading and a bold word into an empty text, by its shortcuts.",
             "locations": ["src/text-editor/text-editor.scenario.tsx"],
@@ -7699,6 +7694,11 @@
             "context": "action",
             "locations": ["src/value-field/bindable.tsx"],
             "translation": "Détacher du jeton"
+        },
+        "3msk4c0c2tst0": {
+            "source": "Open a dropdown menu by pointer onto the menu, then move into and through its items.",
+            "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
+            "translation": "Ouvrir un menu déroulant au pointeur sur le menu, puis entrer dans ses éléments et les parcourir."
         },
         "3mt4o04j2gkcq": {
             "source": "Latest {$p0}",

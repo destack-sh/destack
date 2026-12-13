@@ -315,8 +315,8 @@ const styles = style.create({
     },
 });
 
-/** The item a newly opened menu focuses. */
-export type MenuFocus = "first" | "last" | "none";
+/** What a newly opened menu focuses: its first or last item, the menu itself, or nothing. */
+export type MenuFocus = "first" | "last" | "menu" | "none";
 
 /** A pointer held down since it opened a menu, which chooses the item it is let go over. */
 export class MenuRelease {
@@ -352,9 +352,9 @@ export class MenuRelease {
             return;
         }
 
-        // open it and wait for the pointer
+        // open it on the menu itself, highlighting no item, and wait for the pointer
         this.#isClickSwallowed = true;
-        this.#control.open("first", new OpenChange("trigger-press", event, trigger));
+        this.#control.open("menu", new OpenChange("trigger-press", event, trigger));
         this.await(event);
     }
 
@@ -369,12 +369,12 @@ export class MenuRelease {
             return;
         }
 
-        // open or close the menu
+        // close the menu, open it on its first item for a key, or on the menu itself for a pointer
         const change = new OpenChange("trigger-press", event, trigger);
         if (untrack(() => this.#control.state.isFrom(trigger?.element))) {
             this.#control.close(true, change);
         } else {
-            this.#control.open("first", change);
+            this.#control.open(event.detail === 0 ? "first" : "menu", change);
         }
     }
 
@@ -618,8 +618,12 @@ export class MenuControl<Payload = unknown> {
 
     /** Focus the item a newly shown menu asks for, or the menu itself when it has no items. */
     #focusItem(content: HTMLElement): void {
-        // leave the focus alone, else take the first or last available item
+        // leave the focus alone, take the menu itself, else the first or last available item
         if (this.#focus === "none") {
+            return;
+        } else if (this.#focus === "menu") {
+            content.focus();
+
             return;
         }
         const delegate = this.list.delegate;
@@ -1519,6 +1523,18 @@ function navigate(
     // hand left and right in a top menu to its menubar
     else if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && control.parent === null) {
         control.onCross?.(event, direction);
+    }
+    // enter the items from the menu itself, down at the first and up at the last
+    else if (
+        event.target === event.currentTarget &&
+        (event.key === "ArrowDown" || event.key === "ArrowUp")
+    ) {
+        event.preventDefault();
+        const delegate = control.list.delegate;
+        const target = event.key === "ArrowDown" ? delegate.first() : delegate.last();
+        if (target !== undefined) {
+            control.list.focus.enter(target);
+        }
     }
     // move with the arrow keys, Home, End and typed letters
     else {

@@ -199,12 +199,19 @@ export const dropdownMenuMoveThroughItems = defineScenario({
     of: DropdownMenu,
     interaction: viewInteraction,
     name: "moveThroughItems",
-    description: t`Open a dropdown menu from its trigger onto its first item and move through it.`,
+    description: t`Open a dropdown menu by pointer onto the menu, then move into and through its items.`,
     from: dropdownMenuItemDisabled,
     parameters: {},
     when: [
         {
             click: { role: "button", name: "Note" },
+            then: [
+                { focused: {}, is: "Note" },
+                { state: "expanded", of: { role: "button", name: "Note" }, is: true },
+            ],
+        },
+        {
+            press: "ArrowDown",
             then: [
                 { focused: {}, is: "Rename" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
@@ -372,7 +379,11 @@ export const dropdownMenuChooseWithEnter = defineScenario({
     parameters: {},
     when: [
         {
-            click: { role: "button", name: "Note" },
+            focus: { role: "button", name: "Note" },
+            then: [{ focused: {}, is: "Note" }],
+        },
+        {
+            press: "ArrowDown",
             then: [
                 { focused: {}, is: "Rename" },
                 { state: "expanded", of: { role: "button", name: "Note" }, is: true },
@@ -400,7 +411,11 @@ export const dropdownMenuEnterAndLeaveSubmenu = defineScenario({
     parameters: {},
     when: [
         {
-            click: { role: "button", name: "Note" },
+            focus: { role: "button", name: "Note" },
+            then: [{ focused: {}, is: "Note" }],
+        },
+        {
+            press: "ArrowDown",
             then: [
                 { focused: {}, is: "Rename" },
                 {
