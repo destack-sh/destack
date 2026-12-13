@@ -110,7 +110,9 @@ const styles = style.create({
         borderRadius: radius.full,
         backgroundColor: color.mutedForeground,
     },
+    // fit the popover to its swatches
     colors: {
+        width: "max-content",
         padding: space[2],
     },
     tint: (fill: string) => ({
@@ -426,7 +428,11 @@ export function GlyphPickerTabs(): JSX.Element {
                 <GlyphPickerEmojis>
                     <GlyphPickerSearch>
                         <EmojiPickerSearch autofocus />
-                        <EmojiPickerSkinToneSelector />
+                        <EmojiPickerSkinToneSelector
+                            render={(attributes) => (
+                                <Button {...attributes} variant="outline" isIconOnly />
+                            )}
+                        />
                     </GlyphPickerSearch>
                     <EmojiPickerContent />
                     <EmojiPickerCategories />
