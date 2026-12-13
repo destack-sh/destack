@@ -512,11 +512,18 @@ export class DatabaseConnection<
             );
 
         // copy a migrated template into an empty database before reading it, as PostgreSQL's template databases do
+        let emptyStamp: Promise<string> | undefined;
+        const templateStamp = () => (emptyStamp ??= stampOf([]));
         const migrate = async (template: DatabaseConnection) => {
-            await template.migrate(tables, { ...options, replicated });
+            // reuse this migration's description and stamp when building the empty template
+            const merged = mergeStates(await describe());
+            const plan = await template.plan({ ...merged, purged }, manager);
+            await template.apply(plan, manager, owner);
+            await writeStamp(template, manager, await templateStamp(), false);
+            template.state.declare(tables);
         };
         const isCopied = await scope.span("destack.database.copy", {}, () =>
-            this.copyTemplate(async () => await stampOf([]), migrate),
+            this.copyTemplate(templateStamp, migrate),
         );
         if (isCopied) {
             // give the copy's log a new identity and its scope, then declare the tables
