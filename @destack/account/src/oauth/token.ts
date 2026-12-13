@@ -347,7 +347,6 @@ export class TokenEndpoint {
                         ? single
                         : [...terms.audiences],
                 client_id: terms.clientId,
-                azp: terms.clientId,
                 sid: terms.consent?.sessionId,
                 scope: terms.scopes.join(" "),
                 jti: Uuid.v4(options.environment.random).replaceAll("-", ""),

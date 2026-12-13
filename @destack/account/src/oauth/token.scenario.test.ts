@@ -296,7 +296,6 @@ test("issue and revoke a token client", async () => {
         sub: owner.id,
         aud: audience,
         client_id: issued.id,
-        azp: issued.id,
         scope: "",
         jti: ANY_STRING,
         iat: issuedAt,
