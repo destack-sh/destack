@@ -145,7 +145,7 @@ test("show and leave a presence", async () => {
                 signal: new AbortController().signal,
                 open: refuse,
             }),
-            localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+            localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
             environment: tab,
         },
     );
