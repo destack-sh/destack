@@ -13,9 +13,13 @@ import {
 import type { Session, SessionHost, UserIdentity } from "@destack/account/client";
 import accountPackage from "@destack/account/package";
 import { Claim, type InstallationBindings, type MethodInput } from "@destack/object";
-import { Subscription, type ObjectClient, type ObjectsOf } from "@destack/object/client";
+import {
+    ObjectCollection,
+    Subscription,
+    type ObjectClient,
+    type ObjectsOf,
+} from "@destack/object/client";
 import type { ComputerDevice, LoopbackCredential } from "@destack/machine/device";
-import type { DeviceReplica } from "@destack/object/device";
 import connectionPackage from "@destack/connection/package";
 import { connectionVault } from "@destack/connection/stack";
 import financePackage from "@destack/finance/package";
@@ -25,7 +29,6 @@ import installationPackage from "@destack/installation/package";
 import { type route } from "@destack/installation/object";
 import { InstallationFollow } from "@destack/installation/client";
 import forgePackage, { FORGE_INSTALLATION } from "@destack/forge/package";
-import { vault } from "@destack/vault/object";
 import type { Identifier } from "@destack/schema";
 import type { PackageId } from "@destack/package";
 import { UniverseOrigin } from "@destack/account/address";
@@ -51,9 +54,6 @@ import { LOCAL_DOMAIN, type LocalPorts } from "../local/ports.ts";
 
 /** How long the seed waits for an install to apply: 2 min, a space pulling a closure in ~30 s. */
 const INSTALL_MILLISECONDS = 120_000;
-
-/** The platform home's vaults, as the seed follows them. */
-type Followed = DeviceReplica<{ readonly vault: typeof vault }>;
 
 /** A route the seed creates in the platform's home. */
 type RouteInput = Pick<
@@ -255,7 +255,6 @@ export class Deployment {
         // act as the operator signed in on the device
         const login = present(await device.login(), "a login on the device");
         const session = await device.session(login.id);
-        await using opened = new AsyncDisposableStack();
 
         // install each one, which Home brings later
         for (const handle of [PLATFORM.handle, ...PLATFORM.publishers]) {
@@ -268,15 +267,11 @@ export class Deployment {
         // act as the operator signed in on the device
         const login = present(await device.login(), "a login on the device");
         const session = await device.session(login.id);
-        await using opened = new AsyncDisposableStack();
 
         // set up the organization's home at the machine serving it
         const owner = await Deployment.#owner(session, PLATFORM.handle);
         const home = Account.home(owner.id);
         const host = PlacementEndpoint.host(await device.locate(home));
-
-        // follow the home's vaults, to wait for the connections' vault
-        const followed = await device.open(session, { space: home }, { vault }, opened);
 
         // find Home, which the space installed at its creation
         const stack = session.client(installationPackage, host);
@@ -293,7 +288,7 @@ export class Deployment {
             name: "connection",
             bindings: {},
         });
-        const stripeKeys = await Deployment.#stripe(session, host, home, followed);
+        const stripeKeys = await Deployment.#stripe(session, host, home);
         await Deployment.#install(stack, home, {
             packageId: financePackage.id,
             name: REGION_MERCHANT,
@@ -408,14 +403,13 @@ export class Deployment {
 
     /** Find or create the Stripe connection and its webhook secret, for the operator to rotate. */
     static async #stripe(
-        session: Session,
+        session: Session<UserIdentity>,
         host: SessionHost,
         space: Identifier<"space">,
-        followed: Followed,
     ) {
         // wait for the connections' vault
         const vaults = session.client(vaultPackage, host);
-        const parent = await Deployment.#connectionVault(followed);
+        const parent = await Deployment.#connectionVault(session, host, space);
 
         // keep the connection of finance's declaration, else create it sending its key as a bearer token
         const connections = session.client(connectionPackage, host);
@@ -451,20 +445,30 @@ export class Deployment {
     }
 
     /** Wait for the vault the connections keep their keys in, once their installation applies. */
-    static async #connectionVault(followed: Followed): Promise<Identifier<"vault">> {
-        // watch the space's vaults until the connections' one appears, or the wait runs out
-        const where = {
-            definitionPackageId: connectionPackage.id,
-            definitionName: connectionVault.name,
-        };
-        const watched = Subscription.latest(
-            { kept: followed.vault.findFirst({ where }) },
-            AbortSignal.timeout(INSTALL_MILLISECONDS),
-        );
-        for await (const { kept } of watched) {
-            if (kept !== undefined) {
-                return kept.id;
+    static async #connectionVault(
+        session: Session<UserIdentity>,
+        host: SessionHost,
+        space: Identifier<"space">,
+    ): Promise<Identifier<"vault">> {
+        // watch the space's vaults over a store connection until the connections' one appears
+        const connection = session.connection(vaultPackage, space, async () => host);
+        try {
+            const vaults = ObjectCollection.connection(vaultPackage, connection);
+            const where = {
+                definitionPackageId: connectionPackage.id,
+                definitionName: connectionVault.name,
+            };
+            const watched = Subscription.latest(
+                { kept: vaults.vault.findFirst({ scope: space, where }) },
+                AbortSignal.timeout(INSTALL_MILLISECONDS),
+            );
+            for await (const { kept } of watched) {
+                if (kept !== undefined) {
+                    return kept.id;
+                }
             }
+        } finally {
+            connection.close("the connections' vault appeared");
         }
         throw new Error("the connections' vault did not appear: its installation did not apply");
     }
