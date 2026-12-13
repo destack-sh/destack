@@ -781,7 +781,6 @@ async function openTabs(
                 ...(device === undefined ? {} : { device }),
                 root: devices.root,
                 session: devices.session,
-                space: context.space,
                 build: Version.isRelease(view.package.version) ? context.build : null,
             }),
         ),
