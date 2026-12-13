@@ -116,6 +116,7 @@
         "./sheet": "./src/sheet/index.ts",
         "./setting-target": "./src/setting-target/index.ts",
         "./shell": "./src/shell/index.ts",
+        "./shell/layout": "./src/shell/layout.ts",
         "./sidebar": "./src/sidebar/index.ts",
         "./skeleton": "./src/skeleton/index.ts",
         "./sky": "./src/sky/index.ts",

@@ -281,6 +281,12 @@
             "locations": ["src/object-view/object-view.scenario.tsx"],
             "translation": "Toutes les tâches"
         },
+        "13nz0i2dxe3t9": {
+            "source": "Connecting",
+            "context": "label",
+            "locations": ["src/status-bar/sync.tsx"],
+            "translation": "Connexion"
+        },
         "13oi6yq32mrc3": {
             "source": "A label next to the checkbox it names.",
             "locations": ["src/label/label.scenario.tsx"],
@@ -1497,11 +1503,6 @@
             "locations": ["src/stack/stack.tsx"],
             "translation": "Récursif"
         },
-        "1isabpe0hfb55": {
-            "source": "Stays open at its full width.",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Reste ouverte à pleine largeur."
-        },
         "1ivmox0jbsb34": {
             "source": "The site's main navigation with its products panel open.",
             "locations": ["src/navigation-menu/navigation-menu.scenario.tsx"],
@@ -1914,16 +1915,6 @@
             "source": "Stop slide rotation",
             "locations": ["src/carousel/carousel.tsx"],
             "translation": "Arrêter le défilement automatique"
-        },
-        "1nu3i924b3lne": {
-            "source": [
-                ".input {$p0 :number}",
-                ".match $p0",
-                "one {{{$p0} unsynced change}}",
-                "* {{{$p0} unsynced changes}}"
-            ],
-            "locations": ["src/status-bar/sync.tsx"],
-            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} modification non synchronisée}} * {{{$p0} modifications non synchronisées}}"
         },
         "1nv86867d9o09": {
             "source": "Sizing",
@@ -3839,6 +3830,12 @@
             "locations": ["src/avatar/avatar.tsx"],
             "translation": "La teinte derrière les initiales, en l'absence d'image."
         },
+        "2aj25xcx5qdew": {
+            "source": "Syncing",
+            "context": "label",
+            "locations": ["src/status-bar/sync.tsx"],
+            "translation": "Synchronisation"
+        },
         "2ajepv72h5l47": {
             "source": "Minute",
             "context": "label",
@@ -4374,6 +4371,11 @@
             "source": "Add a tag by Enter, go to it by Backspace, and remove it by another.",
             "locations": ["src/tag-field/tag-field.scenario.tsx"],
             "translation": "Ajouter une étiquette avec Entrée, y aller avec Retour arrière et la retirer avec un autre."
+        },
+        "2g06abaxl4vvd": {
+            "source": "Stays open, as wide as its container.",
+            "locations": ["src/sidebar/sidebar.tsx"],
+            "translation": "Reste ouverte, aussi large que son conteneur."
         },
         "2g1lgmj645wbj": {
             "source": "The input of each kind of value, with what it gives.",
@@ -5152,7 +5154,11 @@
         "2qhqei3e168g9": {
             "source": "Resize",
             "context": "action",
-            "locations": ["src/floating-panel/sides.tsx", "src/pane/pane.tsx"],
+            "locations": [
+                "src/floating-panel/sides.tsx",
+                "src/pane/pane.tsx",
+                "src/shell/shell.tsx"
+            ],
             "translation": "Redimensionner"
         },
         "2qil6npjfdpll": {
@@ -5796,16 +5802,6 @@
             "locations": ["src/action/action.scenario.tsx"],
             "translation": "Personne"
         },
-        "2z9gnpb7x7ftq": {
-            "source": [
-                ".input {$p0 :number}",
-                ".match $p0",
-                "one {{{$p0} change refused}}",
-                "* {{{$p0} changes refused}}"
-            ],
-            "locations": ["src/status-bar/sync.tsx"],
-            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} modification refusée}} * {{{$p0} modifications refusées}}"
-        },
         "2zb6lzqukagjq": {
             "source": "Add tags to a multiple combobox with Enter, its list open, and drop the last chip with Backspace from the empty input.",
             "locations": ["src/combobox/combobox.scenario.tsx"],
@@ -6183,6 +6179,16 @@
             "source": "A five-digit code clicked on its active slot while typing, keeping the focus.",
             "locations": ["src/otp-field/otp-field.browser.scenario.tsx"],
             "translation": "Un code à cinq chiffres, cliqué sur sa case active pendant la saisie, garde le focus."
+        },
+        "354xgq13nldz1": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} waiting}}",
+                "* {{{$p0} waiting}}"
+            ],
+            "locations": ["src/status-bar/sync.tsx"],
+            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} en attente}} * {{{$p0} en attente}}"
         },
         "356ueqkap8ohk": {
             "source": "Removed",
@@ -6779,12 +6785,6 @@
             "context": "option",
             "locations": ["src/value-field/shadow.tsx"],
             "translation": "Ombre intérieure"
-        },
-        "3bsdyp3sosj2r": {
-            "source": "Connecting…",
-            "context": "label",
-            "locations": ["src/status-bar/sync.tsx"],
-            "translation": "Connexion…"
         },
         "3bubdenvmzcl5": {
             "source": "Precision",
@@ -9530,6 +9530,16 @@
             "source": "As wide as a form, whatever it holds.",
             "locations": ["src/popover/popover.tsx"],
             "translation": "Aussi large qu'un formulaire, quel que soit son contenu."
+        },
+        "ik3zcauzof23": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} failed}}",
+                "* {{{$p0} failed}}"
+            ],
+            "locations": ["src/status-bar/sync.tsx"],
+            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} échec}} * {{{$p0} échecs}}"
         },
         "im24yjj7q2a": {
             "source": "Select {$group}",
