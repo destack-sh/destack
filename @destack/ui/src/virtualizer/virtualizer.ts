@@ -1,4 +1,4 @@
-import { nth } from "@destack/schema";
+import { nth, present } from "@destack/schema";
 import * as virtual from "@tanstack/virtual-core";
 import {
     type Accessor,
@@ -6,6 +6,7 @@ import {
     createMemo,
     createSignal,
     onCleanup,
+    onSettled,
     untrack,
 } from "@destack/view";
 import type { Direction } from "@destack/locale";
@@ -298,21 +299,21 @@ export class Virtualizer {
         return this.#core.getOffsetForIndex(index, align)?.[0];
     }
 
-    /** Read the attributes a rendered item's element spreads, which measure it. */
+    /** Read the attributes a rendered item's element spreads: its index, which measuring reads. */
     itemAttributes(item: VirtualItem) {
-        return {
-            "data-index": item.index,
-            ref: (element: Element) => {
-                // mark the element before measuring it, as its attributes land after its reference
-                element.setAttribute("data-index", String(item.index));
-                this.measure(element);
-            },
-        };
+        return { "data-index": item.index };
     }
 
-    /** Measure a rendered item's element, which has its index in `data-index`. */
-    measure(element: Element): void {
-        this.#core.measureElement(element);
+    /** Measure a rendered item's element once it is in the document, and stop as it unmounts. */
+    measure(element: Accessor<Element | undefined>): void {
+        onSettled(() => {
+            // measure the element in place, which has its index in `data-index`
+            const mounted = present(element(), "the virtual item's element");
+            this.#core.measureElement(mounted);
+
+            // stop measuring it once the flush that unmounts it takes it out of the document
+            return () => queueMicrotask(() => this.#core.measureElement(null));
+        });
     }
 
     /** Set the size of an item, in pixels. */

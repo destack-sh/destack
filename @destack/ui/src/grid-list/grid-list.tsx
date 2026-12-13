@@ -746,9 +746,8 @@ export class GridListControl<Item> {
             : this.#virtualizer.spacers();
     }
 
-    /** Measure a rendered row's element at its place among every row. */
-    measure(element: Element, index: number): void {
-        element.setAttribute("data-index", String(index));
+    /** Measure a rendered row's element once it is in the document, and stop as it unmounts. */
+    measure(element: Accessor<Element | undefined>): void {
         this.#virtualizer.measure(element);
     }
 
@@ -1316,7 +1315,6 @@ function GridListRowView<Item>(view: {
     );
 
     // size each cell of a row a layout broke, else share the row
-    const attributes = rowAttributes(control, index);
     const look = (): style.Styles => [fit(), roomBefore(control, index())];
     const fit = (): style.Styles => {
         const current = row();
@@ -1336,6 +1334,7 @@ function GridListRowView<Item>(view: {
     }
 
     // else a row of cells, which a drag lifts
+    const attributes = rowAttributes(control, index);
     const keys = (): readonly string[] => {
         const current = row();
 
@@ -1378,6 +1377,10 @@ function roomBefore<Item>(control: GridListControl<Item>, index: number): style.
 
 /** Number a row from 1 for assistive technology and from 0 for its measuring. */
 function rowAttributes<Item>(control: GridListControl<Item>, index: Accessor<number>) {
+    // measure the row's element once it is in the document
+    let element: Element | undefined;
+    control.measure(() => element);
+
     return {
         role: "row" as const,
         get "aria-rowindex"() {
@@ -1386,7 +1389,7 @@ function rowAttributes<Item>(control: GridListControl<Item>, index: Accessor<num
         get "data-index"() {
             return String(index());
         },
-        ref: (element: Element) => control.measure(element, untrack(index)),
+        ref: (mounted: Element) => (element = mounted),
     };
 }
 

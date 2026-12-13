@@ -253,19 +253,28 @@ function VirtualRows(properties: { readonly lines: readonly Line[] }): JSX.Eleme
     return (
         <div {...style.attrs(styles.virtual(`${String(virtualizer.totalSize())}px`))}>
             <For each={virtualizer.items()} keyed={(item) => item.key}>
-                {(item) => (
-                    <div
-                        {...virtualizer.itemAttributes(item())}
-                        {...style.attrs(styles.virtualRow(`${String(item().start)}px`))}
-                    >
-                        <Bubble
-                            variant={item().index % 2 === 0 ? "soft" : "ghost"}
-                            color={item().index % 2 === 0 ? "gray" : undefined}
+                {(item) => {
+                    // measure the line's element once it is in the document
+                    let element: HTMLDivElement | undefined;
+                    virtualizer.measure(() => element);
+
+                    return (
+                        <div
+                            ref={(mounted) => (element = mounted)}
+                            {...virtualizer.itemAttributes(item())}
+                            {...style.attrs(styles.virtualRow(`${String(item().start)}px`))}
                         >
-                            <BubbleContent>{properties.lines[item().index]?.text}</BubbleContent>
-                        </Bubble>
-                    </div>
-                )}
+                            <Bubble
+                                variant={item().index % 2 === 0 ? "soft" : "ghost"}
+                                color={item().index % 2 === 0 ? "gray" : undefined}
+                            >
+                                <BubbleContent>
+                                    {properties.lines[item().index]?.text}
+                                </BubbleContent>
+                            </Bubble>
+                        </div>
+                    );
+                }}
             </For>
         </div>
     );

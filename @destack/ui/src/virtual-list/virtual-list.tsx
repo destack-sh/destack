@@ -302,22 +302,29 @@ function VirtualItemView<Item>(properties: {
 
     return (
         <Show when={item()} keyed>
-            {(shown) => (
-                <div
-                    data-slot="virtual-item"
-                    {...properties.itemProperties?.(shown, index())}
-                    {...properties.virtualizer.itemAttributes(properties.virtual())}
-                    {...style.attrs(
-                        styles.item,
-                        properties.virtualizer.orientation === "vertical"
-                            ? places.down(start(), lane(), lanes())
-                            : places.across(start(), lane(), lanes()),
-                        gap(),
-                    )}
-                >
-                    {properties.children(shown, index)}
-                </div>
-            )}
+            {(shown) => {
+                // measure the item's element once it is in the document
+                let element: HTMLDivElement | undefined;
+                properties.virtualizer.measure(() => element);
+
+                return (
+                    <div
+                        data-slot="virtual-item"
+                        ref={(mounted) => (element = mounted)}
+                        {...properties.itemProperties?.(shown, index())}
+                        {...properties.virtualizer.itemAttributes(properties.virtual())}
+                        {...style.attrs(
+                            styles.item,
+                            properties.virtualizer.orientation === "vertical"
+                                ? places.down(start(), lane(), lanes())
+                                : places.across(start(), lane(), lanes()),
+                            gap(),
+                        )}
+                    >
+                        {properties.children(shown, index)}
+                    </div>
+                );
+            }}
         </Show>
     );
 }

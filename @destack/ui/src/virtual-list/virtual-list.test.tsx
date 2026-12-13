@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test } from "@destack/test";
 import { createSignal, Errored, flush } from "@destack/view";
 import { render } from "@destack/view/test";
-import { layOutElements } from "../virtualizer/test/layout.ts";
+import { layOutElements, layOutItems } from "../virtualizer/test/layout.ts";
 import {
     useVirtualizer,
     type VirtualHost,
@@ -28,6 +28,7 @@ function rendered(container: Element): string[] {
 test("render items in view", () => {
     // render a thousand rows, then scroll fifty rows down
     layOutElements({ client: VIEWPORT, scroll: 1000 * ITEM });
+    layOutItems(() => ITEM);
     const each = Array.from({ length: 1000 }, (_, index) => `row ${String(index)}`);
     const { container } = render(() => (
         <VirtualList overscan={1}>
@@ -111,6 +112,7 @@ test("follow changing items", () => {
 test("mount persisted items", () => {
     // render a thousand rows inside a list that persists the five hundredth
     layOutElements({ client: VIEWPORT, scroll: 1000 * ITEM });
+    layOutItems(() => ITEM);
     const each = Array.from({ length: 1000 }, (_, index) => `row ${String(index)}`);
     const windows: VirtualWindow[] = [];
     const host: VirtualHost = {
@@ -183,6 +185,7 @@ test("refuse lists with two items parts", () => {
 test("reveal by key", () => {
     // render a thousand rows inside a list that reads them, then reveal the five hundredth
     layOutElements({ client: VIEWPORT, scroll: 1000 * ITEM });
+    layOutItems(() => ITEM);
     const each = Array.from({ length: 1000 }, (_, index) => `row ${String(index)}`);
     const windows: VirtualWindow[] = [];
     const host: VirtualHost = { add: (window) => void windows.push(window), persisted: () => [] };
@@ -211,6 +214,7 @@ test("reveal by key", () => {
 test("estimate with gaps", () => {
     // render a thousand rows apart by ten pixels, then reveal the five hundredth
     layOutElements({ client: VIEWPORT, scroll: 1000 * ITEM });
+    layOutItems((index) => (index < 999 ? ITEM + 10 : ITEM));
     const each = Array.from({ length: 1000 }, (_, index) => `row ${String(index)}`);
     const windows: VirtualWindow[] = [];
     const host: VirtualHost = { add: (window) => void windows.push(window), persisted: () => [] };
@@ -235,6 +239,7 @@ test("estimate with gaps", () => {
 test("read CSS gaps", () => {
     // render a thousand rows apart by a length measured at ten pixels
     layOutElements({ client: VIEWPORT, scroll: 1000 * ITEM });
+    layOutItems((index) => (index < 999 ? ITEM + 10 : ITEM));
     Object.defineProperty(HTMLElement.prototype, "getBoundingClientRect", {
         configurable: true,
         value(this: HTMLElement) {

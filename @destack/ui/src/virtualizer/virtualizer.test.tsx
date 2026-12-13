@@ -119,7 +119,11 @@ test("remeasure after new estimates", () => {
     if (first === undefined) {
         throw new TypeError("the list rendered no first item");
     }
-    list.itemAttributes(first).ref(item);
+    item.setAttribute("data-index", String(list.itemAttributes(first)["data-index"]));
+    createRoot((dispose) => {
+        onTestFinished(dispose);
+        list.measure(() => item);
+    });
     flush();
     const before = list.totalSize();
     setHeight(30);

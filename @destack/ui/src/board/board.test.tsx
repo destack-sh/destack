@@ -5,7 +5,7 @@ import { Keyboard } from "@destack/locale";
 import { createSignal, Errored, flush, For, Show } from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
 import { Draggable, DragProvider, useDragManager } from "../drag/index.ts";
-import { layOutElements } from "../virtualizer/test/layout.ts";
+import { layOutElements, layOutItems } from "../virtualizer/test/layout.ts";
 import { type BoardColumnMove, type BoardDraft, BoardMove, type BoardOrder } from "./index.ts";
 import {
     Board,
@@ -1501,6 +1501,7 @@ test("refuse a composer without new cards", () => {
 /** Render a board whose backlog of five hundred cards mounts only the cards in view. */
 function drawLongBoard(textOf?: (card: string) => string): HTMLElement {
     layOutElements({ client: VIEWPORT, scroll: 500 * CARD });
+    layOutItems(() => CARD);
     const cards = Array.from({ length: 500 }, (_, index) => `Ticket ${String(index + 1)}`);
     const { container } = render(() => (
         <Errored fallback={(error) => String(error())}>

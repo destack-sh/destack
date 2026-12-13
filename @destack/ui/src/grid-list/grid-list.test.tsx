@@ -68,12 +68,12 @@ test("render rows without a viewport", () => {
     expect({ markup: markup(container), picked }).toEqual({
         markup:
             '<div data-slot="grid-list" id="id-1" role="grid" aria-rowcount="3" aria-colcount="3">' +
-            '<div data-index="0" role="row" aria-rowindex="1">Digits</div>' +
-            '<div data-index="1" data-slot="grid-list-row" role="row" aria-rowindex="2">' +
+            '<div role="row" aria-rowindex="1" data-index="0">Digits</div>' +
+            '<div data-slot="grid-list-row" role="row" aria-rowindex="2" data-index="1">' +
             '<div style="touch-action: pan-x pan-y pinch-zoom;" id="id-2-1" role="gridcell" data-item="1" aria-colindex="1" aria-label="digit 1" tabindex="0">1</div>' +
             '<div style="touch-action: pan-x pan-y pinch-zoom;" id="id-2-2" role="gridcell" data-item="2" aria-colindex="2" aria-label="digit 2" tabindex="-1">2</div>' +
             '<div style="touch-action: pan-x pan-y pinch-zoom;" id="id-2-3" role="gridcell" data-item="3" aria-colindex="3" aria-label="digit 3" tabindex="-1">3</div></div>' +
-            '<div data-index="2" data-slot="grid-list-row" role="row" aria-rowindex="3">' +
+            '<div data-slot="grid-list-row" role="row" aria-rowindex="3" data-index="2">' +
             '<div style="touch-action: pan-x pan-y pinch-zoom;" id="id-2-4" role="gridcell" data-item="4" aria-colindex="1" aria-label="digit 4" tabindex="-1">4</div></div></div>',
         picked: ["2"],
     });
@@ -404,12 +404,13 @@ test("skip remeasuring on insert", () => {
         );
     });
     flush();
+    measured.length = 0;
 
-    // add a fourth letter, its row measured by its resize observer
+    // add a fourth letter, measuring its row alone as it mounts
     setLetters(["a", "b", "c", "d"]);
     flush();
 
-    expect(measured).toEqual([]);
+    expect(measured).toEqual(["d"]);
 });
 
 test("head empty sections", () => {
