@@ -1278,6 +1278,19 @@ test("list read-through scope types", () => {
     ]).toEqual([[[], []], [[]]]);
 });
 
+test("skip permissions another store declares", () => {
+    // read the list permission of installations, which the installation package declares
+    const authorizer = new Authorizer(policies, mappings);
+    const listing = { ...principal.installation.typeReference, name: "list" };
+
+    // expect no path past its own scope and no chain sets, as the principal here declares none
+    expect({
+        isDeclared: authorizer.schema.declares(listing),
+        path: authorizer.schema.path(listing),
+        chain: authorizer.schema.chainSets(listing),
+    }).toEqual({ isDeclared: false, path: [[]], chain: [] });
+});
+
 databaseTest("remove a space's delegated grants when the space goes", async ({ fixture }) => {
     const { database, authorizer, alice, environment } = fixture;
 

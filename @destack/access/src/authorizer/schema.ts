@@ -692,6 +692,13 @@ export class AccessSchema {
         return policy;
     }
 
+    /** Report whether a policy here declares a permission, false for one another store declares. */
+    declares(reference: PermissionReference): boolean {
+        const policy = this.find(reference);
+
+        return policy !== undefined && Object.hasOwn(policy.definition.permissions, reference.name);
+    }
+
     /** Find a registered type's policy, absent for a type the authorizer does not know. */
     find(reference: Pick<ObjectReference, "packageId" | "type">): Policy | undefined {
         return this.#policies.get(ObjectTypeReference.key(reference));
@@ -767,9 +774,8 @@ export class AccessSchema {
 
     /** List the chain subject sets a permission grants on its type's objects in their chain. */
     chainSets(reference: PermissionReference): Extract<AccessExpression, { kind: "subjectSet" }>[] {
-        // grant no sets for a permission no policy here declares, as a role may name one
-        const policy = this.find(reference);
-        if (policy === undefined || !Object.hasOwn(policy.definition.permissions, reference.name)) {
+        // grant no sets for a permission another store declares, as a role may list one
+        if (!this.declares(reference)) {
             return [];
         }
 
@@ -922,12 +928,12 @@ export class AccessSchema {
 
     /** List the scope types a permission reads through, nearest first. */
     path(permission: PermissionReference): readonly (readonly ObjectTypeReference[])[] {
-        // read the path once per permission, and nothing past its own scope for a type held elsewhere
+        // read the path once per permission, and only its own scope for one another store declares
         const key = PermissionReference.key(permission);
         const known = this.#paths.get(key);
         if (known !== undefined) {
             return known;
-        } else if (!this.#policies.has(ObjectTypeReference.key(permission))) {
+        } else if (!this.declares(permission)) {
             return [[]];
         }
 
