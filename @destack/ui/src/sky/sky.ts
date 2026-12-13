@@ -136,7 +136,7 @@ const SIDE_STOPS = [0, 0.55, 0.84, 1] as const;
 const STRIP_FOOT = 1.8;
 
 /** How strongly the grain blends into the sky in soft light, strongest in its mid tones. */
-const GRAIN_OPACITY = 0.5;
+const GRAIN_OPACITY = 0.25;
 
 /** The side of the grain tile in pixels: 65k pixels, wide enough to hide its repeat. */
 const GRAIN_TILE = 256;
