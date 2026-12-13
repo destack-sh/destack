@@ -603,7 +603,29 @@ export const Scenario = {
         return propertiesOf(steps) as PropertiesOf<Of>;
     },
 
-    /** List the steps of the scenarios a scenario continues, each operation's step once. */
+    /** Read the parameters outside the bench: those operations repeat by set to one. */
+    once(scenario: Scenario): Readonly<Record<string, number>> {
+        // find the parameters that named operations repeat by, except their warm-ups
+        const measured = scenario.when
+            .filter((step) => Operation.is(step))
+            .filter((step) => step.operation !== undefined);
+        const warmed = new Set(measured.flatMap((step) => Reference.names(step.warmup)));
+        const repeated = new Set(
+            measured
+                .flatMap((step) => Reference.names(step.times))
+                .filter((name) => !warmed.has(name)),
+        );
+
+        // set them to one, as Go's -benchtime=1x does
+        return Object.fromEntries(
+            Object.entries(scenario.parameters).map(([name, value]) => [
+                name,
+                repeated.has(name) ? 1 : value,
+            ]),
+        );
+    },
+
+    /** List the steps of the scenarios a scenario continues, as a play outside the bench. */
     start<Step>(scenario: Scenario<unknown, Step>): readonly (SetStep | Step)[] {
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a continued scenario speaks the same interaction
         return (scenario.from === undefined ? [] : played(scenario.from)) as readonly (
