@@ -23,7 +23,7 @@ export const NO_SEARCH = new Search([]);
 export type SettingPlace = NonNullable<Parameters<typeof useSetting>[1]>;
 
 /** The place of a value that applies to every package. */
-export const EVERYWHERE: SettingPlace = {};
+export const ALL_PACKAGES: SettingPlace = {};
 
 /** A run of settings in a list: rows that share one card, or one setting with a large control. */
 type Run =
