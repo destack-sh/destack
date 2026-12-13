@@ -745,16 +745,21 @@ export class LocalBuildStore
             }
         }
 
-        // write each missing manifest under a partial name, then move it into place
+        // write each missing manifest under a partial name, then move it into place in batches
         const partial = (digest: Digest) => join(blobs, `${digest}.${String(process.id)}.partial`);
-        for (const [digest, manifest] of manifests) {
-            if (!written.has(digest)) {
-                await files.writeFile(partial(digest), manifest);
-                await files.rename(partial(digest), join(blobs, digest));
-            }
+        const missingManifests = [...manifests].filter(([digest]) => !written.has(digest));
+        for (let start = 0; start < missingManifests.length; start += PLACE_BATCH) {
+            await Promise.all(
+                missingManifests
+                    .slice(start, start + PLACE_BATCH)
+                    .map(async ([digest, manifest]) => {
+                        await files.writeFile(partial(digest), manifest);
+                        await files.rename(partial(digest), join(blobs, digest));
+                    }),
+            );
         }
 
-        // clone each missing file from the store under a partial name, then move it into place
+        // clone each missing file from the store under a partial name, then move it into place in batches
         const missing = [...needed.keys()].filter((digest) => !written.has(digest));
         await this.place(
             missing.map((digest) => ({
@@ -762,8 +767,12 @@ export class LocalBuildStore
                 destination: partial(digest),
             })),
         );
-        for (const digest of missing) {
-            await files.rename(partial(digest), join(blobs, digest));
+        for (let start = 0; start < missing.length; start += PLACE_BATCH) {
+            await Promise.all(
+                missing
+                    .slice(start, start + PLACE_BATCH)
+                    .map((digest) => files.rename(partial(digest), join(blobs, digest))),
+            );
         }
 
         // write the index
