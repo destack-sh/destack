@@ -1,5 +1,5 @@
 import { Key, TABLE, type Row, type Table, type Scalar, type LogPosition } from "@destack/db";
-import { nth, zip } from "@destack/schema";
+import { type JsonValue, nth, zip } from "@destack/schema";
 import type { Node } from "../query/node.ts";
 import type { Page, ResultChange, RowChange } from "../query/page.ts";
 import type { Audience } from "../feed/audience.ts";
@@ -289,7 +289,7 @@ export class Patch {
                     changes.push({
                         table: table[TABLE].sqlName,
                         operation: "delete",
-                        row: table[TABLE].encode(Patch.#key(table, decision.row)),
+                        row: Patch.#encodeKey(table, decision.row),
                     });
                     continue;
                 }
@@ -381,11 +381,19 @@ export class Patch {
         );
     }
 
-    /** Read the values of a row's key. */
-    static #key(table: Table, row: Row): Row {
-        return Object.fromEntries(
-            table[TABLE].key.map((column) => [column, Key.value(table, row, column)]),
-        );
+    /** Encode a row's key columns directly as JSON. */
+    static #encodeKey(table: Table, row: Row): Record<string, JsonValue> {
+        // encode each key column through its definition
+        const definition = table[TABLE];
+        const encoded: Record<string, JsonValue> = {};
+        for (const property of definition.key) {
+            const value = Key.value(table, row, property);
+            const column = definition.columns[property];
+            encoded[property] =
+                value === null || column === undefined ? null : column.definition.toJson(value);
+        }
+
+        return encoded;
     }
 }
 
