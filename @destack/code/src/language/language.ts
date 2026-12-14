@@ -135,7 +135,7 @@ export class Language {
         );
     }
 
-    /** Find the language of a file by its name or path, absent when not known. */
+    /** Find the language of a file by name or path, or `undefined`. */
     static ofFile(path: string): Language | undefined {
         // compare the whole name first, then what follows its last point
         const file = path.slice(path.lastIndexOf("/") + 1);
@@ -146,14 +146,14 @@ export class Language {
         );
     }
 
-    /** Find the language of a tag, such as a Markdown code block's `ts`, absent when not known. */
+    /** Find the language of a tag, such as `ts` of a Markdown code block, or `undefined`. */
     static ofTag(tag: string): Language | undefined {
         const word = tag.toLowerCase();
 
         return Language.all.find(({ name, tags }) => name === word || tags.includes(word));
     }
 
-    /** Load the grammar, which bundlers split into one chunk per language. */
+    /** Load the `Grammar` (bundlers split each grammar into a chunk of its own). */
     async load(): Promise<Grammar> {
         // import its module, and require the grammar it exports
         const module: unknown = await import(`../grammar/language/${this.name}.ts`);

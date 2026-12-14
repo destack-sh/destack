@@ -78,7 +78,7 @@ export class FilePatch {
         this.hunks = options.hunks;
     }
 
-    /** Write the changes between two sources of a file, an absent source for no file. */
+    /** Write the changes between two sources of a file (`undefined` for no file). */
     static between(
         path: string,
         before: Source | undefined,
@@ -110,7 +110,7 @@ export class FilePatch {
         return countOf(this.hunks, "removed");
     }
 
-    /** Apply the hunks to a source, each where its lines are, nearest to where they were. */
+    /** Apply the hunks to a source, each hunk at the nearest place where its lines match. */
     apply(source: Source): PatchResult {
         // keep each line with its line break
         const lines = linesOf(source);
@@ -140,7 +140,7 @@ export class FilePatch {
         return new FilePatch({ status, before, after, beforeMode, afterMode, isBinary, hunks });
     }
 
-    /** Turn the changes around, which takes them back. */
+    /** Invert the changes, so the patch takes them back. */
     invert(): FilePatch {
         const { status } = this;
 

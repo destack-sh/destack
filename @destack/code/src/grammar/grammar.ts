@@ -16,7 +16,7 @@ export interface Syntax {
     readonly source: Source;
     /** The offset it is parsed up to, the text's end once it is whole. */
     readonly parsed: number;
-    /** Read the tokens of a range, plain past what is parsed. */
+    /** Read the tokens of a range (plain tokens past `parsed`). */
     readonly tokens: (range?: Range) => Tokens;
     /** Parse on up to an offset, the text's end by default, afresh after edits. */
     readonly parse: (to?: number) => Syntax;

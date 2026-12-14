@@ -84,7 +84,7 @@ export class Difference {
         }));
     }
 
-    /** Gather the changes into hunks with some unchanged lines around them. */
+    /** Group the changes into hunks, with `context` unchanged lines around each hunk. */
     hunks(context: number = CONTEXT_LINES): Hunk[] {
         // join changes whose context meets
         const groups: Change[][] = [];
@@ -100,7 +100,7 @@ export class Difference {
         return groups.map((group) => this.#hunk(group, context));
     }
 
-    /** Compare the words of the lines of a change that are alike, none for lines that are not. */
+    /** Compare the lines of a change by word, or return none when the lines are not alike. */
     words(change: Change): WordChange[] {
         return compareWords(linesIn(this.before, change.before), linesIn(this.after, change.after));
     }

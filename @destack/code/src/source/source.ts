@@ -115,7 +115,7 @@ export class Source {
         return low;
     }
 
-    /** Replace some text, or several parts of it at once, each by its offsets before. */
+    /** Replace one or more ranges, each by its offsets before the edit. */
     edit(edits: Edit | readonly Edit[]): Source {
         // read a text with several replacements again
         const list = Edit.list(edits);

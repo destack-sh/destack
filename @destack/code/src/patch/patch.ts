@@ -11,7 +11,7 @@ export class Patch {
         this.files = files;
     }
 
-    /** Read a patch in git's format, refusing hunks whose lines do not add up. */
+    /** Read a patch in git's format, and refuse a hunk with a wrong line count. */
     static read(text: string): Patch {
         return new Patch(new PatchReader(text).files());
     }
@@ -25,7 +25,7 @@ export class Patch {
         );
     }
 
-    /** Turn the changes around, which takes them back. */
+    /** Invert the changes, so the patch takes them back. */
     invert(): Patch {
         return new Patch(this.files.map((file) => file.invert()));
     }

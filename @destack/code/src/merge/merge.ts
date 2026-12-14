@@ -36,7 +36,7 @@ export class Merge {
         this.chunks = chunks;
     }
 
-    /** Merge two sources changed from a base, as diff3 does. */
+    /** Merge two sources changed from a base with diff3. */
     static of(base: Source, ours: Source, theirs: Source): Merge {
         // compare both sides with the base
         const sources = { base, ours, theirs };
@@ -80,7 +80,7 @@ export class Merge {
         return new Merge(chunks.filter((chunk) => chunk.base + chunk.ours + chunk.theirs !== ""));
     }
 
-    /** Read a source with the marks of conflicts, which git leaves in files. */
+    /** Read a source with the conflict marks git leaves in files. */
     static read(source: Source): Merge {
         return new Merge(readChunks(source));
     }
@@ -106,7 +106,7 @@ export class Merge {
         );
     }
 
-    /** Write the text, conflicts between marks as git writes them. */
+    /** Write the text, with conflicts between git's conflict marks. */
     toString(labels: MergeLabels = {}): string {
         return this.chunks
             .map((chunk) =>
