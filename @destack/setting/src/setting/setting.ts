@@ -50,7 +50,7 @@ export const SettingScope = schema.discriminatedUnion("scope", [
         /** A value of each user. */
         scope: schema.literal("user"),
         /** The overrides the setting permits. */
-        overrides: schema.array(schema.enum(["package", "space", "installation", "device"])),
+        overrides: schema.array(schema.enum(["package", "space", "installation"])),
     }),
     schema.object({
         /** A value of each space. */
@@ -402,9 +402,7 @@ export class Setting<
 
     /** Report whether devices store values of this setting. */
     isDeviceStored(): boolean {
-        const { scope, overrides } = this.definition;
-
-        return scope === "device" || overrides.some((override) => override === "device");
+        return this.definition.scope === "device";
     }
 
     /** Require a selection of the setting's scope, or an anonymous one of a user setting. */

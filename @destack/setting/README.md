@@ -138,11 +138,11 @@ export const scope: SettingScope = { scope: "space", overrides: ["installation"]
 
 Each scope permits its own overrides.
 
-| Scope      | Overrides it permits                                 |
-| ---------- | ---------------------------------------------------- |
-| `"user"`   | `"package"`, `"space"`, `"installation"`, `"device"` |
-| `"space"`  | `"installation"`                                     |
-| `"device"` | none: each device stores its own value               |
+| Scope      | Overrides it permits                     |
+| ---------- | ---------------------------------------- |
+| `"user"`   | `"package"`, `"space"`, `"installation"` |
+| `"space"`  | `"installation"`                         |
+| `"device"` | none: each device stores its own value   |
 
 ### Values
 
@@ -215,7 +215,7 @@ A resolution ranks the default and every applying value, lowest precedence first
 | lowest     | the declaration's `default`                                                                                               |
 |            | recommendations of enclosing scopes, a nearer scope above a farther one, and one for the installation above a broader one |
 |            | values set in the selection's scope, an installation's above its space's above its package's above an unnarrowed one      |
-| highest    | the device's own values                                                                                                   |
+| highest    | a device setting's value on the device                                                                                    |
 
 Conflicting requirements refuse the resolution.
 

@@ -40,7 +40,7 @@ export const editor = defineSetting(
         schema: schema.enum(["standard", "vim"]),
         default: "standard",
         scope: "user",
-        overrides: ["space", "installation", "device"],
+        overrides: ["space", "installation"],
     },
     { package: notes },
 );
@@ -54,7 +54,7 @@ export const signature = defineSetting(
         description: t`The line closing each note.`,
         schema: schema.string().min(1),
         scope: "user",
-        overrides: ["space", "installation", "device"],
+        overrides: ["space", "installation"],
         required: true,
     },
     { package: notes },
@@ -70,7 +70,6 @@ export const lineNumbers = defineSetting(
         schema: schema.boolean(),
         default: true,
         scope: "user",
-        overrides: ["device"],
     },
     { package: notes },
 );
@@ -85,7 +84,7 @@ export const keybindings = defineSetting(
         schema: schema.record(schema.string(), schema.string().nullable()),
         default: { "note.archive": "mod+shift+a" },
         scope: "user",
-        overrides: ["space", "installation", "device"],
+        overrides: ["space", "installation"],
         merge: "key",
     },
     { package: notes },
@@ -105,5 +104,19 @@ export const history = defineSetting(
     { package: notes },
 );
 
+/** Whether a device keeps every note offline, which each device stores for itself. */
+export const offline = defineSetting(
+    {
+        name: "notes.offline",
+        group: historyGroup,
+        title: t`Offline`,
+        description: t`Keep every note on this device.`,
+        schema: schema.boolean(),
+        default: false,
+        scope: "device",
+    },
+    { package: notes },
+);
+
 /** The settings the fixture's releases declare unless a test names others. */
-export const SETTINGS = [editor, lineNumbers, history];
+export const SETTINGS = [editor, lineNumbers, history, offline];

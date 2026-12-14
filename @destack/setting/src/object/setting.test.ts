@@ -1,7 +1,7 @@
 import { Subject } from "@destack/sync";
 import { Duration } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { setting, SettingValue } from "./index.ts";
+import { deviceSetting, setting, SettingValue } from "./index.ts";
 import settingPackage from "../package.ts";
 import {
     alice,
@@ -12,14 +12,14 @@ import {
     space,
 } from "../../tests/fixture/value.ts";
 import { editor, history, lineNumbers, SETTINGS } from "../../tests/fixture/setting/index.ts";
-import { followScope, openSettings } from "../test/index.ts";
+import { openSettingStore } from "../test/index.ts";
 
 /** The milliseconds in a day. */
 const DAY = Duration.milliseconds({ days: 1 });
 
 test("write declared values", async () => {
     // serve Alice's personal scope, writing as her
-    await using served = await openSettings({ settings: SETTINGS, scope: aliceUser });
+    await using served = await openSettingStore({ settings: SETTINGS, scope: aliceUser });
     const values = served.as(alice).client(settingPackage).setting;
     const placed = {
         scope: alice,
@@ -133,7 +133,7 @@ test("write declared values", async () => {
 
 test("set values per place", async () => {
     // set Alice's editor twice, then once for one installation
-    await using served = await openSettings({ settings: SETTINGS, scope: aliceUser });
+    await using served = await openSettingStore({ settings: SETTINGS, scope: aliceUser });
     const values = served.as(alice).client(settingPackage).setting;
     const set = (
         value: "vim" | "standard",
@@ -160,7 +160,7 @@ test("set values per place", async () => {
 
 test("resolve along the chain", async () => {
     // set a personal editor mode and leave line numbers unset
-    await using served = await openSettings({ settings: SETTINGS, scope: aliceUser });
+    await using served = await openSettingStore({ settings: SETTINGS, scope: aliceUser });
     await served
         .as(alice)
         .client(settingPackage)
@@ -182,7 +182,7 @@ test("resolve along the chain", async () => {
 
 test("resolve for a client", async () => {
     // set a personal editor mode as Alice
-    await using served = await openSettings({ settings: SETTINGS, scope: aliceUser });
+    await using served = await openSettingStore({ settings: SETTINGS, scope: aliceUser });
     const values = served.as(alice).client(settingPackage).setting;
     const created = await values.create({
         scope: alice,
@@ -211,9 +211,9 @@ test("resolve for a client", async () => {
 
 test("read retention days", async () => {
     // set one space's history to a week as its owner, beside a space and Alice's scope setting nothing
-    await using kept = await openSettings({ settings: SETTINGS });
-    await using other = await openSettings({ settings: SETTINGS });
-    await using personal = await openSettings({ settings: SETTINGS, scope: aliceUser });
+    await using kept = await openSettingStore({ settings: SETTINGS });
+    await using other = await openSettingStore({ settings: SETTINGS });
+    await using personal = await openSettingStore({ settings: SETTINGS, scope: aliceUser });
     await kept
         .as(kept.scope)
         .client(settingPackage)
@@ -236,7 +236,7 @@ test("read retention days", async () => {
 
 test("refuse defaultless retention", async () => {
     // describe the history setting as required, with no default to resolve to
-    await using kept = await openSettings({ settings: SETTINGS });
+    await using kept = await openSettingStore({ settings: SETTINGS });
     const { default: _default, ...required } = history.definition;
 
     expect(
@@ -256,7 +256,7 @@ test("refuse defaultless retention", async () => {
 
 test("follow scope values", async () => {
     // set Alice's editor mode
-    await using served = await openSettings({ settings: SETTINGS, scope: aliceUser });
+    await using served = await openSettingStore({ settings: SETTINGS, scope: aliceUser });
     const values = served.as(alice).client(settingPackage).setting;
     const created = await values.create({
         scope: alice,
@@ -270,7 +270,7 @@ test("follow scope values", async () => {
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
     const followed = SettingValue.values(
-        await followScope(served, alice, aliceUser),
+        await served.replicate({ setting, deviceSetting }, { scope: alice, caller: aliceUser }),
         [editor.reference],
         {
             scope: alice,
