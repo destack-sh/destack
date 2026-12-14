@@ -53,9 +53,11 @@ import { Icon } from "../icon/index.ts";
 import type { Scroll } from "../scroll-area/scroller.ts";
 import { ObjectFieldValue, type ObjectFieldValueProperties, Value } from "../value-field/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
-import { objectList } from "./object-list.stylex.ts";
 import { bandMarker } from "./marker.stylex.ts";
 import { cellMarker } from "../grid-list/marker.stylex.ts";
+
+/** The height a row is estimated at before it is measured: size 3 at regular density, in pixels. */
+const ROW_HEIGHT = 40;
 
 /** A group's checkbox, which takes its fold's place. */
 const GROUP_CHECK = "[data-slot=object-list-group-check]";
@@ -75,7 +77,7 @@ const styles = style.create({
         justifyContent: "flex-start",
         gap: space.rowGap,
         width: "100%",
-        height: objectList.rowHeight,
+        height: size[3],
         paddingInline: space.rowInset,
         cursor: "default",
     },
@@ -120,7 +122,7 @@ const styles = style.create({
         display: "flex",
         alignItems: "stretch",
         boxSizing: "border-box",
-        height: objectList.rowHeight,
+        height: size[3],
         paddingInline: 0,
     },
     // cover the rows that scroll under it, a shade off the page
@@ -306,7 +308,7 @@ export class ObjectListState<Row extends ObjectRow> {
             key: (row) => row.id,
             text: (row) => appearance(row).title,
             selection: { multiple: true, behavior: "replace" },
-            rowHeight: Number.parseFloat(objectList.rowHeight),
+            rowHeight: ROW_HEIGHT,
             hasEmptySections: true,
             hasStickyHeadings: true,
             shouldFocusOnHover: true,

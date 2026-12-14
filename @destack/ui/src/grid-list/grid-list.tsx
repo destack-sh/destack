@@ -226,6 +226,8 @@ export class GridListState<Item> {
     readonly #setElement: (element: HTMLElement | undefined) => void;
     /** The rows in or near the viewport, each measured as it renders. */
     readonly #virtualizer: Virtualizer;
+    /** The height a sticking heading takes from the rows, in pixels: measured, else estimated. */
+    readonly #pinned: Accessor<number>;
     /** The rows' keys, places and sections, read once per change to the rows. */
     readonly #rows: Accessor<GridListRowIndex>;
     /** The lists a drag moves the rows in, one at most. */
@@ -352,10 +354,25 @@ export class GridListState<Item> {
             },
             persisted,
             rangeExtractor: (range) => this.#extract(range),
-            scrollPaddingStart: options.hasStickyHeadings === true ? rowHeight : 0,
             scrollElement: viewport,
             scrollMargin: margin,
             initialRect: { width: 0, height: UNMEASURED_ROWS * rowHeight },
+        });
+
+        // keep a row scrolled to out from under the heading that sticks over it
+        this.#pinned = createMemo(() => {
+            if (!this.isSticky()) {
+                return 0;
+            }
+
+            // take the first heading's measured height, the same for every heading
+            const index = this.delegate.rows().findIndex((row) => row.kind === "heading");
+            const height = index === -1 ? undefined : this.#virtualizer.sizeOf(index);
+
+            return height ?? rowHeight;
+        });
+        createEffect(this.#pinned, (room) => {
+            this.#virtualizer.setScrollPaddingStart(room);
         });
     }
 
@@ -847,11 +864,6 @@ export class GridListState<Item> {
         const found = this.collection.sections().find((each) => each.key === section);
 
         return (found?.items ?? []).map((item) => this.collection.keyOf(item));
-    }
-
-    /** Read the height a sticking heading takes from the rows, in pixels. */
-    #pinned(): number {
-        return this.isSticky() ? (this.#options.rowHeight ?? ROW_HEIGHT) : 0;
     }
 
     /** Index the rows by key: their places, and the section each stands in. */

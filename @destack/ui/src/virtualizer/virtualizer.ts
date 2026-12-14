@@ -80,8 +80,6 @@ export interface VirtualizerOptions {
     readonly paddingStart?: Accessor<number>;
     /** The room after the last item, in pixels. */
     readonly paddingEnd?: Accessor<number>;
-    /** The room a scroll to an item leaves before it, in pixels. */
-    readonly scrollPaddingStart?: number;
     /** The room a scroll to an item leaves after it, in pixels. */
     readonly scrollPaddingEnd?: number;
     /** The distance from the scrolling element's start to the first item, in pixels. */
@@ -118,8 +116,8 @@ export class Virtualizer {
     readonly #revision: Accessor<number>;
     /** The engine's settings, given to it as they change. */
     readonly #settings: Accessor<ReturnType<typeof settingsOf>>;
-    /** Replace the engine's settings. */
-    readonly #update: (settings: ReturnType<typeof settingsOf>) => void;
+    /** Replace some of the engine's settings. */
+    readonly #update: (settings: VirtualizerSettings) => void;
 
     /** Follow which items are in view as their element or the window scrolls. */
     constructor(options: VirtualizerOptions) {
@@ -205,6 +203,18 @@ export class Virtualizer {
         this.#read();
 
         return this.#core.getVirtualItems();
+    }
+
+    /** Replace the room a scroll to an item leaves before it, in pixels. */
+    setScrollPaddingStart(room: number): void {
+        this.#update({ scrollPaddingStart: room });
+    }
+
+    /** Read an item's measured size in pixels, none before its element is measured. */
+    sizeOf(index: number): number | undefined {
+        this.#revision();
+
+        return this.#core.itemSizeCache.get(this.#core.options.getItemKey(index));
     }
 
     /** Read the size of every item together, in pixels. */
@@ -394,6 +404,9 @@ function settingsOf(options: VirtualizerOptions) {
     return { ...fixedOf(options), ...reactiveOf(options) };
 }
 
+/** Some of the engine's settings, such as those its options give or the room before an item. */
+type VirtualizerSettings = Partial<ReturnType<typeof settingsOf> & { scrollPaddingStart: number }>;
+
 /** Read the settings a virtualizer's options give as plain values, which never change. */
 function fixedOf(options: VirtualizerOptions) {
     return {
@@ -401,7 +414,6 @@ function fixedOf(options: VirtualizerOptions) {
         laneAssignmentMode: options.laneAssignment ?? "estimate",
         gap: options.gap ?? 0,
         overscan: options.overscan ?? OVERSCAN,
-        scrollPaddingStart: options.scrollPaddingStart ?? 0,
         scrollPaddingEnd: options.scrollPaddingEnd ?? 0,
         anchorTo: options.anchorTo ?? "start",
         followOnAppend: options.followOnAppend ?? false,
