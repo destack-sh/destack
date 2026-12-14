@@ -1,7 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { present } from "@destack/schema";
-import { createComponent, useContext } from "solid-js";
-import { ScreensContext, type View } from "../declare/view.ts";
+import { createComponent } from "solid-js";
+import type { View } from "../declare/view.ts";
+import { useModule, ViewBoundary } from "../page/mount.ts";
 
 /** The properties of a panel outlet. */
 export interface PanelOutletProperties {
@@ -18,8 +19,12 @@ export function PanelOutlet(properties: PanelOutletProperties): JSX.Element {
         properties.view.panels.find(({ name }) => name === properties.name),
         `the panel '${properties.name}' of view '${properties.view.name}'`,
     );
-    const screens = present(useContext(ScreensContext), "the screens of a mounted view");
-    const component = present(screens.panels.get(panel), `the component of panel '${panel.name}'`);
+    const component = useModule(panel.component);
 
-    return screens.guard(() => createComponent(component, {}));
+    return createComponent(ViewBoundary, {
+        view: properties.view,
+        get children() {
+            return createComponent(component, {});
+        },
+    });
 }

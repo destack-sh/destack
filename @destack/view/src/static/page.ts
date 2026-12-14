@@ -13,7 +13,7 @@ import type { View } from "../declare/view.ts";
 import type { ViewMount } from "../page/context.ts";
 import { LOG_PARAMETER } from "../declare/context.ts";
 import { ActionRegistry } from "../page/action.ts";
-import { ViewRoot, type ViewRootProperties } from "../page/mount.ts";
+import { loadView, ViewRoot, type ViewRootProperties } from "../page/mount.ts";
 import { ViewDocument } from "./document.tsx";
 import { IslandContext, IslandPage } from "./island.tsx";
 
@@ -48,7 +48,7 @@ export class ViewPage {
     /** Open a view's page, in the view's own shell or the runtime's under the package's theme. */
     static async open(view: View, declared: PageDeclarations): Promise<ViewPage> {
         // load the view's root and its own shell
-        const component = await view.load();
+        const component = await loadView(view);
         const { render } = view;
         const own =
             render.mode === "static" && render.document !== undefined

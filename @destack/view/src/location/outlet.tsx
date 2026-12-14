@@ -11,7 +11,8 @@ import {
     onCleanup,
     useContext,
 } from "solid-js";
-import { ScreensContext, type View } from "../declare/view.ts";
+import type { View } from "../declare/view.ts";
+import { useModule, ViewBoundary } from "../page/mount.ts";
 import { onBrowser } from "../solid/browser.ts";
 import { useActions } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
@@ -58,14 +59,10 @@ export function Outlet<State extends schema.Object>(
     );
 
     // show the screen's component with the parameters of its own location
-    const screens = present(useContext(ScreensContext), "the screens of a mounted view");
     const shown = createMemo(() => {
         // take the screen's component
         const { screen } = location();
-        const component = present(
-            screens.components.get(screen),
-            `the component of screen '${screen.path}'`,
-        );
+        const component = useModule(screen.component);
 
         return createComponent(screenComponent(component), { parameters: parameters() });
     });
@@ -90,7 +87,12 @@ export function Outlet<State extends schema.Object>(
     });
 
     // show a screen's failure and wait inside the outlet, so the frame around it stays
-    return screens.guard(() => shown());
+    return createComponent(ViewBoundary, {
+        view: properties.view,
+        get children() {
+            return shown();
+        },
+    });
 }
 
 /** Fail the screen as missing its object. */

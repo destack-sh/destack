@@ -9,6 +9,7 @@ export {
     ViewMount,
 } from "./context.ts";
 export { PageRoot, type PageRootProperties } from "./root.ts";
+export { loadView } from "./mount.ts";
 export { type ActionPlace, type ActionState, useAction } from "./state.ts";
 export { useNow } from "./now.ts";
 export { Boundary, type BoundaryProperties } from "./boundary.ts";

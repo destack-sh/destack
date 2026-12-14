@@ -8,6 +8,7 @@ import { createMemo } from "../solid/reactive.ts";
 import { changed, render } from "../test/dom.ts";
 import { testWorld } from "../test/browser.ts";
 import type { ViewErroredProperties } from "../declare/view.ts";
+import { loadView } from "./mount.ts";
 
 /** The longest a test waits for a render, far above the few microtasks a local resource takes. */
 const RENDER_MILLISECONDS = 2000;
@@ -47,9 +48,9 @@ test("draw failed views", async () => {
     });
 
     // draw all three
-    const Own = await own.load();
-    const Plain = await plain.load();
-    const Ended = await ended.load();
+    const Own = await loadView(own);
+    const Plain = await loadView(plain);
+    const Ended = await loadView(ended);
     const drawn = [render(() => <Own />), render(() => <Plain />), render(() => <Ended />)];
 
     // show the own part, the default without a way out, and the default offering to sign in
@@ -81,7 +82,7 @@ test("keep a failed screen inside its outlet", async () => {
             pages: async () => ({ paths: ["/"] }),
         },
     });
-    const Root = await framed.load();
+    const Root = await loadView(framed);
     const { container } = render(() => <Root />);
 
     // show the frame, the failure drawn where the screen was
@@ -106,7 +107,7 @@ test("retry transient failures", async () => {
     });
 
     // try again from the runtime's error part
-    const Root = await flaky.load();
+    const Root = await loadView(flaky);
     const { container } = render(() => <Root />);
     const failed = container.textContent;
     container.querySelector("button")?.click();
@@ -144,7 +145,7 @@ test("ask again for what the person lifts", async () => {
     });
 
     // continue from the runtime's error part
-    const Root = await asking.load();
+    const Root = await loadView(asking);
     const { container } = render(() => <Root />);
     const refused = container.textContent;
     container.querySelector("button")?.click();
@@ -171,7 +172,7 @@ test("hold the place while pending", async () => {
     });
 
     // draw it before and after the value arrives
-    const Root = await pending.load();
+    const Root = await loadView(pending);
     const { container } = render(() => <Root />);
     const busy = container.querySelector("[aria-busy]")?.getAttribute("aria-busy");
     release("Ready");
@@ -199,7 +200,7 @@ test("retry a view once its failure asks", async () => {
         title: t`Offline`,
         component: async () => ({ default: Offline }),
     });
-    const Root = await offline.load();
+    const Root = await loadView(offline);
     const { container } = render(() => <Root />);
     await changed(
         container,

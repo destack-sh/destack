@@ -18,6 +18,7 @@ import { defineObject, field } from "@destack/object";
 import { space } from "@destack/account/object";
 import { none } from "@destack/access";
 import { IconSpriteDocument } from "../page/sprite.ts";
+import { loadView } from "../page/mount.ts";
 
 /** The visitor the pages render for. */
 const VISITOR = principal.anonymous.reference(Scope.universe.id, "anonymous");
@@ -190,7 +191,7 @@ test("read the address while its screen's object loads", async () => {
             ),
         }),
     });
-    const Root = await main.load();
+    const Root = await loadView(main);
 
     // show the address while the note never loads
     const element = show(

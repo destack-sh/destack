@@ -17,13 +17,8 @@ import { Action, Keybinding, ObjectType } from "@destack/object";
 import { draft, type Package, RelationGraph } from "@destack/object";
 import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
 import type { ActionDeclaration } from "../palette/declaration.ts";
-import type { JSX } from "@solidjs/web";
-import { type Component, createContext } from "solid-js";
+import type { Component } from "solid-js";
 import { Failure } from "@destack/error";
-import { createComponent } from "../solid/component.ts";
-import { Errored } from "../solid/flow.ts";
-import { Loading } from "../solid/loading.ts";
-import { ViewState } from "./state.ts";
 import type { Environment } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
 import { Message, Shortcut } from "@destack/locale";
@@ -399,55 +394,6 @@ export function defineScreen<
     );
 }
 
-/** The screens and panels a view loaded with its root, and what draws while one waits or fails. */
-export class ViewScreens {
-    /** The component of each screen. */
-    readonly components: ReadonlyMap<Screen, Component<never>>;
-    /** The component of each panel. */
-    readonly panels: ReadonlyMap<Panel, Component>;
-    /** The part drawn while the view or a screen waits. */
-    readonly loading: Component;
-    /** The part drawn once the view or a screen fails. */
-    readonly error: Component<ViewErroredProperties>;
-
-    /** Create the screens of a loaded view. */
-    constructor(
-        components: ReadonlyMap<Screen, Component<never>>,
-        panels: ReadonlyMap<Panel, Component>,
-        loading: Component,
-        error: Component<ViewErroredProperties>,
-    ) {
-        // keep the screens, the panels, and the parts drawn while they wait or fail
-        this.components = components;
-        this.panels = panels;
-        this.loading = loading;
-        this.error = error;
-    }
-
-    /** Draw a part inside the failure and wait parts, so a failure stays inside it. */
-    guard(children: () => JSX.Element): JSX.Element {
-        const { loading, error } = this;
-
-        return createComponent(Errored, {
-            fallback: (thrown: () => unknown, reset: () => void) =>
-                createComponent(error, { failure: ViewState.report(thrown()), retry: reset }),
-            get children() {
-                return createComponent(Loading, {
-                    get fallback() {
-                        return createComponent(loading, {});
-                    },
-                    get children() {
-                        return children();
-                    },
-                });
-            },
-        });
-    }
-}
-
-/** The screens of the mounted view, absent outside one. */
-export const ScreensContext = createContext<ViewScreens | undefined>(undefined);
-
 /** Where a view opens: a path below it and some of its own state. */
 export type ViewProperties<State extends schema.Object> = schema.Output<View<State>["properties"]>;
 
@@ -611,51 +557,6 @@ export class View<State extends schema.Object = schema.Object> {
     /** Find the screen listing a type's objects, absent where none does. */
     listing(type: ObjectType): Screen | undefined {
         return this.screens.find((screen) => screen.collection?.same(type) === true);
-    }
-
-    /** Load the view's root: its component inside its error and loading parts, with its screens. */
-    async load(): Promise<Component> {
-        // load the three parts, the screens and the panels together, the page's own where the view declares none
-        const [[shown, waiting, failing], screens, panels] = await Promise.all([
-            Promise.all([
-                this.component(),
-                this.loading?.() ??
-                    import("../page/status.tsx").then((status) => ({
-                        default: status.ViewLoading,
-                    })),
-                this.error?.() ??
-                    import("../page/status.tsx").then((status) => ({
-                        default: status.ViewErrored,
-                    })),
-            ]),
-            Promise.all(
-                this.screens.map(
-                    async (screen) => [screen, (await screen.component()).default] as const,
-                ),
-            ),
-            Promise.all(
-                this.panels.map(
-                    async (panel) => [panel, (await panel.component()).default] as const,
-                ),
-            ),
-        ]);
-        const loaded = new ViewScreens(
-            new Map(screens),
-            new Map(panels),
-            waiting.default,
-            failing.default,
-        );
-
-        // draw the component inside its failure and wait parts, the view's own where it has them
-        return () =>
-            loaded.guard(() =>
-                createComponent(ScreensContext, {
-                    value: loaded,
-                    get children() {
-                        return createComponent(shown.default, {});
-                    },
-                }),
-            );
     }
 
     /** What the page runtime reads as the person: their settings and their profile's language. */

@@ -5,6 +5,7 @@ import { render } from "../test/dom.ts";
 import { testBrowser } from "../test/browser.ts";
 import { Outlet } from "./outlet.tsx";
 import { useLink } from "./link.tsx";
+import { loadView } from "../page/mount.ts";
 
 test("move the page on a plain click alone", async () => {
     // link from a view's start to its archive
@@ -36,7 +37,7 @@ test("move the page on a plain click alone", async () => {
             pages: async () => ({ paths: ["/", "/archive"] }),
         },
     });
-    const Root = await notes.load();
+    const Root = await loadView(notes);
     const environment = testBrowser();
     const { container } = render(() => <Root />, { environment });
     const anchor = container.querySelector("a");

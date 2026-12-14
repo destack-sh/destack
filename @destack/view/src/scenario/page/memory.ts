@@ -63,6 +63,7 @@ import { IconSpriteContext } from "../../declare/icon.ts";
 import { type ActionRegistry, useActions } from "../../page/action.ts";
 import type { ActionDeclaration } from "../../palette/declaration.ts";
 import { PackageId } from "@destack/package";
+import { loadView } from "../../page/mount.ts";
 
 /** The call that installs an app in the space, after which a machine serves the app's package. */
 const INSTALL_CALL = "installation.create";
@@ -506,7 +507,7 @@ export class MemorySpace {
             url: `${root}${path}`,
             fetch: async (request) => await environment.network.fetch(request),
         });
-        const component = await view.load();
+        const component = await loadView(view);
 
         return {
             component,
