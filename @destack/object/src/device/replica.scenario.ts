@@ -5,10 +5,10 @@ import { notesExample } from "../test/note.ts";
 import { DeviceReplica } from "./replica.ts";
 
 /** Predict, confirm and read a person's notebooks through their client's replica. */
-export const predictAndConfirm = defineScenario({
+export const predictNotebooks = defineScenario({
     of: DeviceReplica,
     interaction: clientInteraction,
-    name: "predictAndConfirm",
+    name: "predictNotebooks",
     description: t`Create notebooks through a person's client, waiting for the prediction or the confirmation, and read them back.`,
     from: notesExample,
     parameters: { calls: 10, warmup: 10 },
