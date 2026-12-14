@@ -4,9 +4,10 @@ Take every effect through one environment: time, randomness and the network, rea
 
 ## Overview
 
-`@destack/environment` is every effect as one object: real environments for Bun, workerd and browsers, and seeded simulations for tests.
+`@destack/environment` is every effect in one object, like Deno's APIs with FoundationDB's seeded simulation.
+You write code against an `Environment`, and the same code runs on Bun, workerd, browsers and in simulations.
 
-1. **Effects**: write code against an `Environment`, naming the host effects it needs in its type.
+1. **Effects**: write code against an `Environment`, listing the host effects it needs in its type.
 2. **Targets**: run it on `BunEnvironment`, `WorkerdEnvironment` or `BrowserEnvironment`.
 3. **Simulations**: test it in a seeded `Simulation`, with faults as `SimulationStep`s.
 
@@ -42,7 +43,7 @@ await backUpNote(simulation.environment("host"));
 
 ### Effects
 
-An `Environment` holds every effect, each after a web or runtime API.
+An `Environment` has every effect, and each effect follows a web or runtime API.
 
 ```ts
 import type { Environment } from "@destack/environment";
@@ -57,7 +58,7 @@ export async function fetchPage(environment: Environment, url: string): Promise<
 }
 ```
 
-The last six are host effects, named in the type, such as `Environment<"files" | "process">`.
+Code asks for host effects, from `files` on, in its type, such as `Environment<"files" | "process">`.
 
 | Effect        | Verbs                                                                          | Prior art                           |
 | ------------- | ------------------------------------------------------------------------------ | ----------------------------------- |
@@ -116,26 +117,44 @@ simulation.network.partition("ada", "grace");
 await simulation.sleep(60_000);
 ```
 
-`Simulation.image` saves the world's durable state, which `Simulation.restore` starts another from.
+`Simulation.image` saves the world's durable state, and `Simulation.restore` starts another world from it.
 
-| Verb                                                                       | What it does                                                 |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `Simulation.environment(node)`                                             | gives a node's environment, creating the node                |
-| `Simulation.sleep(milliseconds)`, `Simulation.run(to)`                     | moves time, every timer firing on time                       |
-| `Simulation.jump(to)`                                                      | moves time at once, such as a sleeping laptop waking         |
-| `Simulation.idle()`                                                        | waits until no work is left                                  |
-| `Simulation.waitUntil(condition, deadline)`                                | moves time until a condition holds                           |
-| `Simulation.network.degrade({ drop, delay })`                              | drops and delays deliveries                                  |
-| `Simulation.network.partition(left, right)`                                | cuts the network between two nodes                           |
-| `Simulation.node(name).crash()`                                            | crashes a node, ending its work and breaking its connections |
-| `Simulation.bump(node, by)`                                                | jumps a node's clock in a clock fault                        |
-| `Simulation.take(step)`                                                    | takes one of its own steps                                   |
-| `Simulation.mount(name, write)`, `Simulation.restored(name)`               | keeps durable state in the world's images, and reads it back |
-| `Simulation.image(directory)`, `Simulation.restore(image, label, options)` | images the world, and starts another from the image          |
+```ts excerpt src/simulation/simulation.ts
+export class Simulation {
+    /** The network between the nodes. */
+    readonly network: SimulatedNetwork;
+    /** Read a node's environment: the world's clock and randomness, and its own effects. */
+    environment(node: string): Environment<HostCapability>;
+    /** Sleep the driver on the world's time, moving it as far, until idle. */
+    async sleep(milliseconds: number): Promise<void>;
+    /** Run the world on time to a later time, each timer firing at its time, until idle. */
+    async run(to: number): Promise<void>;
+    /** Jump to a later time at once, waking each due timer once, until the world is idle. */
+    jump(to: number): Promise<void>;
+    /** Wait for the world's next idle point: nothing left to do before its next timer. */
+    idle(): Promise<void>;
+    /** Wait for the world's idle points until a condition is met, refusing it past a deadline. */
+    async waitUntil(condition: () => boolean | Promise<boolean>, deadline?: number): Promise<void>;
+    /** Read a node by its name, made on its first read with its effects on the world's clock. */
+    node(name: string): SimulatedNode;
+    /** Jump a node's clock by some milliseconds in a clock fault, back when negative. */
+    bump(node: string, by: number): void;
+    /** Take one of its own steps, then wait for the world's next idle point. */
+    async take(step: SimulationStep): Promise<void>;
+    /** Mount durable state by a name: how it writes itself below a directory into its record. */
+    mount(name: string, write: (directory: string) => Promise<JsonValue>): void;
+    /** Read a mount's record from the image the world started from, absent in a fresh world. */
+    restored(name: string): JsonValue | undefined;
+    /** Image the world at its time: each mount written below the directory, by its name. */
+    async image(directory: string): Promise<SimulationImage>;
+    /** Start a world from an image at its time, its seed split by a label, its mounts restored. */
+    static restore(image: SimulationImage, label: string, options: SimulationOptions): Simulation;
+}
+```
 
 #### Steps
 
-A simulation's own steps are `SimulationStep`s, keyed by their verb, and `SimulationStep.is` tells them from a driver's.
+A simulation's own steps are `SimulationStep`s, keyed by their verb, and `SimulationStep.is` separates them from the steps of a driver.
 
 | Step                                      | What it does                               |
 | ----------------------------------------- | ------------------------------------------ |
@@ -247,23 +266,23 @@ export async function syncOnce(environment: BrowserEnvironment, sync: () => Prom
 
 ### FoundationDB simulation
 
-Simulation follows FoundationDB's: every node in one process, on a seeded clock and a faulty network.
-Production code takes the same `Environment`, and a run is replayable data.
+Simulation follows FoundationDB: every node in one process, on a seeded clock and a faulty network.
+Production code takes the same `Environment` as a value, and a run is replayable data.
 
-| FoundationDB                | `@destack/environment`                  | Difference                                                   |
-| --------------------------- | --------------------------------------- | ------------------------------------------------------------ |
-| `g_network`, `INetwork`     | `Environment`                           | Passed to code instead of a global.                          |
-| simulated processes         | `simulation.environment(node)`          | The same.                                                    |
-| buggify and fault injection | `degrade`, `partition`, `crash`, `bump` | Steps a scenario takes, chosen by the test.                  |
-| a seed                      | `seed`, `SimulationImage`               | A world restores another's image, its seed split by a label. |
+| FoundationDB                | `@destack/environment`                  | Difference                         |
+| --------------------------- | --------------------------------------- | ---------------------------------- |
+| `g_network`, `INetwork`     | `Environment`                           | passed to code instead of a global |
+| simulated processes         | `simulation.environment(node)`          |                                    |
+| buggify and fault injection | `degrade`, `partition`, `crash`, `bump` | steps the test chooses             |
+| a seed                      | `seed`, `SimulationImage`               | a world restores another's image   |
 
 ### Deno
 
 Host effects follow Deno's APIs, taken as an object instead of the `Deno` global.
 
-| Deno                   | `@destack/environment`         | Difference                                                |
-| ---------------------- | ------------------------------ | --------------------------------------------------------- |
-| `Deno.readTextFile`, … | `files.readTextFile`, …        | The same, plus `lock` and `tryLock`.                      |
-| `Deno.Command`         | `process.spawn`, `process.run` | Takes the command as one array.                           |
-| `Deno.serve`           | `server.http`                  | Takes a handler and WebSocket upgrades as in `Bun.serve`. |
-| `--allow-read`, …      | `Environment<"files">`         | Asked for in the type, not at run time.                   |
+| Deno                   | `@destack/environment`         | Difference                    |
+| ---------------------- | ------------------------------ | ----------------------------- |
+| `Deno.readTextFile`, … | `files.readTextFile`, …        | adds `lock` and `tryLock`     |
+| `Deno.Command`         | `process.spawn`, `process.run` | the command as one array      |
+| `Deno.serve`           | `server.http`                  | WebSocket upgrades like Bun's |
+| `--allow-read`, …      | `Environment<"files">`         | asked for in the type         |

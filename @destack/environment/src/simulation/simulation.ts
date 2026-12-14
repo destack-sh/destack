@@ -699,7 +699,7 @@ export class Simulation {
         await this.idle();
     }
 
-    /** Jump a node's clock by some milliseconds, back when negative, as a clock fault does. */
+    /** Jump a node's clock by some milliseconds in a clock fault, back when negative. */
     bump(node: string, by: number): void {
         // refuse an unknown node, and one reading the world's clock
         const view = this.#views.get(node);
