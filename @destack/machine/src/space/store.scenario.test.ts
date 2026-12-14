@@ -355,7 +355,7 @@ test("relay the enclosing user", async () => {
                 ? [[change.row["id"], change.concealed]]
                 : [],
         ),
-    ).toEqual([[owner, ["email", "emailVerified", "login", "suspendedAt"]]]);
+    ).toEqual([[owner, ["suspendedAt", "email", "emailVerified", "login"]]]);
 });
 
 test("call the universe for a person under an installation's grant", async () => {
