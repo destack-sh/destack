@@ -1,4 +1,4 @@
-import { present } from "@destack/schema";
+import { present, type schema } from "@destack/schema";
 import { Failure } from "@destack/error";
 import { FrameFailure } from "../declare/render.ts";
 import {
@@ -148,7 +148,10 @@ export class FrameChannel<Side extends FrameSide> {
         if (result !== undefined) {
             throw new TypeError(`method '${method}' is invalid: it answers, so request it`);
         }
-        this.#port.postMessage({ method, parameters: shape.parse(parameters) });
+        this.#port.postMessage({
+            method,
+            parameters: FrameChannel.#parse(method, shape, parameters),
+        });
     }
 
     /** Call a method of the other side and wait for its answer. */
@@ -172,9 +175,26 @@ export class FrameChannel<Side extends FrameSide> {
                 reject,
             });
         });
-        this.#port.postMessage({ id, method, parameters: shape.parse(parameters) });
+        this.#port.postMessage({
+            id,
+            method,
+            parameters: FrameChannel.#parse(method, shape, parameters),
+        });
 
         return answer;
+    }
+
+    /** Parse a method's parameters, naming the method and the value it refuses. */
+    static #parse(method: string, shape: schema.Schema, parameters: unknown): unknown {
+        const parsed = shape.safeParse(parameters);
+        if (!parsed.success) {
+            const value = JSON.stringify(parameters);
+            throw new TypeError(
+                `parameters '${value}' of method '${method}' are invalid: ${parsed.error.message}`,
+            );
+        }
+
+        return parsed.data;
     }
 
     /** Handle a message of the other side: a request, a notification, or an answer. */
