@@ -420,7 +420,7 @@ test("cap permissions by grant", async () => {
         );
     }
 
-    // lend alice's token reading her pages and, in every scope, reading people
+    // grant alice's token reading her pages and, in every scope, reading people
     const alice = principal.user.reference(universe, "alice");
     const client = principal.client.reference(universe, "client-1");
     const gives = [
@@ -475,7 +475,7 @@ test("cap permissions by grant", async () => {
         await decide(person.permission("read"), person.reference(universe, "bob"), personTable),
     ];
 
-    // refuse what the grant omits, even in the universe, and allow the lent person alice owns alone
+    // refuse what the grant omits, even in the universe, and allow the granted person alice owns alone
     expect(outcomes).toEqual([
         [false, []],
         [false, []],

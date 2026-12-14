@@ -202,7 +202,7 @@ export const GrantDeclaration = Object.assign(grantDeclaration, {
     /** Read what the space approves for a package. */
     approval(declaration: GrantDeclaration, packageId: string): GrantDeclaration {
         // take the person permissions on other packages' types
-        const lent = (set: PermissionSet | undefined): PermissionSet =>
+        const granted = (set: PermissionSet | undefined): PermissionSet =>
             set?.space === undefined
                 ? {}
                 : {
@@ -217,7 +217,7 @@ export const GrantDeclaration = Object.assign(grantDeclaration, {
 
         return GrantDeclaration.merge([
             declaration.space === undefined ? {} : { space: declaration.space },
-            { user: lent(declaration.user) },
+            { user: granted(declaration.user) },
         ]);
     },
 });

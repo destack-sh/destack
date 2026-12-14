@@ -51,7 +51,7 @@ test("grant permission sets by scope", () => {
     ]);
 });
 
-test("accept lendable scopes", () => {
+test("accept grantable scopes", () => {
     // request the scopes a space grants at install and a user's on use, their profile in the universe among them
     const packageId = NOTES;
     const read = (type: string) => [{ packageId, type, name: "read" }];
@@ -60,7 +60,7 @@ test("accept lendable scopes", () => {
         user: { home: read("notification"), universe: read("user") },
     });
 
-    // refuse a home the space cannot lend
+    // refuse a home the space cannot grant
     const home = GrantDeclaration.safeParse({ space: { home: read("notification") } });
     expect([
         accepted.success,
@@ -112,7 +112,7 @@ test("ask for the wildcard of a scope", () => {
     });
     expect(GrantDeclaration.merge([listed, declared])).toEqual(declared);
 
-    // refuse a wildcard in the universe, and one a space would lend at install
+    // refuse a wildcard in the universe, and one a space would grant at install
     const refused = [{ user: { universe: "*" } }, { space: { space: "*" } }].map(
         (each) => GrantDeclaration.safeParse(each).success,
     );
@@ -174,7 +174,7 @@ test("bind condition placeholders", () => {
     });
 });
 
-test("approve space and lent permissions", () => {
+test("approve space and person permissions", () => {
     // declare space and person grants
     const other = PackageId.parse("package-01996ab0-0000-7000-8000-000000000002");
     const note = { packageId: NOTES, type: "note", name: "read" };
