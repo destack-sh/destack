@@ -6,7 +6,7 @@ import { setting } from "../object/index.ts";
 import type { Setting } from "../setting/index.ts";
 
 /** Open a release of the setting package whose graph declares some settings. */
-export async function release(settings: readonly Setting[]): Promise<BuildReader> {
+export async function settingRelease(settings: readonly Setting[]): Promise<BuildReader> {
     const declarations = settings.map((declared) => ({
         kind: "setting",
         kindPackageId: setting.package.id,

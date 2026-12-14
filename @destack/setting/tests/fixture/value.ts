@@ -58,7 +58,7 @@ export const personal: SettingValue = {
     edition: 1,
 };
 
-/** The editor mode Alice's laptop stores. */
+/** An editor mode Alice's laptop stores, which only a device setting takes. */
 export const laptop: DeviceSettingValue = {
     id: schema
         .identifier("device-setting")

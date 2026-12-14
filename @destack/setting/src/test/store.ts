@@ -1,21 +1,26 @@
-import { TaskGroup } from "@destack/environment";
 import { principal } from "@destack/access";
-import { connectBunSqlite } from "@destack/db/bun";
-import { DeviceReplica, type DeviceClient } from "@destack/object/device";
-import { TestObjectStore } from "@destack/object/test";
+import { DatabaseImage, TestDatabase } from "@destack/db/test";
+import type { Environment } from "@destack/environment";
 import type { Simulation } from "@destack/environment/simulation";
+import { ObjectRemote } from "@destack/object/client";
+import { type DeviceClient, DeviceReplica } from "@destack/object/device";
+import type { ObjectType } from "@destack/object";
+import { TestObjectStore, testSimulation } from "@destack/object/test";
 import type { PackageId } from "@destack/package";
-import { Identifier } from "@destack/schema";
+import { Identifier, present } from "@destack/schema";
 import { onTestFinished } from "@destack/test";
+import { testImageStore } from "@destack/test/scenario";
 import { type ObjectReference, Scope, type Subject } from "@destack/sync";
 import { deviceSetting, setting } from "../object/index.ts";
-import settingPackage from "../package.ts";
 import { settingServer } from "../server/index.ts";
 import type { Setting } from "../setting/index.ts";
-import { release } from "./release.ts";
+import { settingRelease } from "./release.ts";
+
+/** The name of a person's settings replica in a world's images. */
+const REPLICA_MOUNT = "replica";
 
 /** Serve setting values in a scope, checked against a release declaring some settings. */
-export async function openSettings(options: {
+export async function openSettingStore(options: {
     /** The settings the release declares, or a function returning them at each open. */
     readonly settings: readonly Setting[] | (() => readonly Setting[]);
     /** The scope the values live in, a new space by default. */
@@ -26,9 +31,11 @@ export async function openSettings(options: {
     readonly opened?: { readonly packageId: PackageId; readonly version?: string }[];
     /** The simulated world the store runs in, a new one by default. */
     readonly simulation?: Simulation;
+    /** Its database's name in the world's images, none when it is never imaged. */
+    readonly mount?: string;
 }): Promise<TestObjectStore> {
     // serve the setting package against a release declaring the settings
-    const { scope, settings, owners = [], opened, simulation } = options;
+    const { scope, settings, owners = [], opened, simulation, mount } = options;
 
     return await TestObjectStore.open({
         packages: [settingServer({ after: [] })],
@@ -36,59 +43,69 @@ export async function openSettings(options: {
         release: async (_view, _scope, packageId, version) => {
             opened?.push({ packageId, ...(version === undefined ? {} : { version }) });
 
-            return await release(typeof settings === "function" ? settings() : settings);
+            return await settingRelease(typeof settings === "function" ? settings() : settings);
         },
         ...(scope === undefined ? {} : { scope }),
         ...(simulation === undefined ? {} : { simulation }),
+        ...(mount === undefined ? {} : { mount }),
         owners,
     });
 }
 
-/** Follow a scope's values as a caller on a device, once the access rows arrive. */
-export async function followScope(
-    served: TestObjectStore,
-    scope: string,
-    caller: ObjectReference,
-    device: Identifier<"device"> = Identifier.create("device", served.environment),
+/** Open a person's scope with their settings, on a device that synced it before. */
+export async function openSettingReplica<
+    const Objects extends Readonly<Record<string, ObjectType>>,
+>(
+    user: ObjectReference,
+    environment: Environment,
+    objects: Objects,
 ): Promise<
-    DeviceClient<{
-        readonly setting: typeof setting;
-        readonly deviceSetting: typeof deviceSetting;
-    }>
+    DeviceClient<
+        { readonly setting: typeof setting; readonly deviceSetting: typeof deviceSetting } & Objects
+    >
 > {
-    // replicate the scope's values into a local database beside the device's values
-    const local = await connectBunSqlite(
-        ":memory:",
-        DeviceReplica.tables({ setting, deviceSetting }),
-        { environment: served.environment },
-    );
-    onTestFinished(() => local.close());
-    await DeviceReplica.migrate(local, scope, { setting, deviceSetting });
-    const client = await DeviceReplica.open({
-        environment: served.environment,
-        database: local,
-        objects: { setting, deviceSetting },
-        scope,
-        caller,
-        device: principal.device.reference(Scope.universe.id, device),
-        remote: served.as(caller).connect(settingPackage, { scope }),
+    // sync the person's empty settings once per run, and image their device's database
+    const settings = { setting, deviceSetting };
+    const images = await testImageStore();
+    const image = await images.image(`@destack/setting/person/${user.id}`, async (directory) => {
+        // serve and replicate them in a world of its own
+        await using simulation = testSimulation();
+        await using store = await openSettingStore({ settings: [], scope: user, simulation });
+        await store.replicate(settings, { scope: user.id, caller: user, mount: REPLICA_MOUNT });
+
+        return await simulation.image(directory);
     });
 
-    // run the replica until the store closes
-    const controller = new AbortController();
-    const tasks = new TaskGroup(controller.signal);
-    tasks.run((signal) => client.$run(signal));
-    served.defer(async () => {
-        controller.abort();
-        await tasks.join();
-        await client.$close();
+    // copy the device's database, which has the person's access rows, adding the scope's other types
+    const all = { ...settings, ...objects };
+    const mounted = present(image.mounts[REPLICA_MOUNT], "the imaged settings replica");
+    const storage = await TestDatabase.copy(
+        DeviceReplica.tables(all),
+        DatabaseImage.parse(mounted),
+        environment,
+    );
+    await DeviceReplica.migrate(storage.database, user.id, all);
+
+    // open it offline as the person on a new device
+    const replica = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: all,
+        scope: user.id,
+        caller: user,
+        device: principal.device.reference(
+            Scope.universe.id,
+            Identifier.create("device", environment),
+        ),
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(async () => {
+        await replica.$close();
+        await storage.close();
     });
 
-    // wait until the scope's access replica arrives, as following its chain requires
-    await local.log.waitUntil(
-        async () => (await client.$access.position(local)) !== undefined,
-        controller.signal,
-    );
+    // wait for the copied access rows, as reading the person's chain requires
+    await replica.$ready;
 
-    return client;
+    return replica;
 }

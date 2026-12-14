@@ -36,7 +36,7 @@ import {
     notes,
     signature,
 } from "../../tests/fixture/setting/index.ts";
-import { release } from "../test/index.ts";
+import { settingRelease } from "../test/index.ts";
 
 /** The package whose releases the entries declare. */
 const PACKAGE = {
@@ -64,19 +64,25 @@ const standard = {
 };
 
 test("resolve sources in any order", async () => {
-    // take the device's value over the personal one and a recommendation, in either order
+    // take the installation's value over the personal one and a recommendation, in either order
     const recommendation: SettingValue = { ...required, mode: "recommend" };
+    const narrowed: SettingValue = {
+        ...personal,
+        id: schema.identifier("setting").parse("setting-019f5530-8000-7000-8000-000000000017"),
+        installation,
+        value: "standard",
+    };
     const ordinary = {
         ...standard,
-        sources: [deviceSource(laptop)],
+        sources: [source(narrowed)],
         overridden: [{ kind: "default", package: notes }, source(recommendation), source(personal)],
     };
     expect([
-        editor.resolve(selection, [personal, recommendation], chain, [laptop]),
-        editor.resolve(selection, [recommendation, personal], chain, [laptop]),
+        editor.resolve(selection, [personal, recommendation, narrowed], chain),
+        editor.resolve(selection, [narrowed, recommendation, personal], chain),
     ]).toEqual([ordinary, ordinary]);
 
-    // expose the personal value once the device's value goes
+    // expose the personal value once the installation's value goes
     expect(editor.resolve(selection, [personal], chain)).toEqual({
         ...standard,
         value: "vim",
@@ -84,13 +90,13 @@ test("resolve sources in any order", async () => {
         overridden: [{ kind: "default", package: notes }],
     });
 
-    // take a requirement over every ordinary value, the device's included
-    expect(editor.resolve(selection, [personal, required], chain, [laptop])).toEqual({
+    // take a requirement over every ordinary value, the installation's included
+    expect(editor.resolve(selection, [personal, required, narrowed], chain)).toEqual({
         ...standard,
         value: "vim",
         enforcement: "required",
         sources: [source(required)],
-        overridden: [{ kind: "default", package: notes }, source(personal), deviceSource(laptop)],
+        overridden: [{ kind: "default", package: notes }, source(personal), source(narrowed)],
     });
 });
 
@@ -140,24 +146,24 @@ test("refuse invalid placements", async () => {
 });
 
 test("resolve merged keys", async () => {
-    // bind one command personally, another on the device, and require a third in the space
+    // bind one command personally, another in the installation, and require a third in the space
     const bindings = { ...personal, ...named(keybindings) };
     const mine = { ...bindings, value: { "note.archive": "mod+e", "note.pin": "mod+p" } };
-    const local = { ...laptop, ...named(keybindings), value: { "note.search": "mod+k" } };
+    const local: SettingValue = {
+        ...bindings,
+        id: schema.identifier("setting").parse("setting-019f5530-8000-7000-8000-000000000018"),
+        installation,
+        value: { "note.search": "mod+k" },
+    };
     const fixed = { ...required, ...named(keybindings), value: { "note.pin": null } };
-    const resolved = keybindings.resolve(selection, [fixed, mine], chain, [local]);
+    const resolved = keybindings.resolve(selection, [fixed, mine, local], chain);
 
-    // take every key from the placement deciding it, the device override leaving the personal keys
+    // take every key from the placement deciding it, the installation's leaving the personal keys
     expect(resolved).toEqual({
         setting: keybindings.reference,
         selection,
         value: { "note.archive": "mod+e", "note.pin": null, "note.search": "mod+k" },
-        sources: [
-            { kind: "default", package: notes },
-            source(mine),
-            deviceSource(local),
-            source(fixed),
-        ],
+        sources: [{ kind: "default", package: notes }, source(mine), source(local), source(fixed)],
         overridden: [],
         enforcement: "required",
         keys: {
@@ -171,7 +177,7 @@ test("resolve merged keys", async () => {
                 overridden: [source(mine)],
                 enforcement: "required",
             },
-            "note.search": { source: deviceSource(local), overridden: [], enforcement: "ordinary" },
+            "note.search": { source: source(local), overridden: [], enforcement: "ordinary" },
         },
     });
 
@@ -251,7 +257,7 @@ test("describe settings", async () => {
         },
         default: "standard",
         scope: "user",
-        overrides: ["space", "installation", "device"],
+        overrides: ["space", "installation"],
         apply: "immediate",
     });
     expect(settingVocabulary(editor)).toEqual({
@@ -259,7 +265,7 @@ test("describe settings", async () => {
     });
 
     // read both settings back, validating values by their described schemas
-    const settings = await Setting.list(await release([editor, layout]));
+    const settings = await Setting.list(await settingRelease([editor, layout]));
     const read = Setting.find(settings, layout.reference);
     const [first] = settings;
     if (first === undefined) {
@@ -464,27 +470,12 @@ test("skip rejected values", () => {
         },
     ]);
 
-    // skip the device's value the changed schema rejects too
-    const emacs = { ...laptop, value: "vim" };
-    expect(upgraded.resolve(selection, [], chain, [emacs]).sources).toEqual([
-        { kind: "default", package: { ...notes, version: "2026.10.0" } },
-        deviceSource(emacs, "invalid"),
-    ]);
-
-    // find the invalid values at their placement and on the device, and nothing where no value is placed
+    // find the invalid value at its placement, and nothing where no value is placed
     const resolution = upgraded.resolve(selection, [personal], chain);
-    const local = upgraded.resolve(selection, [personal], chain, [emacs]);
     expect([
         SettingResolution.observed(resolution, { scope: alice }),
         SettingResolution.observed(resolution, { scope: alice, installation }),
-        SettingResolution.observed(resolution, "device"),
-        SettingResolution.observed(local, "device"),
-    ]).toEqual([
-        { id: personal.id, revision: personal.revision },
-        null,
-        null,
-        { id: emacs.id, revision: emacs.revision },
-    ]);
+    ]).toEqual([{ id: personal.id, revision: personal.revision }, null]);
 });
 
 test("convert earlier editions", () => {
@@ -541,7 +532,7 @@ test("rank recommendations", async () => {
             ...editor.definition,
             group: editorGroup,
             scope: "user",
-            overrides: ["package", "space", "installation", "device"],
+            overrides: ["package", "space", "installation"],
         },
         { package: notes },
     );

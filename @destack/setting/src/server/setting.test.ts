@@ -8,7 +8,7 @@ import { defineSetting } from "../declare/index.ts";
 import { setting } from "../object/index.ts";
 import type { PackageId } from "@destack/package";
 import { editor, editorGroup, notes } from "../../tests/fixture/setting/index.ts";
-import { openSettings } from "../test/index.ts";
+import { openSettingStore } from "../test/index.ts";
 
 /** A space-wide template a space selects. */
 const template = defineSetting(
@@ -32,7 +32,7 @@ const manager = {
 
 test("declare space values", async () => {
     // serve the space's settings, checked against the build declaring them
-    await using served = await openSettings({ settings: [editor, template] });
+    await using served = await openSettingStore({ settings: [editor, template] });
     const spaceId = served.scope;
     const objects = served.store.objects.filter((type) => type.same(setting));
     let applied: JsonObject = {};
@@ -155,7 +155,7 @@ test("declare space values", async () => {
 test("check declared values against the release their scope runs", async () => {
     // apply a recommendation of a setting its build declares, recording each build the store opens
     const opened: { readonly packageId: PackageId; readonly version?: string }[] = [];
-    await using served = await openSettings({ settings: [editor], opened });
+    await using served = await openSettingStore({ settings: [editor], opened });
     await new Stack({
         database: served.database,
         objects: served.store.objects.filter((type) => type.same(setting)),
@@ -187,7 +187,7 @@ test("stamp declared editions", async () => {
         { package: { ...notes, version: "2026.10.0" } },
     );
     let declared = [editor];
-    await using served = await openSettings({ settings: () => declared });
+    await using served = await openSettingStore({ settings: () => declared });
     const apply = async (value: string) => {
         const document = {
             settings: { editor: { ...editor.reference, value, mode: "recommend" } },
