@@ -25,7 +25,7 @@ import { Failure } from "@destack/error";
 import { installationRevision } from "./revision.ts";
 import { InstallationError } from "../error/index.ts";
 import { argument, plural, t } from "@destack/locale";
-import { defineWorkflow } from "@destack/workflow";
+import { defineJob, defineWorkflow } from "@destack/workflow";
 
 /** The succeeded builds a space retains per package source: ten builds of about 1 MB keep 10 MB. */
 export const RETAINED_BUILDS = 10;
@@ -485,13 +485,25 @@ function sourcePackage(source: BuildSource): readonly string[] {
     }
 }
 
+/** Input of a build compile workflow or job. */
+const CompileInput = schema.object({
+    /** The build compiled. */
+    build: schema.identifier("build"),
+});
+
+/** Compile a build's source on a runner machine. */
+export const buildCompile = defineJob({
+    name: "compile-build",
+    title: t.context("title")`Compile build`,
+    input: CompileInput,
+    output: CompileOutput,
+    runtime: "bun",
+});
+
 /** Compile a build's source on a runner, storing its image and recording it on the build. */
 export const compile = defineWorkflow({
     name: "compile",
     title: t.context("title")`Compile`,
-    input: schema.object({
-        /** The build compiled. */
-        build: schema.identifier("build"),
-    }),
+    input: CompileInput,
     output: CompileOutput,
 });

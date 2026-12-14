@@ -69,7 +69,6 @@ export const InstallationError = defineErrorFamily({
         HOOK_BLOCKED: {},
         HOSTNAME_BLOCKED: {},
         INSTALLATION_BLOCKED: {},
-        JOB_BLOCKED: {},
         OUTPUT_ENTRY_BLOCKED: {},
         PLAN_BLOCKED: {},
         PROVIDER_BLOCKED: {},

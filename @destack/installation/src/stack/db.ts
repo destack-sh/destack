@@ -1,6 +1,7 @@
 import type { Table } from "@destack/db";
 import { type ObjectType, type Package, tablesOf } from "@destack/object";
 import settingPackage from "@destack/setting/package";
+import workflowPackage from "@destack/workflow/package";
 import {
     account,
     assignment,
@@ -44,6 +45,7 @@ export function spaceTables(host: {
             objectPackage,
             installationPackage,
             settingPackage,
+            workflowPackage,
             { objects: PROVISIONED, tables: [] },
             registryPackage,
             ...(host.packages ?? []),
