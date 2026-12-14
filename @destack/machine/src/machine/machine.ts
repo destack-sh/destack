@@ -1052,7 +1052,7 @@ export class Machine {
                                           `http://space${ObjectStorePath.connect}`,
                                           upgrade,
                                       ),
-                                      async () => this.#self(),
+                                      async () => this.#self(handle.id),
                                   ),
                               WebSocketUpgrade.to(opened, protocols),
                           ),
@@ -1390,7 +1390,7 @@ export class Machine {
     }
 
     /** Authenticate this machine calling its own spaces, for one call's latency. */
-    #self(): Authentication {
+    #self(audience: PackageId = installationPackage.id): Authentication {
         const now = this.clock.now();
 
         return {
@@ -1398,7 +1398,7 @@ export class Machine {
             credential: {
                 kind: "machine",
                 id: this.id,
-                audience: installationPackage.id,
+                audience,
                 verifiedAt: now,
                 expiresAt: now + MACHINE_CALL_MILLISECONDS,
             },
