@@ -11056,6 +11056,11 @@
             "locations": ["src/color-picker/color-picker.scenario.tsx"],
             "translation": "Die Farbe eines Labels in einem Popover, mit Deckkraft, Vorlagen und den Farben des Bildschirms."
         },
+        "zx6nsalqeqpo": {
+            "source": "A sidebar's header with the app's icon lined up with the icons of its rows.",
+            "locations": ["src/header/header.scenario.tsx"],
+            "translation": "Die Kopfzeile einer Seitenleiste mit dem Symbol der App, ausgerichtet an den Symbolen ihrer Zeilen."
+        },
         "zxi8rp24krkj": {
             "source": "Review",
             "context": "title",

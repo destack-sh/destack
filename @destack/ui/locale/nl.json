@@ -11056,6 +11056,11 @@
             "locations": ["src/color-picker/color-picker.scenario.tsx"],
             "translation": "De kleur van een label in een popover, met dekking, voorinstellingen en de kleuren van het scherm."
         },
+        "zx6nsalqeqpo": {
+            "source": "A sidebar's header with the app's icon lined up with the icons of its rows.",
+            "locations": ["src/header/header.scenario.tsx"],
+            "translation": "De kop van een zijbalk met het pictogram van de app uitgelijnd met de pictogrammen van de rijen."
+        },
         "zxi8rp24krkj": {
             "source": "Review",
             "context": "title",

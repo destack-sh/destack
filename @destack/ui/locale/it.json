@@ -11056,6 +11056,11 @@
             "locations": ["src/color-picker/color-picker.scenario.tsx"],
             "translation": "Il colore di un'etichetta in un popover, con opacità, preimpostazioni e i colori dello schermo."
         },
+        "zx6nsalqeqpo": {
+            "source": "A sidebar's header with the app's icon lined up with the icons of its rows.",
+            "locations": ["src/header/header.scenario.tsx"],
+            "translation": "L’intestazione di una barra laterale con l’icona dell’app allineata alle icone delle sue righe."
+        },
         "zxi8rp24krkj": {
             "source": "Review",
             "context": "title",
